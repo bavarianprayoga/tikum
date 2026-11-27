@@ -695,9 +695,7 @@ class TikumRadioRow extends StatelessWidget {
                 Expanded(
                   child: Text(
                     label,
-                    style: selected
-                        ? TikumText.body14Medium
-                        : TikumText.body14,
+                    style: selected ? TikumText.body14Medium : TikumText.body14,
                   ),
                 ),
               ],

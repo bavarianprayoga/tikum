@@ -102,7 +102,11 @@ class _PerforationPainter extends CustomPainter {
       final x = size.width / 2;
       final end = size.height - _inset;
       for (var y = _inset; y < end; y += _dash + _gap) {
-        canvas.drawLine(Offset(x, y), Offset(x, math.min(y + _dash, end)), line);
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(x, math.min(y + _dash, end)),
+          line,
+        );
       }
       canvas.drawCircle(Offset(x, 0), _notchRadius, notchPaint);
       canvas.drawCircle(Offset(x, size.height), _notchRadius, notchPaint);
@@ -110,7 +114,11 @@ class _PerforationPainter extends CustomPainter {
       final y = size.height / 2;
       final end = size.width - _inset;
       for (var x = _inset; x < end; x += _dash + _gap) {
-        canvas.drawLine(Offset(x, y), Offset(math.min(x + _dash, end), y), line);
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(math.min(x + _dash, end), y),
+          line,
+        );
       }
       canvas.drawCircle(Offset(0, y), _notchRadius, notchPaint);
       canvas.drawCircle(Offset(size.width, y), _notchRadius, notchPaint);
@@ -197,10 +205,7 @@ class TikumSlotMeter extends StatelessWidget {
               _Hole(size: holeSize, stroke: stroke, filled: i < filledHoles),
             ],
             const SizedBox(width: 6),
-            if (constraints.hasBoundedWidth)
-              Flexible(child: count)
-            else
-              count,
+            if (constraints.hasBoundedWidth) Flexible(child: count) else count,
           ],
         ),
       ),
@@ -342,12 +347,7 @@ class _Stub extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            when,
-            maxLines: 1,
-            textAlign: TextAlign.right,
-            style: whenStyle,
-          ),
+          Text(when, maxLines: 1, textAlign: TextAlign.right, style: whenStyle),
         ],
       ),
     );
@@ -593,9 +593,7 @@ class TikumInfoRow extends StatelessWidget {
               if (detail != null)
                 Text(
                   detail!,
-                  style: TikumText.body13.copyWith(
-                    color: TikumColors.inkMuted,
-                  ),
+                  style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
                 ),
             ],
           ),
