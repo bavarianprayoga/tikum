@@ -9,6 +9,7 @@ import 'widgets/host_widgets.dart';
 import 'widgets/icon.dart';
 import 'widgets/inputs.dart';
 import 'widgets/labels.dart';
+import 'widgets/profile_widgets.dart';
 import 'widgets/rows.dart';
 import 'widgets/ticket.dart';
 
@@ -95,6 +96,8 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
   bool _came = true;
   bool _noShow = false;
   int _areaIndex = 0;
+  bool _pushSessionUpdates = true;
+  bool _pushMessages = false;
 
   @override
   void dispose() {
@@ -1057,6 +1060,179 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     ]);
   }
 
+  List<Widget> _profileWidgetsSection() {
+    return _section('Profile widgets', [
+      _caption('action cards'),
+      TikumActionCard(
+        categoryName: 'Automotive',
+        categoryColor: TikumColors.category('automotive'),
+        whenLabel: '15 Nov, 14:00',
+        title: 'Car Meetup',
+        time: '5h ago',
+        unread: true,
+        message: 'Only 2 of the 4 needed have joined.',
+        locationLine: 'The Breeze · 5.3 km · Cisauk',
+        feeLabel: 'Free',
+        filled: 2,
+        max: 10,
+        minLabel: 'min 4',
+        secondaryLabel: 'Cancel session',
+        onSecondary: () => _toast('Cancel session tapped'),
+        primaryLabel: 'Reschedule',
+        onPrimary: () => _toast('Reschedule tapped'),
+        onTap: () => _toast('Action card tapped'),
+      ),
+      TikumActionCard(
+        categoryName: 'Sports',
+        categoryColor: TikumColors.category('sports'),
+        whenLabel: '16 Nov, 16:00',
+        title: 'Padel for Beginners',
+        time: '1d ago',
+        message: 'Lina rescheduled it from Thu 13 Nov.',
+        locationLine: 'Padel Arena · 2.1 km · Bintaro',
+        feeLabel: 'Rp75k / person',
+        filled: 3,
+        max: 4,
+        note: 'Invitation valid until Sun 16 Nov, 16:00 or until full',
+        secondaryLabel: 'Decline',
+        onSecondary: () => _toast('Invitation declined'),
+        primaryLabel: 'Accept & join',
+        onPrimary: () => _toast('Accepted'),
+        onTap: () => _toast('Action card tapped'),
+      ),
+      _caption('notification cards (session, system, friend)'),
+      TikumNotificationCard.session(
+        day: '15',
+        month: 'Nov',
+        categoryColor: TikumColors.category('sports'),
+        title: 'Badminton Doubles',
+        time: 'now',
+        message: 'Starts Sat 15 Nov, 19:00 at GOR Bintaro.',
+        unread: true,
+        onTap: () => _toast('Session notification tapped'),
+      ),
+      TikumNotificationCard.session(
+        day: '12',
+        month: 'Nov',
+        categoryColor: TikumColors.category('entertainment'),
+        title: 'Movie Night',
+        time: '2d ago',
+        message: "Cancelled because it didn't reach the minimum.",
+        onTap: () => _toast('Session notification tapped'),
+      ),
+      TikumNotificationCard.system(
+        icon: TikumIcons.shieldCheck,
+        title: 'Report reviewed',
+        time: '1d ago',
+        message: "We've taken action on the host you reported.",
+        unread: true,
+        onTap: () => _toast('System notification tapped'),
+      ),
+      TikumNotificationCard.system(
+        icon: TikumIcons.key,
+        title: 'Password changed',
+        time: '3d ago',
+        message: "Reset it in Settings if this wasn't you.",
+        onTap: () => _toast('System notification tapped'),
+      ),
+      TikumNotificationCard.friend(
+        initials: 'NA',
+        avatarColor: TikumColors.category('creative_learning'),
+        title: 'Nadia',
+        time: '12m ago',
+        message: 'Sent you a friend request.',
+        detail: 'Met at Board Game Night · 1 mutual friend',
+        unread: true,
+        onDecline: () => _toast('Friend request declined'),
+        onAccept: () => _toast('Friend request accepted'),
+        onTap: () => _toast('Friend notification tapped'),
+      ),
+      TikumNotificationCard.friend(
+        initials: 'KV',
+        avatarColor: TikumColors.category('food_drinks'),
+        title: 'Kevin',
+        time: '3d ago',
+        message: 'Accepted your friend request.',
+        onTap: () => _toast('Friend notification tapped'),
+      ),
+      _caption('settings sections + rows (chevron, toggle, none, alert)'),
+      TikumSettingsSection(
+        label: 'Account',
+        children: [
+          TikumSettingsRow(
+            icon: TikumIcons.mail,
+            label: 'Email',
+            value: 'alvin@mail.com',
+            onTap: () => _toast('Email tapped'),
+          ),
+          TikumSettingsRow(
+            icon: TikumIcons.key,
+            label: 'Change password',
+            onTap: () => _toast('Change password tapped'),
+          ),
+          TikumSettingsRow(
+            icon: TikumIcons.pin,
+            label: 'Home area',
+            description: 'For distance when location is off',
+            value: 'Pondok Aren, South Tangerang',
+            onTap: () => _toast('Home area tapped'),
+          ),
+        ],
+      ),
+      TikumSettingsSection(
+        label: 'Push notifications',
+        children: [
+          TikumSettingsRow(
+            icon: TikumIcons.bell,
+            label: 'Session updates',
+            description: 'Approvals, changes, price changes, cancellations',
+            trailing: TikumSettingsTrailing.toggle,
+            toggleValue: _pushSessionUpdates,
+            onChanged: (value) => setState(() => _pushSessionUpdates = value),
+          ),
+          TikumSettingsRow(
+            icon: TikumIcons.chat,
+            label: 'Messages',
+            trailing: TikumSettingsTrailing.toggle,
+            toggleValue: _pushMessages,
+            onChanged: (value) => setState(() => _pushMessages = value),
+          ),
+        ],
+      ),
+      TikumSettingsSection(
+        label: 'Account actions',
+        children: [
+          TikumSettingsRow(
+            icon: TikumIcons.logout,
+            label: 'Log out',
+            trailing: TikumSettingsTrailing.none,
+            onTap: () => _toast('Log out tapped'),
+          ),
+          TikumSettingsRow(
+            icon: TikumIcons.trash,
+            label: 'Delete account',
+            trailing: TikumSettingsTrailing.none,
+            tone: TikumTone.alert,
+            onTap: () => _toast('Delete account tapped'),
+          ),
+        ],
+      ),
+      _caption('profile pass'),
+      TikumProfilePass(
+        initials: 'AW',
+        name: 'Alvin Wijaya',
+        username: '@alvin',
+        onEditProfile: () => _toast('Edit profile tapped'),
+        stats: const [
+          ('24 of 24', 'attended'),
+          ('3', 'hosted'),
+          ('38', 'friends'),
+        ],
+        onStatTap: (index) => _toast('Stat $index tapped'),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1074,6 +1250,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           ..._barsSection(),
           ..._sessionWidgetsSection(),
           ..._hostWidgetsSection(),
+          ..._profileWidgetsSection(),
         ],
       ),
     );
