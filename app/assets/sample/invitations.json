@@ -1,0 +1,6 @@
+[
+  {"id": "inv-s4", "session_id": "s4", "user_id": "u-alvin", "source": "friend", "status": "pending", "sent_at": "2025-11-13T20:15:00+07:00"},
+  {"id": "inv-s6", "session_id": "s6", "user_id": "u-alvin", "source": "reschedule", "status": "pending", "sent_at": "2025-11-14T09:00:00+07:00"},
+  {"id": "inv-s24", "session_id": "s24", "user_id": "u-alvin", "source": "reschedule", "status": "pending", "sent_at": "2025-11-14T08:00:00+07:00"},
+  {"id": "inv-s10-expired", "session_id": "s10-expired", "user_id": "u-alvin", "source": "reschedule", "status": "expired", "sent_at": "2025-11-13T16:30:00+07:00"}
+]

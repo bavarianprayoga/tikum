@@ -1,0 +1,259 @@
+/// Display helpers. Every time is shown in Asia/Jakarta (UTC+7), whatever the
+/// device time zone is, and money is integer rupiah.
+library;
+
+import 'clock.dart';
+import 'models/session.dart';
+
+const List<String> _weekdays = [
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+  'Sun',
+];
+const List<String> _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+String _two(int v) => v.toString().padLeft(2, '0');
+
+// ---------------------------------------------------------------- money
+
+/// 50000 -> "Rp50k", 62500 -> "Rp62.5k", 71428 -> "Rp71.4k",
+/// 1500000 -> "Rp1.5jt", 0 -> "Rp0", 500 -> "Rp500".
+String formatRupiahShort(int amount) => 'Rp${_shortNumber(amount)}';
+
+String _shortNumber(int amount) {
+  final sign = amount < 0 ? '-' : '';
+  final a = amount.abs();
+  if (a >= 1000000) return '$sign${_oneDecimal(a / 1000000)}jt';
+  if (a >= 1000) {
+    final k = _oneDecimal(a / 1000);
+    // 999999 rounds to "1000k": show it as "1jt" instead.
+    if (k == '1000') return '${sign}1jt';
+    return '$sign${k}k';
+  }
+  return '$sign$a';
+}
+
+String _oneDecimal(double v) {
+  final s = v.toStringAsFixed(1);
+  return s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
+}
+
+/// Per-person range for a split-total fee: fee / max .. fee / min.
+/// Returns (low, high) in rupiah.
+(int, int) splitRange(Session s) {
+  final low = s.maxParticipants > 0 ? s.feeAmount ~/ s.maxParticipants : 0;
+  final high = s.minParticipants > 0 ? s.feeAmount ~/ s.minParticipants : low;
+  return (low, high);
+}
+
+/// Fee without the "/ person" tail: "Free", "Rp40k", "Rp50k–100k".
+String feeShort(Session s) {
+  switch (s.feeType) {
+    case 'free':
+      return 'Free';
+    case 'split_total':
+      final (low, high) = splitRange(s);
+      if (low == high) return formatRupiahShort(low);
+      return '${formatRupiahShort(low)}–${_shortNumber(high)}';
+    default:
+      return formatRupiahShort(s.feeAmount);
+  }
+}
+
+/// "Free", "Rp40k / person", "Rp50k–100k / person".
+String feeLine(Session s) => s.isFree ? 'Free' : '${feeShort(s)} / person';
+
+/// What each person pays now for a split-total fee:
+/// fee_amount / max(joined_count, min_participants).
+int currentSplitShare(Session s, {int? joinedCount}) {
+  final joined = joinedCount ?? s.joinedCount;
+  final divisor = joined > s.minParticipants ? joined : s.minParticipants;
+  if (divisor <= 0) return s.feeAmount;
+  return s.feeAmount ~/ divisor;
+}
+
+/// Amount the user pays now: 0, the per-person fee or the current split share.
+int currentFeePerPerson(Session s) => switch (s.feeType) {
+  'free' => 0,
+  'split_total' => currentSplitShare(s),
+  _ => s.feeAmount,
+};
+
+/// FeeSummary label: "Fee · Split total" / "Fee · Per person" / "Fee".
+String feeSummaryLabel(Session s) => switch (s.feeType) {
+  'split_total' => 'Fee · Split total',
+  'per_person' => 'Fee · Per person',
+  _ => 'Fee',
+};
+
+/// FeeSummary amount: "Rp62.5k / person", "Rp25k / person", "Free".
+String feeSummaryAmount(Session s) =>
+    s.isFree ? 'Free' : '${formatRupiahShort(currentFeePerPerson(s))} / person';
+
+/// FeeSummary detail: "Rp50k–100k for 5–10 people." /
+/// "Fixed price per participant." / "No fee for this session." /
+/// "The session didn't take place." (cancelled or rescheduled).
+String feeSummaryDetail(Session s) {
+  if (s.isInactive) return "The session didn't take place.";
+  return switch (s.feeType) {
+    'split_total' =>
+      '${feeShort(s)} for ${s.minParticipants}–${s.maxParticipants} people.',
+    'per_person' => 'Fixed price per participant.',
+    _ => 'No fee for this session.',
+  };
+}
+
+/// Join button text: "Join · Free", "Join · Rp25k".
+String joinButtonLabel(Session s) =>
+    s.isFree ? 'Join · Free' : 'Join · ${feeShort(s)}';
+
+// ---------------------------------------------------------------- dates
+
+/// The Asia/Jakarta calendar day of [time], as a UTC midnight [DateTime].
+DateTime jakartaDay(DateTime time) {
+  final j = toJakarta(time);
+  return DateTime.utc(j.year, j.month, j.day);
+}
+
+/// Whole days from today (Jakarta) to [time]'s day: 0 today, 1 tomorrow,
+/// -1 yesterday.
+int daysFromToday(DateTime time, {DateTime? now}) {
+  final today = jakartaDay(now ?? tikumNow());
+  return jakartaDay(time).difference(today).inDays;
+}
+
+bool isToday(DateTime time) => daysFromToday(time) == 0;
+
+/// "19:00".
+String timeLabel(DateTime time) {
+  final j = toJakarta(time);
+  return '${_two(j.hour)}:${_two(j.minute)}';
+}
+
+/// "Sat 15 Nov".
+String dayLabel(DateTime time) {
+  final j = toJakarta(time);
+  return '${_weekdays[j.weekday - 1]} ${j.day} ${_months[j.month - 1]}';
+}
+
+/// "15 Nov".
+String shortDateLabel(DateTime time) {
+  final j = toJakarta(time);
+  return '${j.day} ${_months[j.month - 1]}';
+}
+
+/// Ticket stub: "Sat 15 Nov · 19:00".
+String ticketWhenLabel(DateTime time) =>
+    '${dayLabel(time)} · ${timeLabel(time)}';
+
+/// Card stub: "15 Nov, 16:00".
+String cardWhenLabel(DateTime time) =>
+    '${shortDateLabel(time)}, ${timeLabel(time)}';
+
+/// "Sat 15 Nov, 18:00" (deadlines, "Was Thu 20 Nov, 20:00").
+String dayTimeLabel(DateTime time) => '${dayLabel(time)}, ${timeLabel(time)}';
+
+/// "19:00–21:00".
+String timeRangeLabel(DateTime start, DateTime end) =>
+    '${timeLabel(start)}–${timeLabel(end)}';
+
+/// "Sat 15 Nov, 19:00–21:00".
+String dateRangeLabel(DateTime start, DateTime end) =>
+    '${dayLabel(start)}, ${timeRangeLabel(start, end)}';
+
+/// "Sat 15 Nov, 19:00–21:00" for a session.
+String sessionRangeLabel(Session s) => dateRangeLabel(s.startTime, s.endTime);
+
+/// DateHeader title: "Today", "Tomorrow", "Yesterday", else "Sun 16 Nov".
+String relativeDayTitle(DateTime time, {DateTime? now}) {
+  switch (daysFromToday(time, now: now)) {
+    case 0:
+      return 'Today';
+    case 1:
+      return 'Tomorrow';
+    case -1:
+      return 'Yesterday';
+    default:
+      return dayLabel(time);
+  }
+}
+
+/// DateHeader date beside the title: "Fri 14 Nov" for Today / Tomorrow /
+/// Yesterday, null otherwise (the title already is the date).
+String? relativeDaySubtitle(DateTime time, {DateTime? now}) {
+  final d = daysFromToday(time, now: now);
+  return (d >= -1 && d <= 1) ? dayLabel(time) : null;
+}
+
+/// "Today, Fri 14 Nov" / "Tomorrow, Sat 15 Nov" / "Sun 16 Nov".
+String relativeDayLabel(DateTime time, {DateTime? now}) {
+  final sub = relativeDaySubtitle(time, now: now);
+  final title = relativeDayTitle(time, now: now);
+  return sub == null ? title : '$title, $sub';
+}
+
+/// Query value for `date`: "2025-11-15".
+String dateParam(DateTime time) {
+  final j = toJakarta(time);
+  return '${j.year.toString().padLeft(4, '0')}-${_two(j.month)}-${_two(j.day)}';
+}
+
+/// "Good morning, Alvin" (05:00–11:59), "Good afternoon, Alvin"
+/// (12:00–17:59), "Good evening, Alvin" (otherwise), from [tikumNow].
+String greeting(String name, {DateTime? now}) {
+  final hour = toJakarta(now ?? tikumNow()).hour;
+  final part = (hour >= 5 && hour < 12)
+      ? 'morning'
+      : (hour >= 12 && hour < 18)
+      ? 'afternoon'
+      : 'evening';
+  return 'Good $part, $name';
+}
+
+// ---------------------------------------------------------------- other
+
+/// "3.2 km" (one decimal; "0.8 km").
+String distanceLabel(double km) => '${km.toStringAsFixed(1)} km';
+
+/// "3.2 km · Pondok Aren", or just "Pondok Aren" without a distance.
+String distanceAreaLabel(Session s) => s.distanceKm == null
+    ? s.area.name
+    : '${distanceLabel(s.distanceKm!)} · ${s.area.name}';
+
+/// Slot caption: "8/10 joined · min 5", "7/20 joined · incl. 2 reserved · min 5".
+String slotsCaption(Session s) {
+  final reserved = s.reservedSlots > 0
+      ? ' · incl. ${s.reservedSlots} reserved'
+      : '';
+  return '${s.takenCount}/${s.maxParticipants} joined$reserved'
+      ' · min ${s.minParticipants}';
+}
+
+/// "Hosted by Raka" / "Hosted by you".
+String hostedByLabel(Session s) =>
+    s.isHost ? 'Hosted by you' : 'Hosted by ${s.host.firstName}';
+
+/// "Attended 18 of 18 · hosted 6" (null when the counts were not sent).
+String? hostStatsLabel(Session s) {
+  final h = s.host;
+  if (h.attendedCount == null || h.joinedCount == null) return null;
+  final hosted = h.hostedCount == null ? '' : ' · hosted ${h.hostedCount}';
+  return 'Attended ${h.attendedCount} of ${h.joinedCount}$hosted';
+}
