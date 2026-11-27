@@ -1,0 +1,10 @@
+{
+  "name": "tikum",
+  "private": true,
+  "workspaces": [
+    "api"
+  ],
+  "devDependencies": {
+    "supabase": "^3.4.0"
+  }
+}

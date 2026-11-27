@@ -1,0 +1,2 @@
+-- Runs after the migrations on `npx supabase db reset`.
+-- Reference data (categories, areas) and sample users and sessions go here.

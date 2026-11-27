@@ -46,7 +46,3 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
-
-# Personal agent setup
-AGENTS.md
-CLAUDE.md

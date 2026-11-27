@@ -1,4 +1,4 @@
-package com.example.fe_tikum
+package com.tikum.tikum
 
 import io.flutter.embedding.android.FlutterActivity
 

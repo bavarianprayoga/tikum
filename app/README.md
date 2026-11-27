@@ -1,4 +1,4 @@
-# fe_tikum
+# tikum
 
 A new Flutter project.
 
