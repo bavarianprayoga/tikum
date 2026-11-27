@@ -78,7 +78,7 @@ Each milestone lands as its own pull request that one teammate approves (team ru
 
 | # | Milestone | Outcome | Status | Plan |
 |---|---|---|---|---|
-| 1 | App shell and design system | Theme from the Figma variables, shared components, 5-tab bottom bar, top bar with notifications and profile | pending | — |
+| 1 | App shell and design system | Theme from the Figma variables, shared components, 5-tab bottom bar, top bar with notifications and profile | in-progress | `docs/plans/tikum-frontend-m1-app-shell.plan.md` |
 | 2 | Find and join (UC-01 to UC-03) | Sign-in and onboarding (sample), Home, Discover, search and filter, session detail for participants, join / request / leave, invitations | pending | — |
 | 3 | Host (UC-04 to UC-07) | Create session (location, drafts, host again), host session detail, manage participants, edit, reschedule, cancel, mark attendance | pending | — |
 | 4 | Coordinate (UC-08 and chats) | Inbox, session chat, direct and group chats, attachments, message requests | pending | — |
