@@ -65,8 +65,8 @@ enum TikumIcons {
   users('users'),
   x('x');
 
-  const TikumIcons(this.file);
-  final String file;
+  const TikumIcons(this.asset);
+  final String asset;
 }
 
 /// SVG icon tinted with `color` (ColorFilter srcIn). Excluded from semantics
@@ -88,7 +88,7 @@ class TikumIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final svg = SvgPicture.asset(
-      'assets/icons/${icon.file}.svg',
+      'assets/icons/${icon.asset}.svg',
       width: size,
       height: size,
       colorFilter: ColorFilter.mode(color, BlendMode.srcIn),

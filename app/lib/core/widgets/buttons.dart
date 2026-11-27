@@ -3,7 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../theme.dart';
 import 'icon.dart';
 
-enum TikumButtonVariant { primary, secondary, destructive, secondaryDestructive }
+enum TikumButtonVariant {
+  primary,
+  secondary,
+  destructive,
+  secondaryDestructive,
+}
 
 enum TikumButtonSize { large, medium, small }
 
@@ -222,11 +227,7 @@ class TikumIconButton extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onPressed,
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Center(child: visual),
-          ),
+          child: SizedBox(width: 48, height: 48, child: Center(child: visual)),
         ),
       ),
     );

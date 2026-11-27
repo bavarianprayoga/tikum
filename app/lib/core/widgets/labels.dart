@@ -24,7 +24,9 @@ class TikumTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final isOutline = style == TikumTagStyle.outline;
     final isSmall =
-        small || style == TikumTagStyle.accent || style == TikumTagStyle.outline;
+        small ||
+        style == TikumTagStyle.accent ||
+        style == TikumTagStyle.outline;
 
     final Color? fill;
     final Color textColor;
@@ -57,9 +59,7 @@ class TikumTag extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(isOutline ? 4 : 6),
-        border: isOutline
-            ? Border.all(color: TikumColors.borderStrong)
-            : null,
+        border: isOutline ? Border.all(color: TikumColors.borderStrong) : null,
       ),
       child: Padding(
         padding: isSmall

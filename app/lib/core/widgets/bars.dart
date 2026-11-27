@@ -242,7 +242,7 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
     } else if (actionIcon != null) {
       action = Semantics(
         button: true,
-        label: actionIcon!.file,
+        label: actionIcon!.asset,
         excludeSemantics: true,
         child: InkWell(
           onTap: onAction,
