@@ -1,0 +1,6 @@
+[
+  {"id": "a-s1-5-1", "message_id": "m-s1-5", "file_path": "assets/images/sessions/board-game-night.jpg", "media_type": "photo", "duration_seconds": null},
+  {"id": "a-dm-raka-1-1", "message_id": "m-dm-raka-1", "file_path": "assets/images/sessions/futsal-5v5.jpg", "media_type": "photo", "duration_seconds": null},
+  {"id": "a-dm-sari-1-1", "message_id": "m-dm-sari-1", "file_path": "assets/images/sessions/board-game-night.jpg", "media_type": "photo", "duration_seconds": null},
+  {"id": "a-dm-sari-1-2", "message_id": "m-dm-sari-1", "file_path": "assets/images/categories/games.jpg", "media_type": "video", "duration_seconds": 12}
+]

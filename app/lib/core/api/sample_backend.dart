@@ -3,8 +3,11 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../clock.dart';
-import '../format.dart' show dayLabel, daysFromToday, shortDateLabel;
+import '../format.dart'
+    show dayLabel, dayTimeLabel, daysFromToday, shortDateLabel;
 import 'tikum_api.dart' show TikumApiException;
+
+part 'sample_chats.dart';
 
 typedef _Row = Map<String, Object?>;
 
@@ -176,6 +179,7 @@ class SampleBackend {
   late List<_Row> _participations;
   late List<_Row> _invitations;
   late List<_Row> _friendships;
+  late _ChatStore _chats;
   int _nextId = 1;
 
   // ------------------------------------------------------------ loading
@@ -203,6 +207,13 @@ class SampleBackend {
     _participations = rows(await read('participations'));
     _invitations = rows(await read('invitations'));
     _friendships = rows(await read('friendships'));
+    _chats = _ChatStore(
+      this,
+      rooms: rows(await read('chat_rooms')),
+      members: rows(await read('chat_members')),
+      messages: rows(await read('messages')),
+      attachments: rows(await read('message_attachments')),
+    );
   }
 
   // ------------------------------------------------------------ routing
@@ -220,6 +231,10 @@ class SampleBackend {
     final data = body is Map
         ? Map<String, Object?>.from(body)
         : const <String, Object?>{};
+
+    if (segments.isNotEmpty && segments.first == 'chats') {
+      return _chats.handle(method, path, segments, params, data);
+    }
 
     switch ((method, segments)) {
       case ('GET', ['me']):

@@ -284,3 +284,48 @@ String draftMetaLabel(Session s) => [
   dayTimeLabel(s.startTime),
   if (s.editedAt != null) 'Edited ${dayLabel(s.editedAt!)}',
 ].join(' · ');
+
+// ---------------------------------------------------------------- chat
+
+/// Inbox / request time: "now", "5m", "1h", "1d" (whole units, rounded
+/// down), then "8 Nov" from a week ago (and for times after now).
+String chatAgoLabel(DateTime time, {DateTime? now}) {
+  final diff = (now ?? tikumNow()).difference(time);
+  if (diff.isNegative) return shortDateLabel(time);
+  if (diff.inMinutes < 1) return 'now';
+  if (diff.inHours < 1) return '${diff.inMinutes}m';
+  if (diff.inDays < 1) return '${diff.inHours}h';
+  if (diff.inDays < 7) return '${diff.inDays}d';
+  return shortDateLabel(time);
+}
+
+/// ChatDay label: "Today", "Yesterday", else "Wed 19 Nov".
+String chatDayLabel(DateTime time, {DateTime? now}) {
+  switch (daysFromToday(time, now: now)) {
+    case 0:
+      return 'Today';
+    case -1:
+      return 'Yesterday';
+    default:
+      return dayLabel(time);
+  }
+}
+
+/// Both times fall on the same Asia/Jakarta day (ChatDay grouping).
+bool isSameJakartaDay(DateTime a, DateTime b) => jakartaDay(a) == jakartaDay(b);
+
+/// Media viewer subtitle: "Today, 14:02", "Yesterday, 20:14",
+/// "Wed 19 Nov, 19:10".
+String chatMediaTimeLabel(DateTime time, {DateTime? now}) =>
+    '${chatDayLabel(time, now: now)}, ${timeLabel(time)}';
+
+/// Video length: 12 -> "0:12", 75 -> "1:15".
+String durationLabel(int seconds) {
+  final s = seconds < 0 ? 0 : seconds;
+  return '${s ~/ 60}:${_two(s % 60)}';
+}
+
+/// PinnedSession detail: "Kopi Ruang · 5/8 · Free",
+/// "GOR Bintaro · 8/10 · Rp50k–100k", "Futsal Arena · 8/12 · Rp40k".
+String pinnedSessionDetail(Session s) =>
+    '${s.placeName} · ${s.joinedCount}/${s.maxParticipants} · ${feeShort(s)}';
