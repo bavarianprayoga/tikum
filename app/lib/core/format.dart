@@ -257,3 +257,11 @@ String? hostStatsLabel(Session s) {
   final hosted = h.hostedCount == null ? '' : ' · hosted ${h.hostedCount}';
   return 'Attended ${h.attendedCount} of ${h.joinedCount}$hosted';
 }
+
+/// DraftRow meta: "Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov", or
+/// "Sat 15 Nov, 19:00 · Edited Fri 14 Nov" for a draft without a category.
+String draftMetaLabel(Session s) => [
+  if (s.hasCategory) s.categoryLabel,
+  dayTimeLabel(s.startTime),
+  if (s.editedAt != null) 'Edited ${dayLabel(s.editedAt!)}',
+].join(' · ');

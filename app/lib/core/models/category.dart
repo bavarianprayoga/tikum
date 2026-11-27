@@ -16,6 +16,9 @@ class Category {
     activities: json['activities'] as String?,
   );
 
+  /// Stand-in for "no category yet" (a draft). Check [Session.hasCategory].
+  static const Category none = Category(id: 0, name: '', slug: '');
+
   final int id;
   final String name;
   final String slug;
