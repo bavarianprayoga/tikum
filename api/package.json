@@ -1,5 +1,5 @@
 {
-  "name": "be_tikum",
+  "name": "api",
   "version": "0.0.1",
   "description": "",
   "author": "",
@@ -10,9 +10,9 @@
     "build": "nest build",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "start": "nest start",
-    "start:dev": "nest start --watch",
-    "start:debug": "nest start --debug --watch",
+    "start": "nest start --env-file .env",
+    "start:dev": "nest start --watch --env-file .env",
+    "start:debug": "nest start --debug --watch --env-file .env",
     "start:prod": "node dist/main",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
@@ -45,6 +45,5 @@
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
     "vitest": "^4.1.2"
-  },
-  "packageManager": "pnpm@12.18.0"
+  }
 }
