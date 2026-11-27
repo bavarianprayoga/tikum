@@ -1,0 +1,789 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../theme.dart';
+import 'icon.dart';
+import 'labels.dart';
+import 'ticket.dart';
+
+const _tileRadius = BorderRadius.all(Radius.circular(14));
+const _cardRadius12 = BorderRadius.all(Radius.circular(12));
+
+// ---------------------------------------------------------------------------
+// Category tile and interest row
+// ---------------------------------------------------------------------------
+
+/// Shared 80px tile: category photo (112 wide, 4px colour strip on its left),
+/// vertical perforation, label + activities.
+class _CategoryTileBody extends StatelessWidget {
+  const _CategoryTileBody({
+    required this.label,
+    required this.activities,
+    required this.imagePath,
+    required this.categoryColor,
+    this.imageOverlay,
+  });
+
+  final String label;
+  final String activities;
+  final String imagePath;
+  final Color categoryColor;
+  final Widget? imageOverlay;
+
+  static const double _imageWidth = 112;
+  static const double _perforation = 14;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 80),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          _imageWidth + _perforation + 4,
+          10,
+          12,
+          10,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 3,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TikumText.title16,
+            ),
+            Text(
+              activities,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return Stack(
+      children: [
+        SizedBox(width: double.infinity, child: text),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: _imageWidth,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(
+                imagePath,
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
+                errorBuilder: (context, error, stackTrace) =>
+                    const ColoredBox(color: TikumColors.surfaceMuted),
+              ),
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 4,
+                child: ColoredBox(color: categoryColor),
+              ),
+              ?imageOverlay,
+            ],
+          ),
+        ),
+        const Positioned(
+          left: _imageWidth,
+          top: 0,
+          bottom: 0,
+          width: _perforation,
+          child: TikumPerforation(vertical: true),
+        ),
+      ],
+    );
+  }
+}
+
+/// Discover category tile. Tap opens the category.
+class TikumCategoryTile extends StatelessWidget {
+  const TikumCategoryTile({
+    super.key,
+    required this.label,
+    required this.activities,
+    required this.imagePath,
+    required this.categoryColor,
+    this.onTap,
+  });
+
+  final String label;
+  final String activities;
+  final String imagePath;
+  final Color categoryColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: TikumColors.surface,
+      borderRadius: _tileRadius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: _tileRadius,
+        onTap: onTap,
+        child: _CategoryTileBody(
+          label: label,
+          activities: activities,
+          imagePath: imagePath,
+          categoryColor: categoryColor,
+        ),
+      ),
+    );
+  }
+}
+
+/// Onboarding interest: category tile with a check circle; selected adds a
+/// 2px Ink stroke. Tapping calls [onTap] (the caller toggles [selected]).
+class TikumInterestRow extends StatelessWidget {
+  const TikumInterestRow({
+    super.key,
+    required this.label,
+    required this.activities,
+    required this.imagePath,
+    required this.categoryColor,
+    required this.selected,
+    this.onTap,
+  });
+
+  final String label;
+  final String activities;
+  final String imagePath;
+  final Color categoryColor;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final check = Positioned(
+      top: 8,
+      left: 12,
+      child: Container(
+        width: 24,
+        height: 24,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: selected ? TikumColors.ink : TikumColors.surface,
+          border: selected
+              ? null
+              : Border.all(color: TikumColors.border, width: 1.5),
+        ),
+        child: selected
+            ? const TikumIcon(
+                TikumIcons.check,
+                size: 16,
+                color: TikumColors.onInk,
+              )
+            : null,
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: TikumColors.surface,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: _tileRadius,
+          side: selected
+              ? const BorderSide(color: TikumColors.ink, width: 2)
+              : BorderSide.none,
+        ),
+        child: InkWell(
+          borderRadius: _tileRadius,
+          onTap: onTap,
+          child: _CategoryTileBody(
+            label: label,
+            activities: activities,
+            imagePath: imagePath,
+            categoryColor: categoryColor,
+            imageOverlay: check,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Date header, user row, approve buttons
+// ---------------------------------------------------------------------------
+
+/// Group header in the Sessions list: "Today" + optional "Fri 14 Nov".
+class TikumDateHeader extends StatelessWidget {
+  const TikumDateHeader({super.key, required this.title, this.date});
+
+  final String title;
+  final String? date;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      header: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Text(title, style: TikumText.title18.copyWith(height: 1.25)),
+          if (date != null) ...[
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                date!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Person row: 44px avatar, name + subtitle, optional trailing widget
+/// (icon, buttons, tag, TikumApproveButtons, toggle). 1px Border bottom line.
+class TikumUserRow extends StatelessWidget {
+  const TikumUserRow({
+    super.key,
+    required this.initials,
+    this.avatarColor,
+    required this.name,
+    this.subtitle,
+    this.trailing,
+  });
+
+  final String initials;
+  final Color? avatarColor;
+  final String name;
+  final String? subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 65),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: TikumColors.border)),
+      ),
+      child: Row(
+        children: [
+          ExcludeSemantics(
+            child: TikumAvatar(initials, size: 44, color: avatarColor),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TikumText.body15Medium,
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TikumText.body12.copyWith(
+                      color: TikumColors.inkMuted,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+        ],
+      ),
+    );
+  }
+}
+
+/// Reject (38px Surface circle, x) and approve (38px Ink circle, check).
+/// Each sits in a 48x48 tap area.
+class TikumApproveButtons extends StatelessWidget {
+  const TikumApproveButtons({
+    super.key,
+    required this.onReject,
+    required this.onApprove,
+  });
+
+  final VoidCallback? onReject;
+  final VoidCallback? onApprove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _CircleAction(
+          label: 'Decline',
+          icon: TikumIcons.x,
+          fill: TikumColors.surface,
+          iconColor: TikumColors.ink,
+          outlined: true,
+          onTap: onReject,
+        ),
+        _CircleAction(
+          label: 'Approve',
+          icon: TikumIcons.check,
+          fill: TikumColors.ink,
+          iconColor: TikumColors.onInk,
+          outlined: false,
+          onTap: onApprove,
+        ),
+      ],
+    );
+  }
+}
+
+class _CircleAction extends StatelessWidget {
+  const _CircleAction({
+    required this.label,
+    required this.icon,
+    required this.fill,
+    required this.iconColor,
+    required this.outlined,
+    required this.onTap,
+  });
+
+  final String label;
+  final TikumIcons icon;
+  final Color fill;
+  final Color iconColor;
+  final bool outlined;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: Material(
+              color: fill,
+              clipBehavior: Clip.antiAlias,
+              shape: CircleBorder(
+                side: outlined
+                    ? const BorderSide(color: TikumColors.border)
+                    : BorderSide.none,
+              ),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onTap,
+                child: SizedBox(
+                  width: 38,
+                  height: 38,
+                  child: Center(
+                    child: TikumIcon(icon, size: 18, color: iconColor),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stat
+// ---------------------------------------------------------------------------
+
+/// Profile number. Plain: Barlow Condensed 28 value. Card: Surface muted box,
+/// PJS Bold 20 value, centred.
+class TikumStat extends StatelessWidget {
+  const TikumStat({
+    super.key,
+    required this.value,
+    required this.label,
+    this.card = false,
+  });
+
+  final String value;
+  final String label;
+  final bool card;
+
+  @override
+  Widget build(BuildContext context) {
+    final labelStyle = TikumText.body12.copyWith(color: TikumColors.inkMuted);
+    if (!card) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: TikumText.tag12.copyWith(fontSize: 28, letterSpacing: 0),
+          ),
+          Text(label, style: labelStyle),
+        ],
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      decoration: const BoxDecoration(
+        color: TikumColors.surfaceMuted,
+        borderRadius: _cardRadius12,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value,
+            textAlign: TextAlign.center,
+            style: TikumText.title20.copyWith(fontWeight: FontWeight.w700),
+          ),
+          Text(label, textAlign: TextAlign.center, style: labelStyle),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Distance slider
+// ---------------------------------------------------------------------------
+
+/// 1 to 20 km slider. Shows a "10 km" bubble above the thumb while dragging.
+class TikumDistanceSlider extends StatefulWidget {
+  const TikumDistanceSlider({
+    super.key,
+    required this.valueKm,
+    required this.onChanged,
+  });
+
+  final int valueKm;
+  final ValueChanged<int>? onChanged;
+
+  static const int minKm = 1;
+  static const int maxKm = 20;
+
+  @override
+  State<TikumDistanceSlider> createState() => _TikumDistanceSliderState();
+}
+
+class _TikumDistanceSliderState extends State<TikumDistanceSlider> {
+  static const double _height = 48;
+  static const double _thumb = 20;
+  static const double _track = 4;
+
+  bool _dragging = false;
+
+  int get _value => widget.valueKm
+      .clamp(TikumDistanceSlider.minKm, TikumDistanceSlider.maxKm)
+      .toInt();
+
+  void _update(double dx, double width) {
+    final usable = width - _thumb;
+    if (usable <= 0) return;
+    final t = ((dx - _thumb / 2) / usable).clamp(0.0, 1.0);
+    const span = TikumDistanceSlider.maxKm - TikumDistanceSlider.minKm;
+    final next = TikumDistanceSlider.minKm + (t * span).round();
+    if (next != _value) widget.onChanged?.call(next);
+  }
+
+  void _step(int delta) {
+    final next = (_value + delta)
+        .clamp(TikumDistanceSlider.minKm, TikumDistanceSlider.maxKm)
+        .toInt();
+    if (next != _value) widget.onChanged?.call(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onChanged != null;
+    final value = _value;
+
+    return Semantics(
+      slider: true,
+      enabled: enabled,
+      label: 'Distance from you',
+      value: '$value km',
+      increasedValue: value < TikumDistanceSlider.maxKm
+          ? '${value + 1} km'
+          : null,
+      decreasedValue: value > TikumDistanceSlider.minKm
+          ? '${value - 1} km'
+          : null,
+      onIncrease: enabled && value < TikumDistanceSlider.maxKm
+          ? () => _step(1)
+          : null,
+      onDecrease: enabled && value > TikumDistanceSlider.minKm
+          ? () => _step(-1)
+          : null,
+      excludeSemantics: true,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          const span = TikumDistanceSlider.maxKm - TikumDistanceSlider.minKm;
+          final t = (value - TikumDistanceSlider.minKm) / span;
+          final x = _thumb / 2 + t * (width - _thumb);
+          const trackTop = (_height - _track) / 2;
+          const thumbTop = (_height - _thumb) / 2;
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: enabled
+                ? (details) => _update(details.localPosition.dx, width)
+                : null,
+            onHorizontalDragStart: enabled
+                ? (details) {
+                    setState(() => _dragging = true);
+                    _update(details.localPosition.dx, width);
+                  }
+                : null,
+            onHorizontalDragUpdate: enabled
+                ? (details) => _update(details.localPosition.dx, width)
+                : null,
+            onHorizontalDragEnd: enabled
+                ? (_) => setState(() => _dragging = false)
+                : null,
+            onHorizontalDragCancel: enabled
+                ? () => setState(() => _dragging = false)
+                : null,
+            child: SizedBox(
+              width: width,
+              height: _height,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Positioned(
+                    left: _thumb / 2,
+                    right: _thumb / 2,
+                    top: trackTop,
+                    height: _track,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: TikumColors.borderStrong,
+                        borderRadius: BorderRadius.all(Radius.circular(2)),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: _thumb / 2,
+                    width: x - _thumb / 2,
+                    top: trackTop,
+                    height: _track,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: TikumColors.ink,
+                        borderRadius: BorderRadius.all(Radius.circular(2)),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: x - _thumb / 2,
+                    top: thumbTop,
+                    width: _thumb,
+                    height: _thumb,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: TikumColors.ink,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  if (_dragging)
+                    Positioned(
+                      left: x - 50,
+                      width: 100,
+                      bottom: _height - thumbTop + 6,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: const BoxDecoration(
+                            color: TikumColors.ink,
+                            borderRadius: BorderRadius.all(Radius.circular(12)),
+                          ),
+                          child: Text(
+                            '$value km',
+                            style: TikumText.body13Medium.copyWith(
+                              color: TikumColors.onInk,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Radio row, nav card
+// ---------------------------------------------------------------------------
+
+/// 45px option row with a 20px radio and a label; 1px Border bottom line.
+class TikumRadioRow extends StatelessWidget {
+  const TikumRadioRow({
+    super.key,
+    required this.label,
+    required this.selected,
+    this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: TikumColors.border)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: TikumColors.surface,
+                    border: selected
+                        ? Border.all(color: TikumColors.ink, width: 6)
+                        : Border.all(color: TikumColors.border, width: 1.5),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: selected ? TikumText.body14Medium : TikumText.body14,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 66px bordered link card: icon, title + detail, optional Alert count, chevron.
+class TikumNavCard extends StatelessWidget {
+  const TikumNavCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.detail,
+    this.badgeCount,
+    this.onTap,
+  });
+
+  final TikumIcons icon;
+  final String title;
+  final String? detail;
+  final int? badgeCount;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = badgeCount;
+    return Material(
+      type: MaterialType.transparency,
+      shape: const RoundedRectangleBorder(
+        borderRadius: _cardRadius12,
+        side: BorderSide(color: TikumColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: _cardRadius12,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              TikumIcon(icon, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TikumText.body15Medium,
+                    ),
+                    if (detail != null)
+                      Text(
+                        detail!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TikumText.body12.copyWith(
+                          color: TikumColors.inkMuted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (count != null && count > 0) ...[
+                const SizedBox(width: 12),
+                Semantics(
+                  label: '$count new',
+                  excludeSemantics: true,
+                  child: TikumTag('$count', style: TikumTagStyle.alert),
+                ),
+              ],
+              const SizedBox(width: 12),
+              const TikumIcon(
+                TikumIcons.chevronRight,
+                size: 18,
+                color: TikumColors.inkMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

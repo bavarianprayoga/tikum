@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../features/auth/auth_widgets.dart';
 import 'theme.dart';
 import 'widgets/bars.dart';
 import 'widgets/buttons.dart';
@@ -7,6 +8,8 @@ import 'widgets/feedback.dart';
 import 'widgets/icon.dart';
 import 'widgets/inputs.dart';
 import 'widgets/labels.dart';
+import 'widgets/rows.dart';
+import 'widgets/ticket.dart';
 
 const _slugs = [
   'sports',
@@ -83,6 +86,9 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
   bool _neutralSmall = false;
   int _segmentsTwo = 0;
   int _segmentsThree = 1;
+  int _distanceKm = 8;
+  final _interests = <String>{'sports'};
+  int _radioIndex = 0;
 
   @override
   void dispose() {
@@ -534,6 +540,364 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     ]);
   }
 
+  static const _categoryRows = <(String, String, String)>[
+    ('sports', 'Sports', 'Badminton, Futsal, Running, Hiking.'),
+    ('games', 'Games', 'Video Games, Board Games, Chess.'),
+    ('automotive', 'Automotive', 'Morning ride, Touring, Car Meetups.'),
+    ('food_drinks', 'Food & Drinks', 'Coffee, Dining, Food Hunting.'),
+    ('entertainment', 'Entertainment', 'Concerts, Karaoke, Movies, Parties.'),
+    (
+      'creative_learning',
+      'Creative & Learning',
+      'Photography, Workshops, Study Groups.',
+    ),
+    ('others', 'Others', "Anything that doesn't fit above"),
+  ];
+
+  static String _categoryImage(String slug) =>
+      'assets/images/categories/$slug.jpg';
+
+  Widget _badmintonCard({double? width}) {
+    return TikumSessionCard(
+      categoryName: 'Sports',
+      categoryColor: TikumColors.category('sports'),
+      whenLabel: '15 Nov, 16:00',
+      title: 'Badminton Doubles',
+      imagePath: _categoryImage('sports'),
+      venue: 'GOR Bintaro',
+      distanceArea: '3.2 km · Pondok Aren',
+      feeLabel: 'Rp50k–100k / person',
+      filled: 6,
+      max: 10,
+      hostLabel: 'Hosted by Dimas',
+      width: width,
+      onTap: () => _toast('Card tapped'),
+    );
+  }
+
+  List<Widget> _sessionWidgetsSection() {
+    final sports = TikumColors.category('sports');
+    final games = TikumColors.category('games');
+    return _section('Session widgets', [
+      _caption('perforation (horizontal, vertical)'),
+      const ColoredBox(color: TikumColors.canvas, child: TikumPerforation()),
+      const SizedBox(
+        height: 60,
+        child: Row(children: [TikumPerforation(vertical: true)]),
+      ),
+      _caption('slot meter (regular, small)'),
+      const Align(
+        alignment: Alignment.centerLeft,
+        child: TikumSlotMeter(filled: 6, max: 10, minLabel: 'min 4'),
+      ),
+      const Align(
+        alignment: Alignment.centerLeft,
+        child: TikumSlotMeter(
+          filled: 7,
+          max: 20,
+          small: true,
+          reservedLabel: '1 reserved',
+        ),
+      ),
+      _caption('session card (240, horizontal list)'),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            _badmintonCard(width: 240),
+            TikumSessionCard(
+              categoryName: 'Food & Drinks',
+              categoryColor: TikumColors.category('food_drinks'),
+              whenLabel: '16 Nov, 09:00',
+              title: 'Coffee Cupping Morning',
+              imagePath: _categoryImage('food_drinks'),
+              venue: 'Kopi Ruang',
+              distanceArea: '1.8 km · Pondok Aren',
+              feeLabel: 'Free',
+              filled: 3,
+              max: 8,
+              hostLabel: 'Hosted by you',
+              width: 240,
+              onTap: () => _toast('Card tapped'),
+            ),
+          ],
+        ),
+      ),
+      _caption('session card (fill width)'),
+      _badmintonCard(),
+      _caption('hero ticket'),
+      TikumHeroTicket(
+        categoryName: 'Games',
+        categoryColor: games,
+        whenLabel: 'Ongoing · to 21:00',
+        title: 'Board Game Night',
+        imagePath: _categoryImage('games'),
+        locationLine: 'Kopi Ruang · 1.8 km · Pondok Aren',
+        feeLabel: 'Free',
+        filled: 5,
+        max: 8,
+        hostLabel: 'Hosted by you',
+        actionLabel: 'Open chat',
+        onAction: () => _toast('Chat comes in milestone 4'),
+        onTap: () => _toast('Hero tapped'),
+      ),
+      _caption('session ticket'),
+      TikumSessionTicket(
+        categoryName: 'Sports',
+        categoryColor: sports,
+        whenLabel: 'Sat 15 Nov · 19:00',
+        title: 'Badminton Doubles',
+        imagePath: _categoryImage('sports'),
+        tags: const [
+          ('JOINED', TikumTagStyle.strong),
+          ('REQUEST TO JOIN', TikumTagStyle.outline),
+        ],
+        infoRows: const [
+          TikumInfoRow(
+            icon: TikumIcons.calendar,
+            title: 'Sat 15 Nov, 19:00–21:00',
+            detail: 'Deadline: Sat 15 Nov, 18:00',
+          ),
+          TikumInfoRow(
+            icon: TikumIcons.pin,
+            title: 'GOR Bintaro',
+            detail: 'Pondok Aren, South Tangerang · 3.2 km',
+          ),
+          TikumInfoRow(
+            icon: TikumIcons.user,
+            title: 'Hosted by Raka',
+            detail: 'Attended 18 of 18 · hosted 6',
+          ),
+        ],
+        filled: 8,
+        max: 10,
+        slotCaption: '8/10 joined · min 5',
+      ),
+      const TikumFeeSummary(
+        label: 'Fee · Split total',
+        amount: 'Rp62.5k / person',
+        detail: 'Rp50k–100k for 5–10 people.',
+      ),
+      TikumParticipantsStrip(
+        avatars: [
+          ('AW', TikumColors.category('creative_learning')),
+          ('RK', TikumColors.accent),
+          ('TK', sports),
+          ('SR', games),
+          ('DM', TikumColors.category('food_drinks')),
+          ('LN', TikumColors.category('entertainment')),
+        ],
+        extraCount: 2,
+        caption: 'You, Raka and 6 others',
+      ),
+      _caption('date header + list rows (all statuses)'),
+      const TikumDateHeader(title: 'Today', date: 'Fri 14 Nov'),
+      TikumSessionListRow(
+        status: TikumListStatus.ongoing,
+        timeLabel: '19:00',
+        untilLabel: 'to 21:00',
+        title: 'Board Game Night',
+        isHost: true,
+        locationLine: 'Games · Kopi Ruang · Pondok Aren',
+        filled: 5,
+        max: 8,
+        feeLabel: 'Free',
+        imagePath: _categoryImage('games'),
+        categoryColor: games,
+        onTap: () => _toast('Row tapped'),
+      ),
+      TikumSessionListRow(
+        status: TikumListStatus.upcoming,
+        timeLabel: '19:00',
+        untilLabel: 'to 21:00',
+        title: 'Badminton Doubles',
+        locationLine: 'Sports · GOR Bintaro · Pondok Aren',
+        filled: 6,
+        max: 10,
+        reservedLabel: '1 reserved',
+        feeLabel: 'Rp50k–100k',
+        imagePath: _categoryImage('sports'),
+        categoryColor: sports,
+        onTap: () => _toast('Row tapped'),
+      ),
+      TikumSessionListRow(
+        status: TikumListStatus.ended,
+        timeLabel: '07:00',
+        untilLabel: '07:00–08:00',
+        title: 'Morning Run',
+        locationLine: 'Sports · Taman Bintaro · Pondok Aren',
+        filled: 12,
+        max: 30,
+        feeLabel: 'Free',
+        imagePath: _categoryImage('sports'),
+        categoryColor: sports,
+        onTap: () => _toast('Row tapped'),
+      ),
+      TikumSessionListRow(
+        status: TikumListStatus.cancelled,
+        timeLabel: '20:00',
+        untilLabel: 'to 22:00',
+        title: 'Karaoke Night',
+        locationLine: 'Entertainment · Inul Vizta · Bintaro',
+        filled: 2,
+        max: 8,
+        note: 'Cancelled · under minimum',
+        imagePath: _categoryImage('entertainment'),
+        categoryColor: TikumColors.category('entertainment'),
+        onTap: () => _toast('Row tapped'),
+      ),
+      TikumSessionListRow(
+        status: TikumListStatus.rescheduled,
+        timeLabel: '20:00',
+        untilLabel: 'to 22:00',
+        title: 'Futsal Thursday',
+        locationLine: 'Sports · Futsal Arena · Ciputat',
+        filled: 3,
+        max: 10,
+        note: 'Rescheduled to Sun 16 Nov',
+        imagePath: _categoryImage('sports'),
+        categoryColor: sports,
+        onTap: () => _toast('Row tapped'),
+      ),
+      _caption('category tiles'),
+      for (final (slug, label, activities) in _categoryRows.take(3))
+        TikumCategoryTile(
+          label: label,
+          activities: activities,
+          imagePath: _categoryImage(slug),
+          categoryColor: TikumColors.category(slug),
+          onTap: () => _toast('$label tapped'),
+        ),
+      _caption('interest rows'),
+      for (final (slug, label, activities) in _categoryRows)
+        TikumInterestRow(
+          label: label,
+          activities: activities,
+          imagePath: _categoryImage(slug),
+          categoryColor: TikumColors.category(slug),
+          selected: _interests.contains(slug),
+          onTap: () => setState(() {
+            if (!_interests.remove(slug)) _interests.add(slug);
+          }),
+        ),
+      _caption('user rows'),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TikumUserRow(
+            initials: 'RK',
+            avatarColor: TikumColors.accent,
+            name: 'Raka Pratama',
+            subtitle: '@raka · attended 24 of 24',
+            trailing: TikumApproveButtons(
+              onReject: () => _toast('Rejected'),
+              onApprove: () => _toast('Approved'),
+            ),
+          ),
+          TikumUserRow(
+            initials: 'TK',
+            avatarColor: sports,
+            name: 'Tika',
+            subtitle: 'Friend',
+            trailing: TikumButton(
+              label: 'Invite',
+              variant: TikumButtonVariant.secondary,
+              size: TikumButtonSize.small,
+              expand: false,
+              onPressed: () {},
+            ),
+          ),
+          TikumUserRow(
+            initials: 'DM',
+            avatarColor: games,
+            name: 'Dimas',
+            subtitle: 'Host',
+            trailing: const TikumTag('HOST'),
+          ),
+        ],
+      ),
+      _caption('stats (plain, card)'),
+      const Row(
+        spacing: 24,
+        children: [
+          TikumStat(value: '24', label: 'Attended'),
+          TikumStat(value: '6', label: 'Hosted'),
+        ],
+      ),
+      const Row(
+        spacing: 12,
+        children: [
+          Expanded(
+            child: TikumStat(value: '24', label: 'Attended', card: true),
+          ),
+          Expanded(
+            child: TikumStat(value: '6', label: 'Hosted', card: true),
+          ),
+          Expanded(
+            child: TikumStat(value: '100%', label: 'Show-up', card: true),
+          ),
+        ],
+      ),
+      _caption('distance slider'),
+      Text(
+        'Distance from you: within $_distanceKm km',
+        style: TikumText.body14SemiBold,
+      ),
+      TikumDistanceSlider(
+        valueKm: _distanceKm,
+        onChanged: (km) => setState(() => _distanceKm = km),
+      ),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            'Under 1 km',
+            style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+          ),
+          Text(
+            'Over 20 km',
+            style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+          ),
+        ],
+      ),
+      _caption('radio rows'),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, label) in const [
+            'Everyone',
+            'Friends only',
+            'Nobody',
+          ].indexed)
+            TikumRadioRow(
+              label: label,
+              selected: _radioIndex == i,
+              onTap: () => setState(() => _radioIndex = i),
+            ),
+        ],
+      ),
+      _caption('nav card'),
+      TikumNavCard(
+        icon: TikumIcons.users,
+        title: 'Join requests',
+        detail: 'Review who wants to join',
+        badgeCount: 3,
+        onTap: () => _toast('Nav card tapped'),
+      ),
+      _caption('auth widgets'),
+      const Align(alignment: Alignment.centerLeft, child: TikumLogo()),
+      const TikumOrDivider(),
+      TikumGoogleButton(onPressed: () => _toast('Google tapped')),
+      TikumAuthFooter(
+        prompt: "Don't have an account?",
+        link: 'Sign up',
+        onLink: () => _toast('Sign up tapped'),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -549,6 +913,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           ..._labelsSection(),
           ..._feedbackSection(),
           ..._barsSection(),
+          ..._sessionWidgetsSection(),
         ],
       ),
     );
