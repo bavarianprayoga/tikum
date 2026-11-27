@@ -43,7 +43,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       ),
       children: [
         const Align(alignment: Alignment.centerLeft, child: TikumLogo()),
-        const Semantics(
+        Semantics(
           header: true,
           child: Text('Reset password', style: TikumText.title24),
         ),

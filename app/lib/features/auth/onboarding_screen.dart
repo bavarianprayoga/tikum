@@ -89,7 +89,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 children: [
-                  const Semantics(
+                  Semantics(
                     header: true,
                     child: Text('What are you into?', style: TikumText.title24),
                   ),

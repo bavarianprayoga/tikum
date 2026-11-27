@@ -11,7 +11,9 @@ import 'package:tikum/main.dart';
 /// A [TikumApi] whose sample backend reads the fixtures straight from disk
 /// (the test runs in app/), so loading finishes inside the fake-async zone.
 TikumApi fileBackedApi() => TikumApi(
-  backend: SampleBackend(loadAsset: (key) async => File(key).readAsStringSync()),
+  backend: SampleBackend(
+    loadAsset: (key) async => File(key).readAsStringSync(),
+  ),
 );
 
 /// Pumps the app in the 412x917 Figma frame. [signedIn] overrides

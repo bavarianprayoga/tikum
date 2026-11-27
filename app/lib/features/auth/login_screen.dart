@@ -60,7 +60,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
       children: [
         const Align(alignment: Alignment.centerLeft, child: TikumLogo()),
-        const Semantics(
+        Semantics(
           header: true,
           child: Text('Log in', style: TikumText.title24),
         ),

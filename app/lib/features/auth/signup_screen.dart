@@ -59,7 +59,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       ),
       children: [
         const Align(alignment: Alignment.centerLeft, child: TikumLogo()),
-        const Semantics(
+        Semantics(
           header: true,
           child: Text('Create your account', style: TikumText.title24),
         ),

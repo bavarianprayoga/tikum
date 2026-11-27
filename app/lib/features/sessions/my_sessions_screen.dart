@@ -44,7 +44,9 @@ String? listNoteOf(Session s) {
   }
   if (s.isRescheduled) {
     final to = s.rescheduledTo;
-    return to == null ? 'Rescheduled' : 'Rescheduled to ${dayLabel(to.startTime)}';
+    return to == null
+        ? 'Rescheduled'
+        : 'Rescheduled to ${dayLabel(to.startTime)}';
   }
   return null;
 }

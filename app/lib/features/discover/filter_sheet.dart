@@ -238,9 +238,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       }
       _update(next);
     } else {
-      var next = _query.copyWith(
-        maxFee: picked == _feeCeiling ? null : picked,
-      );
+      var next = _query.copyWith(maxFee: picked == _feeCeiling ? null : picked);
       if (next.minFee != null && next.minFee! > picked) {
         next = next.copyWith(minFee: null);
       }
@@ -473,7 +471,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                       ),
                     ),
                   ),
-                  const Semantics(
+                  Semantics(
                     header: true,
                     child: Text('Filter', style: TikumText.title20),
                   ),
@@ -499,7 +497,12 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + media.padding.bottom),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                0,
+                20,
+                24 + media.padding.bottom,
+              ),
               child: Row(
                 spacing: 12,
                 children: [

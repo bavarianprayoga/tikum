@@ -100,7 +100,7 @@ class _CategoryList extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Semantics(
+        Semantics(
           header: true,
           child: Text('Browse categories', style: TikumText.title18),
         ),
@@ -167,7 +167,8 @@ class _SearchResults extends ConsumerWidget {
               TikumEmptyState(
                 icon: TikumIcons.search,
                 title: 'No sessions found',
-                body: 'Try a different word, a wider distance, or another date.',
+                body:
+                    'Try a different word, a wider distance, or another date.',
                 action: TikumButton(
                   label: 'Browse categories',
                   variant: TikumButtonVariant.secondary,
