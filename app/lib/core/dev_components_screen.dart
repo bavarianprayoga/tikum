@@ -5,6 +5,7 @@ import 'theme.dart';
 import 'widgets/bars.dart';
 import 'widgets/buttons.dart';
 import 'widgets/feedback.dart';
+import 'widgets/host_widgets.dart';
 import 'widgets/icon.dart';
 import 'widgets/inputs.dart';
 import 'widgets/labels.dart';
@@ -89,11 +90,17 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
   int _distanceKm = 8;
   final _interests = <String>{'sports'};
   int _radioIndex = 0;
+  final _mapSearch = TextEditingController();
+  bool _autoCancel = true;
+  bool _came = true;
+  bool _noShow = false;
+  int _areaIndex = 0;
 
   @override
   void dispose() {
     _typed.dispose();
     _search.dispose();
+    _mapSearch.dispose();
     super.dispose();
   }
 
@@ -898,6 +905,158 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     ]);
   }
 
+  static const _areas = <(String, String)>[
+    ('Cipulir', 'Kebayoran Lama · South Jakarta'),
+    ('Grogol Selatan', 'Kebayoran Lama · South Jakarta'),
+    ('Kebayoran Lama Utara', 'Kebayoran Lama · South Jakarta'),
+    ('Kebayoran Lama Selatan', 'Kebayoran Lama · South Jakarta'),
+    ('Ulujami', 'Pesanggrahan · South Jakarta'),
+    ('Petukangan Utara', 'Pesanggrahan · South Jakarta'),
+  ];
+
+  static const _places = <(String, String)>[
+    (
+      'Leo Sport Hall Futsal & Badminton',
+      'Jl. Raya Kby. Lama No.182, Cipulir, Kota Jakarta Selatan',
+    ),
+    ('Leo Sport Futsal', 'Pondok Kacang Timur, Kota Tangerang Selatan'),
+    ('Leo Sport Center', 'Kelapa Gading, Kota Jakarta Utara'),
+    ('Leo Sports Badminton', 'Sudimara Barat, Kota Tangerang'),
+  ];
+
+  List<Widget> _hostWidgetsSection() {
+    return _section('Host widgets', [
+      _caption('toggle row'),
+      TikumToggleRow(
+        label: 'Auto-cancel if under minimum',
+        description:
+            'Cancel if fewer than 4 have joined at the confirmation deadline',
+        value: _autoCancel,
+        onChanged: (value) => setState(() => _autoCancel = value),
+      ),
+      _caption('place rows'),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TikumPlaceRow(
+            title: 'Use current location',
+            icon: TikumIcons.locate,
+            onTap: () => _toast('Current location tapped'),
+          ),
+          const TikumDivider(),
+          for (final (title, subtitle) in _places)
+            TikumPlaceRow(
+              title: title,
+              subtitle: subtitle,
+              onTap: () => _toast('$title tapped'),
+            ),
+        ],
+      ),
+      _caption('area rows'),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, (name, detail)) in _areas.indexed) ...[
+            if (i > 0) const TikumDivider(),
+            TikumAreaRow(
+              name: name,
+              detail: detail,
+              selected: _areaIndex == i,
+              onTap: () => setState(() => _areaIndex = i),
+            ),
+          ],
+        ],
+      ),
+      _caption('draft rows'),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TikumDraftRow(
+            title: 'Untitled session',
+            meta: 'Sat 15 Nov, 19:00 · Edited Fri 14 Nov',
+            onTap: () => _toast('Draft tapped'),
+            onDelete: () => _toast('Draft deleted'),
+          ),
+          const TikumDivider(),
+          TikumDraftRow(
+            title: 'Futsal Night',
+            meta: 'Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov',
+            swatchColor: TikumColors.category('sports'),
+            onTap: () => _toast('Draft tapped'),
+            onDelete: () => _toast('Draft deleted'),
+          ),
+        ],
+      ),
+      _caption('map view + pin'),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: const SizedBox(
+          height: 360,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              TikumMapView(),
+              Center(child: TikumMapPin()),
+            ],
+          ),
+        ),
+      ),
+      _caption('map pin'),
+      const Align(alignment: Alignment.centerLeft, child: TikumMapPin()),
+      _caption('map search bar (editable, read-only)'),
+      TikumMapSearchBar(
+        controller: _mapSearch,
+        onBack: () => _toast('Back tapped'),
+        onChanged: (_) {},
+      ),
+      TikumMapSearchBar(
+        onBack: () => _toast('Back tapped'),
+        onTap: () => _toast('Search tapped'),
+      ),
+      _caption('venue sheet body'),
+      MediaQuery.removePadding(
+        context: context,
+        removeBottom: true,
+        child: TikumVenueSheetBody(
+          placeName: 'Leo Sport Hall Futsal & Badminton',
+          address:
+              'Jl. Raya Kby. Lama No.182, RT.4/RW.3, Cipulir, Kec. Kebayoran '
+              'Lama, Kota Jakarta Selatan',
+          areaName: 'Cipulir',
+          areaDetail: 'Kebayoran Lama, South Jakarta',
+          onChangeArea: () => _toast('Change area tapped'),
+          onUse: () => _toast('Use this location tapped'),
+        ),
+      ),
+      _caption('attendance toggle (came, no-show)'),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TikumAttendanceToggle(
+          cameSelected: _came,
+          onChanged: (value) => setState(() => _came = value),
+        ),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TikumAttendanceToggle(
+          cameSelected: !_noShow,
+          onChanged: (value) => setState(() => _noShow = !value),
+        ),
+      ),
+      _caption('map preview'),
+      TikumMapPreview(onMovePin: () => _toast('Move pin tapped')),
+      _caption('bullet box'),
+      const TikumBulletBox(
+        lines: [
+          'A new session is created for Sun 23 Nov, 10:00',
+          'This session is marked Rescheduled and its chat is archived',
+          'The 2 participants get an invitation and decide again',
+          'The new session is also open to new people',
+        ],
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -914,6 +1073,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           ..._feedbackSection(),
           ..._barsSection(),
           ..._sessionWidgetsSection(),
+          ..._hostWidgetsSection(),
         ],
       ),
     );
