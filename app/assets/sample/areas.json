@@ -10,5 +10,14 @@
   {"id": 9, "name": "Serpong", "district": "Serpong", "city": "South Tangerang"},
   {"id": 10, "name": "Tebet", "district": "Tebet", "city": "South Jakarta"},
   {"id": 11, "name": "Ciputat", "district": "Ciputat", "city": "South Tangerang"},
-  {"id": 12, "name": "Cilandak", "district": "Cilandak", "city": "South Jakarta"}
+  {"id": 12, "name": "Cilandak", "district": "Cilandak", "city": "South Jakarta"},
+  {"id": 13, "name": "Cipulir", "district": "Kebayoran Lama", "city": "South Jakarta", "near_ids": [13, 14, 15, 16, 17, 18]},
+  {"id": 14, "name": "Grogol Selatan", "district": "Kebayoran Lama", "city": "South Jakarta"},
+  {"id": 15, "name": "Kebayoran Lama Utara", "district": "Kebayoran Lama", "city": "South Jakarta"},
+  {"id": 16, "name": "Kebayoran Lama Selatan", "district": "Kebayoran Lama", "city": "South Jakarta"},
+  {"id": 17, "name": "Ulujami", "district": "Pesanggrahan", "city": "South Jakarta"},
+  {"id": 18, "name": "Petukangan Utara", "district": "Pesanggrahan", "city": "South Jakarta"},
+  {"id": 19, "name": "Pondok Kacang Timur", "district": "Pondok Aren", "city": "South Tangerang"},
+  {"id": 20, "name": "Kelapa Gading Timur", "district": "Kelapa Gading", "city": "North Jakarta"},
+  {"id": 21, "name": "Sudimara Barat", "district": "Ciledug", "city": "Tangerang"}
 ]

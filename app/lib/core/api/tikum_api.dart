@@ -14,7 +14,8 @@ class TikumApiException implements Exception {
 }
 
 /// The single entry point for all data. Its shape matches the future HTTP
-/// client; in milestone 2 it is answered by an in-memory [SampleBackend].
+/// client; in milestones 2 and 3 it is answered by an in-memory
+/// [SampleBackend].
 class TikumApi {
   TikumApi({SampleBackend? backend}) : _backend = backend ?? SampleBackend();
 
@@ -28,6 +29,9 @@ class TikumApi {
 
   Future<Object?> patch(String path, {Object? body}) =>
       _backend.handle('PATCH', path, body: body);
+
+  Future<Object?> put(String path, {Object? body}) =>
+      _backend.handle('PUT', path, body: body);
 
   Future<Object?> delete(String path) => _backend.handle('DELETE', path);
 }
