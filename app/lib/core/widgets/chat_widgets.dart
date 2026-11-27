@@ -1,0 +1,1415 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../theme.dart';
+import 'buttons.dart';
+import 'icon.dart';
+import 'labels.dart';
+import 'ticket.dart';
+
+/// Media overlays (outside the token palette on purpose).
+const _white = Color(0xFFFFFFFF);
+const _black = Color(0xFF000000);
+const _black50 = Color(0x80000000);
+const _black55 = Color(0x8C000000);
+const _black60 = Color(0x99000000);
+
+final _mono11Muted = TikumText.mono11.copyWith(color: TikumColors.inkMuted);
+final _meta10 = TikumText.body11.copyWith(
+  fontSize: 10,
+  color: TikumColors.inkMuted,
+);
+
+/// One photo or video in a message or in the composer tray.
+class TikumMediaItem {
+  const TikumMediaItem({
+    required this.imagePath,
+    this.isVideo = false,
+    this.durationLabel,
+  });
+
+  final String imagePath;
+  final bool isVideo;
+
+  /// e.g. "0:12"; shown on video thumbs only.
+  final String? durationLabel;
+}
+
+// ---------------------------------------------------------------------------
+// Shared private parts
+// ---------------------------------------------------------------------------
+
+/// 48x48 tap target around a smaller icon.
+class _IconTap extends StatelessWidget {
+  const _IconTap({
+    required this.label,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: SizedBox(width: 48, height: 48, child: Center(child: child)),
+        ),
+      ),
+    );
+  }
+}
+
+/// 42px filled circle inside a 48x48 tap target. onTap null = 40% opacity.
+class _CircleButton extends StatelessWidget {
+  const _CircleButton({
+    required this.label,
+    required this.icon,
+    required this.iconSize,
+    required this.fill,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  final String label;
+  final TikumIcons icon;
+  final double iconSize;
+  final Color fill;
+  final Color iconColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.4,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: Material(
+                color: fill,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onTap,
+                  child: SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: Center(
+                      child: TikumIcon(icon, size: iconSize, color: iconColor),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayPainter extends CustomPainter {
+  const _PlayPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final path = Path()
+      ..moveTo(c.dx - 4, c.dy - 7)
+      ..lineTo(c.dx + 8, c.dy)
+      ..lineTo(c.dx - 4, c.dy + 7)
+      ..close();
+    canvas.drawPath(path, Paint()..color = _white);
+  }
+
+  @override
+  bool shouldRepaint(_PlayPainter oldDelegate) => false;
+}
+
+// ---------------------------------------------------------------------------
+// Avatars
+// ---------------------------------------------------------------------------
+
+/// Stacked pair of circles for group chats ([size] 44 in rows, 36 in the
+/// chat header). The front circle has a 2px Surface ring.
+class TikumGroupAvatar extends StatelessWidget {
+  const TikumGroupAvatar({
+    super.key,
+    required this.colors,
+    this.size = 44,
+    this.ringColor = TikumColors.surface,
+  });
+
+  /// (back, front) circle colours.
+  final (Color, Color) colors;
+  final double size;
+  final Color ringColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final circle = size * 30 / 44;
+    final (back, front) = colors;
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              child: Container(
+                width: circle,
+                height: circle,
+                decoration: BoxDecoration(color: back, shape: BoxShape.circle),
+              ),
+            ),
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Container(
+                width: circle + 4,
+                height: circle + 4,
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: ringColor,
+                  shape: BoxShape.circle,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: front,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Chat row (Inbox)
+// ---------------------------------------------------------------------------
+
+enum TikumChatRowType { dm, session, group }
+
+/// Inbox row, 64px high, radius 14, Surface. Archived session rows use the
+/// session type with a read-only preview. An empty [time] hides the time.
+/// dm: [initials] + [avatarColor]; session: [day] + [month] + [categoryColor];
+/// group: [groupColors].
+class TikumChatRow extends StatelessWidget {
+  const TikumChatRow({
+    super.key,
+    required this.type,
+    required this.title,
+    required this.time,
+    required this.preview,
+    this.unreadCount = 0,
+    this.initials = '',
+    this.avatarColor,
+    this.day = '',
+    this.month = '',
+    this.categoryColor = TikumColors.accent,
+    this.groupColors = const (TikumColors.accent, TikumColors.inkSubtle),
+    this.onTap,
+  });
+
+  final TikumChatRowType type;
+  final String title, time, preview;
+  final int unreadCount;
+  final String initials;
+  final Color? avatarColor;
+  final String day, month;
+  final Color categoryColor;
+  final (Color, Color) groupColors;
+  final VoidCallback? onTap;
+
+  static const _radius = BorderRadius.all(Radius.circular(14));
+
+  Widget _texts() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 2,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TikumText.title16,
+              ),
+            ),
+            if (time.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Text(time, maxLines: 1, style: _mono11Muted),
+            ],
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                preview,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TikumText.body14.copyWith(color: TikumColors.inkMuted),
+              ),
+            ),
+            if (unreadCount > 0) ...[
+              const SizedBox(width: 8),
+              TikumBadge(unreadCount),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _dateBlock() {
+    final base = TikumText.tag12.copyWith(
+      letterSpacing: 0,
+      color: TikumColors.onColor,
+    );
+    return ColoredBox(
+      color: categoryColor,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              day,
+              maxLines: 1,
+              style: base.copyWith(fontSize: 24, height: 1.1),
+            ),
+            Text(
+              month,
+              maxLines: 1,
+              style: base.copyWith(fontWeight: FontWeight.w600, height: 1.2),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget content;
+    if (type == TikumChatRowType.session) {
+      content = Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 56,
+            child: _dateBlock(),
+          ),
+          const Positioned(
+            left: 56,
+            top: 0,
+            bottom: 0,
+            child: TikumPerforation(vertical: true),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(76, 10, 12, 10),
+            child: _texts(),
+          ),
+        ],
+      );
+    } else {
+      content = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            if (type == TikumChatRowType.dm)
+              TikumAvatar(initials, size: 44, color: avatarColor)
+            else
+              TikumGroupAvatar(colors: groupColors),
+            const SizedBox(width: 12),
+            Expanded(child: _texts()),
+          ],
+        ),
+      );
+    }
+
+    final label = StringBuffer('$title. $preview');
+    if (time.isNotEmpty) label.write('. $time');
+    if (unreadCount > 0) label.write('. $unreadCount unread');
+
+    return Semantics(
+      button: onTap != null,
+      label: label.toString(),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        color: TikumColors.surface,
+        borderRadius: _radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: content,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Media thumb
+// ---------------------------------------------------------------------------
+
+/// Cover image with rounded corners. Videos add a centred play circle
+/// (unless [showPlayIcon] is false) and a bottom-left duration pill.
+class TikumMediaThumb extends StatelessWidget {
+  const TikumMediaThumb({
+    super.key,
+    required this.imagePath,
+    this.isVideo = false,
+    this.durationLabel,
+    this.width = 232,
+    this.height = 180,
+    this.radius = 12,
+    this.showPlayIcon = true,
+  });
+
+  final String imagePath;
+  final bool isVideo;
+  final String? durationLabel;
+  final double width, height, radius;
+  final bool showPlayIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = width < 100 ? 4.0 : 6.0;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset(
+              imagePath,
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+              errorBuilder: (context, error, stackTrace) =>
+                  const ColoredBox(color: TikumColors.surfaceMuted),
+            ),
+            if (isVideo && showPlayIcon)
+              const Center(
+                child: SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: _black50,
+                      shape: BoxShape.circle,
+                    ),
+                    child: CustomPaint(painter: _PlayPainter()),
+                  ),
+                ),
+              ),
+            if (isVideo && durationLabel != null)
+              Positioned(
+                left: inset,
+                bottom: inset,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _black55,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    durationLabel!,
+                    maxLines: 1,
+                    style: TikumText.body12Medium.copyWith(
+                      fontSize: 10,
+                      height: 1.3,
+                      color: _white,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Chat message
+// ---------------------------------------------------------------------------
+
+/// One message. Others: 28px avatar, optional [senderName] (session/group
+/// chats), Surface muted bubble, time. Me: right-aligned Ink bubble with time
+/// and [status] ("✓✓ Read" / "✓ Sent"). [media]: one item 232x180, two side
+/// by side 114x152, more as a 2-column grid. Bubbles are at most 70% of the
+/// parent width.
+class TikumChatBubble extends StatelessWidget {
+  const TikumChatBubble({
+    super.key,
+    required this.isMe,
+    this.senderName,
+    this.text,
+    required this.time,
+    this.status,
+    this.initials = '',
+    this.avatarColor,
+    this.media = const [],
+    this.onMediaTap,
+    this.onLongPress,
+  });
+
+  final bool isMe;
+  final String? senderName;
+  final String? text;
+  final String time;
+  final String? status;
+  final String initials;
+  final Color? avatarColor;
+  final List<TikumMediaItem> media;
+  final ValueChanged<int>? onMediaTap;
+  final VoidCallback? onLongPress;
+
+  static const double _mediaWidth = 232;
+  static const _bubbleRadius = BorderRadius.all(Radius.circular(16));
+  static const _thumbRadius = BorderRadius.all(Radius.circular(12));
+
+  bool get _hasText => text != null && text!.isNotEmpty;
+
+  Widget _thumb(int index, double width, double height) {
+    final item = media[index];
+    final tap = onMediaTap == null ? null : () => onMediaTap!(index);
+    return Semantics(
+      button: tap != null,
+      label: item.isVideo ? 'Video ${index + 1}' : 'Photo ${index + 1}',
+      onTap: tap,
+      onLongPress: onLongPress,
+      excludeSemantics: true,
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            TikumMediaThumb(
+              imagePath: item.imagePath,
+              isVideo: item.isVideo,
+              durationLabel: item.durationLabel,
+              width: width,
+              height: height,
+            ),
+            Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: _thumbRadius,
+                onTap: tap,
+                onLongPress: onLongPress,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _mediaLayout(double width) {
+    if (media.length == 1) {
+      return _thumb(0, width, width * 180 / _mediaWidth);
+    }
+    final cell = (width - 4) / 2;
+    if (media.length == 2) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _thumb(0, cell, cell * 152 / 114),
+          const SizedBox(width: 4),
+          _thumb(1, cell, cell * 152 / 114),
+        ],
+      );
+    }
+    final rows = <Widget>[];
+    for (var i = 0; i < media.length; i += 2) {
+      if (i + 1 < media.length) {
+        rows.add(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _thumb(i, cell, cell),
+              const SizedBox(width: 4),
+              _thumb(i + 1, cell, cell),
+            ],
+          ),
+        );
+      } else {
+        rows.add(_thumb(i, width, cell));
+      }
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: rows,
+    );
+  }
+
+  Widget _bubble(double maxWidth) {
+    final fill = isMe ? TikumColors.ink : TikumColors.surfaceMuted;
+    final textStyle = TikumText.body14.copyWith(
+      color: isMe ? TikumColors.onInk : TikumColors.ink,
+    );
+
+    final Widget inner;
+    if (media.isEmpty) {
+      inner = ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Text(text ?? '', style: textStyle),
+        ),
+      );
+    } else {
+      final mediaWidth = math.max(0.0, math.min(_mediaWidth, maxWidth - 8));
+      inner = SizedBox(
+        width: mediaWidth + 8,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _mediaLayout(mediaWidth),
+              if (_hasText)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 7, 8, 5),
+                  child: Text(text!, style: textStyle),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: fill,
+      borderRadius: _bubbleRadius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onLongPress: onLongPress, child: inner),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : 412.0;
+        final available = isMe ? width : width - 36;
+        final maxBubble = math.max(0.0, math.min(width * 0.7, available));
+        final bubble = _bubble(maxBubble);
+
+        if (isMe) {
+          return Align(
+            alignment: Alignment.centerRight,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                bubble,
+                const SizedBox(height: 3),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(time, style: _meta10),
+                    if (status != null) ...[
+                      const SizedBox(width: 4),
+                      Text(status!, style: _meta10),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TikumAvatar(initials, size: 28, color: avatarColor),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (senderName != null) ...[
+                    Text(
+                      senderName!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TikumText.body11.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: TikumColors.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                  ],
+                  bubble,
+                  const SizedBox(height: 3),
+                  Text(time, style: _meta10),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Centred day label ("Yesterday", "Today", "Wed 19 Nov").
+class TikumChatDay extends StatelessWidget {
+  const TikumChatDay(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Center(
+        child: Text(label, textAlign: TextAlign.center, style: _mono11Muted),
+      ),
+    );
+  }
+}
+
+/// Centred Surface muted pill ("Bima joined the session").
+class TikumSystemMessage extends StatelessWidget {
+  const TikumSystemMessage(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: TikumColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Chat header
+// ---------------------------------------------------------------------------
+
+/// Chat app bar. Includes top safe-area padding. [avatar] e.g. TikumAvatar
+/// size 36 or TikumGroupAvatar size 36. [media] = viewer variant: black
+/// background, no avatar, no bottom line, download + more actions.
+/// onBack default = Navigator.maybePop.
+class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
+  const TikumChatHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.avatar,
+    this.onBack,
+    this.onMore,
+    this.media = false,
+    this.onDownload,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? avatar;
+  final VoidCallback? onBack, onMore, onDownload;
+  final bool media;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(62);
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: media ? _black : TikumColors.canvas,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: media
+              ? null
+              : const Border(bottom: BorderSide(color: TikumColors.border)),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 62),
+            // 48px tap boxes carry 12px of spacing around the 24px icons, so
+            // the outer padding is 4 instead of 16.
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                children: [
+                  _IconTap(
+                    label: 'Back',
+                    onTap: onBack ?? () => Navigator.of(context).maybePop(),
+                    child: const TikumIcon(TikumIcons.chevronLeft),
+                  ),
+                  if (!media && avatar != null) ...[
+                    ExcludeSemantics(child: avatar!),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TikumText.title16Bold.copyWith(fontSize: 17),
+                          ),
+                        ),
+                        if (subtitle != null)
+                          Text(
+                            subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TikumText.body12.copyWith(
+                              color: TikumColors.inkMuted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (media)
+                    _IconTap(
+                      label: 'Download',
+                      onTap: onDownload,
+                      child: const TikumIcon(TikumIcons.download),
+                    ),
+                  _IconTap(
+                    label: 'More options',
+                    onTap: onMore,
+                    child: const TikumIcon(TikumIcons.more),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Pinned session
+// ---------------------------------------------------------------------------
+
+/// Session card pinned above the messages of a session chat. The whole card
+/// is the "View" tap target. The screen adds the 10,16 outer padding.
+class TikumPinnedSession extends StatelessWidget {
+  const TikumPinnedSession({
+    super.key,
+    required this.timeLabel,
+    required this.categoryColor,
+    required this.title,
+    required this.detail,
+    this.onView,
+  });
+
+  final String timeLabel;
+  final Color categoryColor;
+  final String title, detail;
+  final VoidCallback? onView;
+
+  static const _shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(12)),
+    side: BorderSide(color: TikumColors.border),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: onView != null,
+      label: '$title, $timeLabel. $detail. View session',
+      onTap: onView,
+      excludeSemantics: true,
+      child: Material(
+        color: TikumColors.surface,
+        shape: _shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onView,
+          customBorder: _shape,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: categoryColor,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    timeLabel,
+                    maxLines: 1,
+                    style: TikumText.tag12.copyWith(
+                      fontSize: 16,
+                      letterSpacing: 0,
+                      color: TikumColors.onColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TikumText.body15SemiBold,
+                      ),
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TikumText.body13.copyWith(
+                          color: TikumColors.inkMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text('View', style: TikumText.body13Medium),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Composer
+// ---------------------------------------------------------------------------
+
+/// Message composer. Includes bottom safe-area padding. Send is enabled when
+/// the [controller] has text or [attachments] is not empty, and at most
+/// [maxAttachments] items are attached. [readOnly] shows the lock line instead.
+class TikumComposer extends StatelessWidget {
+  const TikumComposer({
+    super.key,
+    this.controller,
+    this.focusNode,
+    this.onSend,
+    this.onAttach,
+    this.attachments = const [],
+    this.onRemove,
+    this.onAddMore,
+    this.maxAttachments = 10,
+    this.readOnly = false,
+    this.readOnlyLabel = 'Archived chat · read-only',
+  });
+
+  final TextEditingController? controller;
+  final FocusNode? focusNode;
+  final VoidCallback? onSend, onAttach, onAddMore;
+  final List<TikumMediaItem> attachments;
+  final ValueChanged<int>? onRemove;
+  final int maxAttachments;
+  final bool readOnly;
+  final String readOnlyLabel;
+
+  static final _noText = ValueNotifier<TextEditingValue>(
+    TextEditingValue.empty,
+  );
+
+  static const _pill = OutlineInputBorder(
+    borderRadius: BorderRadius.all(Radius.circular(22)),
+    borderSide: BorderSide.none,
+  );
+
+  Widget _readOnlyLine() {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 42),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const TikumIcon(
+            TikumIcons.lock,
+            size: 16,
+            color: TikumColors.inkMuted,
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              readOnlyLabel,
+              textAlign: TextAlign.center,
+              style: TikumText.body13Medium.copyWith(
+                color: TikumColors.inkMuted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tray() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: Row(
+        spacing: 8,
+        children: [
+          for (var i = 0; i < attachments.length; i++)
+            _TrayThumb(
+              item: attachments[i],
+              index: i,
+              onRemove: onRemove == null ? null : () => onRemove!(i),
+            ),
+          if (onAddMore != null) _AddMoreTile(onTap: onAddMore!),
+        ],
+      ),
+    );
+  }
+
+  Widget _editor() {
+    final hint = attachments.isEmpty ? 'Message' : 'Add a caption';
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (attachments.isNotEmpty) ...[_tray(), const SizedBox(height: 8)],
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            _CircleButton(
+              label: 'Attach photos or videos',
+              icon: TikumIcons.image,
+              iconSize: 20,
+              fill: TikumColors.surfaceMuted,
+              iconColor: TikumColors.ink,
+              onTap: onAttach,
+            ),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  minLines: 1,
+                  maxLines: 5,
+                  keyboardType: TextInputType.multiline,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: TikumText.body14,
+                  cursorColor: TikumColors.accent,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: hint,
+                    hintStyle: TikumText.body14.copyWith(
+                      color: TikumColors.inkMuted,
+                    ),
+                    filled: true,
+                    fillColor: TikumColors.surfaceMuted,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    border: _pill,
+                    enabledBorder: _pill,
+                    focusedBorder: _pill,
+                    disabledBorder: _pill,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller ?? _noText,
+              builder: (context, value, _) {
+                final canSend =
+                    onSend != null &&
+                    attachments.length <= maxAttachments &&
+                    (value.text.trim().isNotEmpty || attachments.isNotEmpty);
+                return _CircleButton(
+                  label: 'Send',
+                  icon: TikumIcons.send,
+                  iconSize: 18,
+                  fill: TikumColors.ink,
+                  iconColor: TikumColors.onInk,
+                  onTap: canSend ? onSend : null,
+                );
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.of(context).padding.bottom;
+    final bottom = inset + 12 > 28 ? inset + 12 : 28.0;
+
+    return Material(
+      color: TikumColors.surface,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: TikumColors.border)),
+        ),
+        // The 48px tap boxes add 3px around the 42px circles, so the editor
+        // padding is 3px smaller than the Figma 10,16,28,16.
+        child: Padding(
+          padding: readOnly
+              ? EdgeInsets.fromLTRB(16, 10, 16, bottom)
+              : EdgeInsets.fromLTRB(13, 7, 13, bottom - 3),
+          child: readOnly ? _readOnlyLine() : _editor(),
+        ),
+      ),
+    );
+  }
+}
+
+/// 64x64 attachment preview with a remove button at the top-right.
+class _TrayThumb extends StatelessWidget {
+  const _TrayThumb({
+    required this.item,
+    required this.index,
+    required this.onRemove,
+  });
+
+  final TikumMediaItem item;
+  final int index;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = item.durationLabel;
+    final label = item.isVideo
+        ? (duration == null
+              ? 'Video ${index + 1}'
+              : 'Video ${index + 1}, $duration')
+        : 'Photo ${index + 1}';
+    return SizedBox(
+      width: 64,
+      height: 64,
+      child: Stack(
+        children: [
+          Semantics(
+            label: label,
+            image: true,
+            excludeSemantics: true,
+            child: TikumMediaThumb(
+              imagePath: item.imagePath,
+              isVideo: item.isVideo,
+              durationLabel: item.durationLabel,
+              width: 64,
+              height: 64,
+              radius: 10,
+              showPlayIcon: false,
+            ),
+          ),
+          if (onRemove != null)
+            Positioned(
+              top: 0,
+              right: 0,
+              child: Semantics(
+                button: true,
+                label: 'Remove item ${index + 1}',
+                onTap: onRemove,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onRemove,
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(
+                            color: _black60,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const TikumIcon(
+                            TikumIcons.x,
+                            size: 12,
+                            color: _white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 64x64 "Add more" tile with a Border strong stroke and a plus icon.
+class _AddMoreTile extends StatelessWidget {
+  const _AddMoreTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  static const _shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(10)),
+    side: BorderSide(color: TikumColors.borderStrong),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Add more',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        color: TikumColors.surface,
+        shape: _shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: _shape,
+          child: const SizedBox(
+            width: 64,
+            height: 64,
+            child: Center(child: TikumIcon(TikumIcons.plus, size: 20)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Message request card
+// ---------------------------------------------------------------------------
+
+/// Message request: sender, first message, context line, then a perforation
+/// and Block / Delete / Accept actions.
+class TikumRequestCard extends StatelessWidget {
+  const TikumRequestCard({
+    super.key,
+    required this.name,
+    required this.initials,
+    this.avatarColor,
+    required this.attendedText,
+    required this.time,
+    required this.message,
+    this.contextLine,
+    this.onBlock,
+    this.onDelete,
+    this.onAccept,
+  });
+
+  final String name, initials, attendedText, time, message;
+  final Color? avatarColor;
+  final String? contextLine;
+  final VoidCallback? onBlock, onDelete, onAccept;
+
+  static const _messageRadius = BorderRadius.only(
+    topLeft: Radius.circular(4),
+    topRight: Radius.circular(14),
+    bottomRight: Radius.circular(14),
+    bottomLeft: Radius.circular(14),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final muted13 = TikumText.body13.copyWith(color: TikumColors.inkMuted);
+
+    return Material(
+      color: TikumColors.surface,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                Row(
+                  children: [
+                    TikumAvatar(initials, size: 44, color: avatarColor),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TikumText.title16,
+                          ),
+                          Text(attendedText, style: muted13),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(time, maxLines: 1, style: _mono11Muted),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: TikumColors.surfaceMuted,
+                    borderRadius: _messageRadius,
+                  ),
+                  child: Text(message, style: TikumText.body14),
+                ),
+                if (contextLine != null)
+                  Row(
+                    children: [
+                      const TikumIcon(
+                        TikumIcons.ticket,
+                        size: 14,
+                        color: TikumColors.inkMuted,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          contextLine!,
+                          style: TikumText.body12.copyWith(
+                            color: TikumColors.inkMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          const TikumPerforation(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 14, 14),
+            // The buttons contain Flexible labels, so each one gets a bounded
+            // width here (a Spacer would leave them unbounded).
+            child: Row(
+              children: [
+                Flexible(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TikumTextButton(
+                      label: 'Block',
+                      tone: TikumTone.alert,
+                      onPressed: onBlock,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Flexible(
+                        child: TikumButton(
+                          label: 'Delete',
+                          variant: TikumButtonVariant.secondary,
+                          size: TikumButtonSize.small,
+                          expand: false,
+                          onPressed: onDelete,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: TikumButton(
+                          label: 'Accept',
+                          size: TikumButtonSize.small,
+                          expand: false,
+                          onPressed: onAccept,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
