@@ -91,13 +91,11 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
   int _distanceKm = 8;
   final _interests = <String>{'sports'};
   int _radioIndex = 0;
-<<<<<<< HEAD
   final _mapSearch = TextEditingController();
   bool _autoCancel = true;
   bool _came = true;
   bool _noShow = false;
   int _areaIndex = 0;
-=======
   final _composerText = TextEditingController();
   final _captionText = TextEditingController(
     text: 'Games are set up at the long table at the back',
@@ -111,18 +109,14 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     ),
     TikumMediaItem(imagePath: _categoryImage('food_drinks')),
   ];
->>>>>>> kiro/m4-widgets
 
   @override
   void dispose() {
     _typed.dispose();
     _search.dispose();
-<<<<<<< HEAD
     _mapSearch.dispose();
-=======
     _composerText.dispose();
     _captionText.dispose();
->>>>>>> kiro/m4-widgets
     super.dispose();
   }
 
@@ -927,7 +921,6 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     ]);
   }
 
-<<<<<<< HEAD
   static const _areas = <(String, String)>[
     ('Cipulir', 'Kebayoran Lama · South Jakarta'),
     ('Grogol Selatan', 'Kebayoran Lama · South Jakarta'),
@@ -1076,7 +1069,10 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           'The 2 participants get an invitation and decide again',
           'The new session is also open to new people',
         ],
-=======
+      ),
+    ]);
+  }
+
   List<Widget> _chatWidgetsSection() {
     final games = TikumColors.category('games');
     final sports = TikumColors.category('sports');
@@ -1348,7 +1344,6 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         onBlock: () => _toast('Block tapped'),
         onDelete: () => _toast('Message request deleted'),
         onAccept: () => _toast('Accept tapped'),
->>>>>>> kiro/m4-widgets
       ),
     ]);
   }
@@ -1369,18 +1364,15 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           ..._feedbackSection(),
           ..._barsSection(),
           ..._sessionWidgetsSection(),
-<<<<<<< HEAD
           ..._hostWidgetsSection(),
-=======
           ..._chatWidgetsSection(),
->>>>>>> kiro/m4-widgets
         ],
       ),
     );
   }
 }
 
-class _Swatch extends void StatelessWidget {
+class _Swatch extends StatelessWidget {
   const _Swatch(this.name, this.color);
 
   final String name;
@@ -1410,7 +1402,7 @@ class _Swatch extends void StatelessWidget {
   }
 }
 
-class _IconCell extends void StatelessWidget {
+class _IconCell extends StatelessWidget {
   const _IconCell(this.icon);
 
   final TikumIcons icon;
