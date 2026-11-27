@@ -1,23 +1,39 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'features/auth/auth_state.dart';
 
-void main() => runApp(const TikumApp());
+void main() => runApp(const ProviderScope(child: TikumApp()));
 
-class TikumApp extends StatefulWidget {
+class TikumApp extends ConsumerStatefulWidget {
   const TikumApp({super.key});
 
   @override
-  State<TikumApp> createState() => _TikumAppState();
+  ConsumerState<TikumApp> createState() => _TikumAppState();
 }
 
-class _TikumAppState extends State<TikumApp> {
-  late final _router = createRouter();
+class _TikumAppState extends ConsumerState<TikumApp> {
+  /// Bridges [authProvider] to the router's refreshListenable.
+  late final ValueNotifier<AuthState> _auth;
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    _auth = ValueNotifier(ref.read(authProvider));
+    ref.listenManual<AuthState>(authProvider, (previous, next) {
+      _auth.value = next;
+    });
+    _router = createRouter(auth: _auth);
+  }
 
   @override
   void dispose() {
     _router.dispose();
+    _auth.dispose();
     super.dispose();
   }
 

@@ -24,12 +24,26 @@ class ProfileScreen extends StatelessWidget {
               body: 'Coming in milestone 5.',
             ),
             if (kDebugMode)
-              TikumButton(
-                label: 'Component gallery',
-                variant: TikumButtonVariant.secondary,
-                size: TikumButtonSize.medium,
-                expand: false,
-                onPressed: () => context.push('/dev/components'),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                alignment: WrapAlignment.center,
+                children: [
+                  TikumButton(
+                    label: 'Component gallery',
+                    variant: TikumButtonVariant.secondary,
+                    size: TikumButtonSize.medium,
+                    expand: false,
+                    onPressed: () => context.push('/dev/components'),
+                  ),
+                  TikumButton(
+                    label: 'Figma frames',
+                    variant: TikumButtonVariant.secondary,
+                    size: TikumButtonSize.medium,
+                    expand: false,
+                    onPressed: () => context.push('/dev/frames'),
+                  ),
+                ],
               ),
           ],
         ),

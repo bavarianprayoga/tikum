@@ -1,27 +1,58 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show ValueListenable, kDebugMode;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/auth/auth_state.dart';
+import '../features/auth/login_screen.dart';
+import '../features/auth/onboarding_screen.dart';
+import '../features/auth/reset_password_screen.dart';
+import '../features/auth/signup_screen.dart';
 import '../features/chats/inbox_screen.dart';
+import '../features/discover/category_screen.dart';
 import '../features/discover/discover_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/sessions/create_session_screen.dart';
 import '../features/sessions/my_sessions_screen.dart';
+import '../features/sessions/session_detail_screen.dart';
 import '../features/users/profile_screen.dart';
 import 'dev_components_screen.dart';
+import 'dev_frames_screen.dart';
+import 'format.dart' show greeting;
+import 'models/models.dart';
+import 'providers.dart';
 import 'widgets/bars.dart';
 
-const _tabTitles = ['Home', 'Discover', 'Create', 'Inbox', 'Sessions'];
+const _authRoutes = {'/login', '/signup', '/reset-password'};
 
-/// Builds a new router. A function (not a global) so every test gets a fresh one.
-GoRouter createRouter() {
+const _categoryPrefix = '/discover/category/';
+
+/// Builds a new router. A function (not a global) so every test gets a fresh
+/// one. [auth] drives the sign-in redirects and refreshes the router when it
+/// changes; null = always signed in (no redirects).
+GoRouter createRouter({ValueListenable<AuthState>? auth}) {
   return GoRouter(
     initialLocation: '/home',
+    refreshListenable: auth,
+    redirect: (context, state) {
+      final current = auth?.value;
+      if (current == null) return null;
+      final location = state.matchedLocation;
+      final onAuthRoute = _authRoutes.contains(location);
+      if (!current.signedIn) return onAuthRoute ? null : '/login';
+      if (current.needsOnboarding) {
+        return location == '/onboarding' ? null : '/onboarding';
+      }
+      if (onAuthRoute) return '/home';
+      return null;
+    },
     routes: [
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            _AppShell(navigationShell: navigationShell),
+        builder: (context, state, navigationShell) => _AppShell(
+          navigationShell: navigationShell,
+          location: state.uri.path,
+        ),
         branches: [
           StatefulShellBranch(
             routes: [
@@ -36,6 +67,15 @@ GoRouter createRouter() {
               GoRoute(
                 path: '/discover',
                 builder: (context, state) => const DiscoverScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'category/:slug',
+                    builder: (context, state) => CategoryScreen(
+                      key: ValueKey(state.pathParameters['slug']),
+                      slug: state.pathParameters['slug']!,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -66,6 +106,27 @@ GoRouter createRouter() {
         ],
       ),
       GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/signup',
+        builder: (context, state) => const SignupScreen(),
+      ),
+      GoRoute(
+        path: '/reset-password',
+        builder: (context, state) => const ResetPasswordScreen(),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/session/:id',
+        builder: (context, state) =>
+            SessionDetailScreen(sessionId: state.pathParameters['id']!),
+      ),
+      GoRoute(
         path: '/notifications',
         builder: (context, state) => const NotificationsScreen(),
       ),
@@ -73,31 +134,71 @@ GoRouter createRouter() {
         path: '/profile',
         builder: (context, state) => const ProfileScreen(),
       ),
-      if (kDebugMode)
+      if (kDebugMode) ...[
         GoRoute(
           path: '/dev/components',
           builder: (context, state) => const DevComponentsScreen(),
         ),
+        GoRoute(
+          path: '/dev/frames',
+          builder: (context, state) => const DevFramesScreen(),
+        ),
+      ],
     ],
   );
 }
 
 /// Top bar + tab bar around the five tab screens.
-class _AppShell extends StatelessWidget {
-  const _AppShell({required this.navigationShell});
+class _AppShell extends ConsumerWidget {
+  const _AppShell({required this.navigationShell, required this.location});
 
   final StatefulNavigationShell navigationShell;
 
+  /// Current path, e.g. "/discover/category/sports".
+  final String location;
+
+  String? get _categorySlug {
+    if (!location.startsWith(_categoryPrefix)) return null;
+    final slug = location.substring(_categoryPrefix.length).split('/').first;
+    return slug.isEmpty ? null : slug;
+  }
+
+  String _categoryName(WidgetRef ref, String slug) {
+    final categories = ref.watch(categoriesProvider);
+    if (categories.hasValue) {
+      for (final c in categories.requireValue) {
+        if (c.slug == slug) return c.name;
+      }
+    }
+    return slug;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final index = navigationShell.currentIndex;
+    final meAsync = ref.watch(meProvider);
+    final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
+    final slug = index == 1 ? _categorySlug : null;
+
+    final String title = switch (index) {
+      0 => me == null ? 'Home' : greeting(me.firstName),
+      1 => slug == null ? 'Discover' : _categoryName(ref, slug),
+      2 => 'Create',
+      3 => 'Inbox',
+      _ => 'Sessions',
+    };
+
     return Scaffold(
       appBar: TikumTopBar(
-        title: _tabTitles[index],
-        unread: true,
-        initials: 'AW',
+        title: title,
+        unread: (me?.unreadNotifications ?? 0) > 0,
+        initials: me?.initials ?? '',
         onNotifications: () => context.push('/notifications'),
         onProfile: () => context.push('/profile'),
+        onBack: slug == null ? null : () => context.go('/discover'),
+        onPast: index == 4
+            ? () => ref.read(showPastProvider.notifier).toggle()
+            : null,
       ),
       body: navigationShell,
       bottomNavigationBar: TikumTabBar(
