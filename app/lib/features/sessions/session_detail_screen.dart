@@ -1,0 +1,821 @@
+import 'package:add_2_calendar/add_2_calendar.dart' as cal;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../core/format.dart';
+import '../../core/models/models.dart' show Session;
+import '../../core/providers.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/bars.dart';
+import '../../core/widgets/buttons.dart';
+import '../../core/widgets/feedback.dart';
+import '../../core/widgets/icon.dart';
+import '../../core/widgets/labels.dart';
+import '../../core/widgets/ticket.dart';
+
+/// Session details, participant view (Figma 9a-9ab). The host view is
+/// milestone 3; for now a host sees the ticket with a HOST tag.
+class SessionDetailScreen extends ConsumerWidget {
+  const SessionDetailScreen({super.key, required this.sessionId});
+
+  final String sessionId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(sessionProvider(sessionId));
+    final session = async.value;
+
+    final Widget body;
+    Widget? bottomBar;
+    if (session != null) {
+      body = _SessionDetailBody(session: session);
+      bottomBar = _SessionActionBar(session: session);
+    } else if (async.hasError) {
+      body = const SingleChildScrollView(
+        child: TikumEmptyState(
+          icon: TikumIcons.alert,
+          title: "Couldn't load this session",
+        ),
+      );
+    } else {
+      body = const Center(
+        child: CircularProgressIndicator(color: TikumColors.accent),
+      );
+    }
+
+    return Scaffold(
+      appBar: TikumPageHeader(
+        title: 'Session',
+        actionIcon: TikumIcons.more,
+        onAction: session == null
+            ? null
+            : () => _openOptionsSheet(context, session),
+      ),
+      body: body,
+      bottomNavigationBar: bottomBar,
+    );
+  }
+}
+
+// ---------------------------------------------------------------- state
+
+/// What the screen shows, derived from the session data.
+enum _View {
+  host,
+  rescheduledOld,
+  cancelled,
+  ended,
+  joined,
+  requested,
+  invited,
+  invitationExpired,
+  full,
+  canJoin,
+  closed,
+}
+
+_View _viewOf(Session s) {
+  if (s.isHost) return _View.host;
+  if (s.isRescheduled) return _View.rescheduledOld;
+  if (s.isCancelled) return _View.cancelled;
+  if (s.isEnded) return _View.ended;
+  if (s.isJoined) return _View.joined;
+  if (s.isPending) return _View.requested;
+  if (s.isInvited) return _View.invited;
+  if (s.myInvitation?.isExpired ?? false) return _View.invitationExpired;
+  if (s.isFull) return _View.full;
+  if (s.canJoin) return _View.canJoin;
+  return _View.closed;
+}
+
+bool _invitedByReschedule(Session s) =>
+    s.myInvitation != null &&
+    s.myInvitation!.isFromReschedule &&
+    s.rescheduledFrom != null;
+
+String _inviteLink(Session s) => 'https://tikum.app/s/${s.id}';
+
+/// The invitation's valid-until moment (= the confirmation deadline).
+DateTime _validUntil(Session s) =>
+    s.myInvitation?.validUntil ?? s.confirmationDeadline;
+
+String? _privacyLabel(Session s) => switch (s.privacy) {
+  'request' => 'REQUEST TO JOIN',
+  'open' => 'OPEN',
+  'friend_only' => 'FRIENDS ONLY',
+  _ => null,
+};
+
+List<(String, TikumTagStyle)> _tags(Session s, _View v) {
+  final String? status = switch (v) {
+    _View.host => 'HOST',
+    _View.rescheduledOld => s.isReplaced ? 'REPLACED' : 'RESCHEDULED',
+    _View.cancelled => 'CANCELLED',
+    _View.ended => s.isJoined ? 'JOINED' : null,
+    _View.joined => 'JOINED',
+    _View.requested => 'REQUESTED',
+    _View.invited => 'INVITED',
+    _View.invitationExpired => 'EXPIRED',
+    _ => null,
+  };
+
+  final String? second;
+  if (v == _View.rescheduledOld || v == _View.cancelled) {
+    second = null;
+  } else if (v == _View.ended) {
+    second = 'ENDED';
+  } else if ((v == _View.joined || v == _View.host) &&
+      (s.isConfirmed || s.isPastDeadline)) {
+    second = 'CONFIRMED';
+  } else {
+    second = _privacyLabel(s);
+  }
+
+  return [
+    if (status != null) (status, TikumTagStyle.strong),
+    if (second != null) (second, TikumTagStyle.outline),
+  ];
+}
+
+String _calendarDetail(Session s, _View v) {
+  if (v == _View.rescheduledOld) {
+    if (s.isReplaced) return 'Replaced by a new session';
+    final to = s.rescheduledTo;
+    return to == null
+        ? 'Rescheduled'
+        : 'Rescheduled to ${dayLabel(to.startTime)}';
+  }
+  if (v == _View.cancelled) return 'Cancelled';
+  if (v == _View.ended) return 'Ended at ${timeLabel(s.endTime)}';
+  if ((v == _View.invited || v == _View.invitationExpired) &&
+      _invitedByReschedule(s)) {
+    return 'Was ${dayTimeLabel(s.rescheduledFrom!.startTime)}';
+  }
+  if (s.isPastDeadline) {
+    return 'Deadline was ${dayTimeLabel(s.confirmationDeadline)}';
+  }
+  return 'Deadline: ${dayTimeLabel(s.confirmationDeadline)}';
+}
+
+String _venueDetail(Session s) {
+  final km = s.distanceKm;
+  if (km == null || s.isInactive) return s.area.nameWithCity;
+  return '${s.area.nameWithCity} · ${distanceLabel(km)}';
+}
+
+/// "Running" for "Morning Run 5K" (matched against the category's
+/// activities), else the category label.
+String _activityName(Session s) {
+  final activities = s.category.activities;
+  if (activities != null) {
+    final words = s.name
+        .toLowerCase()
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((w) => w.length >= 3)
+        .toList();
+    for (final raw in activities.split(',')) {
+      final activity = raw.trim().replaceAll('.', '');
+      if (activity.length < 3) continue;
+      final stem = activity.substring(0, 3).toLowerCase();
+      if (words.any((w) => w.startsWith(stem))) return activity;
+    }
+  }
+  return s.categoryLabel;
+}
+
+String _others(int n) => n == 1 ? '1 other' : '$n others';
+
+String _joinNames(List<String> names) {
+  if (names.length <= 1) return names.join();
+  return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+}
+
+/// Caption beside the participant avatars.
+String _participantsCaption(Session s) {
+  final String text;
+  final hostFirst = s.host.firstName;
+  if (s.isJoined || s.isHost) {
+    final names = <String>['You'];
+    final hostGoing =
+        !s.isHost && s.participantsPreview.any((p) => p.id == s.host.id);
+    if (hostGoing) names.add(hostFirst);
+    final others = s.joinedCount - names.length;
+    if (others > 0) {
+      text = '${names.join(', ')} and ${_others(others)}';
+    } else if (names.length > 1) {
+      text = _joinNames(names);
+    } else {
+      text = 'Only you so far';
+    }
+  } else if (s.friendsGoing.isNotEmpty) {
+    final names = _joinNames(s.friendsGoing);
+    text = s.friendsGoing.length == 1
+        ? '$names (friend) is going'
+        : '$names (friends) are going';
+  } else if (s.host.isFriend &&
+      s.participantsPreview.any((p) => p.id == s.host.id)) {
+    final others = s.joinedCount - 1;
+    text = others > 0
+        ? '$hostFirst and ${_others(others)}'
+        : '$hostFirst is going';
+  } else {
+    text = 'No friends are going yet';
+  }
+
+  final reserved = s.reservedSlots;
+  if (reserved <= 0) return text;
+  return '$text · $reserved reserved ${reserved == 1 ? 'spot' : 'spots'}';
+}
+
+final List<Color> _avatarPalette = [
+  for (final slug in const [
+    'sports',
+    'games',
+    'automotive',
+    'food_drinks',
+    'entertainment',
+    'creative_learning',
+    'others',
+  ])
+    TikumColors.category(slug),
+  TikumColors.accent,
+];
+
+Color _avatarColor(String userId) {
+  var hash = 0;
+  for (final unit in userId.codeUnits) {
+    hash = (hash * 31 + unit) & 0x7fffffff;
+  }
+  return _avatarPalette[hash % _avatarPalette.length];
+}
+
+// ---------------------------------------------------------------- actions
+
+/// Runs [action] and shows [message] as a toast, or the API error.
+Future<void> _run(
+  BuildContext context,
+  Future<Object?> Function() action,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+}) async {
+  try {
+    await action();
+    if (!context.mounted) return;
+    showTikumToast(
+      context,
+      message,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
+  } on TikumApiException catch (e) {
+    if (!context.mounted) return;
+    showTikumToast(context, e.message);
+  }
+}
+
+void _toast(BuildContext context, String message) =>
+    showTikumToast(context, message);
+
+void _chatToast(BuildContext context) =>
+    _toast(context, 'Chat comes in milestone 4');
+
+void _join(BuildContext context, SessionActions actions, Session s) {
+  _run(
+    context,
+    () => actions.join(s.id),
+    s.isRequestPrivacy ? 'Request sent' : 'You joined ${s.name}',
+  );
+}
+
+void _cancelRequest(BuildContext context, SessionActions actions, Session s) {
+  _run(context, () => actions.leave(s.id), 'Request cancelled');
+}
+
+void _accept(BuildContext context, SessionActions actions, Session s) {
+  final invitation = s.myInvitation;
+  if (invitation == null) return;
+  _run(
+    context,
+    () => actions.respondToInvitation(invitation.id, 'accepted', s.id),
+    'You joined ${s.name}',
+  );
+}
+
+void _decline(BuildContext context, SessionActions actions, Session s) {
+  final invitation = s.myInvitation;
+  if (invitation == null) return;
+  _run(
+    context,
+    () => actions.respondToInvitation(invitation.id, 'declined', s.id),
+    'Invitation declined',
+    actionLabel: 'Undo',
+    onAction: () {
+      // Undo re-opens the invitation.
+      actions
+          .respondToInvitation(invitation.id, 'pending', s.id)
+          .catchError((Object _) => s);
+    },
+  );
+}
+
+void _confirmLeave(BuildContext context, SessionActions actions, Session s) {
+  Widget? summary;
+  if (s.isSplitTotal) {
+    final before = currentSplitShare(s);
+    final after = currentSplitShare(s, joinedCount: s.joinedCount - 1);
+    if (after != before) {
+      summary = TikumFeeSummary(
+        label: 'Price rises for the others',
+        amount:
+            '${formatRupiahShort(before)} → ${formatRupiahShort(after)} / person',
+      );
+    }
+  }
+
+  showTikumDialog<void>(
+    context,
+    builder: (dialogContext) => TikumDialog(
+      title: 'Leave ${s.name}?',
+      body: s.isRequestPrivacy
+          ? "You'd need to request again to rejoin."
+          : "You can join again before the deadline if there's space.",
+      cancelLabel: 'Stay',
+      confirmLabel: 'Leave',
+      onConfirm: () {
+        Navigator.of(dialogContext).pop();
+        _run(context, () => actions.leave(s.id), 'You left ${s.name}');
+      },
+      child: summary,
+    ),
+  );
+}
+
+void _openOptionsSheet(BuildContext context, Session s) {
+  showTikumSheet<void>(
+    context,
+    builder: (sheetContext) => TikumSheet(
+      children: [
+        TikumSheetActionRow(
+          icon: TikumIcons.calendar,
+          label: 'Add to calendar',
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            _addToCalendar(context, s);
+          },
+        ),
+        TikumSheetActionRow(
+          icon: TikumIcons.link,
+          label: 'Share invite link',
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            _shareInvite(context, s);
+          },
+        ),
+        TikumSheetActionRow(
+          icon: TikumIcons.copy,
+          label: 'Copy invite link',
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            _copyInvite(context, s);
+          },
+        ),
+        TikumSheetActionRow(
+          icon: TikumIcons.flag,
+          label: 'Report session',
+          tone: TikumTone.alert,
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            _toast(context, 'Reporting comes in milestone 5');
+          },
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> _addToCalendar(BuildContext context, Session s) async {
+  final event = cal.Event(
+    title: s.name,
+    description:
+        'Tikum session hosted by ${s.host.firstName}.\n'
+        '${_inviteLink(s)}',
+    location: '${s.placeName}, ${s.address}',
+    startDate: s.startTime,
+    endDate: s.endTime,
+  );
+  try {
+    await cal.Add2Calendar.addEvent2Cal(event);
+  } catch (_) {
+    if (context.mounted) _toast(context, "Couldn't open the calendar");
+  }
+}
+
+Future<void> _shareInvite(BuildContext context, Session s) async {
+  final text =
+      '${s.name} · ${dayTimeLabel(s.startTime)} · ${s.placeName} '
+      '${_inviteLink(s)}';
+  try {
+    await SharePlus.instance.share(ShareParams(text: text));
+  } catch (_) {
+    if (context.mounted) _toast(context, "Couldn't open the share sheet");
+  }
+}
+
+Future<void> _copyInvite(BuildContext context, Session s) async {
+  await Clipboard.setData(ClipboardData(text: _inviteLink(s)));
+  if (context.mounted) _toast(context, 'Invite link copied');
+}
+
+void _openSession(BuildContext context, String id) =>
+    context.push('/session/$id');
+
+// ---------------------------------------------------------------- body
+
+class _SessionDetailBody extends ConsumerWidget {
+  const _SessionDetailBody({required this.session});
+
+  final Session session;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = session;
+    final v = _viewOf(s);
+    final me = ref.watch(meProvider).value;
+
+    // A reschedule invitation may come from a replaced session (host changed
+    // an important detail): the old session carries the note.
+    final from = s.rescheduledFrom;
+    final watchOld =
+        _invitedByReschedule(s) &&
+        (v == _View.invited || v == _View.invitationExpired);
+    final oldSession = (from != null && watchOld)
+        ? ref.watch(sessionProvider(from.id)).value
+        : null;
+
+    final hideDetails = v == _View.invited && _invitedByReschedule(s);
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          ..._topNotices(context, s, v, oldSession),
+          _ticket(s, v),
+          TikumFeeSummary(
+            label: feeSummaryLabel(s),
+            amount: feeSummaryAmount(s),
+            detail: feeSummaryDetail(s),
+          ),
+          if (!hideDetails) ...[_participants(s, me?.id), _about(s)],
+          ..._bottomNotices(s, v, me?.attendedCount, me?.joinedCount),
+          if (!s.isHost)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TikumTextButton(
+                label: 'Report host',
+                icon: TikumIcons.flag,
+                tone: TikumTone.alert,
+                onPressed: () =>
+                    _toast(context, 'Reporting comes in milestone 5'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _topNotices(
+    BuildContext context,
+    Session s,
+    _View v,
+    Session? oldSession,
+  ) {
+    final host = s.host.firstName;
+    final from = s.rescheduledFrom;
+
+    switch (v) {
+      case _View.joined:
+        if (from == null) return const [];
+        return [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TikumTextButton(
+              label: 'Rescheduled from ${dayLabel(from.startTime)}  ›',
+              onPressed: () => _openSession(context, from.id),
+            ),
+          ),
+        ];
+      case _View.invited:
+      case _View.invitationExpired:
+        if (_invitedByReschedule(s)) {
+          final replaceNote = oldSession?.replaceNote;
+          final replaced = replaceNote != null;
+          return [
+            TikumNotice(
+              tone: TikumTone.neutral,
+              icon: TikumIcons.repeat,
+              title: replaced
+                  ? '$host changed this session'
+                  : '$host rescheduled this session',
+              body: replaced
+                  ? replaceNote
+                  : "${dayLabel(from!.startTime)} didn't reach the minimum "
+                        'of ${s.minParticipants} people.',
+              linkLabel: 'View old session ›',
+              onLink: () => _openSession(context, from!.id),
+            ),
+          ];
+        }
+        if (v == _View.invited) {
+          final invitation = s.myInvitation!;
+          final inviter = invitation.invitedBy?.firstName ?? host;
+          final until = invitation.validUntil ?? s.confirmationDeadline;
+          return [
+            TikumNotice(
+              tone: TikumTone.neutral,
+              icon: TikumIcons.mail,
+              title: '$inviter invited you',
+              body:
+                  'Invitation valid until ${dayTimeLabel(until)} or until '
+                  'the session is full.',
+            ),
+          ];
+        }
+        return const [];
+      case _View.rescheduledOld:
+        final to = s.rescheduledTo;
+        return [
+          TikumNotice(
+            tone: TikumTone.neutral,
+            icon: TikumIcons.repeat,
+            title: s.isReplaced
+                ? 'This session was replaced'
+                : 'This session was rescheduled',
+            body: s.isReplaced
+                ? s.replaceNote
+                : "${dayLabel(s.startTime)} didn't reach the minimum of "
+                      '${s.minParticipants} people.',
+            linkLabel: to == null ? null : 'View new session',
+            onLink: to == null ? null : () => _openSession(context, to.id),
+          ),
+        ];
+      case _View.cancelled:
+        final reason = s.cancelReason;
+        return [
+          TikumNotice(
+            title: 'This session was cancelled',
+            body: reason == null
+                ? 'The host cancelled it.'
+                : 'Reason: ${reason.toLowerCase()}.',
+          ),
+        ];
+      case _View.full:
+        return [
+          TikumNotice(
+            title: "This session is full, so you can't join",
+            body:
+                'All ${s.maxParticipants} spots are taken. Look for another '
+                '${_activityName(s)} session, or check back if someone '
+                'leaves.',
+          ),
+        ];
+      default:
+        return const [];
+    }
+  }
+
+  List<Widget> _bottomNotices(Session s, _View v, int? attended, int? joined) {
+    final host = s.host.firstName;
+
+    TikumNotice neutral(TikumIcons icon, String title, String body) =>
+        TikumNotice(
+          tone: TikumTone.neutral,
+          icon: icon,
+          title: title,
+          body: body,
+        );
+
+    TikumNotice? privacyNotice() {
+      if (s.isRequestPrivacy) {
+        final stats = (attended != null && joined != null)
+            ? ' ($attended of $joined)'
+            : '';
+        return neutral(
+          TikumIcons.shieldCheck,
+          'The host reviews requests',
+          '$host will see your profile and attendance$stats.',
+        );
+      }
+      return neutral(
+        TikumIcons.info,
+        s.isFriendOnly ? 'Friends-only session' : 'Open session',
+        'You can leave until the confirmation deadline.',
+      );
+    }
+
+    final TikumNotice? notice = switch (v) {
+      _View.joined =>
+        s.canLeave
+            ? neutral(
+                TikumIcons.clock,
+                'Confirmation deadline: '
+                    '${dayTimeLabel(s.confirmationDeadline)}',
+                'You can leave until then.',
+              )
+            : neutral(
+                TikumIcons.lock,
+                'Leaving is closed',
+                "Contact the host if you can't make it.",
+              ),
+      _View.requested => neutral(
+        TikumIcons.send,
+        'Request sent',
+        "You'll be notified when $host answers.",
+      ),
+      _View.canJoin => privacyNotice(),
+      _View.invited =>
+        _invitedByReschedule(s)
+            ? neutral(
+                TikumIcons.clock,
+                'Invitation valid until ${dayTimeLabel(_validUntil(s))}',
+                'Or until the session is full.',
+              )
+            : (s.isRequestPrivacy ? null : privacyNotice()),
+      _View.invitationExpired => TikumNotice(
+        title: 'This invitation has expired',
+        body:
+            'It was valid until ${dayTimeLabel(_validUntil(s))}. '
+            'Ask $host to invite you again, or find another session.',
+      ),
+      _View.ended => neutral(
+        TikumIcons.check,
+        'This session has ended',
+        'It took place on ${sessionRangeLabel(s)}.',
+      ),
+      _View.closed => neutral(
+        TikumIcons.lock,
+        'Joining is closed',
+        'The confirmation deadline has passed.',
+      ),
+      _ => null,
+    };
+    return [?notice];
+  }
+
+  Widget _ticket(Session s, _View v) {
+    return TikumSessionTicket(
+      categoryName: s.categoryLabel,
+      categoryColor: TikumColors.category(s.category.slug),
+      whenLabel: ticketWhenLabel(s.startTime),
+      title: s.name,
+      imagePath: s.coverImage,
+      tags: _tags(s, v),
+      infoRows: [
+        TikumInfoRow(
+          icon: TikumIcons.calendar,
+          title: sessionRangeLabel(s),
+          detail: _calendarDetail(s, v),
+        ),
+        TikumInfoRow(
+          icon: TikumIcons.pin,
+          title: s.placeName,
+          detail: _venueDetail(s),
+        ),
+        TikumInfoRow(
+          icon: TikumIcons.user,
+          title: hostedByLabel(s),
+          detail: hostStatsLabel(s),
+        ),
+      ],
+      filled: s.takenCount,
+      max: s.maxParticipants,
+      slotCaption: slotsCaption(s),
+    );
+  }
+
+  Widget _participants(Session s, String? meId) {
+    final selfColor = TikumColors.category('creative_learning');
+    final preview = s.participantsPreview;
+    final extra = s.joinedCount - preview.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        TikumSectionTitle(
+          'Participants',
+          count: '${s.takenCount}/${s.maxParticipants}',
+        ),
+        TikumParticipantsStrip(
+          avatars: [
+            for (final p in preview)
+              (p.initials, p.id == meId ? selfColor : _avatarColor(p.id)),
+          ],
+          extraCount: extra > 0 ? extra : 0,
+          caption: _participantsCaption(s),
+        ),
+      ],
+    );
+  }
+
+  Widget _about(Session s) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        const TikumSectionTitle('About'),
+        Text(s.description, style: TikumText.body14),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------- action bar
+
+class _SessionActionBar extends ConsumerWidget {
+  const _SessionActionBar({required this.session});
+
+  final Session session;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = session;
+    final actions = ref.read(sessionActionsProvider);
+    void chat() => _chatToast(context);
+
+    switch (_viewOf(s)) {
+      case _View.host:
+        return TikumActionBar(
+          secondaryLabel: 'Chat',
+          onSecondary: chat,
+          primaryLabel: 'Manage',
+          onPrimary: () => _toast(context, 'Host tools come in milestone 3'),
+        );
+      case _View.rescheduledOld:
+      case _View.cancelled:
+        return TikumActionBar(
+          primaryLabel: 'View chat (read-only)',
+          onPrimary: chat,
+        );
+      case _View.ended:
+        return TikumActionBar(
+          secondaryLabel: 'Chat',
+          onSecondary: chat,
+          primaryLabel: 'Contact host',
+          onPrimary: chat,
+        );
+      case _View.joined:
+        if (s.canLeave) {
+          return TikumActionBar(
+            secondaryLabel: 'Chat',
+            onSecondary: chat,
+            primaryLabel: 'Leave session',
+            onPrimary: () => _confirmLeave(context, actions, s),
+          );
+        }
+        return TikumActionBar(
+          secondaryLabel: 'Chat',
+          onSecondary: chat,
+          primaryLabel: 'Contact host',
+          onPrimary: chat,
+        );
+      case _View.requested:
+        return TikumActionBar(
+          primaryLabel: 'Cancel request',
+          onPrimary: s.canLeave
+              ? () => _cancelRequest(context, actions, s)
+              : null,
+        );
+      case _View.invited:
+        return TikumActionBar(
+          secondaryLabel: 'Decline',
+          onSecondary: () => _decline(context, actions, s),
+          primaryLabel: 'Accept & join',
+          onPrimary: () => _accept(context, actions, s),
+        );
+      case _View.invitationExpired:
+        return TikumActionBar(
+          primaryLabel: 'Find other sessions',
+          onPrimary: () => context.go('/discover'),
+        );
+      case _View.full:
+        return const TikumActionBar(primaryLabel: 'Full', onPrimary: null);
+      case _View.canJoin:
+        return TikumActionBar(
+          primaryLabel: s.isRequestPrivacy
+              ? 'Request to join'
+              : joinButtonLabel(s),
+          onPrimary: () => _join(context, actions, s),
+        );
+      case _View.closed:
+        return const TikumActionBar(
+          primaryLabel: 'Joining is closed',
+          onPrimary: null,
+        );
+    }
+  }
+}
