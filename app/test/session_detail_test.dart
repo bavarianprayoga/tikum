@@ -11,7 +11,9 @@ import 'package:tikum/features/sessions/session_detail_screen.dart';
 /// Fixtures are read synchronously from disk (flutter test runs in the
 /// package root), so loading completes inside the fake-async test zone.
 TikumApi _testApi() => TikumApi(
-  backend: SampleBackend(loadAsset: (key) async => File(key).readAsStringSync()),
+  backend: SampleBackend(
+    loadAsset: (key) async => File(key).readAsStringSync(),
+  ),
 );
 
 Future<void> _pumpDetail(WidgetTester tester, String id) async {

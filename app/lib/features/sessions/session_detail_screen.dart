@@ -400,7 +400,8 @@ void _openOptionsSheet(BuildContext context, Session s) {
 Future<void> _addToCalendar(BuildContext context, Session s) async {
   final event = cal.Event(
     title: s.name,
-    description: 'Tikum session hosted by ${s.host.firstName}.\n'
+    description:
+        'Tikum session hosted by ${s.host.firstName}.\n'
         '${_inviteLink(s)}',
     location: '${s.placeName}, ${s.address}',
     startDate: s.startTime,
@@ -470,10 +471,7 @@ class _SessionDetailBody extends ConsumerWidget {
             amount: feeSummaryAmount(s),
             detail: feeSummaryDetail(s),
           ),
-          if (!hideDetails) ...[
-            _participants(s, me?.id),
-            _about(s),
-          ],
+          if (!hideDetails) ...[_participants(s, me?.id), _about(s)],
           ..._bottomNotices(s, v, me?.attendedCount, me?.joinedCount),
           if (!s.isHost)
             Align(
@@ -591,16 +589,16 @@ class _SessionDetailBody extends ConsumerWidget {
     }
   }
 
-  List<Widget> _bottomNotices(
-    Session s,
-    _View v,
-    int? attended,
-    int? joined,
-  ) {
+  List<Widget> _bottomNotices(Session s, _View v, int? attended, int? joined) {
     final host = s.host.firstName;
 
     TikumNotice neutral(TikumIcons icon, String title, String body) =>
-        TikumNotice(tone: TikumTone.neutral, icon: icon, title: title, body: body);
+        TikumNotice(
+          tone: TikumTone.neutral,
+          icon: icon,
+          title: title,
+          body: body,
+        );
 
     TikumNotice? privacyNotice() {
       if (s.isRequestPrivacy) {
