@@ -62,6 +62,7 @@ flutter:
     - assets/icons/
     - assets/images/categories/
     - assets/images/sessions/
+    - assets/images/map.svg
     - assets/sample/
   fonts:
     - family: Plus Jakarta Sans
