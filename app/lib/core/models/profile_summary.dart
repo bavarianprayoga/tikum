@@ -1,3 +1,4 @@
+import '../format.dart';
 import 'json.dart';
 
 /// A person embedded in another object (host, participant, inviter).
@@ -44,16 +45,7 @@ class ProfileSummary {
   String get firstName => name.trim().split(RegExp(r'\s+')).first;
 
   /// "Andre Putra" -> "AP", "Hana" -> "H".
-  String get initials {
-    final parts = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return '?';
-    final letters = parts.take(2).map((p) => p[0].toUpperCase());
-    return letters.join();
-  }
+  String get initials => initialsOf(name);
 
   Json toJson() => {
     'id': id,

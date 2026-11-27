@@ -207,4 +207,11 @@ void main() {
       expect(feed.sections.first.subtitle, 'Sessions near Pondok Aren');
     });
   });
+
+  test('initialsOf matches the Figma avatars', () {
+    expect(initialsOf('Alvin Wijaya'), 'AW');
+    expect(initialsOf('Raka'), 'RK');
+    expect(initialsOf('Lina'), 'LN');
+    expect(initialsOf('Bima'), 'BM');
+  });
 }

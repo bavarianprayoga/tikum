@@ -1,3 +1,4 @@
+import '../format.dart';
 import 'area.dart';
 import 'category.dart';
 import 'json.dart';
@@ -73,15 +74,7 @@ class Me {
 
   String get firstName => name.trim().split(RegExp(r'\s+')).first;
 
-  String get initials {
-    final parts = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return '?';
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
+  String get initials => initialsOf(name);
 
   Json toJson() => {
     'id': id,

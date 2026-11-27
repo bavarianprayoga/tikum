@@ -257,3 +257,22 @@ String? hostStatsLabel(Session s) {
   final hosted = h.hostedCount == null ? '' : ' · hosted ${h.hostedCount}';
   return 'Attended ${h.attendedCount} of ${h.joinedCount}$hosted';
 }
+
+/// Avatar initials: "Alvin Wijaya" -> "AW"; one word -> first letter plus the
+/// next consonant, as in the Figma avatars ("Raka" -> "RK", "Lina" -> "LN").
+String initialsOf(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length > 1) return (parts[0][0] + parts[1][0]).toUpperCase();
+  final word = parts.first;
+  final consonant = RegExp(
+    r'[^aeiou\W\d_]',
+    caseSensitive: false,
+  ).firstMatch(word.substring(1));
+  return (word[0] + (consonant?.group(0) ?? (word.length > 1 ? word[1] : '')))
+      .toUpperCase();
+}
