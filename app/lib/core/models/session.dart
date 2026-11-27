@@ -70,7 +70,9 @@ class Session {
         ? Category.none
         : Category.fromJson(asJson(json['category'])),
     customCategory: json['custom_category'] as String?,
-    area: json['area'] == null ? Area.none : Area.fromJson(asJson(json['area'])),
+    area: json['area'] == null
+        ? Area.none
+        : Area.fromJson(asJson(json['area'])),
     name: json['name'] as String? ?? '',
     description: json['description'] as String? ?? '',
     coverPhotoPath: json['cover_photo_path'] as String?,

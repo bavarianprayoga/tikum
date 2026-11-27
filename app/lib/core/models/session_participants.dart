@@ -71,11 +71,13 @@ class SessionParticipants {
 
   factory SessionParticipants.fromJson(Json json) => SessionParticipants(
     sessionId: json['session_id'] as String,
-    requests: asJsonList(
-      json['requests'],
-    ).map(ParticipantEntry.fromJson).toList(),
+    requests: asJsonList(json['requests'])
+        .map(ParticipantEntry.fromJson)
+        .toList(),
     joined: asJsonList(json['joined']).map(ParticipantEntry.fromJson).toList(),
-    invited: asJsonList(json['invited']).map(ParticipantEntry.fromJson).toList(),
+    invited: asJsonList(json['invited'])
+        .map(ParticipantEntry.fromJson)
+        .toList(),
     reservedSlots: intOrNull(json['reserved_slots']) ?? 0,
     maxParticipants: intOrNull(json['max_participants']) ?? 0,
   );

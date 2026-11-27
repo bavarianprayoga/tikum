@@ -276,6 +276,7 @@ String initialsOf(String name) {
   return (word[0] + (consonant?.group(0) ?? (word.length > 1 ? word[1] : '')))
       .toUpperCase();
 }
+
 /// DraftRow meta: "Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov", or
 /// "Sat 15 Nov, 19:00 · Edited Fri 14 Nov" for a draft without a category.
 String draftMetaLabel(Session s) => [

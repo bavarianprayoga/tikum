@@ -255,13 +255,12 @@ final sessionActionsProvider = Provider<SessionActions>(
 
 /// GET /sessions/{id}/participants: requests, joined (host first), invited
 /// and reserved spots.
-final participantsProvider =
-    FutureProvider.family<SessionParticipants, String>((ref, id) async {
-      final json = await ref
-          .watch(apiProvider)
-          .get('/sessions/$id/participants');
-      return SessionParticipants.fromJson(asJson(json));
-    });
+final participantsProvider = FutureProvider.family<SessionParticipants, String>(
+  (ref, id) async {
+    final json = await ref.watch(apiProvider).get('/sessions/$id/participants');
+    return SessionParticipants.fromJson(asJson(json));
+  },
+);
 
 /// GET /me/sessions?status=draft: my drafts, last edited first.
 final draftsProvider = FutureProvider<List<Session>>((ref) async {
@@ -289,9 +288,7 @@ final placesProvider = FutureProvider.family<List<Place>, String>((
   ref,
   query,
 ) async {
-  final json = await ref
-      .watch(apiProvider)
-      .get('/places', query: {'q': query});
+  final json = await ref.watch(apiProvider).get('/places', query: {'q': query});
   return asJsonList(json).map(Place.fromJson).toList();
 });
 
@@ -398,9 +395,7 @@ class HostActions {
         ...changes,
         'start_time': start,
         'end_time': end,
-        'confirmation_deadline': start.subtract(
-          Duration(hours: deadlineHours),
-        ),
+        'confirmation_deadline': start.subtract(Duration(hours: deadlineHours)),
         'auto_cancel': ?autoCancel,
       }),
     );

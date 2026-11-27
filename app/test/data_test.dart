@@ -255,7 +255,9 @@ void main() {
     );
 
     Future<List<Session>> mySessions() async =>
-        asJsonList(await api.get('/me/sessions')).map(Session.fromJson).toList();
+        asJsonList(await api.get('/me/sessions'))
+            .map(Session.fromJson)
+            .toList();
 
     Future<List<Session>> drafts() async => asJsonList(
       await api.get('/me/sessions', query: const {'status': 'draft'}),
@@ -281,18 +283,21 @@ void main() {
       'privacy': 'open',
     };
 
-    test('POST /sessions creates a session that appears in /me/sessions', () async {
-      final created = Session.fromJson(
-        asJson(await api.post('/sessions', body: newSession)),
-      );
-      expect(created.status, 'open');
-      expect(created.isHost, isTrue);
-      expect(created.joinedCount, 1);
-      expect(created.area.name, 'Cipulir');
-      expect(dayTimeLabel(created.confirmationDeadline), 'Sun 23 Nov, 18:00');
-      expect((await mySessions()).map((s) => s.id), contains(created.id));
-      expect((await getSession(created.id)).name, 'Sunday Futsal');
-    });
+    test(
+      'POST /sessions creates a session that appears in /me/sessions',
+      () async {
+        final created = Session.fromJson(
+          asJson(await api.post('/sessions', body: newSession)),
+        );
+        expect(created.status, 'open');
+        expect(created.isHost, isTrue);
+        expect(created.joinedCount, 1);
+        expect(created.area.name, 'Cipulir');
+        expect(dayTimeLabel(created.confirmationDeadline), 'Sun 23 Nov, 18:00');
+        expect((await mySessions()).map((s) => s.id), contains(created.id));
+        expect((await getSession(created.id)).name, 'Sunday Futsal');
+      },
+    );
 
     test('POST /sessions checks the required fields', () async {
       await expectLater(
@@ -325,7 +330,10 @@ void main() {
       expect(initial.first.isDraft, isTrue);
       expect(initial.first.hasCategory, isFalse);
       expect(initial.first.hasLocation, isFalse);
-      expect(draftMetaLabel(initial.first), 'Sat 15 Nov, 19:00 · Edited Fri 14 Nov');
+      expect(
+        draftMetaLabel(initial.first),
+        'Sat 15 Nov, 19:00 · Edited Fri 14 Nov',
+      );
       expect(
         draftMetaLabel(initial.last),
         'Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov',
@@ -388,37 +396,40 @@ void main() {
       expect(dayTimeLabel(s.confirmationDeadline), 'Fri 14 Nov, 14:00');
     });
 
-    test('reschedule creates a new session and invites the old participants', () async {
-      final created = Session.fromJson(
-        asJson(
-          await api.post(
-            '/sessions/s17/reschedule',
-            body: {
-              'start_time': '2025-11-22T14:00:00+07:00',
-              'end_time': '2025-11-22T16:00:00+07:00',
-              'confirmation_deadline': '2025-11-22T13:00:00+07:00',
-              'auto_cancel': true,
-            },
+    test(
+      'reschedule creates a new session and invites the old participants',
+      () async {
+        final created = Session.fromJson(
+          asJson(
+            await api.post(
+              '/sessions/s17/reschedule',
+              body: {
+                'start_time': '2025-11-22T14:00:00+07:00',
+                'end_time': '2025-11-22T16:00:00+07:00',
+                'confirmation_deadline': '2025-11-22T13:00:00+07:00',
+                'auto_cancel': true,
+              },
+            ),
           ),
-        ),
-      );
-      expect(created.id, isNot('s17'));
-      expect(created.name, 'Car Meetup');
-      expect(created.status, 'open');
-      expect(created.autoCancel, isTrue);
-      expect(created.rescheduledFromId, 's17');
-      expect(created.rescheduledFrom?.id, 's17');
-      expect(created.joinedCount, 1);
+        );
+        expect(created.id, isNot('s17'));
+        expect(created.name, 'Car Meetup');
+        expect(created.status, 'open');
+        expect(created.autoCancel, isTrue);
+        expect(created.rescheduledFromId, 's17');
+        expect(created.rescheduledFrom?.id, 's17');
+        expect(created.joinedCount, 1);
 
-      final old = await getSession('s17');
-      expect(old.status, 'rescheduled');
-      expect(old.rescheduledTo?.id, created.id);
+        final old = await getSession('s17');
+        expect(old.status, 'rescheduled');
+        expect(old.rescheduledTo?.id, created.id);
 
-      final p = await participants(created.id);
-      expect(p.invited.map((e) => e.id).toList(), ['u-bima']);
-      expect(p.invited.single.source, 'reschedule');
-      expect(p.invited.single.status, 'pending');
-    });
+        final p = await participants(created.id);
+        expect(p.invited.map((e) => e.id).toList(), ['u-bima']);
+        expect(p.invited.single.source, 'reschedule');
+        expect(p.invited.single.status, 'pending');
+      },
+    );
 
     test('reschedule into the past fails with the exact message', () async {
       await expectLater(
@@ -452,47 +463,50 @@ void main() {
       expect(cancelled.cancelReason, 'Not enough people could join this week');
     });
 
-    test('in-place edits follow the only-decrease / only-increase rules', () async {
-      Future<Object?> edit(Map<String, Object?> body) =>
-          api.patch('/sessions/s19', body: body);
-      await expectLater(
-        edit({'fee_amount': 70000}),
-        apiError(422, 'The price can only decrease.'),
-      );
-      await expectLater(
-        edit({'min_participants': 5}),
-        apiError(422, 'The minimum can only decrease.'),
-      );
-      await expectLater(
-        edit({'max_participants': 5}),
-        apiError(422, 'The maximum can only increase.'),
-      );
-      await expectLater(
-        edit({'reserved_slots': 0}),
-        apiError(422, 'Reserved spots can only increase.'),
-      );
-      await expectLater(
-        edit({'start_time': '2025-11-23T10:00:00+07:00'}),
-        apiError(422),
-      );
-      final updated = Session.fromJson(
-        asJson(
-          await edit({
-            'name': 'Coffee Cupping',
-            'fee_amount': 50000,
-            'max_participants': 8,
-            'reserved_slots': 2,
-            'start_time': '2025-11-22T10:00:00+07:00',
-          }),
-        ),
-      );
-      expect(updated.feeAmount, 50000);
-      expect(updated.maxParticipants, 8);
-      expect(updated.reservedSlots, 2);
-      final free = Session.fromJson(asJson(await edit({'fee_type': 'free'})));
-      expect(free.isFree, isTrue);
-      expect(free.feeAmount, 0);
-    });
+    test(
+      'in-place edits follow the only-decrease / only-increase rules',
+      () async {
+        Future<Object?> edit(Map<String, Object?> body) =>
+            api.patch('/sessions/s19', body: body);
+        await expectLater(
+          edit({'fee_amount': 70000}),
+          apiError(422, 'The price can only decrease.'),
+        );
+        await expectLater(
+          edit({'min_participants': 5}),
+          apiError(422, 'The minimum can only decrease.'),
+        );
+        await expectLater(
+          edit({'max_participants': 5}),
+          apiError(422, 'The maximum can only increase.'),
+        );
+        await expectLater(
+          edit({'reserved_slots': 0}),
+          apiError(422, 'Reserved spots can only increase.'),
+        );
+        await expectLater(
+          edit({'start_time': '2025-11-23T10:00:00+07:00'}),
+          apiError(422),
+        );
+        final updated = Session.fromJson(
+          asJson(
+            await edit({
+              'name': 'Coffee Cupping',
+              'fee_amount': 50000,
+              'max_participants': 8,
+              'reserved_slots': 2,
+              'start_time': '2025-11-22T10:00:00+07:00',
+            }),
+          ),
+        );
+        expect(updated.feeAmount, 50000);
+        expect(updated.maxParticipants, 8);
+        expect(updated.reservedSlots, 2);
+        final free = Session.fromJson(asJson(await edit({'fee_type': 'free'})));
+        expect(free.isFree, isTrue);
+        expect(free.feeAmount, 0);
+      },
+    );
 
     test('Coffee Cupping participants, approve and reject', () async {
       final s = await getSession('s19');
@@ -574,7 +588,10 @@ void main() {
         'Nadia',
       ]);
       final s = await getSession('s1');
-      expect(s.description, 'Casual board games, beginners welcome. We teach every game.');
+      expect(
+        s.description,
+        'Casual board games, beginners welcome. We teach every game.',
+      );
       expect(s.spotsLeft, 3);
     });
 

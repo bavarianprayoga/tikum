@@ -1628,8 +1628,9 @@ class SampleBackend {
             )
             .toList()
           ..sort(
-            (a, b) =>
-                (a['place_name'] as String).compareTo(b['place_name'] as String),
+            (a, b) => (a['place_name'] as String).compareTo(
+              b['place_name'] as String,
+            ),
           );
     for (final s in venues) {
       add(
@@ -1670,8 +1671,7 @@ class SampleBackend {
     return [
       _areaJson(center),
       for (final a in _areas)
-        if (!identical(a, center) && a['city'] == center['city'])
-          _areaJson(a),
+        if (!identical(a, center) && a['city'] == center['city']) _areaJson(a),
     ];
   }
 }
