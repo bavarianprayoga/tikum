@@ -1,0 +1,145 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/format.dart';
+import '../../core/models/models.dart' show ParticipantEntry, Session;
+import '../../core/providers.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/bars.dart';
+import '../../core/widgets/buttons.dart';
+import '../../core/widgets/feedback.dart';
+import '../../core/widgets/host_widgets.dart';
+import '../../core/widgets/icon.dart';
+import '../../core/widgets/rows.dart';
+import 'participant_avatars.dart';
+
+/// Mark attendance (Figma 11b): Came / No-show per participant (default
+/// Came), saved with PUT /sessions/{id}/attendance.
+class MarkAttendanceScreen extends ConsumerStatefulWidget {
+  const MarkAttendanceScreen({super.key, required this.sessionId});
+
+  final String sessionId;
+
+  @override
+  ConsumerState<MarkAttendanceScreen> createState() =>
+      _MarkAttendanceScreenState();
+}
+
+class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
+  /// Choices made on this screen (true = Came), by user id.
+  final Map<String, bool> _came = {};
+  bool _saving = false;
+
+  bool _cameOf(ParticipantEntry e) => _came[e.id] ?? e.attended ?? true;
+
+  /// "Attended 7 of 9 · will become 7 of 10" for a no-show.
+  String _subtitle(ParticipantEntry e) {
+    if (_cameOf(e)) return e.subtitle;
+    final attended = e.user.attendedCount;
+    final joined = e.user.joinedCount;
+    if (attended == null || joined == null) return e.subtitle;
+    return 'Attended $attended of $joined · will become $attended of '
+        '${joined + 1}';
+  }
+
+  Future<void> _save(List<ParticipantEntry> people) async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(hostActionsProvider).saveAttendance(widget.sessionId, {
+        for (final e in people) e.id: _cameOf(e),
+      });
+      if (!mounted) return;
+      showTikumToast(
+        context,
+        'Attendance saved. You can change it for 48 hours.',
+      );
+      Navigator.of(context).maybePop();
+    } on TikumApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showTikumToast(context, e.message);
+    }
+  }
+
+  String? _headerSubtitle(Session? s) {
+    if (s == null) return null;
+    final verb = s.isEnded ? 'ended' : 'ends';
+    return '${s.name} · $verb ${timeLabel(s.endTime)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = ref.watch(sessionProvider(widget.sessionId)).value;
+    final async = ref.watch(participantsProvider(widget.sessionId));
+    final participants = async.value;
+    final people = [
+      for (final e in participants?.joined ?? const <ParticipantEntry>[])
+        if (!e.isHost) e,
+    ];
+
+    final Widget body;
+    if (participants != null) {
+      body = SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TikumNotice(
+              tone: TikumTone.neutral,
+              icon: TikumIcons.info,
+              title: "Mark anyone who didn't come",
+              body:
+                  'No-shows appear on their profile and you can change '
+                  'them for 48 hours.',
+            ),
+            const SizedBox(height: 8),
+            if (people.isEmpty)
+              const TikumEmptyState(
+                icon: TikumIcons.users,
+                title: 'No one else joined this session',
+              ),
+            for (final e in people)
+              TikumUserRow(
+                key: ValueKey('attendance-${e.id}'),
+                initials: e.user.initials,
+                avatarColor: avatarColorFor(e.id),
+                name: e.user.name,
+                subtitle: _subtitle(e),
+                trailing: TikumAttendanceToggle(
+                  cameSelected: _cameOf(e),
+                  onChanged: _saving
+                      ? null
+                      : (came) => setState(() => _came[e.id] = came),
+                ),
+              ),
+          ],
+        ),
+      );
+    } else if (async.hasError) {
+      body = const SingleChildScrollView(
+        child: TikumEmptyState(
+          icon: TikumIcons.alert,
+          title: "Couldn't load the participants",
+        ),
+      );
+    } else {
+      body = const Center(
+        child: CircularProgressIndicator(color: TikumColors.accent),
+      );
+    }
+
+    return Scaffold(
+      appBar: TikumPageHeader(
+        title: 'Attendance',
+        subtitle: _headerSubtitle(session),
+      ),
+      body: body,
+      bottomNavigationBar: TikumActionBar(
+        primaryLabel: 'Save attendance',
+        onPrimary: participants == null || people.isEmpty || _saving
+            ? null
+            : () => _save(people),
+      ),
+    );
+  }
+}

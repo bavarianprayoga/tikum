@@ -15,9 +15,10 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/ticket.dart';
+import 'host_session_view.dart';
 
-/// Session details, participant view (Figma 9a-9ab). The host view is
-/// milestone 3; for now a host sees the ticket with a HOST tag.
+/// Session details, participant view (Figma 9a-9ab). A host sees
+/// [HostSessionView] ("Your session", milestone 3) instead.
 class SessionDetailScreen extends ConsumerWidget {
   const SessionDetailScreen({super.key, required this.sessionId});
 
@@ -27,6 +28,13 @@ class SessionDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(sessionProvider(sessionId));
     final session = async.value;
+
+    if (session != null && session.isHost) {
+      return HostSessionView(
+        session: session,
+        onOptions: () => _openOptionsSheet(context, session),
+      );
+    }
 
     final Widget body;
     Widget? bottomBar;
@@ -383,15 +391,16 @@ void _openOptionsSheet(BuildContext context, Session s) {
             _copyInvite(context, s);
           },
         ),
-        TikumSheetActionRow(
-          icon: TikumIcons.flag,
-          label: 'Report session',
-          tone: TikumTone.alert,
-          onTap: () {
-            Navigator.of(sheetContext).pop();
-            _toast(context, 'Reporting comes in milestone 5');
-          },
-        ),
+        if (!s.isHost)
+          TikumSheetActionRow(
+            icon: TikumIcons.flag,
+            label: 'Report session',
+            tone: TikumTone.alert,
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              _toast(context, 'Reporting comes in milestone 5');
+            },
+          ),
       ],
     ),
   );
