@@ -69,9 +69,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
   /// The session as it was when the screen opened.
   late final Session _o = widget.session;
 
-  late final TextEditingController _name = TextEditingController(
-    text: _o.name,
-  );
+  late final TextEditingController _name = TextEditingController(text: _o.name);
   late final TextEditingController _description = TextEditingController(
     text: _o.description,
   );

@@ -190,11 +190,7 @@ const _groups = <(String, List<_Frame>)>[
         's17',
         hint: 'Tap "Reschedule", then pick today at a time before now',
       ),
-      _Frame.session(
-        '10d Cancel session',
-        's17',
-        hint: 'Tap "Cancel session"',
-      ),
+      _Frame.session('10d Cancel session', 's17', hint: 'Tap "Cancel session"'),
       _Frame.push('11a Participants', '/session/s19/participants'),
       _Frame.push('11a Participants: full', '/session/s1-full/participants'),
       _Frame.push('11b Mark attendance', '/session/s22/attendance'),

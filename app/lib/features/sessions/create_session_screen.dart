@@ -447,10 +447,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   Future<void> _pickCover() async {
     final categories = ref.read(categoriesProvider).value ?? const [];
-    final images = [
-      ..._sessionImages,
-      for (final c in categories) c.imagePath,
-    ];
+    final images = [..._sessionImages, for (final c in categories) c.imagePath];
     // '' = remove the photo.
     final picked = await showTikumSheet<String>(
       context,
@@ -654,7 +651,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             TikumTextField(
               label: 'Activity',
               hint: 'e.g. Camping',
-              helperText: 'Shown instead of Others on cards and the session '
+              helperText:
+                  'Shown instead of Others on cards and the session '
                   'page',
               controller: _activity,
             ),
@@ -766,7 +764,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             label: 'Reserved spots',
             controller: _reserved,
             keyboardType: TextInputType.number,
-            helperText: 'People joining outside Tikum count toward min and '
+            helperText:
+                'People joining outside Tikum count toward min and '
                 'max.',
             errorText: _errors['reserved'],
             onChanged: (_) => _clearError('reserved'),

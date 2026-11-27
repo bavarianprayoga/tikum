@@ -22,8 +22,13 @@ int deadlineHoursOf(DateTime start, DateTime deadline) {
 }
 
 /// The moment of a Jakarta wall-clock date and time.
-DateTime fromJakartaFields(int year, int month, int day, int hour, int minute) =>
-    DateTime.utc(year, month, day, hour, minute).subtract(jakartaOffset);
+DateTime fromJakartaFields(
+  int year,
+  int month,
+  int day,
+  int hour,
+  int minute,
+) => DateTime.utc(year, month, day, hour, minute).subtract(jakartaOffset);
 
 Widget _twentyFourHours(BuildContext context, Widget? child) => MediaQuery(
   data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),

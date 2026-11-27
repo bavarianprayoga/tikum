@@ -104,7 +104,8 @@ class _ParticipantsBody extends ConsumerWidget {
 
   String _requestsSubtitle() {
     final spots = participants.spotsLeft;
-    final deadline = 'Approve before ${dayTimeLabel(session.confirmationDeadline)}';
+    final deadline =
+        'Approve before ${dayTimeLabel(session.confirmationDeadline)}';
     return spots == 0
         ? '$deadline · No spots left.'
         : '$deadline · ${spotsLeftLabel(spots)}';
@@ -178,7 +179,9 @@ class _ParticipantsBody extends ConsumerWidget {
             TikumUserRow(
               initials: 'R',
               avatarColor: TikumColors.surfaceMuted,
-              name: reserved == 1 ? '1 reserved spot' : '$reserved reserved spots',
+              name: reserved == 1
+                  ? '1 reserved spot'
+                  : '$reserved reserved spots',
               subtitle: reserved == 1
                   ? 'For someone joining outside Tikum'
                   : 'For people joining outside Tikum',

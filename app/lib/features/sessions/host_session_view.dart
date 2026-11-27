@@ -92,8 +92,7 @@ class HostSessionView extends ConsumerWidget {
         TikumNotice(
           title:
               'Under minimum: ${s.takenCount} of ${s.minParticipants} joined',
-          body:
-              "Choose before ${dayTimeLabel(s.startTime)} or it's cancelled.",
+          body: "Choose before ${dayTimeLabel(s.startTime)} or it's cancelled.",
           secondaryLabel: 'Cancel session',
           onSecondary: () => showCancelSessionDialog(context, s),
           primaryLabel: 'Reschedule',
@@ -452,7 +451,7 @@ Future<void> showCancelSessionDialog(
   }
 }
 
-/// "Cancel <name>?" with a required reason. Pops true when cancelled.
+/// "Cancel `<name>`?" with a required reason. Pops true when cancelled.
 class CancelSessionDialog extends ConsumerStatefulWidget {
   const CancelSessionDialog({super.key, required this.session});
 
