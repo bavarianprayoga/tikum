@@ -288,7 +288,9 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
                 ),
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    // Centred in the 53px row instead of 14px padding, so larger
+                    // text cannot overflow the fixed app-bar height.
+                    padding: EdgeInsets.zero,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -356,40 +358,39 @@ class TikumTabBar extends StatelessWidget {
       color: TikumColors.surface,
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: 80,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final tabWidth = constraints.maxWidth / _tabs.length;
-              return Stack(
-                children: [
-                  Positioned.fill(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < _tabs.length; i++)
-                          Expanded(child: _buildTab(i)),
-                      ],
-                    ),
+        // Height comes from the tabs (12 + 32 + 4 + label + 16 = 80 in Figma),
+        // so a larger text size grows the bar instead of overflowing it.
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final tabWidth = constraints.maxWidth / _tabs.length;
+            return Stack(
+              children: [
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < _tabs.length; i++)
+                        Expanded(child: _buildTab(i)),
+                    ],
                   ),
-                  Positioned(
-                    bottom: 0,
-                    left: tabWidth * currentIndex + (tabWidth - 56) / 2,
-                    width: 56,
-                    height: 4,
-                    child: const DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: TikumColors.accent,
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(4),
-                        ),
+                ),
+                Positioned(
+                  bottom: 0,
+                  left: tabWidth * currentIndex + (tabWidth - 56) / 2,
+                  width: 56,
+                  height: 4,
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: TikumColors.accent,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(4),
                       ),
                     ),
                   ),
-                ],
-              );
-            },
-          ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -443,7 +444,7 @@ class TikumTabBar extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.only(top: 12, bottom: 16),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
               iconBox,
               const SizedBox(height: 4),
