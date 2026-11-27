@@ -1,0 +1,14 @@
+[
+  {"id": "c-s1", "type": "session", "session_id": "s1", "name": null, "request_status": null, "is_archived": false, "created_at": "2025-11-07T20:00:00+07:00"},
+  {"id": "c-s11", "type": "session", "session_id": "s11", "name": null, "request_status": null, "is_archived": false, "created_at": "2025-11-08T19:00:00+07:00"},
+  {"id": "c-s13", "type": "session", "session_id": "s13", "name": null, "request_status": null, "is_archived": false, "created_at": "2025-11-08T15:30:00+07:00"},
+  {"id": "c-s9", "type": "session", "session_id": "s9", "name": null, "request_status": null, "is_archived": true, "created_at": "2025-11-04T18:00:00+07:00"},
+  {"id": "c-s12", "type": "session", "session_id": "s12", "name": null, "request_status": null, "is_archived": true, "created_at": "2025-11-01T20:00:00+07:00"},
+  {"id": "c-s5", "type": "session", "session_id": "s5", "name": null, "request_status": null, "is_archived": true, "created_at": "2025-11-05T21:00:00+07:00", "hidden_from_list": true},
+  {"id": "c-sunmori", "type": "group", "session_id": null, "name": "Sunmori Crew", "request_status": null, "is_archived": false, "created_at": "2025-11-12T20:55:00+07:00"},
+  {"id": "c-dm-tika", "type": "direct", "session_id": null, "name": null, "request_status": null, "is_archived": false, "created_at": "2025-11-08T09:20:00+07:00"},
+  {"id": "c-dm-raka", "type": "direct", "session_id": null, "name": null, "request_status": null, "is_archived": false, "created_at": "2025-09-10T20:30:00+07:00"},
+  {"id": "c-dm-sari", "type": "direct", "session_id": null, "name": null, "request_status": null, "is_archived": false, "created_at": "2025-10-02T20:00:00+07:00"},
+  {"id": "c-dm-andre", "type": "direct", "session_id": null, "name": null, "request_status": "pending", "is_archived": false, "created_at": "2025-11-14T17:25:00+07:00", "request_context": "Requested Board Game Night"},
+  {"id": "c-dm-lina", "type": "direct", "session_id": null, "name": null, "request_status": "pending", "is_archived": false, "created_at": "2025-11-13T18:00:00+07:00", "request_context": "Hosts Padel for Beginners"}
+]

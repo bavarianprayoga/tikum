@@ -1,10 +1,13 @@
 export 'area.dart';
 export 'category.dart';
+export 'chat_message.dart';
+export 'chat_room.dart';
 export 'friend_entry.dart';
 export 'home_feed.dart';
 export 'invitation.dart';
 export 'json.dart';
 export 'me.dart';
+export 'message_attachment.dart';
 export 'place.dart';
 export 'profile_summary.dart';
 export 'session.dart';
