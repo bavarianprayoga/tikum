@@ -735,9 +735,7 @@ final friendsListProvider = FutureProvider<List<FriendEntry>>((ref) async {
 });
 
 /// GET /friends?requests=true: pending friend requests to me.
-final friendRequestsProvider = FutureProvider<List<FriendRequest>>((
-  ref,
-) async {
+final friendRequestsProvider = FutureProvider<List<FriendRequest>>((ref) async {
   final json = await ref
       .watch(apiProvider)
       .get('/friends', query: const {'requests': 'true'});
@@ -896,12 +894,12 @@ final socialActionsProvider = Provider<SocialActions>(
 
 /// GET /me/notification-settings: one row per channel (push, email) and
 /// type.
-final notificationSettingsProvider = FutureProvider<List<NotificationSetting>>(
-  (ref) async {
-    final json = await ref.watch(apiProvider).get('/me/notification-settings');
-    return asJsonList(json).map(NotificationSetting.fromJson).toList();
-  },
-);
+final notificationSettingsProvider = FutureProvider<List<NotificationSetting>>((
+  ref,
+) async {
+  final json = await ref.watch(apiProvider).get('/me/notification-settings');
+  return asJsonList(json).map(NotificationSetting.fromJson).toList();
+});
 
 /// The app-wide text scale from `me.text_size`: small 0.9, default 1.0,
 /// large 1.15, extra_large 1.3. Apply it with MediaQuery's textScaler.

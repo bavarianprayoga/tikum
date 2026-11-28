@@ -169,13 +169,13 @@ class NotificationsTab {
 
   factory NotificationsTab.fromJson(Json json) => NotificationsTab(
     tab: json['tab'] as String,
-    needsAction: asJsonList(
-      json['needs_action'],
-    ).map(NeedsActionItem.fromJson).toList(),
+    needsAction: asJsonList(json['needs_action'])
+        .map(NeedsActionItem.fromJson)
+        .toList(),
     newItems: asJsonList(json['new']).map(TikumNotification.fromJson).toList(),
-    earlier: asJsonList(
-      json['earlier'],
-    ).map(TikumNotification.fromJson).toList(),
+    earlier: asJsonList(json['earlier'])
+        .map(TikumNotification.fromJson)
+        .toList(),
     unreadByTab: {
       for (final e
           in (json['unread_by_tab'] as Map<String, Object?>? ?? const {})
@@ -204,7 +204,8 @@ class NotificationsTab {
 
   int unreadIn(String tab) => unreadByTab[tab] ?? 0;
 
-  bool get isEmpty => needsAction.isEmpty && newItems.isEmpty && earlier.isEmpty;
+  bool get isEmpty =>
+      needsAction.isEmpty && newItems.isEmpty && earlier.isEmpty;
 
   Json toJson() => {
     'tab': tab,

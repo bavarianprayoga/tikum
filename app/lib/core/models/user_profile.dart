@@ -32,9 +32,9 @@ class UserProfile {
   factory UserProfile.fromJson(Json json) => UserProfile(
     user: ProfileSummary.fromJson(json),
     interests: asJsonList(json['interests']).map(Category.fromJson).toList(),
-    hostingSoon: asJsonList(
-      json['hosting_soon'],
-    ).map(Session.fromJson).toList(),
+    hostingSoon: asJsonList(json['hosting_soon'])
+        .map(Session.fromJson)
+        .toList(),
     friendshipStatus:
         json['friendship_status'] as String? ?? FriendshipStatus.none,
     friendshipId: json['friendship_id'] as String?,
@@ -77,9 +77,7 @@ class UserProfile {
   /// "@raka · 2 mutual friends", or "@dita.w" without mutual friends.
   String get handleLine {
     final mutual = mutualFriendsLabel(mutualCount);
-    return mutual == null
-        ? '@${user.username}'
-        : '@${user.username} · $mutual';
+    return mutual == null ? '@${user.username}' : '@${user.username} · $mutual';
   }
 
   Json toJson() => {

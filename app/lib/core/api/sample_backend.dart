@@ -1700,12 +1700,12 @@ class SampleBackend {
     final session = sessionId == null || sessionId.isEmpty
         ? null
         : _sessionRow(sessionId);
-    final friends =
-        _people.where((p) => _isFriend(p['id'] as String)).toList()..sort(
-          (a, b) => _social
-              .friendSince(a['id'] as String)
-              .compareTo(_social.friendSince(b['id'] as String)),
-        );
+    final friends = _people.where((p) => _isFriend(p['id'] as String)).toList()
+      ..sort(
+        (a, b) => _social
+            .friendSince(a['id'] as String)
+            .compareTo(_social.friendSince(b['id'] as String)),
+      );
     return [
       for (final p in friends)
         if (session == null || !_inSession(session, p['id'] as String))

@@ -276,9 +276,7 @@ class _SocialStore {
       'requester_id': requester,
       'addressee_id': addressee,
       'status': status,
-      'created_at': row['created_at'] is String
-          ? row['created_at']
-          : _nowIso(),
+      'created_at': row['created_at'] is String ? row['created_at'] : _nowIso(),
       'request_context': row['request_context'],
     };
     _b._friendships.add(restored);
@@ -553,8 +551,7 @@ class _SocialStore {
     final actions = <_Row>[
       if (tab == 'sessions')
         for (final n in inTab)
-          if (_actionTypes.contains(n['type']))
-            if (_actionJson(n) case final action?) action,
+          if (_actionTypes.contains(n['type'])) ?_actionJson(n),
     ]..sort(_actionOrder);
     final rest = inTab.where((n) => !_actionTypes.contains(n['type'])).toList();
     final now = tikumNow();
@@ -607,7 +604,11 @@ class _SocialStore {
     for (final channel in _settingChannels)
       for (final type in _settingTypes)
         if (_setting(channel, type) case final s?)
-          {'channel': channel, 'type': type, 'is_enabled': s['is_enabled'] == true},
+          {
+            'channel': channel,
+            'type': type,
+            'is_enabled': s['is_enabled'] == true,
+          },
   ];
 
   /// PUT /me/notification-settings {settings: [{channel, type, is_enabled}]}.
@@ -680,9 +681,8 @@ class _SocialStore {
 
   // ------------------------------------------------------------ blocks
 
-  bool isBlocked(String userId) => blocks.any(
-    (b) => b['blocker_id'] == _me && b['blocked_id'] == userId,
-  );
+  bool isBlocked(String userId) =>
+      blocks.any((b) => b['blocker_id'] == _me && b['blocked_id'] == userId);
 
   _Row _blockJson(_Row b) => {
     'id': b['id'],
@@ -748,8 +748,7 @@ class _SocialStore {
     }
     final targets = <String, String>{
       for (final key in const ['message_id', 'session_id', 'user_id'])
-        if (body[key] case final String value when value.isNotEmpty)
-          key: value,
+        if (body[key] case final String value when value.isNotEmpty) key: value,
     };
     if (targets.length != 1) {
       throw const TikumApiException(422, reportTargetError);
