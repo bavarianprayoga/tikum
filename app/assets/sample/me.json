@@ -12,7 +12,8 @@
     "created_at": "2025-09-01T10:00:00+07:00",
     "attended_count": 24,
     "joined_count": 24,
-    "hosted_count": 3
+    "hosted_count": 3,
+    "friends_count": 38
   },
   "email": "alvin@mail.com",
   "user_interests": [

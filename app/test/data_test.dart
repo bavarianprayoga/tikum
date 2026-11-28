@@ -1024,4 +1024,502 @@ void main() {
     expect(initialsOf('Lina'), 'LN');
     expect(initialsOf('Bima'), 'BM');
   });
+
+  group('notifications, profiles, friends and settings', () {
+    Matcher apiError(int code, [String? message]) => throwsA(
+      isA<TikumApiException>()
+          .having((e) => e.statusCode, 'statusCode', code)
+          .having((e) => e.message, 'message', message ?? anything),
+    );
+
+    Future<NotificationsTab> tab(String name) async => NotificationsTab.fromJson(
+      asJson(await api.get('/notifications', query: {'tab': name})),
+    );
+
+    Future<UserProfile> profile(String id) async =>
+        UserProfile.fromJson(asJson(await api.get('/users/$id')));
+
+    Future<List<FriendRequest>> requests() async => asJsonList(
+      await api.get('/friends', query: const {'requests': 'true'}),
+    ).map(FriendRequest.fromJson).toList();
+
+    Future<List<BlockedUser>> blocked() async =>
+        asJsonList(await api.get('/blocks')).map(BlockedUser.fromJson).toList();
+
+    test('sessions tab: needs your action and earlier', () async {
+      final sessions = await tab('sessions');
+      expect(sessions.needsAction.map((a) => a.session.name).toList(), [
+        'Car Meetup',
+        'Padel for Beginners',
+        'Morning Run 5K',
+      ]);
+      final car = sessions.needsAction.first;
+      expect(car.isUnderMinimum, isTrue);
+      expect(car.message, 'Only 2 of the 4 needed have joined.');
+      expect(notificationAgoLabel(car.sentAt), '5h ago');
+      expect(cardWhenLabel(car.session.startTime), '15 Nov, 14:00');
+      expect(car.note, isNull);
+
+      final padel = sessions.needsAction[1];
+      expect(padel.isInvitation, isTrue);
+      expect(padel.invitationId, 'inv-s10-invited');
+      expect(padel.message, 'Lina rescheduled it from Thu 13 Nov.');
+      expect(notificationAgoLabel(padel.sentAt), '1d ago');
+      expect(
+        padel.note,
+        'Invitation valid until Sun 16 Nov, 16:00 or until full',
+      );
+
+      final run = sessions.needsAction.last;
+      expect(run.invitationId, 'inv-s4');
+      expect(run.message, 'Tika invited you and your friend Dimas is going.');
+      expect(notificationAgoLabel(run.sentAt), '12m ago');
+      expect(run.note, 'Invitation valid until Sun 16 Nov, 05:00 or until full');
+      expect(run.isRead, isFalse);
+
+      expect(sessions.newItems, isEmpty);
+      expect(sessions.earlier.map((n) => n.title).toList(), [
+        'Badminton Doubles',
+        'Board Game Night',
+        'Car Meetup',
+        'Badminton Doubles',
+        'Badminton Doubles',
+        'Movie Night',
+        'Futsal 5v5',
+      ]);
+      expect(sessions.earlier.map((n) => n.content).toList(), [
+        'Starts Sat 15 Nov, 19:00 at GOR Bintaro.',
+        'Starts Fri 14 Nov, 19:00 at Kopi Ruang.',
+        'Only 2 of the 4 needed have joined before the 14:00 deadline.',
+        'Now Rp62.5k per person because a participant left.',
+        'Your request to join was approved.',
+        "Cancelled because it didn't reach the minimum.",
+        'The host updated the description.',
+      ]);
+      expect(
+        sessions.earlier.map((n) => notificationAgoLabel(n.sentAt)).toList(),
+        ['now', '1h ago', '8h ago', '1d ago', '2d ago', '2d ago', '2d ago'],
+      );
+      expect(sessions.earlier[5].session?.startTime, isNotNull);
+      expect(shortDateLabel(sessions.earlier[5].session!.startTime), '12 Nov');
+      expect(sessions.unreadByTab, {'sessions': 1, 'friends': 1, 'system': 1});
+      expect(sessions.unreadTotal, 3);
+      expect(Me.fromJson(asJson(await api.get('/me'))).unreadNotifications, 3);
+    });
+
+    test('friends and system tabs: new and earlier', () async {
+      final friends = await tab('friends');
+      expect(friends.needsAction, isEmpty);
+      final nadia = friends.newItems.single;
+      expect(nadia.title, 'Nadia');
+      expect(nadia.actor?.id, 'u-nadia');
+      expect(nadia.content, 'Sent you a friend request.');
+      expect(nadia.detail, 'Met at Board Game Night · 1 mutual friend');
+      expect(nadia.friendRequestId, 'f-5');
+      expect(notificationAgoLabel(nadia.sentAt), '12m ago');
+      expect(
+        friends.earlier
+            .map((n) => '${n.title} ${notificationAgoLabel(n.sentAt)}')
+            .toList(),
+        ['Kevin 3d ago', 'Sari 1w ago'],
+      );
+      expect(
+        friends.earlier.map((n) => n.content).toSet(),
+        {'Accepted your friend request.'},
+      );
+
+      final system = await tab('system');
+      expect(system.newItems.map((n) => n.title).toList(), ['Report reviewed']);
+      expect(
+        system.newItems.single.content,
+        "We've taken action on the host you reported.",
+      );
+      expect(notificationAgoLabel(system.newItems.single.sentAt), '1d ago');
+      expect(
+        system.earlier
+            .map((n) => '${n.title} · ${notificationAgoLabel(n.sentAt)}')
+            .toList(),
+        [
+          'Password changed · 3d ago',
+          'Message request removed · 5d ago',
+          'Terms & privacy policy updated · 1w ago',
+        ],
+      );
+
+      final read = TikumNotification.fromJson(
+        asJson(
+          await api.patch(
+            '/notifications/n-nadia-request',
+            body: {'is_read': true},
+          ),
+        ),
+      );
+      expect(read.isRead, isTrue);
+      expect((await tab('system')).unreadTotal, 2);
+      await expectLater(
+        api.patch('/notifications/n-nadia-request', body: {'is_read': 'yes'}),
+        apiError(422),
+      );
+    });
+
+    test('declining an invitation removes its action card', () async {
+      await api.patch('/invitations/inv-s4', body: {'status': 'declined'});
+      expect(
+        (await tab('sessions')).needsAction.map((a) => a.session.id).toList(),
+        ['s17', 's10-invited'],
+      );
+      await api.patch('/invitations/inv-s4', body: {'status': 'pending'});
+      expect((await tab('sessions')).needsAction.length, 3);
+      await api.post(
+        '/sessions/s17/cancel',
+        body: {'cancel_reason': 'Not enough people'},
+      );
+      expect(
+        (await tab('sessions')).needsAction.map((a) => a.session.id).toList(),
+        ['s10-invited', 's4'],
+      );
+    });
+
+    test("accepting Nadia's request makes her a friend", () async {
+      final before = await requests();
+      expect(before.map((r) => r.user.name).toList(), ['Nadia']);
+      expect(before.single.subtitle, 'Met at Board Game Night · 1 mutual');
+      expect(
+        (await profile('u-nadia')).friendshipStatus,
+        FriendshipStatus.requestedMe,
+      );
+
+      await api.patch(
+        '/friends/${before.single.id}',
+        body: {'status': 'accepted'},
+      );
+      final nadia = await profile('u-nadia');
+      expect(nadia.isFriend, isTrue);
+      expect(nadia.user.isFriend, isTrue);
+      expect(await requests(), isEmpty);
+      final friends = asJsonList(
+        await api.get('/friends'),
+      ).map(FriendEntry.fromJson).toList();
+      expect(friends.last.user.name, 'Nadia');
+      expect(Me.fromJson(asJson(await api.get('/me'))).friendsCount, 39);
+      expect((await tab('friends')).newItems.single.friendRequestId, isNull);
+    });
+
+    test('other profiles: stats, interests, hosting and friendship', () async {
+      final raka = await profile('u-raka');
+      expect(raka.name, 'Raka Pratama');
+      expect(raka.handleLine, '@raka · 2 mutual friends');
+      expect(raka.attendedLabel, '18 of 18');
+      expect(raka.user.hostedCount, 6);
+      expect(raka.friendsCount, 21);
+      expect(raka.isFriend, isTrue);
+      expect(raka.interests.map((c) => c.name).toList(), ['Sports', 'Games']);
+      expect(raka.hostingSoon.map((s) => s.name), contains('Futsal 5v5'));
+      expect(raka.friendshipId, 'f-1');
+
+      final lina = await profile('u-lina');
+      expect(lina.handleLine, '@lina · 1 mutual friend');
+      expect(lina.attendedLabel, '9 of 9');
+      expect(lina.user.hostedCount, 4);
+      expect(lina.friendsCount, 18);
+      expect(lina.isRequestedByMe, isTrue);
+      expect(lina.interests.map((c) => c.name).toList(), [
+        'Sports',
+        'Creative & Learning',
+      ]);
+      expect(lina.hostingSoon.map((s) => s.name).toList(), [
+        'Padel for Beginners',
+      ]);
+
+      final dita = await profile('u-dita');
+      expect(dita.handleLine, '@dita.w');
+      expect(dita.friendshipStatus, FriendshipStatus.none);
+
+      final me = await profile('u-alvin');
+      expect(me.isMe, isTrue);
+      expect(me.friendsCount, 38);
+      expect(me.attendedLabel, '24 of 24');
+      expect(me.hostingSoon.map((s) => s.name).toList(), [
+        'Board Game Night',
+        'Car Meetup',
+        'Coffee Cupping',
+      ]);
+      expect(dayLabel(me.hostingSoon[1].startTime), 'Sat 15 Nov');
+      expect(Me.fromJson(asJson(await api.get('/me'))).friendsCount, 38);
+
+      await expectLater(api.get('/users/u-nobody'), apiError(404));
+    });
+
+    test('friends list, suggestions and search', () async {
+      final friends = asJsonList(
+        await api.get('/friends'),
+      ).map(FriendEntry.fromJson).toList();
+      expect(friends.map((f) => f.user.firstName).toList(), [
+        'Raka',
+        'Tika',
+        'Dimas',
+        'Bima',
+        'Sari',
+        'Kevin',
+      ]);
+      expect(friends.map((f) => f.nextSessionLabel).toList(), [
+        'Hosting Futsal 5v5 · Sun',
+        'Hosting Morning Run 5K · Sun',
+        'Going to Badminton Doubles · Sat',
+        'Hosting Sunmori to Puncak · Sun',
+        'Going to Coffee Cupping · 22 Nov',
+        'Hosting Karaoke Night · Thu',
+      ]);
+
+      final suggestions = asJsonList(
+        await api.get('/users/suggestions'),
+      ).map(UserListEntry.fromJson).toList();
+      expect(suggestions.map((s) => s.user.username).toList(), [
+        'andre.padel',
+        'dita.w',
+        'lina',
+      ]);
+      expect(suggestions.map((s) => s.subtitle).toList(), [
+        'Joined your Coffee Cupping · 2 mutual',
+        'Joined your Coffee Cupping',
+        'Hosts Padel for Beginners · 1 mutual',
+      ]);
+      expect(suggestions.map((s) => s.isRequestedByMe).toList(), [
+        false,
+        false,
+        true,
+      ]);
+
+      Future<List<UserListEntry>> search(String q) async => asJsonList(
+        await api.get('/users', query: {'q': q}),
+      ).map(UserListEntry.fromJson).toList();
+      expect((await search('raka')).single.subtitle, '@raka · 2 mutual');
+      expect((await search('@andre')).single.user.name, 'Andre Putra');
+      expect(await search('rizky'), isEmpty);
+      expect(await search('  '), isEmpty);
+
+      await api.post('/friends', body: {'user_id': 'u-andre'});
+      expect(
+        (await profile('u-andre')).friendshipStatus,
+        FriendshipStatus.requestedByMe,
+      );
+      await api.delete('/friends/u-andre');
+      expect(
+        (await profile('u-andre')).friendshipStatus,
+        FriendshipStatus.none,
+      );
+    });
+
+    test('PATCH /me with a taken username fails with the exact message', () async {
+      await expectLater(
+        api.patch('/me', body: {'username': 'raka'}),
+        apiError(422, 'This username is taken. Try another one.'),
+      );
+      expect(usernameTakenError, 'This username is taken. Try another one.');
+      final me = Me.fromJson(
+        asJson(
+          await api.patch(
+            '/me',
+            body: {
+              'name': 'Alvin W',
+              'username': '@Alvin.W',
+              'home_area_id': 2,
+              'theme': 'dark',
+              'message_permission': 'friends',
+              'photo_path': 'assets/images/sessions/board-game-night.jpg',
+            },
+          ),
+        ),
+      );
+      expect(me.name, 'Alvin W');
+      expect(me.username, 'alvin.w');
+      expect(me.homeArea?.name, 'Kebayoran Baru');
+      expect(me.theme, 'dark');
+      expect(me.messagePermission, 'friends');
+      expect(me.photoPath, 'assets/images/sessions/board-game-night.jpg');
+      final removed = Me.fromJson(
+        asJson(await api.patch('/me', body: {'photo_path': null})),
+      );
+      expect(removed.photoPath, isNull);
+      await expectLater(
+        api.patch('/me', body: {'text_size': 'huge'}),
+        apiError(422),
+      );
+    });
+
+    test('password, account and notification settings', () async {
+      await expectLater(
+        api.post('/me/password', body: {'current': 'short', 'new': 'abc12345'}),
+        apiError(422, "That's not your current password"),
+      );
+      await expectLater(
+        api.post(
+          '/me/password',
+          body: {'current': 'oldpass123', 'new': 'abcdefgh'},
+        ),
+        apiError(
+          422,
+          'Too short: use at least 8 characters, with a letter and a number.',
+        ),
+      );
+      expect(
+        asJson(
+          await api.post(
+            '/me/password',
+            body: {'current': 'oldpass123', 'new': 'newpass123'},
+          ),
+        )['ok'],
+        isTrue,
+      );
+      expect(asJson(await api.delete('/me'))['ok'], isTrue);
+
+      final settings = asJsonList(
+        await api.get('/me/notification-settings'),
+      ).map(NotificationSetting.fromJson).toList();
+      expect(settings.length, 9);
+      expect(
+        settings.where((s) => !s.isEnabled).map((s) => '${s.channel}.${s.type}'),
+        ['email.recommendations'],
+      );
+      final updated = asJsonList(
+        await api.put(
+          '/me/notification-settings',
+          body: {
+            'settings': [
+              const NotificationSetting(
+                channel: 'push',
+                type: 'messages',
+                isEnabled: false,
+              ).toJson(),
+            ],
+          },
+        ),
+      ).map(NotificationSetting.fromJson).toList();
+      expect(isNotificationEnabled(updated, 'push', 'messages'), isFalse);
+      expect(isNotificationEnabled(updated, 'push', 'reminders'), isTrue);
+    });
+
+    test('blocked users, unblock and undo', () async {
+      final list = await blocked();
+      expect(list.map((b) => b.user.name).toList(), ['Rizky', 'dian_88']);
+      expect(list.map((b) => b.blockedOnText).toList(), [
+        'Blocked on 2 Nov',
+        'Blocked on 19 Oct',
+      ]);
+      final removed = BlockedUser.fromJson(
+        asJson(await api.delete('/blocks/u-f09')),
+      );
+      expect((await blocked()).map((b) => b.user.name).toList(), ['dian_88']);
+      await api.post(
+        '/blocks',
+        body: {'user_id': 'u-f09', 'created_at': timeToJson(removed.createdAt)},
+      );
+      expect((await blocked()).first.blockedOnText, 'Blocked on 2 Nov');
+
+      await api.post('/blocks', body: {'user_id': 'u-raka'});
+      final raka = await profile('u-raka');
+      expect(raka.isBlocked, isTrue);
+      expect(raka.isFriend, isFalse);
+    });
+
+    test('a report with two targets fails; also_block adds a block', () async {
+      await expectLater(
+        api.post(
+          '/reports',
+          body: {
+            'reason': 'Spam or scam',
+            'session_id': 's2',
+            'user_id': 'u-yoga',
+          },
+        ),
+        apiError(422, reportTargetError),
+      );
+      await expectLater(
+        api.post('/reports', body: {'reason': 'Spam or scam'}),
+        apiError(422, reportTargetError),
+      );
+      await api.post(
+        '/reports',
+        body: {
+          'reason': 'Harassment or unsafe behaviour',
+          'details': 'Rude in the chat.',
+          'user_id': 'u-andre',
+          'also_block': true,
+        },
+      );
+      expect((await blocked()).map((b) => b.user.name).toList(), [
+        'Andre Putra',
+        'Rizky',
+        'dian_88',
+      ]);
+      expect((await profile('u-andre')).isBlocked, isTrue);
+
+      await api.post(
+        '/reports',
+        body: {
+          'reason': 'Spam or advertising',
+          'session_id': 's2',
+          'hide_session': true,
+        },
+      );
+      final search = SessionSearchResult.fromJson(
+        asJson(await api.get('/sessions', query: const {'q': 'basketball'})),
+      );
+      expect(search.total, 0);
+      final feed = HomeFeed.fromJson(asJson(await api.get('/home')));
+      expect(
+        feed.sections.first.sessions.map((s) => s.id),
+        isNot(contains('s2')),
+      );
+    });
+
+    test('SocialActions: decline, undo and accept refresh the lists', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final subs = [
+        container.listen(friendRequestsProvider, (_, _) {}),
+        container.listen(friendsListProvider, (_, _) {}),
+        container.listen(unreadNotificationsCountProvider, (_, _) {}),
+      ];
+      addTearDown(() {
+        for (final s in subs) {
+          s.close();
+        }
+      });
+      expect((await container.read(friendRequestsProvider.future)).length, 1);
+      expect(await container.read(unreadNotificationsCountProvider.future), 3);
+      final actions = container.read(socialActionsProvider);
+      final removed = await actions.declineOrRemoveFriend('u-nadia');
+      expect(await container.read(friendRequestsProvider.future), isEmpty);
+      await actions.restoreFriendship(removed);
+      expect(
+        (await container.read(friendRequestsProvider.future)).single.id,
+        'f-5',
+      );
+      await actions.acceptFriend('f-5');
+      expect(
+        (await container.read(friendsListProvider.future)).last.user.name,
+        'Nadia',
+      );
+      await container
+          .read(notificationActionsProvider)
+          .markRead('n-report-reviewed');
+      expect(await container.read(unreadNotificationsCountProvider.future), 2);
+    });
+
+    test('text size large gives 1.15', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final sub = container.listen(textScaleProvider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(meProvider.future);
+      expect(container.read(textScaleProvider), 1.0);
+      await container.read(settingsActionsProvider).setTextSize('large');
+      expect(container.read(textScaleProvider), 1.15);
+      expect((await container.read(meProvider.future)).textSize, 'large');
+      expect(textScaleFor('small'), 0.9);
+      expect(textScaleFor('extra_large'), 1.3);
+      expect(textSizeLabel('extra_large'), 'Extra large');
+    });
+  });
 }
