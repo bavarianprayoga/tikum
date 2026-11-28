@@ -1,0 +1,256 @@
+# Sessions
+
+Finding, creating and managing sessions. Thesis: UC-01 (Mencari sesi), UC-04 (Membuat sesi), UC-06 (Mengelola sesi), UC-07 (Menjadwalkan ulang sesi). Response object: [Session](objects.md#session).
+
+## Visibility
+
+A session is visible to the caller unless:
+
+- it's a `draft` and the caller isn't the host,
+- the host blocked the caller or the caller blocked the host.
+
+Hidden sessions answer `404 NOT_FOUND` everywhere. The lists (Home and search) apply more filters, described per endpoint.
+
+## `GET /home`
+
+Home tab (design decision 3, Fungsi 2).
+
+| Param | Notes |
+| --- | --- |
+| `lat`, `lng` | Optional current location, for distances and "nearby". Without it the home area's centre is used. |
+
+```json
+{
+  "happening_now": null,
+  "sections": [
+    { "key": "recommended", "items": [] },
+    { "key": "friends", "items": [] },
+    { "key": "hosts_joined", "items": [] }
+  ]
+}
+```
+
+| Part | Contents |
+| --- | --- |
+| `happening_now` | A session the caller hosts or joined that is `confirmed` with `start_time ≤ now < end_time`; the earliest-starting one if several. Otherwise `null`. |
+| `recommended` | Feed candidates (below) in the caller's interest categories, by `start_time`, up to 10. Sent when the caller has interests. |
+| `popular_nearby` | Replaces `recommended` when the caller has no interests: feed candidates within 15 km of the origin, by `joined_count` descending then `start_time`, up to 10. Without any origin, by `joined_count` alone. |
+| `friends` | Feed candidates that a friend hosts or joined, by `start_time`, up to 10. |
+| `hosts_joined` | Feed candidates hosted by people whose finished sessions the caller joined, not already in `friends`, by `start_time`, up to 10. |
+
+**Feed candidates:** status `open` or `confirmed`, `start_time > now`, not hosted by the caller, caller's participation not `joined`/`pending`, visible to the caller, not hidden by the caller's reports, and for `friend_only` sessions the caller is the host's friend. Sessions can appear in more than one section.
+
+Section titles and subtitles ("Sessions near Pondok Aren") are app copy. Empty sections are returned with `items: []`, and the app hides them.
+
+## `GET /sessions`
+
+Search and filter (UC-01: "kategori, kata kunci, tanggal, rentang waktu, jarak, area, rentang biaya, dan ketersediaan tempat"; design decision 11).
+
+| Param | Type | Rule |
+| --- | --- | --- |
+| `q` | string ≤ 100 | Case-insensitive match on `name`, `custom_category`, `place_name`, the category name, and the area's kelurahan and kecamatan. |
+| `category_id` | integer, repeatable | Any of. |
+| `date` | `YYYY-MM-DD` | Sessions starting on that `Asia/Jakarta` calendar date. |
+| `time_from`, `time_to` | `HH:mm` | Default `00:00` and `23:59`, in `Asia/Jakarta`. Sessions that start at or after `time_from` and end by `time_to` on their start date. A session that ends after midnight only matches `time_to = 23:59`. |
+| `max_distance_km` | number > 0 | Straight-line distance from the origin ≤ value. |
+| `district_code` | string, repeatable | Any of (kecamatan codes from [`GET /areas/districts`](reference-data.md#get-areasdistricts)). Combined with distance using AND (design decision 11). |
+| `fee_min`, `fee_max` | integer ≥ 0 | The session's `fee_per_person` range `[min, max]` overlaps `[fee_min, fee_max]`. Free sessions have the range `[0, 0]`. |
+| `has_slots` | boolean | `true`: `available_slots > 0`. |
+| `lat`, `lng` | number | Origin. Without them the caller's home area centre is used. |
+| `sort` | `start_time` (default) \| `distance` | `distance` falls back to `start_time` for ties. |
+| `offset`, `limit` | | [Offset pagination](conventions.md#collections-and-pagination). |
+
+**Always excluded:** drafts; `cancelled`, `rescheduled` and `finished` sessions; sessions with `start_time ≤ now`; sessions the caller hosts; sessions not visible to the caller; sessions the caller reported with `hide_session`; `friend_only` sessions whose host isn't the caller's friend. Sessions the caller joined are included and show `my_participation_status = joined`.
+
+**Responses:** `200 { "items": Session[], "total": integer }`. `400 LOCATION_REQUIRED` when `max_distance_km` or `sort=distance` is given without `lat`/`lng` and the caller has no home area.
+
+Implementation: `ST_DWithin(sessions.location, origin, max_distance_km * 1000)` for the filter and `ST_Distance` for `distance_km`, both on `geography` ([ST_DWithin](https://postgis.net/docs/ST_DWithin.html), [ST_Distance](https://postgis.net/docs/ST_Distance.html)). `q` uses `ILIKE` backed by `pg_trgm` GIN indexes ([database.md](../database.md#indexes)).
+
+## `GET /sessions/{id}`
+
+**Responses:** `200` [Session](objects.md#session). `404 NOT_FOUND` when not visible.
+
+Anyone who can see a session can open it, including `friend_only` sessions reached through a profile. Joining enforces the privacy rule.
+
+## `POST /sessions`
+
+Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04.
+
+```json
+{
+  "status": "open",
+  "name": "Badminton Doubles",
+  "description": "Friendly doubles, all levels welcome.",
+  "category_id": 1,
+  "custom_category": null,
+  "start_time": "2026-11-15T12:00:00.000Z",
+  "end_time": "2026-11-15T14:00:00.000Z",
+  "confirmation_deadline": null,
+  "place_id": "ChIJ…",
+  "place_name": "GOR Bintaro",
+  "address": "Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan",
+  "location": { "lat": -6.2722, "lng": 106.7183 },
+  "location_note": "Court 3",
+  "area_id": 1520,
+  "fee_type": "split_total",
+  "fee_amount": 500000,
+  "min_participants": 5,
+  "max_participants": 10,
+  "reserved_slots": 0,
+  "privacy": "request",
+  "auto_cancel": false
+}
+```
+
+### Validation for `status: "open"` (UC-04 alternate flow 2a)
+
+| Rule | Field in `issues[].path` |
+| --- | --- |
+| `name` 1–80, `description` ≤ 2000, `location_note` ≤ 200 characters | the field |
+| `category_id` exists. `custom_category` (1–30 characters) is required when the category is `others` and must be `null` otherwise. | `custom_category` |
+| `start_time ≥ now + 1 h` (design decision 5.2) | `start_time` |
+| `end_time > start_time` | `end_time` |
+| `confirmation_deadline` defaults to `start_time − 1 h`. If given: `now < confirmation_deadline ≤ start_time − 1 h` | `confirmation_deadline` |
+| `place_name`, `address`, `location` and `area_id` are required | the field |
+| `area_id` is one of the 6 areas nearest to `location` | `area_id`, code `AREA_NOT_NEAR_PIN` |
+| `fee_type = free` ⇒ `fee_amount = 0`; otherwise `fee_amount ≥ 1000` | `fee_amount` |
+| `2 ≤ min_participants ≤ max_participants ≤ 100` | `min_participants` / `max_participants` |
+| `0 ≤ reserved_slots ≤ max_participants − 1` (the host takes a spot) | `reserved_slots` |
+| `privacy` is `open`, `request` or `friend_only` | `privacy` |
+| `auto_cancel` defaults to `false` | |
+
+### Validation for `status: "draft"`
+
+Every field except `status` is optional and may be `null`. Fields that are present get the per-field format checks (types, lengths, enum values, `area_id` near the pin when both are present). Cross-field and clock rules are checked when the draft is published.
+
+### Effects
+
+`status: "open"`, in one transaction:
+
+1. Insert the session with `status = open`.
+2. Insert the host's participation: `status = joined`, `joined_at = now()` (design decision 5.4).
+3. Insert the session chat (`chat_rooms.type = session`) and the host's `chat_members` row (UC-04 step 5).
+4. Schedule the session's jobs: confirmation deadline, start, end and reminders ([jobs.md](../jobs.md)).
+
+`status: "draft"`: insert the session only. Drafts have no chat room and no jobs (class diagram: "sesi berstatus draf belum memiliki ruang obrolan").
+
+**Responses:** `201` [Session](objects.md#session). `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`.
+
+The cover photo is attached afterwards with [`POST /uploads`](uploads.md) (`purpose: session_cover`) and `PATCH /sessions/{id}`, because the object path contains the session id. "Host again" (design decision 5.9) is a client-side pre-fill of this request from an ended session.
+
+## `PATCH /sessions/{id}`
+
+Edits a session or completes a draft. Host only (`403 NOT_HOST`).
+
+### Drafts
+
+Any field from `POST /sessions` can be set or cleared. `"status": "open"` publishes the draft: the merged draft must pass the full `open` validation, and the effects of `POST /sessions` apply. Creating the session from the draft consumes the draft (design decision 5.8).
+
+### Published sessions
+
+Allowed while `status` is `open` or `confirmed` and `now < start_time` (design decision 7). Otherwise `409 SESSION_NOT_EDITABLE`.
+
+The API classifies each changed field. If any change is important, it saves nothing and answers `409 IMPORTANT_CHANGE` with the important fields. The app shows "Create a new session?", and on confirm sends the same edited details to [`POST /sessions/{id}/reschedule`](#post-sessionsidreschedule) (UC-06 S-3 → UC-07 alternate flow 1a).
+
+```json
+{
+  "statusCode": 409,
+  "error": "Conflict",
+  "code": "IMPORTANT_CHANGE",
+  "message": "These changes create a new session.",
+  "important_fields": ["place_name", "address", "location", "area_id"]
+}
+```
+
+| Change | Classification | Source |
+| --- | --- | --- |
+| `name`, `description` | regular | UC-06 |
+| `custom_category` | regular | Design decision 18 (currently in place, like the name) |
+| `cover_photo_path` | regular | Not listed in UC-06; cosmetic |
+| `location_note` | regular | Not listed in UC-06; doesn't move the venue |
+| `max_participants` increase | regular | UC-06 |
+| `max_participants` decrease | **important** | UC-06 |
+| `fee_amount` decrease, including switching to `free` | regular | UC-06 |
+| `fee_amount` increase | **important** | UC-06 |
+| `fee_type` change other than to `free` | **important** | UC-06 |
+| `min_participants` decrease on `per_person` or `free` | regular | UC-06 (`free` by the same reasoning: the price can't rise) |
+| `min_participants` decrease on `split_total` | **important** | UC-06 (raises the top of the per-person range) |
+| `min_participants` increase | **important** | UC-06 |
+| `reserved_slots` increase (up to `available_slots`) | regular | Design decision 5.10 |
+| `reserved_slots` decrease | **important** | Design decision 5.10 |
+| `auto_cancel` | regular | UC-06 |
+| `confirmation_deadline` | regular, while the current deadline hasn't passed (`409 DEADLINE_PASSED` after). New value: `now < deadline ≤ start_time − 1 h`. | UC-06 |
+| `category_id`, `start_time`, `end_time`, `place_id`, `place_name`, `address`, `location`, `area_id`, `privacy` | **important** | UC-06 |
+
+Fields sent with their current value count as unchanged.
+
+**Effects of a regular edit**, in one transaction: update the row and `updated_at`. Notify joined participants (not the host) and pending requesters with `session_updated`. A changed deadline moves the deadline job and the deadline reminder ([jobs.md § Idempotency](../jobs.md#idempotency)). On an `open` session whose deadline has passed, an edit that brings `joined_count + reserved_slots` up to `min_participants` (more reserved spots, a lower minimum) also confirms it ([jobs.md](../jobs.md#session-confirmation-deadline)).
+
+**Responses:** `200` [Session](objects.md#session). `409 IMPORTANT_CHANGE`, `409 SESSION_NOT_EDITABLE`, `409 DEADLINE_PASSED`, `403 NOT_HOST`, `400 VALIDATION_FAILED`.
+
+## `DELETE /sessions/{id}`
+
+Deletes a draft. Added for the drafts sheet (design decision 5.8). Host only.
+
+**Responses:** `204`. `409 NOT_A_DRAFT` for any other status (cancel instead). The cover object, if any, is deleted after commit.
+
+## `POST /sessions/{id}/cancel`
+
+UC-06 S-2. Host only.
+
+```json
+{ "reason": "Court flooded after the rain." }
+```
+
+| Rule | |
+| --- | --- |
+| `reason` | Required, 1–300 characters ("Alasan pembatalan wajib diisi"). |
+| Preconditions | `status` is `open` or `confirmed` and `now < start_time`. Otherwise `409 SESSION_NOT_CANCELLABLE`. |
+
+**Effects**, one transaction:
+
+1. `status = cancelled`, `cancel_reason = reason`.
+2. The session chat becomes read-only: `chat_rooms.is_archived = true` (design decision 6).
+3. Pending participations become `expired`, and pending invitations become `expired`.
+4. Notify joined participants (not the host) and the former pending requesters with `session_cancelled`.
+
+Scheduled jobs find the session cancelled and do nothing.
+
+**Responses:** `200` [Session](objects.md#session). `409 SESSION_NOT_CANCELLABLE`, `403 NOT_HOST`.
+
+## `POST /sessions/{id}/reschedule`
+
+UC-07. Replaces the session with a new one and invites its participants. Host only. It's reached in two ways:
+
+- **Under the minimum** (design decision 6): the body carries the new times only. The sheet edits `start_time`, `end_time`, `confirmation_deadline` and `auto_cancel`.
+- **Important edit** (UC-06 S-3, design decision 7): the body carries the edited fields from the rejected `PATCH`.
+
+```json
+{
+  "start_time": "2026-11-21T13:00:00.000Z",
+  "end_time": "2026-11-21T16:00:00.000Z",
+  "confirmation_deadline": null,
+  "auto_cancel": false
+}
+```
+
+The body accepts any field of `POST /sessions` except `status`. Omitted fields are copied from the old session, and so is `reserved_slots` (design decision 5.10). The resulting session must pass the full `open` validation, including `start_time ≥ now + 1 h`. `confirmation_deadline` defaults to the new `start_time − 1 h`.
+
+| Precondition | Error |
+| --- | --- |
+| Caller is the host | `403 NOT_HOST` |
+| Old `status` is `open` or `confirmed`, and `now < start_time` | `409 SESSION_NOT_RESCHEDULABLE` |
+| No session has `rescheduled_from_id = id` yet (the column is unique) | `409 SESSION_NOT_RESCHEDULABLE` |
+
+**Effects**, one transaction (UC-07 steps 3–8):
+
+1. Lock the old session row.
+2. Insert the new session: the old fields merged with the body, `status = open`, `rescheduled_from_id = old.id`.
+3. Insert the host's participation (`joined`), the new session chat and the host's membership.
+4. Old session: `status = rescheduled`. Old chat: `is_archived = true`, still readable (design decision 13). Old pending participations and pending invitations become `expired`.
+5. For each participant who was `joined` in the old session (not the host): insert an invitation (`source = reschedule`, `status = pending`, `sent_at = now()`) to the new session and notify them with `invitation`.
+6. Schedule the new session's jobs.
+
+The new session is open to new participants as well (design decision 6). Invitees must accept to join, even when they agreed in chat.
+
+**Responses:** `201` [Session](objects.md#session) (the new session; `rescheduled_from` and `replacement_changes` are set). `409 SESSION_NOT_RESCHEDULABLE`, `403 NOT_HOST`, `400 VALIDATION_FAILED`.

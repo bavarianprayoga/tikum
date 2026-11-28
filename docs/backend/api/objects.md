@@ -1,0 +1,446 @@
+# Shared objects
+
+Response objects used by more than one endpoint. Columns come from thesis §3.3.4 (Tabel 3.18–3.34); *computed* fields are derived per request and never stored. Types: `uuid`, `string`, `integer`, `number`, `boolean`, `timestamp` (RFC 3339 UTC), `?` = nullable.
+
+## Category
+
+Table `categories`.
+
+```json
+{ "id": 1, "name": "Sports", "slug": "sports" }
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | integer | |
+| `name` | string | Display label (English, design decision 1.4). |
+| `slug` | string | Stable key: `sports`, `games`, `automotive`, `food_drinks`, `entertainment`, `creative_learning`, `others`. |
+
+Helper texts ("Badminton, Futsal, Running, Hiking.") and category images are app assets keyed by `slug`.
+
+## Area
+
+Table `areas`: one row per kelurahan.
+
+```json
+{ "id": 812, "name": "Cipulir", "district": "Kebayoran Lama", "city": "Jakarta Selatan" }
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | integer | |
+| `name` | string | Kelurahan. |
+| `district` | string | Kecamatan. Cards show this level (location resolver §7). |
+| `city` | string | City or regency. The app maps it to the English label (`South Jakarta`). |
+
+`center` is not exposed. Endpoints that need distances return `distance_km` instead.
+
+## ProfileSummary
+
+A person embedded in another object (host, participant, sender, friend).
+
+```json
+{
+  "id": "6f1c2b6e-1d7e-4a1c-9a43-1f3f6f1b2a10",
+  "username": "raka",
+  "name": "Raka Pratama",
+  "photo_path": "6f1c2b6e-1d7e-4a1c-9a43-1f3f6f1b2a10/2b9e….jpg",
+  "photo_url": "http://127.0.0.1:54321/storage/v1/object/public/avatars/6f1c…/2b9e….jpg",
+  "is_friend": true
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id`, `username`, `name` | | From `profiles`. |
+| `photo_path` | string? | Path in the `avatars` bucket. |
+| `photo_url` | string? | *Computed.* Public URL for `photo_path`. |
+| `is_friend` | boolean | *Computed.* Accepted friendship with the caller. `false` for the caller themself. |
+
+## Me
+
+Returned by `GET /me`, `POST /me`, `PATCH /me`.
+
+```json
+{
+  "id": "0c7f…",
+  "username": "alvin",
+  "name": "Alvin",
+  "email": "alvin@mail.com",
+  "photo_path": null,
+  "photo_url": null,
+  "home_area": { "id": 1519, "name": "Pondok Aren", "district": "Pondok Aren", "city": "Tangerang Selatan" },
+  "language": "en",
+  "text_size": "default",
+  "theme": "dark",
+  "message_permission": "everyone",
+  "interests": [{ "id": 1, "name": "Sports", "slug": "sports" }],
+  "created_at": "2026-11-01T03:12:44.120Z",
+  "hosted_count": 3,
+  "attended_count": 12,
+  "attendance_recorded_count": 13,
+  "friends_count": 8,
+  "unread_notification_count": 3,
+  "unread_chat_count": 2,
+  "message_request_count": 1
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `email` | string | *Computed.* From the token's `email` claim (stored in `auth.users`, not `profiles`). |
+| `home_area` | Area? | From `home_area_id`. Origin for distances when location is off. |
+| `language` | `en` \| `id` | |
+| `text_size` | `small` \| `default` \| `large` \| `extra_large` | |
+| `theme` | `dark` \| `light` \| `system` | |
+| `message_permission` | `everyone` \| `friends` \| `nobody` | Who may start a direct message with this user. |
+| `interests` | Category[] | From `user_interests`. Empty when skipped at onboarding. |
+| `hosted_count` | integer | *Computed.* Finished sessions hosted. |
+| `attended_count` / `attendance_recorded_count` | integer | *Computed.* Attendance record shown as "attended 12 of 13": participations (not as host) where `attended = true` / where `attended is not null`. |
+| `friends_count` | integer | *Computed.* |
+| `unread_notification_count` | integer | *Computed.* Home tab dot and the bell badge. |
+| `unread_chat_count` | integer | *Computed.* Rooms in the Messages tab with unread messages. |
+| `message_request_count` | integer | *Computed.* Pending incoming message requests (Requests tab badge). |
+
+## Profile
+
+Another user's profile (`GET /users/{id}`). Extends `ProfileSummary`.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| *ProfileSummary fields* | | |
+| `interests` | Category[] | |
+| `hosted_count`, `attended_count`, `attendance_recorded_count`, `friends_count` | integer | *Computed.* As in `Me`. |
+| `mutual_friends_count` | integer | *Computed.* |
+| `friendship` | Friendship? | *Computed.* The friendship row between caller and user, if any. Drives Add friend / Requested / Accept / Friends. |
+| `is_blocked` | boolean | *Computed.* The caller blocked this user. |
+| `hosting_soon` | SessionSummary[] | *Computed.* Up to 5 upcoming `open` or `confirmed` sessions this user hosts that the caller may see. |
+| `created_at` | timestamp | |
+
+## Friendship
+
+Table `friendships`.
+
+```json
+{
+  "id": "a3b1…",
+  "status": "pending",
+  "direction": "incoming",
+  "user": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "is_friend": false },
+  "created_at": "2026-11-13T10:00:00.000Z"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `status` | `pending` \| `accepted` | Declined, cancelled and removed friendships are deleted (design decision 13). |
+| `direction` | `incoming` \| `outgoing` | *Computed.* `incoming`: the caller is `addressee_id`. Accepted friendships keep the original direction. |
+| `user` | ProfileSummary | *Computed.* The other person. |
+| `next_session` | SessionSummary? | *Computed.* Only in `GET /friends?status=accepted`: the friend's next upcoming session (hosted or joined) the caller may see. |
+
+## Session
+
+Table `sessions`. The same object is returned by the feed, search, detail and every mutation that changes a session or the caller's part in it.
+
+```json
+{
+  "id": "5d0b7a6e-62a9-4b0e-9a0f-0c2b8f1e9d11",
+  "status": "open",
+  "name": "Badminton Doubles",
+  "description": "Friendly doubles, all levels welcome.",
+  "category": { "id": 1, "name": "Sports", "slug": "sports" },
+  "custom_category": null,
+  "cover_photo_path": null,
+  "cover_photo_url": null,
+  "start_time": "2026-11-15T12:00:00.000Z",
+  "end_time": "2026-11-15T14:00:00.000Z",
+  "confirmation_deadline": "2026-11-15T11:00:00.000Z",
+  "place_id": "ChIJ…",
+  "place_name": "GOR Bintaro",
+  "address": "Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan",
+  "location": { "lat": -6.2722, "lng": 106.7183 },
+  "location_note": "Court 3",
+  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "city": "Tangerang Selatan" },
+  "fee_type": "split_total",
+  "fee_amount": 500000,
+  "min_participants": 5,
+  "max_participants": 10,
+  "reserved_slots": 0,
+  "privacy": "request",
+  "auto_cancel": false,
+  "cancel_reason": null,
+  "rescheduled_from_id": null,
+  "created_at": "2026-11-10T08:00:00.000Z",
+  "updated_at": "2026-11-12T09:30:00.000Z",
+  "host": { "id": "…", "username": "raka", "name": "Raka Pratama", "photo_path": null, "photo_url": null, "is_friend": true },
+
+  "joined_count": 8,
+  "available_slots": 2,
+  "fee_per_person": { "min": 50000, "max": 100000, "current": 62500 },
+  "distance_km": 3.2,
+  "is_host": false,
+  "my_participation_status": "joined",
+  "my_invitation": null,
+  "friends_going": [{ "id": "…", "username": "dimas", "name": "Dimas", "photo_path": null, "photo_url": null, "is_friend": true }],
+  "friends_going_count": 1,
+  "participants_preview": [],
+  "chat_room_id": "e4a2…",
+  "rescheduled_to": null,
+  "rescheduled_from": null
+}
+```
+
+### Stored fields
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `status` | `draft` \| `open` \| `confirmed` \| `cancelled` \| `rescheduled` \| `finished` | Lifecycle below. |
+| `name` | string? | ≤ 80 characters. Nullable only on drafts. |
+| `description` | string? | ≤ 2000 characters. |
+| `category` | Category? | Nullable only on drafts. |
+| `custom_category` | string? | The activity for `others` (design decision 1.6), ≤ 30 characters. Required when the category is `others`, otherwise `null`. Shown in place of the category label. |
+| `cover_photo_path` / `cover_photo_url` | string? | Path in `session-covers`; URL *computed*. `null` → the app shows the category image. |
+| `start_time`, `end_time` | timestamp? | `end_time > start_time`; may cross midnight. Nullable only on drafts. |
+| `confirmation_deadline` | timestamp? | Defaults to `start_time − 1 h`; never later than that. |
+| `place_id` | string? | Google place id; `null` for a dropped pin. *Proposed column* ([database.md](../database.md#proposed-additions)). |
+| `place_name`, `address` | string? | Venue name and address as confirmed by the host. |
+| `location` | `{lat, lng}`? | The pin. Stored as `geography(Point)`. |
+| `location_note` | string? | ≤ 200 characters ("Court 3, 2nd floor"). |
+| `area` | Area? | From `area_id`. |
+| `fee_type` | `free` \| `per_person` \| `split_total` | |
+| `fee_amount` | integer | Rupiah. `0` for `free`; per person for `per_person`; total for `split_total`. |
+| `min_participants`, `max_participants` | integer | Include the host (decision 5.4) and reserved spots (decision 5.10). `2 ≤ min ≤ max ≤ 100`. |
+| `reserved_slots` | integer | Spots for people outside the app. `0 ≤ reserved_slots ≤ max − joined_count`. |
+| `privacy` | `open` \| `request` \| `friend_only` | |
+| `auto_cancel` | boolean | |
+| `cancel_reason` | string? | Host's reason, or the reserved value `under_minimum` for system cancellations. |
+| `rescheduled_from_id` | uuid? | The session this one replaced. |
+| `updated_at` | timestamp | Last change. Drafts are listed by it. *Proposed column.* |
+
+### Computed fields
+
+| Field | Type | Definition |
+| --- | --- | --- |
+| `joined_count` | integer | Participations with status `joined`, host included. Reserved spots excluded. |
+| `available_slots` | integer | `max(0, max_participants − joined_count − reserved_slots)`. |
+| `fee_per_person` | `{min, max, current}` | `free`: all `0`. `per_person`: all `fee_amount`. `split_total`: `min = ⌈fee / max_participants⌉`, `max = ⌈fee / min_participants⌉`, `current = ⌈fee / max(joined_count + reserved_slots, min_participants)⌉`. |
+| `distance_km` | number? | From the request's `lat`/`lng`, else from the caller's home area centre, else `null`. `null` for ended, cancelled and rescheduled sessions (location resolver §7). |
+| `is_host` | boolean | |
+| `my_participation_status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` \| null | The caller's `participations.status`. The host reads `joined`. |
+| `my_invitation` | Invitation? | The caller's latest invitation to this session, when it's `pending` or `declined` and the session is still joinable. |
+| `friends_going` | ProfileSummary[] | Up to 3 of the caller's friends with status `joined`. |
+| `friends_going_count` | integer | All of them. |
+| `participants_preview` | ProfileSummary[] | Up to 6 joined participants for the avatar stack: the caller first when joined, then the host, then by `joined_at`. |
+| `chat_room_id` | uuid? | The session chat, when the caller is a member (host or `joined`). Otherwise `null`. |
+| `rescheduled_to` | `{id, start_time}`? | The session that replaced this one (`status = rescheduled`). |
+| `rescheduled_from` | `{id, start_time}`? | The session this one replaced. The app chooses "Rescheduled" or "Replaced" wording by comparing the two `start_time` values (design decision 6.2). |
+| `replacement_changes` | string[]? | Only when `rescheduled_to` or `rescheduled_from` is set: the field names that differ between the two sessions (`place_name`, `fee_amount`, …). Used for "Dimas changed the venue to GOR Cilandak." |
+
+Drafts are only visible to their host. All nullable "Nullable only on drafts" fields are guaranteed non-null for every other status.
+
+### Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: POST /sessions (status=draft)
+    [*] --> open: POST /sessions (status=open)
+    draft --> open: PATCH (status=open)
+    draft --> [*]: DELETE
+    open --> confirmed: deadline job, minimum met
+    open --> cancelled: host cancels / deadline job (auto_cancel) / start job (still under minimum)
+    confirmed --> cancelled: host cancels before start
+    open --> rescheduled: POST reschedule / important edit
+    confirmed --> rescheduled: POST reschedule / important edit
+    confirmed --> finished: end job
+```
+
+"Ongoing" and "Ended" in the UI are derived from the clock: `confirmed` and `start_time ≤ now < end_time` is ongoing, and `finished` is ended. The `session-end` job writes `finished` at `end_time` ([jobs.md](../jobs.md)).
+
+## SessionSummary
+
+A compact session embedded in notifications, chats and profiles.
+
+```json
+{
+  "id": "5d0b…",
+  "name": "Badminton Doubles",
+  "status": "open",
+  "category": { "id": 1, "name": "Sports", "slug": "sports" },
+  "custom_category": null,
+  "start_time": "2026-11-15T12:00:00.000Z",
+  "end_time": "2026-11-15T14:00:00.000Z",
+  "place_name": "GOR Bintaro",
+  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "city": "Tangerang Selatan" },
+  "cover_photo_url": null
+}
+```
+
+## Participant
+
+An entry of `GET /sessions/{id}/participants`. Table `participations` plus the user.
+
+```json
+{
+  "user": { "id": "…", "username": "dita.w", "name": "Dita", "photo_path": null, "photo_url": null, "is_friend": false },
+  "status": "pending",
+  "joined_at": null,
+  "attended": null,
+  "is_host": false,
+  "attendance": { "attended_count": 9, "recorded_count": 9 }
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` | |
+| `joined_at` | timestamp? | When the status became `joined`. |
+| `attended` | boolean? | Recorded by the host after start. `null` until recorded. |
+| `is_host` | boolean | *Computed.* |
+| `attendance` | `{attended_count, recorded_count}` | *Computed.* The user's overall record, so the host can judge a request (design decision 10). |
+
+## Invitation
+
+Table `invitations`.
+
+```json
+{
+  "id": "91c3…",
+  "session_id": "5d0b…",
+  "source": "friend",
+  "status": "pending",
+  "sent_at": "2026-11-13T09:00:00.000Z",
+  "valid_until": "2026-11-15T11:00:00.000Z",
+  "invited_by": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "is_friend": true }
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `source` | `reschedule` \| `friend` | |
+| `status` | `pending` \| `accepted` \| `declined` \| `expired` | |
+| `valid_until` | timestamp | *Computed.* The session's `confirmation_deadline`. The invitation also stops being valid earlier when the session fills up (design decision 8). |
+| `invited_by` | ProfileSummary? | *Computed.* The host for `friend` invitations; `null` for `reschedule`. |
+
+## ChatRoom
+
+Tables `chat_rooms` and the caller's `chat_members` row.
+
+```json
+{
+  "id": "e4a2…",
+  "type": "direct",
+  "name": null,
+  "session": null,
+  "other_user": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "is_friend": false },
+  "member_count": 2,
+  "members_preview": [],
+  "request_status": "pending",
+  "is_incoming_request": true,
+  "is_archived": false,
+  "is_muted": false,
+  "unread_count": 1,
+  "last_message": {
+    "id": "b7d0…",
+    "sender_id": "…",
+    "content": "Hi, is the 21 Nov session still on?",
+    "media_types": [],
+    "sent_at": "2026-11-14T10:05:00.000Z",
+    "unsent_at": null
+  },
+  "created_at": "2026-11-14T10:05:00.000Z"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `type` | `session` \| `direct` \| `group` | |
+| `name` | string? | Group chats only. |
+| `session` | SessionSummary? | Session chats only. |
+| `other_user` | ProfileSummary? | *Computed.* Direct chats only. |
+| `member_count` | integer | *Computed.* |
+| `members_preview` | ProfileSummary[] | *Computed.* Group chats: up to 3 members other than the caller. |
+| `request_status` | `pending` \| `accepted` \| `declined` \| null | Direct chats started by a non-friend. `null` otherwise. |
+| `is_incoming_request` | boolean | *Computed.* `request_status = pending` and the caller didn't start the chat. The room is listed under Requests. |
+| `is_archived` | boolean | Read-only. Session chats of cancelled or rescheduled sessions. |
+| `is_muted` | boolean | The caller's `chat_members.is_muted`. |
+| `unread_count` | integer | *Computed.* Messages from others after the caller's `last_read_at`. |
+| `last_message` | MessagePreview? | *Computed.* `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items" (design decision 16). |
+
+`GET /chats/{id}` adds `members`:
+
+```json
+"members": [
+  { "user": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "is_friend": false }, "joined_at": "…", "last_read_at": null }
+]
+```
+
+`last_read_at` drives read receipts. It's `null` for the recipient of a pending request until they reply (design decision 2.2).
+
+## Message
+
+Tables `messages` and `message_attachments`.
+
+```json
+{
+  "id": "b7d0…",
+  "chat_room_id": "e4a2…",
+  "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "is_friend": false },
+  "content": "Parking is behind the hall.",
+  "sent_at": "2026-11-14T10:05:00.000Z",
+  "unsent_at": null,
+  "attachments": [
+    {
+      "id": "0f3e…",
+      "media_type": "photo",
+      "file_path": "e4a2…/b7d0…/8c1d….jpg",
+      "url": "http://127.0.0.1:54321/storage/v1/object/sign/chat-media/e4a2…/b7d0…/8c1d….jpg?token=…",
+      "url_expires_at": "2026-11-14T11:05:00.000Z",
+      "thumbnail_path": null,
+      "thumbnail_url": null,
+      "duration_seconds": null,
+      "width": 1600,
+      "height": 1200
+    }
+  ]
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `content` | string? | ≤ 4000 characters. `null` for attachment-only messages and for unsent messages. |
+| `unsent_at` | timestamp? | Set when the sender unsends. `content` and `attachments` are then empty. |
+| `attachments` | Attachment[] | At most 10. |
+| `attachments[].media_type` | `photo` \| `video` | |
+| `attachments[].url` / `url_expires_at` | string / timestamp | *Computed.* Signed download URL, valid 1 hour ([storage.md](../storage.md#reading-files)). The app caches files by `file_path`, not by URL. |
+| `attachments[].thumbnail_path` / `thumbnail_url` | string? | Videos: a JPEG poster frame made by the app and uploaded next to the video, shown with the play button before the video loads (design decision 13 lists `thumbnail_url`). `null` for photos. URL signed like `url`. *Proposed column.* |
+| `attachments[].duration_seconds` | integer? | Videos (≤ 60, design decision 16). *Proposed column.* |
+| `attachments[].width`, `height` | integer? | Pixel size, for layout before the image loads. *Proposed columns.* |
+
+## Notification
+
+Table `notifications`.
+
+```json
+{
+  "id": "c2d9…",
+  "type": "invitation",
+  "tab": "sessions",
+  "content": "Tika invited you to Morning Run 5K.",
+  "is_read": false,
+  "sent_at": "2026-11-13T09:00:00.000Z",
+  "session": { "id": "…", "name": "Morning Run 5K", "status": "open", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Scientia Garden", "area": { "id": 1377, "name": "Curug Sangereng", "district": "Kelapa Dua", "city": "Tangerang" }, "cover_photo_url": null },
+  "actor": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "is_friend": true },
+  "needs_action": true,
+  "refs": { "invitation_id": "91c3…" }
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `type` | string | See the catalogue in [notifications.md](../notifications.md#types). |
+| `tab` | `sessions` \| `friends` \| `system` | *Computed* from `type` (design decision 2). |
+| `content` | string | Rendered in the recipient's `language` when created. Also used as the push body. |
+| `session` | SessionSummary? | From `session_id`. |
+| `actor` | ProfileSummary? | The user who caused it. From `actor_id` (*proposed column*). |
+| `needs_action` | boolean | *Computed.* The notification still asks for an answer: a pending valid invitation, a pending friend request, a pending join request before the deadline, or an under-minimum session the host hasn't rescheduled or cancelled. |
+| `refs` | object | *Computed.* Ids needed to act from the notification: `invitation_id`, `friendship_id`, `requester_id` (join request), as applicable. |

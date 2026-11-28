@@ -1,0 +1,335 @@
+# Backend architecture
+
+The Tikum API is a NestJS 12 application in TypeScript (ESM, Node 24). It's the only component that changes data (thesis §2.1.8). The app talks to it for every function except sign-in, receiving chat messages live, and uploading file bytes, which go to Supabase directly.
+
+This page describes how the code is organised and why. The HTTP contract is in [api/](api/README.md), and the schema in [database.md](database.md).
+
+## System context
+
+```mermaid
+flowchart LR
+    App["Flutter app (Android)"]
+    subgraph Supabase
+        Auth["Auth"]
+        DB[("Postgres + PostGIS<br/>schema public, pgboss")]
+        Storage["Storage"]
+        RT["Realtime"]
+    end
+    API["Tikum API (NestJS)"]
+    FCM["Firebase Cloud Messaging"]
+    Google["Google Places / Geocoding"]
+
+    App -- "sign-in, token refresh" --> Auth
+    App -- "HTTPS /v1, Bearer JWT" --> API
+    App -- "signed upload" --> Storage
+    RT -- "new messages (RLS)" --> App
+    API -- "verify JWT (JWKS)" --> Auth
+    API -- "SQL (Kysely), jobs (pg-boss)" --> DB
+    API -- "signed URLs, existence checks, deletes" --> Storage
+    API -- "push" --> FCM
+    API -- "autocomplete, details, reverse geocode" --> Google
+    DB -- "WAL" --> RT
+    FCM --> App
+```
+
+The API runs in the same region as the Supabase project (thesis §2.1.8), so each request's database round trips stay within the region.
+
+## Layers
+
+Thesis §3.3.2.5 places the class diagram (Gambar 3.21) in the **problem domain layer** of Tegarden et al. (2025). The code follows the same layering, so each layer of the design has an obvious place in the code:
+
+| Tegarden layer | In Tikum | Code |
+| --- | --- | --- |
+| Human–computer interaction | The Flutter app ([frontend/architecture.md](../frontend/architecture.md)). On the API side, the HTTP interface: controllers, request schemas, response presenters. | `src/<module>/http/` |
+| Problem domain | The twelve classes of Gambar 3.21, with their attributes, derived attributes and operations | `src/<module>/domain/` |
+| Data management | Data access and manipulation (DAM) classes: one repository per persistent class, mapping rows to domain objects and back with Kysely | `src/<module>/data/` |
+| Physical architecture | NestJS modules and providers, and the adapters for Postgres, pg-boss, Supabase Storage, FCM and Google | `src/database/`, `src/jobs/`, `src/<module>/infra/` |
+
+Between the HTTP interface and the domain sit **application services**, one class per module (`SessionService`, `ParticipationService`, …). Each public method serves one use case or function. It opens the transaction, loads domain objects through repositories, calls their operations, saves the result, and records side effects. The sequence diagrams (Gambar 3.13–3.20) show the domain objects' messages. The service is the code that sends them.
+
+Dependency direction:
+
+```text
+http  ──▶  application service  ──▶  domain
+                 │                     ▲
+                 ▼                     │
+           repositories / adapters ────┘   (implement ports, return domain objects)
+```
+
+- `domain/` imports nothing from NestJS, Kysely, pg-boss or any SDK. It's plain TypeScript and is unit-tested without a database.
+- Services depend on repository classes and on ports (`JobScheduler`, `PushSender`, `ObjectStorage`, `PlacesProvider`) injected by Nest. Adapters implement the ports.
+- Controllers only parse input, call one service method, and present the result.
+
+## Domain model
+
+| Thesis class | Class | Tables | Responsibilities |
+| --- | --- | --- | --- |
+| Pengguna | `Profile` | `profiles`, `user_interests` | Username rules, preferences, interests, home area. `acceptsMessagesFrom(sender, relation)` for `message_permission`. |
+| Kategori | `Category` | `categories` | Slug and label. `isOthers` (drives the activity field). |
+| Sesi | `Session` | `sessions` | Derived attributes (`joinedCount`, `availableSlots`, `feePerPerson`). `checkJoin`, `classifyChanges`, `applyRegularChanges`, `cancel`, `rescheduleAs`, `resolveDeadline`, `isEditable`, `attendanceWindowOpen`. Draft completeness. |
+| Keikutsertaan | `Participation` | `participations` | Status transitions (`approve`, `reject`, `leave`, `expire`, `rejoin`) and attendance marking. |
+| Undangan | `Invitation` | `invitations` | `isValidFor(session, now)`, `accept`, `decline`, `undoDecline`, `expire`. |
+| RuangObrolan | `ChatRoom` | `chat_rooms` | Type rules, archiving, message request state. `checkSend(sender, context)`. |
+| AnggotaObrolan | `ChatMember` | `chat_members` | Mute, `markReadAt`. |
+| Pesan | `Message` | `messages` | Content and attachment rules (≤ 10), `unsend`. |
+| LampiranPesan | `MessageAttachment` | `message_attachments` | Media rules: video length, thumbnail. Composed into `Message`: never loaded or saved alone. |
+| Notifikasi | `Notification` | `notifications` | Type, tab, `markRead`. `needsAction` evaluated against the current state. |
+| Pertemanan | `Friendship` | `friendships` | `accept`, direction relative to a viewer (`incoming`, `outgoing`). |
+| Area | `Area` | `areas` | Kelurahan, kecamatan, city. Reference data. |
+
+Method names are the English counterparts of the operations in Gambar 3.21. When the thesis diagram gains, loses or renames an operation, the class changes with it, and the other way round.
+
+`Report` and `Block` are small classes in the `safety` module. Thesis §3.3.2.5 leaves them out of Gambar 3.21 because they aren't part of the eight use cases, not because they're designed differently.
+
+### Rules live in the domain
+
+Derived attributes (`/` in the class diagram) are getters computed from state, never stored:
+
+```ts
+export class Session {
+  private constructor(private state: SessionState) {}
+
+  static fromPersistence(state: SessionState): Session {
+    return new Session(state);
+  }
+
+  get joinedCount(): number {
+    return this.state.joinedCount;
+  }
+
+  get availableSlots(): number {
+    const { maxParticipants, reservedSlots } = this.state;
+    return Math.max(0, maxParticipants - this.joinedCount - reservedSlots);
+  }
+
+  checkJoin(caller: JoinContext, now: Date): JoinDecision {
+    if (!this.isJoinable(now)) throw new SessionNotJoinable();
+    if (now >= this.state.confirmationDeadline) throw new DeadlinePassed();
+    if (this.state.privacy === 'friend_only' && !caller.isFriendOfHost) throw new NotFriendOfHost();
+    if (caller.participation?.status === 'rejected') throw new RequestRejected();
+    if (this.availableSlots === 0) throw new SessionFull();
+    return this.state.privacy === 'request' ? 'pending' : 'joined';
+  }
+
+  classifyChanges(patch: SessionPatch): ChangeClassification {
+    // regular vs important, as in api/sessions.md § PATCH
+  }
+}
+```
+
+The errors are `DomainError` subclasses carrying the HTTP status and `code` from [conventions.md § Error codes](api/conventions.md#error-codes). The domain doesn't know about HTTP otherwise: the exception filter reads the two fields.
+
+### Repositories (data management layer)
+
+A repository is a class per persistent domain class. It reads rows with Kysely, builds the domain object with `fromPersistence`, and writes the object's state back. It's the Data Mapper pattern ([Fowler](https://martinfowler.com/eaaCatalog/dataMapper.html)), which is what Tegarden's DAM classes describe: the domain classes stay unaware of the database, and the tables can differ from the classes (Tabel 3.17).
+
+```ts
+@Injectable()
+export class SessionRepository {
+  async findForUpdate(db: Executor, id: string): Promise<Session | null> {
+    const row = await db
+      .selectFrom('sessions as s')
+      .selectAll('s')
+      .select((eb) => [
+        eb.selectFrom('participations as p')
+          .whereRef('p.session_id', '=', 's.id')
+          .where('p.status', '=', 'joined')
+          .select(eb.fn.countAll<number>().as('n'))
+          .as('joined_count'),
+        sql<number>`ST_Y(s.location::geometry)`.as('lat'),
+        sql<number>`ST_X(s.location::geometry)`.as('lng'),
+      ])
+      .where('s.id', '=', id)
+      .forUpdate('s')
+      .executeTakeFirst();
+    return row ? Session.fromPersistence(toSessionState(row)) : null;
+  }
+
+  async update(db: Executor, session: Session): Promise<void> {
+    await db.updateTable('sessions').set(toSessionRow(session)).where('id', '=', session.id).execute();
+  }
+}
+```
+
+Read endpoints that return many rows with computed fields (feeds, search, Inbox) use query classes in `data/` that select exactly what the presenter needs, in one SQL statement. They return read models, not domain objects. Loading full objects to render a list would cost one query per row.
+
+## Module layout
+
+The scaffold already has the module folders `chats`, `common`, `home`, `jobs`, `notifications`, `participants`, `sessions`, `uploads` and `users`. The full layout:
+
+```text
+api/src/
+  main.ts                     bootstrap: global prefix, pipes, filters, shutdown hooks
+  app.module.ts
+  config/                     env schema (zod) and typed ConfigService access
+  database/                   Kysely provider, pg Pool, generated database.types.ts, Executor type
+  common/                     DomainError, exception filter, pagination, time (Asia/Jakarta), zod helpers
+  auth/                       JwtAuthGuard, ProfileGuard, @CurrentUser(), @Public(), @AllowWithoutProfile()
+  users/                      /me, profiles, interests, notification settings, device tokens
+  friends/                    /friends, suggestions
+  safety/                     /blocks, /reports
+  reference/                  /categories, /areas, /places (Google adapter, AreaMatcher)
+  sessions/                   /sessions, drafts, edits, cancel, reschedule
+  home/                       /home sections (query classes only)
+  participants/               join, leave, requests, attendance, invitations
+  chats/                      rooms, members, messages, message requests
+  notifications/              feed, NotificationFactory (templates), FCM adapter
+  uploads/                    /uploads, Supabase Storage adapter
+  jobs/                       PgBoss lifecycle, JobScheduler adapter, handlers per queue
+
+api/src/<module>/
+  <module>.module.ts
+  <module>.service.ts         application service
+  http/                       controller(s), zod DTOs, presenters
+  domain/                     domain classes, domain errors
+  data/                       repositories, query classes, row ↔ domain mapping
+  infra/                      adapters for external services (only where needed)
+```
+
+A module exports its service and repositories when another module needs them (`participants` uses `SessionRepository`). Circular module imports aren't allowed. A shared need moves down into the module both depend on ([NestJS: modules](https://docs.nestjs.com/modules)).
+
+## Request lifecycle
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant G as JwtAuthGuard / ProfileGuard
+    participant P as ZodValidationPipe
+    participant Ctl as Controller
+    participant S as Service
+    participant F as Exception filter
+    C->>G: POST /v1/sessions/{id}/join
+    G->>G: verify JWT (JWKS), load profile
+    G->>P: request
+    P->>Ctl: validated DTO
+    Ctl->>S: join(user, sessionId)
+    S-->>Ctl: Session + view context
+    Ctl-->>C: 200 presenter(Session)
+    S--)F: DomainError (e.g. SessionFull)
+    F-->>C: 409 {statusCode, error, code, message}
+```
+
+1. **Prefix.** `app.setGlobalPrefix('v1')`. Every route is under `/v1` ([NestJS: global prefix](https://docs.nestjs.com/faq/global-prefix)). A future `v2` would switch to URI versioning.
+2. **Authentication.** `JwtAuthGuard`, registered as `APP_GUARD`, verifies the bearer token ([Authentication](#authentication)) and puts `{ id, email }` on the request. `@Public()` skips it (`GET /v1/health`) ([NestJS: guards](https://docs.nestjs.com/guards)).
+3. **Profile.** `ProfileGuard`, also global, answers `403 PROFILE_REQUIRED` when the user has no `profiles` row. `@AllowWithoutProfile()` exempts `POST /me` and `GET /me` ([me.md](api/me.md#post-me)).
+4. **Validation.** `ZodValidationPipe` from nestjs-zod, registered as `APP_PIPE`, parses `@Body()`, `@Query()` and `@Param()` against DTO classes made with `createZodDto(schema)`. Schemas are strict: unknown keys fail ([nestjs-zod](https://github.com/BenLorantfy/nestjs-zod), [NestJS: pipes](https://docs.nestjs.com/pipes)).
+5. **Controller → service.** One service call per handler. `@CurrentUser()` supplies the caller ([NestJS: custom decorators](https://docs.nestjs.com/custom-decorators)).
+6. **Presenter.** Maps domain objects or read models to the snake_case JSON in [objects.md](api/objects.md), adding computed fields (`photo_url`, signed attachment URLs, `is_host`). Domain objects are never serialised directly.
+7. **Errors.** A global exception filter maps `DomainError` to the error body with `code`, `ZodValidationException` to `400 VALIDATION_FAILED` with `issues`, Nest `HttpException`s to their status with a generic code, and anything else to `500 INTERNAL_ERROR`, logged with the stack ([NestJS: exception filters](https://docs.nestjs.com/exception-filters)).
+
+## Persistence
+
+| Concern | Approach |
+| --- | --- |
+| Query builder | [Kysely](https://kysely.dev/) with `PostgresDialect` over one `pg.Pool`. Fully typed SQL; no runtime model layer. |
+| Types | `Database` interface generated by kysely-codegen from the migrated schema ([database.md § Type generation](database.md#type-generation)). |
+| Executor | Repository methods take `db: Executor` (`Kysely<Database> \| Transaction<Database>`) as the first argument. The service decides what runs in one transaction. No implicit transaction context. |
+| Transactions | `db.transaction().execute(async (trx) => { … })`. Commits when the callback resolves, rolls back when it throws ([Kysely: transactions](https://kysely.dev/docs/category/transactions)). |
+| Locking | `.forUpdate()` on the session row before any capacity check or status transition. Lock order: session → participations → chat room ([conventions.md § Concurrency](api/conventions.md#concurrency)). |
+| PostGIS | `` sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography` `` to write; `ST_DWithin`, `ST_Distance` and the `<->` KNN operator to read ([Kysely: raw SQL](https://kysely.dev/docs/recipes/raw-sql), [PostGIS: geography](https://postgis.net/docs/using_postgis_dbmanagement.html#PostGIS_Geography)). |
+| Pagination | Keyset on the sort columns plus `id`, e.g. `(sent_at, id) < ($1, $2)`. The cursor is an opaque base64url of those values ([conventions.md](api/conventions.md#collections-and-pagination)). |
+| Role | The API connects as `postgres`, the table owner, so RLS doesn't apply to it ([database.md § RLS](database.md#row-level-security)). |
+
+### Why not an ORM
+
+| Option | Why not |
+| --- | --- |
+| TypeORM, MikroORM (Active Record or Unit of Work) | Domain classes would carry decorators and lazy relations, which ties the problem domain layer to the persistence library. PostGIS, `FOR UPDATE` on specific rows and keyset pagination fall back to raw SQL anyway. |
+| Prisma | Generated client with its own query engine. No `SELECT … FOR UPDATE` in the query API, and PostGIS columns are `Unsupported`. |
+| Drizzle | Close to Kysely, but its schema is defined in TypeScript, which competes with `supabase/migrations` as the source of truth. |
+
+Kysely keeps SQL visible and typed, and leaves the object model to classes we write. Either way the class diagram stands: the thesis maps classes to tables (Tegarden), and how the DAM classes reach the tables is an implementation choice.
+
+## Authentication
+
+Supabase Auth issues the access tokens. The API only verifies them.
+
+- **Algorithm.** Asymmetric JWT signing keys (ES256). The API never holds a signing secret ([Supabase: JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys)).
+- **Verification.** [`jose`](https://github.com/panva/jose): `createRemoteJWKSet(new URL('/auth/v1/.well-known/jwks.json', SUPABASE_URL))` and `jwtVerify(token, jwks, { issuer: `${SUPABASE_URL}/auth/v1`, audience: 'authenticated' })`. `jose` caches the key set and refetches it when a token carries an unknown `kid`, which covers key rotation without restarts.
+- **Claims used.** `sub` (user id), `email`, `exp`. `role` must be `authenticated`. Anonymous sign-ins aren't enabled.
+- **Not used.** Calling `GET /auth/v1/user` per request (a network round trip per call), and the legacy shared JWT secret (HS256).
+- **Revocation.** A signed-out or deleted user's access token stays valid until `exp` (`jwt_expiry` = 3600 s in `supabase/config.jsonc`), because verification is offline. Account deletion is still a proposal ([me.md](api/me.md#delete-me)). Whatever it settles on has to make `ProfileGuard` reject the deleted user's remaining tokens, for example with a `profiles.deleted_at` check.
+
+### Local signing keys
+
+The local stack signs with the legacy HS256 secret unless it's given a key, and its JWKS endpoint is then empty. Before the guard lands, the setup becomes:
+
+```bash
+pnpm exec supabase gen signing-key --algorithm ES256    # prints one private JWK
+# save it as a one-element JSON array: supabase/signing_keys.json  [ { "kty": "EC", … } ]
+# supabase/config.jsonc → "auth": { "signing_keys_path": "./signing_keys.json" }
+pnpm exec supabase stop && pnpm exec supabase start
+```
+
+`supabase/signing_keys.json` is gitignored: each developer generates their own. The PR that adds `JwtAuthGuard` enables `signing_keys_path` and adds this step to the README.
+
+## Side effects: notifications, push and jobs
+
+| Effect | When | How |
+| --- | --- | --- |
+| Notification rows | Same transaction as the change | `NotificationFactory` builds rows from the domain event and the recipients' languages; the repository inserts them with `trx`. |
+| Push and email | After commit, asynchronously | A `notification-delivery` / `chat-message-push` job is enqueued in the same transaction ([jobs.md](jobs.md#delivery-jobs)). FCM is never called inside a request. |
+| Scheduled work | Same transaction as the change | `JobScheduler.upsert(…, { db: fromKysely(trx) })` ([jobs.md](jobs.md#scheduling-inside-a-transaction)). |
+| Storage deletes | After commit | Called after `execute()` resolves. A failure is logged and left to `storage-orphans` ([storage.md](storage.md#retention-and-cleanup)). |
+| Google Places calls | Before the transaction | Results are validated and then written. A transaction never waits on an external HTTP call. |
+
+So a request either commits its state change together with its notifications and jobs, or none of them. A crash after commit loses nothing, because delivery is a queued job.
+
+## Configuration
+
+`@nestjs/config` loads the environment, validated at startup with a zod schema. A missing or malformed variable stops the process before it listens ([NestJS: configuration](https://docs.nestjs.com/techniques/configuration)).
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `PORT` | no | Default `3000`. |
+| `DATABASE_URL` | yes | Session pooler or direct connection ([database.md § Connections](database.md#connections)). |
+| `SUPABASE_URL` | yes | JWKS, issuer and Storage. |
+| `SUPABASE_SECRET_KEY` | yes | Storage admin operations. Server only. |
+| `GOOGLE_MAPS_API_KEY` | when `reference/places` lands | Places API (New) and Geocoding, restricted to those APIs and the server's IP ([reference-data.md](api/reference-data.md)). |
+| `FIREBASE_SERVICE_ACCOUNT` | when push lands | Service account JSON (the file's contents, not a path), for `firebase-admin`. Matches the `*firebase-adminsdk*.json` ignore rule if kept as a file locally. |
+| `NODE_ENV` | no | `production` disables `/v1/docs`. |
+
+The email provider's variables are added when it's chosen ([notifications.md § Email](notifications.md#email)).
+
+## Testing
+
+| Level | Scope | Runs against |
+| --- | --- | --- |
+| Unit (`*.spec.ts` next to the code) | Domain classes: join checks, change classification, fee shares, deadline resolution, transitions | Nothing: plain objects, `vitest run` |
+| Integration (`test/integration/`) | Repositories and services: SQL, locks, constraints, transactions, jobs enqueued | Local Supabase Postgres (`supabase db reset` before the run). Each test runs in a transaction that's rolled back. The explicit `Executor` argument makes that possible. |
+| End-to-end (`test/*.e2e-spec.ts`) | HTTP contract: status codes, error codes, JSON shape | The Nest app via supertest, with tokens from local Auth (users created through the Auth admin API) ([NestJS: testing](https://docs.nestjs.com/fundamentals/testing)) |
+
+Concurrency rules get explicit tests: two parallel joins for the last spot, a join racing the deadline job, two deadline jobs for the same session.
+
+CI currently runs lint, unit tests and build. Integration and end-to-end tests need the Supabase stack in CI ([supabase/setup-cli](https://github.com/supabase/setup-cli) and `supabase start`). That job is added together with the first repository.
+
+## OpenAPI
+
+Generated from the same zod schemas with `@nestjs/swagger`, post-processed by nestjs-zod's `cleanupOpenApiDoc`, and served at `/v1/docs` outside production ([NestJS: OpenAPI](https://docs.nestjs.com/openapi/introduction)). Once an endpoint is implemented, the generated document is authoritative for its request and response shapes. These pages stay authoritative for the rules: side effects, transitions and error cases.
+
+## Decision record
+
+| # | Decision | Chosen | Rejected | Reason |
+| --- | --- | --- | --- | --- |
+| 1 | Framework | NestJS | Express alone, Fastify alone | Object-oriented module structure that maps to the class diagram (thesis §2.1.8). |
+| 2 | Package manager | pnpm workspaces | npm, bun, deno | Strict dependency isolation, fast installs, workspace filtering. |
+| 3 | Data access | Kysely + hand-written repositories (Data Mapper) | TypeORM, Prisma, Drizzle, MikroORM | [Why not an ORM](#why-not-an-orm). |
+| 4 | Schema source | `supabase/migrations` (SQL) | ORM migrations, dashboard edits | One source of truth for local and hosted; RLS and PostGIS are plain SQL. |
+| 5 | Validation | zod v4 via nestjs-zod | class-validator + class-transformer | One schema gives runtime validation, the TypeScript type and the OpenAPI schema. Cross-field rules (`min ≤ max`, deadline ≤ start − 1 h) are `superRefine` in the schema. |
+| 6 | Token verification | JWKS (ES256) with `jose` | Shared HS256 secret, `auth.getUser()` per request | No secret on the server; no network call per request; supports key rotation. |
+| 7 | Jobs | pg-boss in the API process | BullMQ (Redis), Supabase cron | Thesis §2.1.8; transactional enqueue; no extra infrastructure. |
+| 8 | Live chat | Supabase Realtime Postgres Changes | Own WebSocket gateway, Broadcast | Thesis §3.3.4a; RLS-based access; no server code ([realtime.md](realtime.md)). |
+| 9 | Wire format | snake_case JSON, embedded objects, `/v1` prefix, cursor pagination, UTC timestamps | camelCase, ids only | Matches the database and Supabase payloads; fewer round trips for the app ([conventions.md](api/conventions.md)). |
+| 10 | Business time zone | Asia/Jakarta for date-only inputs, cron and rendered text | The device's zone | Every session is in Greater Jakarta; a traveller's phone must not move "today" ([conventions.md § Time](api/conventions.md#time)). |
+| 11 | Email provider | TBD | | [notifications.md § Email](notifications.md#email). |
+| 12 | Hosting | TBD (same region as Supabase) | | Needs a long-running Node process for pg-boss workers, so not serverless functions. |
+
+## References
+
+- NestJS: [modules](https://docs.nestjs.com/modules), [providers](https://docs.nestjs.com/providers), [custom providers](https://docs.nestjs.com/fundamentals/custom-providers), [guards](https://docs.nestjs.com/guards), [pipes](https://docs.nestjs.com/pipes), [exception filters](https://docs.nestjs.com/exception-filters), [custom decorators](https://docs.nestjs.com/custom-decorators), [configuration](https://docs.nestjs.com/techniques/configuration), [lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events), [testing](https://docs.nestjs.com/fundamentals/testing), [OpenAPI](https://docs.nestjs.com/openapi/introduction)
+- Kysely: [getting started](https://kysely.dev/docs/getting-started), [transactions](https://kysely.dev/docs/category/transactions), [raw SQL](https://kysely.dev/docs/recipes/raw-sql); [kysely-codegen](https://github.com/RobinBlomberg/kysely-codegen)
+- zod v4: [documentation](https://zod.dev/), [error customisation](https://zod.dev/error-customization), [error formatting](https://zod.dev/error-formatting); [nestjs-zod](https://github.com/BenLorantfy/nestjs-zod)
+- [jose](https://github.com/panva/jose)
+- Supabase: [JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys), [JWTs](https://supabase.com/docs/guides/auth/jwts), [connecting to Postgres](https://supabase.com/docs/guides/database/connecting-to-postgres)
+- [pg-boss](https://pgboss.io/)
+- Patterns: [Data Mapper](https://martinfowler.com/eaaCatalog/dataMapper.html) (Fowler, *Patterns of Enterprise Application Architecture*); Tegarden, Samuel, Lukyanenko, Dennis & Wixom (2025), *Systems Analysis and Design: An Object-Oriented Approach with UML*, 7th ed., Wiley (layers, DAM classes, class-to-table mapping)

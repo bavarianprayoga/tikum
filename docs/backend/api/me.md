@@ -1,0 +1,188 @@
+# Account: `/me`
+
+The caller's own profile and settings. Thesis: Fungsi 1 (Akun dan profil), Fungsi 9 (Notifikasi), Fungsi 11 (Riwayat).
+
+Sign-up and sign-in happen in Supabase Auth from the app. The API only sees the resulting access token. The flow from a fresh account to a usable one:
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Auth as Supabase Auth
+    participant API
+    App->>Auth: signUp(email, password) / signInWithIdToken(google)
+    Auth-->>App: session (access token, sub = user id)
+    App->>API: GET /v1/me
+    API-->>App: 404 PROFILE_NOT_FOUND
+    App->>App: onboarding (name, username, interests)
+    App->>API: POST /v1/me
+    API-->>App: 201 Me
+```
+
+## `POST /me`
+
+Creates the caller's `profiles` row. Added: sign-up writes `auth.users` only, and the API is the only writer of `public` tables.
+
+**Body**
+
+```json
+{
+  "username": "alvin",
+  "name": "Alvin",
+  "home_area_id": 1520,
+  "interest_category_ids": [1, 2]
+}
+```
+
+| Field | Rules |
+| --- | --- |
+| `username` | Required. 3–30 characters of `a–z`, `0–9`, `.` and `_`; starts with a letter or digit. Stored lowercase. Unique, case-insensitive. |
+| `name` | Required. 1–50 characters. For Google sign-ups the app pre-fills it from the Google profile. |
+| `home_area_id` | Optional. Existing `areas.id`. |
+| `interest_category_ids` | Optional, default `[]`. Existing `categories.id` values, no duplicates. Skipping interests is allowed (design decision 12). |
+
+**Effects** (one transaction): insert `profiles` with `id = sub`, `language = en`, `text_size = default`, `theme = dark`, `message_permission = everyone`, `created_at = now()`. Insert `user_interests`. Insert the default `notification_settings` rows ([defaults](#notification-settings)).
+
+**Responses:** `201` [Me](objects.md#me). `409 PROFILE_EXISTS`, `409 USERNAME_TAKEN`, `400 VALIDATION_FAILED`.
+
+Username availability is checked here, not on the sign-up form. On `USERNAME_TAKEN` the app keeps the user on onboarding and asks for another one. This also resolves the open item "where a Google sign-up picks its username" (design decision 18): every sign-up picks it on the onboarding screen.
+
+## `GET /me`
+
+**Responses:** `200` [Me](objects.md#me). `404 PROFILE_NOT_FOUND` before onboarding.
+
+The badge counts (`unread_notification_count`, `unread_chat_count`, `message_request_count`) make this the call the app repeats on resume and on push receipt.
+
+## `PATCH /me`
+
+Partial update. Every field is optional.
+
+```json
+{
+  "name": "Alvin W.",
+  "username": "alvinw",
+  "photo_path": "0c7f…/5a1e….jpg",
+  "home_area_id": 1520,
+  "language": "id",
+  "text_size": "large",
+  "theme": "system",
+  "message_permission": "friends",
+  "interest_category_ids": [1, 2, 4]
+}
+```
+
+| Field | Rules |
+| --- | --- |
+| `username`, `name` | As in `POST /me`. |
+| `photo_path` | A path in the `avatars` bucket under `{caller id}/`, obtained from [`POST /uploads`](uploads.md) and already uploaded. `null` removes the photo. |
+| `home_area_id` | Existing area, or `null`. |
+| `language` | `en` \| `id` |
+| `text_size` | `small` \| `default` \| `large` \| `extra_large` |
+| `theme` | `dark` \| `light` \| `system` |
+| `message_permission` | `everyone` \| `friends` \| `nobody` |
+| `interest_category_ids` | Replaces the whole set. `[]` clears it, so Home falls back to popular nearby. |
+
+**Effects:** after commit, a replaced or removed avatar object is deleted from Storage.
+
+**Responses:** `200` [Me](objects.md#me). `409 USERNAME_TAKEN`, `400 INVALID_FILE_PATH`, `400 VALIDATION_FAILED`.
+
+## `DELETE /me`
+
+Deletes the account. Added: Delete account is in Figma (PRD open question).
+
+**Status: proposed, semantics to confirm before implementing.** Proposed behaviour, one transaction:
+
+1. Upcoming `open` or `confirmed` sessions the caller hosts are cancelled with `cancel_reason = account_deleted`, and their participants are notified.
+2. The caller's `pending` and `joined` participations in upcoming sessions become `left`. Pending invitations become `expired`.
+3. Friendships, blocks, device tokens, notification settings, interests and notifications are deleted.
+4. The caller's messages stay, so other people's chat history remains readable. `sender` is rendered as a deleted user.
+5. The `profiles` row is anonymised (`username` → `deleted-<short id>`, `name` → `Deleted user`, `photo_path` → `null`), not deleted, because messages and past sessions reference it.
+6. After commit: `auth.admin.deleteUser(sub, true)` and deletion of the caller's avatar. The second argument soft-deletes the Auth user: the `auth.users` row stays, so the `profiles` foreign key (`on delete cascade`) doesn't remove the anonymised profile, and the user can no longer sign in or refresh ([Supabase: deleteUser](https://supabase.com/docs/reference/javascript/auth-admin-deleteuser)).
+
+**Responses:** `204`.
+
+## `PUT /me/device-token`
+
+Registers the device's FCM registration token for push ([notifications.md](../notifications.md#push-fcm)).
+
+```json
+{ "token": "fcm-registration-token" }
+```
+
+**Effects:** upsert on the unique `token`. If the token belongs to another user (a shared device after sign-out without unregistering), it moves to the caller. Sets `updated_at = now()`.
+
+The app calls this after sign-in, on every app start, and from `FirebaseMessaging.onTokenRefresh` ([FCM: manage tokens](https://firebase.google.com/docs/cloud-messaging/manage-tokens)).
+
+**Responses:** `204`.
+
+## `DELETE /me/device-token/{token}`
+
+Removes a token. Added: sign-out has to stop pushes to that device. The app calls it before `supabase.auth.signOut()`.
+
+**Responses:** `204`, also when the token is unknown.
+
+## Notification settings
+
+Table `notification_settings`: one row per channel and type the user can toggle. Not every pair exists. Email is limited to the types where it makes sense (design decision 2.3), and chat messages never go by email.
+
+| `type` | `push` | `email` | Default (push / email) |
+| --- | --- | --- | --- |
+| `session_updates` | ✓ | ✓ | on / on |
+| `reminders` | ✓ | ✓ | on / off |
+| `invitations` (session invitations and friend requests) | ✓ | ✓ | on / on |
+| `messages` | ✓ | — | on / — |
+| `recommendations` | ✓ | — | off / — |
+
+The defaults are a proposal (design decision 18, "which toggles are on by default"). Email delivery as a whole is TBD ([notifications.md](../notifications.md#email)).
+
+### `GET /me/notification-settings`
+
+```json
+{
+  "items": [
+    { "channel": "push", "type": "session_updates", "is_enabled": true },
+    { "channel": "email", "type": "session_updates", "is_enabled": true },
+    { "channel": "push", "type": "reminders", "is_enabled": true },
+    { "channel": "email", "type": "reminders", "is_enabled": false },
+    { "channel": "push", "type": "invitations", "is_enabled": true },
+    { "channel": "email", "type": "invitations", "is_enabled": true },
+    { "channel": "push", "type": "messages", "is_enabled": true },
+    { "channel": "push", "type": "recommendations", "is_enabled": false }
+  ]
+}
+```
+
+Always returns all 8 supported pairs.
+
+### `PUT /me/notification-settings`
+
+Sets the listed pairs. Pairs that aren't listed keep their value, so one toggle sends one item.
+
+```json
+{ "items": [{ "channel": "email", "type": "reminders", "is_enabled": true }] }
+```
+
+**Responses:** `200` with the full list as in `GET`. `400 CHANNEL_NOT_SUPPORTED` for an unsupported pair (e.g. `email` + `messages`).
+
+## `GET /me/sessions`
+
+The Sessions tab: one list grouped by date, with past dates above and upcoming below, anchored at today (design decision 4). Also the drafts sheet (design decision 5.8).
+
+**Query**
+
+| Param | Values | Notes |
+| --- | --- | --- |
+| `scope` | `upcoming` (default) \| `past` \| `drafts` | |
+| `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). |
+| `lat`, `lng` | | Optional, for `distance_km`. |
+
+| Scope | Includes | Order |
+| --- | --- | --- |
+| `upcoming` | Non-draft sessions the caller hosts, plus sessions where their participation is `joined` or `pending`, with `start_time ≥` start of today in `Asia/Jakarta`. Today's ongoing and ended sessions are included. | `start_time` ascending |
+| `past` | The same set with `start_time <` start of today. Includes `cancelled`, `rescheduled` and `finished` sessions the caller was in when it happened. | `start_time` descending |
+| `drafts` | The caller's drafts. A draft whose `start_time` has passed is returned with `start_time`, `end_time` and `confirmation_deadline` set to `null` (design decision 5.8). | `updated_at` descending |
+
+Participations with status `left`, `rejected` or `expired` are excluded.
+
+**Responses:** `200 { "items": Session[], "next_cursor": string | null }`.
+
+The app loads `upcoming` first and `past` as the user scrolls up (Flutter `CustomScrollView` with a `center` key). Row notes like "Rescheduled to Sun 16 Nov" and "Cancelled · under minimum" come from `status`, `rescheduled_to` and `cancel_reason`.
