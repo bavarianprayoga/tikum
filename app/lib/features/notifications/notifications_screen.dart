@@ -172,7 +172,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       case 'password_changed':
         context.push('/settings');
       case 'terms_updated':
-        showTikumToast(context, 'The full terms open on tikum.app');
+        context.push('/settings/terms');
       default:
         break;
     }

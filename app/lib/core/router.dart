@@ -27,9 +27,11 @@ import '../features/users/blocked_users_screen.dart';
 import '../features/users/change_password_screen.dart';
 import '../features/users/edit_profile_screen.dart';
 import '../features/users/friends_screen.dart';
+import '../features/users/help_screen.dart';
 import '../features/users/other_profile_screen.dart';
 import '../features/users/profile_screen.dart';
 import '../features/users/settings_screen.dart';
+import '../features/users/terms_screen.dart';
 import 'dev_components_screen.dart';
 import 'dev_frames_screen.dart';
 import 'format.dart' show greeting;
@@ -178,6 +180,15 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       GoRoute(
         path: '/settings/blocked',
         builder: (context, state) => const BlockedUsersScreen(),
+      ),
+      // Not in Figma: built from the existing system.
+      GoRoute(
+        path: '/settings/help',
+        builder: (context, state) => const HelpScreen(),
+      ),
+      GoRoute(
+        path: '/settings/terms',
+        builder: (context, state) => const TermsScreen(),
       ),
       GoRoute(
         path: '/create/new',

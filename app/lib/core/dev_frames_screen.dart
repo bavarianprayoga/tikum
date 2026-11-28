@@ -405,6 +405,13 @@ const _groups = <(String, List<_Frame>)>[
       ),
     ],
   ),
+  (
+    'Built in Flutter (not in Figma)',
+    [
+      _Frame.push('Help & feedback', '/settings/help'),
+      _Frame.push('Terms & privacy policy', '/settings/terms'),
+    ],
+  ),
 ];
 
 /// Debug-only index of the milestone-2 to milestone-5 Figma frames.

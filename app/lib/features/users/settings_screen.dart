@@ -434,18 +434,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 TikumSettingsRow(
                   icon: TikumIcons.help,
                   label: 'Help & feedback',
-                  onTap: () => showTikumToast(
-                    context,
-                    'Write to support@tikum.app and we will get back to you',
-                  ),
+                  onTap: () => context.push('/settings/help'),
                 ),
                 TikumSettingsRow(
                   icon: TikumIcons.shield,
                   label: 'Terms & privacy policy',
-                  onTap: () => showTikumToast(
-                    context,
-                    'The full terms open on tikum.app',
-                  ),
+                  onTap: () => context.push('/settings/terms'),
                 ),
               ],
             ),
