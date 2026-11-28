@@ -178,10 +178,7 @@ class _Section extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        Semantics(
-          header: true,
-          child: Text(title, style: TikumText.title16),
-        ),
+        Semantics(header: true, child: Text(title, style: TikumText.title16)),
         const SizedBox(height: 6),
         Text(
           body,
