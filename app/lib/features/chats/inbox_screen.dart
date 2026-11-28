@@ -278,7 +278,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           onChanged: (i) => setState(() => _segment = i),
         ),
         const SizedBox(height: 12),
-        if (_segment == 0) ..._messages(chats, meId) else ..._requests(requests),
+        if (_segment == 0)
+          ..._messages(chats, meId)
+        else
+          ..._requests(requests),
       ],
     );
   }

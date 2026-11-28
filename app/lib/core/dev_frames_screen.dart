@@ -269,19 +269,13 @@ const _groups = <(String, List<_Frame>)>[
         '/chat/c-s1',
         hint: 'Pick two or more items, add a caption, tap Send',
       ),
-      _Frame.push(
-        '12s Media viewer',
-        '/chat/c-dm-raka/media/m-dm-raka-1/0',
-      ),
+      _Frame.push('12s Media viewer', '/chat/c-dm-raka/media/m-dm-raka-1/0'),
       _Frame.push(
         '12s Saved to gallery',
         '/chat/c-dm-raka/media/m-dm-raka-1/0',
         hint: 'Tap download',
       ),
-      _Frame.push(
-        '12t Media viewer: own photo',
-        '/chat/c-s1/media/m-s1-5/0',
-      ),
+      _Frame.push('12t Media viewer: own photo', '/chat/c-s1/media/m-s1-5/0'),
     ],
   ),
 ];

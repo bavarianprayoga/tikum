@@ -22,7 +22,10 @@ const _black40 = Color(0x66000000);
 /// gallery in sample mode). The games image stands in for a 0:12 video.
 const List<NewAttachment> sampleMediaLibrary = [
   NewAttachment.photo('assets/images/sessions/board-game-night.jpg'),
-  NewAttachment.video('assets/images/categories/games.jpg', durationSeconds: 12),
+  NewAttachment.video(
+    'assets/images/categories/games.jpg',
+    durationSeconds: 12,
+  ),
   NewAttachment.photo('assets/images/sessions/futsal-5v5.jpg'),
   NewAttachment.photo('assets/images/sessions/basketball-3x3.jpg'),
   NewAttachment.photo('assets/images/sessions/coffee-cupping.jpg'),
@@ -313,9 +316,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ),
             TikumSheetActionRow(
               icon: room.isMuted ? TikumIcons.bell : TikumIcons.bellOff,
-              label: room.isMuted
-                  ? 'Unmute conversation'
-                  : 'Mute conversation',
+              label: room.isMuted ? 'Unmute conversation' : 'Mute conversation',
               onTap: () {
                 close();
                 _toggleMute(room);
