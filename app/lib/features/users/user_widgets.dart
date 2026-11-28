@@ -1,0 +1,161 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/format.dart';
+import '../../core/models/models.dart' show Session;
+import '../../core/providers.dart' show TikumApiException;
+import '../../core/theme.dart';
+import '../../core/widgets/buttons.dart';
+import '../../core/widgets/feedback.dart';
+import '../../core/widgets/ticket.dart';
+import '../sessions/my_sessions_screen.dart' show listNoteOf, listStatusOf;
+
+/// Runs [action]; shows [message] (with an optional Undo-style action) as a
+/// toast, or the API error. Returns true on success.
+Future<bool> runWithToast(
+  BuildContext context,
+  Future<Object?> Function() action, {
+  String? message,
+  String? actionLabel,
+  VoidCallback? onAction,
+}) async {
+  try {
+    await action();
+    if (context.mounted && message != null) {
+      showTikumToast(
+        context,
+        message,
+        actionLabel: actionLabel,
+        onAction: onAction,
+      );
+    }
+    return true;
+  } on TikumApiException catch (e) {
+    if (context.mounted) showTikumToast(context, e.message);
+    return false;
+  }
+}
+
+/// Opens a person's profile ('/user/:id').
+void openUserProfile(BuildContext context, String userId) =>
+    context.push('/user/$userId');
+
+/// A small button for a person row's trailing slot. The width is bounded
+/// because TikumButton's label is Flexible and a row's trailing child
+/// otherwise gets unbounded width.
+class RowButton extends StatelessWidget {
+  const RowButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.variant = TikumButtonVariant.secondary,
+    this.maxWidth = 110,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final TikumButtonVariant variant;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: TikumButton(
+        label: label,
+        variant: variant,
+        size: TikumButtonSize.small,
+        expand: false,
+        onPressed: onPressed,
+      ),
+    );
+  }
+}
+
+/// Makes a person row tappable without changing its look.
+class TappableRow extends StatelessWidget {
+  const TappableRow({super.key, required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(onTap: onTap, child: child),
+    );
+  }
+}
+
+/// A session someone hosts, as a TikumSessionListRow (profile "Hosting").
+/// Future days show the date ("Sat 15 Nov") under the start time.
+class HostedSessionRow extends StatelessWidget {
+  const HostedSessionRow({super.key, required this.session});
+
+  final Session session;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = session;
+    final status = listStatusOf(s);
+    final String until;
+    if (status == TikumListStatus.ended) {
+      until = timeRangeLabel(s.startTime, s.endTime);
+    } else if (daysFromToday(s.startTime) > 0) {
+      until = dayLabel(s.startTime);
+    } else {
+      until = 'to ${timeLabel(s.endTime)}';
+    }
+    return TikumSessionListRow(
+      status: status,
+      timeLabel: timeLabel(s.startTime),
+      untilLabel: until,
+      title: s.name,
+      isHost: s.isHost,
+      locationLine: '${s.categoryLabel} · ${s.placeName} · ${s.area.name}',
+      filled: s.takenCount,
+      max: s.maxParticipants,
+      reservedLabel: s.reservedSlots > 0 ? '${s.reservedSlots} reserved' : null,
+      feeLabel: feeShort(s),
+      note: listNoteOf(s),
+      imagePath: s.coverImage,
+      categoryColor: TikumColors.category(s.category.slug),
+      onTap: () => context.push('/session/${s.id}'),
+    );
+  }
+}
+
+/// "Cancel friend request?" (Keep / Cancel request). Returns true to cancel.
+Future<bool> confirmCancelFriendRequest(
+  BuildContext context,
+  String name,
+) async {
+  final result = await showTikumDialog<bool>(
+    context,
+    builder: (dialogContext) => TikumDialog(
+      title: 'Cancel friend request?',
+      body: "$name won't be notified.",
+      cancelLabel: 'Keep',
+      confirmLabel: 'Cancel request',
+      onConfirm: () => Navigator.of(dialogContext).pop(true),
+    ),
+  );
+  return result == true;
+}
+
+/// "Unfriend Raka?" (Cancel / Unfriend). Returns true to unfriend.
+Future<bool> confirmUnfriend(BuildContext context, String name) async {
+  final result = await showTikumDialog<bool>(
+    context,
+    builder: (dialogContext) => TikumDialog(
+      title: 'Unfriend $name?',
+      body:
+          "You'll stop seeing each other's sessions and $name won't be "
+          'notified.',
+      confirmLabel: 'Unfriend',
+      onConfirm: () => Navigator.of(dialogContext).pop(true),
+    ),
+  );
+  return result == true;
+}

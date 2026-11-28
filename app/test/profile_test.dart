@@ -1,0 +1,154 @@
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/buttons.dart';
+import 'package:tikum/features/notifications/notifications_screen.dart';
+import 'package:tikum/features/sessions/session_detail_screen.dart';
+import 'package:tikum/features/users/friends_screen.dart';
+import 'package:tikum/features/users/other_profile_screen.dart';
+import 'package:tikum/features/users/profile_screen.dart';
+import 'package:tikum/features/users/settings_screen.dart';
+import 'package:tikum/main.dart' show TikumTextScale;
+
+/// Fixtures are read synchronously from disk (flutter test runs in the
+/// package root), so loading completes inside the fake-async test zone.
+TikumApi _testApi() => TikumApi(
+  backend: SampleBackend(
+    loadAsset: (key) async => File(key).readAsStringSync(),
+  ),
+);
+
+/// The milestone-5 screens behind a small router, with the app's text
+/// scale applied as in main.dart.
+Future<void> _pump(WidgetTester tester, String location) async {
+  final router = GoRouter(
+    initialLocation: location,
+    routes: [
+      GoRoute(
+        path: '/notifications',
+        builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: '/profile',
+        builder: (context, state) => const ProfileScreen(),
+      ),
+      GoRoute(
+        path: '/user/:id',
+        builder: (context, state) =>
+            OtherProfileScreen(userId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/friends',
+        builder: (context, state) => const FriendsScreen(),
+      ),
+      GoRoute(
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/session/:id',
+        builder: (context, state) =>
+            SessionDetailScreen(sessionId: state.pathParameters['id']!),
+      ),
+    ],
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [apiProvider.overrideWithValue(_testApi())],
+      child: MaterialApp.router(
+        theme: tikumTheme(),
+        routerConfig: router,
+        builder: (context, child) =>
+            TikumTextScale(child: child ?? const SizedBox.shrink()),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+TikumButton _button(WidgetTester tester, String label) =>
+    tester.widget<TikumButton>(find.widgetWithText(TikumButton, label));
+
+void main() {
+  testWidgets('Notifications shows "Needs your action" with Car Meetup', (
+    tester,
+  ) async {
+    await _pump(tester, '/notifications');
+
+    expect(find.text('Needs your action'), findsOneWidget);
+    expect(find.text('Car Meetup'), findsWidgets);
+    expect(find.text('Cancel session'), findsOneWidget);
+    expect(find.text('Reschedule'), findsOneWidget);
+  });
+
+  testWidgets('the Friends tab accepts Nadia', (tester) async {
+    await _pump(tester, '/notifications');
+
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nadia'), findsOneWidget);
+    expect(find.text('Accept'), findsOneWidget);
+
+    await tester.tap(find.text('Accept'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Accept'), findsNothing);
+    expect(find.text('You and Nadia are now friends'), findsOneWidget);
+  });
+
+  testWidgets("Raka's profile shows 18 of 18 and Report Raka", (tester) async {
+    await _pump(tester, '/user/u-raka');
+
+    expect(find.text('18 of 18'), findsOneWidget);
+    expect(find.text('Report Raka'), findsOneWidget);
+    expect(find.text('Message'), findsOneWidget);
+  });
+
+  testWidgets('the report sheet enables Submit only after a reason', (
+    tester,
+  ) async {
+    await _pump(tester, '/user/u-raka');
+
+    await tester.ensureVisible(find.text('Report Raka'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Report Raka'));
+    await tester.pumpAndSettle();
+
+    expect(find.text("Raka won't know who reported."), findsOneWidget);
+    expect(_button(tester, 'Submit report').onPressed, isNull);
+
+    await tester.tap(find.text("Didn't show up or cancelled last minute"));
+    await tester.pumpAndSettle();
+
+    expect(_button(tester, 'Submit report').onPressed, isNotNull);
+  });
+
+  testWidgets('Text size Large changes the text scale', (tester) async {
+    await _pump(tester, '/settings');
+
+    final settings = find.byType(SettingsScreen);
+    final container = ProviderScope.containerOf(tester.element(settings));
+    expect(container.read(textScaleProvider), 1.0);
+
+    await tester.ensureVisible(find.text('Text size'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Text size'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Large'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(textScaleProvider), 1.15);
+    expect(
+      MediaQuery.textScalerOf(tester.element(settings)).scale(10),
+      closeTo(11.5, 0.001),
+    );
+  });
+}

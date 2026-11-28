@@ -1,0 +1,142 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models/models.dart' show UserListEntry;
+import '../../core/providers.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/bars.dart';
+import '../../core/widgets/feedback.dart';
+import '../../core/widgets/icon.dart';
+import '../../core/widgets/inputs.dart';
+import '../../core/widgets/labels.dart';
+import '../../core/widgets/rows.dart';
+import '../participants/participant_avatars.dart';
+import 'user_widgets.dart';
+
+/// Add friends ('/friends/add', Figma 2j): search everyone by name or
+/// username, or pick from "People from your sessions". "Add" sends a
+/// request and turns into "Requested".
+class AddFriendsScreen extends ConsumerStatefulWidget {
+  const AddFriendsScreen({super.key});
+
+  @override
+  ConsumerState<AddFriendsScreen> createState() => _AddFriendsScreenState();
+}
+
+class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
+  String _query = '';
+
+  Future<void> _onButton(UserListEntry e) async {
+    final social = ref.read(socialActionsProvider);
+    final name = e.user.firstName;
+    if (e.isRequestedByMe) {
+      if (!await confirmCancelFriendRequest(context, name) || !mounted) return;
+      await runWithToast(
+        context,
+        () => social.declineOrRemoveFriend(e.friendshipId ?? e.id),
+        message: 'Friend request cancelled',
+      );
+      return;
+    }
+    if (e.hasRequestedMe) {
+      await runWithToast(
+        context,
+        () => social.acceptFriend(e.friendshipId ?? e.id),
+        message: 'You and $name are now friends',
+      );
+      return;
+    }
+    await runWithToast(
+      context,
+      () => social.sendFriendRequest(e.id),
+      message: 'Friend request sent',
+    );
+  }
+
+  Widget _row(UserListEntry e) {
+    final String label;
+    if (e.isFriend) {
+      label = 'Friends';
+    } else if (e.isRequestedByMe) {
+      label = 'Requested';
+    } else if (e.hasRequestedMe) {
+      label = 'Accept';
+    } else {
+      label = 'Add';
+    }
+    return TappableRow(
+      key: ValueKey('person-${e.id}'),
+      onTap: () => openUserProfile(context, e.id),
+      child: TikumUserRow(
+        initials: e.user.initials,
+        avatarColor: avatarColorFor(e.id),
+        name: e.user.name,
+        subtitle: e.subtitle,
+        trailing: RowButton(
+          label: label,
+          onPressed: e.isFriend ? null : () => _onButton(e),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _list(
+    AsyncValue<List<UserListEntry>> async, {
+    required String emptyTitle,
+  }) {
+    final people = async.value;
+    if (people == null) {
+      return [
+        if (async.hasError)
+          const TikumEmptyState(
+            icon: TikumIcons.alert,
+            title: "Couldn't load people",
+          )
+        else
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 32),
+            child: Center(
+              child: CircularProgressIndicator(color: TikumColors.accent),
+            ),
+          ),
+      ];
+    }
+    if (people.isEmpty) {
+      return [TikumEmptyState(icon: TikumIcons.users, title: emptyTitle)];
+    }
+    return [for (final e in people) _row(e)];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _query.trim();
+    final searching = query.isNotEmpty;
+
+    return Scaffold(
+      appBar: const TikumPageHeader(title: 'Add friends'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          TikumSearchField(
+            hint: 'Search by name or username',
+            onChanged: (v) => setState(() => _query = v),
+          ),
+          const SizedBox(height: 20),
+          if (searching)
+            ..._list(
+              ref.watch(userSearchProvider(query)),
+              emptyTitle: 'No one matches "$query"',
+            )
+          else ...[
+            const TikumSectionTitle('People from your sessions'),
+            const SizedBox(height: 4),
+            ..._list(
+              ref.watch(friendSuggestionsProvider),
+              emptyTitle: 'No suggestions right now',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
