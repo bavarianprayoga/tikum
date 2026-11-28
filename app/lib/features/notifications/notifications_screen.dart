@@ -278,10 +278,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (cards.isEmpty) return const [];
     return [
       const SizedBox(height: 20),
-      Semantics(
-        header: true,
-        child: Text(title, style: TikumText.title18),
-      ),
+      Semantics(header: true, child: Text(title, style: TikumText.title18)),
       const SizedBox(height: 10),
       for (var i = 0; i < cards.length; i++) ...[
         if (i > 0) const SizedBox(height: 10),

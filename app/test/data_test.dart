@@ -1032,16 +1032,18 @@ void main() {
           .having((e) => e.message, 'message', message ?? anything),
     );
 
-    Future<NotificationsTab> tab(String name) async => NotificationsTab.fromJson(
-      asJson(await api.get('/notifications', query: {'tab': name})),
-    );
+    Future<NotificationsTab> tab(String name) async =>
+        NotificationsTab.fromJson(
+          asJson(await api.get('/notifications', query: {'tab': name})),
+        );
 
     Future<UserProfile> profile(String id) async =>
         UserProfile.fromJson(asJson(await api.get('/users/$id')));
 
-    Future<List<FriendRequest>> requests() async => asJsonList(
-      await api.get('/friends', query: const {'requests': 'true'}),
-    ).map(FriendRequest.fromJson).toList();
+    Future<List<FriendRequest>> requests() async =>
+        asJsonList(await api.get('/friends', query: const {'requests': 'true'}))
+            .map(FriendRequest.fromJson)
+            .toList();
 
     Future<List<BlockedUser>> blocked() async =>
         asJsonList(await api.get('/blocks')).map(BlockedUser.fromJson).toList();
@@ -1074,7 +1076,10 @@ void main() {
       expect(run.invitationId, 'inv-s4');
       expect(run.message, 'Tika invited you and your friend Dimas is going.');
       expect(notificationAgoLabel(run.sentAt), '12m ago');
-      expect(run.note, 'Invitation valid until Sun 16 Nov, 05:00 or until full');
+      expect(
+        run.note,
+        'Invitation valid until Sun 16 Nov, 05:00 or until full',
+      );
       expect(run.isRead, isFalse);
 
       expect(sessions.newItems, isEmpty);
@@ -1123,10 +1128,9 @@ void main() {
             .toList(),
         ['Kevin 3d ago', 'Sari 1w ago'],
       );
-      expect(
-        friends.earlier.map((n) => n.content).toSet(),
-        {'Accepted your friend request.'},
-      );
+      expect(friends.earlier.map((n) => n.content).toSet(), {
+        'Accepted your friend request.',
+      });
 
       final system = await tab('system');
       expect(system.newItems.map((n) => n.title).toList(), ['Report reviewed']);
@@ -1197,9 +1201,9 @@ void main() {
       expect(nadia.isFriend, isTrue);
       expect(nadia.user.isFriend, isTrue);
       expect(await requests(), isEmpty);
-      final friends = asJsonList(
-        await api.get('/friends'),
-      ).map(FriendEntry.fromJson).toList();
+      final friends = asJsonList(await api.get('/friends'))
+          .map(FriendEntry.fromJson)
+          .toList();
       expect(friends.last.user.name, 'Nadia');
       expect(Me.fromJson(asJson(await api.get('/me'))).friendsCount, 39);
       expect((await tab('friends')).newItems.single.friendRequestId, isNull);
@@ -1251,9 +1255,9 @@ void main() {
     });
 
     test('friends list, suggestions and search', () async {
-      final friends = asJsonList(
-        await api.get('/friends'),
-      ).map(FriendEntry.fromJson).toList();
+      final friends = asJsonList(await api.get('/friends'))
+          .map(FriendEntry.fromJson)
+          .toList();
       expect(friends.map((f) => f.user.firstName).toList(), [
         'Raka',
         'Tika',
@@ -1271,9 +1275,9 @@ void main() {
         'Hosting Karaoke Night · Thu',
       ]);
 
-      final suggestions = asJsonList(
-        await api.get('/users/suggestions'),
-      ).map(UserListEntry.fromJson).toList();
+      final suggestions = asJsonList(await api.get('/users/suggestions'))
+          .map(UserListEntry.fromJson)
+          .toList();
       expect(suggestions.map((s) => s.user.username).toList(), [
         'andre.padel',
         'dita.w',
@@ -1290,9 +1294,10 @@ void main() {
         true,
       ]);
 
-      Future<List<UserListEntry>> search(String q) async => asJsonList(
-        await api.get('/users', query: {'q': q}),
-      ).map(UserListEntry.fromJson).toList();
+      Future<List<UserListEntry>> search(String q) async =>
+          asJsonList(await api.get('/users', query: {'q': q}))
+              .map(UserListEntry.fromJson)
+              .toList();
       expect((await search('raka')).single.subtitle, '@raka · 2 mutual');
       expect((await search('@andre')).single.user.name, 'Andre Putra');
       expect(await search('rizky'), isEmpty);
@@ -1310,42 +1315,45 @@ void main() {
       );
     });
 
-    test('PATCH /me with a taken username fails with the exact message', () async {
-      await expectLater(
-        api.patch('/me', body: {'username': 'raka'}),
-        apiError(422, 'This username is taken. Try another one.'),
-      );
-      expect(usernameTakenError, 'This username is taken. Try another one.');
-      final me = Me.fromJson(
-        asJson(
-          await api.patch(
-            '/me',
-            body: {
-              'name': 'Alvin W',
-              'username': '@Alvin.W',
-              'home_area_id': 2,
-              'theme': 'dark',
-              'message_permission': 'friends',
-              'photo_path': 'assets/images/sessions/board-game-night.jpg',
-            },
+    test(
+      'PATCH /me with a taken username fails with the exact message',
+      () async {
+        await expectLater(
+          api.patch('/me', body: {'username': 'raka'}),
+          apiError(422, 'This username is taken. Try another one.'),
+        );
+        expect(usernameTakenError, 'This username is taken. Try another one.');
+        final me = Me.fromJson(
+          asJson(
+            await api.patch(
+              '/me',
+              body: {
+                'name': 'Alvin W',
+                'username': '@Alvin.W',
+                'home_area_id': 2,
+                'theme': 'dark',
+                'message_permission': 'friends',
+                'photo_path': 'assets/images/sessions/board-game-night.jpg',
+              },
+            ),
           ),
-        ),
-      );
-      expect(me.name, 'Alvin W');
-      expect(me.username, 'alvin.w');
-      expect(me.homeArea?.name, 'Kebayoran Baru');
-      expect(me.theme, 'dark');
-      expect(me.messagePermission, 'friends');
-      expect(me.photoPath, 'assets/images/sessions/board-game-night.jpg');
-      final removed = Me.fromJson(
-        asJson(await api.patch('/me', body: {'photo_path': null})),
-      );
-      expect(removed.photoPath, isNull);
-      await expectLater(
-        api.patch('/me', body: {'text_size': 'huge'}),
-        apiError(422),
-      );
-    });
+        );
+        expect(me.name, 'Alvin W');
+        expect(me.username, 'alvin.w');
+        expect(me.homeArea?.name, 'Kebayoran Baru');
+        expect(me.theme, 'dark');
+        expect(me.messagePermission, 'friends');
+        expect(me.photoPath, 'assets/images/sessions/board-game-night.jpg');
+        final removed = Me.fromJson(
+          asJson(await api.patch('/me', body: {'photo_path': null})),
+        );
+        expect(removed.photoPath, isNull);
+        await expectLater(
+          api.patch('/me', body: {'text_size': 'huge'}),
+          apiError(422),
+        );
+      },
+    );
 
     test('password, account and notification settings', () async {
       await expectLater(
@@ -1373,12 +1381,14 @@ void main() {
       );
       expect(asJson(await api.delete('/me'))['ok'], isTrue);
 
-      final settings = asJsonList(
-        await api.get('/me/notification-settings'),
-      ).map(NotificationSetting.fromJson).toList();
+      final settings = asJsonList(await api.get('/me/notification-settings'))
+          .map(NotificationSetting.fromJson)
+          .toList();
       expect(settings.length, 9);
       expect(
-        settings.where((s) => !s.isEnabled).map((s) => '${s.channel}.${s.type}'),
+        settings
+            .where((s) => !s.isEnabled)
+            .map((s) => '${s.channel}.${s.type}'),
         ['email.recommendations'],
       );
       final updated = asJsonList(

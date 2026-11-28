@@ -101,7 +101,7 @@ class _ProfileBody extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 10,
               children: [
-                const Semantics(
+                Semantics(
                   header: true,
                   child: Text('Interests', style: TikumText.title18),
                 ),
@@ -127,7 +127,7 @@ class _ProfileBody extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 10,
               children: [
-                const Semantics(
+                Semantics(
                   header: true,
                   child: Text('Hosting', style: TikumText.title18),
                 ),

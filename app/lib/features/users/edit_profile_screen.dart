@@ -228,7 +228,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
                       child: InkWell(
                         onTap: _changePhoto,
                         borderRadius: BorderRadius.circular(8),
-                        child: const ConstrainedBox(
+                        child: ConstrainedBox(
                           constraints: BoxConstraints(minHeight: 48),
                           child: Padding(
                             padding: EdgeInsets.symmetric(horizontal: 12),
