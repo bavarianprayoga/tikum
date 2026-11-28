@@ -329,3 +329,43 @@ String durationLabel(int seconds) {
 /// "GOR Bintaro · 8/10 · Rp50k–100k", "Futsal Arena · 8/12 · Rp40k".
 String pinnedSessionDetail(Session s) =>
     '${s.placeName} · ${s.joinedCount}/${s.maxParticipants} · ${feeShort(s)}';
+
+// ---------------------------------------------------------------- milestone 5
+
+/// Notification time: "now", "12m ago", "5h ago", "1d ago", "1w ago"
+/// (whole units, rounded down); times after now show "now".
+String notificationAgoLabel(DateTime time, {DateTime? now}) {
+  final diff = (now ?? tikumNow()).difference(time);
+  if (diff.inMinutes < 1) return 'now';
+  if (diff.inHours < 1) return '${diff.inMinutes}m ago';
+  if (diff.inDays < 1) return '${diff.inHours}h ago';
+  if (diff.inDays < 7) return '${diff.inDays}d ago';
+  return '${diff.inDays ~/ 7}w ago';
+}
+
+/// "1 mutual friend", "2 mutual friends", or null for none.
+String? mutualFriendsLabel(int count) {
+  if (count <= 0) return null;
+  return '$count mutual ${count == 1 ? 'friend' : 'friends'}';
+}
+
+/// "Blocked on 2 Nov".
+String blockedOnLabel(DateTime time) => 'Blocked on ${shortDateLabel(time)}';
+
+/// Text scale for `profiles.text_size`: small 0.9, default 1.0, large 1.15,
+/// extra_large 1.3.
+double textScaleFor(String textSize) => switch (textSize) {
+  'small' => 0.9,
+  'large' => 1.15,
+  'extra_large' => 1.3,
+  _ => 1.0,
+};
+
+/// Settings value for `profiles.text_size`: "Small", "Default", "Large",
+/// "Extra large".
+String textSizeLabel(String textSize) => switch (textSize) {
+  'small' => 'Small',
+  'large' => 'Large',
+  'extra_large' => 'Extra large',
+  _ => 'Default',
+};

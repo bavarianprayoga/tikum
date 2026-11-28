@@ -1,0 +1,22 @@
+[
+  {"id": "n-s4-invited", "user_id": "u-alvin", "session_id": "s4", "actor_id": "u-tika", "type": "invitation", "content": "Tika invited you and your friend Dimas is going.", "is_read": false, "sent_at": "2025-11-14T19:18:00+07:00"},
+  {"id": "n-s17-under-minimum", "user_id": "u-alvin", "session_id": "s17", "actor_id": null, "type": "under_minimum", "content": "Only 2 of the 4 needed have joined.", "is_read": true, "sent_at": "2025-11-14T14:00:00+07:00"},
+  {"id": "n-s10-invited", "user_id": "u-alvin", "session_id": "s10-invited", "actor_id": "u-lina", "type": "invitation", "content": "Lina rescheduled it from Thu 13 Nov.", "is_read": true, "sent_at": "2025-11-13T16:30:00+07:00"},
+
+  {"id": "n-s11-reminder", "user_id": "u-alvin", "session_id": "s11", "actor_id": null, "type": "session_reminder", "content": "Starts Sat 15 Nov, 19:00 at GOR Bintaro.", "is_read": true, "sent_at": "2025-11-14T19:30:00+07:00"},
+  {"id": "n-s1-reminder", "user_id": "u-alvin", "session_id": "s1", "actor_id": null, "type": "session_reminder", "content": "Starts Fri 14 Nov, 19:00 at Kopi Ruang.", "is_read": true, "sent_at": "2025-11-14T18:30:00+07:00"},
+  {"id": "n-s17-reminder", "user_id": "u-alvin", "session_id": "s17", "actor_id": null, "type": "session_reminder", "content": "Only 2 of the 4 needed have joined before the 14:00 deadline.", "is_read": true, "sent_at": "2025-11-14T11:30:00+07:00"},
+  {"id": "n-s11-price", "user_id": "u-alvin", "session_id": "s11", "actor_id": null, "type": "price_changed", "content": "Now Rp62.5k per person because a participant left.", "is_read": true, "sent_at": "2025-11-13T19:00:00+07:00"},
+  {"id": "n-s11-approved", "user_id": "u-alvin", "session_id": "s11", "actor_id": "u-raka", "type": "request_approved", "content": "Your request to join was approved.", "is_read": true, "sent_at": "2025-11-12T19:20:00+07:00"},
+  {"id": "n-s20-cancelled", "user_id": "u-alvin", "session_id": "s20", "actor_id": null, "type": "session_cancelled", "content": "Cancelled because it didn't reach the minimum.", "is_read": true, "sent_at": "2025-11-12T19:00:00+07:00"},
+  {"id": "n-s13-updated", "user_id": "u-alvin", "session_id": "s13", "actor_id": "u-raka", "type": "session_updated", "content": "The host updated the description.", "is_read": true, "sent_at": "2025-11-12T15:00:00+07:00"},
+
+  {"id": "n-nadia-request", "user_id": "u-alvin", "session_id": null, "actor_id": "u-nadia", "type": "friend_request", "content": "Sent you a friend request.", "is_read": false, "sent_at": "2025-11-14T19:18:00+07:00"},
+  {"id": "n-kevin-accepted", "user_id": "u-alvin", "session_id": null, "actor_id": "u-kevin", "type": "friend_accepted", "content": "Accepted your friend request.", "is_read": true, "sent_at": "2025-11-11T19:00:00+07:00"},
+  {"id": "n-sari-accepted", "user_id": "u-alvin", "session_id": null, "actor_id": "u-sari", "type": "friend_accepted", "content": "Accepted your friend request.", "is_read": true, "sent_at": "2025-11-07T19:00:00+07:00"},
+
+  {"id": "n-report-reviewed", "user_id": "u-alvin", "session_id": null, "actor_id": null, "type": "report_reviewed", "content": "We've taken action on the host you reported.", "is_read": false, "sent_at": "2025-11-13T18:00:00+07:00"},
+  {"id": "n-password-changed", "user_id": "u-alvin", "session_id": null, "actor_id": null, "type": "password_changed", "content": "Reset it in Settings if this wasn't you.", "is_read": true, "sent_at": "2025-11-11T10:00:00+07:00"},
+  {"id": "n-message-request-removed", "user_id": "u-alvin", "session_id": null, "actor_id": null, "type": "message_request_removed", "content": "It broke the community rules.", "is_read": true, "sent_at": "2025-11-09T12:00:00+07:00"},
+  {"id": "n-terms-updated", "user_id": "u-alvin", "session_id": null, "actor_id": null, "type": "terms_updated", "content": "Tap to read what changed.", "is_read": true, "sent_at": "2025-11-07T12:00:00+07:00"}
+]

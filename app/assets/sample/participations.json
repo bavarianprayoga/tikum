@@ -235,6 +235,10 @@
   {"id": "p-s10-expired-2", "session_id": "s10-expired", "user_id": "u-f08", "status": "joined", "joined_at": "2025-11-14T09:00:00+07:00", "attended": null},
   {"id": "p-s10-expired-3", "session_id": "s10-expired", "user_id": "u-f09", "status": "joined", "joined_at": "2025-11-14T10:00:00+07:00", "attended": null},
 
+  {"id": "p-s10-invited-1", "session_id": "s10-invited", "user_id": "u-lina", "status": "joined", "joined_at": "2025-11-13T16:30:00+07:00", "attended": null},
+  {"id": "p-s10-invited-2", "session_id": "s10-invited", "user_id": "u-f08", "status": "joined", "joined_at": "2025-11-14T09:00:00+07:00", "attended": null},
+  {"id": "p-s10-invited-3", "session_id": "s10-invited", "user_id": "u-f03", "status": "joined", "joined_at": "2025-11-14T10:00:00+07:00", "attended": null},
+
   {"id": "p-s15-requested-1", "session_id": "s15-requested", "user_id": "u-raka", "status": "joined", "joined_at": "2025-11-11T20:00:00+07:00", "attended": null},
   {"id": "p-s15-requested-2", "session_id": "s15-requested", "user_id": "u-tika", "status": "joined", "joined_at": "2025-11-12T08:00:00+07:00", "attended": null},
   {"id": "p-s15-requested-3", "session_id": "s15-requested", "user_id": "u-sari", "status": "joined", "joined_at": "2025-11-12T19:00:00+07:00", "attended": null},
