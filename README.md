@@ -1,41 +1,168 @@
 # Tikum
 
-Android app for finding participants and planning shared activities (BINUS thesis).
+Android app for finding participants and organising shared activities.
 
-## Layout
+## Repository layout
 
-| Folder | Contents |
+```text
+.
+├── api/                 NestJS (TypeScript) HTTP API. Owns all business rules and is the only writer to the database.
+│   ├── src/             Feature modules (src/<module>/), shared code (src/common/), pg-boss jobs (src/jobs/)
+│   └── test/            End-to-end tests (Vitest + Supertest)
+├── app/                 Flutter app, Android only
+│   ├── lib/core/        Cross-feature code: API client, models, theme, routing, shared widgets
+│   ├── lib/features/    One folder per feature (auth, home, discover, sessions, chats, …)
+│   └── android/         Gradle project (application id com.tikum.tikum)
+├── supabase/            Supabase CLI project
+│   ├── config.jsonc     Local stack configuration
+│   ├── migrations/      SQL migrations: the single source of truth for the database schema
+│   └── seed.sql         Reference and sample data, applied by `supabase db reset`
+├── docs/                Engineering documentation: API contract, data model, architecture
+├── .github/workflows/   CI (API lint/test/build, Flutter analyze/test)
+├── package.json         pnpm workspace root (pins pnpm and the Supabase CLI)
+└── pnpm-workspace.yaml
+```
+
+The app talks to the API for everything except sign-in (Supabase Auth), live chat delivery (Supabase Realtime) and media uploads (Supabase Storage, through signed URLs issued by the API). See [docs/backend/architecture.md](docs/backend/architecture.md).
+
+## Prerequisites
+
+### Backend (`api/`, `supabase/`)
+
+| Tool | Version | Notes |
+| --- | --- | --- |
+| Node.js | 24 LTS or newer | Enforced through `engines` in the root `package.json`. |
+| pnpm | 12 | The exact version is pinned in `packageManager` (currently `pnpm@12.18.0`), and pnpm switches to it automatically. [Installation](https://pnpm.io/installation). |
+| Docker | Docker Engine or Docker Desktop | Required by `supabase start`, which runs Postgres, Auth, Storage, Realtime and Studio in containers. |
+| Supabase CLI | 3.4 | Installed as a workspace dev dependency. Run it through `pnpm exec supabase`; no global install. |
+
+### App (`app/`)
+
+| Tool | Version | Notes |
+| --- | --- | --- |
+| Flutter SDK | stable channel, ≥ 3.47 (Dart ≥ 3.14) | Constraint from `app/pubspec.lock`. |
+| JDK | 17 | The Gradle build targets Java 17 (`app/android/app/build.gradle.kts`). Android Studio's bundled JBR works. |
+| Android SDK | Platform and build tools for `flutter.compileSdkVersion` | Install through Android Studio's SDK Manager. |
+| Device | Android emulator (AVD) or a physical device with USB debugging | |
+
+Run `flutter doctor` until the Flutter, Android toolchain and Android Studio checks pass.
+
+## Local setup
+
+```bash
+pnpm install                                    # API dependencies and the Supabase CLI
+pnpm exec supabase start                        # first run pulls the Docker images
+pnpm exec supabase status -o env                # URLs and keys for the two files below
+
+cp api/.env.example api/.env                    # fill in SUPABASE_SECRET_KEY
+cp app/env.example.json app/env.json            # fill in SUPABASE_PUBLISHABLE_KEY
+
+(cd app && flutter pub get)
+```
+
+Local endpoints:
+
+| Service | Host URL | From the Android emulator |
+| --- | --- | --- |
+| API | `http://localhost:3000` | `http://10.0.2.2:3000` |
+| Supabase API (Auth, Storage, Realtime) | `http://127.0.0.1:54321` | `http://10.0.2.2:54321` |
+| Postgres | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` | n/a |
+| Supabase Studio | `http://127.0.0.1:54323` | n/a |
+| Mail testing UI (auth emails) | `http://127.0.0.1:54324` | n/a |
+
+The emulator reaches the host machine at `10.0.2.2`. A physical device needs the host's LAN IP in `app/env.json`, or `adb reverse tcp:3000 tcp:3000` and `adb reverse tcp:54321 tcp:54321` with `localhost` URLs.
+
+## Configuration
+
+`api/.env` is loaded by the `start`, `start:dev` and `start:debug` scripts through `nest start --env-file .env`. `start:prod` reads the process environment only.
+
+| Variable | Description |
 | --- | --- |
-| `app/` | Flutter app (Android). `lib/core/` holds shared code, `lib/features/<feature>/` one folder per feature. |
-| `api/` | NestJS API, the only code that reads or writes tables. `src/<module>/` per feature, `src/jobs/` for pg-boss scheduled jobs. |
-| `supabase/` | Database schema as SQL migrations, seed data, and the local Supabase config. |
+| `PORT` | HTTP port (default `3000`). |
+| `DATABASE_URL` | Postgres connection string. Local: `postgresql://postgres:postgres@127.0.0.1:54322/postgres`. |
+| `SUPABASE_URL` | Supabase API URL. Used for JWKS (token verification) and Storage. |
+| `SUPABASE_SECRET_KEY` | Secret API key. Server-side only, used to issue signed upload URLs. Never ship it in the app. |
 
-Feature folders in `app/` and `api/` share names where possible, so one person can own a feature end to end.
+`app/env.json` is compiled into the app with `--dart-define-from-file`, so it must only contain values that are safe to publish.
 
-## Setup (once per laptop)
-
-1. Install Git, Node.js LTS, Docker Desktop, and Flutter with Android Studio.
-2. Run `npm install` in the repo root. It installs the API packages and the pinned Supabase CLI.
-3. Start Docker Desktop, then run `npx supabase start`. The first run downloads the images.
-4. Copy `api/.env.example` to `api/.env` and `app/env.example.json` to `app/env.json`, and fill them in from `npx supabase status`.
-5. In `app/`, run `flutter pub get`.
-
-## Run
-
-| What | Command |
+| Key | Description |
 | --- | --- |
-| API on port 3000 | `npm run start:dev -w api` |
-| App | in `app/`: `flutter run --dart-define-from-file=env.json` |
-| Reset the local DB (all migrations + seed) | `npx supabase db reset` |
-| New migration | `npx supabase migration new <name>` |
+| `API_URL` | API base URL, without the `/v1` prefix. |
+| `SUPABASE_URL` | Supabase API URL. |
+| `SUPABASE_PUBLISHABLE_KEY` | Publishable (client) API key. |
 
-On the Android emulator your laptop is `10.0.2.2`, not `localhost`.
+## Running
 
-## Team rules
+### API
 
-- Never commit to `main`. Start each branch from an up-to-date main (`git switch main`, `git pull`, `git switch -c feat/<name>`) and merge through a PR that one teammate approves.
-- Schema changes only as files in `supabase/migrations/`. Never edit tables in the dashboard, and never let the API generate migrations.
-- Every new table gets `enable row level security` in the same migration. Add policies only where the app reads a table directly (`messages`, for Realtime).
-- Only merged migrations go to the cloud project: one person runs `npx supabase db push` from `main`.
-- Never commit `.env`, `env.json`, keys, or the Firebase service-account file.
-- `CLAUDE.md` files are personal and gitignored. Rules everyone needs go in this README.
+```bash
+pnpm --filter api start:dev       # watch mode on PORT (default 3000)
+pnpm --filter api start:debug     # watch mode with the Node inspector attached
+```
+
+### App
+
+```bash
+cd app
+flutter devices                                  # list emulators and connected devices
+flutter run --dart-define-from-file=env.json     # add -d <device-id> to pick one
+```
+
+### Database
+
+```bash
+pnpm exec supabase migration new <name>   # creates supabase/migrations/<timestamp>_<name>.sql
+pnpm exec supabase db reset               # recreates the local database: all migrations, then seed.sql
+pnpm exec supabase status                 # URLs and keys of the running stack
+pnpm exec supabase stop                   # stops the stack and keeps its data volumes
+```
+
+### Checks
+
+CI runs the same commands on every pull request and on pushes to `main`.
+
+```bash
+pnpm --filter api lint            # oxlint (type-aware)
+pnpm --filter api test            # unit tests (Vitest)
+pnpm --filter api test:e2e        # end-to-end tests
+pnpm --filter api test:cov        # unit tests with coverage
+pnpm --filter api format          # Prettier
+
+cd app && flutter analyze && flutter test
+```
+
+## Building
+
+### API
+
+```bash
+pnpm --filter api build           # compiles to api/dist
+pnpm --filter api start:prod      # node dist/main; configuration comes from the environment
+```
+
+### App
+
+`env.json` for a distributable build must point at the deployed API and Supabase project.
+
+```bash
+cd app
+flutter build apk --debug --dart-define-from-file=env.json                    # build/app/outputs/flutter-apk/app-debug.apk
+flutter build apk --release --split-per-abi --dart-define-from-file=env.json  # one APK per ABI, for sideloading
+flutter build appbundle --release --dart-define-from-file=env.json            # build/app/outputs/bundle/release/app-release.aab, for Google Play
+```
+
+Release builds are currently signed with the debug keystore (`app/android/app/build.gradle.kts`). Set up an upload keystore before distributing anything: [Build and release an Android app](https://docs.flutter.dev/deployment/android#sign-the-app).
+
+## Documentation
+
+| Resource | Contents |
+| --- | --- |
+| [docs/](docs/README.md) | API contract, database, storage, realtime, jobs, notifications, backend and app architecture |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Branching, reviews, commits, migrations, secrets |
+| [Notion: Tikum](https://app.notion.com/p/087351f1b7de826ba9288145ef96db81) | Project hub |
+| [Notion: Tech stack](https://app.notion.com/p/417351f1b7de81d18494f93c91706acb) | Components and how they connect |
+| [Notion: App structure](https://app.notion.com/p/415351f1b7de801e8997caeadb15d829) | Screens and navigation |
+| [Notion: Design decisions](https://app.notion.com/p/415351f1b7de8044a4b2f09fa40f0178) | Product rules and their rationale |
+| [Notion: Location resolver](https://app.notion.com/p/415351f1b7de81a396bfd9b3e4c9b3e6) | Venue search, area matching and display rules |
+| [Thesis proposal (Google Docs)](https://docs.google.com/document/d/1X2S1lRzOGmt1qdVoK19C7KvodCsgn83g2SmdZjiSM00/edit?tab=t.69n0gs1no1n4) | Requirements, use cases, UML, data design (§3.3.4) |
+| [Figma: Tikum Mockup 8 Golden Rules](https://www.figma.com/design/F8buiiPa6ZqeIUYt66Yz2d/?node-id=644-16270) | UI design |

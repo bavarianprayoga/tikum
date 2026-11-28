@@ -1,0 +1,46 @@
+# Contributing
+
+## Branches and pull requests
+
+`main` is protected: changes land through pull requests only, with at least one approving review from someone other than the author and passing CI (`api` and `app` jobs). Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
+
+1. Branch from an up-to-date `main`: `git switch main && git pull && git switch -c <type>/<short-name>`.
+2. Branch prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `test/`.
+3. Keep a pull request to one concern. A pull request that changes the API contract updates [docs/backend/api](docs/backend/api/README.md) in the same pull request.
+4. Rebase on `main` before requesting review if `main` has moved. Delete the branch after merging.
+
+Stacked pull requests are fine for large features, but each one has to build, pass CI and be reviewable on its own.
+
+## Commits
+
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `<type>(<scope>): <summary>`, imperative mood, no trailing period.
+
+- Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `style`.
+- Scopes: `api`, `app`, `db` (migrations and seed), `docs`, `ci`. Omit the scope for repository-wide changes.
+- The body explains why. Reference issues with `Closes #<n>`.
+
+## Toolchain
+
+- pnpm is the only package manager. Don't commit `package-lock.json` or `yarn.lock`. Add dependencies with `pnpm --filter <package> add <dep>`.
+- Changes to the toolchain (package manager, framework major versions, linters, CI) go through their own pull request with a stated reason.
+- API: `pnpm --filter api format` (Prettier) and `pnpm --filter api lint` (oxlint) must be clean.
+- App: `dart format .` and `flutter analyze` must be clean.
+
+## Database changes
+
+The schema lives only in `supabase/migrations/`. Details: [docs/backend/database.md](docs/backend/database.md).
+
+- Create migrations with `pnpm exec supabase migration new <name>` and write them in SQL. Don't change the schema in Studio or the hosted dashboard, and don't let any tool in the API generate migrations.
+- Every new table enables row level security in the same migration. Add policies only for tables the app reads directly (currently `messages`, for Realtime).
+- `pnpm exec supabase db reset` must succeed on the branch before review.
+- Regenerate the API's database types after a schema change and commit them with the migration.
+- Applied migrations are immutable. Fix a merged migration with a new migration.
+- Only migrations merged to `main` reach the hosted project. One maintainer runs `pnpm exec supabase db push` from an up-to-date `main`.
+
+## Secrets
+
+Never commit `.env`, `env.json`, API keys, the Firebase service-account JSON, signing keys (`supabase/signing_keys.json`) or Android keystores (`key.properties`, `*.jks`, `*.keystore`). The `.gitignore` files cover these paths. If a secret is committed, rotate it: removing it from history is not enough.
+
+## Personal agent files
+
+`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/` are personal and gitignored. Conventions that apply to everyone belong in this file or in `docs/`, where both people and coding agents read them.
