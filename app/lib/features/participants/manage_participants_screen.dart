@@ -13,6 +13,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
+import '../chats/chat_navigation.dart';
 import 'participant_avatars.dart';
 
 /// Participants of a session I host (Figma 11a, 11a full, 11d approve,
@@ -171,8 +172,7 @@ class _ParticipantsBody extends ConsumerWidget {
                   : TikumIconButton(
                       icon: TikumIcons.chat,
                       semanticLabel: 'Message ${j.user.firstName}',
-                      onPressed: () =>
-                          showTikumToast(context, 'Chat comes in milestone 4'),
+                      onPressed: () => openDirectChat(context, ref, j.id),
                     ),
             ),
           if (reserved > 0)

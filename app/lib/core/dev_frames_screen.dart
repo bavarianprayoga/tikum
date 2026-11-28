@@ -207,9 +207,86 @@ const _groups = <(String, List<_Frame>)>[
       ),
     ],
   ),
+  (
+    'Chat',
+    [
+      _Frame.tab('7a Inbox: Messages', '/inbox'),
+      _Frame.tab('7b Inbox: Requests', '/inbox', hint: 'Tap "Requests"'),
+      _Frame.tab(
+        '7b Request deleted',
+        '/inbox',
+        hint: 'Tap "Requests", then "Delete" on Andre',
+      ),
+      _Frame.push('12a Session chat', '/chat/c-s1'),
+      _Frame.push(
+        '12a Message unsent',
+        '/chat/c-s1',
+        hint: 'Long-press your message, then "Unsend message"',
+      ),
+      _Frame.push(
+        '12b DM options sheet',
+        '/chat/c-dm-raka',
+        hint: 'Tap the more button',
+      ),
+      _Frame.push('12c Archived chat', '/chat/c-s5'),
+      _Frame.push('12d Direct chat', '/chat/c-dm-raka'),
+      _Frame.push('12e Group chat', '/chat/c-sunmori'),
+      _Frame.push('12f New message', '/new-message'),
+      _Frame.push(
+        '12g Message options',
+        '/chat/c-s1',
+        hint: 'Long-press a message from Raka',
+      ),
+      _Frame.push(
+        '12g Own message options',
+        '/chat/c-s1',
+        hint: 'Long-press your message',
+      ),
+      _Frame.push('12i Session chat: Badminton', '/chat/c-s11'),
+      _Frame.push('12j Session chat: Futsal', '/chat/c-s13'),
+      _Frame.push(
+        '12o Message request chat',
+        '/chat/c-dm-andre',
+        hint: 'Tap the more button for the options',
+      ),
+      _Frame.push(
+        '12p Attach sheet',
+        '/chat/c-s1',
+        hint: 'Tap the image button',
+      ),
+      _Frame.push(
+        '12q Attachments picked',
+        '/chat/c-s1',
+        hint: 'Tap the image button, "Choose photos or videos", pick, "Add"',
+      ),
+      _Frame.push(
+        '12q More than 10 items',
+        '/chat/c-s1',
+        hint: 'Pick 11 or more items (use "Add more")',
+      ),
+      _Frame.push(
+        '12r Album sent',
+        '/chat/c-s1',
+        hint: 'Pick two or more items, add a caption, tap Send',
+      ),
+      _Frame.push(
+        '12s Media viewer',
+        '/chat/c-dm-raka/media/m-dm-raka-1/0',
+      ),
+      _Frame.push(
+        '12s Saved to gallery',
+        '/chat/c-dm-raka/media/m-dm-raka-1/0',
+        hint: 'Tap download',
+      ),
+      _Frame.push(
+        '12t Media viewer: own photo',
+        '/chat/c-s1/media/m-s1-5/0',
+      ),
+    ],
+  ),
 ];
 
-/// Debug-only index of the milestone-2 and milestone-3 Figma frames.
+/// Debug-only index of the milestone-2 to milestone-4 Figma frames.
 /// Tapping a row opens that frame's screen in the matching state.
 class DevFramesScreen extends StatelessWidget {
   const DevFramesScreen({super.key});

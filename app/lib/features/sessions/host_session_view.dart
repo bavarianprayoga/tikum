@@ -16,6 +16,7 @@ import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/ticket.dart';
+import '../chats/chat_navigation.dart';
 import 'host_pickers.dart';
 
 /// "Your session": the host's view of a session (Figma 9i upcoming, 9e
@@ -58,7 +59,7 @@ class HostSessionView extends ConsumerWidget {
           ],
         ),
       ),
-      bottomNavigationBar: _actionBar(context, s),
+      bottomNavigationBar: _actionBar(context, ref, s),
     );
   }
 
@@ -154,8 +155,8 @@ class HostSessionView extends ConsumerWidget {
     );
   }
 
-  Widget _actionBar(BuildContext context, Session s) {
-    void chat() => showTikumToast(context, 'Chat comes in milestone 4');
+  Widget _actionBar(BuildContext context, WidgetRef ref, Session s) {
+    void chat() => openSessionChat(context, ref, s.id);
 
     if (s.isInactive) {
       return TikumActionBar(
