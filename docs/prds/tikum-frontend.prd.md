@@ -78,12 +78,12 @@ Each milestone lands as its own pull request that one teammate approves (team ru
 
 | # | Milestone | Outcome | Status | Plan |
 |---|---|---|---|---|
-| 1 | App shell and design system | Theme from the Figma variables, shared components, 5-tab bottom bar, top bar with notifications and profile | in-progress | `docs/plans/tikum-frontend-m1-app-shell.plan.md` |
-| 2 | Find and join (UC-01 to UC-03) | Sign-in and onboarding (sample), Home, Discover, search and filter, session detail for participants, join / request / leave, invitations | pending | — |
-| 3 | Host (UC-04 to UC-07) | Create session (location, drafts, host again), host session detail, manage participants, edit, reschedule, cancel, mark attendance | pending | — |
-| 4 | Coordinate (UC-08 and chats) | Inbox, session chat, direct and group chats, attachments, message requests | pending | — |
-| 5 | Supporting functions | Notifications, own profile, settings, other users' profiles, friends, report and block | pending | — |
-| 6 | Coverage check | Missing screens finished, every Golden Rules frame checked off | pending | — |
+| 1 | App shell and design system | Theme from the Figma variables, shared components, 5-tab bottom bar, top bar with notifications and profile | complete | `docs/plans/tikum-frontend-m1-app-shell.plan.md` · PR #4 |
+| 2 | Find and join (UC-01 to UC-03) | Sign-in and onboarding (sample), Home, Discover, search and filter, session detail for participants, join / request / leave, invitations | complete | `docs/plans/tikum-frontend-m2-find-and-join.plan.md` · PR #5 |
+| 3 | Host (UC-04 to UC-07) | Create session (location, drafts, host again), host session detail, manage participants, edit, reschedule, cancel, mark attendance | complete | `docs/plans/tikum-frontend-m3-host.plan.md` · PR #6 |
+| 4 | Coordinate (UC-08 and chats) | Inbox, session chat, direct and group chats, attachments, message requests | complete | `docs/plans/tikum-frontend-m4-chats.plan.md` · PR #7 |
+| 5 | Supporting functions | Notifications, own profile, settings, other users' profiles, friends, report and block | complete | `docs/plans/tikum-frontend-m5-supporting.plan.md` · PR #8 |
+| 6 | Coverage check | Missing screens finished, every Golden Rules frame checked off | complete | PR #9 |
 
 ## Open Questions
 - [ ] When Figma shows a feature the thesis has no data for, build the screen as Figma shows it and list the missing backend piece? Affected: "Hide this session", Delete account, the Friends notification tab, "Report reviewed" notices.
