@@ -1,0 +1,53 @@
+opencollection: 1.0.0
+
+info:
+  name: Tikum API
+  version: "1"
+
+request:
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+docs:
+  content: |
+    # Tikum API
+
+    Requests for the Tikum NestJS API. The contract is in [docs/backend/api](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/README.md). Each request's docs link the section it implements.
+
+    ## Environments
+
+    | Environment | API | Supabase |
+    | --- | --- | --- |
+    | `local` | `http://localhost:3000/v1` (`pnpm --filter api start:dev`) | `http://127.0.0.1:54321` (`pnpm exec supabase start`) |
+
+    ## Setup
+
+    Copy `.env.example` to `.env` in this folder (gitignored) and fill it in. Bruno reads it as `process.env`, in the app and in the CLI.
+
+    | Variable | Value |
+    | --- | --- |
+    | `SUPABASE_PUBLISHABLE_KEY` | Publishable key from `pnpm exec supabase status` |
+    | `AUTH_EMAIL`, `AUTH_PASSWORD` | An existing local user: create one in Studio (Authentication → Add user) or sign up in the app |
+
+    ## Authentication
+
+    Bearer auth is set on the collection with `{{accessToken}}`, and requests inherit it. Public endpoints (`GET /health`) set their auth to none.
+
+    Run **Supabase Auth → Sign in** first. It signs in with the `.env` credentials and stores the access token in the runtime variable `accessToken`, which lasts until Bruno restarts. Tokens expire after 1 hour (`jwt_expiry` in `supabase/config.jsonc`), so run it again when requests start answering `401 UNAUTHENTICATED`. The token is never written to these files.
+
+    ## Layout
+
+    - `supabase/`: calls to Supabase itself, not the Tikum API.
+    - One folder per contract page for the API (`account` ↔ `me.md`), one file per endpoint.
+    - Request bodies use the examples from the contract.
+    - Every request asserts at least the expected status code.
+  type: text/markdown
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git
+    presets:
+      defaultEnvironment: local

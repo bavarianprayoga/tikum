@@ -8,7 +8,8 @@ Android app for finding participants and organising shared activities.
 .
 ├── api/                 NestJS (TypeScript) HTTP API. Owns all business rules and is the only writer to the database.
 │   ├── src/             Feature modules (src/<module>/), shared code (src/common/), pg-boss jobs (src/jobs/)
-│   └── test/            End-to-end tests (Vitest + Supertest)
+│   ├── test/            End-to-end tests (Vitest + Supertest)
+│   └── bruno/           Bruno collection (OpenCollection YAML) for calling the API by hand
 ├── app/                 Flutter app, Android only
 │   ├── lib/core/        Cross-feature code: API client, models, theme, routing, shared widgets
 │   ├── lib/features/    One folder per feature (auth, home, discover, sessions, chats, …)
@@ -35,6 +36,7 @@ The app talks to the API for everything except sign-in (Supabase Auth), live cha
 | pnpm | 12 | The exact version is pinned in `packageManager` (currently `pnpm@12.18.0`), and pnpm switches to it automatically. [Installation](https://pnpm.io/installation). |
 | Docker | Docker Engine or Docker Desktop | Required by `supabase start`, which runs Postgres, Auth, Storage, Realtime and Studio in containers. |
 | Supabase CLI | 3.4 | Installed as a workspace dev dependency. Run it through `pnpm exec supabase`; no global install. |
+| Bruno | 3.1 or newer | Optional. API client for the collection in `api/bruno`, which uses the OpenCollection YAML format ([download](https://www.usebruno.com/downloads)). |
 
 ### App (`app/`)
 
@@ -98,6 +100,12 @@ The emulator reaches the host machine at `10.0.2.2`. A physical device needs the
 ```bash
 pnpm --filter api start:dev       # watch mode on PORT (default 3000)
 pnpm --filter api start:debug     # watch mode with the Node inspector attached
+```
+
+To call the API by hand, open `api/bruno` in Bruno and copy `api/bruno/.env.example` to `api/bruno/.env` (gitignored). It holds the local publishable key and the email and password of an existing local user. Run **Supabase Auth → Sign in** first. It stores the access token for the session, and the API requests send it as a Bearer token. The same collection runs headless with the [Bruno CLI](https://docs.usebruno.com/bru-cli/overview), which reads the same `.env`:
+
+```bash
+cd api/bruno && pnpm dlx @usebruno/cli run --env local   # signs in, then runs every request
 ```
 
 ### App
