@@ -194,7 +194,7 @@ A module exports its service and repositories when another module needs them (`p
 sequenceDiagram
     participant C as Client
     participant G as JwtAuthGuard / ProfileGuard
-    participant P as ZodValidationPipe
+    participant P as StandardSchemaValidationPipe
     participant Ctl as Controller
     participant S as Service
     participant F as Exception filter
@@ -212,10 +212,10 @@ sequenceDiagram
 1. **Prefix.** `app.setGlobalPrefix('v1')`. Every route is under `/v1` ([NestJS: global prefix](https://docs.nestjs.com/faq/global-prefix)). A future `v2` would switch to URI versioning.
 2. **Authentication.** `JwtAuthGuard`, registered as `APP_GUARD`, verifies the bearer token ([Authentication](#authentication)) and puts `{ id, email }` on the request. `@Public()` skips it (`GET /v1/health`) ([NestJS: guards](https://docs.nestjs.com/guards)).
 3. **Profile.** `ProfileGuard`, also global, answers `403 PROFILE_REQUIRED` when the user has no `profiles` row. `@AllowWithoutProfile()` exempts `POST /me` and `GET /me` ([me.md](api/me.md#post-me)).
-4. **Validation.** `ZodValidationPipe` from nestjs-zod, registered as `APP_PIPE`, parses `@Body()`, `@Query()` and `@Param()` against DTO classes made with `createZodDto(schema)`. Schemas are strict: unknown keys fail ([nestjs-zod](https://github.com/BenLorantfy/nestjs-zod), [NestJS: pipes](https://docs.nestjs.com/pipes)).
+4. **Validation.** NestJS's built-in `StandardSchemaValidationPipe`, registered as `APP_PIPE`, validates every parameter that declares a zod v4 schema: `@Body({ schema })`, `@Query({ schema })`, `@Param('id', { schema })`. The handler receives the schema's output (coercions, defaults, transforms) and the parameter type is `z.infer<typeof schema>`. Request schemas are strict (`z.strictObject`): unknown keys fail. Its `exceptionFactory` throws `ValidationFailed`, a `DomainError` carrying the zod issues ([NestJS: validation § Schema-based validation](https://docs.nestjs.com/application/validation#schema-based-validation), [Standard Schema](https://standardschema.dev/)).
 5. **Controller → service.** One service call per handler. `@CurrentUser()` supplies the caller ([NestJS: custom decorators](https://docs.nestjs.com/custom-decorators)).
 6. **Presenter.** Maps domain objects or read models to the snake_case JSON in [objects.md](api/objects.md), adding computed fields (`photo_url`, signed attachment URLs, `is_host`). Domain objects are never serialised directly.
-7. **Errors.** A global exception filter maps `DomainError` to the error body with `code`, `ZodValidationException` to `400 VALIDATION_FAILED` with `issues`, Nest `HttpException`s to their status with a generic code, and anything else to `500 INTERNAL_ERROR`, logged with the stack ([NestJS: exception filters](https://docs.nestjs.com/exception-filters)).
+7. **Errors.** A global exception filter (`APP_FILTER`) maps `DomainError` to the error body with its status, `code` and extra fields (`ValidationFailed` gives `400 VALIDATION_FAILED` with `issues`), Nest `HttpException`s to their status with a code derived from the reason phrase (`404 NOT_FOUND` for an unknown route, `400 BAD_REQUEST` for a malformed JSON body), and anything else to `500 INTERNAL_ERROR`, logged with the stack and without internal detail in the body ([NestJS: exception filters](https://docs.nestjs.com/exception-filters)).
 
 ## Persistence
 
@@ -252,16 +252,15 @@ Supabase Auth issues the access tokens. The API only verifies them.
 
 ### Local signing keys
 
-The local stack signs with the legacy HS256 secret unless it's given a key, and its JWKS endpoint is then empty. Before the guard lands, the setup becomes:
+The local stack signs with the legacy HS256 secret unless it's given a key, and its JWKS endpoint is then empty. `supabase/config.jsonc` sets `auth.signing_keys_path` to `./signing_keys.json`, so each developer generates an ES256 key once ([Supabase CLI: gen signing-key](https://supabase.com/docs/reference/cli/supabase-gen-signing-key)):
 
 ```bash
 pnpm exec supabase gen signing-key --algorithm ES256    # prints one private JWK
 # save it as a one-element JSON array: supabase/signing_keys.json  [ { "kty": "EC", … } ]
-# supabase/config.jsonc → "auth": { "signing_keys_path": "./signing_keys.json" }
 pnpm exec supabase stop && pnpm exec supabase start
 ```
 
-`supabase/signing_keys.json` is gitignored: each developer generates their own. The PR that adds `JwtAuthGuard` enables `signing_keys_path` and adds this step to the README.
+`supabase/signing_keys.json` is gitignored: each developer generates their own. With it, `{SUPABASE_URL}/auth/v1/.well-known/jwks.json` serves the public key and `JwtAuthGuard` verifies local tokens exactly as hosted ones. The step is part of the README's local setup.
 
 ## Side effects: notifications, push and jobs
 
@@ -277,7 +276,7 @@ So a request either commits its state change together with its notifications and
 
 ## Configuration
 
-`@nestjs/config` loads the environment, validated at startup with a zod schema. A missing or malformed variable stops the process before it listens ([NestJS: configuration](https://docs.nestjs.com/techniques/configuration)).
+Node loads `api/.env` (`nest start --env-file .env`; the end-to-end Vitest config loads the same file). `@nestjs/config` reads only `process.env` (`ignoreEnvFile`) and validates it at startup against the zod schema in `src/config/env.ts`, passed as a Standard Schema through `validationSchema`. A missing or malformed variable stops the process before it listens. Code reads the validated values through `ConfigService<Env, true>` with `{ infer: true }` ([NestJS: configuration](https://docs.nestjs.com/techniques/configuration)).
 
 | Variable | Required | Notes |
 | --- | --- | --- |
@@ -305,7 +304,7 @@ CI currently runs lint, unit tests and build. Integration and end-to-end tests n
 
 ## OpenAPI
 
-Generated from the same zod schemas with `@nestjs/swagger`, post-processed by nestjs-zod's `cleanupOpenApiDoc`, and served at `/v1/docs` outside production ([NestJS: OpenAPI](https://docs.nestjs.com/openapi/introduction)). Once an endpoint is implemented, the generated document is authoritative for its request and response shapes. These pages stay authoritative for the rules: side effects, transitions and error cases.
+Generated by `@nestjs/swagger` from the same zod schemas and served at `/v1/docs` outside production. The Swagger module reads the schemas passed to the parameter decorators' `schema` option. zod 4.2 and later implement the Standard JSON Schema extension (`~standard.jsonSchema`), so the conversion needs no extra library or `standardSchemaConverter` ([NestJS: OpenAPI § Standard Schema](https://docs.nestjs.com/openapi/introduction#standard-schema-zod-valibot)). Once an endpoint is implemented, the generated document is authoritative for its request and response shapes. These pages stay authoritative for the rules: side effects, transitions and error cases.
 
 ## Decision record
 
@@ -315,7 +314,7 @@ Generated from the same zod schemas with `@nestjs/swagger`, post-processed by ne
 | 2 | Package manager | pnpm workspaces | npm, bun, deno | Strict dependency isolation, fast installs, workspace filtering. |
 | 3 | Data access | Kysely + hand-written repositories (Data Mapper) | TypeORM, Prisma, Drizzle, MikroORM | [Why not an ORM](#why-not-an-orm). |
 | 4 | Schema source | `supabase/migrations` (SQL) | ORM migrations, dashboard edits | One source of truth for local and hosted; RLS and PostGIS are plain SQL. |
-| 5 | Validation | zod v4 via nestjs-zod | class-validator + class-transformer | One schema gives runtime validation, the TypeScript type and the OpenAPI schema. Cross-field rules (`min ≤ max`, deadline ≤ start − 1 h) are `superRefine` in the schema. |
+| 5 | Validation | zod v4 via NestJS's built-in `StandardSchemaValidationPipe` | class-validator + class-transformer; nestjs-zod | One schema gives runtime validation, the TypeScript type and the OpenAPI schema. Cross-field rules (`min ≤ max`, deadline ≤ start − 1 h) are `superRefine` in the schema. nestjs-zod 5.x declares support for `@nestjs/common` 10 and 11 only; NestJS 12 validates Standard Schemas natively, so no adapter is needed. |
 | 6 | Token verification | JWKS (ES256) with `jose` | Shared HS256 secret, `auth.getUser()` per request | No secret on the server; no network call per request; supports key rotation. |
 | 7 | Jobs | pg-boss in the API process | BullMQ (Redis), Supabase cron | Thesis §2.1.8; transactional enqueue; no extra infrastructure. |
 | 8 | Live chat | Supabase Realtime Postgres Changes | Own WebSocket gateway, Broadcast | Thesis §3.3.4a; RLS-based access; no server code ([realtime.md](realtime.md)). |
@@ -326,9 +325,9 @@ Generated from the same zod schemas with `@nestjs/swagger`, post-processed by ne
 
 ## References
 
-- NestJS: [modules](https://docs.nestjs.com/modules), [providers](https://docs.nestjs.com/providers), [custom providers](https://docs.nestjs.com/fundamentals/custom-providers), [guards](https://docs.nestjs.com/guards), [pipes](https://docs.nestjs.com/pipes), [exception filters](https://docs.nestjs.com/exception-filters), [custom decorators](https://docs.nestjs.com/custom-decorators), [configuration](https://docs.nestjs.com/techniques/configuration), [lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events), [testing](https://docs.nestjs.com/fundamentals/testing), [OpenAPI](https://docs.nestjs.com/openapi/introduction)
+- NestJS: [modules](https://docs.nestjs.com/modules), [providers](https://docs.nestjs.com/providers), [custom providers](https://docs.nestjs.com/fundamentals/custom-providers), [guards](https://docs.nestjs.com/guards), [pipes](https://docs.nestjs.com/pipes), [validation](https://docs.nestjs.com/application/validation), [exception filters](https://docs.nestjs.com/exception-filters), [custom decorators](https://docs.nestjs.com/custom-decorators), [configuration](https://docs.nestjs.com/techniques/configuration), [lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events), [testing](https://docs.nestjs.com/fundamentals/testing), [OpenAPI](https://docs.nestjs.com/openapi/introduction)
 - Kysely: [getting started](https://kysely.dev/docs/getting-started), [transactions](https://kysely.dev/docs/category/transactions), [raw SQL](https://kysely.dev/docs/recipes/raw-sql); [kysely-codegen](https://github.com/RobinBlomberg/kysely-codegen)
-- zod v4: [documentation](https://zod.dev/), [error customisation](https://zod.dev/error-customization), [error formatting](https://zod.dev/error-formatting); [nestjs-zod](https://github.com/BenLorantfy/nestjs-zod)
+- zod v4: [documentation](https://zod.dev/), [error customisation](https://zod.dev/error-customization), [error formatting](https://zod.dev/error-formatting); [Standard Schema](https://standardschema.dev/)
 - [jose](https://github.com/panva/jose)
 - Supabase: [JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys), [JWTs](https://supabase.com/docs/guides/auth/jwts), [connecting to Postgres](https://supabase.com/docs/guides/database/connecting-to-postgres)
 - [pg-boss](https://pgboss.io/)

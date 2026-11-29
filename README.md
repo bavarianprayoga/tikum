@@ -53,6 +53,9 @@ Run `flutter doctor` until the Flutter, Android toolchain and Android Studio che
 
 ```bash
 pnpm install                                    # API dependencies and the Supabase CLI
+pnpm exec supabase gen signing-key --algorithm ES256
+# save the printed JWK as a one-element JSON array in supabase/signing_keys.json
+# (gitignored, one key per developer; see docs/backend/architecture.md § Local signing keys)
 pnpm exec supabase start                        # first run pulls the Docker images
 pnpm exec supabase status -o env                # URLs and keys for the two files below
 
