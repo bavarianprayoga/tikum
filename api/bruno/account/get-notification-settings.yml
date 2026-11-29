@@ -1,0 +1,34 @@
+info:
+  name: Get notification settings
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{baseUrl}}/me/notification-settings"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items.length
+      operator: eq
+      value: "8"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The 8 supported channel/type pairs: [`GET /me/notification-settings`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#get-menotification-settings).
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items: [{ channel, type, is_enabled }] }` |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |

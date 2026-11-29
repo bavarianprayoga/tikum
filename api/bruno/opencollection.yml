@@ -28,18 +28,19 @@ docs:
     | Variable | Value |
     | --- | --- |
     | `SUPABASE_PUBLISHABLE_KEY` | Publishable key from `pnpm exec supabase status` |
-    | `AUTH_EMAIL`, `AUTH_PASSWORD` | An existing local user: create one in Studio (Authentication → Add user) or sign up in the app |
+    | `AUTH_EMAIL`, `AUTH_PASSWORD` | An existing local user: create one in Studio (Authentication → Add user), through the Auth admin API (`POST {SUPABASE_URL}/auth/v1/admin/users` with `{"email", "password", "email_confirm": true}` and the secret key as `apikey`), or sign up in the app |
 
     ## Authentication
 
-    Bearer auth is set on the collection with `{{accessToken}}`, and requests inherit it. Public endpoints (`GET /health`) set their auth to none.
+    Bearer auth is set on the collection (`request.auth` in this file) with `{{accessToken}}`, and API requests inherit it (`auth: inherit`). Public endpoints (`GET /health`) and calls to Supabase itself leave `auth` out, which is Bruno's "No Auth" mode. `auth: none` isn't an OpenCollection auth value: Bruno's YAML parser warns `toBrunoAuth failed: Unsupported auth type` for it ([`@usebruno/filestore` `toBrunoAuth`](https://github.com/usebruno/bruno/blob/main/packages/bruno-filestore/src/formats/yml/common/auth.ts)).
 
     Run **Supabase Auth → Sign in** first. It signs in with the `.env` credentials and stores the access token in the runtime variable `accessToken`, which lasts until Bruno restarts. Tokens expire after 1 hour (`jwt_expiry` in `supabase/config.jsonc`), so run it again when requests start answering `401 UNAUTHENTICATED`. The token is never written to these files.
 
     ## Layout
 
     - `supabase/`: calls to Supabase itself, not the Tikum API.
-    - One folder per contract page for the API (`account` ↔ `me.md`), one file per endpoint.
+    - One folder per contract page for the API (`account` ↔ `me.md`, `reference` ↔ `reference-data.md`, `uploads` ↔ `uploads.md`), one file per endpoint. Folder `seq` follows the endpoint index in docs/backend/api/README.md.
+    - Run the whole collection headless with `pnpm dlx @usebruno/cli@latest run --env local` from this folder. **Account → Create my profile** answers `201` on the first run and `409 PROFILE_EXISTS` afterwards.
     - Request bodies use the examples from the contract.
     - Every request asserts at least the expected status code.
   type: text/markdown
