@@ -2,18 +2,117 @@ import { Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import type { Database } from '../database/executor.js';
 import {
+  AreaRepository,
+  type AreaRow,
+  type DistrictRow,
+  type NearbyAreaRow,
+} from './data/area.repository.js';
+import {
   CategoryRepository,
   type CategoryRow,
 } from './data/category.repository.js';
+import {
+  AreaMatcher,
+  type AdministrativeAreas,
+} from './domain/area-matcher.js';
+import {
+  PlacesProvider,
+  type LatLng,
+  type PlaceDetails,
+  type PlaceSuggestion,
+} from './domain/places-provider.js';
+import { ReverseGeocoder } from './domain/reverse-geocoder.js';
 
+/** The host may only pick one of the 6 areas nearest the pin (location resolver §5.5). */
+const NEARBY_AREA_COUNT = 6;
+
+export interface MatchedLocation {
+  area: AreaRow | null;
+  nearbyAreas: NearbyAreaRow[];
+}
+
+/** Reference data and the place search: docs/backend/api/reference-data.md. */
 @Injectable()
 export class ReferenceService {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly categories: CategoryRepository,
+    private readonly areas: AreaRepository,
+    private readonly places: PlacesProvider,
+    private readonly geocoder: ReverseGeocoder,
   ) {}
 
   listCategories(): Promise<CategoryRow[]> {
     return this.categories.list(this.db);
+  }
+
+  listDistricts(prefix?: string): Promise<DistrictRow[]> {
+    return this.areas.listDistricts(this.db, prefix);
+  }
+
+  nearbyAreas(location: LatLng, limit: number): Promise<NearbyAreaRow[]> {
+    return this.areas.nearby(this.db, location, limit);
+  }
+
+  /** Biased towards `location`, else the caller's home district, else not at all. */
+  async autocompletePlaces(
+    userId: string,
+    input: string,
+    sessionToken: string,
+    location: LatLng | null,
+  ): Promise<PlaceSuggestion[]> {
+    const bias =
+      location ?? (await this.areas.findHomeDistrictCenter(this.db, userId));
+    return this.places.autocomplete(input, sessionToken, bias);
+  }
+
+  async getPlace(
+    placeId: string,
+    sessionToken: string | null,
+  ): Promise<{ place: PlaceDetails } & MatchedLocation> {
+    const place = await this.places.details(placeId, sessionToken);
+    return {
+      place,
+      ...(await this.matchLocation(place.location, place.areas)),
+    };
+  }
+
+  /**
+   * `address: null` where the geocoder has no address (e.g. a pin at sea).
+   * The area is matched among the 6 nearest areas, the only ones the host can
+   * save (`AREA_NOT_NEAR_PIN`); OpenStreetMap-based addresses have no typed
+   * city for `findCity` (reference-data.md § Area matching).
+   */
+  async reverseGeocode(
+    location: LatLng,
+  ): Promise<{ address: string | null } & MatchedLocation> {
+    const [result, nearbyAreas] = await Promise.all([
+      this.geocoder.reverseGeocode(location),
+      this.nearbyAreas(location, NEARBY_AREA_COUNT),
+    ]);
+    return {
+      address: result && result.address,
+      area: result && AreaMatcher.findArea(result.areas, nearbyAreas),
+      nearbyAreas,
+    };
+  }
+
+  /** The area matching a Google place's address (§ Area matching) and the 6 nearest the point. */
+  private async matchLocation(
+    location: LatLng,
+    address: AdministrativeAreas,
+  ): Promise<MatchedLocation> {
+    const nearbyAreas = await this.nearbyAreas(location, NEARBY_AREA_COUNT);
+    const city = AreaMatcher.findCity(
+      address.city,
+      await this.areas.listCities(this.db),
+    );
+    const area =
+      city &&
+      AreaMatcher.findArea(
+        address,
+        await this.areas.listCityAreas(this.db, city),
+      );
+    return { area, nearbyAreas };
   }
 }

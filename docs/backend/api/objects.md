@@ -23,7 +23,7 @@ Helper texts ("Badminton, Futsal, Running, Hiking.") and category images are app
 Table `areas`: one row per kelurahan.
 
 ```json
-{ "id": 812, "name": "Cipulir", "district": "Kebayoran Lama", "district_code": "31.74.06", "city": "Jakarta Selatan", "city_label": "South Jakarta" }
+{ "id": 812, "name": "Cipulir", "district": "Kebayoran Lama", "district_code": "31.74.05", "city": "Jakarta Selatan", "city_label": "South Jakarta" }
 ```
 
 | Field | Type | Notes |
@@ -454,7 +454,7 @@ Table `notifications`.
   "content": "Tika invited you to Morning Run 5K.",
   "is_read": false,
   "sent_at": "2026-11-13T09:00:00.000Z",
-  "session": { "id": "…", "name": "Morning Run 5K", "status": "open", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Scientia Garden", "area": { "id": 1377, "name": "Curug Sangereng", "district": "Kelapa Dua", "district_code": "36.03.33", "city": "Tangerang", "city_label": "Tangerang Regency" }, "cover_photo_url": null },
+  "session": { "id": "…", "name": "Morning Run 5K", "status": "open", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Scientia Garden", "area": { "id": 1377, "name": "Curug Sangereng", "district": "Kelapa Dua", "district_code": "36.03.28", "city": "Tangerang", "city_label": "Tangerang Regency" }, "cover_photo_url": null },
   "actor": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "is_friend": true },
   "needs_action": true,
   "refs": { "invitation_id": "91c3…" }

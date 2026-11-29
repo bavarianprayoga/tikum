@@ -16,6 +16,7 @@ http:
         "text_size": "large",
         "theme": "system",
         "message_permission": "friends",
+        "home_district_code": "36.74.03",
         "interest_category_ids": [1, 2, 4]
       }
   auth: inherit
@@ -37,7 +38,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Partial update of the caller's profile and settings: [`PATCH /me`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#patch-me). Omitted fields stay, `null` clears `photo_path` or `home_district_code`, `interest_category_ids` replaces the set. The body is the contract example without `photo_path` (it needs an object uploaded through **Uploads → Create upload** and `uploadToSignedUrl`) and `home_district_code` (`districts` is empty until the area import lands).
+  Partial update of the caller's profile and settings: [`PATCH /me`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#patch-me). Omitted fields stay, `null` clears `photo_path` or `home_district_code`, `interest_category_ids` replaces the set. The body is the contract example without `photo_path` (it needs an object uploaded through **Uploads → Create upload** and `uploadToSignedUrl`).
 
   | Status | `code` | When |
   | --- | --- | --- |

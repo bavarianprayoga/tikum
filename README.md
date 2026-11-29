@@ -87,6 +87,9 @@ The emulator reaches the host machine at `10.0.2.2`. A physical device needs the
 | `DATABASE_URL` | Postgres connection string. Local: `postgresql://postgres:postgres@127.0.0.1:54322/postgres`. |
 | `SUPABASE_URL` | Supabase API URL. Used for JWKS (token verification) and Storage. |
 | `SUPABASE_SECRET_KEY` | Secret API key. Server-side only, used to issue signed upload URLs. Never ship it in the app. |
+| `GOOGLE_MAPS_API_KEY` | Google Maps Platform server key for Places API (New) and the Geocoding API ([reference-data.md](docs/backend/api/reference-data.md)). Server-side only. Any non-empty value starts the API; `/places/*` then answers `502 UPSTREAM_UNAVAILABLE`. |
+| `REVERSE_GEOCODER` | `google` (default) or `opencage`: the upstream of `GET /places/reverse-geocode` ([reference-data.md](docs/backend/api/reference-data.md#get-placesreverse-geocode)). Temporary: `opencage` until billing is enabled on the Google project. |
+| `OPENCAGE_API_KEY` | OpenCage Geocoding API key. Required when `REVERSE_GEOCODER=opencage`. Server-side only. |
 
 `app/env.json` is compiled into the app with `--dart-define-from-file`, so it must only contain values that are safe to publish.
 
