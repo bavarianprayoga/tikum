@@ -241,21 +241,21 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | Field | Type | Definition |
 | --- | --- | --- |
 | `joined_count` | integer | Participations with status `joined`, host included. Reserved spots excluded. |
-| `available_slots` | integer | `max(0, max_participants − joined_count − reserved_slots)`. |
-| `fee_per_person` | `{min, max, current}` | `free`: all `0`. `per_person`: all `fee_amount`. `split_total`: `min = ⌈fee / max_participants⌉`, `max = ⌈fee / min_participants⌉`, `current = ⌈fee / max(joined_count + reserved_slots, min_participants)⌉`. |
+| `available_slots` | integer? | `max(0, max_participants − joined_count − reserved_slots)`. `null` for a draft without `max_participants`. |
+| `fee_per_person` | `{min, max, current}`? | `free`: all `0`. `per_person`: all `fee_amount`. `split_total`: `min = ⌈fee / max_participants⌉`, `max = ⌈fee / min_participants⌉`, `current = ⌈fee / max(joined_count + reserved_slots, min_participants)⌉`. `null` for a draft without `fee_type`, or a `split_total` draft without both participant limits. |
 | `distance_km` | number? | From the request's `lat`/`lng`, else from the centre of the caller's home district, else `null`. `null` for ended, cancelled and rescheduled sessions (location resolver §7). |
 | `is_host` | boolean | |
-| `my_participation_status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` \| null | The caller's `participations.status`. The host reads `joined`. |
-| `my_invitation` | Invitation? | The caller's latest invitation to this session, when it's `pending` or `declined` and the session is still joinable. |
-| `friends_going` | ProfileSummary[] | Up to 3 of the caller's friends with status `joined`. |
+| `my_participation_status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` \| null | The caller's `participations.status`. The host reads `joined`, except on a draft (`null`: drafts have no participations). |
+| `my_invitation` | Invitation? | The caller's latest invitation to this session (by `sent_at`), when it's `pending` or `declined` and the session is still joinable (`open` or `confirmed`, `now < start_time`). |
+| `friends_going` | ProfileSummary[] | Up to 3 of the caller's friends with status `joined` (the host included), by `joined_at`. |
 | `friends_going_count` | integer | All of them. |
 | `participants_preview` | ProfileSummary[] | Up to 6 joined participants for the avatar stack: the caller first when joined, then the host, then by `joined_at`. |
 | `chat_room_id` | uuid? | The session chat, when the caller is a member (host or `joined`). Otherwise `null`. |
 | `rescheduled_to` | `{id, start_time}`? | The session that replaced this one (`status = rescheduled`). |
 | `rescheduled_from` | `{id, start_time}`? | The session this one replaced. The app chooses "Rescheduled" or "Replaced" wording by comparing the two `start_time` values (design decision 6.2). |
-| `replacement_changes` | string[]? | Only when `rescheduled_to` or `rescheduled_from` is set: the field names that differ between the two sessions (`place_name`, `fee_amount`, …). Used for "Dimas changed the venue to GOR Cilandak." |
+| `replacement_changes` | string[]? | Only when `rescheduled_to` or `rescheduled_from` is set: the field names that differ between the two sessions (`place_name`, `fee_amount`, …), as named in the `POST /sessions` body (`category_id`, `area_id`) and in its order. A session that is both a replacement and replaced compares with `rescheduled_to`. Used for "Dimas changed the venue to GOR Cilandak." |
 
-Drafts are only visible to their host. All nullable "Nullable only on drafts" fields are guaranteed non-null for every other status.
+Drafts are only visible to their host. All nullable "Nullable only on drafts" fields are guaranteed non-null for every other status. A draft whose `start_time` has passed reads with `start_time`, `end_time` and `confirmation_deadline` set to `null` from every endpoint (design decision 5.8), and loses them on its next `PATCH`.
 
 ### Lifecycle
 
@@ -338,7 +338,7 @@ Table `invitations`.
 | `source` | `reschedule` \| `friend` | |
 | `status` | `pending` \| `accepted` \| `declined` \| `expired` | |
 | `valid_until` | timestamp | *Computed.* The session's `confirmation_deadline`. The invitation also stops being valid earlier when the session fills up (design decision 8). |
-| `invited_by` | ProfileSummary? | *Computed.* The host for `friend` invitations; `null` for `reschedule`. |
+| `invited_by` | ProfileSummary? | *Computed.* The host for `friend` invitations (the same object as the session's `host`); `null` for `reschedule`. |
 
 ## ChatRoom
 

@@ -9,6 +9,8 @@ import { validationPipe } from './common/validation.js';
 import { envSchema } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ReferenceModule } from './reference/reference.module.js';
+import { SessionsModule } from './sessions/sessions.module.js';
+import { UploadsController } from './uploads/http/uploads.controller.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -25,8 +27,11 @@ import { UsersModule } from './users/users.module.js';
     UsersModule,
     ReferenceModule,
     UploadsModule,
+    SessionsModule,
   ],
-  controllers: [AppController],
+  // POST /uploads authorises against the modules that own the targets
+  // (sessions; chats later), which import UploadsModule.
+  controllers: [AppController, UploadsController],
   providers: [
     AppService,
     { provide: APP_PIPE, useValue: validationPipe },

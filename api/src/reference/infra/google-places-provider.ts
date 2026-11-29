@@ -8,6 +8,7 @@ import {
   UpstreamUnavailable,
   type LatLng,
   type PlaceDetails,
+  type PlaceLocation,
   type PlaceSuggestion,
 } from '../domain/places-provider.js';
 import type {
@@ -25,6 +26,12 @@ const BIAS_RADIUS_M = 30_000;
  */
 export const DETAILS_FIELD_MASK =
   'id,displayName,formattedAddress,shortFormattedAddress,addressComponents,location,googleMapsUri';
+/**
+ * `locate` fields: both bill as Place Details Essentials, where `displayName`
+ * and `googleMapsUri` make `DETAILS_FIELD_MASK` Place Details Pro
+ * (Place Details (New) § Field masks).
+ */
+export const LOCATION_FIELD_MASK = 'addressComponents,location';
 
 // Response shapes of the documented REST APIs. JSON omits empty repeated
 // fields (proto3 JSON mapping), hence the optional arrays.
@@ -52,6 +59,8 @@ interface PlaceResponse {
   googleMapsUri: string;
 }
 
+type LocationResponse = Pick<PlaceResponse, 'addressComponents' | 'location'>;
+
 /** https://developers.google.com/maps/documentation/geocoding/requests-reverse-geocoding */
 interface GeocodeResponse {
   status: string;
@@ -76,6 +85,18 @@ function administrativeAreas(
     components.find((c) => c.types.includes(`administrative_area_level_${n}`))
       ?.name ?? null;
   return { city: level(2), district: level(3), kelurahan: level(4) };
+}
+
+function placeLocation(place: LocationResponse): PlaceLocation {
+  return {
+    location: { lat: place.location.latitude, lng: place.location.longitude },
+    areas: administrativeAreas(
+      (place.addressComponents ?? []).map((c) => ({
+        name: c.longText,
+        types: c.types,
+      })),
+    ),
+  };
 }
 
 /**
@@ -141,6 +162,31 @@ export class GooglePlacesProvider
     placeId: string,
     sessionToken: string | null,
   ): Promise<PlaceDetails> {
+    const place = JSON.parse(
+      await this.placeDetails(placeId, sessionToken, DETAILS_FIELD_MASK),
+    ) as PlaceResponse;
+    return {
+      placeId: place.id,
+      name: place.displayName.text,
+      address: place.formattedAddress,
+      googleMapsUri: place.googleMapsUri,
+      ...placeLocation(place),
+    };
+  }
+
+  async locate(placeId: string): Promise<PlaceLocation> {
+    const place = JSON.parse(
+      await this.placeDetails(placeId, null, LOCATION_FIELD_MASK),
+    ) as LocationResponse;
+    return placeLocation(place);
+  }
+
+  /** The body of a Place Details answer with the fields of `mask`. */
+  private async placeDetails(
+    placeId: string,
+    sessionToken: string | null,
+    mask: string,
+  ): Promise<string> {
     const params = new URLSearchParams({ languageCode: 'id' });
     if (sessionToken !== null) params.set('sessionToken', sessionToken);
     const response = await this.send(
@@ -149,7 +195,7 @@ export class GooglePlacesProvider
       {
         headers: {
           'X-Goog-Api-Key': this.apiKey,
-          'X-Goog-FieldMask': DETAILS_FIELD_MASK,
+          'X-Goog-FieldMask': mask,
         },
       },
     );
@@ -165,20 +211,7 @@ export class GooglePlacesProvider
       throw new PlaceNotFound();
     }
     if (!response.ok) this.failure('Place Details', response);
-    const place = JSON.parse(response.body) as PlaceResponse;
-    return {
-      placeId: place.id,
-      name: place.displayName.text,
-      address: place.formattedAddress,
-      location: { lat: place.location.latitude, lng: place.location.longitude },
-      googleMapsUri: place.googleMapsUri,
-      areas: administrativeAreas(
-        (place.addressComponents ?? []).map((c) => ({
-          name: c.longText,
-          types: c.types,
-        })),
-      ),
-    };
+    return response.body;
   }
 
   async reverseGeocode(

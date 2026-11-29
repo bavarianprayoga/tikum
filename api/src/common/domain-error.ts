@@ -15,3 +15,23 @@ export class DomainError extends Error {
     this.name = new.target.name;
   }
 }
+
+/** One entry of `issues` (docs/backend/api/conventions.md § Errors): a zod issue, or a domain rule in the same shape. */
+export interface ValidationIssue {
+  path: PropertyKey[];
+  code: string;
+  message: string;
+}
+
+/** `400 VALIDATION_FAILED` with every failing field, from the validation pipe or a domain rule. */
+export class ValidationFailed extends DomainError {
+  constructor(issues: readonly ValidationIssue[]) {
+    super(400, 'VALIDATION_FAILED', 'Request validation failed', {
+      issues: issues.map(({ path, code, message }) => ({
+        path,
+        code,
+        message,
+      })),
+    });
+  }
+}

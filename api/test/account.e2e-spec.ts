@@ -378,7 +378,7 @@ describe('Account (e2e)', () => {
         .expect(400);
       await as(caller)
         .post('/v1/uploads', {
-          purpose: 'session_cover',
+          purpose: 'chat_media',
           content_type: 'image/png',
         })
         .expect(400);

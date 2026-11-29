@@ -153,7 +153,7 @@ export class SessionRepository {
 }
 ```
 
-Read endpoints that return many rows with computed fields (feeds, search, Inbox) use query classes in `data/` that select exactly what the presenter needs, in one SQL statement. They return read models, not domain objects. Loading full objects to render a list would cost one query per row.
+Read endpoints that return many rows with computed fields (feeds, search, Inbox) use query classes in `data/` that select exactly what the presenter needs, in one SQL statement. They return read models, not domain objects. Loading full objects to render a list would cost one query per row. Values that follow from the row's own columns by a domain rule (`available_slots`, `fee_per_person`) are computed by the presenter with the domain's functions (`availableSlots`, `feePerPerson` in `sessions/domain/session.ts`), so the rule has one implementation.
 
 ## Module layout
 
@@ -188,7 +188,7 @@ api/src/<module>/
   infra/                      adapters for external services (only where needed)
 ```
 
-A module exports its service and repositories when another module needs them (`participants` uses `SessionRepository`). Circular module imports aren't allowed. A shared need moves down into the module both depend on ([NestJS: modules](https://docs.nestjs.com/modules)).
+A module exports its service and repositories when another module needs them (`participants` uses `SessionRepository`). Circular module imports aren't allowed. A shared need moves down into the module both depend on ([NestJS: modules](https://docs.nestjs.com/modules)). `UploadsModule` is such a lower module: it owns the buckets, object paths and the `ObjectStorage` adapter, and `users` and `sessions` import it. `POST /uploads` authorises each purpose with the module that owns the target (`SessionsService.createCoverUpload`; chats later), so `UploadsController` is registered in `AppModule`, above both.
 
 ## Request lifecycle
 

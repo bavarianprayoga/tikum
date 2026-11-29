@@ -1,13 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ObjectStorage } from './domain/object-storage.js';
 import {
-  AvatarPath,
+  ImagePath,
   InvalidFilePath,
   type ImageContentType,
 } from './domain/upload.js';
 
+type ImageBucket = 'avatars' | 'session-covers';
+
 export interface Upload {
-  bucket: 'avatars';
+  bucket: ImageBucket;
   path: string;
   token: string;
   signedUrl: string;
@@ -19,7 +21,9 @@ const SIGNED_UPLOAD_TTL_MS = 2 * 60 * 60 * 1000;
 
 /**
  * Issues signed upload URLs and checks the paths clients send back
- * (docs/backend/api/uploads.md). Only `purpose: avatar` is implemented.
+ * (docs/backend/api/uploads.md). Implemented purposes: `avatar` and
+ * `session_cover`. Authorising a cover upload is the sessions module's job;
+ * this service only knows buckets and paths.
  */
 @Injectable()
 export class UploadsService {
@@ -27,40 +31,82 @@ export class UploadsService {
 
   constructor(private readonly storage: ObjectStorage) {}
 
-  async createAvatarUpload(
+  createAvatarUpload(
     userId: string,
     contentType: ImageContentType,
   ): Promise<Upload> {
-    const path = AvatarPath.create(userId, contentType);
-    // Taken before the call, so the reported expiry is never later than the real one.
-    const expiresAt = new Date(Date.now() + SIGNED_UPLOAD_TTL_MS);
-    const { signedUrl, token } = await this.storage.createSignedUploadUrl(
-      'avatars',
-      path,
+    return this.createUpload('avatars', ImagePath.create(userId, contentType));
+  }
+
+  /** The caller must already be authorised for the session. */
+  createCoverUpload(
+    sessionId: string,
+    contentType: ImageContentType,
+  ): Promise<Upload> {
+    return this.createUpload(
+      'session-covers',
+      ImagePath.create(sessionId, contentType),
     );
-    return { bucket: 'avatars', path, token, signedUrl, expiresAt };
   }
 
   /** `400 INVALID_FILE_PATH` unless `path` is an uploaded avatar in the caller's folder. */
-  async checkAvatar(userId: string, path: string): Promise<void> {
-    if (!AvatarPath.isOwnedBy(path, userId)) throw new InvalidFilePath();
-    if (!(await this.storage.exists('avatars', path)))
-      throw new InvalidFilePath();
+  checkAvatar(userId: string, path: string): Promise<void> {
+    return this.check('avatars', userId, path);
+  }
+
+  /** `400 INVALID_FILE_PATH` unless `path` is an uploaded cover in the session's folder. */
+  checkCover(sessionId: string, path: string): Promise<void> {
+    return this.check('session-covers', sessionId, path);
   }
 
   /**
    * Deletes a replaced or removed avatar after the commit. A failure leaves an
    * orphan for the `storage-orphans` job (docs/backend/storage.md § Retention).
    */
-  async removeAvatar(path: string): Promise<void> {
-    try {
-      await this.storage.remove('avatars', [path]);
-    } catch (error) {
-      this.logger.warn(`Removing avatars/${path} failed: ${String(error)}`);
-    }
+  removeAvatar(path: string): Promise<void> {
+    return this.remove('avatars', path);
+  }
+
+  /** As `removeAvatar`, for a replaced cover or the cover of a deleted draft. */
+  removeCover(path: string): Promise<void> {
+    return this.remove('session-covers', path);
   }
 
   avatarUrl(path: string): string {
     return this.storage.publicUrl('avatars', path);
+  }
+
+  coverUrl(path: string): string {
+    return this.storage.publicUrl('session-covers', path);
+  }
+
+  private async createUpload(
+    bucket: ImageBucket,
+    path: string,
+  ): Promise<Upload> {
+    // Taken before the call, so the reported expiry is never later than the real one.
+    const expiresAt = new Date(Date.now() + SIGNED_UPLOAD_TTL_MS);
+    const { signedUrl, token } = await this.storage.createSignedUploadUrl(
+      bucket,
+      path,
+    );
+    return { bucket, path, token, signedUrl, expiresAt };
+  }
+
+  private async check(
+    bucket: ImageBucket,
+    folder: string,
+    path: string,
+  ): Promise<void> {
+    if (!ImagePath.isIn(path, folder)) throw new InvalidFilePath();
+    if (!(await this.storage.exists(bucket, path))) throw new InvalidFilePath();
+  }
+
+  private async remove(bucket: ImageBucket, path: string): Promise<void> {
+    try {
+      await this.storage.remove(bucket, [path]);
+    } catch (error) {
+      this.logger.warn(`Removing ${bucket}/${path} failed: ${String(error)}`);
+    }
   }
 }
