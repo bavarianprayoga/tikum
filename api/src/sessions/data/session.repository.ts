@@ -200,39 +200,73 @@ export class SessionRepository {
       .execute();
   }
 
+  /** User ids of the session's participations in `status` (`joined` includes the host). */
+  async participantIds(
+    db: Executor,
+    sessionId: string,
+    status: 'joined' | 'pending',
+  ): Promise<string[]> {
+    const rows = await db
+      .selectFrom('participations')
+      .select('user_id')
+      .where('session_id', '=', sessionId)
+      .where('status', '=', status)
+      .execute();
+    return rows.map((r) => r.user_id);
+  }
+
   /**
-   * Cancelling (sessions.md § POST /sessions/{id}/cancel, effects 2, 3 and
-   * 5), in lock order: pending participations and invitations expire, then
-   * the session chat is archived with a `cancelled` system message sent by
-   * the host.
+   * Pending participations and pending invitations become `expired`, in lock
+   * order (participations before the chat room). Returns the requesters
+   * whose participation expired.
    */
-  async closeForCancel(db: Executor, session: Session): Promise<void> {
-    await db
+  async expirePending(db: Executor, sessionId: string): Promise<string[]> {
+    const requesters = await db
       .updateTable('participations')
       .set({ status: 'expired' })
-      .where('session_id', '=', session.id)
+      .where('session_id', '=', sessionId)
       .where('status', '=', 'pending')
+      .returning('user_id')
       .execute();
     await db
       .updateTable('invitations')
       .set({ status: 'expired' })
-      .where('session_id', '=', session.id)
+      .where('session_id', '=', sessionId)
       .where('status', '=', 'pending')
       .execute();
+    return requesters.map((r) => r.user_id);
+  }
+
+  /**
+   * Cancelling (sessions.md § POST /sessions/{id}/cancel, effects 2, 3 and
+   * 5): pending requests and invitations expire, then the session chat is
+   * archived. A host's cancellation (`actorId` the host) adds a `cancelled`
+   * system message sent by them. A system cancellation (`actorId` `null`)
+   * adds none: it has no sender (chats.md § System messages). Returns the
+   * requesters whose participation expired.
+   */
+  async closeForCancel(
+    db: Executor,
+    session: Session,
+    actorId: string | null,
+  ): Promise<string[]> {
+    const requesters = await this.expirePending(db, session.id);
     const room = await db
       .updateTable('chat_rooms')
       .set({ is_archived: true })
       .where('session_id', '=', session.id)
       .returning('id')
       .executeTakeFirstOrThrow();
-    await db
-      .insertInto('messages')
-      .values({
-        chat_room_id: room.id,
-        sender_id: session.hostId,
-        kind: 'system',
-        event: 'cancelled',
-      })
-      .execute();
+    if (actorId !== null)
+      await db
+        .insertInto('messages')
+        .values({
+          chat_room_id: room.id,
+          sender_id: actorId,
+          kind: 'system',
+          event: 'cancelled',
+        })
+        .execute();
+    return requesters;
   }
 }

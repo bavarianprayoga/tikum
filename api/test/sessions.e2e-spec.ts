@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { StorageClient } from '@supabase/storage-js';
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -13,6 +13,7 @@ import {
   PlacesProvider,
   UpstreamUnavailable,
 } from '../src/reference/domain/places-provider.js';
+import { SessionJobsService } from '../src/sessions/session-jobs.service.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
@@ -59,6 +60,7 @@ async function signUp(): Promise<TestUser> {
 describe('Sessions (e2e)', () => {
   let app: INestApplication<App>;
   let db: Kysely<Database>;
+  let jobs: SessionJobsService;
   let nearArea: number;
   let farArea: number;
   const users: TestUser[] = [];
@@ -155,6 +157,53 @@ describe('Sessions (e2e)', () => {
   const coverExists = async (path: string) =>
     (await storage.from('session-covers').exists(path)).data;
 
+  async function participate(
+    sessionId: string,
+    user: TestUser,
+    status: 'joined' | 'pending',
+  ) {
+    await db
+      .insertInto('participations')
+      .values({
+        session_id: sessionId,
+        user_id: user.id,
+        status,
+        joined_at: status === 'joined' ? new Date() : null,
+      })
+      .execute();
+  }
+
+  const speaks = (user: TestUser, language: 'en' | 'id') =>
+    db
+      .updateTable('profiles')
+      .set({ language })
+      .where('id', '=', user.id)
+      .execute();
+
+  const notificationsOf = (sessionId: string) =>
+    db
+      .selectFrom('notifications')
+      .select(['user_id', 'actor_id', 'type', 'content'])
+      .where('session_id', '=', sessionId)
+      .orderBy('type')
+      .orderBy('user_id')
+      .execute();
+
+  const sessionJobs = (sessionId: string) =>
+    sql<{ name: string; singleton_key: string; start_after: Date }>`
+      select name, singleton_key, start_after from pgboss.job
+      where data->>'session_id' = ${sessionId} order by name, singleton_key
+    `
+      .execute(db)
+      .then((result) => result.rows);
+
+  const statusOf = (sessionId: string) =>
+    db
+      .selectFrom('sessions')
+      .select(['status', 'cancel_reason'])
+      .where('id', '=', sessionId)
+      .executeTakeFirstOrThrow();
+
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
@@ -166,6 +215,7 @@ describe('Sessions (e2e)', () => {
     setupApp(app);
     await app.init();
     db = app.get(Kysely);
+    jobs = app.get(SessionJobsService);
     const area = (code: string) =>
       db
         .selectFrom('areas')
@@ -191,7 +241,19 @@ describe('Sessions (e2e)', () => {
         .where('host_id', 'in', ids)
         .execute()
     ).map((s) => s.id);
+    await db
+      .deleteFrom('notifications')
+      .where((eb) =>
+        eb.or([
+          eb('user_id', 'in', ids),
+          ...(sessions.length ? [eb('session_id', 'in', sessions)] : []),
+        ]),
+      )
+      .execute();
     if (sessions.length) {
+      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
+        db,
+      );
       const rooms = db
         .selectFrom('chat_rooms')
         .select('id')
@@ -759,12 +821,437 @@ describe('Sessions (e2e)', () => {
         },
       ]);
 
+      // Joined participants and the former requester; not the host, who acted.
+      await expect(notificationsOf(session.id)).resolves.toEqual(
+        [requester, joined]
+          .map((u) => ({
+            user_id: u.id,
+            actor_id: host.id,
+            type: 'session_cancelled',
+            content: 'The host cancelled Badminton Doubles.',
+          }))
+          .sort((a, b) => a.user_id.localeCompare(b.user_id)),
+      );
+
       await as(host)
         .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Again' })
         .expect(409)
         .expect(({ body }) =>
           expect(body.code).toBe('SESSION_NOT_CANCELLABLE'),
         );
+    });
+  });
+
+  describe('jobs and notifications', () => {
+    const byUser = <T extends { user_id: string }>(rows: T[]) =>
+      [...rows].sort((a, b) => a.user_id.localeCompare(b.user_id));
+
+    it('schedules the deadline, start and end jobs and the reminders still ahead when publishing', async () => {
+      const host = await onboarded();
+      const input = body();
+      const start = new Date(input.start_time).getTime();
+      const { body: draft } = await as(host)
+        .post('/v1/sessions', { ...input, status: 'draft' })
+        .expect(201);
+      await expect(sessionJobs(draft.id)).resolves.toEqual([]);
+
+      await as(host)
+        .patch(`/v1/sessions/${draft.id}`, { status: 'open' })
+        .expect(200);
+      const at = (ms: number) => new Date(start + ms);
+      await expect(sessionJobs(draft.id)).resolves.toEqual([
+        {
+          name: 'session-confirmation-deadline',
+          singleton_key: draft.id,
+          start_after: at(-HOUR),
+        },
+        {
+          name: 'session-end',
+          singleton_key: draft.id,
+          start_after: at(2 * HOUR),
+        },
+        {
+          name: 'session-reminder',
+          singleton_key: `${draft.id}:deadline_3h`,
+          start_after: at(-4 * HOUR),
+        },
+        {
+          name: 'session-reminder',
+          singleton_key: `${draft.id}:start_1h`,
+          start_after: at(-HOUR),
+        },
+        {
+          name: 'session-reminder',
+          singleton_key: `${draft.id}:start_24h`,
+          start_after: at(-24 * HOUR),
+        },
+        { name: 'session-start', singleton_key: draft.id, start_after: at(0) },
+      ]);
+
+      // Starting in 2 hours: the deadline is in 1 hour, so only start_1h is ahead.
+      const soon = new Date(Date.now() + 2 * HOUR);
+      const close = await create(host, {
+        start_time: soon.toISOString(),
+        end_time: new Date(soon.getTime() + HOUR).toISOString(),
+      });
+      const reminders = (await sessionJobs(close.id)).filter(
+        (j) => j.name === 'session-reminder',
+      );
+      expect(reminders.map((j) => j.singleton_key)).toEqual([
+        `${close.id}:start_1h`,
+      ]);
+    });
+
+    it('moves the deadline job and its reminder when the deadline is edited', async () => {
+      const host = await onboarded();
+      const session = await create(host);
+      const deadline = new Date(
+        new Date(session.start_time as string).getTime() - 10 * HOUR,
+      );
+      await as(host)
+        .patch(`/v1/sessions/${session.id}`, {
+          confirmation_deadline: deadline.toISOString(),
+        })
+        .expect(200);
+
+      const queued = await sessionJobs(session.id);
+      expect(queued).toHaveLength(6);
+      expect(queued).toEqual(
+        expect.arrayContaining([
+          {
+            name: 'session-confirmation-deadline',
+            singleton_key: session.id,
+            start_after: deadline,
+          },
+          {
+            name: 'session-reminder',
+            singleton_key: `${session.id}:deadline_3h`,
+            start_after: new Date(deadline.getTime() - 3 * HOUR),
+          },
+        ]),
+      );
+    });
+
+    it('notifies joined participants and pending requesters of an edit in their language, not the host, and not for an edit that changes nothing', async () => {
+      const host = await onboarded();
+      const joined = await onboarded();
+      const requester = await onboarded();
+      await speaks(joined, 'id');
+      const session = await create(host);
+      await participate(session.id, joined, 'joined');
+      await participate(session.id, requester, 'pending');
+
+      await as(host)
+        .patch(`/v1/sessions/${session.id}`, { name: 'Doubles Night' })
+        .expect(200);
+      const expected = byUser([
+        {
+          user_id: joined.id,
+          actor_id: host.id,
+          type: 'session_updated',
+          content: 'Host memperbarui Doubles Night.',
+        },
+        {
+          user_id: requester.id,
+          actor_id: host.id,
+          type: 'session_updated',
+          content: 'The host updated Doubles Night.',
+        },
+      ]);
+      await expect(notificationsOf(session.id)).resolves.toEqual(expected);
+
+      await as(host)
+        .patch(`/v1/sessions/${session.id}`, {
+          name: 'Doubles Night',
+          location: PIN,
+        })
+        .expect(200);
+      await expect(notificationsOf(session.id)).resolves.toEqual(expected);
+    });
+
+    /** A published session with a joined participant and a requester, its deadline 1 minute ago. */
+    async function pastDeadline(overrides: object = {}) {
+      const host = await onboarded();
+      const joined = await onboarded();
+      const requester = await onboarded();
+      const session = await create(host, overrides);
+      await participate(session.id, joined, 'joined');
+      await participate(session.id, requester, 'pending');
+      const deadline = new Date(Date.now() - 60_000);
+      await db
+        .updateTable('sessions')
+        .set({ confirmation_deadline: deadline })
+        .where('id', '=', session.id)
+        .execute();
+      const data = {
+        session_id: session.id,
+        expected_at: deadline.toISOString(),
+      };
+      return { host, joined, requester, session, data };
+    }
+
+    it('confirms at the deadline, expires requests and notifies everyone joined, once', async () => {
+      const { host, joined, requester, session, data } = await pastDeadline({
+        min_participants: 2,
+      });
+      await speaks(requester, 'id');
+      await jobs.confirmationDeadline(data);
+
+      await expect(statusOf(session.id)).resolves.toEqual({
+        status: 'confirmed',
+        cancel_reason: null,
+      });
+      await expect(
+        db
+          .selectFrom('participations')
+          .select('status')
+          .where('user_id', '=', requester.id)
+          .executeTakeFirstOrThrow(),
+      ).resolves.toEqual({ status: 'expired' });
+      const rows = await notificationsOf(session.id);
+      expect(rows).toEqual([
+        {
+          user_id: requester.id,
+          actor_id: null,
+          type: 'request_expired',
+          content:
+            'Permintaanmu untuk bergabung ke Badminton Doubles kedaluwarsa.',
+        },
+        ...byUser(
+          [host, joined].map((u) => ({
+            user_id: u.id,
+            actor_id: null,
+            type: 'session_updated',
+            content: expect.stringMatching(
+              /^Badminton Doubles is confirmed for \w{3} \d{1,2} \w{3} at \d{2}:00\.$/,
+            ),
+          })),
+        ),
+      ]);
+
+      await jobs.confirmationDeadline(data);
+      await expect(notificationsOf(session.id)).resolves.toEqual(rows);
+    });
+
+    it('only expires requests when an edit confirmed the session before the deadline job ran', async () => {
+      const { requester, session, data } = await pastDeadline({
+        min_participants: 2,
+      });
+      await db
+        .updateTable('sessions')
+        .set({ status: 'confirmed' })
+        .where('id', '=', session.id)
+        .execute();
+      await jobs.confirmationDeadline(data);
+
+      await expect(
+        db
+          .selectFrom('participations')
+          .select('status')
+          .where('user_id', '=', requester.id)
+          .executeTakeFirstOrThrow(),
+      ).resolves.toEqual({ status: 'expired' });
+      await expect(notificationsOf(session.id)).resolves.toEqual([
+        expect.objectContaining({
+          user_id: requester.id,
+          type: 'request_expired',
+        }),
+      ]);
+    });
+
+    it('ignores a deadline job whose expected_at is stale', async () => {
+      const { session, data } = await pastDeadline({ min_participants: 2 });
+      await jobs.confirmationDeadline({
+        ...data,
+        expected_at: new Date(Date.now() - HOUR).toISOString(),
+      });
+      await expect(statusOf(session.id)).resolves.toMatchObject({
+        status: 'open',
+      });
+      await expect(notificationsOf(session.id)).resolves.toEqual([]);
+    });
+
+    it('cancels below the minimum with auto_cancel, archiving the chat without a system message', async () => {
+      const { host, joined, session, data } = await pastDeadline({
+        auto_cancel: true,
+      });
+      await jobs.confirmationDeadline(data);
+
+      await expect(statusOf(session.id)).resolves.toEqual({
+        status: 'cancelled',
+        cancel_reason: 'under_minimum',
+      });
+      await expect(
+        db
+          .selectFrom('chat_rooms')
+          .select('is_archived')
+          .where('id', '=', session.chat_room_id as string)
+          .executeTakeFirstOrThrow(),
+      ).resolves.toEqual({ is_archived: true });
+      await expect(
+        db
+          .selectFrom('messages')
+          .select('id')
+          .where('chat_room_id', '=', session.chat_room_id as string)
+          .execute(),
+      ).resolves.toEqual([]);
+      const cancelled = (await notificationsOf(session.id)).filter(
+        (n) => n.type === 'session_cancelled',
+      );
+      expect(cancelled).toEqual(
+        byUser(
+          [host, joined].map((u) => ({
+            user_id: u.id,
+            actor_id: null,
+            type: 'session_cancelled',
+            content:
+              "Badminton Doubles was cancelled because it didn't reach 5 participants.",
+          })),
+        ),
+      );
+    });
+
+    it('keeps the session open below the minimum without auto_cancel and alerts the host', async () => {
+      const { host, session, data } = await pastDeadline();
+      await jobs.confirmationDeadline(data);
+
+      await expect(statusOf(session.id)).resolves.toMatchObject({
+        status: 'open',
+      });
+      const alerts = (await notificationsOf(session.id)).filter(
+        (n) => n.type === 'under_minimum',
+      );
+      expect(alerts).toEqual([
+        {
+          user_id: host.id,
+          actor_id: null,
+          type: 'under_minimum',
+          content:
+            'Badminton Doubles has 2 of 5 minimum participants. Reschedule or cancel it.',
+        },
+      ]);
+    });
+
+    it('cancels a session still open at its start without a system message, and leaves a cancelled one', async () => {
+      const host = await onboarded();
+      const joined = await onboarded();
+      const session = await create(host);
+      await participate(session.id, joined, 'joined');
+      const data = {
+        session_id: session.id,
+        expected_at: session.start_time as string,
+      };
+      await jobs.start(data);
+      await jobs.start(data);
+
+      await expect(statusOf(session.id)).resolves.toEqual({
+        status: 'cancelled',
+        cancel_reason: 'under_minimum',
+      });
+      await expect(
+        db
+          .selectFrom('messages')
+          .select('id')
+          .where('chat_room_id', '=', session.chat_room_id as string)
+          .execute(),
+      ).resolves.toEqual([]);
+      await expect(notificationsOf(session.id)).resolves.toEqual(
+        byUser(
+          [host, joined].map((u) => ({
+            user_id: u.id,
+            actor_id: null,
+            type: 'session_cancelled',
+            content:
+              "Badminton Doubles was cancelled because it didn't reach 5 participants.",
+          })),
+        ),
+      );
+
+      const byHost = await create(host);
+      await as(host)
+        .post(`/v1/sessions/${byHost.id}/cancel`, { reason: 'Rain' })
+        .expect(200);
+      await jobs.start({
+        session_id: byHost.id,
+        expected_at: byHost.start_time as string,
+      });
+      await expect(statusOf(byHost.id)).resolves.toEqual({
+        status: 'cancelled',
+        cancel_reason: 'Rain',
+      });
+    });
+
+    it('finishes a confirmed session at its end', async () => {
+      const host = await onboarded();
+      const session = await create(host);
+      const data = {
+        session_id: session.id,
+        expected_at: session.end_time as string,
+      };
+      await jobs.end(data);
+      await expect(statusOf(session.id)).resolves.toMatchObject({
+        status: 'open',
+      });
+      await db
+        .updateTable('sessions')
+        .set({ status: 'confirmed' })
+        .where('id', '=', session.id)
+        .execute();
+      await jobs.end(data);
+      await expect(statusOf(session.id)).resolves.toMatchObject({
+        status: 'finished',
+      });
+    });
+
+    it('reminds the host and joined participants once, and drops a reminder more than 15 minutes late', async () => {
+      const host = await onboarded();
+      const joined = await onboarded();
+      await speaks(joined, 'id');
+      const session = await create(host);
+      await participate(session.id, joined, 'joined');
+      // start_24h became due a minute ago.
+      const start = new Date(Date.now() + 24 * HOUR - 60_000);
+      await db
+        .updateTable('sessions')
+        .set({
+          start_time: start,
+          end_time: new Date(start.getTime() + 2 * HOUR),
+          confirmation_deadline: new Date(start.getTime() - HOUR),
+        })
+        .where('id', '=', session.id)
+        .execute();
+      const data = {
+        session_id: session.id,
+        expected_at: new Date(start.getTime() - 24 * HOUR).toISOString(),
+        kind: 'start_24h' as const,
+      };
+
+      await jobs.reminder(data, new Date(Date.now() + 16 * 60_000));
+      await expect(notificationsOf(session.id)).resolves.toEqual([]);
+
+      await jobs.reminder(data, new Date());
+      await jobs.reminder(data, new Date());
+      const rows = await notificationsOf(session.id);
+      expect(rows).toEqual(
+        byUser([
+          {
+            user_id: host.id,
+            actor_id: null,
+            type: 'session_reminder',
+            content: expect.stringMatching(
+              /^Badminton Doubles starts \w{3} \d{1,2} \w{3} at \d{2}:\d{2}\.$/,
+            ),
+          },
+          {
+            user_id: joined.id,
+            actor_id: null,
+            type: 'session_reminder',
+            content: expect.stringMatching(
+              /^Badminton Doubles dimulai \w{3}, \d{1,2} \w{3} pukul \d{2}\.\d{2}\.$/,
+            ),
+          },
+        ]),
+      );
     });
   });
 

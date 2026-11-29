@@ -2,7 +2,7 @@
 
 Finding, creating and managing sessions. Thesis: UC-01 (Mencari sesi), UC-04 (Membuat sesi), UC-06 (Mengelola sesi), UC-07 (Menjadwalkan ulang sesi). Response object: [Session](objects.md#session).
 
-**Implementation status.** `GET /sessions/{id}`, `POST /sessions`, `PATCH /sessions/{id}`, `DELETE /sessions/{id}` and `POST /sessions/{id}/cancel` are implemented without their scheduled jobs and notifications: no job is scheduled, moved or found later, and no `session_updated` or `session_cancelled` notification is created. Those land with pg-boss, the `JobScheduler` and the notification factory ([jobs.md](../jobs.md), [notifications.md](../notifications.md)). Until then a published session stays `open` past its deadline and start unless a regular edit confirms it. `GET /home`, `GET /sessions` and reschedule are later slices.
+**Implementation status.** `GET /sessions/{id}`, `POST /sessions`, `PATCH /sessions/{id}`, `DELETE /sessions/{id}` and `POST /sessions/{id}/cancel` are implemented with their jobs and notifications ([jobs.md](../jobs.md), [notifications.md](../notifications.md)). Notifications are created as rows only, without push ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)). `GET /home`, `GET /sessions` and reschedule remain.
 
 ## Visibility
 
@@ -212,7 +212,7 @@ Fields sent with their current value count as unchanged.
 | `confirmation_deadline: null` | The default, `start_time − 1 h`. |
 | `status` | Only `"open"`, and only on a draft. On a published session `400 VALIDATION_FAILED` unless it equals the current status. |
 
-**Effects of a regular edit**, in one transaction: update the row and `updated_at`. Notify joined participants (not the host) and pending requesters with `session_updated`. A changed deadline moves the deadline job and the deadline reminder ([jobs.md § Idempotency](../jobs.md#idempotency)). On an `open` session whose deadline has passed, an edit that brings `joined_count + reserved_slots` up to `min_participants` (more reserved spots, a lower minimum) also confirms it ([jobs.md](../jobs.md#session-confirmation-deadline)).
+**Effects of a regular edit**, in one transaction: update the row and `updated_at`. Notify joined participants (not the host) and pending requesters with `session_updated`. An edit that changes nothing (every field sent with its current value) notifies nobody. A changed deadline moves the deadline job and the deadline reminder ([jobs.md § Idempotency](../jobs.md#idempotency)). On an `open` session whose deadline has passed, an edit that brings `joined_count + reserved_slots` up to `min_participants` (more reserved spots, a lower minimum) also confirms it, and the joined participants get the confirmation `session_updated` in place of the edit's ([jobs.md](../jobs.md#session-confirmation-deadline)).
 
 **Responses:** `200` [Session](objects.md#session). `409 IMPORTANT_CHANGE`, `409 SESSION_NOT_EDITABLE`, `409 DEADLINE_PASSED`, `403 NOT_HOST`, `404 NOT_FOUND`, `400 VALIDATION_FAILED`, `400 INVALID_FILE_PATH` (`cover_photo_path`, [uploads.md](uploads.md#referencing-an-uploaded-file)), `400 AREA_NOT_NEAR_PIN` and `502 UPSTREAM_UNAVAILABLE` (drafts, the area rule). A replaced or removed cover is deleted after the commit ([storage.md § Retention](../storage.md#retention-and-cleanup)).
 
