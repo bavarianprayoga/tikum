@@ -1,0 +1,15 @@
+import { ConfigService } from '@nestjs/config';
+import { z } from 'zod';
+
+export const envSchema = z.object({
+  PORT: z.coerce.number().int().positive().default(3000),
+  DATABASE_URL: z.url(),
+  SUPABASE_URL: z.url(),
+  SUPABASE_SECRET_KEY: z.string().min(1),
+  NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+/** `ConfigService` typed against the validated environment: `config.get('PORT', { infer: true })` is a `number`. */
+export type AppConfigService = ConfigService<Env, true>;
