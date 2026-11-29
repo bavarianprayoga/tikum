@@ -23,7 +23,7 @@ Helper texts ("Badminton, Futsal, Running, Hiking.") and category images are app
 Table `areas`: one row per kelurahan.
 
 ```json
-{ "id": 812, "name": "Cipulir", "district": "Kebayoran Lama", "city": "Jakarta Selatan" }
+{ "id": 812, "name": "Cipulir", "district": "Kebayoran Lama", "district_code": "31.74.06", "city": "Jakarta Selatan", "city_label": "South Jakarta" }
 ```
 
 | Field | Type | Notes |
@@ -31,9 +31,28 @@ Table `areas`: one row per kelurahan.
 | `id` | integer | |
 | `name` | string | Kelurahan. |
 | `district` | string | Kecamatan. Cards show this level (location resolver §7). |
-| `city` | string | City or regency. The app maps it to the English label (`South Jakarta`). |
+| `district_code` | string | Kemendagri kecamatan code (`NN.NN.NN`), the key of [District](#district). *Proposed column.* |
+| `city` | string | City or regency, Indonesian name. |
+| `city_label` | string | English label of the city (`South Jakarta`, `Tangerang Regency`), from `districts.city_label`. *Proposed column.* |
 
 `center` is not exposed. Endpoints that need distances return `distance_km` instead.
+
+## District
+
+Table `districts`: one row per kecamatan. *Proposed table.* The Home area and the Area filter work at this level (design decision 11, location resolver §8).
+
+```json
+{ "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" }
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `code` | string | Kemendagri kecamatan code (`NN.NN.NN`). |
+| `name` | string | Kecamatan. |
+| `city` | string | City or regency, Indonesian name. |
+| `city_label` | string | English label of the city. |
+
+`center` is not exposed.
 
 ## ProfileSummary
 
@@ -69,7 +88,7 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
   "email": "alvin@mail.com",
   "photo_path": null,
   "photo_url": null,
-  "home_area": { "id": 1519, "name": "Pondok Aren", "district": "Pondok Aren", "city": "Tangerang Selatan" },
+  "home_district": { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
   "language": "en",
   "text_size": "default",
   "theme": "dark",
@@ -89,7 +108,7 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `email` | string | *Computed.* From the token's `email` claim (stored in `auth.users`, not `profiles`). |
-| `home_area` | Area? | From `home_area_id`. Origin for distances when location is off. |
+| `home_district` | District? | From `home_district_code` (*proposed column*). Its centre is the origin for distances when location is off. |
 | `language` | `en` \| `id` | |
 | `text_size` | `small` \| `default` \| `large` \| `extra_large` | |
 | `theme` | `dark` \| `light` \| `system` | |
@@ -160,7 +179,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
   "address": "Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan",
   "location": { "lat": -6.2722, "lng": 106.7183 },
   "location_note": "Court 3",
-  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "city": "Tangerang Selatan" },
+  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
   "fee_type": "split_total",
   "fee_amount": 500000,
   "min_participants": 5,
@@ -224,7 +243,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `joined_count` | integer | Participations with status `joined`, host included. Reserved spots excluded. |
 | `available_slots` | integer | `max(0, max_participants − joined_count − reserved_slots)`. |
 | `fee_per_person` | `{min, max, current}` | `free`: all `0`. `per_person`: all `fee_amount`. `split_total`: `min = ⌈fee / max_participants⌉`, `max = ⌈fee / min_participants⌉`, `current = ⌈fee / max(joined_count + reserved_slots, min_participants)⌉`. |
-| `distance_km` | number? | From the request's `lat`/`lng`, else from the caller's home area centre, else `null`. `null` for ended, cancelled and rescheduled sessions (location resolver §7). |
+| `distance_km` | number? | From the request's `lat`/`lng`, else from the centre of the caller's home district, else `null`. `null` for ended, cancelled and rescheduled sessions (location resolver §7). |
 | `is_host` | boolean | |
 | `my_participation_status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` \| null | The caller's `participations.status`. The host reads `joined`. |
 | `my_invitation` | Invitation? | The caller's latest invitation to this session, when it's `pending` or `declined` and the session is still joinable. |
@@ -270,7 +289,7 @@ A compact session embedded in notifications, chats and profiles.
   "start_time": "2026-11-15T12:00:00.000Z",
   "end_time": "2026-11-15T14:00:00.000Z",
   "place_name": "GOR Bintaro",
-  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "city": "Tangerang Selatan" },
+  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
   "cover_photo_url": null
 }
 ```
@@ -360,10 +379,10 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `member_count` | integer | *Computed.* |
 | `members_preview` | ProfileSummary[] | *Computed.* Group chats: up to 3 members other than the caller. |
 | `request_status` | `pending` \| `accepted` \| `declined` \| null | Direct chats started by a non-friend. `null` otherwise. |
-| `is_incoming_request` | boolean | *Computed.* `request_status = pending` and the caller didn't start the chat. The room is listed under Requests. |
+| `is_incoming_request` | boolean | *Computed.* `request_status = pending` and `created_by` (*proposed column*, the user who started the room) isn't the caller. The room is listed under Requests. |
 | `is_archived` | boolean | Read-only. Session chats of cancelled or rescheduled sessions. |
 | `is_muted` | boolean | The caller's `chat_members.is_muted`. |
-| `unread_count` | integer | *Computed.* Messages from others after the caller's `last_read_at`. |
+| `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`. System messages don't count. |
 | `last_message` | MessagePreview? | *Computed.* `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items" (design decision 16). |
 
 `GET /chats/{id}` adds `members`:
@@ -385,6 +404,9 @@ Tables `messages` and `message_attachments`.
   "id": "b7d0…",
   "chat_room_id": "e4a2…",
   "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "is_friend": false },
+  "kind": "text",
+  "event": null,
+  "subject": null,
   "content": "Parking is behind the hall.",
   "sent_at": "2026-11-14T10:05:00.000Z",
   "unsent_at": null,
@@ -407,7 +429,11 @@ Tables `messages` and `message_attachments`.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `content` | string? | ≤ 4000 characters. `null` for attachment-only messages and for unsent messages. |
+| `sender` | ProfileSummary | The author; for a system message, the person who caused the event. |
+| `kind` | `text` \| `system` | `system`: a centred event line ([chats.md § System messages](chats.md#system-messages)). *Proposed column.* |
+| `event` | string? | System messages only: `group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`. `null` for text messages. *Proposed column.* |
+| `subject` | ProfileSummary? | *Computed* from `subject_id` (*proposed column*). The second person of a `member_added` event (who was added). `null` otherwise. |
+| `content` | string? | ≤ 4000 characters. `null` for attachment-only messages, unsent messages and system messages. |
 | `unsent_at` | timestamp? | Set when the sender unsends. `content` and `attachments` are then empty. |
 | `attachments` | Attachment[] | At most 10. |
 | `attachments[].media_type` | `photo` \| `video` | |
@@ -428,7 +454,7 @@ Table `notifications`.
   "content": "Tika invited you to Morning Run 5K.",
   "is_read": false,
   "sent_at": "2026-11-13T09:00:00.000Z",
-  "session": { "id": "…", "name": "Morning Run 5K", "status": "open", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Scientia Garden", "area": { "id": 1377, "name": "Curug Sangereng", "district": "Kelapa Dua", "city": "Tangerang" }, "cover_photo_url": null },
+  "session": { "id": "…", "name": "Morning Run 5K", "status": "open", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Scientia Garden", "area": { "id": 1377, "name": "Curug Sangereng", "district": "Kelapa Dua", "district_code": "36.03.33", "city": "Tangerang", "city_label": "Tangerang Regency" }, "cover_photo_url": null },
   "actor": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "is_friend": true },
   "needs_action": true,
   "refs": { "invitation_id": "91c3…" }

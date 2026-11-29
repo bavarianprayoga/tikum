@@ -1,0 +1,254 @@
+import { sql, type Insertable, type Transaction } from 'kysely';
+import type { DB } from '../../src/database/database.types.js';
+import type { Database } from '../../src/database/executor.js';
+import { createUser, db, rolledBack } from './database.js';
+
+/** A district and one of its kelurahan; returns the area id. */
+async function createArea(trx: Transaction<Database>): Promise<number> {
+  const center = sql<string>`extensions.st_point(106.72, -6.27, 4326)::extensions.geography`;
+  await trx
+    .insertInto('districts')
+    .values({
+      code: '36.74.03',
+      name: 'Pondok Aren',
+      city: 'Tangerang Selatan',
+      city_type: 'kota',
+      city_label: 'South Tangerang',
+      center,
+    })
+    .execute();
+  const { id } = await trx
+    .insertInto('areas')
+    .values({
+      code: '36.74.03.1001',
+      district_code: '36.74.03',
+      name: 'Pondok Karya',
+      district: 'Pondok Aren',
+      city: 'Tangerang Selatan',
+      center,
+    })
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  return id;
+}
+
+/** Every column a published session needs. */
+async function openSession(
+  trx: Transaction<Database>,
+): Promise<Insertable<DB['sessions']>> {
+  const host_id = await createUser(trx, 'raka');
+  return {
+    host_id,
+    status: 'open',
+    name: 'Padel for Beginners',
+    category_id: 1,
+    area_id: await createArea(trx),
+    start_time: '2026-12-06T09:00:00Z',
+    end_time: '2026-12-06T11:00:00Z',
+    confirmation_deadline: '2026-12-05T09:00:00Z',
+    place_name: 'Padel Point',
+    address: 'Jl. Pondok Karya 1',
+    location: sql<string>`extensions.st_point(106.72, -6.27, 4326)::extensions.geography`,
+    fee_type: 'free',
+    min_participants: 2,
+    max_participants: 4,
+    privacy: 'open',
+  };
+}
+
+describe('schema constraints', () => {
+  afterAll(() => db.destroy());
+
+  describe('sessions completeness', () => {
+    it('accepts a draft with only a host', () =>
+      rolledBack(async (trx) => {
+        const host_id = await createUser(trx, 'raka');
+        await trx
+          .insertInto('sessions')
+          .values({ host_id, status: 'draft' })
+          .execute();
+      }));
+
+    it('accepts a complete open session', () =>
+      rolledBack(async (trx) => {
+        await trx
+          .insertInto('sessions')
+          .values(await openSession(trx))
+          .execute();
+      }));
+
+    it('rejects an open session without an address', () =>
+      rolledBack(async (trx) => {
+        const session = { ...(await openSession(trx)), address: null };
+        await expect(
+          trx.insertInto('sessions').values(session).execute(),
+        ).rejects.toMatchObject({ constraint: 'sessions_complete_check' });
+      }));
+  });
+
+  it('rejects a second friendship for the same pair in the other direction', () =>
+    rolledBack(async (trx) => {
+      const raka = await createUser(trx, 'raka');
+      const bima = await createUser(trx, 'bima');
+      await trx
+        .insertInto('friendships')
+        .values({ requester_id: raka, addressee_id: bima, status: 'pending' })
+        .execute();
+
+      await expect(
+        trx
+          .insertInto('friendships')
+          .values({ requester_id: bima, addressee_id: raka, status: 'pending' })
+          .execute(),
+      ).rejects.toMatchObject({ constraint: 'friendships_pair_key' });
+    }));
+
+  it('allows one pending invitation per session and user, beside declined ones', () =>
+    rolledBack(async (trx) => {
+      const { id: session_id } = await trx
+        .insertInto('sessions')
+        .values(await openSession(trx))
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const user_id = await createUser(trx, 'bima');
+      const invitation = { session_id, user_id, source: 'friend' } as const;
+      await trx
+        .insertInto('invitations')
+        .values([
+          { ...invitation, status: 'declined' },
+          { ...invitation, status: 'pending' },
+        ])
+        .execute();
+
+      await expect(
+        trx
+          .insertInto('invitations')
+          .values({ ...invitation, status: 'pending' })
+          .execute(),
+      ).rejects.toMatchObject({
+        constraint: 'invitations_session_id_user_id_pending_key',
+      });
+    }));
+
+  describe('usernames', () => {
+    it('rejects the anonymised name on a live profile', () =>
+      rolledBack(async (trx) => {
+        await expect(createUser(trx, 'deleted-0c7f1a2b')).rejects.toMatchObject(
+          { constraint: 'profiles_username_check' },
+        );
+      }));
+
+    it('accepts the anonymised name once deleted_at is set', () =>
+      rolledBack(async (trx) => {
+        const id = await createUser(trx, 'alvin');
+        await trx
+          .updateTable('profiles')
+          .set({ username: 'deleted-0c7f1a2b', deleted_at: new Date() })
+          .where('id', '=', id)
+          .execute();
+      }));
+  });
+
+  describe('chat room names', () => {
+    it.each([
+      { type: 'group', name: null },
+      { type: 'direct', name: 'Sunmori crew' },
+    ] as const)('rejects a $type room named $name', ({ type, name }) =>
+      rolledBack(async (trx) => {
+        const created_by = await createUser(trx, 'raka');
+        await expect(
+          trx
+            .insertInto('chat_rooms')
+            .values({ type, name, created_by })
+            .execute(),
+        ).rejects.toMatchObject({ constraint: 'chat_rooms_group_name_check' });
+      }),
+    );
+
+    it('rejects a group name over 50 characters', () =>
+      rolledBack(async (trx) => {
+        const created_by = await createUser(trx, 'raka');
+        await expect(
+          trx
+            .insertInto('chat_rooms')
+            .values({ type: 'group', name: 'x'.repeat(51), created_by })
+            .execute(),
+        ).rejects.toMatchObject({ constraint: 'chat_rooms_name_check' });
+      }));
+  });
+
+  describe('system messages', () => {
+    /** A group room by Bima with Sari as the second person; returns the ids. */
+    async function groupRoom(trx: Transaction<Database>) {
+      const bima = await createUser(trx, 'bima');
+      const sari = await createUser(trx, 'sari');
+      const { id } = await trx
+        .insertInto('chat_rooms')
+        .values({ type: 'group', name: 'Sunmori crew', created_by: bima })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return { chat_room_id: id, sender_id: bima, sari };
+    }
+
+    it('accepts "Bima added Sari to the group"', () =>
+      rolledBack(async (trx) => {
+        const { sari, ...message } = await groupRoom(trx);
+        await trx
+          .insertInto('messages')
+          .values({
+            ...message,
+            kind: 'system',
+            event: 'member_added',
+            subject_id: sari,
+          })
+          .execute();
+      }));
+
+    it.each([
+      {
+        case: 'a system message without an event',
+        message: { kind: 'system' },
+        constraint: 'messages_system_event_check',
+      },
+      {
+        case: 'a text message with an event',
+        message: { event: 'joined_session', content: 'Hi' },
+        constraint: 'messages_system_event_check',
+      },
+      {
+        case: 'a system message with content',
+        message: {
+          kind: 'system',
+          event: 'joined_session',
+          content: 'Bima joined the session',
+        },
+        constraint: 'messages_system_content_check',
+      },
+      {
+        case: 'member_added without the added person',
+        message: { kind: 'system', event: 'member_added' },
+        constraint: 'messages_subject_check',
+      },
+      {
+        case: 'another event with a second person',
+        message: { kind: 'system', event: 'joined_session', subject: true },
+        constraint: 'messages_subject_check',
+      },
+    ] as const)('rejects $case', ({ message, constraint }) =>
+      rolledBack(async (trx) => {
+        const { sari, ...room } = await groupRoom(trx);
+        const { subject, ...columns } = { subject: false, ...message };
+        await expect(
+          trx
+            .insertInto('messages')
+            .values({
+              ...room,
+              ...columns,
+              subject_id: subject ? sari : null,
+            })
+            .execute(),
+        ).rejects.toMatchObject({ constraint });
+      }),
+    );
+  });
+});

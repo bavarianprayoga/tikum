@@ -2,7 +2,7 @@
 
 ## Branches and pull requests
 
-`main` is protected: changes land through pull requests only, with at least one approving review from someone other than the author and passing CI (`api` and `app` jobs). Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
+`main` is protected: changes land through pull requests only, with at least one approving review from someone other than the author and passing CI (`api`, `db` and `app` jobs). Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
 
 1. Branch from an up-to-date `main`: `git switch main && git pull && git switch -c <type>/<short-name>`.
 2. Branch prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `test/`.
@@ -33,7 +33,7 @@ The schema lives only in `supabase/migrations/`. Details: [docs/backend/database
 - Create migrations with `pnpm exec supabase migration new <name>` and write them in SQL. Don't change the schema in Studio or the hosted dashboard, and don't let any tool in the API generate migrations.
 - Every new table enables row level security in the same migration. Add policies only for tables the app reads directly (currently `messages`, for Realtime).
 - `pnpm exec supabase db reset` must succeed on the branch before review.
-- Regenerate the API's database types after a schema change and commit them with the migration.
+- Regenerate the API's database types after a schema change (`pnpm --filter api db:types`, after `db reset`) and commit them with the migration. The `db` CI job fails when they don't match the migrations.
 - Applied migrations are immutable. Fix a merged migration with a new migration.
 - Only migrations merged to `main` reach the hosted project. One maintainer runs `pnpm exec supabase db push` from an up-to-date `main`.
 

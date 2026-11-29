@@ -17,7 +17,7 @@ Home tab (design decision 3, Fungsi 2).
 
 | Param | Notes |
 | --- | --- |
-| `lat`, `lng` | Optional current location, for distances and "nearby". Without it the home area's centre is used. |
+| `lat`, `lng` | Optional current location, for distances and "nearby". Without it the centre of the caller's home district is used. |
 
 ```json
 {
@@ -56,13 +56,13 @@ Search and filter (UC-01: "kategori, kata kunci, tanggal, rentang waktu, jarak, 
 | `district_code` | string, repeatable | Any of (kecamatan codes from [`GET /areas/districts`](reference-data.md#get-areasdistricts)). Combined with distance using AND (design decision 11). |
 | `fee_min`, `fee_max` | integer ≥ 0 | The session's `fee_per_person` range `[min, max]` overlaps `[fee_min, fee_max]`. Free sessions have the range `[0, 0]`. |
 | `has_slots` | boolean | `true`: `available_slots > 0`. |
-| `lat`, `lng` | number | Origin. Without them the caller's home area centre is used. |
+| `lat`, `lng` | number | Origin. Without them the centre of the caller's home district is used. |
 | `sort` | `start_time` (default) \| `distance` | `distance` falls back to `start_time` for ties. |
 | `offset`, `limit` | | [Offset pagination](conventions.md#collections-and-pagination). |
 
 **Always excluded:** drafts; `cancelled`, `rescheduled` and `finished` sessions; sessions with `start_time ≤ now`; sessions the caller hosts; sessions not visible to the caller; sessions the caller reported with `hide_session`; `friend_only` sessions whose host isn't the caller's friend. Sessions the caller joined are included and show `my_participation_status = joined`.
 
-**Responses:** `200 { "items": Session[], "total": integer }`. `400 LOCATION_REQUIRED` when `max_distance_km` or `sort=distance` is given without `lat`/`lng` and the caller has no home area.
+**Responses:** `200 { "items": Session[], "total": integer }`. `400 LOCATION_REQUIRED` when `max_distance_km` or `sort=distance` is given without `lat`/`lng` and the caller has no home district.
 
 Implementation: `ST_DWithin(sessions.location, origin, max_distance_km * 1000)` for the filter and `ST_Distance` for `distance_km`, both on `geography` ([ST_DWithin](https://postgis.net/docs/ST_DWithin.html), [ST_Distance](https://postgis.net/docs/ST_Distance.html)). `q` uses `ILIKE` backed by `pg_trgm` GIN indexes ([database.md](../database.md#indexes)).
 
@@ -129,7 +129,7 @@ Every field except `status` is optional and may be `null`. Fields that are prese
 
 1. Insert the session with `status = open`.
 2. Insert the host's participation: `status = joined`, `joined_at = now()` (design decision 5.4).
-3. Insert the session chat (`chat_rooms.type = session`) and the host's `chat_members` row (UC-04 step 5).
+3. Insert the session chat (`chat_rooms.type = session`, `created_by` the host) and the host's `chat_members` row (UC-04 step 5).
 4. Schedule the session's jobs: confirmation deadline, start, end and reminders ([jobs.md](../jobs.md)).
 
 `status: "draft"`: insert the session only. Drafts have no chat room and no jobs (class diagram: "sesi berstatus draf belum memiliki ruang obrolan").
@@ -213,6 +213,7 @@ UC-06 S-2. Host only.
 2. The session chat becomes read-only: `chat_rooms.is_archived = true` (design decision 6).
 3. Pending participations become `expired`, and pending invitations become `expired`.
 4. Notify joined participants (not the host) and the former pending requesters with `session_cancelled`.
+5. Insert a `cancelled` system message in the session chat, sender the host ([chats.md § System messages](chats.md#system-messages)).
 
 Scheduled jobs find the session cancelled and do nothing.
 
@@ -246,8 +247,8 @@ The body accepts any field of `POST /sessions` except `status`. Omitted fields a
 
 1. Lock the old session row.
 2. Insert the new session: the old fields merged with the body, `status = open`, `rescheduled_from_id = old.id`.
-3. Insert the host's participation (`joined`), the new session chat and the host's membership.
-4. Old session: `status = rescheduled`. Old chat: `is_archived = true`, still readable (design decision 13). Old pending participations and pending invitations become `expired`.
+3. Insert the host's participation (`joined`), the new session chat (`created_by` the host) and the host's membership.
+4. Old session: `status = rescheduled`. Old chat: `is_archived = true`, still readable (design decision 13), with a `rescheduled` system message, sender the host ([chats.md § System messages](chats.md#system-messages)). Old pending participations and pending invitations become `expired`.
 5. For each participant who was `joined` in the old session (not the host): insert an invitation (`source = reschedule`, `status = pending`, `sent_at = now()`) to the new session and notify them with `invitation`.
 6. Schedule the new session's jobs.
 

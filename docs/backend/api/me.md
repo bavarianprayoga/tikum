@@ -28,7 +28,7 @@ Creates the caller's `profiles` row. Added: sign-up writes `auth.users` only, an
 {
   "username": "alvin",
   "name": "Alvin",
-  "home_area_id": 1520,
+  "home_district_code": "36.74.03",
   "interest_category_ids": [1, 2]
 }
 ```
@@ -37,7 +37,7 @@ Creates the caller's `profiles` row. Added: sign-up writes `auth.users` only, an
 | --- | --- |
 | `username` | Required. 3–30 characters of `a–z`, `0–9`, `.` and `_`; starts with a letter or digit. Stored lowercase. Unique, case-insensitive. |
 | `name` | Required. 1–50 characters. For Google sign-ups the app pre-fills it from the Google profile. |
-| `home_area_id` | Optional. Existing `areas.id`. |
+| `home_district_code` | Optional. Existing `districts.code` (*proposed column*, [database.md](../database.md#proposed-additions)). |
 | `interest_category_ids` | Optional, default `[]`. Existing `categories.id` values, no duplicates. Skipping interests is allowed (design decision 12). |
 
 **Effects** (one transaction): insert `profiles` with `id = sub`, `language = en`, `text_size = default`, `theme = dark`, `message_permission = everyone`, `created_at = now()`. Insert `user_interests`. Insert the default `notification_settings` rows ([defaults](#notification-settings)).
@@ -61,7 +61,7 @@ Partial update. Every field is optional.
   "name": "Alvin W.",
   "username": "alvinw",
   "photo_path": "0c7f…/5a1e….jpg",
-  "home_area_id": 1520,
+  "home_district_code": "36.74.03",
   "language": "id",
   "text_size": "large",
   "theme": "system",
@@ -74,7 +74,7 @@ Partial update. Every field is optional.
 | --- | --- |
 | `username`, `name` | As in `POST /me`. |
 | `photo_path` | A path in the `avatars` bucket under `{caller id}/`, obtained from [`POST /uploads`](uploads.md) and already uploaded. `null` removes the photo. |
-| `home_area_id` | Existing area, or `null`. |
+| `home_district_code` | Existing district, or `null`. |
 | `language` | `en` \| `id` |
 | `text_size` | `small` \| `default` \| `large` \| `extra_large` |
 | `theme` | `dark` \| `light` \| `system` |
@@ -95,7 +95,7 @@ Deletes the account. Added: Delete account is in Figma (PRD open question).
 2. The caller's `pending` and `joined` participations in upcoming sessions become `left`. Pending invitations become `expired`.
 3. Friendships, blocks, device tokens, notification settings, interests and notifications are deleted.
 4. The caller's messages stay, so other people's chat history remains readable. `sender` is rendered as a deleted user.
-5. The `profiles` row is anonymised (`username` → `deleted-<short id>`, `name` → `Deleted user`, `photo_path` → `null`), not deleted, because messages and past sessions reference it.
+5. The `profiles` row is anonymised (`username` → `deleted-<short id>`, `name` → `Deleted user`, `photo_path` → `null`, `deleted_at` → `now()`), not deleted, because messages and past sessions reference it. The username check accepts `deleted-…` only with `deleted_at` set ([database.md](../database.md#profiles)).
 6. After commit: `auth.admin.deleteUser(sub, true)` and deletion of the caller's avatar. The second argument soft-deletes the Auth user: the `auth.users` row stays, so the `profiles` foreign key (`on delete cascade`) doesn't remove the anonymised profile, and the user can no longer sign in or refresh ([Supabase: deleteUser](https://supabase.com/docs/reference/javascript/auth-admin-deleteuser)).
 
 **Responses:** `204`.

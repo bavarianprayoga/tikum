@@ -150,7 +150,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | --- | --- | --- |
 | 400 | `VALIDATION_FAILED` | Body, query or path failed validation. Adds `issues`. |
 | 400 | `BAD_REQUEST` | The body isn't valid JSON. A client bug, so the app has no copy for it. |
-| 400 | `LOCATION_REQUIRED` | A distance filter or sort was requested, but there's neither `lat`/`lng` nor a home area. |
+| 400 | `LOCATION_REQUIRED` | A distance filter or sort was requested, but there's neither `lat`/`lng` nor a home district. |
 | 400 | `CHANNEL_NOT_SUPPORTED` | Notification setting for a channel/type pair that doesn't exist (e.g. email for messages). |
 | 400 | `AREA_NOT_NEAR_PIN` | `area_id` is not one of the 6 areas nearest to the session's pin. |
 | 400 | `INVALID_FILE_PATH` | A storage path is outside the caller's allowed prefix, or the object doesn't exist. |

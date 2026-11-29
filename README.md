@@ -8,7 +8,7 @@ Android app for finding participants and organising shared activities.
 .
 ├── api/                 NestJS (TypeScript) HTTP API. Owns all business rules and is the only writer to the database.
 │   ├── src/             Feature modules (src/<module>/), shared code (src/common/), pg-boss jobs (src/jobs/)
-│   ├── test/            End-to-end tests (Vitest + Supertest)
+│   ├── test/            End-to-end tests (Vitest + Supertest); test/integration/: database integration tests
 │   └── bruno/           Bruno collection (OpenCollection YAML) for calling the API by hand
 ├── app/                 Flutter app, Android only
 │   ├── lib/core/        Cross-feature code: API client, models, theme, routing, shared widgets
@@ -19,7 +19,7 @@ Android app for finding participants and organising shared activities.
 │   ├── migrations/      SQL migrations: the single source of truth for the database schema
 │   └── seed.sql         Reference and sample data, applied by `supabase db reset`
 ├── docs/                Engineering documentation: API contract, data model, architecture
-├── .github/workflows/   CI (API lint/test/build, Flutter analyze/test)
+├── .github/workflows/   CI (API lint/test/build; database types, integration and e2e tests; Flutter analyze/test)
 ├── package.json         pnpm workspace root (pins pnpm and the Supabase CLI)
 └── pnpm-workspace.yaml
 ```
@@ -53,10 +53,10 @@ Run `flutter doctor` until the Flutter, Android toolchain and Android Studio che
 
 ```bash
 pnpm install                                    # API dependencies and the Supabase CLI
-pnpm exec supabase gen signing-key --algorithm ES256
-# save the printed JWK as a one-element JSON array in supabase/signing_keys.json
-# (gitignored, one key per developer; see docs/backend/architecture.md § Local signing keys)
-pnpm exec supabase start                        # first run pulls the Docker images
+echo '[]' > supabase/signing_keys.json         # once; gitignored, one key per developer
+pnpm exec supabase gen signing-key --algorithm ES256 --append
+# writes the key into supabase/signing_keys.json (docs/backend/architecture.md § Local signing keys)
+pnpm exec supabase start                        # first run pulls the Docker images; applies the migrations
 pnpm exec supabase status -o env                # URLs and keys for the two files below
 
 cp api/.env.example api/.env                    # fill in SUPABASE_SECRET_KEY
@@ -124,6 +124,7 @@ flutter run --dart-define-from-file=env.json     # add -d <device-id> to pick on
 ```bash
 pnpm exec supabase migration new <name>   # creates supabase/migrations/<timestamp>_<name>.sql
 pnpm exec supabase db reset               # recreates the local database: all migrations, then seed.sql
+pnpm --filter api db:types                # regenerates api/src/database/database.types.ts after a schema change
 pnpm exec supabase status                 # URLs and keys of the running stack
 pnpm exec supabase stop                   # stops the stack and keeps its data volumes
 ```
@@ -135,7 +136,8 @@ CI runs the same commands on every pull request and on pushes to `main`.
 ```bash
 pnpm --filter api lint            # oxlint (type-aware)
 pnpm --filter api test            # unit tests (Vitest)
-pnpm --filter api test:e2e        # end-to-end tests
+pnpm --filter api test:integration  # database integration tests (local Supabase running)
+pnpm --filter api test:e2e        # end-to-end tests (local Supabase running)
 pnpm --filter api test:cov        # unit tests with coverage
 pnpm --filter api format          # Prettier
 

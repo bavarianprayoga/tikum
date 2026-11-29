@@ -24,7 +24,7 @@ Seeded data ([database.md § Seed data](../database.md#seed-data)). The response
 
 ## `GET /areas/districts`
 
-Kecamatan list for the Area filter (design decision 11), which matches sessions by kecamatan.
+Kecamatan list for the Area filter (design decision 11), which matches sessions by kecamatan, and for the Home area picker. Reads table `districts` (*proposed table*, [database.md](../database.md#districts)); items are [District](objects.md#district) objects.
 
 | Param | Notes |
 | --- | --- |
@@ -33,13 +33,13 @@ Kecamatan list for the Area filter (design decision 11), which matches sessions 
 ```json
 {
   "items": [
-    { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan" },
-    { "code": "31.74.06", "name": "Kebayoran Lama", "city": "Jakarta Selatan" }
+    { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
+    { "code": "31.74.06", "name": "Kebayoran Lama", "city": "Jakarta Selatan", "city_label": "South Jakarta" }
   ]
 }
 ```
 
-`code` is the Kemendagri kecamatan code, the first three segments of `areas.code` (*proposed column*, [database.md](../database.md#proposed-additions)). Names alone aren't unique across cities, so search filters by `district_code`.
+`code` is the Kemendagri kecamatan code, the primary key of `districts` and the value of `areas.district_code` (the first three segments of `areas.code`). Names alone aren't unique across cities, so search filters by `district_code`.
 
 ## `GET /areas/nearby`
 
@@ -53,7 +53,7 @@ The areas nearest a point, ordered by distance to their centre. Used by "Change 
 ```json
 {
   "items": [
-    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "city": "Tangerang Selatan", "distance_km": 0.6 }
+    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang", "distance_km": 0.6 }
   ]
 }
 ```
@@ -68,7 +68,7 @@ Suggestions while the host types (screen 6f).
 | --- | --- |
 | `q` | Required, ≥ 3 characters. The app sends it after a short pause, not on every keystroke. |
 | `session_token` | Required UUID. The app generates one per search and reuses it for the `GET /places/{place_id}` call that ends the search, so Google bills the search as one session ([session tokens](https://developers.google.com/maps/documentation/places/web-service/place-session-tokens)). |
-| `lat`, `lng` | Optional bias point: the current location, else the caller's home area. |
+| `lat`, `lng` | Optional bias point: the current location, else the centre of the caller's home district. |
 
 Upstream: Autocomplete (New), `POST https://places.googleapis.com/v1/places:autocomplete` with `includedRegionCodes: ["id"]` and a 30 km `locationBias` circle ([Autocomplete (New)](https://developers.google.com/maps/documentation/places/web-service/place-autocomplete)).
 
@@ -102,9 +102,9 @@ Upstream: Place Details (New) with field mask `id,displayName,formattedAddress,s
   "address": "Jl. Bintaro Utama 3A, Pondok Karya, Kec. Pondok Aren, Kota Tangerang Selatan, Banten 15225",
   "location": { "lat": -6.2722, "lng": 106.7183 },
   "google_maps_uri": "https://maps.google.com/?cid=…",
-  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "city": "Tangerang Selatan" },
+  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
   "nearby_areas": [
-    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "city": "Tangerang Selatan", "distance_km": 0.6 }
+    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang", "distance_km": 0.6 }
   ]
 }
 ```
@@ -113,7 +113,7 @@ Upstream: Place Details (New) with field mask `id,displayName,formattedAddress,s
 
 1. Read `addressComponents` levels 2 (city or regency), 3 (kecamatan) and 4 (kelurahan). Ignore RT, RW and street numbers.
 2. Normalise names: lowercase; strip `Kecamatan`, `Kec.`, `Kota Adm.`, `Kota`, `Kabupaten`, `Kab.`; strip spaces and punctuation.
-3. Match the city by name and type (`kota` or `kabupaten`, *proposed column* `areas.city_type`). Without the type, Kota Tangerang and Kabupaten Tangerang look the same.
+3. Match the city by name and type (`kota` or `kabupaten`, *proposed column* `districts.city_type`). Without the type, Kota Tangerang and Kabupaten Tangerang look the same.
 4. Match the kelurahan within that city. If two share a name, use the kecamatan to choose.
 5. No match: `area` is `null` and the host must pick one of `nearby_areas` before saving.
 
@@ -134,7 +134,7 @@ Upstream: Geocoding API reverse geocoding, `language=id` ([reverse geocoding](ht
 ```json
 {
   "address": "Jl. Bintaro Utama 3A, Pondok Karya, Kec. Pondok Aren, Kota Tangerang Selatan, Banten 15225",
-  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "city": "Tangerang Selatan" },
+  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
   "nearby_areas": []
 }
 ```

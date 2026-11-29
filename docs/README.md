@@ -50,7 +50,8 @@ Contract and design documentation for the Tikum API and its integration with the
 | RuangObrolan / AnggotaObrolan | `chat_rooms` / `chat_members` | Session chat, direct message or group chat, and its members. |
 | Pesan / LampiranPesan | `messages` / `message_attachments` | Message and its photos or videos (at most 10). |
 | Pertemanan | `friendships` | Mutual friendship or pending friend request. |
-| Area | `areas` | Kelurahan with its kecamatan (`district`), city and centre point. |
+| Area | `areas` | Kelurahan with its kecamatan (`district`, `district_code`), city and centre point. |
+| Kecamatan | `districts`, `District` | Kecamatan with its city, city type, English city label and centre point. The Home area and the Area filter work at this level. |
 
 ## Additions beyond thesis §3.3.4
 
@@ -66,7 +67,12 @@ Contract and design documentation for the Tikum API and its integration with the
 | `GET /blocks` | [social.md](backend/api/social.md#get-blocks) | Blocked users list in Settings. |
 | `POST /notifications/read` | [notifications.md](backend/api/notifications.md#post-notificationsread) | Mark a whole tab read. |
 | `GET /health` | [conventions.md](backend/api/conventions.md#health-check) | Liveness probe for hosting. |
-| Columns `sessions.place_id`, `sessions.updated_at`, `areas.code`, `areas.city_type`, `message_attachments.thumbnail_path/duration_seconds/width/height`, `notifications.actor_id`, `reports.details`, `reports.hide_session` | [database.md](backend/database.md#proposed-additions) | See the reasons there. |
+| Columns `sessions.place_id`, `sessions.updated_at`, `areas.code`, `message_attachments.thumbnail_path/duration_seconds/width/height`, `notifications.actor_id`, `reports.details`, `reports.hide_session` | [database.md](backend/database.md#proposed-additions) | See the reasons there. |
+| Table `districts` (`city_type`, `city_label`), `areas.district_code`, `profiles.home_district_code` (replaces `home_area_id`) | [database.md](backend/database.md#districts) | The Home area is a kecamatan (design decision 11, location resolver §8) and the Area filter matches per kecamatan. |
+| `profiles.deleted_at` | [database.md](backend/database.md#profiles) | Account deletion: anonymised `deleted-…` usernames and `ProfileGuard` rejecting remaining tokens. |
+| `chat_rooms.created_by`; group-name checks | [database.md](backend/database.md#chat_rooms) | Who started a room drives `is_incoming_request` and the Requests filter; every group has a 1–50 character name. |
+| `messages.kind`, `event`, `subject_id` (system messages) | [chats.md](backend/api/chats.md#system-messages) | The app's centred event lines ("Bima joined the session"). |
+| `security definer` function `private.is_chat_member` for the `messages` policy | [database.md](backend/database.md#row-level-security) | The documented subquery policy returned no rows: `chat_members` has RLS with no policy. |
 | Job `session-end` (status `finished`) | [jobs.md](backend/jobs.md#session-end) | Tabel 3.37 has no job that ends a session. |
 | Jobs `notification-delivery`, `chat-message-push`, `storage-orphans` | [jobs.md](backend/jobs.md#queues) | Push and email outside the request, and cleanup of uploads that were never used. Tabel 3.37 lists scheduled jobs only. |
 

@@ -64,7 +64,7 @@ await boss.upsert('session-confirmation-deadline', { session_id, expected_at: de
 | [`session-end`](#session-end) | Publishing | `end_time` | `confirmed` → `finished` *(added)* |
 | [`session-reminder`](#session-reminder) | Publishing; deadline edit | deadline − 3 h, start − 24 h, start − 1 h | Reminder notifications |
 | [`notification-delivery`](#notification-delivery) | Every notification insert | Immediately | Push (FCM) and email for one notification |
-| [`chat-message-push`](#chat-message-push) | Every message insert | Immediately | Push to room members who don't have it muted |
+| [`chat-message-push`](#chat-message-push) | Every text message insert (not system messages) | Immediately | Push to room members who don't have it muted |
 | [`storage-orphans`](#storage-orphans) | `boss.schedule` (cron) | Daily, 03:00 Asia/Jakarta | Remove unreferenced uploads |
 
 All session jobs carry `{ session_id, expected_at }`, where `expected_at` is the instant the job was scheduled for. They're created with `upsert()` and `singletonKey` = `{session_id}` (reminders: `{session_id}:{kind}`), so there's at most one queued job per session and purpose. A deadline edit upserts the same key with the new `startAfter`, which moves the job instead of adding a second one. On a `standard` queue `singletonKey` alone doesn't deduplicate `send()`; `upsert()` does ([pg-boss: jobs](https://pgboss.io/api/jobs)).

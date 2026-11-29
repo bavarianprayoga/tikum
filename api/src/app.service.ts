@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { setTimeout } from 'node:timers/promises';
-import type { Database } from './database/database.types.js';
+import type { Database } from './database/executor.js';
 
 @Injectable()
 export class AppService {
