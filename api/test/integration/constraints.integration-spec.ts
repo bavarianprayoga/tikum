@@ -2,28 +2,28 @@ import { sql, type InsertObject, type Transaction } from 'kysely';
 import type { Database } from '../../src/database/executor.js';
 import { createUser, db, rolledBack } from './database.js';
 
-/** A district and one of its kelurahan; returns the area id. */
+/** A district and one of its kelurahan in province 99, which doesn't exist, so they can't collide with seeded rows; returns the area id. */
 async function createArea(trx: Transaction<Database>): Promise<number> {
   const center = sql<string>`extensions.st_point(106.72, -6.27, 4326)::extensions.geography`;
   await trx
     .insertInto('districts')
     .values({
-      code: '36.74.03',
-      name: 'Pondok Aren',
-      city: 'Tangerang Selatan',
+      code: '99.90.01',
+      name: 'Kecamatan Uji',
+      city: 'Kota Uji',
       city_type: 'kota',
-      city_label: 'South Tangerang',
+      city_label: 'Test City',
       center,
     })
     .execute();
   const { id } = await trx
     .insertInto('areas')
     .values({
-      code: '36.74.03.1001',
-      district_code: '36.74.03',
-      name: 'Pondok Karya',
-      district: 'Pondok Aren',
-      city: 'Tangerang Selatan',
+      code: '99.90.01.1001',
+      district_code: '99.90.01',
+      name: 'Kelurahan Uji',
+      district: 'Kecamatan Uji',
+      city: 'Kota Uji',
       center,
     })
     .returning('id')

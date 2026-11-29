@@ -67,6 +67,7 @@ Contract and design documentation for the Tikum API and its integration with the
 | `GET /blocks` | [social.md](backend/api/social.md#get-blocks) | Blocked users list in Settings. |
 | `POST /notifications/read` | [notifications.md](backend/api/notifications.md#post-notificationsread) | Mark a whole tab read. |
 | `GET /health` | [conventions.md](backend/api/conventions.md#health-check) | Liveness probe for hosting. |
+| OpenCage reverse geocoding, `REVERSE_GEOCODER` (temporary) | [reference-data.md](backend/api/reference-data.md#get-placesreverse-geocode) | Tabel 3.4 names the Google Geocoding API, which needs a billing account the team doesn't have yet. OpenCage stands in for `GET /places/reverse-geocode` until then; the switch back to Google is a configuration change. |
 | Columns `sessions.place_id`, `sessions.updated_at`, `areas.code`, `message_attachments.thumbnail_path/duration_seconds/width/height`, `notifications.actor_id`, `reports.details`, `reports.hide_session` | [database.md](backend/database.md#proposed-additions) | See the reasons there. |
 | Table `districts` (`city_type`, `city_label`), `areas.district_code`, `profiles.home_district_code` (replaces `home_area_id`) | [database.md](backend/database.md#districts) | The Home area is a kecamatan (design decision 11, location resolver §8) and the Area filter matches per kecamatan. |
 | `profiles.deleted_at` | [database.md](backend/database.md#profiles) | Account deletion: anonymised `deleted-…` usernames and `ProfileGuard` rejecting remaining tokens. |

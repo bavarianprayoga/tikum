@@ -6,7 +6,7 @@ import { NotificationSettingRepository } from '../../src/users/data/notification
 import { DEFAULT_NOTIFICATION_SETTINGS } from '../../src/users/domain/notification-setting.js';
 import { createUser, db, rolledBack } from './database.js';
 
-/** A complete session in a fresh district and area; returns its id. */
+/** A complete session in a district and area of province 99, which doesn't exist, so they can't collide with seeded rows; returns its id. */
 async function createSession(
   trx: Transaction<Database>,
   host_id: string,
@@ -16,11 +16,11 @@ async function createSession(
   await trx
     .insertInto('districts')
     .values({
-      code: '36.74.03',
-      name: 'Pondok Aren',
-      city: 'Tangerang Selatan',
+      code: '99.90.01',
+      name: 'Kecamatan Uji',
+      city: 'Kota Uji',
       city_type: 'kota',
-      city_label: 'South Tangerang',
+      city_label: 'Test City',
       center,
     })
     .onConflict((oc) => oc.doNothing())
@@ -28,14 +28,16 @@ async function createSession(
   const area = await trx
     .insertInto('areas')
     .values({
-      code: '36.74.03.1001',
-      district_code: '36.74.03',
-      name: 'Pondok Karya',
-      district: 'Pondok Aren',
-      city: 'Tangerang Selatan',
+      code: '99.90.01.1001',
+      district_code: '99.90.01',
+      name: 'Kelurahan Uji',
+      district: 'Kecamatan Uji',
+      city: 'Kota Uji',
       center,
     })
-    .onConflict((oc) => oc.column('code').doUpdateSet({ name: 'Pondok Karya' }))
+    .onConflict((oc) =>
+      oc.column('code').doUpdateSet({ name: 'Kelurahan Uji' }),
+    )
     .returning('id')
     .executeTakeFirstOrThrow();
   const { id } = await trx

@@ -18,6 +18,7 @@ flowchart LR
     API["Tikum API (NestJS)"]
     FCM["Firebase Cloud Messaging"]
     Google["Google Places / Geocoding"]
+    OpenCage["OpenCage (temporary)"]
 
     App -- "sign-in, token refresh" --> Auth
     App -- "HTTPS /v1, Bearer JWT" --> API
@@ -28,6 +29,7 @@ flowchart LR
     API -- "signed URLs, existence checks, deletes" --> Storage
     API -- "push" --> FCM
     API -- "autocomplete, details, reverse geocode" --> Google
+    API -. "reverse geocode, REVERSE_GEOCODER=opencage" .-> OpenCage
     DB -- "WAL" --> RT
     FCM --> App
 ```
@@ -57,7 +59,7 @@ http  ──▶  application service  ──▶  domain
 ```
 
 - `domain/` imports nothing from NestJS, Kysely, pg-boss or any SDK. It's plain TypeScript and is unit-tested without a database.
-- Services depend on repository classes and on ports (`JobScheduler`, `PushSender`, `ObjectStorage`, `PlacesProvider`) injected by Nest. Adapters implement the ports.
+- Services depend on repository classes and on ports (`JobScheduler`, `PushSender`, `ObjectStorage`, `PlacesProvider`, `ReverseGeocoder`) injected by Nest. Adapters implement the ports.
 - Controllers only parse input, call one service method, and present the result.
 
 ## Domain model
@@ -211,7 +213,7 @@ sequenceDiagram
 
 1. **Prefix.** `app.setGlobalPrefix('v1')`. Every route is under `/v1` ([NestJS: global prefix](https://docs.nestjs.com/faq/global-prefix)). A future `v2` would switch to URI versioning.
 2. **Authentication.** `JwtAuthGuard`, registered as `APP_GUARD`, verifies the bearer token ([Authentication](#authentication)) and puts `{ id, email }` on the request. `@Public()` skips it (`GET /v1/health`) ([NestJS: guards](https://docs.nestjs.com/guards)).
-3. **Profile.** `ProfileGuard`, also global and registered after `JwtAuthGuard` (global guards run in registration order), answers `403 PROFILE_REQUIRED` when the user has no `profiles` row, and `401 UNAUTHENTICATED` when the row has `deleted_at` set. `@AllowWithoutProfile()` exempts `POST /me`, `GET /me` (which answers `404 PROFILE_NOT_FOUND` itself) and `GET /categories` (onboarding picks interests first) from the first check only ([me.md](api/me.md#post-me)). `@Public()` routes skip both guards.
+3. **Profile.** `ProfileGuard`, also global and registered after `JwtAuthGuard` (global guards run in registration order), answers `403 PROFILE_REQUIRED` when the user has no `profiles` row, and `401 UNAUTHENTICATED` when the row has `deleted_at` set. `@AllowWithoutProfile()` exempts `POST /me`, `GET /me` (which answers `404 PROFILE_NOT_FOUND` itself), `GET /categories` (onboarding picks interests first) and `GET /areas/districts` (`POST /me` takes `home_district_code`) from the first check only ([me.md](api/me.md#post-me)). `@Public()` routes skip both guards.
 4. **Validation.** NestJS's built-in `StandardSchemaValidationPipe`, registered as `APP_PIPE`, validates every parameter that declares a zod v4 schema: `@Body({ schema })`, `@Query({ schema })`, `@Param('id', { schema })`. The handler receives the schema's output (coercions, defaults, transforms) and the parameter type is `z.infer<typeof schema>`. Request schemas are strict (`z.strictObject`): unknown keys fail. Its `exceptionFactory` throws `ValidationFailed`, a `DomainError` carrying the zod issues ([NestJS: validation § Schema-based validation](https://docs.nestjs.com/application/validation#schema-based-validation), [Standard Schema](https://standardschema.dev/)).
 5. **Controller → service.** One service call per handler. `@CurrentUser()` supplies the caller ([NestJS: custom decorators](https://docs.nestjs.com/custom-decorators)).
 6. **Presenter.** Maps domain objects or read models to the snake_case JSON in [objects.md](api/objects.md), adding computed fields (`photo_url`, signed attachment URLs, `is_host`). Domain objects are never serialised directly.
@@ -284,7 +286,9 @@ Node loads `api/.env` (`nest start --env-file .env`; the end-to-end Vitest confi
 | `DATABASE_URL` | yes | Session pooler or direct connection ([database.md § Connections](database.md#connections)). |
 | `SUPABASE_URL` | yes | JWKS, issuer and Storage. |
 | `SUPABASE_SECRET_KEY` | yes | Storage admin operations. Server only. |
-| `GOOGLE_MAPS_API_KEY` | when `reference/places` lands | Places API (New) and Geocoding, restricted to those APIs and the server's IP ([reference-data.md](api/reference-data.md)). |
+| `GOOGLE_MAPS_API_KEY` | yes | Places API (New) and Geocoding, restricted to those APIs and the server's IP ([reference-data.md](api/reference-data.md)). CI sets a placeholder: no test calls Google. |
+| `REVERSE_GEOCODER` | no | `google` (default) or `opencage`: which adapter implements `ReverseGeocoder` (`GET /places/reverse-geocode`). Temporary: `opencage` until billing is enabled on the Google project ([reference-data.md](api/reference-data.md#get-placesreverse-geocode)). |
+| `OPENCAGE_API_KEY` | when `REVERSE_GEOCODER=opencage` | OpenCage Geocoding API key. Server only. Enforced by a `refine` in the schema. |
 | `FIREBASE_SERVICE_ACCOUNT` | when push lands | Service account JSON (the file's contents, not a path), for `firebase-admin`. Matches the `*firebase-adminsdk*.json` ignore rule if kept as a file locally. |
 | `NODE_ENV` | no | `production` disables `/v1/docs`. |
 

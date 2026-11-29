@@ -1,0 +1,45 @@
+info:
+  name: Get place
+  type: http
+  seq: 5
+  tags:
+    - google
+
+http:
+  method: GET
+  url: "{{baseUrl}}/places/{{placeId}}?session_token={{placesSessionToken}}"
+  params:
+    - name: session_token
+      value: "{{placesSessionToken}}"
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.nearby_areas.length
+      operator: eq
+      value: "6"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Details and area match for a picked suggestion: [`GET /places/{place_id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-placesplace_id). Run **Autocomplete places** first: it sets `placeId` and `placesSessionToken`, which end the search's session here. `area` is `null` when the address matches no seeded kelurahan; `nearby_areas` always lists the 6 nearest.
+
+  Calls Google Place Details (New). Needs a real `GOOGLE_MAPS_API_KEY` in `api/.env`. Tagged `google`.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ place_id, name, address, location, google_maps_uri, area, nearby_areas }` |
+  | 400 | `VALIDATION_FAILED` | `place_id` with characters outside `A–Z a–z 0–9 _ -`, `session_token` not a UUID |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | The caller has no profile yet |
+  | 404 | `NOT_FOUND` | Google doesn't know the `place_id` (obsolete) |
+  | 502 | `UPSTREAM_UNAVAILABLE` | Google failed, refused the key or timed out (3 s) |

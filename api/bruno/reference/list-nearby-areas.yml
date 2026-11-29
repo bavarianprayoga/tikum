@@ -1,0 +1,42 @@
+info:
+  name: List nearby areas
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{baseUrl}}/areas/nearby?lat=-6.2722&lng=106.7183"
+  params:
+    - name: lat
+      value: "-6.2722"
+      type: query
+    - name: lng
+      value: "106.7183"
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items.length
+      operator: eq
+      value: "6"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The areas nearest a point, for "Change area" in the location picker: [`GET /areas/nearby`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-areasnearby), items are [Area](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#area) objects with `distance_km`. The point is the contract example in Pondok Aren. Run **Account → Create my profile** first.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items: Area[] }`, nearest first, `limit` (1–6, default 6) items |
+  | 400 | `VALIDATION_FAILED` | `lat` or `lng` missing, empty, not a number or out of range; `limit` outside 1–6 |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | The caller has no profile yet |

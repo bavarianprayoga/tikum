@@ -30,7 +30,7 @@ Authorization: Bearer <access_token>
 - The API verifies the signature against the project's JWKS (`{SUPABASE_URL}/auth/v1/.well-known/jwks.json`), and checks `iss` = `{SUPABASE_URL}/auth/v1`, `aud` = `authenticated` and `exp`. Details: [architecture.md § Authentication](../architecture.md#authentication).
 - The caller's user id is the token's `sub` claim. User ids in request bodies never identify the caller.
 - Missing, malformed, expired or wrongly signed tokens return `401 UNAUTHENTICATED`. The app refreshes the session once and retries; a second `401` signs the user out.
-- A valid token whose user has no `profiles` row yet (sign-up finished, onboarding not) gets `404 PROFILE_NOT_FOUND` from `GET /me` and `403 PROFILE_REQUIRED` from every endpoint except `POST /me` and `GET /categories` (onboarding lists the categories before the profile exists).
+- A valid token whose user has no `profiles` row yet (sign-up finished, onboarding not) gets `404 PROFILE_NOT_FOUND` from `GET /me` and `403 PROFILE_REQUIRED` from every endpoint except `POST /me`, `GET /categories` and `GET /areas/districts` (onboarding lists the categories and the districts before the profile exists).
 - A valid token whose profile has `deleted_at` set gets `401 UNAUTHENTICATED` from every endpoint, `POST /me` and `GET /me` included ([architecture.md § Authentication](../architecture.md#authentication)).
 
 Spec: [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) (bearer tokens), [Supabase: JWTs](https://supabase.com/docs/guides/auth/jwts), [Supabase: JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys).
@@ -59,7 +59,7 @@ Spec: [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) (bearer tokens), [Supab
 | `201 Created` | A new resource was created; the body is the resource |
 | `204 No Content` | Success without a body (deletes, read markers) |
 | `400` / `401` / `403` / `404` / `409` | See [Errors](#errors) |
-| `502 Bad Gateway` | An upstream API (Google Places, Geocoding) failed |
+| `502 Bad Gateway` | An upstream API (Google Places, Geocoding, OpenCage) failed |
 | `500 Internal Server Error` | Bug; logged with a request id |
 
 ## Identifiers
@@ -156,7 +156,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 400 | `AREA_NOT_NEAR_PIN` | `area_id` is not one of the 6 areas nearest to the session's pin. |
 | 400 | `INVALID_FILE_PATH` | A storage path is outside the caller's allowed prefix, or the object doesn't exist. |
 | 401 | `UNAUTHENTICATED` | Token missing, malformed, expired or not signed by the project. |
-| 403 | `PROFILE_REQUIRED` | Token is valid but onboarding (`POST /me`) hasn't happened. Not returned by `POST /me`, `GET /me` and `GET /categories`. |
+| 403 | `PROFILE_REQUIRED` | Token is valid but onboarding (`POST /me`) hasn't happened. Not returned by `POST /me`, `GET /me`, `GET /categories` and `GET /areas/districts`. |
 | 403 | `NOT_HOST` | Only the session's host may do this. |
 | 403 | `NOT_FRIEND_OF_HOST` | `friend_only` session and the caller isn't the host's friend. |
 | 403 | `NOT_FRIENDS` | The target users must be the caller's friends (group chat members, friend invitations). |
@@ -183,7 +183,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 409 | `CHAT_ARCHIVED` | Archived chats are read-only. |
 | 409 | `MESSAGE_ID_CONFLICT` | A client message id was reused for a different message. |
 | 409 | `ALREADY_FRIENDS` | Friend request to an existing friend. |
-| 502 | `UPSTREAM_UNAVAILABLE` | Google Places or Geocoding failed or timed out. |
+| 502 | `UPSTREAM_UNAVAILABLE` | Google Places, Geocoding or OpenCage failed or timed out. |
 | 500 | `INTERNAL_ERROR` | Unexpected error. |
 
 `403` vs `404`: when revealing that a resource exists would leak something (another host's draft, a user who blocked the caller), the API answers `404 NOT_FOUND`. `403` is only used when the caller can already see the resource.
