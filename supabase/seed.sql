@@ -1,2 +1,3 @@
--- Runs after the migrations on `npx supabase db reset`.
--- Reference data (categories, areas) and sample users and sessions go here.
+-- Runs after the migrations on `pnpm exec supabase db reset`.
+-- Reference data (districts, areas) and sample users and sessions go here.
+-- Categories come from a migration, because the hosted project runs no seed files.

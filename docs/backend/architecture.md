@@ -64,7 +64,7 @@ http  ──▶  application service  ──▶  domain
 
 | Thesis class | Class | Tables | Responsibilities |
 | --- | --- | --- | --- |
-| Pengguna | `Profile` | `profiles`, `user_interests` | Username rules, preferences, interests, home area. `acceptsMessagesFrom(sender, relation)` for `message_permission`. |
+| Pengguna | `Profile` | `profiles`, `user_interests` | Username rules, preferences, interests, home district. `acceptsMessagesFrom(sender, relation)` for `message_permission`. |
 | Kategori | `Category` | `categories` | Slug and label. `isOthers` (drives the activity field). |
 | Sesi | `Session` | `sessions` | Derived attributes (`joinedCount`, `availableSlots`, `feePerPerson`). `checkJoin`, `classifyChanges`, `applyRegularChanges`, `cancel`, `rescheduleAs`, `resolveDeadline`, `isEditable`, `attendanceWindowOpen`. Draft completeness. |
 | Keikutsertaan | `Participation` | `participations` | Status transitions (`approve`, `reject`, `leave`, `expire`, `rejoin`) and attendance marking. |
@@ -211,7 +211,7 @@ sequenceDiagram
 
 1. **Prefix.** `app.setGlobalPrefix('v1')`. Every route is under `/v1` ([NestJS: global prefix](https://docs.nestjs.com/faq/global-prefix)). A future `v2` would switch to URI versioning.
 2. **Authentication.** `JwtAuthGuard`, registered as `APP_GUARD`, verifies the bearer token ([Authentication](#authentication)) and puts `{ id, email }` on the request. `@Public()` skips it (`GET /v1/health`) ([NestJS: guards](https://docs.nestjs.com/guards)).
-3. **Profile.** `ProfileGuard`, also global, answers `403 PROFILE_REQUIRED` when the user has no `profiles` row. `@AllowWithoutProfile()` exempts `POST /me` and `GET /me` ([me.md](api/me.md#post-me)).
+3. **Profile.** `ProfileGuard`, also global, answers `403 PROFILE_REQUIRED` when the user has no `profiles` row, and `401 UNAUTHENTICATED` when the row has `deleted_at` set. `@AllowWithoutProfile()` exempts `POST /me` and `GET /me` ([me.md](api/me.md#post-me)).
 4. **Validation.** NestJS's built-in `StandardSchemaValidationPipe`, registered as `APP_PIPE`, validates every parameter that declares a zod v4 schema: `@Body({ schema })`, `@Query({ schema })`, `@Param('id', { schema })`. The handler receives the schema's output (coercions, defaults, transforms) and the parameter type is `z.infer<typeof schema>`. Request schemas are strict (`z.strictObject`): unknown keys fail. Its `exceptionFactory` throws `ValidationFailed`, a `DomainError` carrying the zod issues ([NestJS: validation § Schema-based validation](https://docs.nestjs.com/application/validation#schema-based-validation), [Standard Schema](https://standardschema.dev/)).
 5. **Controller → service.** One service call per handler. `@CurrentUser()` supplies the caller ([NestJS: custom decorators](https://docs.nestjs.com/custom-decorators)).
 6. **Presenter.** Maps domain objects or read models to the snake_case JSON in [objects.md](api/objects.md), adding computed fields (`photo_url`, signed attachment URLs, `is_host`). Domain objects are never serialised directly.
@@ -248,19 +248,19 @@ Supabase Auth issues the access tokens. The API only verifies them.
 - **Verification.** [`jose`](https://github.com/panva/jose): `createRemoteJWKSet(new URL('/auth/v1/.well-known/jwks.json', SUPABASE_URL))` and `jwtVerify(token, jwks, { issuer: `${SUPABASE_URL}/auth/v1`, audience: 'authenticated' })`. `jose` caches the key set and refetches it when a token carries an unknown `kid`, which covers key rotation without restarts.
 - **Claims used.** `sub` (user id), `email`, `exp`. `role` must be `authenticated`. Anonymous sign-ins aren't enabled.
 - **Not used.** Calling `GET /auth/v1/user` per request (a network round trip per call), and the legacy shared JWT secret (HS256).
-- **Revocation.** A signed-out or deleted user's access token stays valid until `exp` (`jwt_expiry` = 3600 s in `supabase/config.jsonc`), because verification is offline. Account deletion is still a proposal ([me.md](api/me.md#delete-me)). Whatever it settles on has to make `ProfileGuard` reject the deleted user's remaining tokens, for example with a `profiles.deleted_at` check.
+- **Revocation.** A signed-out or deleted user's access token stays valid until `exp` (`jwt_expiry` = 3600 s in `supabase/config.jsonc`), because verification is offline. Account deletion ([me.md](api/me.md#delete-me), still a proposal) sets `profiles.deleted_at`, and `ProfileGuard` answers `401 UNAUTHENTICATED` for a profile with `deleted_at` set, so the deleted user's remaining tokens stop working before they expire.
 
 ### Local signing keys
 
 The local stack signs with the legacy HS256 secret unless it's given a key, and its JWKS endpoint is then empty. `supabase/config.jsonc` sets `auth.signing_keys_path` to `./signing_keys.json`, so each developer generates an ES256 key once ([Supabase CLI: gen signing-key](https://supabase.com/docs/reference/cli/supabase-gen-signing-key)):
 
 ```bash
-pnpm exec supabase gen signing-key --algorithm ES256    # prints one private JWK
-# save it as a one-element JSON array: supabase/signing_keys.json  [ { "kty": "EC", … } ]
+echo '[]' > supabase/signing_keys.json
+pnpm exec supabase gen signing-key --algorithm ES256 --append
 pnpm exec supabase stop && pnpm exec supabase start
 ```
 
-`supabase/signing_keys.json` is gitignored: each developer generates their own. With it, `{SUPABASE_URL}/auth/v1/.well-known/jwks.json` serves the public key and `JwtAuthGuard` verifies local tokens exactly as hosted ones. The step is part of the README's local setup.
+With `signing_keys_path` set, CLI 3.4 writes the key into that file instead of printing it: it fails when the file is missing, and without `--append` it overwrites the existing keys (a non-interactive shell accepts the prompt). The file therefore starts as an empty JSON array. `supabase/signing_keys.json` is gitignored: each developer generates their own, and CI generates a throwaway one per run. With it, `{SUPABASE_URL}/auth/v1/.well-known/jwks.json` serves the public key and `JwtAuthGuard` verifies local tokens exactly as hosted ones. The step is part of the README's local setup.
 
 ## Side effects: notifications, push and jobs
 
@@ -295,12 +295,18 @@ The email provider's variables are added when it's chosen ([notifications.md § 
 | Level | Scope | Runs against |
 | --- | --- | --- |
 | Unit (`*.spec.ts` next to the code) | Domain classes: join checks, change classification, fee shares, deadline resolution, transitions | Nothing: plain objects, `vitest run` |
-| Integration (`test/integration/`) | Repositories and services: SQL, locks, constraints, transactions, jobs enqueued | Local Supabase Postgres (`supabase db reset` before the run). Each test runs in a transaction that's rolled back. The explicit `Executor` argument makes that possible. |
+| Integration (`test/integration/*.integration-spec.ts`, `pnpm --filter api test:integration`) | Repositories and services: SQL, locks, constraints, RLS, transactions, jobs enqueued | Local Supabase Postgres (`supabase db reset` before the run), connected through `DATABASE_URL` from `api/.env`. Each test runs in a transaction that's rolled back (`rolledBack` in `test/integration/database.ts`, a Kysely controlled transaction). The explicit `Executor` argument makes that possible. |
 | End-to-end (`test/*.e2e-spec.ts`) | HTTP contract: status codes, error codes, JSON shape | The Nest app via supertest, with tokens from local Auth (users created through the Auth admin API) ([NestJS: testing](https://docs.nestjs.com/fundamentals/testing)) |
 
 Concurrency rules get explicit tests: two parallel joins for the last spot, a join racing the deadline job, two deadline jobs for the same session.
 
-CI currently runs lint, unit tests and build. Integration and end-to-end tests need the Supabase stack in CI ([supabase/setup-cli](https://github.com/supabase/setup-cli) and `supabase start`). That job is added together with the first repository.
+CI (`.github/workflows/ci.yml`):
+
+| Job | Steps |
+| --- | --- |
+| `api` | Lint, unit tests, build |
+| `db` | Generates a throwaway ES256 signing key, `supabase start` without the services the tests don't use (Realtime, Storage, PostgREST, Studio, …), writes `api/.env` from `supabase status -o env`, regenerates the database types and fails on a diff, runs integration and end-to-end tests. The CLI comes from the workspace's `supabase` dev dependency, so [supabase/setup-cli](https://github.com/supabase/setup-cli) isn't needed ([Supabase: managing environments](https://supabase.com/docs/guides/deployment/managing-environments)). |
+| `app` | `flutter analyze`, `flutter test` |
 
 ## OpenAPI
 

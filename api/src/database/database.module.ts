@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 import type { AppConfigService } from '../config/env.js';
-import type { Database } from './database.types.js';
+import type { Database } from './executor.js';
 
 @Global()
 @Module({

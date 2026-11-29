@@ -21,12 +21,12 @@ sequenceDiagram
 ```
 
 - The app never writes through Realtime. Sending always goes through the API, which enforces blocks, message requests, archive state and attachment rules ([chats.md](api/chats.md#post-chatsidmessages)).
-- Realtime reads the write-ahead log and checks the subscriber's access to each row with the `messages` select policy ([database.md § Row level security](database.md#row-level-security)). A user who isn't a member of the room receives nothing, even with a forged filter.
-- The payload is the raw row (`id`, `chat_room_id`, `sender_id`, `content`, `sent_at`, `unsent_at`), not the API's [Message](api/objects.md#message) object. It has no sender profile and no attachments.
+- Realtime reads the write-ahead log and checks the subscriber's access to each row with the `messages` select policy, `using (private.is_chat_member(chat_room_id))`. The membership lookup is a `security definer` function because `chat_members` has RLS with no policy, and a plain subquery in the policy would see no rows ([database.md § Row level security](database.md#row-level-security)). A user who isn't a member of the room receives nothing, even with a forged filter.
+- The payload is the raw row (`id`, `chat_room_id`, `sender_id`, `kind`, `event`, `subject_id`, `content`, `sent_at`, `unsent_at`), not the API's [Message](api/objects.md#message) object. It has no sender profile and no attachments.
 
 ## Database setup
 
-In the migration that creates `messages`:
+In the migration that creates `messages` (`create_chats`), together with the policy, its function and `grant select on public.messages to authenticated`:
 
 ```sql
 alter publication supabase_realtime add table public.messages;
@@ -70,7 +70,8 @@ await supabase.removeChannel(channel);
 | --- | --- |
 | `INSERT`, `sender_id` = me | Already shown from the `POST` response (matched by the client-generated `id`). Ignore. |
 | `INSERT`, plain text, sender known | Insert into the list from the payload. |
-| `INSERT` with attachments, or unknown sender | `GET /v1/chats/{room}/messages?after={last_known_id}` and merge by `id`. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. |
+| `INSERT`, `kind = system`, sender and `subject_id` known | Insert the event line from `event`, rendered in the reader's language ([chats.md § System messages](api/chats.md#system-messages)). |
+| `INSERT` with attachments, or unknown sender or subject | `GET /v1/chats/{room}/messages?after={last_known_id}` and merge by `id`. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. |
 | `UPDATE` with `unsent_at` set | Replace the bubble with "Message unsent". `content` is `null` in the payload. |
 
 Then `POST /v1/chats/{room}/read` while the screen is in the foreground.

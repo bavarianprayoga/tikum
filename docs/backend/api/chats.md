@@ -14,11 +14,13 @@ Sending goes through the API. Receiving while the chat is open goes through Supa
 
 Only members can read or write a room. Non-members get `404 NOT_FOUND`.
 
+Every room records who started it in `chat_rooms.created_by` (*proposed column*): the host for a session chat, the caller of `POST /chats` otherwise.
+
 ## Message requests
 
 A direct chat started by someone who isn't the recipient's friend is a message request (design decision 2.2):
 
-- `request_status = pending` from creation. The recipient sees the room under Requests (`is_incoming_request = true`), with the sender's attendance record and the reason they wrote.
+- `request_status = pending` from creation. The recipient, the member who isn't `created_by`, sees the room under Requests (`is_incoming_request = true`), with the sender's attendance record and the reason they wrote.
 - The sender sees the room in their normal list and can keep sending until the recipient decides.
 - The recipient can accept (`PATCH request_status: accepted`), delete (`declined`) or block. Replying also accepts.
 - While `pending`, the recipient's `last_read_at` is hidden from the sender, so reading creates no pressure to reply.
@@ -40,7 +42,7 @@ A block in either direction always answers `403 MESSAGE_NOT_ALLOWED`. This table
 | --- | --- | --- |
 | `filter` | `active` (default) | Non-archived rooms, except incoming pending requests and declined requests. Includes the caller's own outgoing requests. |
 | | `archived` | Archived session chats ("Archived" section). |
-| | `requests` | Incoming pending message requests. |
+| | `requests` | Incoming pending message requests: `request_status = pending` and `created_by` isn't the caller. |
 | `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). |
 
 Sorted by the last message's `sent_at` descending, falling back to `created_at` for rooms without messages. Rooms without any message are hidden from the recipient (a request only appears once it says something).
@@ -62,7 +64,7 @@ Starts a direct message or a group chat.
 | Type | Rules | Result |
 | --- | --- | --- |
 | `direct` | `user_id` exists, isn't the caller, isn't blocked either way; `message_permission` allows it (table above) | Existing room between the two: `200` with it. Otherwise `201` with a new room. `request_status = pending` when they aren't friends. |
-| `group` | `name` 1–50 characters; `member_ids` 1–49 distinct friends of the caller (`403 NOT_FRIENDS`) | `201` with a new room. Members: the caller plus `member_ids`. |
+| `group` | `name` 1–50 characters; `member_ids` 1–49 distinct friends of the caller (`403 NOT_FRIENDS`) | `201` with a new room. Members: the caller plus `member_ids`. A `group_created` system message, sender the caller. |
 
 Uniqueness of a direct room per pair is enforced in the transaction with `pg_advisory_xact_lock` on the sorted pair of user ids. The schema has no column that could carry a unique index ([database.md](../database.md#chat_rooms)).
 
@@ -96,7 +98,26 @@ Adds people to a group chat. Added: design decision 2.2, "members can add people
 
 Group rooms only (`400 VALIDATION_FAILED` otherwise). Each id must be one of the caller's friends (`403 NOT_FRIENDS`). Existing members are skipped. The total stays ≤ 50.
 
+**Effects:** one `member_added` system message per added user, sender the caller, subject the added user.
+
 **Responses:** `200` [ChatRoom](objects.md#chatroom) with `members`.
+
+## System messages
+
+Centred event lines in a chat ("Bima joined the session", "Bima added Sari to the group"). They are `messages` rows with `kind = system`, an `event`, no `content` and no attachments (*proposed columns*, [database.md § messages](../database.md#messages)). The API inserts them in the transaction of the operation that causes them. The app renders the line from `event`, `sender` and `subject` in the reader's language, so a row reads correctly in both `en` and `id`.
+
+| `event` | Inserted by | Room | `sender` (actor) | `subject` | App line (en) |
+| --- | --- | --- | --- | --- | --- |
+| `group_created` | [`POST /chats`](#post-chats) with `type: group` | The new group | Creator | — | Bima created the group |
+| `member_added` | [`POST /chats/{id}/members`](#post-chatsidmembers), one per added user | The group | The member who added | The added user | Bima added Sari to the group |
+| `joined_session` | Joining a session: [`POST /sessions/{id}/join`](participation.md#post-sessionsidjoin) (direct join or valid invitation), approval in [`PATCH /sessions/{id}/participants/{user_id}`](participation.md#patch-sessionsidparticipantsuser_id), acceptance in [`PATCH /invitations/{id}`](participation.md#patch-invitationsid) | The session chat | The new participant | — | Bima joined the session |
+| `left_session` | [`POST /sessions/{id}/leave`](participation.md#post-sessionsidleave) by a `joined` participant | The session chat | The participant who left | — | Bima left the session |
+| `rescheduled` | [`POST /sessions/{id}/reschedule`](sessions.md#post-sessionsidreschedule) | The old session's chat (archived in the same transaction) | Host | — | Lina rescheduled the session to Sun 16 Nov (date from the session's `rescheduled_to`) |
+| `cancelled` | [`POST /sessions/{id}/cancel`](sessions.md#post-sessionsidcancel) | The session chat (archived in the same transaction) | Host | — | Lina cancelled the session |
+
+System cancellations by the deadline and start jobs (`cancel_reason = 'under_minimum'`) insert no system message: they have no actor, and `sender_id` is not null. The archived chat's header states the cancellation.
+
+System messages don't count towards `unread_count` and send no push. They can't be unsent: `DELETE /chats/{id}/messages/{message_id}` answers `404 NOT_FOUND` for them.
 
 ## `GET /chats/{id}/messages`
 
@@ -156,7 +177,7 @@ After commit, Realtime delivers the new row to members with the room open (UC-08
 
 ## `DELETE /chats/{id}/messages/{message_id}`
 
-Unsend (Fungsi 8). Sender only (`404 NOT_FOUND` for others). Not in archived rooms (`409 CHAT_ARCHIVED`).
+Unsend (Fungsi 8). Sender only, text messages only (`404 NOT_FOUND` otherwise). Not in archived rooms (`409 CHAT_ARCHIVED`).
 
 **Effects:** `unsent_at = now()`, `content = null`, attachment rows deleted. After commit the Storage objects are deleted. The update reaches open chats through Realtime. Unsending is final. The app's undo snackbar delays this request instead of reverting it.
 

@@ -50,8 +50,8 @@ UC-02. No body.
 
 | Case | Result | Side effects |
 | --- | --- | --- |
-| The caller has a valid `pending` invitation | `joined`, and the invitation becomes `accepted` (as in [`PATCH /invitations/{id}`](#patch-invitationsid)) | Chat membership; host gets `participant_joined` |
-| `privacy` is `open` or `friend_only` | `joined`, `joined_at = now()` (S-1) | Chat membership (S-1 step 2); host gets `participant_joined` (S-1 step 3) |
+| The caller has a valid `pending` invitation | `joined`, and the invitation becomes `accepted` (as in [`PATCH /invitations/{id}`](#patch-invitationsid)) | Chat membership and a `joined_session` system message ([chats.md](chats.md#system-messages)); host gets `participant_joined` |
+| `privacy` is `open` or `friend_only` | `joined`, `joined_at = now()` (S-1) | Chat membership (S-1 step 2) and a `joined_session` system message ([chats.md](chats.md#system-messages)); host gets `participant_joined` (S-1 step 3) |
 | `privacy` is `request` | `pending` (S-2) | Host gets `join_request` (S-2 step 2) |
 
 A `pending` request doesn't hold a spot. Capacity is checked again on approval. An invite link for a `request` session ends here too, and the host approves (design decision 8.1).
@@ -64,7 +64,7 @@ Fungsi 4. No body.
 
 | Caller's status | Result |
 | --- | --- |
-| `joined`, not host | Allowed while `now < confirmation_deadline` (design decision 9); otherwise `409 DEADLINE_PASSED`, and the app shows Contact host. Status becomes `left`. The `chat_members` row is deleted. The host gets `participant_left`. For `split_total`, if `fee_per_person.current` rose, the remaining joined participants get `price_changed`. |
+| `joined`, not host | Allowed while `now < confirmation_deadline` (design decision 9); otherwise `409 DEADLINE_PASSED`, and the app shows Contact host. Status becomes `left`. The `chat_members` row is deleted and a `left_session` system message is inserted ([chats.md](chats.md#system-messages)). The host gets `participant_left`. For `split_total`, if `fee_per_person.current` rose, the remaining joined participants get `price_changed`. |
 | `pending` | The request is withdrawn: the participation row is deleted. No notification. |
 | host | `409 HOST_CANNOT_LEAVE` |
 | none, `left`, `rejected`, `expired` | `200`, nothing changes |
@@ -104,7 +104,7 @@ UC-05: approve or reject a join request. Host only.
 
 | `status` | Checks | Effects |
 | --- | --- | --- |
-| `joined` (approve) | Participation is `pending` (`409 REQUEST_NOT_PENDING`); `now < confirmation_deadline` (`409 DEADLINE_PASSED`, design decision 6.1); `available_slots > 0` under the session lock (`409 SESSION_FULL`, UC-05 alternate flow 4a) | `joined_at = now()`, chat membership (step 6); the requester gets `request_approved` (step 7) |
+| `joined` (approve) | Participation is `pending` (`409 REQUEST_NOT_PENDING`); `now < confirmation_deadline` (`409 DEADLINE_PASSED`, design decision 6.1); `available_slots > 0` under the session lock (`409 SESSION_FULL`, UC-05 alternate flow 4a) | `joined_at = now()`, chat membership (step 6) and a `joined_session` system message, sender the requester ([chats.md](chats.md#system-messages)); the requester gets `request_approved` (step 7) |
 | `rejected` | Participation is `pending` | The requester gets `request_rejected` (S-1, then step 7) |
 
 **Responses:** `200` [Participant](objects.md#participant). `403 NOT_HOST`, `404 NOT_FOUND` (no participation for that user).
@@ -167,7 +167,7 @@ UC-03. Only the invited user may change it (`404 NOT_FOUND` for anyone else).
 
 | From → to | Allowed when | Effects |
 | --- | --- | --- |
-| `pending` → `accepted` | Valid | Participation becomes `joined` directly, also on `request` sessions, because the host chose the person (design decision 8.3). Chat membership. The host gets `participant_joined` (steps 5–8). |
+| `pending` → `accepted` | Valid | Participation becomes `joined` directly, also on `request` sessions, because the host chose the person (design decision 8.3). Chat membership and a `joined_session` system message ([chats.md](chats.md#system-messages)). The host gets `participant_joined` (steps 5–8). |
 | `pending` → `declined` | Always | None (S-1). |
 | `declined` → `accepted` | Valid | As `pending` → `accepted`. |
 | `declined` → `pending` | Valid | Undo of a decline from the app's snackbar. |
