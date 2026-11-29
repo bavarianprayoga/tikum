@@ -127,13 +127,15 @@ Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{pla
 | Endpoint | Candidates | Rule | Why |
 | --- | --- | --- | --- |
 | `GET /places/{place_id}` | The areas of the city named by level 2 | Steps 1–5 | Google's level 2 carries the city type (`Kota`, `Kabupaten`). |
-| [`GET /places/reverse-geocode`](#get-placesreverse-geocode) | `nearby_areas`, the 6 areas nearest the pin | Steps 1, 2, 4, 5 (step 3 skipped) | The host can only save one of those 6 (`AREA_NOT_NEAR_PIN`, [conventions.md](conventions.md)), and OpenStreetMap-based addresses (OpenCage) name the city without a type (`Tangerang Selatan`), which step 3 can't match. Applies to both geocoders. |
+| [`GET /places/reverse-geocode`](#get-placesreverse-geocode) | `nearby_areas`, the 6 areas nearest the pin | Steps 1, 2, 4, 5 (step 3 skipped) | For a dropped pin the host can only save one of those 6 (`AREA_NOT_NEAR_PIN`, [sessions.md § Validation](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)), and OpenStreetMap-based addresses (OpenCage) name the city without a type (`Tangerang Selatan`), which step 3 can't match. Applies to both geocoders. |
 
 1. Read levels 2 (city or regency), 3 (kecamatan) and 4 (kelurahan). From Google: `addressComponents` whose `types` contains `administrative_area_level_N`; the name is `longText`, or `long_name` from Geocoding. From OpenCage: see [the mapping](#get-placesreverse-geocode). Ignore RT, RW and street numbers.
 2. Normalise names: lowercase; strip a leading `Kecamatan`, `Kec.`, `Kota Administrasi`, `Kota Adm.`, `Kota`, `Kabupaten`, `Kab.`; strip spaces and punctuation. ⊕ `Kota Administrasi` is the unabbreviated `Kota Adm.` (Kemendagri's spelling for the Jakarta cities).
 3. Match the city by name and type (`kota` or `kabupaten`, *proposed column* `districts.city_type`). Without the type, Kota Tangerang and Kabupaten Tangerang look the same. The type comes from the level-2 prefix (`Kota`, `Kota Adm.`, `Kota Administrasi` → `kota`; `Kabupaten`, `Kab.` → `kabupaten`); a level-2 name without one of these prefixes can't be typed and matches nothing.
 4. Match the kelurahan within that city (or among `nearby_areas` for a dropped pin). If two share a name, use the kecamatan to choose; if the kecamatan doesn't single one out, there is no match.
 5. No match, or no level 4: `area` is `null` and the host must pick one of `nearby_areas` before saving.
+
+A place's `area` can lie outside `nearby_areas`. The host can still save it: `POST` and `PATCH /sessions` repeat steps 1–5 from a Place Details call with `addressComponents,location` only (Place Details Essentials, where this endpoint's mask is Place Details Pro), while the pin stays within 10 m of the place ([sessions.md § Validation](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)).
 
 Data access: the API lists the distinct (`city`, `city_type`) pairs of `districts`, picks the city in TypeScript, then loads that city's areas (`areas.city` joined to `districts.city_type`, served by the btree on `areas (city, name)`) and matches them in TypeScript. The normalisation exists once, in `AreaMatcher`, not again in SQL. `nearby_areas` are always the 6 areas nearest `location`, the same query as [`GET /areas/nearby`](#get-areasnearby).
 

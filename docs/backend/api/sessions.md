@@ -2,6 +2,8 @@
 
 Finding, creating and managing sessions. Thesis: UC-01 (Mencari sesi), UC-04 (Membuat sesi), UC-06 (Mengelola sesi), UC-07 (Menjadwalkan ulang sesi). Response object: [Session](objects.md#session).
 
+**Implementation status.** `GET /sessions/{id}`, `POST /sessions`, `PATCH /sessions/{id}`, `DELETE /sessions/{id}` and `POST /sessions/{id}/cancel` are implemented without their scheduled jobs and notifications: no job is scheduled, moved or found later, and no `session_updated` or `session_cancelled` notification is created. Those land with pg-boss, the `JobScheduler` and the notification factory ([jobs.md](../jobs.md), [notifications.md](../notifications.md)). Until then a published session stays `open` past its deadline and start unless a regular edit confirms it. `GET /home`, `GET /sessions` and reschedule are later slices.
+
 ## Visibility
 
 A session is visible to the caller unless:
@@ -9,7 +11,7 @@ A session is visible to the caller unless:
 - it's a `draft` and the caller isn't the host,
 - the host blocked the caller or the caller blocked the host.
 
-Hidden sessions answer `404 NOT_FOUND` everywhere. The lists (Home and search) apply more filters, described per endpoint.
+Hidden sessions answer `404 NOT_FOUND` everywhere, including the host-only endpoints: for a hidden session they answer `404 NOT_FOUND`, for a visible session of another host `403 NOT_HOST` ([conventions.md § Errors](conventions.md#errors), 403 vs 404). The lists (Home, search, [`GET /me/sessions`](me.md#get-mesessions)) apply more filters, described per endpoint.
 
 ## `GET /home`
 
@@ -68,7 +70,11 @@ Implementation: `ST_DWithin(sessions.location, origin, max_distance_km * 1000)` 
 
 ## `GET /sessions/{id}`
 
-**Responses:** `200` [Session](objects.md#session). `404 NOT_FOUND` when not visible.
+| Param | Notes |
+| --- | --- |
+| `lat`, `lng` | Optional current location, for `distance_km`, sent together. Without it the centre of the caller's home district is used. *Added*, as on `GET /home` and `GET /sessions`. |
+
+**Responses:** `200` [Session](objects.md#session). `404 NOT_FOUND` when not visible. `400 VALIDATION_FAILED` for a malformed id or only one of `lat`/`lng`.
 
 Anyone who can see a session can open it, including `friend_only` sessions reached through a profile. Joining enforces the privacy rule.
 
@@ -107,21 +113,34 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
 | Rule | Field in `issues[].path` |
 | --- | --- |
 | `name` 1–80, `description` ≤ 2000, `location_note` ≤ 200 characters | the field |
-| `category_id` exists. `custom_category` (1–30 characters) is required when the category is `others` and must be `null` otherwise. | `custom_category` |
+| `name`, `category_id`, `start_time`, `end_time`, `place_name`, `address`, `location`, `area_id`, `fee_type`, `min_participants`, `max_participants` and `privacy` are required (not `null`) | the field |
+| `category_id` exists | `category_id` |
+| `custom_category` (1–30 characters) is required when the category is `others` and must be `null` otherwise | `custom_category` |
 | `start_time ≥ now + 1 h` (design decision 5.2) | `start_time` |
 | `end_time > start_time` | `end_time` |
-| `confirmation_deadline` defaults to `start_time − 1 h`. If given: `now < confirmation_deadline ≤ start_time − 1 h` | `confirmation_deadline` |
-| `place_name`, `address`, `location` and `area_id` are required | the field |
-| `area_id` is one of the 6 areas nearest to `location` | `area_id`, code `AREA_NOT_NEAR_PIN` |
+| `confirmation_deadline` defaults to `start_time − 1 h`. If given: `now < confirmation_deadline ≤ start_time − 1 h`. A start less than 1 h away is reported on `start_time` only. | `confirmation_deadline` |
 | `fee_type = free` ⇒ `fee_amount = 0`; otherwise `fee_amount ≥ 1000` | `fee_amount` |
-| `2 ≤ min_participants ≤ max_participants ≤ 100` | `min_participants` / `max_participants` |
+| `2 ≤ min_participants ≤ max_participants ≤ 100` | `min_participants` (cross-field), `min_participants` / `max_participants` (range) |
 | `0 ≤ reserved_slots ≤ max_participants − 1` (the host takes a spot) | `reserved_slots` |
 | `privacy` is `open`, `request` or `friend_only` | `privacy` |
-| `auto_cancel` defaults to `false` | |
+| `fee_amount`, `reserved_slots` and `auto_cancel` default to `0`, `0` and `false` | |
+| `area_id` is one of the 6 areas nearest to `location`, or the area matched for `place_id` while `location` is within 10 m of the place | Not an issue: the top-level code `400 AREA_NOT_NEAR_PIN` |
+
+Domain rules report `code: "custom"` ([conventions.md § Errors](conventions.md#errors)). `AREA_NOT_NEAR_PIN` is checked only once every other rule passes: when both apply, the answer is `400 VALIDATION_FAILED`.
+
+**The area rule.** The host picks the area from the `area` and `nearby_areas` of [`GET /places/{place_id}`](reference-data.md#get-placesplace_id) or [`GET /places/reverse-geocode`](reference-data.md#get-placesreverse-geocode). A place's `area` is matched by its city, so it can lie outside the 6 nearest (a kelurahan whose centroid is far from the venue). On save:
+
+| Case | Accepted `area_id` |
+| --- | --- |
+| Any session | One of the 6 areas nearest `location`, the query of [`GET /areas/nearby`](reference-data.md#get-areasnearby). |
+| `place_id` set and `location` within 10 m of Google's location for the place | Also the area matched for the place, from a fresh Place Details call with `X-Goog-FieldMask: addressComponents,location` (the Place Details Essentials SKU, [Place Details (New)](https://developers.google.com/maps/documentation/places/web-service/place-details)) and the city-based matching of [§ Area matching](reference-data.md#get-placesplace_id). |
+| A dropped pin (`place_id: null`), or a place's pin dragged further than 10 m | The 6 nearest only. |
+
+Google is called only when `area_id` isn't one of the 6 nearest and `place_id` is set, before the transaction ([architecture.md § Side effects](../architecture.md#side-effects-notifications-push-and-jobs)). A `place_id` Google doesn't know, or a place without a matched area, falls back to the 6 nearest. A failed call answers `502 UPSTREAM_UNAVAILABLE`. 10 m is the distance within which the pin still marks the place: it absorbs coordinates the app rounds (4 decimals are at most about 8 m off), and a pin dragged further marks another spot.
 
 ### Validation for `status: "draft"`
 
-Every field except `status` is optional and may be `null`. Fields that are present get the per-field format checks (types, lengths, enum values, `area_id` near the pin when both are present). Cross-field and clock rules are checked when the draft is published.
+Every field except `status` is optional, and every nullable column may be `null`. `fee_amount`, `reserved_slots` and `auto_cancel` are `not null` columns with defaults, so they take a value, not `null`. Fields that are present get the per-field format checks (types, lengths, enum values, `category_id` exists, the area rule when the pin and the area are both set). A `PATCH` applies the area rule only when it sends `place_id`, `location` or `area_id`: a stored pair was checked when it was saved, so other edits and publishing don't call Google again. Of the cross-field rules, a draft is held to those the table's check constraints enforce for every status ([database.md § sessions](../database.md#sessions)): `end_time > start_time`, `confirmation_deadline ≤ start_time − 1 h`, `fee_type = free` ⇒ `fee_amount = 0`, `min_participants ≤ max_participants`, `reserved_slots ≤ max_participants − 1`, each when both fields are set. Required fields, the `others` rule, the 1 000 minimum fee and the clock rules are checked when the draft is published.
 
 ### Effects
 
@@ -134,9 +153,9 @@ Every field except `status` is optional and may be `null`. Fields that are prese
 
 `status: "draft"`: insert the session only. Drafts have no chat room and no jobs (class diagram: "sesi berstatus draf belum memiliki ruang obrolan").
 
-**Responses:** `201` [Session](objects.md#session). `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`.
+**Responses:** `201` [Session](objects.md#session). `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `502 UPSTREAM_UNAVAILABLE` (the Place Details call of the area rule).
 
-The cover photo is attached afterwards with [`POST /uploads`](uploads.md) (`purpose: session_cover`) and `PATCH /sessions/{id}`, because the object path contains the session id. "Host again" (design decision 5.9) is a client-side pre-fill of this request from an ended session.
+The cover photo is attached afterwards with [`POST /uploads`](uploads.md) (`purpose: session_cover`) and `PATCH /sessions/{id}`, because the object path contains the session id. `POST /sessions` therefore doesn't take `cover_photo_path` (an unknown key, `400 VALIDATION_FAILED`). "Host again" (design decision 5.9) is a client-side pre-fill of this request from an ended session.
 
 ## `PATCH /sessions/{id}`
 
@@ -144,7 +163,7 @@ Edits a session or completes a draft. Host only (`403 NOT_HOST`).
 
 ### Drafts
 
-Any field from `POST /sessions` can be set or cleared. `"status": "open"` publishes the draft: the merged draft must pass the full `open` validation, and the effects of `POST /sessions` apply. Creating the session from the draft consumes the draft (design decision 5.8).
+Any field from `POST /sessions`, and `cover_photo_path`, can be set or cleared. `"status": "open"` publishes the draft: the merged draft must pass the full `open` validation, and the effects of `POST /sessions` apply. Creating the session from the draft consumes the draft (design decision 5.8): the row keeps its id and becomes `open`. A draft whose `start_time` has passed loses `start_time`, `end_time` and `confirmation_deadline` on its next edit, as it already reads without them ([me.md § GET /me/sessions](me.md#get-mesessions)).
 
 ### Published sessions
 
@@ -184,15 +203,24 @@ The API classifies each changed field. If any change is important, it saves noth
 
 Fields sent with their current value count as unchanged.
 
+| Detail | Rule |
+| --- | --- |
+| Order of checks | `SESSION_NOT_EDITABLE`, then `IMPORTANT_CHANGE` (all important fields at once), then `DEADLINE_PASSED`, then `VALIDATION_FAILED` on the edited session (the `open` rules without `start_time ≥ now + 1 h`; `now < confirmation_deadline` only for a new deadline). |
+| `min_participants` decrease | Classified by the `fee_type` the session has after the edit. |
+| Switch to `free` | Send `"fee_amount": 0` with it; `fee_type = free` with another amount fails on `fee_amount`. |
+| `reserved_slots` increase beyond `available_slots` | `400 VALIDATION_FAILED` on `reserved_slots`: the stored rule is `reserved_slots ≤ max_participants − joined_count`. |
+| `confirmation_deadline: null` | The default, `start_time − 1 h`. |
+| `status` | Only `"open"`, and only on a draft. On a published session `400 VALIDATION_FAILED` unless it equals the current status. |
+
 **Effects of a regular edit**, in one transaction: update the row and `updated_at`. Notify joined participants (not the host) and pending requesters with `session_updated`. A changed deadline moves the deadline job and the deadline reminder ([jobs.md § Idempotency](../jobs.md#idempotency)). On an `open` session whose deadline has passed, an edit that brings `joined_count + reserved_slots` up to `min_participants` (more reserved spots, a lower minimum) also confirms it ([jobs.md](../jobs.md#session-confirmation-deadline)).
 
-**Responses:** `200` [Session](objects.md#session). `409 IMPORTANT_CHANGE`, `409 SESSION_NOT_EDITABLE`, `409 DEADLINE_PASSED`, `403 NOT_HOST`, `400 VALIDATION_FAILED`.
+**Responses:** `200` [Session](objects.md#session). `409 IMPORTANT_CHANGE`, `409 SESSION_NOT_EDITABLE`, `409 DEADLINE_PASSED`, `403 NOT_HOST`, `404 NOT_FOUND`, `400 VALIDATION_FAILED`, `400 INVALID_FILE_PATH` (`cover_photo_path`, [uploads.md](uploads.md#referencing-an-uploaded-file)), `400 AREA_NOT_NEAR_PIN` and `502 UPSTREAM_UNAVAILABLE` (drafts, the area rule). A replaced or removed cover is deleted after the commit ([storage.md § Retention](../storage.md#retention-and-cleanup)).
 
 ## `DELETE /sessions/{id}`
 
 Deletes a draft. Added for the drafts sheet (design decision 5.8). Host only.
 
-**Responses:** `204`. `409 NOT_A_DRAFT` for any other status (cancel instead). The cover object, if any, is deleted after commit.
+**Responses:** `204`. `409 NOT_A_DRAFT` for any other status (cancel instead), `403 NOT_HOST`, `404 NOT_FOUND`. The cover object, if any, is deleted after commit.
 
 ## `POST /sessions/{id}/cancel`
 
@@ -217,7 +245,7 @@ UC-06 S-2. Host only.
 
 Scheduled jobs find the session cancelled and do nothing.
 
-**Responses:** `200` [Session](objects.md#session). `409 SESSION_NOT_CANCELLABLE`, `403 NOT_HOST`.
+**Responses:** `200` [Session](objects.md#session). `409 SESSION_NOT_CANCELLABLE`, `403 NOT_HOST`, `404 NOT_FOUND`, `400 VALIDATION_FAILED`.
 
 ## `POST /sessions/{id}/reschedule`
 

@@ -19,7 +19,7 @@ sequenceDiagram
 
 ## `POST /uploads`
 
-**Implemented purposes:** `avatar`. `session_cover` and `chat_media` land with the sessions and chats endpoints; until then the API rejects them with `400 VALIDATION_FAILED`.
+**Implemented purposes:** `avatar` and `session_cover`. `chat_media` lands with the chats endpoints; until then the API rejects it with `400 VALIDATION_FAILED`.
 
 ```json
 {
@@ -59,7 +59,7 @@ The API picks the object name, so clients can't overwrite each other's files or 
 
 The URL is valid for 2 hours (fixed by Supabase, [createSignedUploadUrl](https://supabase.com/docs/reference/javascript/storage-from-createsigneduploadurl)). The app uploads with `supabase.storage.from(bucket).uploadToSignedUrl(path, token, file)` ([Dart reference](https://pub.dev/documentation/supabase_flutter/latest/supabase_flutter/StorageFileApi/uploadToSignedUrl.html)). Size and type limits are enforced by the bucket configuration, so an oversized file fails at Storage, not at the API.
 
-**Errors:** `403 NOT_HOST`, `404 NOT_FOUND` (room or session not visible), `409 CHAT_ARCHIVED`, `403 MESSAGE_NOT_ALLOWED`, `400 VALIDATION_FAILED` (unsupported `content_type` for the purpose).
+**Errors:** `403 NOT_HOST`, `404 NOT_FOUND` (room or session not visible), `409 SESSION_NOT_EDITABLE` (`session_cover` on a session that is neither a draft nor editable), `409 CHAT_ARCHIVED`, `403 MESSAGE_NOT_ALLOWED`, `400 VALIDATION_FAILED` (unsupported `content_type` for the purpose, missing extra field).
 
 ## Referencing an uploaded file
 

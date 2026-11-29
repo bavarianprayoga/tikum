@@ -1,18 +1,6 @@
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 import type { z } from 'zod';
-import { DomainError } from './domain-error.js';
-
-export class ValidationFailed extends DomainError {
-  constructor(issues: readonly z.core.$ZodIssue[]) {
-    super(400, 'VALIDATION_FAILED', 'Request validation failed', {
-      issues: issues.map(({ path, code, message }) => ({
-        path,
-        code,
-        message,
-      })),
-    });
-  }
-}
+import { ValidationFailed } from './domain-error.js';
 
 /**
  * Validates every `@Body({ schema })`, `@Query({ schema })` and

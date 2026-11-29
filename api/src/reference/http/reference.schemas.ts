@@ -6,8 +6,8 @@ import { z } from 'zod';
 
 const coordinate = (min: number, max: number) =>
   z.string().trim().min(1).pipe(z.coerce.number<string>().min(min).max(max));
-const lat = coordinate(-90, 90);
-const lng = coordinate(-180, 180);
+export const lat = coordinate(-90, 90);
+export const lng = coordinate(-180, 180);
 
 export const listDistrictsQuerySchema = z.strictObject({
   q: z.string().trim().min(1).optional(),

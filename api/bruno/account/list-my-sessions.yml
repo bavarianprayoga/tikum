@@ -1,0 +1,41 @@
+info:
+  name: List my sessions
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{baseUrl}}/me/sessions?scope=upcoming&limit=20"
+  params:
+    - name: scope
+      value: upcoming
+      type: query
+    - name: limit
+      value: "20"
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items
+      operator: isArray
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The Sessions tab and the drafts sheet: [`GET /me/sessions`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#get-mesessions), items are [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session) objects. `scope` is `upcoming` (default, from 00:00 `Asia/Jakarta` today, `start_time` ascending), `past` (`start_time` descending) or `drafts` (`updated_at` descending). Pass `next_cursor` back as `cursor` for the next page; `null` is the end.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items: Session[], next_cursor: string \| null }` |
+  | 400 | `VALIDATION_FAILED` | Unknown `scope`, `limit` outside 1–50, a cursor the API didn't issue, only one of `lat`/`lng` |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |

@@ -131,6 +131,42 @@ describe('GooglePlacesProvider', () => {
     });
   });
 
+  it('locates a place on the Essentials fields only, without a session token', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(200, {
+        addressComponents: [
+          {
+            longText: 'Pondok Karya',
+            types: ['administrative_area_level_4', 'political'],
+          },
+        ],
+        location: { latitude: -6.2722, longitude: 106.7183 },
+      }),
+    );
+
+    await expect(provider.locate('ChIJ1')).resolves.toEqual({
+      location: { lat: -6.2722, lng: 106.7183 },
+      areas: { city: null, district: null, kelurahan: 'Pondok Karya' },
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(
+      'https://places.googleapis.com/v1/places/ChIJ1?languageCode=id',
+    );
+    expect(init!.headers).toEqual({
+      'X-Goog-Api-Key': KEY,
+      'X-Goog-FieldMask': 'addressComponents,location',
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      json(404, {
+        error: { code: 404, status: 'NOT_FOUND', message: 'Not found' },
+      }),
+    );
+    await expect(provider.locate('ChIJgone')).rejects.toBeInstanceOf(
+      PlaceNotFound,
+    );
+  });
+
   it('maps a details 404 or 400 to PlaceNotFound and other failures to UpstreamUnavailable', async () => {
     fetchMock.mockResolvedValueOnce(
       json(404, {

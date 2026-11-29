@@ -1,0 +1,44 @@
+info:
+  name: Cancel session
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/sessions/{{sessionId}}/cancel"
+  body:
+    type: json
+    data: |-
+      { "reason": "Court flooded after the rain." }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.status
+      operator: eq
+      value: "'cancelled'"
+    - expression: res.body.cancel_reason
+      operator: eq
+      value: "'Court flooded after the rain.'"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Cancels a session with a reason: [`POST /sessions/{id}/cancel`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#post-sessionsidcancel). Run **Create session** first. The session chat is archived with a `cancelled` system message, and pending requests and invitations expire. A second run on the same session answers `409 SESSION_NOT_CANCELLABLE`.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | Cancelled; the body is the [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session) |
+  | 400 | `VALIDATION_FAILED` | `reason` missing, empty or over 300 characters |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `NOT_HOST` | The caller doesn't host the session |
+  | 404 | `NOT_FOUND` | No such session, someone else's draft, or a block |
+  | 409 | `SESSION_NOT_CANCELLABLE` | Started, or not `open`/`confirmed` |

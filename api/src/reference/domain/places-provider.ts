@@ -12,13 +12,17 @@ export interface PlaceSuggestion {
   secondaryText: string;
 }
 
-export interface PlaceDetails {
+/** Where the provider puts a place, and its administrative areas. */
+export interface PlaceLocation {
+  location: LatLng;
+  areas: AdministrativeAreas;
+}
+
+export interface PlaceDetails extends PlaceLocation {
   placeId: string;
   name: string;
   address: string;
-  location: LatLng;
   googleMapsUri: string;
-  areas: AdministrativeAreas;
 }
 
 export class PlaceNotFound extends DomainError {
@@ -55,4 +59,11 @@ export abstract class PlacesProvider {
     placeId: string,
     sessionToken: string | null,
   ): Promise<PlaceDetails>;
+
+  /**
+   * `details` reduced to the location and areas, on the cheapest tier that
+   * has them, to check a saved session's area. Throws `PlaceNotFound` like
+   * `details`.
+   */
+  abstract locate(placeId: string): Promise<PlaceLocation>;
 }

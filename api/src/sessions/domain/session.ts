@@ -1,0 +1,629 @@
+import {
+  DomainError,
+  ValidationFailed,
+  type ValidationIssue,
+} from '../../common/domain-error.js';
+import type { LatLng } from '../../reference/domain/places-provider.js';
+
+export type SessionStatus =
+  'draft' | 'open' | 'confirmed' | 'cancelled' | 'rescheduled' | 'finished';
+export type FeeType = 'free' | 'per_person' | 'split_total';
+export type Privacy = 'open' | 'request' | 'friend_only';
+
+/** The fields a host sets through `POST` and `PATCH /sessions` (docs/backend/api/sessions.md). */
+export interface SessionFields {
+  name: string | null;
+  description: string | null;
+  categoryId: number | null;
+  customCategory: string | null;
+  coverPhotoPath: string | null;
+  startTime: Date | null;
+  endTime: Date | null;
+  confirmationDeadline: Date | null;
+  placeId: string | null;
+  placeName: string | null;
+  address: string | null;
+  location: LatLng | null;
+  locationNote: string | null;
+  areaId: number | null;
+  feeType: FeeType | null;
+  feeAmount: number;
+  minParticipants: number | null;
+  maxParticipants: number | null;
+  reservedSlots: number;
+  privacy: Privacy | null;
+  autoCancel: boolean;
+}
+
+export interface SessionState extends SessionFields {
+  id: string;
+  hostId: string;
+  status: SessionStatus;
+  cancelReason: string | null;
+  /** Participations with status `joined`, host included. */
+  joinedCount: number;
+}
+
+/** A partial update: omitted fields stay, `null` clears a nullable one. */
+export type SessionPatch = Partial<SessionFields>;
+
+/** What the rules need besides the session: the clock and the categories (for `others`). */
+export interface SessionRules {
+  now: Date;
+  categories: readonly { id: number; slug: string }[];
+}
+
+/**
+ * Request field names, in the order of the `POST /sessions` body. Issue paths
+ * and `important_fields` use them.
+ */
+const FIELD_NAMES = {
+  name: 'name',
+  description: 'description',
+  categoryId: 'category_id',
+  customCategory: 'custom_category',
+  coverPhotoPath: 'cover_photo_path',
+  startTime: 'start_time',
+  endTime: 'end_time',
+  confirmationDeadline: 'confirmation_deadline',
+  placeId: 'place_id',
+  placeName: 'place_name',
+  address: 'address',
+  location: 'location',
+  locationNote: 'location_note',
+  areaId: 'area_id',
+  feeType: 'fee_type',
+  feeAmount: 'fee_amount',
+  minParticipants: 'min_participants',
+  maxParticipants: 'max_participants',
+  reservedSlots: 'reserved_slots',
+  privacy: 'privacy',
+  autoCancel: 'auto_cancel',
+} as const satisfies Record<keyof SessionFields, string>;
+
+type Field = keyof SessionFields;
+const FIELDS = Object.keys(FIELD_NAMES) as Field[];
+
+/** Required for every status except `draft` (the `sessions_complete_check` constraint). */
+const REQUIRED: readonly Field[] = [
+  'name',
+  'categoryId',
+  'startTime',
+  'endTime',
+  'placeName',
+  'address',
+  'location',
+  'areaId',
+  'feeType',
+  'minParticipants',
+  'maxParticipants',
+  'privacy',
+];
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** The smallest non-free fee (sessions.md § Validation). */
+const MIN_FEE = 1000;
+
+export class SessionNotFound extends DomainError {
+  constructor() {
+    super(404, 'NOT_FOUND', 'Session not found');
+  }
+}
+
+export class NotHost extends DomainError {
+  constructor() {
+    super(403, 'NOT_HOST', "Only the session's host may do this");
+  }
+}
+
+export class SessionNotEditable extends DomainError {
+  constructor() {
+    super(
+      409,
+      'SESSION_NOT_EDITABLE',
+      'The session has started or is no longer open or confirmed',
+    );
+  }
+}
+
+export class ImportantChange extends DomainError {
+  constructor(fields: string[]) {
+    super(409, 'IMPORTANT_CHANGE', 'These changes create a new session.', {
+      important_fields: fields,
+    });
+  }
+}
+
+export class DeadlinePassed extends DomainError {
+  constructor() {
+    super(409, 'DEADLINE_PASSED', 'The confirmation deadline has passed');
+  }
+}
+
+export class NotADraft extends DomainError {
+  constructor() {
+    super(409, 'NOT_A_DRAFT', 'Only drafts can be deleted; cancel instead');
+  }
+}
+
+export class SessionNotCancellable extends DomainError {
+  constructor() {
+    super(
+      409,
+      'SESSION_NOT_CANCELLABLE',
+      'The session has started or is no longer open or confirmed',
+    );
+  }
+}
+
+export class AreaNotNearPin extends DomainError {
+  constructor() {
+    super(
+      400,
+      'AREA_NOT_NEAR_PIN',
+      'area_id is neither one of the 6 areas nearest to the location nor the area of the place at the location',
+    );
+  }
+}
+
+/** Where Google puts a place, and the area matched for its address (reference-data.md § Area matching). */
+export interface PlaceArea {
+  placeId: string;
+  location: LatLng;
+  areaId: number;
+}
+
+/**
+ * A pin this close to where Google puts the place still marks the place, so
+ * the place's area is accepted; a pin dragged further gets the 6 nearest
+ * areas only (sessions.md § Validation).
+ */
+const PLACE_PIN_TOLERANCE_M = 10;
+
+/** Great-circle distance in metres (haversine, mean Earth radius). */
+function metresBetween(a: LatLng, b: LatLng): number {
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
+    Math.cos(a.lat * rad) *
+      Math.cos(b.lat * rad) *
+      Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
+  return 2 * 6_371_008.8 * Math.asin(Math.sqrt(h));
+}
+
+/** `max(0, max_participants − joined_count − reserved_slots)`; `null` while a draft has no maximum. */
+export function availableSlots(s: {
+  maxParticipants: number | null;
+  joinedCount: number;
+  reservedSlots: number;
+}): number | null {
+  if (s.maxParticipants === null) return null;
+  return Math.max(0, s.maxParticipants - s.joinedCount - s.reservedSlots);
+}
+
+/**
+ * The per-person share (objects.md § Session): `split_total` shares are
+ * rounded up, so they never add up to less than the total. `null` while a
+ * draft lacks one of the inputs.
+ */
+export function feePerPerson(s: {
+  feeType: FeeType | null;
+  feeAmount: number;
+  minParticipants: number | null;
+  maxParticipants: number | null;
+  joinedCount: number;
+  reservedSlots: number;
+}): { min: number; max: number; current: number } | null {
+  switch (s.feeType) {
+    case null:
+      return null;
+    case 'free':
+      return { min: 0, max: 0, current: 0 };
+    case 'per_person':
+      return { min: s.feeAmount, max: s.feeAmount, current: s.feeAmount };
+    case 'split_total': {
+      if (s.minParticipants === null || s.maxParticipants === null) return null;
+      const filled = Math.max(
+        s.joinedCount + s.reservedSlots,
+        s.minParticipants,
+      );
+      return {
+        min: Math.ceil(s.feeAmount / s.maxParticipants),
+        max: Math.ceil(s.feeAmount / s.minParticipants),
+        current: Math.ceil(s.feeAmount / filled),
+      };
+    }
+  }
+}
+
+/** Equal values; times by instant, the pin by its coordinates. */
+function same(a: SessionFields[Field], b: SessionFields[Field]): boolean {
+  if (a instanceof Date || b instanceof Date)
+    return (
+      a instanceof Date && b instanceof Date && a.getTime() === b.getTime()
+    );
+  if (typeof a === 'object' && typeof b === 'object' && a && b)
+    return a.lat === b.lat && a.lng === b.lng;
+  return a === b;
+}
+
+/** Sesi in the class diagram (docs/backend/architecture.md § Domain model). */
+export class Session {
+  private constructor(private state: SessionState) {}
+
+  static fromPersistence(state: SessionState): Session {
+    return new Session(state);
+  }
+
+  /**
+   * `POST /sessions`: a draft checked by the draft rules, or a session
+   * published straight away (sessions.md § POST /sessions).
+   */
+  static create(
+    id: string,
+    hostId: string,
+    status: 'draft' | 'open',
+    fields: SessionPatch,
+    rules: SessionRules,
+  ): Session {
+    const session = new Session({
+      id,
+      hostId,
+      status: 'draft',
+      cancelReason: null,
+      joinedCount: 0,
+      name: null,
+      description: null,
+      categoryId: null,
+      customCategory: null,
+      coverPhotoPath: null,
+      startTime: null,
+      endTime: null,
+      confirmationDeadline: null,
+      placeId: null,
+      placeName: null,
+      address: null,
+      location: null,
+      locationNote: null,
+      areaId: null,
+      feeType: null,
+      feeAmount: 0,
+      minParticipants: null,
+      maxParticipants: null,
+      reservedSlots: 0,
+      privacy: null,
+      autoCancel: false,
+    });
+    session.change(fields, status === 'open', rules);
+    return session;
+  }
+
+  get id(): string {
+    return this.state.id;
+  }
+
+  get hostId(): string {
+    return this.state.hostId;
+  }
+
+  get status(): SessionStatus {
+    return this.state.status;
+  }
+
+  get location(): LatLng | null {
+    return this.state.location;
+  }
+
+  get areaId(): number | null {
+    return this.state.areaId;
+  }
+
+  get placeId(): string | null {
+    return this.state.placeId;
+  }
+
+  get coverPhotoPath(): string | null {
+    return this.state.coverPhotoPath;
+  }
+
+  /** The state to persist. */
+  toState(): Readonly<SessionState> {
+    return this.state;
+  }
+
+  /**
+   * `PATCH /sessions/{id}` (sessions.md § PATCH). A draft takes any change,
+   * and `publish` completes it. A published session takes regular changes
+   * only. Returns the cover it replaced or removed, which the caller deletes
+   * from Storage after the commit, or `null`.
+   */
+  update(
+    patch: SessionPatch & { status?: 'open' },
+    rules: SessionRules,
+  ): string | null {
+    const previousCover = this.state.coverPhotoPath;
+    const { status, ...fields } = patch;
+    if (this.state.status === 'draft')
+      this.change(fields, status === 'open', rules);
+    else this.edit(fields, status, rules);
+    return previousCover !== null && previousCover !== this.state.coverPhotoPath
+      ? previousCover
+      : null;
+  }
+
+  /** `DELETE /sessions/{id}`: drafts only. */
+  checkDeletable(): void {
+    if (this.state.status !== 'draft') throw new NotADraft();
+  }
+
+  /** `POST /uploads` with `purpose: session_cover`: a draft, or an editable session. */
+  checkCoverUploadable(now: Date): void {
+    if (this.state.status !== 'draft') this.checkEditable(now);
+  }
+
+  /** `POST /sessions/{id}/cancel` (UC-06 S-2). */
+  cancel(reason: string, now: Date): void {
+    if (!this.isBeforeStart(now)) throw new SessionNotCancellable();
+    this.state.status = 'cancelled';
+    this.state.cancelReason = reason;
+  }
+
+  /**
+   * `400 AREA_NOT_NEAR_PIN` unless `area_id` is among the areas nearest the
+   * pin (`nearbyAreaIds`, from `AreaRepository.nearby`), or is the area
+   * matched for the session's place (`place`, from Place Details) while the
+   * pin is still on the place.
+   */
+  checkAreaNearPin(
+    nearbyAreaIds: readonly number[],
+    place: PlaceArea | null,
+  ): void {
+    const { areaId, placeId, location } = this.state;
+    if (nearbyAreaIds.includes(areaId!)) return;
+    if (
+      place !== null &&
+      place.placeId === placeId &&
+      place.areaId === areaId &&
+      metresBetween(place.location, location!) <= PLACE_PIN_TOLERANCE_M
+    )
+      return;
+    throw new AreaNotNearPin();
+  }
+
+  /** `open` or `confirmed`, and not started. */
+  private isBeforeStart(now: Date): boolean {
+    return (
+      (this.state.status === 'open' || this.state.status === 'confirmed') &&
+      now < this.state.startTime!
+    );
+  }
+
+  private checkEditable(now: Date): void {
+    if (!this.isBeforeStart(now)) throw new SessionNotEditable();
+  }
+
+  /**
+   * A draft takes any change. Publishing (draft → `open`) adds the host to
+   * the joined count, defaults the deadline and runs the full `open`
+   * validation on the merged draft. Nothing changes when a rule fails.
+   */
+  private change(fields: SessionPatch, publish: boolean, rules: SessionRules) {
+    const next = { ...this.state };
+    // A draft whose start has passed has no times any more (design decision
+    // 5.8, me.md § GET /me/sessions).
+    if (next.startTime !== null && next.startTime <= rules.now) {
+      next.startTime = null;
+      next.endTime = null;
+      next.confirmationDeadline = null;
+    }
+    merge(next, fields);
+    if (publish) {
+      next.status = 'open';
+      next.joinedCount = 1;
+      if (next.confirmationDeadline === null && next.startTime !== null)
+        next.confirmationDeadline = new Date(
+          next.startTime.getTime() - HOUR_MS,
+        );
+    }
+    check(next, rules, publish ? 'publish' : 'draft');
+    this.state = next;
+  }
+
+  /**
+   * An edit of a published session: the change classification table of
+   * sessions.md § Published sessions. Fields sent with their current value
+   * count as unchanged.
+   */
+  private edit(
+    fields: SessionPatch,
+    status: 'open' | undefined,
+    rules: SessionRules,
+  ): void {
+    this.checkEditable(rules.now);
+    if (status !== undefined && status !== this.state.status)
+      throw new ValidationFailed([
+        {
+          path: ['status'],
+          code: 'custom',
+          message: 'status can only be set on a draft',
+        },
+      ]);
+
+    // `null` asks for the default, like on creation.
+    if (fields.confirmationDeadline === null)
+      fields = {
+        ...fields,
+        confirmationDeadline: new Date(
+          this.state.startTime!.getTime() - HOUR_MS,
+        ),
+      };
+
+    const changed = FIELDS.filter(
+      (f) => fields[f] !== undefined && !same(fields[f]!, this.state[f]),
+    );
+    const feeType =
+      fields.feeType !== undefined ? fields.feeType : this.state.feeType;
+    const important = changed.filter((f) => {
+      const before = this.state[f];
+      const after = fields[f];
+      switch (f) {
+        case 'name':
+        case 'description':
+        case 'customCategory':
+        case 'coverPhotoPath':
+        case 'locationNote':
+        case 'autoCancel':
+        case 'confirmationDeadline':
+          return false;
+        case 'maxParticipants':
+          return (after as number) < (before as number);
+        case 'feeAmount':
+          return (after as number) > (before as number);
+        case 'feeType':
+          return after !== 'free';
+        case 'minParticipants':
+          return (
+            (after as number) > (before as number) || feeType === 'split_total'
+          );
+        case 'reservedSlots':
+          return (after as number) < (before as number);
+        default:
+          return true;
+      }
+    });
+    if (important.length > 0)
+      throw new ImportantChange(important.map((f) => FIELD_NAMES[f]));
+
+    const deadlineChanged = changed.includes('confirmationDeadline');
+    if (deadlineChanged && rules.now >= this.state.confirmationDeadline!)
+      throw new DeadlinePassed();
+
+    const next = merge({ ...this.state }, fields);
+    check(next, rules, deadlineChanged ? 'edit_deadline' : 'edit');
+
+    // After the deadline only regular edits can change the count against the
+    // minimum (jobs.md § session-confirmation-deadline).
+    if (
+      next.status === 'open' &&
+      rules.now >= next.confirmationDeadline! &&
+      next.joinedCount + next.reservedSlots >= next.minParticipants!
+    )
+      next.status = 'confirmed';
+    this.state = next;
+  }
+}
+
+/** Sets the fields `fields` defines on `state`. */
+function merge(state: SessionState, fields: SessionPatch): SessionState {
+  for (const f of FIELDS)
+    if (fields[f] !== undefined)
+      (state as unknown as Record<Field, unknown>)[f] = fields[f];
+  return state;
+}
+
+/**
+ * The rules beyond per-field formats, which the request schemas check.
+ *
+ * - `draft`: only the cross-field rules the table's check constraints
+ *   enforce on drafts too, and that the category exists.
+ * - `publish`: the full `open` validation (sessions.md § Validation for
+ *   `status: "open"`).
+ * - `edit` / `edit_deadline`: the same on a published session, without the
+ *   clock rules on values the edit doesn't set: `start_time` can't change,
+ *   and `now < confirmation_deadline` only applies to a new deadline.
+ */
+function check(
+  s: Readonly<SessionState>,
+  rules: SessionRules,
+  scope: 'draft' | 'publish' | 'edit' | 'edit_deadline',
+): void {
+  const complete = scope !== 'draft';
+  const issues: ValidationIssue[] = [];
+  const fail = (field: Field, message: string) =>
+    issues.push({ path: [FIELD_NAMES[field]], code: 'custom', message });
+
+  if (complete)
+    for (const field of REQUIRED)
+      if (s[field] === null) fail(field, `${FIELD_NAMES[field]} is required`);
+
+  const category =
+    s.categoryId === null
+      ? null
+      : rules.categories.find((c) => c.id === s.categoryId);
+  if (category === undefined)
+    fail('categoryId', 'category_id is not a known category');
+  if (complete && category) {
+    if (category.slug === 'others' && s.customCategory === null)
+      fail('customCategory', 'custom_category is required for others');
+    if (category.slug !== 'others' && s.customCategory !== null)
+      fail(
+        'customCategory',
+        'custom_category must be null unless the category is others',
+      );
+  }
+
+  const startTooSoon =
+    scope === 'publish' &&
+    s.startTime !== null &&
+    s.startTime.getTime() < rules.now.getTime() + HOUR_MS;
+  if (startTooSoon)
+    fail('startTime', 'start_time must be at least 1 hour from now');
+  if (s.startTime !== null && s.endTime !== null && s.endTime <= s.startTime)
+    fail('endTime', 'end_time must be after start_time');
+
+  const deadline = s.confirmationDeadline;
+  if (deadline !== null) {
+    if (
+      s.startTime !== null &&
+      deadline.getTime() > s.startTime.getTime() - HOUR_MS
+    )
+      fail(
+        'confirmationDeadline',
+        'confirmation_deadline must be at least 1 hour before start_time',
+      );
+    // A start less than 1 h away leaves no future deadline; that issue is
+    // reported on start_time only.
+    else if (
+      (scope === 'publish' || scope === 'edit_deadline') &&
+      deadline <= rules.now &&
+      !startTooSoon
+    )
+      fail(
+        'confirmationDeadline',
+        'confirmation_deadline must be in the future',
+      );
+  }
+
+  if (s.feeType === 'free' && s.feeAmount !== 0)
+    fail('feeAmount', 'fee_amount must be 0 for a free session');
+  if (
+    complete &&
+    s.feeType !== null &&
+    s.feeType !== 'free' &&
+    s.feeAmount < MIN_FEE
+  )
+    fail('feeAmount', `fee_amount must be at least ${MIN_FEE}`);
+
+  if (
+    s.minParticipants !== null &&
+    s.maxParticipants !== null &&
+    s.minParticipants > s.maxParticipants
+  )
+    fail(
+      'minParticipants',
+      'min_participants must not exceed max_participants',
+    );
+  // The host takes a spot, also in a draft (the table checks
+  // reserved_slots < max_participants); joined participants take theirs.
+  if (
+    s.maxParticipants !== null &&
+    s.reservedSlots > s.maxParticipants - Math.max(s.joinedCount, 1)
+  )
+    fail(
+      'reservedSlots',
+      'reserved_slots must leave a spot for the host and every joined participant',
+    );
+
+  if (issues.length > 0) throw new ValidationFailed(issues);
+}

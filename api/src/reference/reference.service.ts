@@ -16,6 +16,7 @@ import {
   type AdministrativeAreas,
 } from './domain/area-matcher.js';
 import {
+  PlaceNotFound,
   PlacesProvider,
   type LatLng,
   type PlaceDetails,
@@ -24,7 +25,7 @@ import {
 import { ReverseGeocoder } from './domain/reverse-geocoder.js';
 
 /** The host may only pick one of the 6 areas nearest the pin (location resolver §5.5). */
-const NEARBY_AREA_COUNT = 6;
+export const NEARBY_AREA_COUNT = 6;
 
 export interface MatchedLocation {
   area: AreaRow | null;
@@ -97,22 +98,47 @@ export class ReferenceService {
     };
   }
 
+  /**
+   * Where Google puts the place and the area `getPlace` matches for it, from
+   * a fresh Place Details call reduced to the Essentials fields, to check a
+   * saved session's area (sessions.md § Validation). `null` for an unknown
+   * place id or no match.
+   */
+  async matchPlaceArea(
+    placeId: string,
+  ): Promise<{ location: LatLng; area: AreaRow } | null> {
+    const place = await this.places.locate(placeId).catch((error: unknown) => {
+      if (error instanceof PlaceNotFound) return null;
+      throw error;
+    });
+    if (place === null) return null;
+    const area = await this.matchArea(place.areas);
+    return area && { location: place.location, area };
+  }
+
   /** The area matching a Google place's address (§ Area matching) and the 6 nearest the point. */
   private async matchLocation(
     location: LatLng,
     address: AdministrativeAreas,
   ): Promise<MatchedLocation> {
     const nearbyAreas = await this.nearbyAreas(location, NEARBY_AREA_COUNT);
+    return { area: await this.matchArea(address), nearbyAreas };
+  }
+
+  /** Steps 1–5 of § Area matching: the city by name and type, then the kelurahan in it. */
+  private async matchArea(
+    address: AdministrativeAreas,
+  ): Promise<AreaRow | null> {
     const city = AreaMatcher.findCity(
       address.city,
       await this.areas.listCities(this.db),
     );
-    const area =
+    return (
       city &&
       AreaMatcher.findArea(
         address,
         await this.areas.listCityAreas(this.db, city),
-      );
-    return { area, nearbyAreas };
+      )
+    );
   }
 }
