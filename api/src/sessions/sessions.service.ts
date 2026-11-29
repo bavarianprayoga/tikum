@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { paginate } from '../common/pagination.js';
 import { startOfJakartaDay } from '../common/time.js';
 import type { Database, Executor } from '../database/executor.js';
+import { JobScheduler } from '../jobs/job-scheduler.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { AreaRepository } from '../reference/data/area.repository.js';
 import { CategoryRepository } from '../reference/data/category.repository.js';
 import type { LatLng } from '../reference/domain/places-provider.js';
@@ -23,14 +25,21 @@ import {
 import { SessionRepository } from './data/session.repository.js';
 import {
   NotHost,
+  REMINDER_KINDS,
   Session,
   SessionNotFound,
   type PlaceArea,
+  type ReminderKind,
   type SessionPatch,
   type SessionRules,
+  type SessionUpdate,
 } from './domain/session.js';
 
-/** Session use cases: docs/backend/api/sessions.md (UC-04, UC-06) and `GET /me/sessions`. */
+/**
+ * Session use cases: docs/backend/api/sessions.md (UC-04, UC-06) and
+ * `GET /me/sessions`. Jobs and notifications are written in the transaction
+ * of the change that causes them (architecture.md § Side effects).
+ */
 @Injectable()
 export class SessionsService {
   constructor(
@@ -41,6 +50,8 @@ export class SessionsService {
     private readonly categories: CategoryRepository,
     private readonly reference: ReferenceService,
     private readonly uploads: UploadsService,
+    private readonly scheduler: JobScheduler,
+    private readonly notifications: NotificationsService,
   ) {}
 
   get(viewer: Viewer, id: string): Promise<SessionView> {
@@ -53,19 +64,14 @@ export class SessionsService {
     status: 'draft' | 'open',
     fields: SessionPatch,
   ): Promise<SessionView> {
-    const session = Session.create(
-      randomUUID(),
-      hostId,
-      status,
-      fields,
-      await this.rules(),
-    );
+    const rules = await this.rules();
+    const session = Session.create(randomUUID(), hostId, status, fields, rules);
     const place = await this.lookUpPlaceArea(session);
     return this.db.transaction().execute(async (trx) => {
       await this.checkAreaNearPin(trx, session, place);
       await this.sessions.insert(trx, session);
       if (session.status === 'open')
-        await this.sessions.insertHostParticipationAndChat(trx, session);
+        await this.publish(trx, session, rules.now);
       return this.find(trx, { userId: hostId, origin: null }, session.id);
     });
   }
@@ -94,17 +100,18 @@ export class SessionsService {
       .execute(async (trx) => {
         const session = await this.lockAsHost(trx, userId, id);
         const wasDraft = session.status === 'draft';
-        const removedCover = session.update(patch, rules);
+        const outcome = session.update(patch, rules);
         // A published session's pin and area can't change (important
         // fields). A draft's stored pair was checked when it was saved.
         if (wasDraft && editsLocation)
           await this.checkAreaNearPin(trx, session, place);
         await this.sessions.update(trx, session);
-        if (wasDraft && patch.status === 'open')
-          await this.sessions.insertHostParticipationAndChat(trx, session);
+        if (!wasDraft) await this.recordEdit(trx, session, outcome, rules.now);
+        else if (patch.status === 'open')
+          await this.publish(trx, session, rules.now);
         return {
           view: await this.find(trx, { userId, origin: null }, id),
-          removedCover,
+          removedCover: outcome.removedCover,
         };
       });
 
@@ -129,7 +136,23 @@ export class SessionsService {
       const session = await this.lockAsHost(trx, userId, id);
       session.cancel(reason, new Date());
       await this.sessions.update(trx, session);
-      await this.sessions.closeForCancel(trx, session);
+      // Read as they expire: they're notified with the joined participants.
+      const requesters = await this.sessions.closeForCancel(
+        trx,
+        session,
+        userId,
+      );
+      const joined = await this.sessions.participantIds(trx, id, 'joined');
+      await this.notifications.notify(
+        trx,
+        {
+          type: 'session_cancelled',
+          by: 'host',
+          session: session.toNotice(),
+          actorId: userId,
+        },
+        [...joined, ...requesters],
+      );
       return this.find(trx, { userId, origin: null }, id);
     });
   }
@@ -164,6 +187,91 @@ export class SessionsService {
       scope === 'drafts' ? row.updated_at_key : row.start_time_key,
       row.id,
     ]);
+  }
+
+  /**
+   * Publishing (sessions.md § POST /sessions, effects 2–4): the host's
+   * participation and the chat, then the deadline, start and end jobs and
+   * the reminders still ahead (jobs.md § Queues).
+   */
+  private async publish(
+    trx: Executor,
+    session: Session,
+    now: Date,
+  ): Promise<void> {
+    await this.sessions.insertHostParticipationAndChat(trx, session);
+    const { id, confirmationDeadline, startTime, endTime } = session.toState();
+    await this.scheduler.schedule(
+      trx,
+      'session-confirmation-deadline',
+      id,
+      confirmationDeadline!,
+    );
+    await this.scheduler.schedule(trx, 'session-start', id, startTime!);
+    await this.scheduler.schedule(trx, 'session-end', id, endTime!);
+    for (const kind of REMINDER_KINDS)
+      await this.scheduleReminder(trx, session, kind, now);
+  }
+
+  /** A reminder whose instant has passed isn't scheduled (jobs.md § session-reminder). */
+  private async scheduleReminder(
+    trx: Executor,
+    session: Session,
+    kind: ReminderKind,
+    now: Date,
+  ): Promise<void> {
+    const at = session.reminderAt(kind);
+    if (at > now)
+      await this.scheduler.scheduleReminder(trx, session.id, kind, at);
+  }
+
+  /**
+   * Effects of a regular edit (sessions.md § Published sessions): a moved
+   * deadline moves the deadline job and its reminder. A stale reminder runs
+   * as a no-op, because its `expected_at` no longer matches. Joined
+   * participants and pending requesters get `session_updated`, unless the
+   * edit changed nothing. An edit that confirms the session tells the joined
+   * participants it's confirmed instead.
+   */
+  private async recordEdit(
+    trx: Executor,
+    session: Session,
+    edit: SessionUpdate,
+    now: Date,
+  ): Promise<void> {
+    if (edit.deadlineMoved) {
+      await this.scheduler.schedule(
+        trx,
+        'session-confirmation-deadline',
+        session.id,
+        session.toState().confirmationDeadline!,
+      );
+      await this.scheduleReminder(trx, session, 'deadline_3h', now);
+    }
+    if (!edit.changed && !edit.confirmed) return;
+    const notice = { session: session.toNotice(), actorId: session.hostId };
+    const joined = await this.sessions.participantIds(
+      trx,
+      session.id,
+      'joined',
+    );
+    const pending = await this.sessions.participantIds(
+      trx,
+      session.id,
+      'pending',
+    );
+    if (edit.confirmed)
+      await this.notifications.notify(
+        trx,
+        { ...notice, type: 'session_updated', change: 'confirmed' },
+        joined,
+      );
+    if (edit.changed)
+      await this.notifications.notify(
+        trx,
+        { ...notice, type: 'session_updated', change: 'edited' },
+        edit.confirmed ? pending : [...joined, ...pending],
+      );
   }
 
   private async rules(): Promise<SessionRules> {

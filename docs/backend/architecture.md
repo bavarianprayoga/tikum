@@ -68,7 +68,7 @@ http  ──▶  application service  ──▶  domain
 | --- | --- | --- | --- |
 | Pengguna | `Profile` | `profiles`, `user_interests` | Username rules, preferences, interests, home district. `acceptsMessagesFrom(sender, relation)` for `message_permission`. |
 | Kategori | `Category` | `categories` | Slug and label. `isOthers` (drives the activity field). |
-| Sesi | `Session` | `sessions` | Derived attributes (`joinedCount`, `availableSlots`, `feePerPerson`). `checkJoin`, `classifyChanges`, `applyRegularChanges`, `cancel`, `rescheduleAs`, `resolveDeadline`, `isEditable`, `attendanceWindowOpen`. Draft completeness. |
+| Sesi | `Session` | `sessions` | Derived attributes (`joinedCount`, `availableSlots`, `feePerPerson`). `checkJoin`, `classifyChanges`, `applyRegularChanges`, `cancel`, `rescheduleAs`, `resolveDeadline`, `isEditable`, `attendanceWindowOpen`. The job transitions `cancelAtStart` and `finish`, and `reminderAt` and `isReminderDue` for reminders ([jobs.md § Idempotency](jobs.md#idempotency)). Draft completeness. |
 | Keikutsertaan | `Participation` | `participations` | Status transitions (`approve`, `reject`, `leave`, `expire`, `rejoin`) and attendance marking. |
 | Undangan | `Invitation` | `invitations` | `isValidFor(session, now)`, `accept`, `decline`, `undoDecline`, `expire`. |
 | RuangObrolan | `ChatRoom` | `chat_rooms` | Type rules, archiving, message request state. `checkSend(sender, context)`. |
@@ -177,7 +177,7 @@ api/src/
   chats/                      rooms, members, messages, message requests
   notifications/              feed, NotificationFactory (templates), FCM adapter
   uploads/                    /uploads, Supabase Storage adapter
-  jobs/                       PgBoss lifecycle, JobScheduler adapter, handlers per queue
+  jobs/                       PgBoss lifecycle, JobScheduler port and adapter, worker registration
 
 api/src/<module>/
   <module>.module.ts
@@ -188,7 +188,9 @@ api/src/<module>/
   infra/                      adapters for external services (only where needed)
 ```
 
-A module exports its service and repositories when another module needs them (`participants` uses `SessionRepository`). Circular module imports aren't allowed. A shared need moves down into the module both depend on ([NestJS: modules](https://docs.nestjs.com/modules)). `UploadsModule` is such a lower module: it owns the buckets, object paths and the `ObjectStorage` adapter, and `users` and `sessions` import it. `POST /uploads` authorises each purpose with the module that owns the target (`SessionsService.createCoverUpload`; chats later), so `UploadsController` is registered in `AppModule`, above both.
+A module exports its service and repositories when another module needs them (`participants` uses `SessionRepository`). Circular module imports aren't allowed. A shared need moves down into the module both depend on ([NestJS: modules](https://docs.nestjs.com/modules)). `UploadsModule` is such a lower module: it owns the buckets, object paths and the `ObjectStorage` adapter, and `users` and `sessions` import it. `JobsModule` and `NotificationsModule` are lower modules too.
+
+Job handlers live in the module that owns the data they change, not in `jobs/`: the session queues' handlers are `SessionJobsService` in `sessions/`. Sessions schedule jobs and the handlers need the session repository, so handlers in `jobs/` would make `jobs` and `sessions` import each other. Instead `JobsModule` imports no feature module, and `SessionJobsService` registers its workers with `JobsService.work()` from `onApplicationBootstrap`, after `JobsService.onModuleInit` has started pg-boss ([jobs.md § Setup](jobs.md#setup)). Later queues follow the same rule: `notification-delivery` in `notifications/`, `chat-message-push` in `chats/`, `storage-orphans` in `uploads/`. `POST /uploads` authorises each purpose with the module that owns the target (`SessionsService.createCoverUpload`; chats later), so `UploadsController` is registered in `AppModule`, above both.
 
 ## Request lifecycle
 

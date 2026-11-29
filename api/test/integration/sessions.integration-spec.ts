@@ -1,7 +1,11 @@
 import { sql, type Insertable, type Transaction } from 'kysely';
+import { randomUUID } from 'node:crypto';
+import { PgBoss } from 'pg-boss';
 import { paginate } from '../../src/common/pagination.js';
 import { startOfJakartaDay } from '../../src/common/time.js';
-import type { Database } from '../../src/database/executor.js';
+import type { Database, Executor } from '../../src/database/executor.js';
+import { PgBossJobScheduler } from '../../src/jobs/infra/pg-boss-job-scheduler.js';
+import { JobsService } from '../../src/jobs/jobs.service.js';
 import {
   SessionQuery,
   type MySessionsScope,
@@ -116,9 +120,9 @@ const as = (userId: string, origin: Viewer['origin'] = null): Viewer => ({
   origin,
 });
 
-describe('SessionQuery', () => {
-  afterAll(() => db.destroy());
+afterAll(() => db.destroy());
 
+describe('SessionQuery', () => {
   it('computes counts, friends, the preview order, membership and the caller’s status', () =>
     rolledBack(async (trx) => {
       const area = await fixtureArea(trx);
@@ -542,4 +546,112 @@ describe('SessionQuery', () => {
         );
       }));
   });
+});
+
+describe('PgBossJobScheduler', () => {
+  const boss = new PgBoss({
+    connectionString: process.env.DATABASE_URL!,
+    schema: 'pgboss',
+  });
+  const jobs = new JobsService(boss);
+  const scheduler = new PgBossJobScheduler(boss);
+  beforeAll(() => jobs.onModuleInit());
+  afterAll(() => jobs.beforeApplicationShutdown());
+
+  const jobsOf = (executor: Executor, sessionId: string) =>
+    sql<{
+      name: string;
+      singleton_key: string;
+      start_after: Date;
+      data: Record<string, string>;
+    }>`
+      select name, singleton_key, start_after, data from pgboss.job
+      where data->>'session_id' = ${sessionId} order by name, singleton_key
+    `
+      .execute(executor)
+      .then((result) => result.rows);
+
+  it('writes the job in the caller’s transaction, so it rolls back with the session', async () => {
+    let sessionId = '';
+    await rolledBack(async (trx) => {
+      const area = await fixtureArea(trx);
+      const host = await createUser(trx, 'host');
+      sessionId = await insertSession(trx, host, area);
+      const deadline = new Date('2026-12-20T08:00:00Z');
+      await scheduler.schedule(
+        trx,
+        'session-confirmation-deadline',
+        sessionId,
+        deadline,
+      );
+
+      await expect(jobsOf(trx, sessionId)).resolves.toEqual([
+        {
+          name: 'session-confirmation-deadline',
+          singleton_key: sessionId,
+          start_after: deadline,
+          data: { session_id: sessionId, expected_at: deadline.toISOString() },
+        },
+      ]);
+      // Not committed yet: other connections don't see it.
+      await expect(jobsOf(db, sessionId)).resolves.toEqual([]);
+    });
+    await expect(jobsOf(db, sessionId)).resolves.toEqual([]);
+  });
+
+  it('commits the job with the transaction', async () => {
+    const sessionId = randomUUID();
+    const at = new Date('2026-12-20T09:00:00Z');
+    await db
+      .transaction()
+      .execute((trx) =>
+        scheduler.schedule(trx, 'session-start', sessionId, at),
+      );
+    try {
+      await expect(jobsOf(db, sessionId)).resolves.toHaveLength(1);
+    } finally {
+      await sql`delete from pgboss.job where data->>'session_id' = ${sessionId}`.execute(
+        db,
+      );
+    }
+  });
+
+  it('keeps one job per key and moves it to the new instant', () =>
+    rolledBack(async (trx) => {
+      const sessionId = randomUUID();
+      const first = new Date('2026-12-20T08:00:00Z');
+      const moved = new Date('2026-12-20T06:00:00Z');
+      for (const at of [first, moved])
+        await scheduler.schedule(
+          trx,
+          'session-confirmation-deadline',
+          sessionId,
+          at,
+        );
+      for (const at of [first, moved])
+        await scheduler.scheduleReminder(trx, sessionId, 'deadline_3h', at);
+      await scheduler.scheduleReminder(trx, sessionId, 'start_1h', first);
+
+      await expect(jobsOf(trx, sessionId)).resolves.toEqual([
+        expect.objectContaining({
+          name: 'session-confirmation-deadline',
+          start_after: moved,
+          data: { session_id: sessionId, expected_at: moved.toISOString() },
+        }),
+        expect.objectContaining({
+          name: 'session-reminder',
+          singleton_key: `${sessionId}:deadline_3h`,
+          start_after: moved,
+          data: {
+            session_id: sessionId,
+            expected_at: moved.toISOString(),
+            kind: 'deadline_3h',
+          },
+        }),
+        expect.objectContaining({
+          singleton_key: `${sessionId}:start_1h`,
+          start_after: first,
+        }),
+      ]);
+    }));
 });

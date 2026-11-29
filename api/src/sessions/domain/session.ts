@@ -3,6 +3,7 @@ import {
   ValidationFailed,
   type ValidationIssue,
 } from '../../common/domain-error.js';
+import type { NoticeSession } from '../../notifications/domain/notification-factory.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
 
 export type SessionStatus =
@@ -101,6 +102,39 @@ const REQUIRED: readonly Field[] = [
 ];
 
 const HOUR_MS = 60 * 60 * 1000;
+
+/** `cancel_reason` of a system cancellation (database.md § Proposed additions). */
+export const UNDER_MINIMUM = 'under_minimum';
+
+/** `session-reminder` kinds and how long before their instant they're due (jobs.md § session-reminder). */
+export const REMINDER_KINDS = ['deadline_3h', 'start_24h', 'start_1h'] as const;
+export type ReminderKind = (typeof REMINDER_KINDS)[number];
+
+/** A reminder that runs later than this after its instant (the API was down) is dropped. */
+const REMINDER_LATENESS_MS = 15 * 60 * 1000;
+
+/**
+ * What `session-confirmation-deadline` did (jobs.md § session-confirmation-deadline).
+ * `already_confirmed`: an edit after the deadline confirmed the session
+ * before the job ran, so only the pending requests expire.
+ */
+export type DeadlineOutcome =
+  'confirmed' | 'cancelled' | 'under_minimum' | 'already_confirmed';
+
+/** What a `PATCH` did, for the caller's side effects. */
+export interface SessionUpdate {
+  /** The cover it replaced or removed, which the caller deletes from Storage after the commit. */
+  removedCover: string | null;
+  /**
+   * A published session's edit changed a field. Fields sent with their
+   * current value don't count. Always `false` for a draft.
+   */
+  changed: boolean;
+  /** The edit moved the confirmation deadline. */
+  deadlineMoved: boolean;
+  /** The edit brought the session to its minimum after the deadline and confirmed it. */
+  confirmed: boolean;
+}
 
 /** The smallest non-free fee (sessions.md § Validation). */
 const MIN_FEE = 1000;
@@ -327,6 +361,34 @@ export class Session {
     return this.state.coverPhotoPath;
   }
 
+  /** A published session's details for its notifications. */
+  toNotice(): NoticeSession {
+    const s = this.state;
+    return {
+      id: s.id,
+      hostId: s.hostId,
+      name: s.name!,
+      startTime: s.startTime!,
+      confirmationDeadline: s.confirmationDeadline!,
+      placeName: s.placeName!,
+      minParticipants: s.minParticipants!,
+      filled: s.joinedCount + s.reservedSlots,
+    };
+  }
+
+  /** The instant a reminder of `kind` is due (jobs.md § session-reminder). */
+  reminderAt(kind: ReminderKind): Date {
+    const { startTime, confirmationDeadline } = this.state;
+    switch (kind) {
+      case 'deadline_3h':
+        return new Date(confirmationDeadline!.getTime() - 3 * HOUR_MS);
+      case 'start_24h':
+        return new Date(startTime!.getTime() - 24 * HOUR_MS);
+      case 'start_1h':
+        return new Date(startTime!.getTime() - HOUR_MS);
+    }
+  }
+
   /** The state to persist. */
   toState(): Readonly<SessionState> {
     return this.state;
@@ -335,21 +397,27 @@ export class Session {
   /**
    * `PATCH /sessions/{id}` (sessions.md § PATCH). A draft takes any change,
    * and `publish` completes it. A published session takes regular changes
-   * only. Returns the cover it replaced or removed, which the caller deletes
-   * from Storage after the commit, or `null`.
+   * only.
    */
   update(
     patch: SessionPatch & { status?: 'open' },
     rules: SessionRules,
-  ): string | null {
+  ): SessionUpdate {
     const previousCover = this.state.coverPhotoPath;
     const { status, ...fields } = patch;
+    let edit: { changed: Field[]; confirmed: boolean } | null = null;
     if (this.state.status === 'draft')
       this.change(fields, status === 'open', rules);
-    else this.edit(fields, status, rules);
-    return previousCover !== null && previousCover !== this.state.coverPhotoPath
-      ? previousCover
-      : null;
+    else edit = this.edit(fields, status, rules);
+    return {
+      removedCover:
+        previousCover !== null && previousCover !== this.state.coverPhotoPath
+          ? previousCover
+          : null,
+      changed: edit !== null && edit.changed.length > 0,
+      deadlineMoved: edit?.changed.includes('confirmationDeadline') ?? false,
+      confirmed: edit?.confirmed ?? false,
+    };
   }
 
   /** `DELETE /sessions/{id}`: drafts only. */
@@ -367,6 +435,72 @@ export class Session {
     if (!this.isBeforeStart(now)) throw new SessionNotCancellable();
     this.state.status = 'cancelled';
     this.state.cancelReason = reason;
+  }
+
+  /**
+   * `session-confirmation-deadline` (jobs.md): confirms the session at its
+   * minimum, or below it cancels it with `auto_cancel` and otherwise leaves
+   * it `open` for the host. `null` when the job is stale (`expectedAt` isn't
+   * the current deadline) or the session is neither `open` nor `confirmed`.
+   */
+  resolveDeadline(expectedAt: Date): DeadlineOutcome | null {
+    if (expectedAt.getTime() !== this.state.confirmationDeadline!.getTime())
+      return null;
+    if (this.state.status === 'confirmed') return 'already_confirmed';
+    if (this.state.status !== 'open') return null;
+    if (this.filled >= this.state.minParticipants!) {
+      this.state.status = 'confirmed';
+      return 'confirmed';
+    }
+    if (!this.state.autoCancel) return 'under_minimum';
+    this.state.status = 'cancelled';
+    this.state.cancelReason = UNDER_MINIMUM;
+    return 'cancelled';
+  }
+
+  /**
+   * `session-start` (jobs.md): a session still `open` at its start is under
+   * the minimum and is cancelled. `false` when the job is stale or the
+   * session isn't `open`.
+   */
+  cancelAtStart(expectedAt: Date): boolean {
+    if (
+      this.state.status !== 'open' ||
+      expectedAt.getTime() !== this.state.startTime!.getTime()
+    )
+      return false;
+    this.state.status = 'cancelled';
+    this.state.cancelReason = UNDER_MINIMUM;
+    return true;
+  }
+
+  /** `session-end` (jobs.md): `confirmed` → `finished`. `false` when stale or not `confirmed`. */
+  finish(expectedAt: Date): boolean {
+    if (
+      this.state.status !== 'confirmed' ||
+      expectedAt.getTime() !== this.state.endTime!.getTime()
+    )
+      return false;
+    this.state.status = 'finished';
+    return true;
+  }
+
+  /**
+   * Whether a `session-reminder` of `kind` scheduled for `expectedAt` is
+   * still due at `now` (jobs.md § session-reminder): not stale, at most 15
+   * minutes late, and the session in the status the reminder needs.
+   */
+  isReminderDue(kind: ReminderKind, expectedAt: Date, now: Date): boolean {
+    if (expectedAt.getTime() !== this.reminderAt(kind).getTime()) return false;
+    if (now.getTime() - expectedAt.getTime() > REMINDER_LATENESS_MS)
+      return false;
+    const { status, confirmationDeadline, minParticipants } = this.state;
+    if (kind === 'deadline_3h') return status === 'open';
+    // Under the minimum after its deadline: the deadline job may not have run
+    // yet when start_1h is due at the same instant.
+    const underMinimum =
+      now >= confirmationDeadline! && this.filled < minParticipants!;
+    return status === 'confirmed' || (status === 'open' && !underMinimum);
   }
 
   /**
@@ -389,6 +523,11 @@ export class Session {
     )
       return;
     throw new AreaNotNearPin();
+  }
+
+  /** `joined_count + reserved_slots`, the count against the minimum. */
+  private get filled(): number {
+    return this.state.joinedCount + this.state.reservedSlots;
   }
 
   /** `open` or `confirmed`, and not started. */
@@ -439,7 +578,7 @@ export class Session {
     fields: SessionPatch,
     status: 'open' | undefined,
     rules: SessionRules,
-  ): void {
+  ): { changed: Field[]; confirmed: boolean } {
     this.checkEditable(rules.now);
     if (status !== undefined && status !== this.state.status)
       throw new ValidationFailed([
@@ -504,13 +643,13 @@ export class Session {
 
     // After the deadline only regular edits can change the count against the
     // minimum (jobs.md § session-confirmation-deadline).
-    if (
+    const confirmed =
       next.status === 'open' &&
       rules.now >= next.confirmationDeadline! &&
-      next.joinedCount + next.reservedSlots >= next.minParticipants!
-    )
-      next.status = 'confirmed';
+      next.joinedCount + next.reservedSlots >= next.minParticipants!;
+    if (confirmed) next.status = 'confirmed';
     this.state = next;
+    return { changed, confirmed };
   }
 }
 

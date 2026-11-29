@@ -7,8 +7,10 @@ import {
   Session,
   SessionNotCancellable,
   SessionNotEditable,
+  UNDER_MINIMUM,
   availableSlots,
   feePerPerson,
+  type ReminderKind,
   type SessionPatch,
   type SessionRules,
   type SessionState,
@@ -273,11 +275,11 @@ describe('Session', () => {
 
     it('returns the replaced cover', () => {
       const draft = Session.create(ID, HOST, 'draft', {}, RULES);
-      expect(draft.update({ coverPhotoPath: `${ID}/a.jpg` }, RULES)).toBeNull();
-      expect(draft.update({ coverPhotoPath: `${ID}/b.jpg` }, RULES)).toBe(
-        `${ID}/a.jpg`,
-      );
-      expect(draft.update({ coverPhotoPath: null }, RULES)).toBe(`${ID}/b.jpg`);
+      const cover = (patch: SessionPatch) =>
+        draft.update(patch, RULES).removedCover;
+      expect(cover({ coverPhotoPath: `${ID}/a.jpg` })).toBeNull();
+      expect(cover({ coverPhotoPath: `${ID}/b.jpg` })).toBe(`${ID}/a.jpg`);
+      expect(cover({ coverPhotoPath: null })).toBe(`${ID}/b.jpg`);
     });
   });
 
@@ -398,6 +400,27 @@ describe('Session', () => {
       expect(before.status).toBe('open');
     });
 
+    it('reports whether an edit changed anything, moved the deadline or confirmed', () => {
+      expect(
+        stored().update({ ...OPEN, confirmationDeadline: null }, RULES),
+      ).toEqual({
+        removedCover: null,
+        changed: false,
+        deadlineMoved: false,
+        confirmed: false,
+      });
+      expect(stored().update({ name: 'Renamed' }, RULES)).toMatchObject({
+        changed: true,
+        deadlineMoved: false,
+      });
+      expect(
+        stored().update({ confirmationDeadline: at(40) }, RULES),
+      ).toMatchObject({ changed: true, deadlineMoved: true });
+      expect(
+        stored().update({ reservedSlots: 2 }, { ...RULES, now: at(47.5) }),
+      ).toMatchObject({ changed: true, confirmed: true });
+    });
+
     it.each([
       ['started', { status: 'open' as const }, at(48)],
       [
@@ -468,6 +491,100 @@ describe('Session', () => {
         expect(() =>
           stored().checkAreaNearPin([12, 13], { ...place, ...other }),
         ).toThrow(AreaNotNearPin);
+    });
+  });
+
+  // stored(): deadline at(47), start at(48), end at(50), minimum 5, 3 joined.
+  describe('job transitions', () => {
+    it('confirms at the minimum at the deadline, once', () => {
+      const session = stored({ reservedSlots: 2 });
+      expect(session.resolveDeadline(at(47))).toBe('confirmed');
+      expect(session.status).toBe('confirmed');
+      // A rerun, or a session an edit confirmed first: only requests expire.
+      expect(session.resolveDeadline(at(47))).toBe('already_confirmed');
+      expect(session.status).toBe('confirmed');
+      expect(
+        stored({ status: 'cancelled' }).resolveDeadline(at(47)),
+      ).toBeNull();
+    });
+
+    it('cancels below the minimum with auto_cancel, and leaves it open for the host otherwise', () => {
+      const auto = stored({ autoCancel: true });
+      expect(auto.resolveDeadline(at(47))).toBe('cancelled');
+      expect(auto.toState()).toMatchObject({
+        status: 'cancelled',
+        cancelReason: UNDER_MINIMUM,
+      });
+      const manual = stored();
+      expect(manual.resolveDeadline(at(47))).toBe('under_minimum');
+      expect(manual.status).toBe('open');
+    });
+
+    it('ignores a stale deadline job and sessions no longer open', () => {
+      expect(stored({ reservedSlots: 2 }).resolveDeadline(at(46))).toBeNull();
+      const cancelled = stored({ status: 'cancelled', cancelReason: 'Rain' });
+      expect(cancelled.resolveDeadline(at(47))).toBeNull();
+      expect(cancelled.status).toBe('cancelled');
+    });
+
+    it('cancels a session still open at its start, and leaves a confirmed one', () => {
+      const open = stored();
+      expect(open.cancelAtStart(at(47))).toBe(false);
+      expect(open.cancelAtStart(at(48))).toBe(true);
+      expect(open.toState()).toMatchObject({
+        status: 'cancelled',
+        cancelReason: UNDER_MINIMUM,
+      });
+      expect(open.cancelAtStart(at(48))).toBe(false);
+      const confirmed = stored({ status: 'confirmed' });
+      expect(confirmed.cancelAtStart(at(48))).toBe(false);
+      expect(confirmed.status).toBe('confirmed');
+    });
+
+    it('finishes a confirmed session at its end only', () => {
+      expect(stored().finish(at(50))).toBe(false);
+      const confirmed = stored({ status: 'confirmed' });
+      expect(confirmed.finish(at(49))).toBe(false);
+      expect(confirmed.finish(at(50))).toBe(true);
+      expect(confirmed.status).toBe('finished');
+    });
+
+    it('times reminders from the deadline and the start', () => {
+      expect(stored().reminderAt('deadline_3h')).toEqual(at(44));
+      expect(stored().reminderAt('start_24h')).toEqual(at(24));
+      expect(stored().reminderAt('start_1h')).toEqual(at(47));
+    });
+
+    it('keeps a reminder due up to 15 minutes late, while its expected_at matches', () => {
+      const due = (kind: ReminderKind, expected: Date, now: Date) =>
+        stored().isReminderDue(kind, expected, now);
+      expect(due('start_24h', at(24), at(24.25))).toBe(true);
+      expect(due('start_24h', at(24), at(24.26))).toBe(false);
+      expect(due('start_24h', at(23), at(23))).toBe(false);
+      expect(due('deadline_3h', at(44), at(44))).toBe(true);
+    });
+
+    it('sends start reminders unless the session is under the minimum after its deadline', () => {
+      // start_1h is due with the deadline; the deadline job may not have run.
+      expect(stored().isReminderDue('start_1h', at(47), at(47))).toBe(false);
+      expect(
+        stored({ reservedSlots: 2 }).isReminderDue('start_1h', at(47), at(47)),
+      ).toBe(true);
+      expect(
+        stored({ status: 'confirmed' }).isReminderDue(
+          'start_1h',
+          at(47),
+          at(47),
+        ),
+      ).toBe(true);
+      // Before the deadline, an open session is still on.
+      expect(stored().isReminderDue('start_24h', at(24), at(24))).toBe(true);
+      const cancelled = stored({ status: 'cancelled', cancelReason: 'Rain' });
+      for (const [kind, instant] of [
+        ['deadline_3h', at(44)],
+        ['start_24h', at(24)],
+      ] as const)
+        expect(cancelled.isReminderDue(kind, instant, instant)).toBe(false);
     });
   });
 

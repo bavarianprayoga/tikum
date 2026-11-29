@@ -13,7 +13,9 @@ Work that happens at a point in time or outside the request, run by [pg-boss](ht
 | Single execution | Workers fetch with `FOR UPDATE SKIP LOCKED`, so a job is handed to one worker at a time even with several API instances. |
 | Moving a scheduled job | `upsert()` with a `singletonKey` moves the queued job with that key to a new `startAfter`, or creates it. |
 
-Version: pg-boss 12 (12.40 at the time of writing). pg-boss creates and migrates its own schema on `start()`; it's not part of `supabase/migrations`.
+Version: pg-boss 12.38.2 (`^12.38.2` in `api/package.json`, the newest release at least 14 days old when it was added). pg-boss creates and migrates its own schema on `start()`; it's not part of `supabase/migrations`, so `supabase db reset` drops it and the next start recreates it.
+
+**Implementation status.** The four session queues and their handlers are implemented. `notification-delivery`, `chat-message-push` and `storage-orphans` aren't created yet: notification rows are inserted without a delivery job until push lands ([notifications.md](notifications.md#how-a-notification-is-created)).
 
 ## Setup
 
@@ -31,7 +33,9 @@ await boss.work('session-confirmation-deadline', { batchSize: 1 }, ([job]) => ha
 // … one work() per queue
 ```
 
-`JobsModule` owns the `PgBoss` instance (`onModuleInit` starts it, `onApplicationShutdown` calls `stop({ graceful: true })`). Application services schedule jobs through a `JobScheduler` port, so domain code doesn't import pg-boss.
+`JobsModule` owns the `PgBoss` instance. `JobsService.onModuleInit` starts it and creates the queues. `beforeApplicationShutdown` calls `stop({ graceful: true })`, which waits up to 30 s for running handlers. It runs before `onApplicationShutdown`, where `DatabaseModule` ends the Kysely pool the handlers write with ([NestJS: lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events)). Application services schedule jobs through the `JobScheduler` port (`src/jobs/job-scheduler.ts`, adapter `PgBossJobScheduler`), so domain code doesn't import pg-boss.
+
+The handlers live in the module that owns the data they change, not in `jobs/`. `SessionJobsService` (`src/sessions/session-jobs.service.ts`) registers its four workers with `JobsService.work()` from `onApplicationBootstrap`, which Nest calls after every module's `onModuleInit`, so pg-boss has started by then. `SessionsModule` imports `JobsModule` both to schedule and to register workers, and `JobsModule` imports no feature module, so the graph stays acyclic ([architecture.md § Module layout](architecture.md#module-layout)).
 
 ### Scheduling inside a transaction
 
@@ -81,12 +85,14 @@ A handler throws only for transient failures (database or network errors). A bus
 
 ## Idempotency
 
-Every handler can run more than once (retry after a timeout, or a duplicate from a rescheduled deadline), and may run after the facts changed. Each session handler therefore:
+Every handler can run more than once (retry after a timeout, or a duplicate from a rescheduled deadline), and may run after the facts changed. Each session handler (`SessionJobsService`) therefore:
 
 1. Opens a transaction and locks the session row (`SELECT … FOR UPDATE`), the same lock that joins and edits take ([conventions.md § Concurrency](api/conventions.md#concurrency)).
 2. Checks that `expected_at` still equals the session's current value (`confirmation_deadline`, `start_time` or `end_time`). `upsert()` only moves jobs that haven't started. A job already running or waiting for a retry when the deadline moved sees a different value and ends as a no-op, while the upserted job runs at the new instant.
-3. Checks the status the transition starts from. A cancelled, rescheduled or already-confirmed session ends the job as a no-op.
+3. Checks the status the transition starts from. A cancelled, rescheduled or already-confirmed session ends the job as a no-op, except that the deadline job still expires the pending requests of a session an edit confirmed first ([§ session-confirmation-deadline](#session-confirmation-deadline)).
 4. Writes the transition and its notifications, and commits.
+
+The checks and transitions are `Session` operations (`resolveDeadline`, `cancelAtStart`, `finish`, `isReminderDue`), so the handlers don't write status SQL. A transition makes a second run a no-op by step 3. A reminder changes no state, so it checks the feed instead: a `session_reminder` for the session created at or after the job's `expected_at` means the job already committed once, and a retry sends nothing. Two reminder kinds due within the same run would trip this check too, which needs a deadline within 15 minutes of `start_time − 21 h` (`deadline_3h` and `start_24h` coincide); the second one is then not sent.
 
 Delivery jobs check the notification or message row, and skip it when it's gone or unsent.
 
@@ -103,14 +109,14 @@ Tabel 3.37 ("Pemeriksaan jumlah peserta minimum" and "Kedaluwarsa permintaan ber
 | Condition | Result | Notifications |
 | --- | --- | --- |
 | `filled ≥ min_participants` | `status = confirmed` | Joined participants and host: `session_updated` ("… is confirmed") |
-| below minimum, `auto_cancel = true` | `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived | Joined participants and host: `session_cancelled` |
+| below minimum, `auto_cancel = true` | `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message ([chats.md § System messages](api/chats.md#system-messages)) | Joined participants and host: `session_cancelled` |
 | below minimum, `auto_cancel = false` | stays `open` | Host: `under_minimum` (needs action: reschedule or cancel, design decision 6) |
 
-After the deadline nobody can join or leave ([participation.md](api/participation.md)), so `filled` can only change through the host's regular edits (more `reserved_slots`, a lower `min_participants`). A regular edit on an `open` session after its deadline that brings `filled` to the minimum confirms the session in the same transaction.
+After the deadline nobody can join or leave ([participation.md](api/participation.md)), so `filled` can only change through the host's regular edits (more `reserved_slots`, a lower `min_participants`). A regular edit on an `open` session after its deadline that brings `filled` to the minimum confirms the session in the same transaction. The joined participants then get the confirmation `session_updated` instead of the edit's, and the host, who made the edit, gets none. If that edit lands before the deadline job runs (the job is retrying, or the edit came within the polling interval), the job finds the session `confirmed` and runs steps 1 and 2 only, so the pending requests still expire.
 
 ### `session-start`
 
-At `start_time`, for a session still in `open`: it's under the minimum (otherwise it would be `confirmed`) and the host neither rescheduled nor cancelled. `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived, `session_cancelled` to joined participants and the host. A `confirmed` session is untouched. "Ongoing" is derived from the clock ([objects.md § Lifecycle](api/objects.md#lifecycle)).
+At `start_time`, for a session still in `open`: it's under the minimum (otherwise it would be `confirmed`) and the host neither rescheduled nor cancelled. `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message, pending participations and invitations expired, `session_cancelled` to joined participants and the host. A `confirmed` session is untouched. "Ongoing" is derived from the clock ([objects.md § Lifecycle](api/objects.md#lifecycle)).
 
 ### `session-end`
 
@@ -128,7 +134,7 @@ Tabel 3.37 lists reminders. Recipients and instants are design decision 2.3, sti
 
 "Under the minimum after its deadline" is `open`, `now ≥ confirmation_deadline` and `joined_count + reserved_slots < min_participants`. With the default deadline (`start_time − 1 h`), `start_1h` and the deadline job are due at the same instant and may run in either order, so the condition doesn't depend on the deadline job having run.
 
-Type `session_reminder`, settings type `reminders`. Instants already in the past when the session is published aren't scheduled (design decision 18: no deadline reminder when the deadline is less than 3 hours away). Recipients are read when the job runs, so someone who joins after the reminder was due doesn't get it. A reminder that runs more than 15 minutes late (the API was down) is dropped instead of delivered out of context.
+Type `session_reminder`, settings type `reminders`. Instants already in the past when the session is published aren't scheduled, and neither is a deadline reminder whose new instant has passed when the deadline is edited (design decision 18: no deadline reminder when the deadline is less than 3 hours away). Recipients are read when the job runs, so someone who joins after the reminder was due doesn't get it. A reminder that runs more than 15 minutes late (the API was down) is dropped instead of delivered out of context.
 
 ## Delivery jobs
 

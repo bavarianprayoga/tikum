@@ -21,6 +21,10 @@ In the same transaction as the change that causes it:
 
 A rolled-back change therefore creates neither the row nor the push, and a retried request that changes nothing creates neither again ([conventions.md § Idempotency](api/conventions.md#idempotency-and-retries)).
 
+In the code, `NotificationsService.notify(trx, notice, userIds)` drops the actor, reads the recipients' languages, renders the rows with `NotificationFactory` (`src/notifications/domain/notification-factory.ts`) and inserts them through `NotificationRepository.insert`, the only insert path.
+
+**Implementation status.** Step 1 is implemented for the types the session endpoints and jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum` and `session_reminder`. Step 2 isn't: no `notification-delivery` job is enqueued until its worker exists, which would otherwise leave jobs that nothing runs. The enqueue goes into `NotificationRepository.insert`, so every caller gets it. The feed endpoints ([api/notifications.md](api/notifications.md)) aren't implemented yet.
+
 The caller never notifies themselves. When the actor is also a recipient (a host cancelling their own session), the actor is skipped.
 
 ## Types
@@ -35,7 +39,7 @@ Settings types are the Settings toggles (design decision 2.3). Tabs are the Noti
 | `request_approved` | sessions | `session_updates` | Requester | The host approves | yes | — |
 | `request_rejected` | sessions | `session_updates` | Requester | The host rejects | yes | — |
 | `request_expired` | sessions | `session_updates` | Requester | Still pending at the deadline | yes | — |
-| `session_updated` | sessions | `session_updates` | Joined participants and pending requesters; at confirmation, the host too | A regular edit; the session is confirmed | yes | — |
+| `session_updated` | sessions | `session_updates` | Joined participants and pending requesters; at confirmation, the host too, unless the host's edit confirmed it | A regular edit that changes a field; the session is confirmed | yes | — |
 | `price_changed` | sessions | `session_updates` | Remaining joined participants | Someone leaves a `split_total` session and `fee_per_person.current` rises (design decision 9) | yes | — |
 | `session_cancelled` | sessions | `session_updates` | Joined participants and pending requesters; on a system cancellation, the host too | The host cancels; auto-cancel at the deadline; cancellation at start | yes | — |
 | `under_minimum` | sessions | `session_updates` | Host | Deadline passed below the minimum, `auto_cancel` off (design decision 6) | yes | Until the host reschedules or cancels, or the session starts |
@@ -65,7 +69,24 @@ The `recommendations` settings type has no notification type yet. The toggle exi
 | `price_changed` | Padel for Beginners now costs Rp62.5k per person. | Padel for Beginners sekarang Rp62,5 rb per orang. |
 | `under_minimum` | Morning Run 5K has 3 of 4 minimum participants. Reschedule or cancel it. | Morning Run 5K baru 3 dari minimal 4 peserta. Jadwalkan ulang atau batalkan. |
 
-Times in `content` are formatted in Asia/Jakarta ([conventions.md § Time](api/conventions.md#time)). Final copy follows the UI wording in Figma and the helper-text rules, not this table.
+The implemented templates (`{when}` is "Sun 15 Nov at 19:00" / "Min, 15 Nov pukul 19.00", `{time}` the time alone; the counts include reserved spots):
+
+| `type` | Case | `en` | `id` |
+| --- | --- | --- | --- |
+| `session_updated` | Regular edit | The host updated {name}. | Host memperbarui {name}. |
+| `session_updated` | Confirmed | {name} is confirmed for {when}. | {name} sudah dikonfirmasi untuk {when}. |
+| `session_cancelled` | By the host | The host cancelled {name}. | Host membatalkan {name}. |
+| `session_cancelled` | `under_minimum` (deadline or start) | {name} was cancelled because it didn't reach {min} participants. | {name} dibatalkan karena tidak mencapai minimal {min} peserta. |
+| `request_expired` | | Your request to join {name} expired. | Permintaanmu untuk bergabung ke {name} kedaluwarsa. |
+| `under_minimum` | | {name} has {filled} of {min} minimum participants. Reschedule or cancel it. | {name} baru {filled} dari minimal {min} peserta. Jadwalkan ulang atau batalkan. |
+| `session_reminder` | `deadline_3h`, host | {name} has {filled} of {min} minimum participants. The deadline is {when}. | {name} sudah {filled} dari minimal {min} peserta. Batas konfirmasinya {when}. |
+| `session_reminder` | `deadline_3h`, participant | You can leave {name} until {when}. | Kamu masih bisa keluar dari {name} sampai {when}. |
+| `session_reminder` | `start_24h` | {name} starts {when}. | {name} dimulai {when}. |
+| `session_reminder` | `start_1h` | {name} starts at {time} at {place}. | {name} dimulai pukul {time} di {place}. |
+
+Dates carry no "today" or "tomorrow": the text isn't re-rendered, and a feed read days later would be wrong.
+
+Times in `content` are formatted in Asia/Jakarta with `Intl.DateTimeFormat` (`en-GB` and `id-ID`, `timeZone: 'Asia/Jakarta'`) ([conventions.md § Time](api/conventions.md#time)). Final copy follows the UI wording in Figma and the helper-text rules, not this table.
 
 ## Push (FCM)
 
