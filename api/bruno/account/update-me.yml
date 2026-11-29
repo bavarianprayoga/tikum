@@ -1,0 +1,49 @@
+info:
+  name: Update my profile
+  type: http
+  seq: 3
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/me"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Alvin W.",
+        "username": "alvinw",
+        "language": "id",
+        "text_size": "large",
+        "theme": "system",
+        "message_permission": "friends",
+        "interest_category_ids": [1, 2, 4]
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.username
+      operator: eq
+      value: "'alvinw'"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Partial update of the caller's profile and settings: [`PATCH /me`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#patch-me). Omitted fields stay, `null` clears `photo_path` or `home_district_code`, `interest_category_ids` replaces the set. The body is the contract example without `photo_path` (it needs an object uploaded through **Uploads → Create upload** and `uploadToSignedUrl`) and `home_district_code` (`districts` is empty until the area import lands).
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | Updated; the body is the new [Me](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#me) |
+  | 400 | `VALIDATION_FAILED` | Malformed or unknown field, unknown district or category id |
+  | 400 | `INVALID_FILE_PATH` | `photo_path` isn't an uploaded avatar in the caller's folder |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |
+  | 409 | `USERNAME_TAKEN` | Another user has the username (case-insensitive) |

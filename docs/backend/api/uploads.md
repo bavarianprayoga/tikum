@@ -19,6 +19,8 @@ sequenceDiagram
 
 ## `POST /uploads`
 
+**Implemented purposes:** `avatar`. `session_cover` and `chat_media` land with the sessions and chats endpoints; until then the API rejects them with `400 VALIDATION_FAILED`.
+
 ```json
 {
   "purpose": "chat_media",

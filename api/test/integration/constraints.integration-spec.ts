@@ -1,5 +1,4 @@
-import { sql, type Insertable, type Transaction } from 'kysely';
-import type { DB } from '../../src/database/database.types.js';
+import { sql, type InsertObject, type Transaction } from 'kysely';
 import type { Database } from '../../src/database/executor.js';
 import { createUser, db, rolledBack } from './database.js';
 
@@ -35,7 +34,7 @@ async function createArea(trx: Transaction<Database>): Promise<number> {
 /** Every column a published session needs. */
 async function openSession(
   trx: Transaction<Database>,
-): Promise<Insertable<DB['sessions']>> {
+): Promise<InsertObject<Database, 'sessions'>> {
   const host_id = await createUser(trx, 'raka');
   return {
     host_id,

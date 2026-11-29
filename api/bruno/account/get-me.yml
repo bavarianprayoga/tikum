@@ -1,7 +1,7 @@
 info:
   name: Get my profile
   type: http
-  seq: 1
+  seq: 2
 
 http:
   method: GET
@@ -29,5 +29,5 @@ docs: |
   | Status | `code` | When |
   | --- | --- | --- |
   | 200 | | Profile exists |
-  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project. Sign in again. |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project, or the profile was deleted. Sign in again. |
   | 404 | `PROFILE_NOT_FOUND` | Signed up, but `POST /me` (onboarding) hasn't run |

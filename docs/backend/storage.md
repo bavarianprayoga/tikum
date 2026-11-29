@@ -29,7 +29,7 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 
 - `storage.objects` has RLS enabled and Tikum adds **no policies**. The app can't list, read private objects, write or delete with its own key.
 - Writes happen only through signed upload URLs issued by the API ([uploads.md](api/uploads.md)). The signed token authorises exactly one path, without a policy ([Supabase: storage access control](https://supabase.com/docs/guides/storage/security/access-control)).
-- The API uses `SUPABASE_SECRET_KEY` (server-only) for `createSignedUploadUrl`, `createSignedUrls`, `exists` and `remove`.
+- The API uses `SUPABASE_SECRET_KEY` (server-only) for `createSignedUploadUrl`, `createSignedUrls`, `exists` and `remove`, through [`@supabase/storage-js`](https://supabase.com/docs/reference/javascript/storage-from-upload) with the key in the `apikey` header ([Supabase: API keys](https://supabase.com/docs/guides/api/api-keys)). The adapter (`SupabaseObjectStorage`) implements the `ObjectStorage` port in `src/uploads/`.
 
 ## Upload flow
 

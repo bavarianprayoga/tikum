@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { createRemoteJWKSet } from 'jose';
 import type { AppConfigService } from '../config/env.js';
 import { JWKS, JwtAuthGuard } from './jwt-auth.guard.js';
+import { ProfileGuard } from './profile.guard.js';
 
 @Module({
   providers: [
@@ -19,7 +20,9 @@ import { JWKS, JwtAuthGuard } from './jwt-auth.guard.js';
           ),
         ),
     },
+    // Global guards run in registration order: the token first, then the profile.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: ProfileGuard },
   ],
 })
 export class AuthModule {}

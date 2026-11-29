@@ -44,6 +44,8 @@ Creates the caller's `profiles` row. Added: sign-up writes `auth.users` only, an
 
 **Responses:** `201` [Me](objects.md#me). `409 PROFILE_EXISTS`, `409 USERNAME_TAKEN`, `400 VALIDATION_FAILED`.
 
+An unknown `home_district_code` or category id is a `400 VALIDATION_FAILED` with one `custom` issue on `home_district_code` or `interest_category_ids`. The foreign keys and the unique index on `lower(username)` decide these cases and `PROFILE_EXISTS` inside the insert, so concurrent requests can't pass a pre-check together. `username` may be sent in any case; it's stored and returned lowercase.
+
 Username availability is checked here, not on the sign-up form. On `USERNAME_TAKEN` the app keeps the user on onboarding and asks for another one. This also resolves the open item "where a Google sign-up picks its username" (design decision 18): every sign-up picks it on the onboarding screen.
 
 ## `GET /me`
@@ -85,6 +87,8 @@ Partial update. Every field is optional.
 
 **Responses:** `200` [Me](objects.md#me). `409 USERNAME_TAKEN`, `400 INVALID_FILE_PATH`, `400 VALIDATION_FAILED`.
 
+`photo_path` must be exactly `{caller id}/{uuid}.{jpg|png|webp}`, the shape `POST /uploads` issues, and the object must exist in `avatars`. Both are checked before the transaction. The old object is removed only after the commit; a failed removal is logged and left to `storage-orphans`.
+
 ## `DELETE /me`
 
 Deletes the account. Added: Delete account is in Figma (PRD open question).
@@ -112,13 +116,13 @@ Registers the device's FCM registration token for push ([notifications.md](../no
 
 The app calls this after sign-in, on every app start, and from `FirebaseMessaging.onTokenRefresh` ([FCM: manage tokens](https://firebase.google.com/docs/cloud-messaging/manage-tokens)).
 
-**Responses:** `204`.
+**Responses:** `204`. `400 VALIDATION_FAILED` (missing or empty `token`).
 
 ## `DELETE /me/device-token/{token}`
 
 Removes a token. Added: sign-out has to stop pushes to that device. The app calls it before `supabase.auth.signOut()`.
 
-**Responses:** `204`, also when the token is unknown.
+**Responses:** `204`, also when the token is unknown. Only a token the caller holds is removed; another user's token with the same value stays.
 
 ## Notification settings
 
@@ -161,7 +165,7 @@ Sets the listed pairs. Pairs that aren't listed keep their value, so one toggle 
 { "items": [{ "channel": "email", "type": "reminders", "is_enabled": true }] }
 ```
 
-**Responses:** `200` with the full list as in `GET`. `400 CHANNEL_NOT_SUPPORTED` for an unsupported pair (e.g. `email` + `messages`).
+**Responses:** `200` with the full list as in `GET`. `400 CHANNEL_NOT_SUPPORTED` for an unsupported pair (e.g. `email` + `messages`); nothing is saved then. `400 VALIDATION_FAILED` for an unknown `channel` or `type`, or a pair listed twice.
 
 ## `GET /me/sessions`
 

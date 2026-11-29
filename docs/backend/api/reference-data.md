@@ -22,6 +22,10 @@ The Google API key is a server secret (`GOOGLE_MAPS_API_KEY`). The app only hold
 
 Seeded data ([database.md § Seed data](../database.md#seed-data)). The response is cacheable: `Cache-Control: private, max-age=86400`.
 
+Needs a token but no profile: onboarding shows the interest picker before `POST /me`, so this endpoint never answers `403 PROFILE_REQUIRED`.
+
+**Responses:** `200`. `401 UNAUTHENTICATED`.
+
 ## `GET /areas/districts`
 
 Kecamatan list for the Area filter (design decision 11), which matches sessions by kecamatan, and for the Home area picker. Reads table `districts` (*proposed table*, [database.md](../database.md#districts)); items are [District](objects.md#district) objects.

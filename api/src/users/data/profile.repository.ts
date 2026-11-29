@@ -1,0 +1,146 @@
+import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
+import { DatabaseError } from 'pg';
+import { ValidationFailed } from '../../common/validation.js';
+import type { Executor } from '../../database/executor.js';
+import {
+  Profile,
+  ProfileExists,
+  UsernameTaken,
+  type ProfileState,
+} from '../domain/profile.js';
+
+/**
+ * Maps the constraint violations a profile write can hit to domain errors.
+ * The unique index, the primary key and the foreign keys decide, so
+ * concurrent requests can't slip past a pre-check.
+ */
+function toDomainError(error: unknown): unknown {
+  if (!(error instanceof DatabaseError)) return error;
+  switch (error.constraint) {
+    case 'profiles_pkey':
+      return new ProfileExists();
+    case 'profiles_username_key':
+      return new UsernameTaken();
+    case 'profiles_home_district_code_fkey':
+      return new ValidationFailed([
+        {
+          code: 'custom',
+          path: ['home_district_code'],
+          message: 'home_district_code is not a known district',
+          input: undefined,
+        },
+      ]);
+    case 'user_interests_category_id_fkey':
+      return new ValidationFailed([
+        {
+          code: 'custom',
+          path: ['interest_category_ids'],
+          message: 'interest_category_ids contains an unknown category',
+          input: undefined,
+        },
+      ]);
+    default:
+      return error;
+  }
+}
+
+/** Data Mapper for `Profile`: `profiles` and `user_interests`. */
+@Injectable()
+export class ProfileRepository {
+  async findForUpdate(db: Executor, id: string): Promise<Profile> {
+    const row = await db
+      .selectFrom('profiles as p')
+      .select([
+        'p.id',
+        'p.username',
+        'p.name',
+        'p.photo_path',
+        'p.home_district_code',
+        'p.language',
+        'p.text_size',
+        'p.theme',
+        'p.message_permission',
+        sql<
+          number[]
+        >`array(select ui.category_id from user_interests ui where ui.user_id = p.id order by ui.category_id)`.as(
+          'interest_ids',
+        ),
+      ])
+      .where('p.id', '=', id)
+      .forUpdate('p')
+      .executeTakeFirstOrThrow();
+    return Profile.fromPersistence({
+      id: row.id,
+      username: row.username,
+      name: row.name,
+      photoPath: row.photo_path,
+      homeDistrictCode: row.home_district_code,
+      language: row.language as ProfileState['language'],
+      textSize: row.text_size as ProfileState['textSize'],
+      theme: row.theme as ProfileState['theme'],
+      messagePermission:
+        row.message_permission as ProfileState['messagePermission'],
+      interestIds: row.interest_ids,
+    });
+  }
+
+  async insert(db: Executor, profile: Profile): Promise<void> {
+    const state = profile.toState();
+    try {
+      await db.insertInto('profiles').values(toRow(state)).execute();
+      await this.insertInterests(db, state);
+    } catch (error) {
+      throw toDomainError(error);
+    }
+  }
+
+  /** Writes the profile row and replaces the interests. */
+  async update(db: Executor, profile: Profile): Promise<void> {
+    const state = profile.toState();
+    try {
+      await db
+        .updateTable('profiles')
+        .set(toRow(state))
+        .where('id', '=', state.id)
+        .execute();
+      await db
+        .deleteFrom('user_interests')
+        .where('user_id', '=', state.id)
+        .execute();
+      await this.insertInterests(db, state);
+    } catch (error) {
+      throw toDomainError(error);
+    }
+  }
+
+  private async insertInterests(
+    db: Executor,
+    state: Readonly<ProfileState>,
+  ): Promise<void> {
+    if (state.interestIds.length === 0) return;
+    await db
+      .insertInto('user_interests')
+      .values(
+        state.interestIds.map((category_id) => ({
+          user_id: state.id,
+          category_id,
+        })),
+      )
+      .execute();
+  }
+}
+
+function toRow(state: Readonly<ProfileState>) {
+  return {
+    id: state.id,
+    username: state.username,
+    name: state.name,
+    photo_path: state.photoPath,
+    home_district_code: state.homeDistrictCode,
+    language: state.language,
+    text_size: state.textSize,
+    theme: state.theme,
+    message_permission: state.messagePermission,
+  };
+}
