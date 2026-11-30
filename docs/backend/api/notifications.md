@@ -2,6 +2,8 @@
 
 The in-app notification feed (Fungsi 9, design decision 2). Which events create notifications, and how push and email are delivered, is in [backend/notifications.md](../notifications.md). Response object: [Notification](objects.md#notification).
 
+**Implementation status.** Every endpoint on this page is implemented in `api/src/notifications/` ([architecture.md § Module layout](../architecture.md#module-layout)). The feed shows every row the session and participation endpoints and the session jobs create ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)); friend and System notifications appear once something creates them.
+
 Chat messages aren't notifications. They live in the Inbox, and only produce push ([notifications.md § Chat messages](../notifications.md#chat-messages)).
 
 ## `GET /notifications`
@@ -9,8 +11,8 @@ Chat messages aren't notifications. They live in the Inbox, and only produce pus
 | Param | Values | Notes |
 | --- | --- | --- |
 | `tab` | `sessions` (default) \| `friends` \| `system` | Design decision 2. |
-| `needs_action` | `true` \| `false` | Optional. `true` returns the "Needs your action" group, `false` the rest. Omit for both. |
-| `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). Newest first. |
+| `needs_action` | `true` \| `false` | Optional. `true` returns the "Needs your action" group, `false` the rest. Omit for both. Any other value is `400 VALIDATION_FAILED`. |
+| `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). Newest first: `sent_at` descending, then `id` descending, with a keyset cursor on both. |
 
 The Notifications screen makes two calls per tab: `needs_action=true` (small, unpaginated in practice) for the top group, then `needs_action=false` paginated below it.
 
@@ -22,7 +24,19 @@ The Notifications screen makes two calls per tab: `needs_action=true` (small, un
 }
 ```
 
-`needs_action` is recomputed on every read, so an invitation that expired or a request already answered drops out of the group without anyone updating the row.
+`unread_counts` are the caller's unread notifications in each tab, the same on every page whatever `tab` and `needs_action` are.
+
+`needs_action` is recomputed on every read, so an invitation that expired or a request already answered drops out of the group without anyone updating the row. It is computed in SQL from the current rows, which is what lets it filter and paginate together:
+
+| `type` | `needs_action` is `true` while |
+| --- | --- |
+| `join_request` | The actor's participation in the session is `pending`, and `now() < confirmation_deadline` |
+| `invitation` | The recipient has a `pending` invitation to the session, and the session accepts participants as `Session.acceptsParticipants` defines it: `open` or `confirmed`, before `start_time` and `confirmation_deadline`, and `joined_count + reserved_slots < max_participants` ([participation.md § Capacity](participation.md#capacity)) |
+| `under_minimum` | The session is still `open` and hasn't started. Rescheduling or cancelling changes the status, and the start job cancels it |
+| `friend_request` | A `pending` friendship with the actor as requester and the recipient as addressee exists |
+| Every other type | Never |
+
+`refs` holds only the keys that apply, `{}` otherwise: `requester_id` (the actor) on `join_request`; `invitation_id` on `invitation`, the recipient's latest invitation to the session by `sent_at`, then `id`, whatever its status (the same one as `Session.my_invitation`); `friendship_id` on `friend_request` and `friend_accepted`, the friendship between the actor and the recipient in either direction, while one exists.
 
 ## `PATCH /notifications/{id}`
 
@@ -30,7 +44,7 @@ The Notifications screen makes two calls per tab: `needs_action=true` (small, un
 { "is_read": true }
 ```
 
-Recipient only (`404 NOT_FOUND` otherwise). `false` marks it unread again.
+Recipient only (`404 NOT_FOUND` otherwise). `false` marks it unread again. `is_read` is required, and the id must be a UUID (`400 VALIDATION_FAILED` otherwise).
 
 **Responses:** `200` [Notification](objects.md#notification).
 
@@ -42,6 +56,6 @@ Marks every unread notification in a tab as read. Added: opening a tab otherwise
 { "tab": "sessions" }
 ```
 
-`tab` is optional. Without it, all tabs are marked read.
+`tab` is optional, and so is the body. Without it, all tabs are marked read.
 
 **Responses:** `204`.
