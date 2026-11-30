@@ -3,6 +3,7 @@ import { Kysely } from 'kysely';
 import { ValidationFailed } from '../common/domain-error.js';
 import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
+import { lockPair } from '../database/pair-lock.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import {
   FriendshipQuery,
@@ -53,8 +54,9 @@ export class FriendsService {
    * `POST /friends`, the table of social.md. Race-safe under concurrent
    * requests in both directions: the insert waits on the pair's unique
    * index for a concurrent insert to commit and then does nothing, and the
-   * pair's row is then locked and decided on. `created` is `true` for a new
-   * request (`201`).
+   * pair's row is then locked and decided on. The pair lock, taken first,
+   * keeps a concurrent `POST /blocks` from committing between the block
+   * check and the insert. `created` is `true` for a new request (`201`).
    */
   send(
     callerId: string,
@@ -69,6 +71,7 @@ export class FriendsService {
         },
       ]);
     return this.db.transaction().execute(async (trx) => {
+      await lockPair(trx, callerId, userId);
       if (!(await this.friendships.isRequestable(trx, callerId, userId)))
         throw new FriendshipNotFound('User not found');
       for (;;) {

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Database, Executor } from '../../database/executor.js';
+import { blockedEitherWay } from '../../sessions/data/session.query.js';
 
 /**
  * The interests and the computed counts that [Me](docs/backend/api/objects.md#me)
@@ -88,6 +89,8 @@ export class MeQuery {
           .select(sql<number>`count(*)::int`.as('n'))
           .whereRef('n.user_id', '=', 'p.id')
           .where('n.is_read', '=', false)
+          // The feed's rule: a blocked actor's notifications don't count (social.md § Blocks apply everywhere).
+          .where((w) => w.not(blockedEitherWay('n.actor_id', userId)))
           .as('unread_notification_count'),
         // Rooms of the Messages tab (GET /chats?filter=active: not archived, no
         // incoming pending or declined request) with a text message from

@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
-import { isFriend, sessionSummary } from '../../sessions/data/session.query.js';
+import {
+  blockedEitherWay,
+  isFriend,
+  sessionSummary,
+} from '../../sessions/data/session.query.js';
 import { TAB_TYPES, TABS, type Tab } from '../domain/notification.js';
 
 /** The `sent_at` of the last item of a page and its id (keyset pagination). */
@@ -81,7 +85,7 @@ end`;
  */
 @Injectable()
 export class NotificationQuery {
-  /** The caller's notification, or `undefined` when it isn't theirs. */
+  /** The caller's notification, or `undefined` when it isn't theirs or its actor is blocked either way. */
   find(db: Executor, userId: string, id: string) {
     return this.select(db, userId).where('n.id', '=', id).executeTakeFirst();
   }
@@ -109,7 +113,7 @@ export class NotificationQuery {
     return query.limit(page.limit + 1).execute();
   }
 
-  /** `unread_counts`: the caller's unread notifications per tab. */
+  /** `unread_counts`: the caller's unread notifications per tab, from actors not blocked either way. */
   unreadCounts(db: Executor, userId: string): Promise<Record<Tab, number>> {
     return db
       .selectFrom('notifications as n')
@@ -122,9 +126,11 @@ export class NotificationQuery {
       )
       .where('n.user_id', '=', userId)
       .where('n.is_read', '=', false)
+      .where((eb) => eb.not(blockedEitherWay('n.actor_id', userId)))
       .executeTakeFirstOrThrow();
   }
 
+  /** A blocked actor's notifications are hidden, not deleted (social.md § Blocks apply everywhere). */
   private select(db: Executor, userId: string) {
     return db
       .selectFrom('notifications as n')
@@ -161,7 +167,8 @@ export class NotificationQuery {
         needsAction.as('needs_action'),
         refs.as('refs'),
       ])
-      .where('n.user_id', '=', userId);
+      .where('n.user_id', '=', userId)
+      .where((eb) => eb.not(blockedEitherWay('n.actor_id', userId)));
   }
 }
 
