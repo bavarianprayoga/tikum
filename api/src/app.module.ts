@@ -8,6 +8,7 @@ import { AllExceptionsFilter } from './common/exception.filter.js';
 import { validationPipe } from './common/validation.js';
 import { envSchema } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { ParticipantsModule } from './participants/participants.module.js';
 import { ReferenceModule } from './reference/reference.module.js';
 import { SessionsModule } from './sessions/sessions.module.js';
@@ -30,6 +31,7 @@ import { UsersModule } from './users/users.module.js';
     UploadsModule,
     SessionsModule,
     ParticipantsModule,
+    NotificationsModule,
   ],
   // POST /uploads authorises against the modules that own the targets
   // (sessions; chats later), which import UploadsModule.

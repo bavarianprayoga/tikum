@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import type { Executor } from '../../database/executor.js';
 import type { Language } from '../../users/domain/profile.js';
+import { TAB_TYPES, type Tab } from '../domain/notification.js';
 import type {
   NewNotification,
   NoticeEvent,
   Recipient,
 } from '../domain/notification-factory.js';
 
-/** `notifications` rows, and the recipients' languages they're rendered in. */
+/** `notifications` rows, the recipients' languages they're rendered in, and read marks. */
 @Injectable()
 export class NotificationRepository {
   /** The users' languages and display names. */
@@ -55,5 +56,36 @@ export class NotificationRepository {
       .limit(1)
       .executeTakeFirst();
     return row !== undefined;
+  }
+
+  /** Sets `is_read` on the user's notification; `false` when it isn't theirs. */
+  async markRead(
+    db: Executor,
+    userId: string,
+    id: string,
+    isRead: boolean,
+  ): Promise<boolean> {
+    const result = await db
+      .updateTable('notifications')
+      .set({ is_read: isRead })
+      .where('id', '=', id)
+      .where('user_id', '=', userId)
+      .executeTakeFirst();
+    return result.numUpdatedRows > 0n;
+  }
+
+  /** Marks the user's unread notifications of the tab read, or of every tab without one. */
+  async markAllRead(
+    db: Executor,
+    userId: string,
+    tab: Tab | undefined,
+  ): Promise<void> {
+    let query = db
+      .updateTable('notifications')
+      .set({ is_read: true })
+      .where('user_id', '=', userId)
+      .where('is_read', '=', false);
+    if (tab) query = query.where('type', 'in', TAB_TYPES[tab]);
+    await query.execute();
   }
 }

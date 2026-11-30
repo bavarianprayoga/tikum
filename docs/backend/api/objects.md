@@ -464,9 +464,9 @@ Table `notifications`.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `type` | string | See the catalogue in [notifications.md](../notifications.md#types). |
-| `tab` | `sessions` \| `friends` \| `system` | *Computed* from `type` (design decision 2). |
+| `tab` | `sessions` \| `friends` \| `system` | *Computed* from `type` (design decision 2), as in the [types table](../notifications.md#types). |
 | `content` | string | Rendered in the recipient's `language` when created. Also used as the push body. |
 | `session` | SessionSummary? | From `session_id`. |
 | `actor` | ProfileSummary? | The user who caused it. From `actor_id` (*proposed column*). |
-| `needs_action` | boolean | *Computed.* The notification still asks for an answer: a pending valid invitation, a pending friend request, a pending join request before the deadline, or an under-minimum session the host hasn't rescheduled or cancelled. |
-| `refs` | object | *Computed.* Ids needed to act from the notification: `invitation_id`, `friendship_id`, `requester_id` (join request), as applicable. |
+| `needs_action` | boolean | *Computed* on every read. The notification still asks for an answer: a pending valid invitation, a pending friend request, a pending join request before the deadline, or an under-minimum session the host hasn't rescheduled or cancelled and that hasn't started. The exact rules are in [notifications.md § GET /notifications](notifications.md#get-notifications). |
+| `refs` | object | *Computed.* Ids needed to act from the notification, only the keys that apply (`{}` otherwise): `requester_id` (join request), `invitation_id` (the recipient's latest invitation to the session), `friendship_id` (friend request or accepted, while the friendship exists). |
