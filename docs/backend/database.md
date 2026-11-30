@@ -136,7 +136,7 @@ Indexes: **unique (`session_id`, `user_id`) where `status = 'pending'`** (one op
 
 `id` uuid PK. `type` check in (`session`, `direct`, `group`). `session_id` unique FK → `sessions`, with `check ((type = 'session') = (session_id is not null))`. `name` text, ⊕ `check ((type = 'group') = (name is not null))` and ⊕ `check (char_length(name) between 1 and 50)`: every group has a name, no other room has one. `request_status` check in (`pending`, `accepted`, `declined`), `check (type = 'direct' or request_status is null)`. `is_archived` boolean not null default false. ⊕ `created_by` uuid not null, FK → `profiles`: the user who started the room (the host for a session chat). `created_at`.
 
-A direct room per pair of users is unique, but no column carries the pair. The API serialises creation with `pg_advisory_xact_lock(hashtextextended(least(a,b)::text || greatest(a,b)::text, 0))` and looks up an existing room inside the lock.
+A direct room per pair of users is unique, but no column carries the pair. The API serialises creation with `pg_advisory_xact_lock(hashtextextended(least(a,b)::text || greatest(a,b)::text, 0))` and looks up an existing room inside the lock. The same key is the API's pair lock (`lockPair`, [architecture.md § Persistence](architecture.md#persistence)), which friend requests and blocks take too, so every pair-level operation on two users is serialised on one lock.
 
 ### `chat_members`
 

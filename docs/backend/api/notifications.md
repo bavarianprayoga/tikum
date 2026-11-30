@@ -26,6 +26,8 @@ The Notifications screen makes two calls per tab: `needs_action=true` (small, un
 
 `unread_counts` are the caller's unread notifications in each tab, the same on every page whatever `tab` and `needs_action` are.
 
+**Blocks.** A notification whose `actor_id` and the caller are blocked in either direction is left out: of `items`, of `unread_counts` and of Me's `unread_notification_count` ([me.md](me.md#get-me)), so the badge matches the feed. `PATCH /notifications/{id}` answers `404 NOT_FOUND` for it, and `POST /notifications/read` leaves it unread. The row is kept, so unblocking brings it back as it was ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)). Notifications without an actor are never hidden.
+
 `needs_action` is recomputed on every read, so an invitation that expired or a request already answered drops out of the group without anyone updating the row. It is computed in SQL from the current rows, which is what lets it filter and paginate together:
 
 | `type` | `needs_action` is `true` while |
@@ -44,13 +46,13 @@ The Notifications screen makes two calls per tab: `needs_action=true` (small, un
 { "is_read": true }
 ```
 
-Recipient only (`404 NOT_FOUND` otherwise). `false` marks it unread again. `is_read` is required, and the id must be a UUID (`400 VALIDATION_FAILED` otherwise).
+Recipient only (`404 NOT_FOUND` otherwise, also when the actor is blocked either way). `false` marks it unread again. `is_read` is required, and the id must be a UUID (`400 VALIDATION_FAILED` otherwise).
 
 **Responses:** `200` [Notification](objects.md#notification).
 
 ## `POST /notifications/read`
 
-Marks every unread notification in a tab as read. Added: opening a tab otherwise needs one `PATCH` per item.
+Marks every unread notification in a tab as read, except those hidden by a block. Added: opening a tab otherwise needs one `PATCH` per item.
 
 ```json
 { "tab": "sessions" }

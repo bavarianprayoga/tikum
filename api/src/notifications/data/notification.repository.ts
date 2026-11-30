@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Executor } from '../../database/executor.js';
+import { blockedEitherWay } from '../../sessions/data/session.query.js';
 import type { Language } from '../../users/domain/profile.js';
 import { TAB_TYPES, type Tab } from '../domain/notification.js';
 import type {
@@ -58,7 +59,10 @@ export class NotificationRepository {
     return row !== undefined;
   }
 
-  /** Sets `is_read` on the user's notification; `false` when it isn't theirs. */
+  /**
+   * Sets `is_read` on the user's notification; `false` when it isn't theirs
+   * or its actor is blocked either way (hidden from the feed).
+   */
   async markRead(
     db: Executor,
     userId: string,
@@ -70,11 +74,12 @@ export class NotificationRepository {
       .set({ is_read: isRead })
       .where('id', '=', id)
       .where('user_id', '=', userId)
+      .where((eb) => eb.not(blockedEitherWay('actor_id', userId)))
       .executeTakeFirst();
     return result.numUpdatedRows > 0n;
   }
 
-  /** Marks the user's unread notifications of the tab read, or of every tab without one. */
+  /** Marks the user's unread notifications of the tab read, or of every tab without one; only those the feed shows. */
   async markAllRead(
     db: Executor,
     userId: string,
@@ -84,7 +89,8 @@ export class NotificationRepository {
       .updateTable('notifications')
       .set({ is_read: true })
       .where('user_id', '=', userId)
-      .where('is_read', '=', false);
+      .where('is_read', '=', false)
+      .where((eb) => eb.not(blockedEitherWay('actor_id', userId)));
     if (tab) query = query.where('type', 'in', TAB_TYPES[tab]);
     await query.execute();
   }

@@ -2,7 +2,7 @@
 
 User search, profiles, friendships, blocks and reports. Thesis: Fungsi 8 (pelaporan, blokir), Fungsi 12 (Pertemanan); design decisions 10 and 17.
 
-**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users` and `GET /users/{id}` in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). They apply the block rules below by reading `blocks`. Blocks and reports (`/blocks`, `/reports`) and hiding blocked actors in the notification feed come in the next change. Friend notifications are created as rows only, like the session ones ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)).
+**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users` and `GET /users/{id}` in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). Blocks and reports (`/blocks`, `/reports`) are implemented in `api/src/safety/`, and the notification feed hides blocked actors (below). `hide_session` is stored but not applied yet: Home and session search, which leave out hidden sessions, come with the Discovery slice. Friend notifications are created as rows only, like the session ones ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)).
 
 ## Blocks apply everywhere
 
@@ -11,7 +11,8 @@ If either user blocked the other:
 - each one's profile answers `404 NOT_FOUND` to the other, except that the blocker can still open the blocked user's profile (`is_blocked: true`) to unblock them,
 - they are excluded from each other's user search, suggestions, Home and session search,
 - direct messages between them are refused (`403 MESSAGE_NOT_ALLOWED`),
-- friend requests between them are refused (`404 NOT_FOUND`).
+- friend requests between them are refused (`404 NOT_FOUND`),
+- notifications whose actor is the other user are left out of the caller's feed ([notifications.md § GET /notifications](notifications.md#get-notifications)): its items, `unread_counts`, Me's `unread_notification_count`, `PATCH /notifications/{id}` (`404 NOT_FOUND`) and `POST /notifications/read` (which leaves them unread). The rows are kept, so unblocking brings them back.
 
 Existing shared sessions are unaffected: both stay participants, and the session chat stays shared.
 
@@ -86,7 +87,7 @@ Sends a friend request (design decision 17).
 | Already friends | `409 ALREADY_FRIENDS` |
 | Self, unknown or deleted user, or a block either way | `400 VALIDATION_FAILED` (self) / `404 NOT_FOUND` |
 
-Requests sent both ways at the same moment end in one accepted friendship: the insert waits on the pair's unique index (one row per pair, [database.md § friendships](../database.md#friendships)) for the other transaction, does nothing when that one committed, and the existing row is then locked (`FOR UPDATE`) and decided by the table above. Notifications are created only when the row changed, so a retry creates none ([conventions.md § Idempotency](conventions.md#idempotency-and-retries)).
+The transaction starts with the pair lock ([`POST /blocks`](#post-blocks)), so a block of the pair can't commit between the block check and the insert, and requests sent both ways at the same moment run one after the other and end in one accepted friendship. The insert still does nothing on the pair's unique index (one row per pair, [database.md § friendships](../database.md#friendships)), and the existing row is then locked (`FOR UPDATE`) and decided by the table above. Notifications are created only when the row changed, so a retry creates none ([conventions.md § Idempotency](conventions.md#idempotency-and-retries)).
 
 ## `PATCH /friends/{id}`
 
@@ -114,6 +115,12 @@ Unfriending doesn't change existing sessions or chats. Future direct messages fo
 
 Blocked users, for Settings. Added.
 
+| Param | Notes |
+| --- | --- |
+| `cursor`, `limit` | [Cursor pagination](conventions.md#collections-and-pagination). Newest first: the block's `created_at` descending, then its id, with a keyset cursor on both. |
+
+A blocked user whose account was deleted stays listed while the block exists.
+
 **Responses:** `200 { "items": [{ "user": ProfileSummary, "created_at": timestamp }], "next_cursor": … }`.
 
 ## `POST /blocks`
@@ -122,13 +129,25 @@ Blocked users, for Settings. Added.
 { "user_id": "…" }
 ```
 
-**Effects**, one transaction: insert the block (unique per pair and direction). Delete any friendship between the two. Expire pending invitations between them. Reject the blocked user's pending requests for the caller's sessions, and withdraw the caller's pending requests for the blocked user's sessions.
+**Effects**, one transaction:
 
-**Responses:** `201 { "user": ProfileSummary, "created_at": … }`, or `200` when already blocked. `400 VALIDATION_FAILED` for the caller's own id.
+1. Insert the block (unique per pair and direction, [database.md § blocks](../database.md#blocks)). A user the caller blocked may block the caller back.
+2. Delete any friendship between the two, `pending` or `accepted`.
+3. Lock the sessions either of them hosts in which the other has a `pending` request or invitation (lock order session → participations, [conventions.md § Concurrency](conventions.md#concurrency)).
+4. Expire `pending` invitations between them: to sessions one of them hosts, for the other.
+5. Reject the blocked user's `pending` requests for the caller's sessions, and withdraw the caller's `pending` requests for the blocked user's sessions (the row is deleted, as [leave](participation.md#post-sessionsidleave) does).
+
+`joined` participations and session chats are unaffected ([§ Blocks apply everywhere](#blocks-apply-everywhere)). Blocking is silent: nobody is notified of the block or of anything it removes. When the caller had already blocked the user, nothing runs and the existing block is returned.
+
+The transaction starts with the pair lock, `pg_advisory_xact_lock` on the sorted pair of user ids ([database.md § chat_rooms](../database.md#chat_rooms)), which [`POST /friends`](#post-friends) also takes. A friend request and a block of the same pair therefore run one after the other, and no friendship is left next to a block.
+
+**Responses:** `201 { "user": ProfileSummary, "created_at": … }`, or `200` with the existing block when already blocked. `400 VALIDATION_FAILED` for the caller's own id or a malformed one. `404 NOT_FOUND` when there's no such user or the account is deleted.
 
 ## `DELETE /blocks/{user_id}`
 
-**Responses:** `204`, also when not blocked. Nothing removed by the block comes back.
+Deletes the caller's block of the user. The other user's block of the caller, if any, stays.
+
+**Responses:** `204`, also when not blocked. Nothing removed by the block comes back. `400 VALIDATION_FAILED` for a malformed id.
 
 ## `POST /reports`
 
@@ -145,7 +164,7 @@ Reports a message, a session or a user (Fungsi 8, design decision 10). Exactly o
 
 | Field | Rules |
 | --- | --- |
-| `message_id` \| `session_id` \| `user_id` | Exactly one. The target must be visible to the caller. A message must be in a room the caller belongs to and not sent by the caller. |
+| `message_id` \| `session_id` \| `user_id` | Exactly one. The target must be visible to the caller (below). A message must not be sent by the caller, and a user must not be the caller. |
 | `reason` | One of the codes below for the target type. |
 | `details` | Optional, ≤ 500 characters ("Details (optional)"). *Proposed column.* |
 | `hide_session` | Session reports only, default `false`. Hides the session from the caller's Home and search while the report is reviewed. *Proposed column.* |
@@ -157,6 +176,14 @@ Reports a message, a session or a user (Fungsi 8, design decision 10). Exactly o
 | User (including a host) | `asked_for_more_than_listed_fee`, `harassment_or_unsafe_behaviour`, `misleading_session_details`, `something_else` |
 | Message | `sexual_or_violent_content`, `spam_or_scam`, `harassment_or_unsafe_behaviour`, `asks_for_personal_or_payment_details`, `something_else` |
 
-**Effects:** insert `reports` with `status = pending`. A second report of the same target by the same reporter while the first is `pending` returns the existing report with `200`. Reviewing reports (`status = reviewed`) needs an admin tool and is out of scope for v1.
+| Target | Visible when |
+| --- | --- |
+| Session | [sessions.md § Visibility](sessions.md#visibility): not someone else's draft, and no block either way with the host. |
+| User | As on [`GET /users/{id}`](#get-usersid): a profile that isn't deleted and whose user hasn't blocked the caller. A user the caller blocked can be reported. |
+| Message | In a room where the caller has a `chat_members` row. |
 
-**Responses:** `201 { "id": uuid, "status": "pending", "created_at": timestamp }`.
+The target is looked up first, so a target the caller can't see answers `404` before `reason` is checked against it.
+
+**Effects:** insert `reports` with `status = pending`. A second report of the same target by the same reporter while the first is `pending` returns the existing report with `200`, unchanged: the new `reason`, `details` and `hide_session` are ignored. No unique index can express "one pending report per target", so the check and the insert run under a transaction-level advisory lock on the reporter and the target. Once the report is `reviewed`, the target can be reported again. With `block_user`, the effects of [`POST /blocks`](#post-blocks) run in the same transaction, under the pair lock, also on a repeat report; they do nothing when the user is already blocked. Reviewing reports (`status = reviewed`) needs an admin tool and is out of scope for v1.
+
+**Responses:** `201 { "id": uuid, "status": "pending", "created_at": timestamp }`, or `200` with the existing report. `400 VALIDATION_FAILED` for the field rules above. `404 NOT_FOUND` when the target doesn't exist or isn't visible.
