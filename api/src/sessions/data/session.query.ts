@@ -41,7 +41,7 @@ const COMPARED_COLUMNS = [
 ];
 
 /** `true` when the profile `u.id` names has an accepted friendship with the viewer, through the unique (least, greatest) index. */
-function isFriend(userRef: string, viewerId: string) {
+export function isFriend(userRef: string, viewerId: string) {
   const user = sql.ref(userRef);
   return sql<boolean>`exists (
     select 1 from friendships f

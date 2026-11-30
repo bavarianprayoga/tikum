@@ -21,9 +21,9 @@ In the same transaction as the change that causes it:
 
 A rolled-back change therefore creates neither the row nor the push, and a retried request that changes nothing creates neither again ([conventions.md § Idempotency](api/conventions.md#idempotency-and-retries)).
 
-In the code, `NotificationsService.notify(trx, notice, userIds)` drops the actor, reads the recipients' languages, renders the rows with `NotificationFactory` (`src/notifications/domain/notification-factory.ts`) and inserts them through `NotificationRepository.insert`, the only insert path.
+In the code, `NotificationsService.notify(trx, notice, userIds)` drops the actor, reads the recipients' languages and the actor's display name in one query, renders the rows with `NotificationFactory` (`src/notifications/domain/notification-factory.ts`) and inserts them through `NotificationRepository.insert`, the only insert path.
 
-**Implementation status.** Step 1 is implemented for the types the session endpoints and jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum` and `session_reminder`. Step 2 isn't: no `notification-delivery` job is enqueued until its worker exists, which would otherwise leave jobs that nothing runs. The enqueue goes into `NotificationRepository.insert`, so every caller gets it. The feed endpoints ([api/notifications.md](api/notifications.md)) aren't implemented yet.
+**Implementation status.** Step 1 is implemented for the types the session and participation endpoints and the session jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum`, `session_reminder`, `join_request`, `participant_joined`, `participant_left`, `request_approved`, `request_rejected`, `price_changed` and `invitation` (friend invitations; reschedule invitations come with `POST /sessions/{id}/reschedule`). Step 2 isn't: no `notification-delivery` job is enqueued until its worker exists, which would otherwise leave jobs that nothing runs. The enqueue goes into `NotificationRepository.insert`, so every caller gets it. The feed endpoints ([api/notifications.md](api/notifications.md)) aren't implemented yet.
 
 The caller never notifies themselves. When the actor is also a recipient (a host cancelling their own session), the actor is skipped.
 
@@ -40,7 +40,7 @@ Settings types are the Settings toggles (design decision 2.3). Tabs are the Noti
 | `request_rejected` | sessions | `session_updates` | Requester | The host rejects | yes | — |
 | `request_expired` | sessions | `session_updates` | Requester | Still pending at the deadline | yes | — |
 | `session_updated` | sessions | `session_updates` | Joined participants and pending requesters; at confirmation, the host too, unless the host's edit confirmed it | A regular edit that changes a field; the session is confirmed | yes | — |
-| `price_changed` | sessions | `session_updates` | Remaining joined participants | Someone leaves a `split_total` session and `fee_per_person.current` rises (design decision 9) | yes | — |
+| `price_changed` | sessions | `session_updates` | Remaining joined participants, the host included | Someone leaves a `split_total` session and `fee_per_person.current` rises (design decision 9) | yes | — |
 | `session_cancelled` | sessions | `session_updates` | Joined participants and pending requesters; on a system cancellation, the host too | The host cancels; auto-cancel at the deadline; cancellation at start | yes | — |
 | `under_minimum` | sessions | `session_updates` | Host | Deadline passed below the minimum, `auto_cancel` off (design decision 6) | yes | Until the host reschedules or cancels, or the session starts |
 | `invitation` | sessions | `invitations` | Invitee | The host invites a friend; a reschedule invites old participants | yes | While the invitation is `pending` and valid |
@@ -69,7 +69,7 @@ The `recommendations` settings type has no notification type yet. The toggle exi
 | `price_changed` | Padel for Beginners now costs Rp62.5k per person. | Padel for Beginners sekarang Rp62,5 rb per orang. |
 | `under_minimum` | Morning Run 5K has 3 of 4 minimum participants. Reschedule or cancel it. | Morning Run 5K baru 3 dari minimal 4 peserta. Jadwalkan ulang atau batalkan. |
 
-The implemented templates (`{when}` is "Sun 15 Nov at 19:00" / "Min, 15 Nov pukul 19.00", `{time}` the time alone; the counts include reserved spots):
+The implemented templates (`{when}` is "Sun 15 Nov at 19:00" / "Min, 15 Nov pukul 19.00", `{time}` the time alone; the counts include reserved spots; `{actor}` is the actor's `profiles.name`, `{fee}` the rupiah format below):
 
 | `type` | Case | `en` | `id` |
 | --- | --- | --- | --- |
@@ -83,6 +83,23 @@ The implemented templates (`{when}` is "Sun 15 Nov at 19:00" / "Min, 15 Nov puku
 | `session_reminder` | `deadline_3h`, participant | You can leave {name} until {when}. | Kamu masih bisa keluar dari {name} sampai {when}. |
 | `session_reminder` | `start_24h` | {name} starts {when}. | {name} dimulai {when}. |
 | `session_reminder` | `start_1h` | {name} starts at {time} at {place}. | {name} dimulai pukul {time} di {place}. |
+| `join_request` | | {actor} asked to join {name}. | {actor} ingin bergabung ke {name}. |
+| `participant_joined` | Direct join, accepted invitation | {actor} joined {name}. | {actor} bergabung ke {name}. |
+| `participant_left` | | {actor} left {name}. | {actor} keluar dari {name}. |
+| `request_approved` | | Your request to join {name} was approved. | Permintaanmu untuk bergabung ke {name} disetujui. |
+| `request_rejected` | | Your request to join {name} was declined. | Permintaanmu untuk bergabung ke {name} ditolak. |
+| `price_changed` | | {name} now costs {fee} per person. | {name} sekarang {fee} per orang. |
+| `invitation` | `source = friend` | {actor} invited you to {name}. | {actor} mengundangmu ke {name}. |
+
+`{fee}` is the new `fee_per_person.current` in rupiah, written short. `actor_id` of `price_changed` is the participant who left.
+
+| Amount | Rule | `en` | `id` |
+| --- | --- | --- | --- |
+| below 1,000 | As is | Rp500 | Rp500 |
+| 1,000 to 999,900 | Thousands with at most one decimal, rounded up to the next 100 | Rp62.5k (62,500), Rp41.7k (41,667), Rp50k | Rp62,5 rb, Rp41,7 rb, Rp50 rb |
+| from 999,901 | Millions with at most one decimal, rounded up to the next 100,000 | Rp1M (999,901), Rp1.3M (1,250,000) | Rp1 jt, Rp1,3 jt |
+
+Rounding up follows the shares themselves, which are rounded up to the next rupiah ([conventions.md § Money and numbers](api/conventions.md#money-and-numbers)): the text never shows less than a participant pays. A trailing `.0` is dropped. The numbers use `Intl.NumberFormat` (`en-GB` and `id-ID`, `maximumFractionDigits: 1`), so `id` has a decimal comma, and `rb` (*ribu*) and `jt` (*juta*) are the usual Indonesian abbreviations, written after a space as in the example above.
 
 Dates carry no "today" or "tomorrow": the text isn't re-rendered, and a feed read days later would be wrong.
 

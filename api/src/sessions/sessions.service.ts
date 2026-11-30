@@ -278,11 +278,8 @@ export class SessionsService {
     return { now: new Date(), categories: await this.categories.list(this.db) };
   }
 
-  private async find(
-    db: Executor,
-    viewer: Viewer,
-    id: string,
-  ): Promise<SessionView> {
+  /** The session as `viewer` sees it; `404 NOT_FOUND` when it doesn't exist or is hidden (sessions.md § Visibility). */
+  async find(db: Executor, viewer: Viewer, id: string): Promise<SessionView> {
     const view = await this.query.find(db, id, viewer);
     if (!view) throw new SessionNotFound();
     return view;
@@ -293,7 +290,7 @@ export class SessionsService {
    * session across a block, is `404 NOT_FOUND`; any other session of
    * another host is `403 NOT_HOST` (conventions.md § Errors: 403 vs 404).
    */
-  private async lockAsHost(
+  async lockAsHost(
     trx: Executor,
     userId: string,
     id: string,
@@ -304,6 +301,19 @@ export class SessionsService {
       await this.find(trx, { userId, origin: null }, id);
       throw new NotHost();
     }
+    return session;
+  }
+
+  /** Locks a session the caller can see; `404 NOT_FOUND` otherwise (sessions.md § Visibility). */
+  async lockVisible(
+    trx: Executor,
+    userId: string,
+    id: string,
+  ): Promise<Session> {
+    const session = await this.sessions.findForUpdate(trx, id);
+    if (!session) throw new SessionNotFound();
+    if (session.hostId !== userId)
+      await this.find(trx, { userId, origin: null }, id);
     return session;
   }
 

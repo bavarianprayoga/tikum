@@ -10,6 +10,7 @@ import {
   UNDER_MINIMUM,
   availableSlots,
   feePerPerson,
+  type JoinContext,
   type ReminderKind,
   type SessionPatch,
   type SessionRules,
@@ -585,6 +586,152 @@ describe('Session', () => {
         ['start_24h', at(24)],
       ] as const)
         expect(cancelled.isReminderDue(kind, instant, instant)).toBe(false);
+    });
+  });
+
+  describe('participation rules', () => {
+    const friend = {
+      invited: false,
+      isFriendOfHost: true,
+      participation: null,
+    };
+    const codeOf = (run: () => unknown) => {
+      try {
+        run();
+      } catch (error) {
+        return (error as { code: string }).code;
+      }
+      return null;
+    };
+
+    it('checks a join in the documented order and answers by privacy', () => {
+      // Fails every check; each step fixes the one reported.
+      const state = {
+        status: 'cancelled' as const,
+        cancelReason: 'Rain',
+        privacy: 'friend_only' as const,
+        confirmationDeadline: at(-1),
+        joinedCount: 10,
+      };
+      const caller = {
+        invited: false,
+        isFriendOfHost: false,
+        participation: 'rejected',
+      };
+      const join = (
+        overrides: Partial<SessionState>,
+        who: JoinContext = caller,
+      ) => codeOf(() => stored({ ...state, ...overrides }).checkJoin(who, NOW));
+
+      expect(join({})).toBe('SESSION_NOT_JOINABLE');
+      expect(join({ status: 'open', startTime: at(0) })).toBe(
+        'SESSION_NOT_JOINABLE',
+      );
+      expect(join({ status: 'confirmed' })).toBe('DEADLINE_PASSED');
+      expect(join({ status: 'confirmed', confirmationDeadline: at(1) })).toBe(
+        'NOT_FRIEND_OF_HOST',
+      );
+      const open = { status: 'open' as const, confirmationDeadline: at(1) };
+      expect(join({ ...open, privacy: 'open' })).toBe('REQUEST_REJECTED');
+      expect(join(open, { ...caller, isFriendOfHost: true })).toBe(
+        'REQUEST_REJECTED',
+      );
+      expect(join(open, friend)).toBe('SESSION_FULL');
+      // Reserved spots count towards the limit.
+      expect(join({ ...open, joinedCount: 8, reservedSlots: 2 }, friend)).toBe(
+        'SESSION_FULL',
+      );
+
+      const free = { ...open, joinedCount: 9 };
+      expect(
+        stored({ ...free, privacy: 'friend_only' }).checkJoin(friend, NOW),
+      ).toBe('joined');
+      const stranger = {
+        invited: false,
+        isFriendOfHost: false,
+        participation: 'left',
+      };
+      expect(
+        stored({ ...free, privacy: 'open' }).checkJoin(stranger, NOW),
+      ).toBe('joined');
+      expect(
+        stored({ ...free, privacy: 'request' }).checkJoin(stranger, NOW),
+      ).toBe('pending');
+
+      // An invited caller skips checks 5 and 6 and joins a request session
+      // directly, but still needs a free spot.
+      const invited = { ...caller, invited: true };
+      expect(
+        stored({ ...free, privacy: 'friend_only' }).checkJoin(invited, NOW),
+      ).toBe('joined');
+      expect(
+        stored({ ...free, privacy: 'request' }).checkJoin(invited, NOW),
+      ).toBe('joined');
+      expect(join(open, invited)).toBe('SESSION_FULL');
+    });
+
+    it('takes invitations and approvals before the deadline and with a free spot only', () => {
+      const session = stored({ joinedCount: 10 });
+      expect(codeOf(() => session.checkInvite(NOW))).toBe('SESSION_FULL');
+      expect(codeOf(() => session.checkApprove(NOW))).toBe('SESSION_FULL');
+      expect(session.acceptsParticipants(NOW)).toBe(false);
+
+      const late = stored({ joinedCount: 10, confirmationDeadline: at(-1) });
+      expect(codeOf(() => late.checkInvite(NOW))).toBe('DEADLINE_PASSED');
+      expect(codeOf(() => late.checkApprove(NOW))).toBe('DEADLINE_PASSED');
+      expect(
+        codeOf(() => stored({ status: 'finished' }).checkInvite(NOW)),
+      ).toBe('SESSION_NOT_JOINABLE');
+
+      const open = stored({ joinedCount: 9 });
+      expect(open.acceptsParticipants(NOW)).toBe(true);
+      open.admit();
+      expect(open.acceptsParticipants(NOW)).toBe(false);
+      expect(stored().acceptsParticipants(at(47))).toBe(false);
+    });
+
+    it('lets participants leave before the deadline and reports a rising split_total share', () => {
+      // 500000 split with a minimum of 5: above it, each leave raises the share.
+      const above = stored({ joinedCount: 6 });
+      expect(above.release(NOW)).toBe(true);
+      expect(above.feePerPerson?.current).toBe(100000);
+      // At the minimum the share is fee / min_participants either way.
+      expect(stored({ joinedCount: 5 }).release(NOW)).toBe(false);
+      expect(
+        stored({
+          joinedCount: 6,
+          feeType: 'per_person',
+          feeAmount: 50000,
+        }).release(NOW),
+      ).toBe(false);
+      expect(codeOf(() => stored().release(at(47)))).toBe('DEADLINE_PASSED');
+      // A cancelled session keeps its participants and its archived chat.
+      expect(
+        codeOf(() =>
+          stored({ status: 'cancelled', cancelReason: 'Rain' }).release(NOW),
+        ),
+      ).toBe('SESSION_NOT_JOINABLE');
+      expect(codeOf(() => stored().checkLeave(HOST))).toBe('HOST_CANNOT_LEAVE');
+      expect(codeOf(() => stored().checkLeave(ID))).toBeNull();
+    });
+
+    it('opens the attendance window from start until 48 hours after the end', () => {
+      const confirmed = stored({ status: 'confirmed' });
+      const start = at(48);
+      const closes = new Date(at(50).getTime() + 48 * HOUR);
+      expect(
+        confirmed.attendanceWindowOpen(new Date(start.getTime() - 1)),
+      ).toBe(false);
+      expect(confirmed.attendanceWindowOpen(start)).toBe(true);
+      expect(confirmed.attendanceWindowOpen(closes)).toBe(true);
+      expect(
+        confirmed.attendanceWindowOpen(new Date(closes.getTime() + 1)),
+      ).toBe(false);
+      expect(stored({ status: 'finished' }).attendanceWindowOpen(closes)).toBe(
+        true,
+      );
+      // An open session at its start is under the minimum and gets cancelled.
+      expect(stored().attendanceWindowOpen(start)).toBe(false);
     });
   });
 

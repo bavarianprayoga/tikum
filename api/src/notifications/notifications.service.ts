@@ -18,7 +18,11 @@ export class NotificationsService {
     private readonly factory: NotificationFactory,
   ) {}
 
-  /** One row per recipient in their language. The actor is never notified. */
+  /**
+   * One row per recipient in their language. The actor is never notified;
+   * their name is read with the recipients' languages, for the templates
+   * that name them.
+   */
   async notify(
     db: Executor,
     notice: Notice,
@@ -26,8 +30,16 @@ export class NotificationsService {
   ): Promise<void> {
     const ids = userIds.filter((id) => id !== notice.actorId);
     if (ids.length === 0) return;
-    const recipients = await this.notifications.recipients(db, ids);
-    await this.notifications.insert(db, this.factory.build(notice, recipients));
+    const profiles = await this.notifications.recipients(
+      db,
+      notice.actorId === null ? ids : [...ids, notice.actorId],
+    );
+    const actor = profiles.find((p) => p.id === notice.actorId);
+    const recipients = profiles.filter((p) => p !== actor);
+    await this.notifications.insert(
+      db,
+      this.factory.build(notice, recipients, actor ? actor.name : null),
+    );
   }
 
   /** Whether a notification of `type` about the session was created at or after `since`. */

@@ -1,0 +1,99 @@
+info:
+  name: Join session
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/sessions/{{participationSessionId}}/join"
+  auth:
+    type: bearer
+    token: "{{guestToken}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // A throwaway guest: local Auth signs up without email confirmation
+        // (auth.email.enable_confirmations = false in supabase/config.jsonc).
+        const suffix = Date.now().toString(36);
+        const signUp = await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{supabaseUrl}}/auth/v1/signup"),
+          headers: {
+            apikey: bru.interpolate("{{supabasePublishableKey}}"),
+            "Content-Type": "application/json",
+          },
+          data: { email: "guest-" + suffix + "@example.com", password: "guest-" + suffix + "-pw" },
+        });
+        bru.setVar("guestToken", signUp.data.access_token);
+        bru.setVar("guestId", signUp.data.user.id);
+        await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{baseUrl}}/me"),
+          headers: {
+            Authorization: "Bearer " + signUp.data.access_token,
+            "Content-Type": "application/json",
+          },
+          data: { username: "guest_" + suffix, name: "Kevin" },
+        });
+        // A request session hosted by the signed-in user, three days ahead.
+        const start = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+        start.setUTCHours(12, 0, 0, 0);
+        const session = await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{baseUrl}}/sessions"),
+          headers: {
+            Authorization: "Bearer " + bru.getVar("accessToken"),
+            "Content-Type": "application/json",
+          },
+          data: {
+            status: "open",
+            name: "Padel for Beginners",
+            category_id: 1,
+            start_time: start.toISOString(),
+            end_time: new Date(start.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+            place_name: "GOR Bintaro",
+            address: "Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan",
+            location: { lat: -6.2722, lng: 106.7183 },
+            area_id: 46,
+            fee_type: "split_total",
+            fee_amount: 500000,
+            min_participants: 2,
+            max_participants: 8,
+            privacy: "request",
+          },
+        });
+        bru.setVar("participationSessionId", session.data.id);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.id
+      operator: eq
+      value: "{{participationSessionId}}"
+    - expression: res.body.my_participation_status
+      operator: eq
+      value: "'pending'"
+    - expression: res.body.chat_room_id
+      operator: isNull
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Joins a session, or asks to join one: [`POST /sessions/{id}/join`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#post-sessionsidjoin), response object [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session). Run **Account → Create my profile** first. The flow needs a second user, so the pre-request script signs up a throwaway guest through Supabase Auth (`POST {supabaseUrl}/auth/v1/signup` with the publishable key; local Auth has email confirmation off), creates the guest's profile (`POST /me`, name "Kevin"), and publishes a `request` session as the signed-in user. The request runs as the guest (`guestToken`), so the guest's join is a pending request and the host gets `join_request`. The runtime variables `guestToken`, `guestId` and `participationSessionId` serve the rest of the folder. Each run leaves one more guest in local Auth.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `joined` on `open` and `friend_only` sessions and with a pending invitation, `pending` on `request` sessions; the current state when already `joined` or `pending` |
+  | 403 | `NOT_FRIEND_OF_HOST` | `friend_only` and the caller isn't the host's friend |
+  | 404 | `NOT_FOUND` | No such session, someone else's draft, or a block |
+  | 409 | `SESSION_NOT_JOINABLE` | Not `open`/`confirmed`, or started |
+  | 409 | `DEADLINE_PASSED` | The confirmation deadline has passed |
+  | 409 | `REQUEST_REJECTED` | The host rejected the caller's earlier request |
+  | 409 | `SESSION_FULL` | No free spot (reserved spots count) |

@@ -103,6 +103,9 @@ const REQUIRED: readonly Field[] = [
 
 const HOUR_MS = 60 * 60 * 1000;
 
+/** Attendance can be recorded until this long after `end_time` (design decision 10). */
+const ATTENDANCE_WINDOW_MS = 48 * HOUR_MS;
+
 /** `cancel_reason` of a system cancellation (database.md § Proposed additions). */
 export const UNDER_MINIMUM = 'under_minimum';
 
@@ -189,6 +192,63 @@ export class SessionNotCancellable extends DomainError {
       'The session has started or is no longer open or confirmed',
     );
   }
+}
+
+export class SessionNotJoinable extends DomainError {
+  constructor() {
+    super(
+      409,
+      'SESSION_NOT_JOINABLE',
+      'The session is a draft, cancelled, rescheduled, finished or already started',
+    );
+  }
+}
+
+export class NotFriendOfHost extends DomainError {
+  constructor() {
+    super(403, 'NOT_FRIEND_OF_HOST', "Only the host's friends may join");
+  }
+}
+
+export class RequestRejected extends DomainError {
+  constructor() {
+    super(409, 'REQUEST_REJECTED', 'The host rejected your request');
+  }
+}
+
+export class SessionFull extends DomainError {
+  constructor() {
+    super(409, 'SESSION_FULL', 'This session has no free spots.');
+  }
+}
+
+export class HostCannotLeave extends DomainError {
+  constructor() {
+    super(
+      409,
+      'HOST_CANNOT_LEAVE',
+      'Hosts cancel their session instead of leaving it',
+    );
+  }
+}
+
+export class AttendanceWindowClosed extends DomainError {
+  constructor() {
+    super(
+      409,
+      'ATTENDANCE_WINDOW_CLOSED',
+      'Attendance can be recorded from start time until 48 hours after end time',
+    );
+  }
+}
+
+/** What the join checks need to know about the caller (participation.md § POST /sessions/{id}/join). */
+export interface JoinContext {
+  /** The caller has a pending invitation, which joining accepts. */
+  invited: boolean;
+  isFriendOfHost: boolean;
+  /** The caller's participation status, `null` without a row. */
+  participation: string | null;
 }
 
 export class AreaNotNearPin extends DomainError {
@@ -359,6 +419,102 @@ export class Session {
 
   get coverPhotoPath(): string | null {
     return this.state.coverPhotoPath;
+  }
+
+  /** The per-person share (objects.md § Session, computed fields). */
+  get feePerPerson(): { min: number; max: number; current: number } | null {
+    return feePerPerson(this.state);
+  }
+
+  /**
+   * `POST /sessions/{id}/join`, checks 3–7 in order (participation.md):
+   * joinable, before the deadline, a friend on `friend_only`, not rejected,
+   * a free spot. An invited caller skips checks 5 and 6 and joins directly,
+   * as `PATCH /invitations/{id}` does (design decision 8.3). Returns the
+   * status the caller gets.
+   */
+  checkJoin(caller: JoinContext, now: Date): 'joined' | 'pending' {
+    if (!this.isBeforeStart(now)) throw new SessionNotJoinable();
+    if (now >= this.state.confirmationDeadline!) throw new DeadlinePassed();
+    if (!caller.invited) {
+      if (this.state.privacy === 'friend_only' && !caller.isFriendOfHost)
+        throw new NotFriendOfHost();
+      if (caller.participation === 'rejected') throw new RequestRejected();
+    }
+    if (availableSlots(this.state) === 0) throw new SessionFull();
+    return caller.invited || this.state.privacy !== 'request'
+      ? 'joined'
+      : 'pending';
+  }
+
+  /** `POST /sessions/{id}/invitations`: joinable, before the deadline, a free spot, in that order. */
+  checkInvite(now: Date): void {
+    if (!this.isBeforeStart(now)) throw new SessionNotJoinable();
+    if (now >= this.state.confirmationDeadline!) throw new DeadlinePassed();
+    if (availableSlots(this.state) === 0) throw new SessionFull();
+  }
+
+  /**
+   * Approving a join request under the session lock (participation.md §
+   * PATCH /sessions/{id}/participants/{user_id}): before the deadline, then
+   * a free spot.
+   */
+  checkApprove(now: Date): void {
+    if (now >= this.state.confirmationDeadline!) throw new DeadlinePassed();
+    if (availableSlots(this.state) === 0) throw new SessionFull();
+  }
+
+  /**
+   * Whether the session takes a new participant now: joinable, before the
+   * deadline, with a free spot. An invitation is valid exactly while this
+   * holds (participation.md § PATCH /invitations/{id}).
+   */
+  acceptsParticipants(now: Date): boolean {
+    return (
+      this.isBeforeStart(now) &&
+      now < this.state.confirmationDeadline! &&
+      availableSlots(this.state)! > 0
+    );
+  }
+
+  /** A participation became `joined`, after one of the checks above. */
+  admit(): void {
+    this.state.joinedCount += 1;
+  }
+
+  /** `POST /sessions/{id}/leave`: hosts cancel instead (participation.md). */
+  checkLeave(userId: string): void {
+    if (userId === this.state.hostId) throw new HostCannotLeave();
+  }
+
+  /**
+   * A joined participant leaves: allowed on an `open` or `confirmed`
+   * session (a cancelled or rescheduled one keeps its participants and its
+   * archived chat), before the deadline only (design decision 9). Returns
+   * whether `fee_per_person.current` rose, which only happens on
+   * `split_total`.
+   */
+  release(now: Date): boolean {
+    if (this.state.status !== 'open' && this.state.status !== 'confirmed')
+      throw new SessionNotJoinable();
+    if (now >= this.state.confirmationDeadline!) throw new DeadlinePassed();
+    const before = this.feePerPerson!.current;
+    this.state.joinedCount -= 1;
+    return this.feePerPerson!.current > before;
+  }
+
+  /**
+   * `PUT /sessions/{id}/attendance` (design decision 10): `confirmed` or
+   * `finished`, from `start_time` until 48 hours after `end_time`, both
+   * instants included.
+   */
+  attendanceWindowOpen(now: Date): boolean {
+    const { status, startTime, endTime } = this.state;
+    return (
+      (status === 'confirmed' || status === 'finished') &&
+      now >= startTime! &&
+      now.getTime() <= endTime!.getTime() + ATTENDANCE_WINDOW_MS
+    );
   }
 
   /** A published session's details for its notifications. */

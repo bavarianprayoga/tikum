@@ -132,6 +132,7 @@ export interface Participations {
   attended: boolean | null;
   id: Generated<string>;
   joined_at: Timestamp | null;
+  requested_at: Timestamp | null;
   session_id: string;
   status: string;
   user_id: string;

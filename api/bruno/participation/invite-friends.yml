@@ -1,0 +1,43 @@
+info:
+  name: Invite friends
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/sessions/{{participationSessionId}}/invitations"
+  body:
+    type: json
+    data: |-
+      { "user_ids": ["{{guestId}}"] }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "403"
+    - expression: res.body.code
+      operator: eq
+      value: "'NOT_FRIENDS'"
+    - expression: res.body.user_ids[0]
+      operator: eq
+      value: "{{guestId}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The host invites friends: [`POST /sessions/{id}/invitations`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#post-sessionsidinvitations), entries [Invitation](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#invitation). Run **Join session** first. No API creates friendships yet, so the guest isn't the host's friend and this run asserts `403 NOT_FRIENDS` naming the guest. With friends, the answer is `201` with the invitations created; users already `joined`, `pending` or invited are skipped.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | `{ items: Invitation[] }`, possibly empty |
+  | 400 | `VALIDATION_FAILED` | Not 1–20 distinct UUIDs |
+  | 403 | `NOT_HOST` | The caller doesn't host the session |
+  | 403 | `NOT_FRIENDS` | Some ids aren't the host's friends; adds `user_ids` |
+  | 409 | `SESSION_NOT_JOINABLE`, `DEADLINE_PASSED`, `SESSION_FULL` | The session can't take anyone |

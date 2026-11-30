@@ -122,7 +122,7 @@ Indexes: (`status`, `start_time`) for feeds and search, GiST on `location`, (`ho
 
 ### `participations`
 
-`id` uuid PK. `session_id` FK → `sessions`, `user_id` FK → `profiles`, both not null, **unique (`session_id`, `user_id`)**. `status` check in (`pending`, `joined`, `left`, `rejected`, `expired`). `joined_at` timestamptz, `check ((status = 'joined') <= (joined_at is not null))`. `attended` boolean null.
+`id` uuid PK. `session_id` FK → `sessions`, `user_id` FK → `profiles`, both not null, **unique (`session_id`, `user_id`)**. `status` check in (`pending`, `joined`, `left`, `rejected`, `expired`). `joined_at` timestamptz, `check ((status = 'joined') <= (joined_at is not null))`. ⊕ `requested_at` timestamptz, when the status last became `pending`, ⊕ `check ((status = 'pending') <= (requested_at is not null))`. `attended` boolean null.
 
 Indexes: (`session_id`, `status`) for counts, (`user_id`, `status`) for the Sessions tab and attendance records.
 
@@ -210,6 +210,7 @@ Tables, columns and checks not in thesis §3.3.4. Each one is needed by a rule i
 | `districts.city_label` | The English city label the app shows (`South Jakarta`, `Tangerang Regency`), stored once instead of mapped in the app. |
 | `profiles.home_district_code` | Replaces `home_area_id`: the home area is a kecamatan, not a kelurahan. |
 | `profiles.deleted_at` | Account deletion ([me.md § DELETE /me](api/me.md#delete-me)): keeps the anonymised profile apart from live ones, lets the username check accept `deleted-<short id>`, and lets `ProfileGuard` reject the deleted user's remaining tokens. |
+| `participations.requested_at` | The host's join requests, oldest first ([participation.md § GET /sessions/{id}/participants](api/participation.md#get-sessionsidparticipants)). |
 | `chat_rooms.created_by` | Who started the room. `is_incoming_request` and the Requests filter compare it with the caller. |
 | `chat_rooms` name checks | Every group needs a name (`POST /chats` requires 1–50 characters); the thesis's check only forbade names on other types. |
 | `messages.kind`, `event`, `subject_id` | System messages in chat ("Bima joined the session", "Bima added Sari to the group"), shown by the app's chat screens. |

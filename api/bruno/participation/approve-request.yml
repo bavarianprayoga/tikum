@@ -1,0 +1,47 @@
+info:
+  name: Approve request
+  type: http
+  seq: 3
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/sessions/{{participationSessionId}}/participants/{{guestId}}"
+  body:
+    type: json
+    data: |-
+      { "status": "joined" }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.user.id
+      operator: eq
+      value: "{{guestId}}"
+    - expression: res.body.status
+      operator: eq
+      value: "'joined'"
+    - expression: res.body.joined_at
+      operator: isString
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Approves or rejects a join request: [`PATCH /sessions/{id}/participants/{user_id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#patch-sessionsidparticipantsuser_id), response object [Participant](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#participant). Run **Join session** first. Approving adds the guest to the session chat with a `joined_session` message and sends them `request_approved`; `{ "status": "rejected" }` sends `request_rejected`. A second run answers `409 REQUEST_NOT_PENDING`.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The participation as changed |
+  | 400 | `VALIDATION_FAILED` | `status` isn't `joined` or `rejected` |
+  | 403 | `NOT_HOST` | The caller doesn't host the session |
+  | 404 | `NOT_FOUND` | No such session, or no participation for that user |
+  | 409 | `REQUEST_NOT_PENDING` | The participation isn't `pending` |
+  | 409 | `DEADLINE_PASSED` | Approving after the confirmation deadline |
+  | 409 | `SESSION_FULL` | Approving without a free spot |
