@@ -1,0 +1,146 @@
+import { Injectable } from '@nestjs/common';
+import { Kysely } from 'kysely';
+import { ValidationFailed } from '../common/domain-error.js';
+import { paginate } from '../common/pagination.js';
+import type { Database, Executor } from '../database/executor.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import {
+  FriendshipQuery,
+  type FriendsCursor,
+  type FriendsList,
+  type FriendsListItem,
+  type FriendshipView,
+  type SuggestionView,
+} from './data/friendship.query.js';
+import { FriendshipRepository } from './data/friendship.repository.js';
+import { FriendshipNotFound } from './domain/friendship.js';
+
+/**
+ * Friendship use cases: docs/backend/api/social.md (Fungsi 12, design
+ * decision 17). Notifications are written in the same transaction as the
+ * change that causes them, and only when the state changed
+ * (conventions.md § Idempotency and retries).
+ */
+@Injectable()
+export class FriendsService {
+  constructor(
+    private readonly db: Kysely<Database>,
+    private readonly friendships: FriendshipRepository,
+    private readonly query: FriendshipQuery,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  /** `GET /friends`: one page of the list. */
+  async list(
+    viewerId: string,
+    filter: { list: FriendsList; q: string | undefined },
+    page: { cursor: FriendsCursor | undefined; limit: number },
+  ): Promise<{ items: FriendsListItem[]; nextCursor: string | null }> {
+    const rows = await this.query.list(this.db, viewerId, filter, page);
+    return paginate(rows, page.limit, (row): FriendsCursor => [
+      filter.list,
+      filter.list === 'accepted' ? row.name : row.created_at_key,
+      row.id,
+    ]);
+  }
+
+  /** `GET /users/suggestions`. */
+  suggestions(viewerId: string, limit: number): Promise<SuggestionView[]> {
+    return this.query.suggestions(this.db, viewerId, limit);
+  }
+
+  /**
+   * `POST /friends`, the table of social.md. Race-safe under concurrent
+   * requests in both directions: the insert waits on the pair's unique
+   * index for a concurrent insert to commit and then does nothing, and the
+   * pair's row is then locked and decided on. `created` is `true` for a new
+   * request (`201`).
+   */
+  send(
+    callerId: string,
+    userId: string,
+  ): Promise<{ friendship: FriendshipView; created: boolean }> {
+    if (userId === callerId)
+      throw new ValidationFailed([
+        {
+          path: ['user_id'],
+          code: 'custom',
+          message: "You can't send yourself a friend request",
+        },
+      ]);
+    return this.db.transaction().execute(async (trx) => {
+      if (!(await this.friendships.isRequestable(trx, callerId, userId)))
+        throw new FriendshipNotFound('User not found');
+      for (;;) {
+        const created = await this.friendships.insertPending(
+          trx,
+          callerId,
+          userId,
+        );
+        if (created) {
+          await this.notifications.notify(
+            trx,
+            { type: 'friend_request', actorId: callerId },
+            [userId],
+          );
+          return {
+            friendship: await this.find(trx, callerId, created.id),
+            created: true,
+          };
+        }
+        const existing = await this.friendships.findPairForUpdate(
+          trx,
+          callerId,
+          userId,
+        );
+        // Deleted between the two statements: the pair is free again.
+        if (!existing) continue;
+        if (existing.requestBy(callerId) === 'accepted') {
+          await this.friendships.update(trx, existing);
+          await this.notifications.notify(
+            trx,
+            { type: 'friend_accepted', actorId: callerId },
+            [existing.requesterId],
+          );
+        }
+        return {
+          friendship: await this.find(trx, callerId, existing.id),
+          created: false,
+        };
+      }
+    });
+  }
+
+  /** `PATCH /friends/{id}`: the addressee accepts; the requester gets `friend_accepted`. */
+  accept(callerId: string, id: string): Promise<FriendshipView> {
+    return this.db.transaction().execute(async (trx) => {
+      const friendship = await this.friendships.findForUpdate(trx, id);
+      if (!friendship) throw new FriendshipNotFound();
+      friendship.accept(callerId);
+      await this.friendships.update(trx, friendship);
+      await this.notifications.notify(
+        trx,
+        { type: 'friend_accepted', actorId: callerId },
+        [friendship.requesterId],
+      );
+      return this.find(trx, callerId, id);
+    });
+  }
+
+  /** `DELETE /friends/{id}`: decline, cancel or unfriend, by either party. Nobody is notified. */
+  remove(callerId: string, id: string): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      const friendship = await this.friendships.findForUpdate(trx, id);
+      if (!friendship?.involves(callerId)) throw new FriendshipNotFound();
+      await this.friendships.delete(trx, friendship);
+    });
+  }
+
+  private async find(
+    db: Executor,
+    viewerId: string,
+    id: string,
+  ): Promise<FriendshipView> {
+    return (await this.query.find(db, viewerId, id))!;
+  }
+}

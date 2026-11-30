@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FriendsModule } from '../friends/friends.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { SessionsModule } from '../sessions/sessions.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
@@ -11,7 +12,7 @@ import { ParticipantsService } from './participants.service.js';
 
 /** Join, leave, requests, attendance, invitations (architecture.md § Module layout). */
 @Module({
-  imports: [SessionsModule, NotificationsModule, UploadsModule],
+  imports: [SessionsModule, FriendsModule, NotificationsModule, UploadsModule],
   controllers: [ParticipantsController, InvitationsController],
   providers: [
     ParticipantsService,

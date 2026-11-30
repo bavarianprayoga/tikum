@@ -1,7 +1,61 @@
 import { Injectable } from '@nestjs/common';
-import { sql } from 'kysely';
+import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
-import type { Executor } from '../../database/executor.js';
+import type { Database, Executor } from '../../database/executor.js';
+
+/**
+ * The interests and the computed counts that [Me](docs/backend/api/objects.md#me)
+ * and [Profile](docs/backend/api/objects.md#profile) share, for `profiles as p`.
+ */
+export function profileRecord(
+  eb: ExpressionBuilder<Database & { p: Database['profiles'] }, 'p'>,
+) {
+  return [
+    jsonArrayFrom(
+      eb
+        .selectFrom('user_interests as ui')
+        .innerJoin('categories as c', 'c.id', 'ui.category_id')
+        .select(['c.id', 'c.name', 'c.slug'])
+        .whereRef('ui.user_id', '=', 'p.id')
+        .orderBy('c.id'),
+    ).as('interests'),
+    // Finished sessions hosted.
+    eb
+      .selectFrom('sessions as s')
+      .select(sql<number>`count(*)::int`.as('n'))
+      .whereRef('s.host_id', '=', 'p.id')
+      .where('s.status', '=', 'finished')
+      .as('hosted_count'),
+    // Participations in other people's sessions: attended / recorded.
+    eb
+      .selectFrom('participations as pa')
+      .innerJoin('sessions as s', 's.id', 'pa.session_id')
+      .select(sql<number>`count(*)::int`.as('n'))
+      .whereRef('pa.user_id', '=', 'p.id')
+      .whereRef('s.host_id', '<>', 'p.id')
+      .where('pa.attended', '=', true)
+      .as('attended_count'),
+    eb
+      .selectFrom('participations as pa')
+      .innerJoin('sessions as s', 's.id', 'pa.session_id')
+      .select(sql<number>`count(*)::int`.as('n'))
+      .whereRef('pa.user_id', '=', 'p.id')
+      .whereRef('s.host_id', '<>', 'p.id')
+      .where('pa.attended', 'is not', null)
+      .as('attendance_recorded_count'),
+    eb
+      .selectFrom('friendships as f')
+      .select(sql<number>`count(*)::int`.as('n'))
+      .where('f.status', '=', 'accepted')
+      .where((w) =>
+        w.or([
+          w('f.requester_id', '=', w.ref('p.id')),
+          w('f.addressee_id', '=', w.ref('p.id')),
+        ]),
+      )
+      .as('friends_count'),
+  ] as const;
+}
 
 /**
  * Read model for [Me](docs/backend/api/objects.md#me): the profile, its
@@ -28,49 +82,7 @@ export class MeQuery {
             .select(['d.code', 'd.name', 'd.city', 'd.city_label'])
             .whereRef('d.code', '=', 'p.home_district_code'),
         ).as('home_district'),
-        jsonArrayFrom(
-          eb
-            .selectFrom('user_interests as ui')
-            .innerJoin('categories as c', 'c.id', 'ui.category_id')
-            .select(['c.id', 'c.name', 'c.slug'])
-            .whereRef('ui.user_id', '=', 'p.id')
-            .orderBy('c.id'),
-        ).as('interests'),
-        // Finished sessions hosted.
-        eb
-          .selectFrom('sessions as s')
-          .select(sql<number>`count(*)::int`.as('n'))
-          .whereRef('s.host_id', '=', 'p.id')
-          .where('s.status', '=', 'finished')
-          .as('hosted_count'),
-        // Participations in other people's sessions: attended / recorded.
-        eb
-          .selectFrom('participations as pa')
-          .innerJoin('sessions as s', 's.id', 'pa.session_id')
-          .select(sql<number>`count(*)::int`.as('n'))
-          .whereRef('pa.user_id', '=', 'p.id')
-          .whereRef('s.host_id', '<>', 'p.id')
-          .where('pa.attended', '=', true)
-          .as('attended_count'),
-        eb
-          .selectFrom('participations as pa')
-          .innerJoin('sessions as s', 's.id', 'pa.session_id')
-          .select(sql<number>`count(*)::int`.as('n'))
-          .whereRef('pa.user_id', '=', 'p.id')
-          .whereRef('s.host_id', '<>', 'p.id')
-          .where('pa.attended', 'is not', null)
-          .as('attendance_recorded_count'),
-        eb
-          .selectFrom('friendships as f')
-          .select(sql<number>`count(*)::int`.as('n'))
-          .where('f.status', '=', 'accepted')
-          .where((w) =>
-            w.or([
-              w('f.requester_id', '=', w.ref('p.id')),
-              w('f.addressee_id', '=', w.ref('p.id')),
-            ]),
-          )
-          .as('friends_count'),
+        ...profileRecord(eb),
         eb
           .selectFrom('notifications as n')
           .select(sql<number>`count(*)::int`.as('n'))

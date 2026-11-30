@@ -13,8 +13,8 @@ export interface NoticeSession {
   filled: number;
 }
 
-/** What happened, which picks the type and the template. */
-export type NoticeEvent =
+/** What happened to a session, which picks the type and the template. */
+export type SessionEvent =
   | { type: 'session_updated'; change: 'edited' | 'confirmed' }
   | { type: 'session_cancelled'; by: 'host' | 'under_minimum' }
   | { type: 'request_expired' }
@@ -31,11 +31,22 @@ export type NoticeEvent =
   | { type: 'price_changed'; fee: number }
   | { type: 'invitation' };
 
-export type Notice = NoticeEvent & {
-  session: NoticeSession;
-  /** The user whose action caused it (the host, a participant), `null` for a job's transition. */
-  actorId: string | null;
-};
+/** A friend request and its acceptance (social.md § POST /friends): no session. */
+export type FriendEvent =
+  { type: 'friend_request' } | { type: 'friend_accepted' };
+
+export type NoticeEvent = SessionEvent | FriendEvent;
+
+export type Notice =
+  | (SessionEvent & {
+      session: NoticeSession;
+      /** The user whose action caused it (the host, a participant), `null` for a job's transition. */
+      actorId: string | null;
+    })
+  | (FriendEvent & {
+      /** The requester, or the user who accepted. */
+      actorId: string;
+    });
 
 export interface Recipient {
   id: string;
@@ -45,7 +56,7 @@ export interface Recipient {
 /** A `notifications` row to insert. */
 export interface NewNotification {
   user_id: string;
-  session_id: string;
+  session_id: string | null;
   actor_id: string | null;
   type: NoticeEvent['type'];
   content: string;
@@ -121,8 +132,16 @@ function render(
   recipient: Recipient,
   actorName: string | null,
 ): string {
-  const { session: s } = notice;
   const en = recipient.language === 'en';
+  if (notice.type === 'friend_request')
+    return en
+      ? `${actorName} sent you a friend request.`
+      : `${actorName} ingin berteman denganmu.`;
+  if (notice.type === 'friend_accepted')
+    return en
+      ? `${actorName} accepted your friend request.`
+      : `${actorName} menerima permintaan pertemananmu.`;
+  const { session: s } = notice;
   const at = (instant: Date) => when(instant, recipient.language);
   switch (notice.type) {
     case 'session_updated':
@@ -216,7 +235,7 @@ export class NotificationFactory {
   ): NewNotification[] {
     return recipients.map((recipient) => ({
       user_id: recipient.id,
-      session_id: notice.session.id,
+      session_id: 'session' in notice ? notice.session.id : null,
       actor_id: notice.actorId,
       type: notice.type,
       content: render(notice, recipient, actorName),

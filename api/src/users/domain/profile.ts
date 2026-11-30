@@ -38,6 +38,13 @@ export class ProfileNotFound extends DomainError {
   }
 }
 
+/** Another user's profile that doesn't exist, is deleted, or whose user blocked the caller (social.md § GET /users/{id}). */
+export class UserNotFound extends DomainError {
+  constructor() {
+    super(404, 'NOT_FOUND', 'User not found');
+  }
+}
+
 export class UsernameTaken extends DomainError {
   constructor() {
     super(409, 'USERNAME_TAKEN', 'The username is already in use');

@@ -1,11 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
+import { paginate } from '../common/pagination.js';
 import type { Database } from '../database/executor.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { DeviceTokenRepository } from './data/device-token.repository.js';
 import { MeQuery, type MeView } from './data/me.query.js';
 import { NotificationSettingRepository } from './data/notification-setting.repository.js';
 import { ProfileRepository } from './data/profile.repository.js';
+import {
+  UserQuery,
+  type ProfileView,
+  type UserSearchCursor,
+  type UserSearchView,
+} from './data/user.query.js';
 import {
   checkSupported,
   DEFAULT_NOTIFICATION_SETTINGS,
@@ -14,17 +21,19 @@ import {
 import {
   Profile,
   ProfileNotFound,
+  UserNotFound,
   type NewProfile,
   type ProfilePatch,
 } from './domain/profile.js';
 
-/** Account use cases: docs/backend/api/me.md. */
+/** Account use cases (docs/backend/api/me.md) and other users' profiles (social.md). */
 @Injectable()
 export class UsersService {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly profiles: ProfileRepository,
     private readonly me: MeQuery,
+    private readonly users: UserQuery,
     private readonly deviceTokens: DeviceTokenRepository,
     private readonly notificationSettings: NotificationSettingRepository,
     private readonly uploads: UploadsService,
@@ -89,5 +98,26 @@ export class UsersService {
     checkSupported(settings);
     await this.notificationSettings.upsert(this.db, userId, settings);
     return this.notificationSettings.list(this.db, userId);
+  }
+
+  /** `GET /users`: one page of the search. */
+  async search(
+    viewerId: string,
+    q: string,
+    page: { cursor: UserSearchCursor | undefined; limit: number },
+  ): Promise<{ items: UserSearchView[]; nextCursor: string | null }> {
+    const rows = await this.users.search(this.db, viewerId, q, page);
+    return paginate(rows, page.limit, (row): UserSearchCursor => [
+      row.match_group,
+      row.sort_key,
+      row.id,
+    ]);
+  }
+
+  /** `GET /users/{id}`: `404` for no live profile, or one whose user blocked the viewer. */
+  async getProfile(viewerId: string, userId: string): Promise<ProfileView> {
+    const profile = await this.users.profile(this.db, viewerId, userId);
+    if (!profile) throw new UserNotFound();
+    return profile;
   }
 }

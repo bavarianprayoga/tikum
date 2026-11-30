@@ -8,6 +8,7 @@ import { AllExceptionsFilter } from './common/exception.filter.js';
 import { validationPipe } from './common/validation.js';
 import { envSchema } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
+import { FriendsModule } from './friends/friends.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { ParticipantsModule } from './participants/participants.module.js';
 import { ReferenceModule } from './reference/reference.module.js';
@@ -26,6 +27,8 @@ import { UsersModule } from './users/users.module.js';
     }),
     DatabaseModule,
     AuthModule,
+    // Before UsersModule: GET /users/suggestions registers ahead of GET /users/:id.
+    FriendsModule,
     UsersModule,
     ReferenceModule,
     UploadsModule,

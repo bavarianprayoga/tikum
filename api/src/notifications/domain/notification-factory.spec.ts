@@ -105,4 +105,27 @@ describe('NotificationFactory', () => {
     expect(fee(999901)).toEqual(['Rp1M per person.', 'Rp1 jt per orang.']);
     expect(fee(1250000)).toEqual(['Rp1.3M per person.', 'Rp1,3 jt per orang.']);
   });
+
+  it('writes friend notices without a session, naming the actor', () => {
+    const notice = (type: 'friend_request' | 'friend_accepted'): Notice => ({
+      type,
+      actorId: HOST,
+    });
+    expect(factory.build(notice('friend_request'), [EN], 'Tika')).toEqual([
+      {
+        user_id: EN.id,
+        session_id: null,
+        actor_id: HOST,
+        type: 'friend_request',
+        content: 'Tika sent you a friend request.',
+      },
+    ]);
+    expect(contents(notice('friend_request'), [ID], 'Tika')).toEqual([
+      'Tika ingin berteman denganmu.',
+    ]);
+    expect(contents(notice('friend_accepted'), [EN, ID], 'Tika')).toEqual([
+      'Tika accepted your friend request.',
+      'Tika menerima permintaan pertemananmu.',
+    ]);
+  });
 });

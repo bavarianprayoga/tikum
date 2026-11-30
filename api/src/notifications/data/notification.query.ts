@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
-import { isFriend } from '../../sessions/data/session.query.js';
+import { isFriend, sessionSummary } from '../../sessions/data/session.query.js';
 import { TAB_TYPES, TABS, type Tab } from '../domain/notification.js';
 
 /** The `sent_at` of the last item of a page and its id (keyset pagination). */
@@ -142,36 +142,7 @@ export class NotificationQuery {
         jsonObjectFrom(
           eb
             .selectFrom('sessions as s')
-            .select((se) => [
-              's.id',
-              's.name',
-              's.status',
-              's.custom_category',
-              's.start_time',
-              's.end_time',
-              's.place_name',
-              's.cover_photo_path',
-              jsonObjectFrom(
-                se
-                  .selectFrom('categories as c')
-                  .select(['c.id', 'c.name', 'c.slug'])
-                  .whereRef('c.id', '=', 's.category_id'),
-              ).as('category'),
-              jsonObjectFrom(
-                se
-                  .selectFrom('areas as a')
-                  .innerJoin('districts as d', 'd.code', 'a.district_code')
-                  .select([
-                    'a.id',
-                    'a.name',
-                    'a.district',
-                    'a.district_code',
-                    'a.city',
-                    'd.city_label',
-                  ])
-                  .whereRef('a.id', '=', 's.area_id'),
-              ).as('area'),
-            ])
+            .select(sessionSummary)
             .whereRef('s.id', '=', 'n.session_id'),
         ).as('session'),
         // ProfileSummary columns (objects.md § ProfileSummary).

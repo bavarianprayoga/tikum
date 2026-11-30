@@ -23,7 +23,7 @@ A rolled-back change therefore creates neither the row nor the push, and a retri
 
 In the code, `NotificationsService.notify(trx, notice, userIds)` drops the actor, reads the recipients' languages and the actor's display name in one query, renders the rows with `NotificationFactory` (`src/notifications/domain/notification-factory.ts`) and inserts them through `NotificationRepository.insert`, the only insert path.
 
-**Implementation status.** Step 1 is implemented for the types the session and participation endpoints and the session jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum`, `session_reminder`, `join_request`, `participant_joined`, `participant_left`, `request_approved`, `request_rejected`, `price_changed` and `invitation` (friend invitations; reschedule invitations come with `POST /sessions/{id}/reschedule`). Step 2 isn't: no `notification-delivery` job is enqueued until its worker exists, which would otherwise leave jobs that nothing runs. The enqueue goes into `NotificationRepository.insert`, so every caller gets it. The feed endpoints ([api/notifications.md](api/notifications.md)) are implemented in `NotificationsController`, with `NotificationQuery` (`src/notifications/data/notification.query.ts`) computing `needs_action` and `refs` in SQL on every read.
+**Implementation status.** Step 1 is implemented for the types the session and participation endpoints and the session jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum`, `session_reminder`, `join_request`, `participant_joined`, `participant_left`, `request_approved`, `request_rejected`, `price_changed` and `invitation` (friend invitations; reschedule invitations come with `POST /sessions/{id}/reschedule`), and for `friend_request` and `friend_accepted`, which the friendship endpoints create ([api/social.md](api/social.md#post-friends)) without a session (`session_id` is `null`). Step 2 isn't: no `notification-delivery` job is enqueued until its worker exists, which would otherwise leave jobs that nothing runs. The enqueue goes into `NotificationRepository.insert`, so every caller gets it. The feed endpoints ([api/notifications.md](api/notifications.md)) are implemented in `NotificationsController`, with `NotificationQuery` (`src/notifications/data/notification.query.ts`) computing `needs_action` and `refs` in SQL on every read.
 
 The caller never notifies themselves. When the actor is also a recipient (a host cancelling their own session), the actor is skipped.
 
@@ -90,6 +90,8 @@ The implemented templates (`{when}` is "Sun 15 Nov at 19:00" / "Min, 15 Nov puku
 | `request_rejected` | | Your request to join {name} was declined. | Permintaanmu untuk bergabung ke {name} ditolak. |
 | `price_changed` | | {name} now costs {fee} per person. | {name} sekarang {fee} per orang. |
 | `invitation` | `source = friend` | {actor} invited you to {name}. | {actor} mengundangmu ke {name}. |
+| `friend_request` | | {actor} sent you a friend request. | {actor} ingin berteman denganmu. |
+| `friend_accepted` | `PATCH /friends/{id}`, or a request back to the requester | {actor} accepted your friend request. | {actor} menerima permintaan pertemananmu. |
 
 `{fee}` is the new `fee_per_person.current` in rupiah, written short. `actor_id` of `price_changed` is the participant who left.
 

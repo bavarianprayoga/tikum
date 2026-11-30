@@ -130,10 +130,10 @@ Another user's profile (`GET /users/{id}`). Extends `ProfileSummary`.
 | *ProfileSummary fields* | | |
 | `interests` | Category[] | |
 | `hosted_count`, `attended_count`, `attendance_recorded_count`, `friends_count` | integer | *Computed.* As in `Me`. |
-| `mutual_friends_count` | integer | *Computed.* |
-| `friendship` | Friendship? | *Computed.* The friendship row between caller and user, if any. Drives Add friend / Requested / Accept / Friends. |
+| `mutual_friends_count` | integer | *Computed.* Users with an accepted friendship with both the caller and this user. `0` on the caller's own profile. |
+| `friendship` | Friendship? | *Computed.* The friendship row between caller and user, if any, without `next_session`. Drives Add friend / Requested / Accept / Friends. |
 | `is_blocked` | boolean | *Computed.* The caller blocked this user. |
-| `hosting_soon` | SessionSummary[] | *Computed.* Up to 5 upcoming `open` or `confirmed` sessions this user hosts that the caller may see. |
+| `hosting_soon` | SessionSummary[] | *Computed.* Up to 5 `open` or `confirmed` sessions this user hosts with `start_time` after now that the caller may see ([sessions.md § Visibility](sessions.md#visibility)), soonest first. Empty when either blocked the other. |
 | `created_at` | timestamp | |
 
 ## Friendship
@@ -155,7 +155,7 @@ Table `friendships`.
 | `status` | `pending` \| `accepted` | Declined, cancelled and removed friendships are deleted (design decision 13). |
 | `direction` | `incoming` \| `outgoing` | *Computed.* `incoming`: the caller is `addressee_id`. Accepted friendships keep the original direction. |
 | `user` | ProfileSummary | *Computed.* The other person. |
-| `next_session` | SessionSummary? | *Computed.* Only in `GET /friends?status=accepted`: the friend's next upcoming session (hosted or joined) the caller may see. |
+| `next_session` | SessionSummary? | *Computed.* Only in `GET /friends?status=accepted`: the friend's soonest `open` or `confirmed` session with `start_time` after now, hosted or joined, that the caller may see ([sessions.md § Visibility](sessions.md#visibility)). |
 
 ## Session
 

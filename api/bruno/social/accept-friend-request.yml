@@ -1,0 +1,51 @@
+info:
+  name: Accept friend request
+  type: http
+  seq: 2
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/friends/{{friendshipId}}"
+  body:
+    type: json
+    data: |-
+      { "status": "accepted" }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.id
+      operator: eq
+      value: "{{friendshipId}}"
+    - expression: res.body.status
+      operator: eq
+      value: "'accepted'"
+    - expression: res.body.direction
+      operator: eq
+      value: "'incoming'"
+    - expression: res.body.user.id
+      operator: eq
+      value: "{{friendGuestId}}"
+    - expression: res.body.user.is_friend
+      operator: eq
+      value: "true"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The signed-in user accepts the guest's request: [`PATCH /friends/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#patch-friendsid), response object [Friendship](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#friendship). Run **Send friend request** first. The guest gets `friend_accepted`.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | Accepted |
+  | 400 | `VALIDATION_FAILED` | Malformed id, or `status` isn't `accepted` |
+  | 404 | `NOT_FOUND` | No such friendship, or the caller isn't its addressee |
+  | 409 | `REQUEST_NOT_PENDING` | Already accepted |

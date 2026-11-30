@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { ValidationFailed } from '../common/domain-error.js';
 import type { Database, Executor } from '../database/executor.js';
+import { FriendshipRepository } from '../friends/data/friendship.repository.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type { SessionView } from '../sessions/data/session.query.js';
 import { SessionRepository } from '../sessions/data/session.repository.js';
@@ -46,6 +47,7 @@ export class ParticipantsService {
     private readonly sessions: SessionRepository,
     private readonly participations: ParticipationRepository,
     private readonly invitations: InvitationRepository,
+    private readonly friendships: FriendshipRepository,
     private readonly query: ParticipantQuery,
     private readonly notifications: NotificationsService,
   ) {}
@@ -75,7 +77,7 @@ export class ParticipantsService {
           invited,
           isFriendOfHost:
             invited ||
-            (await this.participations.areFriends(trx, session.hostId, userId)),
+            (await this.friendships.areFriends(trx, session.hostId, userId)),
           participation: participation?.status ?? null,
         },
         now,
@@ -242,7 +244,7 @@ export class ParticipantsService {
       const session = await this.sessionsService.lockAsHost(trx, hostId, id);
       session.checkInvite(new Date());
       const friends = new Set(
-        await this.participations.friendsAmong(trx, hostId, userIds),
+        await this.friendships.friendsAmong(trx, hostId, userIds),
       );
       const strangers = userIds.filter((u) => !friends.has(u));
       if (strangers.length > 0) throw new NotFriends(strangers);
