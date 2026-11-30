@@ -68,9 +68,9 @@ http  ──▶  application service  ──▶  domain
 | --- | --- | --- | --- |
 | Pengguna | `Profile` | `profiles`, `user_interests` | Username rules, preferences, interests, home district. `acceptsMessagesFrom(sender, relation)` for `message_permission`. |
 | Kategori | `Category` | `categories` | Slug and label. `isOthers` (drives the activity field). |
-| Sesi | `Session` | `sessions` | Derived attributes (`joinedCount`, `availableSlots`, `feePerPerson`). `checkJoin`, `classifyChanges`, `applyRegularChanges`, `cancel`, `rescheduleAs`, `resolveDeadline`, `isEditable`, `attendanceWindowOpen`. The job transitions `cancelAtStart` and `finish`, and `reminderAt` and `isReminderDue` for reminders ([jobs.md § Idempotency](jobs.md#idempotency)). Draft completeness. |
-| Keikutsertaan | `Participation` | `participations` | Status transitions (`approve`, `reject`, `leave`, `expire`, `rejoin`) and attendance marking. |
-| Undangan | `Invitation` | `invitations` | `isValidFor(session, now)`, `accept`, `decline`, `undoDecline`, `expire`. |
+| Sesi | `Session` | `sessions` | Derived attributes (`joinedCount`, `availableSlots`, `feePerPerson`). `checkJoin`, `checkInvite`, `checkApprove`, `acceptsParticipants` (invitation validity), `admit` and `release` (a spot taken or freed, `release` reporting a rising share), `checkLeave`, `classifyChanges`, `applyRegularChanges`, `cancel`, `rescheduleAs`, `resolveDeadline`, `isEditable`, `attendanceWindowOpen`. The job transitions `cancelAtStart` and `finish`, and `reminderAt` and `isReminderDue` for reminders ([jobs.md § Idempotency](jobs.md#idempotency)). Draft completeness. |
+| Keikutsertaan | `Participation` | `participations` | Status transitions (`approve`, `reject`, `leave`, `rejoin`, `acceptInvitation`) and attendance marking (`markAttended`). Expiry at the deadline and on cancellation is a bulk update in `SessionRepository.expirePending`. |
+| Undangan | `Invitation` | `invitations` | `isValidFor(session, now)`, and `respond(to, session, now, hasOtherPending)`, which applies the transition table of [participation.md](api/participation.md#patch-invitationsid): accept, decline, undo a decline, or expire when no longer valid. |
 | RuangObrolan | `ChatRoom` | `chat_rooms` | Type rules, archiving, message request state. `checkSend(sender, context)`. |
 | AnggotaObrolan | `ChatMember` | `chat_members` | Mute, `markReadAt`. |
 | Pesan | `Message` | `messages` | Content and attachment rules (≤ 10), `unsend`. |
@@ -129,6 +129,9 @@ A repository is a class per persistent domain class. It reads rows with Kysely, 
 @Injectable()
 export class SessionRepository {
   async findForUpdate(db: Executor, id: string): Promise<Session | null> {
+    // Lock first, count after: a statement that waited for the lock keeps
+    // the snapshot from before the wait in its subqueries.
+    await db.selectFrom('sessions').select('id').where('id', '=', id).forUpdate().execute();
     const row = await db
       .selectFrom('sessions as s')
       .selectAll('s')
@@ -142,7 +145,6 @@ export class SessionRepository {
         sql<number>`ST_X(s.location::geometry)`.as('lng'),
       ])
       .where('s.id', '=', id)
-      .forUpdate('s')
       .executeTakeFirst();
     return row ? Session.fromPersistence(toSessionState(row)) : null;
   }
@@ -188,7 +190,7 @@ api/src/<module>/
   infra/                      adapters for external services (only where needed)
 ```
 
-A module exports its service and repositories when another module needs them (`participants` uses `SessionRepository`). Circular module imports aren't allowed. A shared need moves down into the module both depend on ([NestJS: modules](https://docs.nestjs.com/modules)). `UploadsModule` is such a lower module: it owns the buckets, object paths and the `ObjectStorage` adapter, and `users` and `sessions` import it. `JobsModule` and `NotificationsModule` are lower modules too.
+A module exports its service and repositories when another module needs them. `SessionsModule` exports `SessionsService` and `SessionRepository`, and `ParticipantsModule` imports it: participants lock sessions through `SessionsService.lockAsHost` (`404` vs `403`) and `lockVisible`, read the response through `SessionsService.find` (the `SessionQuery` read model, so `my_participation_status` and `my_invitation` are current), and read the joined participants for `price_changed` through `SessionRepository.participantIds`. The domain classes use each other directly: `Participation.approve` and `leave` and `Invitation.isValidFor` take the `Session`, which owns `available_slots`, the deadline and joinability. Until the `friends` module exists, `ParticipationRepository` reads accepted friendships itself (`areFriends`, `friendsAmong`), and it writes the session chat membership and the `joined_session` / `left_session` system messages, as `SessionRepository` does for the host on publishing. Circular module imports aren't allowed. A shared need moves down into the module both depend on ([NestJS: modules](https://docs.nestjs.com/modules)). `UploadsModule` is such a lower module: it owns the buckets, object paths and the `ObjectStorage` adapter, and `users` and `sessions` import it. `JobsModule` and `NotificationsModule` are lower modules too.
 
 Job handlers live in the module that owns the data they change, not in `jobs/`: the session queues' handlers are `SessionJobsService` in `sessions/`. Sessions schedule jobs and the handlers need the session repository, so handlers in `jobs/` would make `jobs` and `sessions` import each other. Instead `JobsModule` imports no feature module, and `SessionJobsService` registers its workers with `JobsService.work()` from `onApplicationBootstrap`, after `JobsService.onModuleInit` has started pg-boss ([jobs.md § Setup](jobs.md#setup)). Later queues follow the same rule: `notification-delivery` in `notifications/`, `chat-message-push` in `chats/`, `storage-orphans` in `uploads/`. `POST /uploads` authorises each purpose with the module that owns the target (`SessionsService.createCoverUpload`; chats later), so `UploadsController` is registered in `AppModule`, above both.
 
@@ -229,7 +231,7 @@ sequenceDiagram
 | Types | `Database` interface generated by kysely-codegen from the migrated schema ([database.md § Type generation](database.md#type-generation)). |
 | Executor | Repository methods take `db: Executor` (`Kysely<Database> \| Transaction<Database>`) as the first argument. The service decides what runs in one transaction. No implicit transaction context. |
 | Transactions | `db.transaction().execute(async (trx) => { … })`. Commits when the callback resolves, rolls back when it throws ([Kysely: transactions](https://kysely.dev/docs/category/transactions)). |
-| Locking | `.forUpdate()` on the session row before any capacity check or status transition. Lock order: session → participations → chat room ([conventions.md § Concurrency](api/conventions.md#concurrency)). |
+| Locking | `.forUpdate()` on the session row before any capacity check or status transition, in a statement of its own so the counts after it see what the transaction it waited for committed ([participation.md § Capacity](api/participation.md#capacity)). Lock order: session → participations → chat room ([conventions.md § Concurrency](api/conventions.md#concurrency)). |
 | PostGIS | `` sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography` `` to write; `ST_DWithin`, `ST_Distance` and the `<->` KNN operator to read ([Kysely: raw SQL](https://kysely.dev/docs/recipes/raw-sql), [PostGIS: geography](https://postgis.net/docs/using_postgis_dbmanagement.html#PostGIS_Geography)). |
 | Pagination | Keyset on the sort columns plus `id`, e.g. `(sent_at, id) < ($1, $2)`. The cursor is an opaque base64url of those values ([conventions.md](api/conventions.md#collections-and-pagination)). |
 | Role | The API connects as `postgres`, the table owner, so RLS doesn't apply to it ([database.md § RLS](database.md#row-level-security)). |

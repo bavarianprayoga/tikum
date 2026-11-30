@@ -10,16 +10,21 @@ import type {
 /** `notifications` rows, and the recipients' languages they're rendered in. */
 @Injectable()
 export class NotificationRepository {
+  /** The users' languages and display names. */
   async recipients(
     db: Executor,
     userIds: readonly string[],
-  ): Promise<Recipient[]> {
+  ): Promise<(Recipient & { name: string })[]> {
     const rows = await db
       .selectFrom('profiles')
-      .select(['id', 'language'])
+      .select(['id', 'language', 'name'])
       .where('id', 'in', userIds)
       .execute();
-    return rows.map((r) => ({ id: r.id, language: r.language as Language }));
+    return rows.map((r) => ({
+      id: r.id,
+      language: r.language as Language,
+      name: r.name,
+    }));
   }
 
   /**

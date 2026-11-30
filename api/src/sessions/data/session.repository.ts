@@ -84,11 +84,27 @@ export class SessionRepository {
     return this.load(db, id, true);
   }
 
+  /**
+   * With `forUpdate`, the lock is taken in a statement of its own. Under
+   * READ COMMITTED a statement that waits for a row lock re-reads only the
+   * locked row afterwards; its subqueries keep the snapshot from before the
+   * wait, so a `joined_count` counted in the locking statement would miss
+   * the join committed by the transaction it waited for
+   * ([PostgreSQL: Read Committed](https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED)).
+   * The count runs in the next statement, on a snapshot taken after the lock.
+   */
   private async load(
     db: Executor,
     id: string,
     forUpdate: boolean,
   ): Promise<Session | null> {
+    if (forUpdate)
+      await db
+        .selectFrom('sessions')
+        .select('id')
+        .where('id', '=', id)
+        .forUpdate()
+        .execute();
     const row = await db
       .selectFrom('sessions as s')
       .selectAll('s')
@@ -104,7 +120,6 @@ export class SessionRepository {
         ),
       ])
       .where('s.id', '=', id)
-      .$if(forUpdate, (qb) => qb.forUpdate('s'))
       .executeTakeFirst();
     if (!row) return null;
     return Session.fromPersistence({

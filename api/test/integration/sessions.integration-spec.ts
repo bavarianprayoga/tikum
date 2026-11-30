@@ -12,6 +12,7 @@ import {
   type Viewer,
 } from '../../src/sessions/data/session.query.js';
 import { mySessionsQuerySchema } from '../../src/sessions/http/session.schemas.js';
+import { ParticipantQuery } from '../../src/participants/data/participant.query.js';
 import { createUser, db, rolledBack } from './database.js';
 
 // Fixtures in province 99, which doesn't exist, around (0, 90) in the Indian
@@ -100,6 +101,7 @@ async function join(
       user_id,
       status,
       joined_at: status === 'joined' ? joined_at : null,
+      requested_at: status === 'pending' ? joined_at : null,
     })
     .execute();
 }
@@ -546,6 +548,124 @@ describe('SessionQuery', () => {
         );
       }));
   });
+});
+
+describe('ParticipantQuery', () => {
+  const participants = new ParticipantQuery();
+
+  it('lists the host first, then by joined_at, with each user’s attendance record outside their own sessions', () =>
+    rolledBack(async (trx) => {
+      const area = await fixtureArea(trx);
+      const [host, early, late, me, requester] = await Promise.all(
+        ['host', 'early', 'late', 'myself', 'requester'].map((u) =>
+          createUser(trx, u),
+        ),
+      );
+      const id = await insertSession(trx, host, area);
+      await join(trx, id, late, 'joined', '2026-11-10T03:00:00Z');
+      await join(trx, id, early, 'joined', '2026-11-10T02:00:00Z');
+      await join(trx, id, host, 'joined', '2026-11-10T04:00:00Z');
+      await join(trx, id, requester, 'pending');
+      await befriend(trx, me, early);
+
+      // early: attended 1 of 2 recorded elsewhere; marks on sessions early
+      // hosts don't count.
+      const past = await Promise.all(
+        [host, host, host, early].map((h) =>
+          insertSession(trx, h, area, { status: 'finished' }),
+        ),
+      );
+      const record = (
+        session_id: string,
+        user_id: string,
+        attended: boolean | null,
+      ) =>
+        trx
+          .insertInto('participations')
+          .values({
+            session_id,
+            user_id,
+            status: 'joined',
+            joined_at: '2026-11-01T00:00:00Z',
+            attended,
+          })
+          .execute();
+      await record(past[0], early, true);
+      await record(past[1], early, false);
+      await record(past[2], early, null);
+      await record(past[3], early, true);
+
+      const joined = await participants.participants(trx, id, me, {
+        status: 'joined',
+      });
+      expect(joined.map((p) => p.user.id)).toEqual([host, early, late]);
+      expect(joined[0]).toMatchObject({ is_host: true, status: 'joined' });
+      expect(joined[1]).toMatchObject({
+        user: { id: early, username: 'early', is_friend: true },
+        is_host: false,
+        attended: null,
+        joined_at: new Date('2026-11-10T02:00:00Z'),
+        attended_count: 1,
+        recorded_count: 2,
+      });
+      expect(joined[2]).toMatchObject({
+        user: { is_friend: false },
+        attended_count: 0,
+        recorded_count: 0,
+      });
+
+      await expect(
+        participants.participants(trx, id, host, { status: 'pending' }),
+      ).resolves.toEqual([
+        expect.objectContaining({
+          user: expect.objectContaining({ id: requester }),
+          status: 'pending',
+          joined_at: null,
+        }),
+      ]);
+      await expect(
+        participants.participants(trx, id, host, { userIds: [late, host] }),
+      ).resolves.toMatchObject([
+        { user: { id: host } },
+        { user: { id: late } },
+      ]);
+    }));
+
+  it('lists pending invitations oldest first with the invited user', () =>
+    rolledBack(async (trx) => {
+      const area = await fixtureArea(trx);
+      const [host, first, second, declined] = await Promise.all(
+        ['host', 'first', 'second', 'declined'].map((u) => createUser(trx, u)),
+      );
+      const id = await insertSession(trx, host, area);
+      await befriend(trx, host, second);
+      const invite = (user_id: string, status: string, sent_at: string) =>
+        trx
+          .insertInto('invitations')
+          .values({
+            session_id: id,
+            user_id,
+            source: 'friend',
+            status,
+            sent_at,
+          })
+          .execute();
+      await invite(second, 'pending', '2026-11-12T00:00:00Z');
+      await invite(first, 'pending', '2026-11-11T00:00:00Z');
+      await invite(declined, 'declined', '2026-11-10T00:00:00Z');
+
+      const invited = await participants.invited(trx, id, host);
+      expect(invited.map((i) => [i.user_id, i.is_friend])).toEqual([
+        [first, false],
+        [second, true],
+      ]);
+      expect(invited[0]).toMatchObject({
+        session_id: id,
+        source: 'friend',
+        status: 'pending',
+        username: 'first',
+      });
+    }));
 });
 
 describe('PgBossJobScheduler', () => {

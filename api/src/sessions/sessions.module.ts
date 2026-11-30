@@ -19,6 +19,7 @@ import { SessionsService } from './sessions.service.js';
     SessionRepository,
     SessionQuery,
   ],
-  exports: [SessionsService],
+  // Participants lock and read sessions through these (architecture.md § Module layout).
+  exports: [SessionsService, SessionRepository],
 })
 export class SessionsModule {}

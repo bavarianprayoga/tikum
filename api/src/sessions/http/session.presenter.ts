@@ -50,6 +50,35 @@ export function presentSessionSummary(
   };
 }
 
+export interface InvitationRow {
+  id: string;
+  session_id: string;
+  source: string;
+  status: string;
+  sent_at: Date | string;
+}
+
+/**
+ * [Invitation](docs/backend/api/objects.md#invitation). `validUntil` is the
+ * session's `confirmation_deadline`, and `host` the presented host, who sends
+ * friend invitations; reschedule invitations have no sender.
+ */
+export function presentInvitation(
+  invitation: InvitationRow,
+  validUntil: Date | string | null,
+  host: ReturnType<typeof presentProfileSummary>,
+) {
+  return {
+    id: invitation.id,
+    session_id: invitation.session_id,
+    source: invitation.source,
+    status: invitation.status,
+    sent_at: iso(invitation.sent_at),
+    valid_until: iso(validUntil),
+    invited_by: invitation.source === 'friend' ? host : null,
+  };
+}
+
 /** [Session](docs/backend/api/objects.md#session). */
 export function presentSession(session: SessionView, uploads: UploadsService) {
   const host = presentProfileSummary(session.host!, uploads);
@@ -93,16 +122,9 @@ export function presentSession(session: SessionView, uploads: UploadsService) {
     distance_km: session.distance_km,
     is_host: session.is_host,
     my_participation_status: session.my_participation_status,
-    my_invitation: invitation && {
-      id: invitation.id,
-      session_id: invitation.session_id,
-      source: invitation.source,
-      status: invitation.status,
-      sent_at: iso(invitation.sent_at),
-      valid_until: iso(session.confirmation_deadline),
-      // The host sends friend invitations; reschedule invitations have no sender.
-      invited_by: invitation.source === 'friend' ? host : null,
-    },
+    my_invitation:
+      invitation &&
+      presentInvitation(invitation, session.confirmation_deadline, host),
     friends_going: session.friends_going.map((p) =>
       presentProfileSummary(p, uploads),
     ),

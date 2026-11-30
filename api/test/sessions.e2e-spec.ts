@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { StorageClient } from '@supabase/storage-js';
-import { Kysely, sql } from 'kysely';
+import { Kysely, sql, type Updateable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -79,6 +79,7 @@ describe('Sessions (e2e)', () => {
         agent.post(url).set(auth).send(body),
       patch: (url: string, body: object) =>
         agent.patch(url).set(auth).send(body),
+      put: (url: string, body: object) => agent.put(url).set(auth).send(body),
       delete: (url: string) => agent.delete(url).set(auth),
     };
   }
@@ -169,6 +170,7 @@ describe('Sessions (e2e)', () => {
         user_id: user.id,
         status,
         joined_at: status === 'joined' ? new Date() : null,
+        requested_at: status === 'pending' ? new Date() : null,
       })
       .execute();
   }
@@ -285,6 +287,12 @@ describe('Sessions (e2e)', () => {
       if (covers.length) await storage.from('session-covers').remove(covers);
     }
     await db.deleteFrom('blocks').where('blocker_id', 'in', ids).execute();
+    await db
+      .deleteFrom('friendships')
+      .where((eb) =>
+        eb.or([eb('requester_id', 'in', ids), eb('addressee_id', 'in', ids)]),
+      )
+      .execute();
     await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
     await db
       .deleteFrom('notification_settings')
@@ -745,7 +753,12 @@ describe('Sessions (e2e)', () => {
       await db
         .insertInto('participations')
         .values([
-          { session_id: session.id, user_id: requester.id, status: 'pending' },
+          {
+            session_id: session.id,
+            user_id: requester.id,
+            status: 'pending',
+            requested_at: new Date(),
+          },
           {
             session_id: session.id,
             user_id: joined.id,
@@ -1356,6 +1369,901 @@ describe('Sessions (e2e)', () => {
           .get(`/v1/me/sessions?${query}`)
           .expect(400)
           .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
+    });
+  });
+  describe('participation', () => {
+    const named = (user: TestUser, name: string) =>
+      db
+        .updateTable('profiles')
+        .set({ name })
+        .where('id', '=', user.id)
+        .execute();
+
+    const befriend = (a: TestUser, b: TestUser) =>
+      db
+        .insertInto('friendships')
+        .values({ requester_id: a.id, addressee_id: b.id, status: 'accepted' })
+        .execute();
+
+    const setSession = (id: string, values: Updateable<Database['sessions']>) =>
+      db.updateTable('sessions').set(values).where('id', '=', id).execute();
+
+    const participationOf = (sessionId: string, user: TestUser) =>
+      db
+        .selectFrom('participations')
+        .select(['status', 'joined_at', 'attended'])
+        .where('session_id', '=', sessionId)
+        .where('user_id', '=', user.id)
+        .execute();
+
+    const membersOf = (roomId: string) =>
+      db
+        .selectFrom('chat_members')
+        .select('user_id')
+        .where('chat_room_id', '=', roomId)
+        .execute()
+        .then((rows) => rows.map((r) => r.user_id).sort());
+
+    const eventsOf = (roomId: string) =>
+      db
+        .selectFrom('messages')
+        .select(['sender_id', 'kind', 'event', 'content'])
+        .where('chat_room_id', '=', roomId)
+        .orderBy('sent_at')
+        .execute();
+
+    const ofType = async (sessionId: string, ...types: string[]) =>
+      (await notificationsOf(sessionId)).filter((n) => types.includes(n.type));
+
+    const invitationsOf = (sessionId: string) =>
+      db
+        .selectFrom('invitations')
+        .select(['id', 'user_id', 'source', 'status'])
+        .where('session_id', '=', sessionId)
+        .orderBy('sent_at')
+        .execute();
+
+    const join = (user: TestUser, sessionId: string) =>
+      as(user).post(`/v1/sessions/${sessionId}/join`);
+    const leave = (user: TestUser, sessionId: string) =>
+      as(user).post(`/v1/sessions/${sessionId}/leave`);
+    const code =
+      (expected: string) =>
+      ({ body }: { body: { code: string } }) =>
+        expect(body.code).toBe(expected);
+
+    describe('POST /sessions/{id}/join', () => {
+      it('joins an open session with chat membership, a joined_session message and participant_joined for the host', async () => {
+        const host = await onboarded();
+        const guest = await onboarded();
+        await named(guest, 'Kevin');
+        await speaks(host, 'id');
+        const session = await create(host, { privacy: 'open' });
+        const room = session.chat_room_id as string;
+
+        const { body } = await join(guest, session.id).expect(200);
+        expect(body).toMatchObject({
+          id: session.id,
+          my_participation_status: 'joined',
+          joined_count: 2,
+          available_slots: 8,
+          chat_room_id: room,
+        });
+        await expect(membersOf(room)).resolves.toEqual(
+          [host.id, guest.id].sort(),
+        );
+        await expect(eventsOf(room)).resolves.toEqual([
+          {
+            sender_id: guest.id,
+            kind: 'system',
+            event: 'joined_session',
+            content: null,
+          },
+        ]);
+        const joined = [
+          {
+            user_id: host.id,
+            actor_id: guest.id,
+            type: 'participant_joined',
+            content: 'Kevin bergabung ke Badminton Doubles.',
+          },
+        ];
+        await expect(notificationsOf(session.id)).resolves.toEqual(joined);
+
+        // A retry changes nothing and notifies nobody again.
+        await join(guest, session.id)
+          .expect(200)
+          .expect(({ body }) => expect(body.joined_count).toBe(2));
+        await expect(eventsOf(room)).resolves.toHaveLength(1);
+        await expect(notificationsOf(session.id)).resolves.toEqual(joined);
+      });
+
+      it('requests to join a request session once, and the host gets join_request', async () => {
+        const host = await onboarded();
+        const guest = await onboarded();
+        await named(guest, 'Kevin');
+        const session = await create(host);
+
+        for (let i = 0; i < 2; i++)
+          await join(guest, session.id)
+            .expect(200)
+            .expect(({ body }) =>
+              expect(body).toMatchObject({
+                my_participation_status: 'pending',
+                joined_count: 1,
+                chat_room_id: null,
+              }),
+            );
+        await expect(notificationsOf(session.id)).resolves.toEqual([
+          {
+            user_id: host.id,
+            actor_id: guest.id,
+            type: 'join_request',
+            content: 'Kevin asked to join Badminton Doubles.',
+          },
+        ]);
+        await expect(
+          membersOf(session.chat_room_id as string),
+        ).resolves.toEqual([host.id]);
+      });
+
+      it('checks visibility, the current state, then rules 3–7 in order', async () => {
+        const host = await onboarded();
+        const guest = await onboarded();
+        const { body: draft } = await as(host)
+          .post('/v1/sessions', { status: 'draft', name: 'Later' })
+          .expect(201);
+        await join(guest, draft.id).expect(404).expect(code('NOT_FOUND'));
+        await join(guest, randomUUID()).expect(404);
+        await join(guest, 'nope').expect(400);
+
+        // One free spot taken by a reserved one, friend_only, and the guest
+        // was rejected before.
+        const session = await create(host, {
+          privacy: 'friend_only',
+          min_participants: 2,
+          max_participants: 2,
+          reserved_slots: 1,
+        });
+        await db
+          .insertInto('participations')
+          .values({
+            session_id: session.id,
+            user_id: guest.id,
+            status: 'rejected',
+          })
+          .execute();
+        // The host is joined already: 200 with the current state.
+        await join(host, session.id)
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body).toMatchObject({
+              my_participation_status: 'joined',
+              joined_count: 1,
+            }),
+          );
+
+        const deadline = session.confirmation_deadline as string;
+        await setSession(session.id, {
+          status: 'cancelled',
+          cancel_reason: 'Rain',
+          confirmation_deadline: new Date(Date.now() - HOUR),
+        });
+        await join(guest, session.id)
+          .expect(409)
+          .expect(code('SESSION_NOT_JOINABLE'));
+        await setSession(session.id, { status: 'open', cancel_reason: null });
+        await join(guest, session.id)
+          .expect(409)
+          .expect(code('DEADLINE_PASSED'));
+        await setSession(session.id, { confirmation_deadline: deadline });
+        await join(guest, session.id)
+          .expect(403)
+          .expect(code('NOT_FRIEND_OF_HOST'));
+        await befriend(host, guest);
+        await join(guest, session.id)
+          .expect(409)
+          .expect(code('REQUEST_REJECTED'));
+        await db
+          .deleteFrom('participations')
+          .where('session_id', '=', session.id)
+          .where('user_id', '=', guest.id)
+          .execute();
+        await join(guest, session.id).expect(409).expect(code('SESSION_FULL'));
+        await setSession(session.id, { reserved_slots: 0 });
+        await join(guest, session.id)
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body.my_participation_status).toBe('joined'),
+          );
+      });
+
+      it('rejoins after leaving by updating the one row', async () => {
+        const host = await onboarded();
+        const guest = await onboarded();
+        const session = await create(host, { privacy: 'open' });
+        const room = session.chat_room_id as string;
+
+        await join(guest, session.id).expect(200);
+        await leave(guest, session.id)
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body.my_participation_status).toBe('left'),
+          );
+        await join(guest, session.id)
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body.my_participation_status).toBe('joined'),
+          );
+        await expect(participationOf(session.id, guest)).resolves.toEqual([
+          { status: 'joined', joined_at: expect.any(Date), attended: null },
+        ]);
+        await expect(membersOf(room)).resolves.toEqual(
+          [host.id, guest.id].sort(),
+        );
+        expect((await eventsOf(room)).map((m) => m.event)).toEqual([
+          'joined_session',
+          'left_session',
+          'joined_session',
+        ]);
+      });
+
+      it('lets exactly one of two concurrent joins take the last spot', async () => {
+        const host = await onboarded();
+        const first = await onboarded();
+        const second = await onboarded();
+        const session = await create(host, {
+          privacy: 'open',
+          min_participants: 2,
+          max_participants: 2,
+        });
+
+        const responses = await Promise.all([
+          join(first, session.id),
+          join(second, session.id),
+        ]);
+        expect(responses.map((r) => r.status).sort((a, b) => a - b)).toEqual([
+          200, 409,
+        ]);
+        expect(responses.find((r) => r.status === 409)!.body.code).toBe(
+          'SESSION_FULL',
+        );
+        const joined = await db
+          .selectFrom('participations')
+          .select('user_id')
+          .where('session_id', '=', session.id)
+          .where('status', '=', 'joined')
+          .execute();
+        expect(joined).toHaveLength(2);
+        await expect(
+          membersOf(session.chat_room_id as string),
+        ).resolves.toHaveLength(2);
+      });
+
+      it('joins a request session directly with a pending invitation and accepts it', async () => {
+        const host = await onboarded();
+        const guest = await onboarded();
+        await befriend(host, guest);
+        const session = await create(host);
+        await as(host)
+          .post(`/v1/sessions/${session.id}/invitations`, {
+            user_ids: [guest.id],
+          })
+          .expect(201);
+
+        await join(guest, session.id)
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body).toMatchObject({
+              my_participation_status: 'joined',
+              my_invitation: null,
+            }),
+          );
+        await expect(invitationsOf(session.id)).resolves.toMatchObject([
+          { user_id: guest.id, status: 'accepted' },
+        ]);
+        await expect(
+          ofType(session.id, 'participant_joined', 'join_request'),
+        ).resolves.toMatchObject([
+          { user_id: host.id, type: 'participant_joined' },
+        ]);
+      });
+
+      it('joins with a pending invitation after a rejection', async () => {
+        const host = await onboarded();
+        const guest = await onboarded();
+        await befriend(host, guest);
+        const session = await create(host);
+        await db
+          .insertInto('participations')
+          .values({
+            session_id: session.id,
+            user_id: guest.id,
+            status: 'rejected',
+          })
+          .execute();
+        await join(guest, session.id)
+          .expect(409)
+          .expect(code('REQUEST_REJECTED'));
+        await as(host)
+          .post(`/v1/sessions/${session.id}/invitations`, {
+            user_ids: [guest.id],
+          })
+          .expect(201);
+
+        await join(guest, session.id)
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body.my_participation_status).toBe('joined'),
+          );
+        await expect(participationOf(session.id, guest)).resolves.toMatchObject(
+          [{ status: 'joined', joined_at: expect.any(Date) }],
+        );
+        await expect(invitationsOf(session.id)).resolves.toMatchObject([
+          { user_id: guest.id, status: 'accepted' },
+        ]);
+      });
+    });
+
+    describe('POST /sessions/{id}/leave', () => {
+      it('leaves before the deadline, telling the host and, when the split_total share rose, the remaining joined participants', async () => {
+        const host = await onboarded();
+        const stays = await onboarded();
+        const goes = await onboarded();
+        await named(goes, 'Bima');
+        await named(stays, 'Sari');
+        await speaks(stays, 'id');
+        // 125000 split with a minimum of 2: 41667 each for 3, 62500 for 2.
+        const session = await create(host, {
+          privacy: 'open',
+          fee_amount: 125000,
+          min_participants: 2,
+        });
+        const room = session.chat_room_id as string;
+        await join(stays, session.id).expect(200);
+        await join(goes, session.id).expect(200);
+
+        const { body } = await leave(goes, session.id).expect(200);
+        expect(body).toMatchObject({
+          my_participation_status: 'left',
+          joined_count: 2,
+          chat_room_id: null,
+          fee_per_person: { current: 62500 },
+        });
+        await expect(membersOf(room)).resolves.toEqual(
+          [host.id, stays.id].sort(),
+        );
+        expect((await eventsOf(room)).at(-1)).toEqual({
+          sender_id: goes.id,
+          kind: 'system',
+          event: 'left_session',
+          content: null,
+        });
+        const byUser = <T extends { user_id: string }>(rows: T[]) =>
+          [...rows].sort((a, b) => a.user_id.localeCompare(b.user_id));
+        await expect(
+          ofType(session.id, 'participant_left', 'price_changed'),
+        ).resolves.toEqual([
+          {
+            user_id: host.id,
+            actor_id: goes.id,
+            type: 'participant_left',
+            content: 'Bima left Badminton Doubles.',
+          },
+          ...byUser([
+            {
+              user_id: host.id,
+              actor_id: goes.id,
+              type: 'price_changed',
+              content: 'Badminton Doubles now costs Rp62.5k per person.',
+            },
+            {
+              user_id: stays.id,
+              actor_id: goes.id,
+              type: 'price_changed',
+              content: 'Badminton Doubles sekarang Rp62,5 rb per orang.',
+            },
+          ]),
+        ]);
+
+        // Down to the minimum the share stays at fee / min_participants.
+        await leave(stays, session.id).expect(200);
+        await expect(
+          ofType(session.id, 'participant_left', 'price_changed'),
+        ).resolves.toHaveLength(4);
+        await expect(
+          ofType(session.id, 'participant_left'),
+        ).resolves.toContainEqual({
+          user_id: host.id,
+          actor_id: stays.id,
+          type: 'participant_left',
+          content: 'Sari left Badminton Doubles.',
+        });
+      });
+
+      it('refuses after the deadline, on a cancelled session and for the host, withdraws a request, and changes nothing otherwise', async () => {
+        const host = await onboarded();
+        const joined = await onboarded();
+        const requester = await onboarded();
+        const stranger = await onboarded();
+        const session = await create(host);
+        await participate(session.id, joined, 'joined');
+        await join(requester, session.id).expect(200);
+
+        await leave(requester, session.id)
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body.my_participation_status).toBeNull(),
+          );
+        await expect(participationOf(session.id, requester)).resolves.toEqual(
+          [],
+        );
+        await expect(notificationsOf(session.id)).resolves.toMatchObject([
+          { type: 'join_request' },
+        ]);
+
+        await leave(host, session.id)
+          .expect(409)
+          .expect(code('HOST_CANNOT_LEAVE'));
+        await leave(stranger, session.id)
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body.my_participation_status).toBeNull(),
+          );
+
+        await setSession(session.id, {
+          confirmation_deadline: new Date(Date.now() - 60_000),
+        });
+        await leave(joined, session.id)
+          .expect(409)
+          .expect(code('DEADLINE_PASSED'));
+        await setSession(session.id, {
+          status: 'cancelled',
+          cancel_reason: 'Rain',
+        });
+        await leave(joined, session.id)
+          .expect(409)
+          .expect(code('SESSION_NOT_JOINABLE'));
+        await expect(
+          participationOf(session.id, joined),
+        ).resolves.toMatchObject([{ status: 'joined' }]);
+      });
+    });
+
+    describe('GET /sessions/{id}/participants', () => {
+      it('shows joined participants to everyone, and requests and invitations to the host only', async () => {
+        const host = await onboarded();
+        const guest = await onboarded();
+        const requester = await onboarded();
+        const earlier = await onboarded();
+        const invitee = await onboarded();
+        await befriend(host, invitee);
+        const session = await create(host, { reserved_slots: 1 });
+        await participate(session.id, guest, 'joined');
+        await join(requester, session.id).expect(200);
+        // Requests are oldest first, not by username.
+        await db
+          .updateTable('profiles')
+          .set({ username: `z${earlier.id.slice(0, 8)}` })
+          .where('id', '=', earlier.id)
+          .execute();
+        await db
+          .insertInto('participations')
+          .values({
+            session_id: session.id,
+            user_id: earlier.id,
+            status: 'pending',
+            requested_at: new Date(Date.now() - HOUR),
+          })
+          .execute();
+        const { body: invited } = await as(host)
+          .post(`/v1/sessions/${session.id}/invitations`, {
+            user_ids: [invitee.id],
+          })
+          .expect(201);
+
+        const { body } = await as(host)
+          .get(`/v1/sessions/${session.id}/participants`)
+          .expect(200);
+        expect(body).toMatchObject({
+          reserved_slots: 1,
+          max_participants: 10,
+          joined_count: 2,
+        });
+        expect(body.joined).toEqual([
+          {
+            user: expect.objectContaining({ id: host.id, is_friend: false }),
+            status: 'joined',
+            joined_at: expect.any(String),
+            attended: null,
+            is_host: true,
+            attendance: { attended_count: 0, recorded_count: 0 },
+          },
+          expect.objectContaining({
+            user: expect.objectContaining({ id: guest.id }),
+            is_host: false,
+          }),
+        ]);
+        expect(body.requests).toEqual([
+          expect.objectContaining({
+            user: expect.objectContaining({ id: earlier.id }),
+          }),
+          expect.objectContaining({
+            user: expect.objectContaining({ id: requester.id }),
+            status: 'pending',
+            joined_at: null,
+            attendance: { attended_count: 0, recorded_count: 0 },
+          }),
+        ]);
+        expect(body.invited).toEqual([
+          {
+            invitation: {
+              ...invited.items[0],
+              invited_by: expect.objectContaining({ id: host.id }),
+            },
+            user: expect.objectContaining({ id: invitee.id, is_friend: true }),
+          },
+        ]);
+
+        const { body: asGuest } = await as(guest)
+          .get(`/v1/sessions/${session.id}/participants`)
+          .expect(200);
+        expect(asGuest).toMatchObject({ requests: [], invited: [] });
+        expect(asGuest.joined).toHaveLength(2);
+
+        const { body: draft } = await as(host)
+          .post('/v1/sessions', { status: 'draft', name: 'Later' })
+          .expect(201);
+        await as(guest)
+          .get(`/v1/sessions/${draft.id}/participants`)
+          .expect(404);
+      });
+    });
+
+    describe('PATCH /sessions/{id}/participants/{user_id}', () => {
+      it('approves under the capacity check and rejects, notifying the requester', async () => {
+        const host = await onboarded();
+        const first = await onboarded();
+        const second = await onboarded();
+        await speaks(first, 'id');
+        const session = await create(host, {
+          min_participants: 2,
+          max_participants: 2,
+        });
+        const room = session.chat_room_id as string;
+        await join(first, session.id).expect(200);
+        await join(second, session.id).expect(200);
+        const decide = (user: TestUser, status: string, caller = host) =>
+          as(caller).patch(
+            `/v1/sessions/${session.id}/participants/${user.id}`,
+            { status },
+          );
+
+        await decide(second, 'joined', first)
+          .expect(403)
+          .expect(code('NOT_HOST'));
+        await decide(host, 'pending').expect(400);
+        const { body } = await decide(first, 'joined').expect(200);
+        expect(body).toMatchObject({
+          user: { id: first.id },
+          status: 'joined',
+          joined_at: expect.any(String),
+          is_host: false,
+        });
+        await expect(membersOf(room)).resolves.toEqual(
+          [host.id, first.id].sort(),
+        );
+        await expect(eventsOf(room)).resolves.toMatchObject([
+          { sender_id: first.id, event: 'joined_session' },
+        ]);
+
+        await decide(second, 'joined').expect(409).expect(code('SESSION_FULL'));
+        await decide(second, 'rejected')
+          .expect(200)
+          .expect(({ body }) => expect(body.status).toBe('rejected'));
+        await decide(second, 'joined')
+          .expect(409)
+          .expect(code('REQUEST_NOT_PENDING'));
+        await join(second, session.id)
+          .expect(409)
+          .expect(code('REQUEST_REJECTED'));
+        const stranger = await onboarded();
+        await decide(stranger, 'joined').expect(404).expect(code('NOT_FOUND'));
+
+        await expect(
+          ofType(session.id, 'request_approved', 'request_rejected'),
+        ).resolves.toEqual([
+          {
+            user_id: first.id,
+            actor_id: host.id,
+            type: 'request_approved',
+            content:
+              'Permintaanmu untuk bergabung ke Badminton Doubles disetujui.',
+          },
+          {
+            user_id: second.id,
+            actor_id: host.id,
+            type: 'request_rejected',
+            content: 'Your request to join Badminton Doubles was declined.',
+          },
+        ]);
+      });
+    });
+
+    describe('PUT /sessions/{id}/attendance', () => {
+      it('records attendance from the start until 48 hours after the end, partially, with an issue per bad entry', async () => {
+        const host = await onboarded();
+        const guest = await onboarded();
+        const other = await onboarded();
+        const requester = await onboarded();
+        const session = await create(host);
+        await participate(session.id, guest, 'joined');
+        await participate(session.id, other, 'joined');
+        await participate(session.id, requester, 'pending');
+        const record = (
+          attendance: { user_id: string; attended: boolean | null }[],
+          caller = host,
+        ) =>
+          as(caller).put(`/v1/sessions/${session.id}/attendance`, {
+            attendance,
+          });
+        const timed = (endsAgo: number, status: string) => {
+          const end = Date.now() - endsAgo;
+          return setSession(session.id, {
+            status,
+            start_time: new Date(end - 2 * HOUR),
+            end_time: new Date(end),
+            confirmation_deadline: new Date(end - 3 * HOUR),
+          });
+        };
+
+        await record([{ user_id: guest.id, attended: true }])
+          .expect(409)
+          .expect(code('ATTENDANCE_WINDOW_CLOSED'));
+        await record([{ user_id: guest.id, attended: true }], guest)
+          .expect(403)
+          .expect(code('NOT_HOST'));
+
+        // Ongoing: started an hour ago.
+        await timed(-HOUR, 'confirmed');
+        const { body } = await record([
+          { user_id: guest.id, attended: true },
+        ]).expect(200);
+        expect(body.items).toEqual([
+          expect.objectContaining({
+            user: expect.objectContaining({ id: guest.id }),
+            attended: true,
+            attendance: { attended_count: 1, recorded_count: 1 },
+          }),
+        ]);
+        await expect(participationOf(session.id, other)).resolves.toMatchObject(
+          [{ attended: null }],
+        );
+
+        const { body: error } = await record([
+          { user_id: host.id, attended: true },
+          { user_id: guest.id, attended: null },
+          { user_id: requester.id, attended: false },
+        ]).expect(400);
+        expect(error.code).toBe('VALIDATION_FAILED');
+        expect(error.issues.map((i: { path: unknown[] }) => i.path)).toEqual([
+          ['attendance', 0, 'user_id'],
+          ['attendance', 2, 'user_id'],
+        ]);
+        await expect(participationOf(session.id, guest)).resolves.toMatchObject(
+          [{ attended: true }],
+        );
+        await record([{ user_id: guest.id, attended: 'yes' as never }]).expect(
+          400,
+        );
+
+        await timed(47 * HOUR, 'finished');
+        await record([{ user_id: guest.id, attended: null }])
+          .expect(200)
+          .expect(({ body }) => expect(body.items[0].attended).toBeNull());
+        await timed(49 * HOUR, 'finished');
+        await record([{ user_id: guest.id, attended: true }])
+          .expect(409)
+          .expect(code('ATTENDANCE_WINDOW_CLOSED'));
+      });
+    });
+
+    describe('POST /sessions/{id}/invitations', () => {
+      it('invites friends, skipping those already involved, with an invitation notification each', async () => {
+        const host = await onboarded();
+        await named(host, 'Tika');
+        const [fresh, joined, invited, requester, stranger] = await Promise.all(
+          [1, 2, 3, 4, 5].map(() => onboarded()),
+        );
+        for (const friend of [fresh, joined, invited, requester])
+          await befriend(host, friend);
+        await speaks(fresh, 'id');
+        const session = await create(host);
+        await participate(session.id, joined, 'joined');
+        await participate(session.id, requester, 'pending');
+        const invite = (user_ids: string[], caller = host) =>
+          as(caller).post(`/v1/sessions/${session.id}/invitations`, {
+            user_ids,
+          });
+        await invite([invited.id]).expect(201);
+
+        await invite([fresh.id, stranger.id, host.id])
+          .expect(403)
+          .expect(({ body }) =>
+            expect(body).toMatchObject({
+              code: 'NOT_FRIENDS',
+              user_ids: [stranger.id, host.id],
+            }),
+          );
+        await invite([fresh.id, fresh.id]).expect(400);
+        await invite([]).expect(400);
+        await invite(Array.from({ length: 21 }, () => randomUUID())).expect(
+          400,
+        );
+        await invite([fresh.id], joined).expect(403).expect(code('NOT_HOST'));
+
+        const { body } = await invite([
+          fresh.id,
+          joined.id,
+          invited.id,
+          requester.id,
+        ]).expect(201);
+        expect(body.items).toEqual([
+          {
+            id: expect.any(String),
+            session_id: session.id,
+            source: 'friend',
+            status: 'pending',
+            sent_at: expect.any(String),
+            valid_until: session.confirmation_deadline,
+            invited_by: expect.objectContaining({ id: host.id }),
+          },
+        ]);
+        await expect(invitationsOf(session.id)).resolves.toMatchObject([
+          { user_id: invited.id, source: 'friend', status: 'pending' },
+          { id: body.items[0].id, user_id: fresh.id },
+        ]);
+        await expect(ofType(session.id, 'invitation')).resolves.toContainEqual({
+          user_id: fresh.id,
+          actor_id: host.id,
+          type: 'invitation',
+          content: 'Tika mengundangmu ke Badminton Doubles.',
+        });
+        await expect(ofType(session.id, 'invitation')).resolves.toHaveLength(2);
+        await invite([fresh.id]).expect(201, { items: [] });
+
+        await setSession(session.id, { reserved_slots: 8 });
+        await invite([fresh.id]).expect(409).expect(code('SESSION_FULL'));
+      });
+    });
+
+    describe('PATCH /invitations/{id}', () => {
+      async function invited(overrides: object = {}) {
+        const host = await onboarded();
+        const guest = await onboarded();
+        await befriend(host, guest);
+        const session = await create(host, overrides);
+        const invite = () =>
+          as(host)
+            .post(`/v1/sessions/${session.id}/invitations`, {
+              user_ids: [guest.id],
+            })
+            .expect(201)
+            .then(({ body }) => body.items[0].id as string);
+        const respond = (id: string, status: string, caller = guest) =>
+          as(caller).patch(`/v1/invitations/${id}`, { status });
+        return { host, guest, session, invite, respond, id: await invite() };
+      }
+
+      it('declines, undoes the decline and accepts, joining a request session directly', async () => {
+        const { host, guest, session, respond, id } = await invited();
+        await named(guest, 'Dita');
+        const room = session.chat_room_id as string;
+
+        await respond(id, 'accepted', host)
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+        await respond(randomUUID(), 'accepted').expect(404);
+        await respond(id, 'maybe').expect(400);
+
+        for (let i = 0; i < 2; i++)
+          await respond(id, 'declined')
+            .expect(200)
+            .expect(({ body }) =>
+              expect(body).toMatchObject({
+                id: session.id,
+                my_participation_status: null,
+                my_invitation: { id, status: 'declined' },
+              }),
+            );
+        await respond(id, 'pending')
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body.my_invitation).toMatchObject({ id, status: 'pending' }),
+          );
+        const { body } = await respond(id, 'accepted').expect(200);
+        expect(body).toMatchObject({
+          my_participation_status: 'joined',
+          my_invitation: null,
+          joined_count: 2,
+          chat_room_id: room,
+        });
+        await expect(membersOf(room)).resolves.toEqual(
+          [host.id, guest.id].sort(),
+        );
+        await expect(eventsOf(room)).resolves.toMatchObject([
+          { sender_id: guest.id, event: 'joined_session' },
+        ]);
+        await expect(ofType(session.id, 'participant_joined')).resolves.toEqual(
+          [
+            {
+              user_id: host.id,
+              actor_id: guest.id,
+              type: 'participant_joined',
+              content: 'Dita joined Badminton Doubles.',
+            },
+          ],
+        );
+
+        await respond(id, 'accepted').expect(200);
+        await respond(id, 'declined')
+          .expect(409)
+          .expect(code('INVALID_TRANSITION'));
+        await expect(
+          ofType(session.id, 'participant_joined'),
+        ).resolves.toHaveLength(1);
+      });
+
+      it('commits the expiry of an invalid invitation alongside 409 INVITATION_EXPIRED', async () => {
+        const { session, respond, id } = await invited({
+          min_participants: 2,
+          max_participants: 2,
+        });
+        const other = await onboarded();
+        await participate(session.id, other, 'joined');
+
+        await respond(id, 'accepted')
+          .expect(409)
+          .expect(code('INVITATION_EXPIRED'));
+        await expect(invitationsOf(session.id)).resolves.toMatchObject([
+          { id, status: 'expired' },
+        ]);
+        await respond(id, 'accepted')
+          .expect(409)
+          .expect(code('INVALID_TRANSITION'));
+      });
+
+      it('answers an undo after a re-invitation with the newer invitation, and accepting the old one answers both', async () => {
+        const { guest, session, invite, respond, id } = await invited();
+        await respond(id, 'declined').expect(200);
+        const newer = await invite();
+
+        await respond(id, 'pending')
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body.my_invitation).toMatchObject({
+              id: newer,
+              status: 'pending',
+            }),
+          );
+        await expect(invitationsOf(session.id)).resolves.toMatchObject([
+          { id, status: 'declined' },
+          { id: newer, status: 'pending' },
+        ]);
+
+        await respond(id, 'accepted')
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body.my_participation_status).toBe('joined'),
+          );
+        await expect(invitationsOf(session.id)).resolves.toMatchObject([
+          { id, status: 'accepted' },
+          { id: newer, status: 'accepted' },
+        ]);
+        await expect(participationOf(session.id, guest)).resolves.toMatchObject(
+          [{ status: 'joined' }],
+        );
+      });
     });
   });
 });

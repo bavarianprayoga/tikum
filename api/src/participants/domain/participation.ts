@@ -1,0 +1,136 @@
+import { DomainError } from '../../common/domain-error.js';
+import type { Session } from '../../sessions/domain/session.js';
+
+export type ParticipationStatus =
+  'pending' | 'joined' | 'left' | 'rejected' | 'expired';
+
+export interface ParticipationState {
+  sessionId: string;
+  userId: string;
+  status: ParticipationStatus;
+  joinedAt: Date | null;
+  /** When the status last became `pending`; orders the host's request list. */
+  requestedAt: Date | null;
+  attended: boolean | null;
+}
+
+export class ParticipationNotFound extends DomainError {
+  constructor() {
+    super(404, 'NOT_FOUND', 'Participation not found');
+  }
+}
+
+export class RequestNotPending extends DomainError {
+  constructor() {
+    super(409, 'REQUEST_NOT_PENDING', 'The join request is no longer pending');
+  }
+}
+
+/** What `leave` did (participation.md § POST /sessions/{id}/leave). */
+export type LeaveOutcome =
+  | { change: 'left'; priceRose: boolean }
+  | { change: 'withdrawn' }
+  | { change: null };
+
+/**
+ * Keikutsertaan in the class diagram (docs/backend/architecture.md § Domain
+ * model): one row per session and user, whose status follows the diagram in
+ * participation.md § Participation status.
+ */
+export class Participation {
+  private constructor(private state: ParticipationState) {}
+
+  static fromPersistence(state: ParticipationState): Participation {
+    return new Participation(state);
+  }
+
+  /** A first join (`joined`) or join request (`pending`). */
+  static create(
+    sessionId: string,
+    userId: string,
+    status: 'joined' | 'pending',
+    now: Date,
+  ): Participation {
+    return new Participation({
+      sessionId,
+      userId,
+      status,
+      joinedAt: status === 'joined' ? now : null,
+      requestedAt: status === 'pending' ? now : null,
+      attended: null,
+    });
+  }
+
+  get userId(): string {
+    return this.state.userId;
+  }
+
+  get status(): ParticipationStatus {
+    return this.state.status;
+  }
+
+  toState(): Readonly<ParticipationState> {
+    return this.state;
+  }
+
+  /**
+   * Joining again updates the existing row: from `left`, or from
+   * `rejected` through an invitation.
+   */
+  rejoin(status: 'joined' | 'pending', now: Date): void {
+    this.state.status = status;
+    this.state.joinedAt = status === 'joined' ? now : null;
+    if (status === 'pending') this.state.requestedAt = now;
+  }
+
+  /**
+   * An accepted invitation joins directly from any status but `joined`,
+   * also on `request` sessions and after a rejection: the host chose the
+   * person (design decision 8.3). `false` when already joined.
+   */
+  acceptInvitation(now: Date): boolean {
+    if (this.state.status === 'joined') return false;
+    this.state.status = 'joined';
+    this.state.joinedAt = now;
+    return true;
+  }
+
+  /** The host approves (UC-05): `pending` → `joined` under the session lock, with a free spot. */
+  approve(session: Session, now: Date): void {
+    if (this.state.status !== 'pending') throw new RequestNotPending();
+    session.checkApprove(now);
+    session.admit();
+    this.state.status = 'joined';
+    this.state.joinedAt = now;
+  }
+
+  /** The host rejects (UC-05): `pending` → `rejected`. */
+  reject(): void {
+    if (this.state.status !== 'pending') throw new RequestNotPending();
+    this.state.status = 'rejected';
+  }
+
+  /**
+   * `POST /sessions/{id}/leave`, after `Session.checkLeave`: a joined
+   * participant leaves before the deadline (`left`); a pending request is
+   * withdrawn (the row is deleted); any other status changes nothing.
+   */
+  leave(session: Session, now: Date): LeaveOutcome {
+    switch (this.state.status) {
+      case 'joined': {
+        const priceRose = session.release(now);
+        this.state.status = 'left';
+        return { change: 'left', priceRose };
+      }
+      case 'pending':
+        return { change: 'withdrawn' };
+      default:
+        return { change: null };
+    }
+  }
+
+  /** `PUT /sessions/{id}/attendance`: `null` clears the mark. */
+  markAttended(attended: boolean | null): void {
+    this.state.attended = attended;
+  }
+}

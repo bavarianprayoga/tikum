@@ -1,0 +1,42 @@
+info:
+  name: List participants
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/sessions/{{participationSessionId}}/participants"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.joined[0].is_host
+      operator: eq
+      value: "true"
+    - expression: res.body.requests.length
+      operator: eq
+      value: "1"
+    - expression: res.body.requests[0].user.id
+      operator: eq
+      value: "{{guestId}}"
+    - expression: res.body.joined_count
+      operator: eq
+      value: "1"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The participant list, and Manage participants for the host: [`GET /sessions/{id}/participants`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#get-sessionsidparticipants), entries [Participant](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#participant). Run **Join session** first. As the host, `requests` holds the guest's pending request with their attendance record.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `joined` (host first, then by `joined_at`) for everyone; `requests` and `invited` for the host, `[]` for others |
+  | 404 | `NOT_FOUND` | No such session, someone else's draft, or a block |

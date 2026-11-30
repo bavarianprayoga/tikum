@@ -22,11 +22,18 @@ export type NoticeEvent =
   | {
       type: 'session_reminder';
       kind: 'deadline_3h' | 'start_24h' | 'start_1h';
-    };
+    }
+  | { type: 'join_request' }
+  | { type: 'participant_joined' }
+  | { type: 'participant_left' }
+  | { type: 'request_approved' }
+  | { type: 'request_rejected' }
+  | { type: 'price_changed'; fee: number }
+  | { type: 'invitation' };
 
 export type Notice = NoticeEvent & {
   session: NoticeSession;
-  /** The host for a host's action, `null` for a job's transition. */
+  /** The user whose action caused it (the host, a participant), `null` for a job's transition. */
   actorId: string | null;
 };
 
@@ -74,6 +81,29 @@ const TIME = {
   }),
 };
 
+const NUMBER = {
+  en: new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }),
+  id: new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }),
+};
+
+/**
+ * A rupiah amount the short way (notifications.md § Content templates):
+ * "Rp500", "Rp62.5k" / "Rp62,5 rb", "Rp1.2M" / "Rp1,2 jt". Thousands and
+ * millions keep one decimal, rounded up, so the text never shows less than
+ * the share (conventions.md § Money).
+ */
+function rupiah(amount: number, language: Language): string {
+  const format = NUMBER[language];
+  if (amount < 1000) return `Rp${format.format(amount)}`;
+  const hundreds = Math.ceil(amount / 100);
+  if (hundreds < 10_000) {
+    const thousands = format.format(hundreds / 10);
+    return language === 'en' ? `Rp${thousands}k` : `Rp${thousands} rb`;
+  }
+  const millions = format.format(Math.ceil(amount / 100_000) / 10);
+  return language === 'en' ? `Rp${millions}M` : `Rp${millions} jt`;
+}
+
 /** "Sun 15 Nov at 19:00" / "Min, 15 Nov pukul 19.00", in Asia/Jakarta (conventions.md § Time). */
 function when(instant: Date, language: Language): string {
   const date = DATE[language].format(instant);
@@ -86,7 +116,11 @@ function when(instant: Date, language: Language): string {
  * § Content templates). The text is written once and isn't re-rendered when
  * the recipient changes language.
  */
-function render(notice: Notice, recipient: Recipient): string {
+function render(
+  notice: Notice,
+  recipient: Recipient,
+  actorName: string | null,
+): string {
   const { session: s } = notice;
   const en = recipient.language === 'en';
   const at = (instant: Date) => when(instant, recipient.language);
@@ -136,18 +170,56 @@ function render(notice: Notice, recipient: Recipient): string {
             : `${s.name} dimulai pukul ${time} di ${s.placeName}.`;
         }
       }
+    case 'join_request':
+      return en
+        ? `${actorName} asked to join ${s.name}.`
+        : `${actorName} ingin bergabung ke ${s.name}.`;
+    case 'participant_joined':
+      return en
+        ? `${actorName} joined ${s.name}.`
+        : `${actorName} bergabung ke ${s.name}.`;
+    case 'participant_left':
+      return en
+        ? `${actorName} left ${s.name}.`
+        : `${actorName} keluar dari ${s.name}.`;
+    case 'request_approved':
+      return en
+        ? `Your request to join ${s.name} was approved.`
+        : `Permintaanmu untuk bergabung ke ${s.name} disetujui.`;
+    case 'request_rejected':
+      return en
+        ? `Your request to join ${s.name} was declined.`
+        : `Permintaanmu untuk bergabung ke ${s.name} ditolak.`;
+    case 'price_changed': {
+      const fee = rupiah(notice.fee, recipient.language);
+      return en
+        ? `${s.name} now costs ${fee} per person.`
+        : `${s.name} sekarang ${fee} per orang.`;
+    }
+    case 'invitation':
+      return en
+        ? `${actorName} invited you to ${s.name}.`
+        : `${actorName} mengundangmu ke ${s.name}.`;
   }
 }
 
-/** Builds `notifications` rows from a notice (docs/backend/architecture.md § Side effects). */
+/**
+ * Builds `notifications` rows from a notice (docs/backend/architecture.md §
+ * Side effects). `actorName` is the actor's display name, which the
+ * participation templates name; `null` without an actor.
+ */
 export class NotificationFactory {
-  build(notice: Notice, recipients: readonly Recipient[]): NewNotification[] {
+  build(
+    notice: Notice,
+    recipients: readonly Recipient[],
+    actorName: string | null,
+  ): NewNotification[] {
     return recipients.map((recipient) => ({
       user_id: recipient.id,
       session_id: notice.session.id,
       actor_id: notice.actorId,
       type: notice.type,
-      content: render(notice, recipient),
+      content: render(notice, recipient, actorName),
     }));
   }
 }
