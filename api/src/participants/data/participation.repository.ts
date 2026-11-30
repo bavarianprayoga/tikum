@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
 import {
   Participation,
@@ -117,42 +116,6 @@ export class ParticipationRepository {
       .where('user_id', '=', userId)
       .execute();
     await this.systemMessage(db, room, userId, 'left_session');
-  }
-
-  /** Whether `a` and `b` have an accepted friendship (one row per pair, design decision 13). */
-  async areFriends(db: Executor, a: string, b: string): Promise<boolean> {
-    const friends = await this.friendsAmong(db, a, [b]);
-    return friends.length === 1;
-  }
-
-  /** Those of `userIds` with an accepted friendship with `userId`. */
-  async friendsAmong(
-    db: Executor,
-    userId: string,
-    userIds: readonly string[],
-  ): Promise<string[]> {
-    const rows = await db
-      .selectFrom('friendships as f')
-      .select(
-        sql<string>`case when f.requester_id = ${userId}::uuid then f.addressee_id else f.requester_id end`.as(
-          'friend_id',
-        ),
-      )
-      .where('f.status', '=', 'accepted')
-      .where((eb) =>
-        eb.or([
-          eb.and([
-            eb('f.requester_id', '=', userId),
-            eb('f.addressee_id', 'in', userIds),
-          ]),
-          eb.and([
-            eb('f.addressee_id', '=', userId),
-            eb('f.requester_id', 'in', userIds),
-          ]),
-        ]),
-      )
-      .execute();
-    return rows.map((r) => r.friend_id);
   }
 
   private async sessionRoom(db: Executor, sessionId: string): Promise<string> {

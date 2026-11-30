@@ -32,7 +32,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  The host invites friends: [`POST /sessions/{id}/invitations`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#post-sessionsidinvitations), entries [Invitation](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#invitation). Run **Join session** first. No API creates friendships yet, so the guest isn't the host's friend and this run asserts `403 NOT_FRIENDS` naming the guest. With friends, the answer is `201` with the invitations created; users already `joined`, `pending` or invited are skipped.
+  The host invites friends: [`POST /sessions/{id}/invitations`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#post-sessionsidinvitations), entries [Invitation](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#invitation). Run **Join session** first. The guest isn't the host's friend, so this run asserts `403 NOT_FRIENDS` naming the guest. With friends, the answer is `201` with the invitations created; users already `joined`, `pending` or invited are skipped.
 
   | Status | `code` | When |
   | --- | --- | --- |

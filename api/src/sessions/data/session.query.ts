@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { sql } from 'kysely';
+import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
-import type { Executor } from '../../database/executor.js';
+import type { Database, Executor } from '../../database/executor.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
 
 /** Who reads the session, and from where (`lat`/`lng`, else the home district centre). */
@@ -49,6 +49,56 @@ export function isFriend(userRef: string, viewerId: string) {
       and least(f.requester_id, f.addressee_id) = least(${user}, ${viewerId}::uuid)
       and greatest(f.requester_id, f.addressee_id) = greatest(${user}, ${viewerId}::uuid)
   )`;
+}
+
+/** `true` when the profile `userRef` names and the viewer blocked each other in either direction (social.md § Blocks apply everywhere). */
+export function blockedEitherWay(userRef: string, viewerId: string) {
+  const user = sql.ref(userRef);
+  return sql<boolean>`exists (
+    select 1 from blocks b
+    where (b.blocker_id = ${user} and b.blocked_id = ${viewerId}::uuid)
+       or (b.blocker_id = ${viewerId}::uuid and b.blocked_id = ${user})
+  )`;
+}
+
+/**
+ * [SessionSummary](docs/backend/api/objects.md#sessionsummary) columns of
+ * `sessions as s`, for `jsonObjectFrom` / `jsonArrayFrom` subqueries that
+ * `presentSessionSummary` renders.
+ */
+export function sessionSummary(
+  eb: ExpressionBuilder<Database & { s: Database['sessions'] }, 's'>,
+) {
+  return [
+    's.id',
+    's.name',
+    's.status',
+    's.custom_category',
+    's.start_time',
+    's.end_time',
+    's.place_name',
+    's.cover_photo_path',
+    jsonObjectFrom(
+      eb
+        .selectFrom('categories as c')
+        .select(['c.id', 'c.name', 'c.slug'])
+        .whereRef('c.id', '=', 's.category_id'),
+    ).as('category'),
+    jsonObjectFrom(
+      eb
+        .selectFrom('areas as a')
+        .innerJoin('districts as d', 'd.code', 'a.district_code')
+        .select([
+          'a.id',
+          'a.name',
+          'a.district',
+          'a.district_code',
+          'a.city',
+          'd.city_label',
+        ])
+        .whereRef('a.id', '=', 's.area_id'),
+    ).as('area'),
+  ] as const;
 }
 
 /** A draft whose start has passed reads without its times (design decision 5.8). */

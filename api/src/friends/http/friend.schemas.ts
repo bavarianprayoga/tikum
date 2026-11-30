@@ -1,0 +1,45 @@
+import { z } from 'zod';
+import { cursorSchema, limitSchema } from '../../common/pagination.js';
+import { userQueryTextSchema } from '../../users/http/user.schemas.js';
+
+// docs/backend/api/social.md. Request schemas are strict
+// (conventions.md § Requests).
+
+export const friendshipIdParamSchema = z.uuid();
+
+/** `GET /friends`. A cursor only continues the list it came from. */
+export const listFriendsQuerySchema = z
+  .strictObject({
+    status: z.enum(['accepted', 'incoming', 'outgoing']).default('accepted'),
+    q: userQueryTextSchema.optional(),
+    cursor: cursorSchema(
+      z.union([
+        z.tuple([z.literal('accepted'), z.string(), z.uuid()]),
+        z.tuple([z.enum(['incoming', 'outgoing']), z.iso.datetime(), z.uuid()]),
+      ]),
+    ).optional(),
+    limit: limitSchema,
+  })
+  .superRefine((query, ctx) => {
+    if (query.cursor && query.cursor[0] !== query.status)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['cursor'],
+        message: 'cursor is not a valid cursor',
+      });
+  });
+
+/** `GET /users/suggestions`: `limit` only, no cursor. */
+export const suggestionsQuerySchema = z.strictObject({ limit: limitSchema });
+
+/** `POST /friends`. */
+export const sendFriendRequestSchema = z.strictObject({ user_id: z.uuid() });
+
+/** `PATCH /friends/{id}`: accepting is the only change. */
+export const acceptFriendRequestSchema = z.strictObject({
+  status: z.literal('accepted'),
+});
+
+export type ListFriendsQuery = z.infer<typeof listFriendsQuerySchema>;
+export type SuggestionsQuery = z.infer<typeof suggestionsQuerySchema>;
+export type SendFriendRequestBody = z.infer<typeof sendFriendRequestSchema>;
