@@ -251,6 +251,16 @@ export interface JoinContext {
   participation: string | null;
 }
 
+export class LocationRequired extends DomainError {
+  constructor() {
+    super(
+      400,
+      'LOCATION_REQUIRED',
+      'A distance filter or sort needs lat/lng or a home district',
+    );
+  }
+}
+
 export class AreaNotNearPin extends DomainError {
   constructor() {
     super(

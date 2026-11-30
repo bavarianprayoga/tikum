@@ -61,6 +61,55 @@ export function blockedEitherWay(userRef: string, viewerId: string) {
   )`;
 }
 
+/** Builds expressions over `sessions as s`. */
+export type SessionExpressions = ExpressionBuilder<
+  Database & { s: Database['sessions'] },
+  's'
+>;
+
+/** The viewer's origin as `geography`: `lat`/`lng`, else the centre of the home district, else `null`. */
+export function viewerOrigin(viewer: Viewer) {
+  const request =
+    viewer.origin === null
+      ? sql`null::extensions.geography`
+      : sql`extensions.st_point(${viewer.origin.lng}, ${viewer.origin.lat}, 4326)::extensions.geography`;
+  return sql`coalesce(${request}, (
+    select d.center from profiles hp
+    join districts d on d.code = hp.home_district_code
+    where hp.id = ${viewer.userId}::uuid
+  ))`;
+}
+
+/**
+ * The sessions Home and search list (sessions.md § GET /home, § GET
+ * /sessions): `open` or `confirmed` and not started, hosted by someone else,
+ * visible (the status leaves drafts out; no block either way), not hidden by
+ * the caller's report, and `friend_only` only from a friend. A report hides
+ * the session whatever its `status`: v1 reviews no report.
+ */
+export function discoverable(eb: SessionExpressions, userId: string) {
+  return eb.and([
+    eb('s.status', 'in', ['open', 'confirmed']),
+    sql<boolean>`s.start_time > now()`,
+    eb('s.host_id', '<>', userId),
+    eb.not(blockedEitherWay('s.host_id', userId)),
+    eb.not(
+      eb.exists(
+        eb
+          .selectFrom('reports as r')
+          .select(sql`1`.as('one'))
+          .whereRef('r.session_id', '=', 's.id')
+          .where('r.reporter_id', '=', userId)
+          .where('r.hide_session', '=', true),
+      ),
+    ),
+    eb.or([
+      eb('s.privacy', '<>', 'friend_only'),
+      isFriend('s.host_id', userId),
+    ]),
+  ]);
+}
+
 /**
  * [SessionSummary](docs/backend/api/objects.md#sessionsummary) columns of
  * `sessions as s`, for `jsonObjectFrom` / `jsonArrayFrom` subqueries that
@@ -180,17 +229,31 @@ export class SessionQuery {
     return query.limit(page.limit + 1).execute();
   }
 
+  /**
+   * The sessions `build` filters, orders and limits, each read as `find`
+   * reads it: the lists of Home and search.
+   */
+  list(
+    db: Executor,
+    viewer: Viewer,
+    build: (query: SessionSelect) => SessionSelect,
+  ) {
+    return build(this.select(db, viewer)).execute();
+  }
+
+  /** `true` when `viewerOrigin` isn't `null`: the request has `lat`/`lng` or the caller a home district. */
+  async hasOrigin(db: Executor, viewer: Viewer): Promise<boolean> {
+    const row = await db
+      .selectNoFrom(
+        sql<boolean>`${viewerOrigin(viewer)} is not null`.as('has_origin'),
+      )
+      .executeTakeFirstOrThrow();
+    return row.has_origin;
+  }
+
   private select(db: Executor, viewer: Viewer) {
     const { userId } = viewer;
-    const request =
-      viewer.origin === null
-        ? sql`null::extensions.geography`
-        : sql`extensions.st_point(${viewer.origin.lng}, ${viewer.origin.lat}, 4326)::extensions.geography`;
-    const origin = sql`coalesce(${request}, (
-      select d.center from profiles hp
-      join districts d on d.code = hp.home_district_code
-      where hp.id = ${userId}::uuid
-    ))`;
+    const origin = viewerOrigin(viewer);
     return db
       .selectFrom('sessions as s')
       .select((eb) => {
@@ -378,15 +441,12 @@ export class SessionQuery {
       .where((eb) =>
         eb.or([eb('s.status', '<>', 'draft'), eb('s.host_id', '=', userId)]),
       )
-      .where(
-        sql<boolean>`not exists (
-          select 1 from blocks b
-          where (b.blocker_id = s.host_id and b.blocked_id = ${userId}::uuid)
-             or (b.blocker_id = ${userId}::uuid and b.blocked_id = s.host_id)
-        )`,
-      );
+      .where((eb) => eb.not(blockedEitherWay('s.host_id', userId)));
   }
 }
+
+/** The `SessionQuery` statement, before its filters, order and limit. */
+export type SessionSelect = ReturnType<SessionQuery['select']>;
 
 export type SessionView = NonNullable<
   Awaited<ReturnType<SessionQuery['find']>>

@@ -18,11 +18,13 @@ import {
   cancelSessionSchema,
   createSessionSchema,
   getSessionQuerySchema,
+  searchSessionsQuerySchema,
   sessionIdParamSchema,
   updateSessionSchema,
   type CancelSessionBody,
   type CreateSessionBody,
   type GetSessionQuery,
+  type SearchSessionsQuery,
   type UpdateSessionBody,
 } from './session.schemas.js';
 
@@ -73,6 +75,38 @@ export class SessionsController {
       toPatch(fields),
     );
     return presentSession(session, this.uploads);
+  }
+
+  @Get()
+  async search(
+    @CurrentUser() user: AuthUser,
+    @Query({ schema: searchSessionsQuerySchema }) query: SearchSessionsQuery,
+  ) {
+    const origin =
+      query.lat !== undefined && query.lng !== undefined
+        ? { lat: query.lat, lng: query.lng }
+        : null;
+    const { items, total } = await this.sessions.search(
+      { userId: user.id, origin },
+      {
+        q: query.q,
+        categoryIds: query.category_id,
+        districtCodes: query.district_code,
+        date: query.date,
+        timeFrom: query.time_from,
+        timeTo: query.time_to,
+        maxDistanceKm: query.max_distance_km,
+        feeMin: query.fee_min,
+        feeMax: query.fee_max,
+        hasSlots: query.has_slots === true,
+        sort: query.sort,
+      },
+      { offset: query.offset, limit: query.limit },
+    );
+    return {
+      items: items.map((s) => presentSession(s, this.uploads)),
+      total,
+    };
   }
 
   @Get(':id')

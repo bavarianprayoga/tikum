@@ -24,6 +24,11 @@ import {
 } from './data/session.query.js';
 import { SessionRepository } from './data/session.repository.js';
 import {
+  SessionSearchQuery,
+  type SessionSearch,
+} from './data/session-search.query.js';
+import {
+  LocationRequired,
   NotHost,
   REMINDER_KINDS,
   Session,
@@ -46,6 +51,7 @@ export class SessionsService {
     private readonly db: Kysely<Database>,
     private readonly sessions: SessionRepository,
     private readonly query: SessionQuery,
+    private readonly searchQuery: SessionSearchQuery,
     private readonly areas: AreaRepository,
     private readonly categories: CategoryRepository,
     private readonly reference: ReferenceService,
@@ -187,6 +193,30 @@ export class SessionsService {
       scope === 'drafts' ? row.updated_at_key : row.start_time_key,
       row.id,
     ]);
+  }
+
+  /**
+   * `GET /sessions`: one page of the matches and their total. A distance
+   * filter or sort needs an origin (`400 LOCATION_REQUIRED`).
+   */
+  async search(
+    viewer: Viewer,
+    filters: SessionSearch,
+    page: { offset: number; limit: number },
+  ): Promise<{ items: SessionView[]; total: number }> {
+    if (
+      (filters.maxDistanceKm !== undefined || filters.sort === 'distance') &&
+      viewer.origin === null &&
+      !(await this.query.hasOrigin(this.db, viewer))
+    )
+      throw new LocationRequired();
+    const { rows, total } = await this.searchQuery.search(
+      this.db,
+      viewer,
+      filters,
+      page,
+    );
+    return { items: rows, total };
   }
 
   /**

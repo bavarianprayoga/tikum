@@ -3,6 +3,7 @@ import { JobsModule } from '../jobs/jobs.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { ReferenceModule } from '../reference/reference.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
+import { SessionSearchQuery } from './data/session-search.query.js';
 import { SessionQuery } from './data/session.query.js';
 import { SessionRepository } from './data/session.repository.js';
 import { MySessionsController } from './http/my-sessions.controller.js';
@@ -18,8 +19,11 @@ import { SessionsService } from './sessions.service.js';
     SessionJobsService,
     SessionRepository,
     SessionQuery,
+    SessionSearchQuery,
   ],
-  // Participants lock and read sessions through these (architecture.md § Module layout).
-  exports: [SessionsService, SessionRepository],
+  // Participants lock and read sessions through the service and the
+  // repository, and Home reads its sections through the query
+  // (architecture.md § Module layout).
+  exports: [SessionsService, SessionRepository, SessionQuery],
 })
 export class SessionsModule {}

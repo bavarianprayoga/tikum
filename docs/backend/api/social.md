@@ -2,7 +2,7 @@
 
 User search, profiles, friendships, blocks and reports. Thesis: Fungsi 8 (pelaporan, blokir), Fungsi 12 (Pertemanan); design decisions 10 and 17.
 
-**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users` and `GET /users/{id}` in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). Blocks and reports (`/blocks`, `/reports`) are implemented in `api/src/safety/`, and the notification feed hides blocked actors (below). `hide_session` is stored but not applied yet: Home and session search, which leave out hidden sessions, come with the Discovery slice. Friend notifications are created as rows only, like the session ones ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)).
+**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users` and `GET /users/{id}` in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). Blocks and reports (`/blocks`, `/reports`) are implemented in `api/src/safety/`,, and the notification feed hides blocked actors (below). Home and session search leave out sessions hidden with `hide_session` ([sessions.md](sessions.md#get-home)). Friend notifications are created as rows only, like the session ones ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)).
 
 ## Blocks apply everywhere
 
@@ -167,7 +167,7 @@ Reports a message, a session or a user (Fungsi 8, design decision 10). Exactly o
 | `message_id` \| `session_id` \| `user_id` | Exactly one. The target must be visible to the caller (below). A message must not be sent by the caller, and a user must not be the caller. |
 | `reason` | One of the codes below for the target type. |
 | `details` | Optional, ≤ 500 characters ("Details (optional)"). *Proposed column.* |
-| `hide_session` | Session reports only, default `false`. Hides the session from the caller's Home and search while the report is reviewed. *Proposed column.* |
+| `hide_session` | Session reports only, default `false`. Hides the session from the caller's Home and search, whatever the report's `status` (v1 reviews no report). The session can still be opened by id. *Proposed column.* |
 | `block_user` | User reports only, default `false`. Also blocks the user ("Also block …"), in the same transaction as [`POST /blocks`](#post-blocks). |
 
 | Target | `reason` codes (labels from the report sheet) |

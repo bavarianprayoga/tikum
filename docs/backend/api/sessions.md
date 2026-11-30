@@ -2,7 +2,7 @@
 
 Finding, creating and managing sessions. Thesis: UC-01 (Mencari sesi), UC-04 (Membuat sesi), UC-06 (Mengelola sesi), UC-07 (Menjadwalkan ulang sesi). Response object: [Session](objects.md#session).
 
-**Implementation status.** `GET /sessions/{id}`, `POST /sessions`, `PATCH /sessions/{id}`, `DELETE /sessions/{id}` and `POST /sessions/{id}/cancel` are implemented with their jobs and notifications ([jobs.md](../jobs.md), [notifications.md](../notifications.md)). Notifications are created as rows only, without push ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)). `GET /home`, `GET /sessions` and reschedule remain.
+**Implementation status.** `GET /sessions`, `GET /sessions/{id}`, `POST /sessions`, `PATCH /sessions/{id}`, `DELETE /sessions/{id}` and `POST /sessions/{id}/cancel` are implemented in `api/src/sessions/` with their jobs and notifications ([jobs.md](../jobs.md), [notifications.md](../notifications.md)), and `GET /home` in `api/src/home/` ([architecture.md § Module layout](../architecture.md#module-layout)). Notifications are created as rows only, without push ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)). Reschedule remains.
 
 ## Visibility
 
@@ -19,7 +19,7 @@ Home tab (design decision 3, Fungsi 2).
 
 | Param | Notes |
 | --- | --- |
-| `lat`, `lng` | Optional current location, for distances and "nearby". Without it the centre of the caller's home district is used. |
+| `lat`, `lng` | Optional current location, for distances and "nearby", sent together. Without it the centre of the caller's home district is used. |
 
 ```json
 {
@@ -34,13 +34,15 @@ Home tab (design decision 3, Fungsi 2).
 
 | Part | Contents |
 | --- | --- |
-| `happening_now` | A session the caller hosts or joined that is `confirmed` with `start_time ≤ now < end_time`; the earliest-starting one if several. Otherwise `null`. |
+| `happening_now` | A session the caller hosts or joined that is `confirmed` with `start_time ≤ now < end_time`; the earliest-starting one if several, then by `id`. Otherwise `null`. |
 | `recommended` | Feed candidates (below) in the caller's interest categories, by `start_time`, up to 10. Sent when the caller has interests. |
-| `popular_nearby` | Replaces `recommended` when the caller has no interests: feed candidates within 15 km of the origin, by `joined_count` descending then `start_time`, up to 10. Without any origin, by `joined_count` alone. |
+| `popular_nearby` | Replaces `recommended` when the caller has no interests: feed candidates within 15 km of the origin, by `joined_count` descending then `start_time`, up to 10. Without any origin, every feed candidate, in the same order. |
 | `friends` | Feed candidates that a friend hosts or joined, by `start_time`, up to 10. |
-| `hosts_joined` | Feed candidates hosted by people whose finished sessions the caller joined, not already in `friends`, by `start_time`, up to 10. |
+| `hosts_joined` | Feed candidates hosted by people whose finished sessions the caller joined (participation `joined`), not among the items of `friends`, by `start_time`, up to 10. |
 
-**Feed candidates:** status `open` or `confirmed`, `start_time > now`, not hosted by the caller, caller's participation not `joined`/`pending`, visible to the caller, not hidden by the caller's reports, and for `friend_only` sessions the caller is the host's friend. Sessions can appear in more than one section.
+**Feed candidates:** status `open` or `confirmed`, `start_time > now`, not hosted by the caller, caller's participation not `joined`/`pending`, visible to the caller, not hidden by the caller's reports, and for `friend_only` sessions the caller is the host's friend. Sessions can appear in more than one section, except that `hosts_joined` leaves out the items of `friends`.
+
+Every order ends with `id`, so ties are stable. "Hidden by the caller's reports" means a report by the caller on the session with `hide_session = true`, whatever the report's `status`: no report is reviewed in v1. "A friend joined" includes a friend hosting, since the host's participation is `joined`. Items are full [Session](objects.md#session) objects, the read model of `GET /sessions/{id}`, and each part is one query (five per call).
 
 Section titles and subtitles ("Sessions near Pondok Aren") are app copy. Empty sections are returned with `items: []`, and the app hides them.
 
@@ -50,23 +52,23 @@ Search and filter (UC-01: "kategori, kata kunci, tanggal, rentang waktu, jarak, 
 
 | Param | Type | Rule |
 | --- | --- | --- |
-| `q` | string ≤ 100 | Case-insensitive match on `name`, `custom_category`, `place_name`, the category name, and the area's kelurahan and kecamatan. |
-| `category_id` | integer, repeatable | Any of. |
+| `q` | string, 1–100 after trimming | Case-insensitive substring match on `name`, `custom_category`, `place_name`, the category name, and the area's kelurahan (`areas.name`) and kecamatan (`areas.district`). `%`, `_` and `\` match themselves. |
+| `category_id` | integer, repeatable | Any of (`?category_id=1&category_id=3`; one value works too). |
 | `date` | `YYYY-MM-DD` | Sessions starting on that `Asia/Jakarta` calendar date. |
-| `time_from`, `time_to` | `HH:mm` | Default `00:00` and `23:59`, in `Asia/Jakarta`. Sessions that start at or after `time_from` and end by `time_to` on their start date. A session that ends after midnight only matches `time_to = 23:59`. |
+| `time_from`, `time_to` | `HH:mm` | Default `00:00` and `23:59`, in `Asia/Jakarta`. Sessions whose local start time is ≥ `time_from` and that end on their local start date with a local end time ≤ `time_to`, both bounds inclusive. `time_to = 23:59` places no end bound, so a session that ends after midnight only matches it. `time_from > time_to` is `400 VALIDATION_FAILED` on `time_to`. |
 | `max_distance_km` | number > 0 | Straight-line distance from the origin ≤ value. |
 | `district_code` | string, repeatable | Any of (kecamatan codes from [`GET /areas/districts`](reference-data.md#get-areasdistricts)). Combined with distance using AND (design decision 11). |
-| `fee_min`, `fee_max` | integer ≥ 0 | The session's `fee_per_person` range `[min, max]` overlaps `[fee_min, fee_max]`. Free sessions have the range `[0, 0]`. |
-| `has_slots` | boolean | `true`: `available_slots > 0`. |
+| `fee_min`, `fee_max` | integer ≥ 0 | The session's `fee_per_person` range `[min, max]` overlaps `[fee_min, fee_max]`: `max ≥ fee_min` and `min ≤ fee_max`, each when given. Free sessions have the range `[0, 0]`. `fee_min > fee_max` is `400 VALIDATION_FAILED` on `fee_max`. |
+| `has_slots` | `true` \| `false` | `true`: `available_slots > 0`. `false` doesn't filter. |
 | `lat`, `lng` | number | Origin. Without them the centre of the caller's home district is used. |
-| `sort` | `start_time` (default) \| `distance` | `distance` falls back to `start_time` for ties. |
-| `offset`, `limit` | | [Offset pagination](conventions.md#collections-and-pagination). |
+| `sort` | `start_time` (default) \| `distance` | `distance` (exact, not the rounded `distance_km`) falls back to `start_time` for ties. Both end with `id`. |
+| `offset`, `limit` | | [Offset pagination](conventions.md#collections-and-pagination): `offset` default 0, `limit` default 20, maximum 50. |
 
-**Always excluded:** drafts; `cancelled`, `rescheduled` and `finished` sessions; sessions with `start_time ≤ now`; sessions the caller hosts; sessions not visible to the caller; sessions the caller reported with `hide_session`; `friend_only` sessions whose host isn't the caller's friend. Sessions the caller joined are included and show `my_participation_status = joined`.
+**Always excluded:** drafts; `cancelled`, `rescheduled` and `finished` sessions; sessions with `start_time ≤ now`; sessions the caller hosts; sessions not visible to the caller; sessions the caller reported with `hide_session`; `friend_only` sessions whose host isn't the caller's friend. "Reported with `hide_session`" applies whatever the report's `status`, as on Home. Sessions the caller joined are included and show `my_participation_status = joined`.
 
-**Responses:** `200 { "items": Session[], "total": integer }`. `400 LOCATION_REQUIRED` when `max_distance_km` or `sort=distance` is given without `lat`/`lng` and the caller has no home district.
+**Responses:** `200 { "items": Session[], "total": integer }`, `total` counting every match. `400 VALIDATION_FAILED` for a malformed or unknown parameter. `400 LOCATION_REQUIRED` when `max_distance_km` or `sort=distance` is given without `lat`/`lng` and the caller has no home district.
 
-Implementation: `ST_DWithin(sessions.location, origin, max_distance_km * 1000)` for the filter and `ST_Distance` for `distance_km`, both on `geography` ([ST_DWithin](https://postgis.net/docs/ST_DWithin.html), [ST_Distance](https://postgis.net/docs/ST_Distance.html)). `q` uses `ILIKE` backed by `pg_trgm` GIN indexes ([database.md](../database.md#indexes)).
+Implementation: `ST_DWithin(sessions.location, origin, max_distance_km * 1000)` for the filter and `ST_Distance` for `distance_km`, both on `geography` ([ST_DWithin](https://postgis.net/docs/ST_DWithin.html), [ST_Distance](https://postgis.net/docs/ST_Distance.html)). `q` uses `ILIKE` backed by `pg_trgm` GIN indexes ([database.md](../database.md#indexes)). `date` is a range on `start_time` (`[date 00:00, date + 1 00:00)` in `Asia/Jakarta`), and the time window compares `start_time at time zone 'Asia/Jakarta'` and `end_time at time zone 'Asia/Jakarta'` as `date` and `time`.
 
 ## `GET /sessions/{id}`
 
