@@ -1,0 +1,37 @@
+import { z } from 'zod';
+import { cursorSchema, limitSchema } from '../../common/pagination.js';
+import { TABS } from '../domain/notification.js';
+
+// docs/backend/api/notifications.md. Request schemas are strict
+// (conventions.md § Requests).
+
+const tab = z.enum(TABS);
+
+/** `GET /notifications`. `needs_action` is the string `true` or `false`; omitted, both. */
+export const listNotificationsQuerySchema = z.strictObject({
+  tab: tab.default('sessions'),
+  needs_action: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+  cursor: cursorSchema(z.tuple([z.iso.datetime(), z.uuid()])).optional(),
+  limit: limitSchema,
+});
+
+export const notificationIdParamSchema = z.uuid();
+
+/** `PATCH /notifications/{id}`. */
+export const updateNotificationSchema = z.strictObject({
+  is_read: z.boolean(),
+});
+
+/** `POST /notifications/read`: the body is optional, and so is `tab`. */
+export const markAllReadSchema = z
+  .strictObject({ tab: tab.optional() })
+  .optional();
+
+export type ListNotificationsQuery = z.infer<
+  typeof listNotificationsQuerySchema
+>;
+export type UpdateNotificationBody = z.infer<typeof updateNotificationSchema>;
+export type MarkAllReadBody = z.infer<typeof markAllReadSchema>;

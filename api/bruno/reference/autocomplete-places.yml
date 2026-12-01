@@ -1,0 +1,64 @@
+info:
+  name: Autocomplete places
+  type: http
+  seq: 4
+  tags:
+    - google
+
+http:
+  method: GET
+  url: "{{baseUrl}}/places/autocomplete?q=GOR Bintaro&session_token={{placesSessionToken}}&lat=-6.2722&lng=106.7183"
+  params:
+    - name: q
+      value: GOR Bintaro
+      type: query
+    - name: session_token
+      value: "{{placesSessionToken}}"
+      type: query
+    - name: lat
+      value: "-6.2722"
+      type: query
+    - name: lng
+      value: "106.7183"
+      type: query
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // One session token per search, reused by Get place (Google session tokens).
+        const { v4: uuidv4 } = require("uuid");
+        bru.setVar("placesSessionToken", uuidv4());
+    - type: after-response
+      code: |-
+        if (res.status === 200 && res.body.items.length > 0) {
+          bru.setVar("placeId", res.body.items[0].place_id);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.attribution
+      operator: eq
+      value: powered_by_google
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Suggestions while the host types: [`GET /places/autocomplete`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-placesautocomplete). Starts a search: the pre-request script generates a session token (UUID) into the runtime variable `placesSessionToken`, and the first suggestion's `place_id` goes into `placeId`; **Get place** reuses both, so Google bills the search as one session.
+
+  Calls Google Places API (New). Needs a real `GOOGLE_MAPS_API_KEY` in `api/.env`; with a placeholder it answers `502`. Tagged `google`: run the collection with `--exclude-tags=google` without a key.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items: [{ place_id, primary_text, secondary_text }], attribution: "powered_by_google" }` |
+  | 400 | `VALIDATION_FAILED` | `q` shorter than 3 characters, `session_token` not a UUID, `lat` without `lng` or the reverse, a coordinate out of range |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | The caller has no profile yet |
+  | 502 | `UPSTREAM_UNAVAILABLE` | Google failed, refused the key or timed out (3 s) |

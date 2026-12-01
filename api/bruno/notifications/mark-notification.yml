@@ -1,0 +1,53 @@
+info:
+  name: Mark notification
+  type: http
+  seq: 2
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/notifications/{{notificationId}}"
+  body:
+    type: json
+    data: |-
+      { "is_read": true }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.type
+      operator: eq
+      value: "'join_request'"
+    - expression: res.body.is_read
+      operator: eq
+      value: "true"
+    - expression: res.body.needs_action
+      operator: eq
+      value: "false"
+    - expression: res.body.refs.requester_id
+      operator: eq
+      value: "{{guestId}}"
+    - expression: res.body.actor.id
+      operator: eq
+      value: "{{guestId}}"
+    - expression: res.body.session.id
+      operator: eq
+      value: "{{participationSessionId}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Marks one notification read or unread: [`PATCH /notifications/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/notifications.md#patch-notificationsid), response object [Notification](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#notification). Run **List notifications** first, which stores `notificationId`: the guest's answered join request, so `needs_action` is `false` and `refs.requester_id` names the guest. `{ "is_read": false }` marks it unread again.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The notification as changed |
+  | 400 | `VALIDATION_FAILED` | The id isn't a UUID, or `is_read` isn't a boolean |
+  | 404 | `NOT_FOUND` | No such notification, or it isn't the caller's |
