@@ -9,6 +9,7 @@ import {
   DELIVERY_QUEUES,
   SESSION_QUEUES,
   type DeliveryQueue,
+  type MaintenanceQueue,
   type SessionQueue,
 } from './job-scheduler.js';
 
@@ -28,6 +29,12 @@ const DELIVERY_QUEUE_OPTIONS = {
   retryDelay: 10,
   retryBackoff: true,
   expireInSeconds: 60,
+};
+const STORAGE_ORPHANS_QUEUE_OPTIONS = {
+  retryLimit: 1,
+  retryDelay: 600,
+  retryBackoff: false,
+  expireInSeconds: 1800,
 };
 
 /**
@@ -52,7 +59,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
 
   constructor(private readonly boss: PgBoss) {}
 
-  /** Creates or migrates the `pgboss` schema, then the queues. */
+  /** Creates or migrates the `pgboss` schema, then the queues and the `storage-orphans` schedule. */
   async onModuleInit(): Promise<void> {
     // Without a listener an 'error' event crashes the process.
     this.boss.on('error', (error) => this.logger.error(error));
@@ -61,8 +68,17 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
       await this.boss.createQueue(name, SESSION_QUEUE_OPTIONS);
     for (const name of DELIVERY_QUEUES)
       await this.boss.createQueue(name, DELIVERY_QUEUE_OPTIONS);
+    await this.boss.createQueue(
+      'storage-orphans',
+      STORAGE_ORPHANS_QUEUE_OPTIONS,
+    );
+    // Daily at 03:00 WIB (jobs.md § Time zone). One schedule per queue name:
+    // every start rewrites the same row instead of adding one (pg-boss: scheduling).
+    await this.boss.schedule('storage-orphans', '0 3 * * *', null, {
+      tz: 'Asia/Jakarta',
+    });
     this.logger.log(
-      `pg-boss started with ${[...SESSION_QUEUES, ...DELIVERY_QUEUES].join(', ')}`,
+      `pg-boss started with ${[...SESSION_QUEUES, ...DELIVERY_QUEUES, 'storage-orphans'].join(', ')}`,
     );
   }
 
@@ -72,7 +88,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
    * first, since pg-boss only records it in `pgboss.job.output`.
    */
   async work<T>(
-    queue: SessionQueue | DeliveryQueue,
+    queue: SessionQueue | DeliveryQueue | MaintenanceQueue,
     handler: (data: T) => Promise<void>,
   ): Promise<void> {
     const delivery = (DELIVERY_QUEUES as readonly string[]).includes(queue);

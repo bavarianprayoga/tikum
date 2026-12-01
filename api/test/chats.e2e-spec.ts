@@ -17,6 +17,7 @@ import {
   PlaceNotFound,
   PlacesProvider,
 } from '../src/reference/domain/places-provider.js';
+import { UploadsService } from '../src/uploads/uploads.service.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
@@ -64,6 +65,10 @@ describe('Chats (e2e)', () => {
   let nearArea: number;
   const users: TestUser[] = [];
   const uploaded: string[] = [];
+  const uploadedImages = {
+    avatars: [] as string[],
+    'session-covers': [] as string[],
+  };
   const places = {
     autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
     details: vi.fn<PlacesProvider['details']>(),
@@ -405,6 +410,8 @@ describe('Chats (e2e)', () => {
         headers: { apikey: SECRET_KEY },
       });
     if (uploaded.length) await storage.from('chat-media').remove(uploaded);
+    for (const [bucket, paths] of Object.entries(uploadedImages))
+      if (paths.length) await storage.from(bucket).remove(paths);
     await app.close();
   });
 
@@ -1757,6 +1764,107 @@ describe('Chats (e2e)', () => {
         );
       }
       expect(await messagesOf(room.id)).toHaveLength(0);
+    });
+  });
+
+  describe('storage-orphans', () => {
+    /** An avatar or cover upload through its signed URL; returns the path. */
+    async function uploadImage(
+      caller: TestUser,
+      body: { purpose: string; session_id?: string },
+    ): Promise<string> {
+      const { body: upload } = await as(caller)
+        .post('/v1/uploads', { ...body, content_type: 'image/jpeg' })
+        .expect(201);
+      const { error } = await storage
+        .from(upload.bucket)
+        .uploadToSignedUrl(
+          upload.path,
+          upload.token,
+          new Blob([new Uint8Array(8)], { type: 'image/jpeg' }),
+          { contentType: 'image/jpeg' },
+        );
+      expect(error).toBeNull();
+      uploadedImages[upload.bucket as keyof typeof uploadedImages].push(
+        upload.path,
+      );
+      return upload.path as string;
+    }
+
+    it('removes unreferenced objects older than 24 hours from each bucket and keeps the rest', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const session = await createSession(caller);
+      const avatar = () => uploadImage(caller, { purpose: 'avatar' });
+      const cover = () =>
+        uploadImage(caller, {
+          purpose: 'session_cover',
+          session_id: session.id,
+        });
+      const media = () => uploadMedia(caller, room.id, randomUUID());
+
+      const photo = await avatar();
+      await as(caller).patch('/v1/me', { photo_path: photo }).expect(200);
+      const sessionCover = await cover();
+      await as(caller)
+        .patch(`/v1/sessions/${session.id}`, { cover_photo_path: sessionCover })
+        .expect(200);
+      const messageId = randomUUID();
+      const video = await uploadMedia(caller, room.id, messageId, 'video/mp4');
+      const thumbnail = await uploadMedia(caller, room.id, messageId);
+      await as(caller)
+        .post(`/v1/chats/${room.id}/messages`, {
+          id: messageId,
+          attachments: [
+            {
+              file_path: video,
+              media_type: 'video',
+              thumbnail_path: thumbnail,
+              duration_seconds: 42,
+              width: 1080,
+              height: 1920,
+            },
+          ],
+        })
+        .expect(201);
+      const referenced = {
+        avatars: [photo],
+        'session-covers': [sessionCover],
+        'chat-media': [video, thumbnail],
+      };
+      const orphans = {
+        avatars: [await avatar()],
+        'session-covers': [await cover()],
+        'chat-media': [await media()],
+      };
+      const recent = {
+        avatars: [await avatar()],
+        'session-covers': [await cover()],
+        'chat-media': [await media()],
+      };
+      const old = [referenced, orphans].flatMap((paths) =>
+        Object.values(paths).flat(),
+      );
+      await sql`
+        update storage.objects set created_at = now() - interval '25 hours'
+        where name in (${sql.join(old)})
+      `.execute(db);
+
+      await app.get(UploadsService).removeOrphans();
+
+      const exist = async (paths: Record<string, string[]>) =>
+        Promise.all(
+          Object.entries(paths).flatMap(([bucket, names]) =>
+            names.map(
+              async (name) => (await storage.from(bucket).exists(name)).data,
+            ),
+          ),
+        );
+      expect(await exist(orphans)).toEqual([false, false, false]);
+      expect(await exist(referenced)).toEqual([true, true, true, true]);
+      expect(await exist(recent)).toEqual([true, true, true]);
     });
   });
 

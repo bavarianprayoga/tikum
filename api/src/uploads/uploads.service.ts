@@ -1,5 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ObjectStorage, type Bucket } from './domain/object-storage.js';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { Kysely } from 'kysely';
+import type { Database } from '../database/executor.js';
+import { JobsService } from '../jobs/jobs.service.js';
+import { StorageObjectRepository } from './data/storage-object.repository.js';
+import {
+  BUCKETS,
+  ObjectStorage,
+  type Bucket,
+} from './domain/object-storage.js';
 import {
   CHAT_MEDIA_EXTENSIONS,
   ChatMediaPath,
@@ -31,17 +39,33 @@ const SIGNED_UPLOAD_TTL_MS = 2 * 60 * 60 * 1000;
 /** Chat media read URLs are valid 1 hour (docs/backend/storage.md § Reading files). */
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
 
+/** `storage-orphans` removes unreferenced objects older than this (docs/backend/storage.md § Retention). */
+const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** Storage deletes at most 1,000 objects per request. */
+const REMOVE_BATCH_SIZE = 1000;
+
 /**
  * Issues signed upload URLs and checks the paths clients send back
  * (docs/backend/api/uploads.md). Authorising a cover upload is the sessions
  * module's job, and a chat media upload the chats module's; this service
- * only knows buckets and paths.
+ * only knows buckets and paths. It also runs `storage-orphans`, registered
+ * with `JobsModule` like the other handlers (docs/backend/jobs.md § Setup).
  */
 @Injectable()
-export class UploadsService {
+export class UploadsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(UploadsService.name);
 
-  constructor(private readonly storage: ObjectStorage) {}
+  constructor(
+    private readonly db: Kysely<Database>,
+    private readonly storage: ObjectStorage,
+    private readonly objects: StorageObjectRepository,
+    private readonly jobs: JobsService,
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await this.jobs.work('storage-orphans', () => this.removeOrphans());
+  }
 
   createAvatarUpload(
     userId: string,
@@ -158,6 +182,24 @@ export class UploadsService {
     const copy = ImagePath.copyTo(path, sessionId);
     await this.storage.copy('session-covers', path, copy);
     return copy;
+  }
+
+  /**
+   * `storage-orphans`: in each bucket, removes the objects older than 24 hours
+   * that no row references (docs/backend/jobs.md § storage-orphans). A failed
+   * removal throws, and pg-boss retries the run; what was already removed is
+   * no longer listed.
+   */
+  async removeOrphans(): Promise<void> {
+    const before = new Date(Date.now() - ORPHAN_AGE_MS);
+    for (const bucket of BUCKETS) {
+      const paths = await this.objects.unreferenced(this.db, bucket, before);
+      for (let i = 0; i < paths.length; i += REMOVE_BATCH_SIZE)
+        await this.storage.remove(
+          bucket,
+          paths.slice(i, i + REMOVE_BATCH_SIZE),
+        );
+    }
   }
 
   avatarUrl(path: string): string {
