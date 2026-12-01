@@ -20,6 +20,14 @@ export const IMAGE_EXTENSIONS = {
 
 export type ImageContentType = keyof typeof IMAGE_EXTENSIONS;
 
+/** Chat media also takes MP4 videos (docs/backend/api/uploads.md). */
+export const CHAT_MEDIA_EXTENSIONS = {
+  ...IMAGE_EXTENSIONS,
+  'video/mp4': 'mp4',
+} as const;
+
+export type ChatMediaContentType = keyof typeof CHAT_MEDIA_EXTENSIONS;
+
 /**
  * Object paths of the image buckets: `{folder}/{uuid}.{ext}`, where the
  * folder is the user id in `avatars` and the session id in `session-covers`
@@ -48,6 +56,42 @@ export const ImagePath = {
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/.test(
         name ?? '',
       )
+    );
+  },
+};
+
+/**
+ * Object paths in `chat-media`: `{chat_room_id}/{message_id}/{uuid}.{ext}`
+ * (docs/backend/storage.md § Buckets). The message id is the client's, so
+ * files are uploaded before the message exists.
+ */
+export const ChatMediaPath = {
+  create(
+    chatRoomId: string,
+    messageId: string,
+    contentType: ChatMediaContentType,
+  ): string {
+    return `${chatRoomId}/${messageId}/${randomUUID()}.${CHAT_MEDIA_EXTENSIONS[contentType]}`;
+  },
+
+  /**
+   * Whether `path` is an object name the API picked in the message's
+   * folder, with one of `extensions` (a video thumbnail is a JPEG).
+   */
+  isIn(
+    path: string,
+    chatRoomId: string,
+    messageId: string,
+    extensions: readonly string[],
+  ): boolean {
+    const [room, message, name, ...rest] = path.split('/');
+    return (
+      room === chatRoomId &&
+      message === messageId &&
+      rest.length === 0 &&
+      new RegExp(
+        `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(${extensions.join('|')})$`,
+      ).test(name ?? '')
     );
   },
 };

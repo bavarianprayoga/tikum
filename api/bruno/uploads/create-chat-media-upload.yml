@@ -1,0 +1,58 @@
+info:
+  name: Create chat media upload
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/uploads"
+  body:
+    type: json
+    data: |-
+      {
+        "purpose": "chat_media",
+        "content_type": "video/mp4",
+        "chat_room_id": "{{chatRoomId}}",
+        "message_id": "{{chatUploadMessageId}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const { v4: uuidv4 } = require("uuid");
+        bru.setVar("chatUploadMessageId", uuidv4());
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.bucket
+      operator: eq
+      value: "'chat-media'"
+    - expression: res.body.path
+      operator: startsWith
+      value: "{{chatRoomId}}/{{chatUploadMessageId}}/"
+    - expression: res.body.path
+      operator: endsWith
+      value: ".mp4"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  A signed upload URL for a chat photo or video: [`POST /uploads`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/uploads.md#post-uploads) with `purpose: chat_media`. Run **Chats → Start direct chat** first (`chatRoomId`). The pre-request script generates the client id of the message being composed. In the app: upload the bytes with `uploadToSignedUrl(path, token, file)`, then send `path` as `attachments[].file_path` (or a JPEG's as `thumbnail_path`) in **Chats → Send message** with that `id`. **Send message** does this with a photo.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | `{ bucket: "chat-media", path: "{chat_room_id}/{message_id}/{uuid}.{ext}", token, signed_url, expires_at }`, valid 2 hours |
+  | 400 | `VALIDATION_FAILED` | `content_type` not JPEG, PNG, WebP or MP4; `chat_room_id` missing or not a UUID; `message_id` missing or not a UUID v4 |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `MESSAGE_NOT_ALLOWED` | Direct room and a block either way |
+  | 403 | `MESSAGE_REQUEST_DECLINED` | The recipient declined this message request |
+  | 404 | `NOT_FOUND` | Not a member of the room |
+  | 409 | `CHAT_ARCHIVED` | The session chat is archived |

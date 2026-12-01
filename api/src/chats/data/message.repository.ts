@@ -1,15 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
-import { Message, type MessageKind } from '../domain/message.js';
-
-const COLUMNS = [
-  'id',
-  'chat_room_id',
-  'sender_id',
-  'kind',
-  'content',
-  'unsent_at',
-] as const;
+import {
+  Message,
+  MessageAttachment,
+  type MediaType,
+  type MessageKind,
+} from '../domain/message.js';
 
 function toMessage(row: {
   id: string;
@@ -18,6 +15,14 @@ function toMessage(row: {
   kind: string;
   content: string | null;
   unsent_at: Date | null;
+  attachments: {
+    file_path: string;
+    media_type: string;
+    thumbnail_path: string | null;
+    duration_seconds: number | null;
+    width: number | null;
+    height: number | null;
+  }[];
 }): Message {
   return Message.fromPersistence({
     id: row.id,
@@ -26,19 +31,25 @@ function toMessage(row: {
     kind: row.kind as MessageKind,
     content: row.content,
     unsentAt: row.unsent_at,
+    attachments: row.attachments.map((a) =>
+      MessageAttachment.fromPersistence({
+        filePath: a.file_path,
+        mediaType: a.media_type as MediaType,
+        thumbnailPath: a.thumbnail_path,
+        durationSeconds: a.duration_seconds,
+        width: a.width,
+        height: a.height,
+      }),
+    ),
   });
 }
 
-/** Data Mapper for `Message` (`messages`, and later `message_attachments`). */
+/** Data Mapper for `Message` (`messages`) and its `MessageAttachment`s (`message_attachments`). */
 @Injectable()
 export class MessageRepository {
   /** The message with this id in any room: client ids are unique across rooms. */
   async find(db: Executor, id: string): Promise<Message | null> {
-    const row = await db
-      .selectFrom('messages')
-      .select(COLUMNS)
-      .where('id', '=', id)
-      .executeTakeFirst();
+    const row = await this.select(db).where('id', '=', id).executeTakeFirst();
     return row ? toMessage(row) : null;
   }
 
@@ -48,9 +59,7 @@ export class MessageRepository {
     roomId: string,
     id: string,
   ): Promise<Message | null> {
-    const row = await db
-      .selectFrom('messages')
-      .select(COLUMNS)
+    const row = await this.select(db)
       .where('id', '=', id)
       .where('chat_room_id', '=', roomId)
       .executeTakeFirst();
@@ -59,12 +68,14 @@ export class MessageRepository {
 
   /**
    * Inserts a text message, `sent_at` taken at the insert (callers hold
-   * the room lock), and returns its `sent_at`, or `null` when the id is
-   * taken. A concurrent insert of the
-   * same id makes this wait for its commit and then do nothing.
+   * the room lock), and its attachments with their index as `position`,
+   * and returns its `sent_at`, or `null` when the id is taken. A concurrent
+   * insert of the same id makes this wait for its commit and then do
+   * nothing.
    */
   async insert(db: Executor, message: Message): Promise<Date | null> {
-    const { id, chatRoomId, senderId, content } = message.toState();
+    const { id, chatRoomId, senderId, content, attachments } =
+      message.toState();
     const row = await db
       .insertInto('messages')
       .values({
@@ -77,7 +88,27 @@ export class MessageRepository {
       .onConflict((oc) => oc.column('id').doNothing())
       .returning('sent_at')
       .executeTakeFirst();
-    return row?.sent_at ?? null;
+    if (!row) return null;
+    if (attachments.length)
+      await db
+        .insertInto('message_attachments')
+        .values(
+          attachments.map((attachment, position) => {
+            const a = attachment.toState();
+            return {
+              message_id: id,
+              position,
+              file_path: a.filePath,
+              media_type: a.mediaType,
+              thumbnail_path: a.thumbnailPath,
+              duration_seconds: a.durationSeconds,
+              width: a.width,
+              height: a.height,
+            };
+          }),
+        )
+        .execute();
+    return row.sent_at;
   }
 
   /** Unsending: the message keeps its row without `content`, and its attachments go. */
@@ -92,5 +123,32 @@ export class MessageRepository {
       .deleteFrom('message_attachments')
       .where('message_id', '=', id)
       .execute();
+  }
+
+  private select(db: Executor) {
+    return db
+      .selectFrom('messages')
+      .select((eb) => [
+        'id',
+        'chat_room_id',
+        'sender_id',
+        'kind',
+        'content',
+        'unsent_at',
+        jsonArrayFrom(
+          eb
+            .selectFrom('message_attachments as a')
+            .select([
+              'a.file_path',
+              'a.media_type',
+              'a.thumbnail_path',
+              'a.duration_seconds',
+              'a.width',
+              'a.height',
+            ])
+            .whereRef('a.message_id', '=', 'messages.id')
+            .orderBy('a.position'),
+        ).as('attachments'),
+      ]);
   }
 }

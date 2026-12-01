@@ -120,7 +120,7 @@ export class ChatsController {
   ) {
     const page = await this.chats.listMessages(user.id, id, query);
     return {
-      items: page.items.map((m) => presentMessage(m, this.uploads)),
+      items: page.items.map((m) => presentMessage(m, this.uploads, page.media)),
       next_cursor: page.nextCursor,
     };
   }
@@ -133,9 +133,20 @@ export class ChatsController {
     @Body({ schema: sendMessageSchema }) body: SendMessageBody,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { message, created } = await this.chats.send(user.id, id, body);
+    const { message, created, media } = await this.chats.send(user.id, id, {
+      id: body.id,
+      content: body.content ?? null,
+      attachments: body.attachments.map((a) => ({
+        filePath: a.file_path,
+        mediaType: a.media_type,
+        thumbnailPath: a.thumbnail_path ?? null,
+        durationSeconds: a.duration_seconds ?? null,
+        width: a.width ?? null,
+        height: a.height ?? null,
+      })),
+    });
     res.status(created ? 201 : 200);
-    return presentMessage(message, this.uploads);
+    return presentMessage(message, this.uploads, media);
   }
 
   @Delete(':id/messages/:message_id')

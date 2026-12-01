@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { StorageClient } from '@supabase/storage-js';
 import { Kysely, sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
@@ -17,6 +18,9 @@ const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
 const HOUR = 60 * 60 * 1000;
 const PIN = { lat: -6.2722, lng: 106.7183 };
 const HEADERS = { apikey: SECRET_KEY, 'content-type': 'application/json' };
+const storage = new StorageClient(`${SUPABASE_URL}/storage/v1`, {
+  apikey: SECRET_KEY,
+});
 
 interface TestUser {
   id: string;
@@ -53,6 +57,7 @@ describe('Chats (e2e)', () => {
   let db: Kysely<Database>;
   let nearArea: number;
   const users: TestUser[] = [];
+  const uploaded: string[] = [];
   const places = {
     autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
     details: vi.fn<PlacesProvider['details']>(),
@@ -241,6 +246,44 @@ describe('Chats (e2e)', () => {
       .orderBy('kind')
       .execute();
 
+  /** A `chat_media` upload through its signed URL; returns the path. */
+  async function uploadMedia(
+    caller: TestUser,
+    roomId: string,
+    messageId: string,
+    contentType = 'image/jpeg',
+  ): Promise<string> {
+    const { body: upload } = await as(caller)
+      .post('/v1/uploads', {
+        purpose: 'chat_media',
+        content_type: contentType,
+        chat_room_id: roomId,
+        message_id: messageId,
+      })
+      .expect(201);
+    expect(upload.bucket).toBe('chat-media');
+    const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'video/mp4': 'mp4' }[
+      contentType
+    ]!;
+    expect(upload.path).toMatch(
+      new RegExp(`^${roomId}/${messageId}/[0-9a-f-]{36}\\.${ext}$`),
+    );
+    const { error } = await storage
+      .from('chat-media')
+      .uploadToSignedUrl(
+        upload.path,
+        upload.token,
+        new Blob([new Uint8Array(8)], { type: contentType }),
+        { contentType },
+      );
+    expect(error).toBeNull();
+    uploaded.push(upload.path);
+    return upload.path as string;
+  }
+
+  const mediaExists = async (path: string) =>
+    (await storage.from('chat-media').exists(path)).data;
+
   const code =
     (expected: string) =>
     ({ body }: { body: { code: string } }) =>
@@ -340,6 +383,7 @@ describe('Chats (e2e)', () => {
         method: 'DELETE',
         headers: { apikey: SECRET_KEY },
       });
+    if (uploaded.length) await storage.from('chat-media').remove(uploaded);
     await app.close();
   });
 
@@ -1183,7 +1227,7 @@ describe('Chats (e2e)', () => {
         [{ id: randomUUID() }, ['content']],
         [{ content: 'x' }, ['id']],
         [{ id: '1b1e9b3a-0d6f-1f0e-9c8e-8b7e0b1c2d3e', content: 'x' }, ['id']],
-        [{ id: randomUUID(), content: 'x', attachments: [] }, []],
+        [{ id: randomUUID(), content: 'x', extra: 1 }, []],
       ] as const) {
         const res = await as(caller)
           .post(`/v1/chats/${room.id}/messages`, body)
@@ -1274,6 +1318,291 @@ describe('Chats (e2e)', () => {
       const outsider = await onboarded();
       await as(outsider).delete(url(theirs.id)).expect(404);
       await as(caller).delete(url('nope')).expect(400);
+    });
+  });
+
+  describe('chat media', () => {
+    it('sends uploaded photos and videos, signs their URLs, compares retries and deletes the files on unsend', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const id = randomUUID();
+      const photo = await uploadMedia(caller, room.id, id);
+      const video = await uploadMedia(caller, room.id, id, 'video/mp4');
+      const thumbnail = await uploadMedia(caller, room.id, id);
+      const attachments = [
+        { file_path: photo, media_type: 'photo', width: 1600, height: 1200 },
+        {
+          file_path: video,
+          media_type: 'video',
+          thumbnail_path: thumbnail,
+          duration_seconds: 42,
+          width: 1080,
+          height: 1920,
+        },
+      ];
+
+      const before = Date.now();
+      const { body: message } = await as(caller)
+        .post(`/v1/chats/${room.id}/messages`, { id, attachments })
+        .expect(201);
+      expect(message.content).toBeNull();
+      expect(
+        message.attachments.map((a: { file_path: string }) => a.file_path),
+      ).toEqual([photo, video]);
+      const byPath = (
+        list: { file_path: string; url: string; thumbnail_url: string }[],
+        path: string,
+      ) => list.find((a) => a.file_path === path)!;
+      expect(byPath(message.attachments, photo)).toEqual({
+        id: expect.any(String),
+        media_type: 'photo',
+        file_path: photo,
+        url: expect.stringContaining(
+          `${SUPABASE_URL}/storage/v1/object/sign/chat-media/${photo}?token=`,
+        ),
+        url_expires_at: expect.any(String),
+        thumbnail_path: null,
+        thumbnail_url: null,
+        duration_seconds: null,
+        width: 1600,
+        height: 1200,
+      });
+      expect(byPath(message.attachments, video)).toMatchObject({
+        media_type: 'video',
+        thumbnail_path: thumbnail,
+        thumbnail_url: expect.stringContaining(
+          `/object/sign/chat-media/${thumbnail}?token=`,
+        ),
+        duration_seconds: 42,
+      });
+      const expiresAt = Date.parse(message.attachments[0].url_expires_at);
+      expect(expiresAt).toBeGreaterThanOrEqual(before + HOUR);
+      expect(expiresAt).toBeLessThanOrEqual(Date.now() + HOUR);
+
+      const { body: retry } = await as(caller)
+        .post(`/v1/chats/${room.id}/messages`, { id, attachments })
+        .expect(200);
+      expect(retry.id).toBe(id);
+      for (const changed of [
+        [...attachments].reverse(),
+        [attachments[0]],
+        [{ ...attachments[0], width: 800 }, attachments[1]],
+        [attachments[0], { ...attachments[1], duration_seconds: 41 }],
+      ])
+        await as(caller)
+          .post(`/v1/chats/${room.id}/messages`, { id, attachments: changed })
+          .expect(409)
+          .expect(code('MESSAGE_ID_CONFLICT'));
+
+      const { body: page } = await as(friend)
+        .get(`/v1/chats/${room.id}/messages`)
+        .expect(200);
+      const read = page.items.find((m: { id: string }) => m.id === id);
+      for (const path of [photo, video]) {
+        const attachment = byPath(read.attachments, path);
+        expect((await fetch(attachment.url)).status).toBe(200);
+      }
+      expect(
+        (await fetch(byPath(read.attachments, video).thumbnail_url)).status,
+      ).toBe(200);
+      const listed = (await list(friend)).items.find((r) => r.id === room.id)!;
+      expect(
+        (listed.last_message as { media_types: string[] }).media_types,
+      ).toEqual(['photo', 'video']);
+
+      await as(caller)
+        .delete(`/v1/chats/${room.id}/messages/${id}`)
+        .expect(204);
+      for (const path of [photo, video, thumbnail])
+        await expect(mediaExists(path)).resolves.toBe(false);
+      await expect(
+        db
+          .selectFrom('message_attachments')
+          .select('id')
+          .where('message_id', '=', id)
+          .execute(),
+      ).resolves.toEqual([]);
+      const { body: after } = await as(friend)
+        .get(`/v1/chats/${room.id}/messages`)
+        .expect(200);
+      expect(
+        after.items.find((m: { id: string }) => m.id === id),
+      ).toMatchObject({ content: null, attachments: [] });
+      expect(
+        (await list(friend)).items.find((r) => r.id === room.id)!.last_message,
+      ).toMatchObject({ id, media_types: [] });
+
+      // A message with text and a photo keeps its text.
+      const captioned = randomUUID();
+      const captionPhoto = await uploadMedia(caller, room.id, captioned);
+      await as(caller)
+        .post(`/v1/chats/${room.id}/messages`, {
+          id: captioned,
+          content: ' Court 3 ',
+          attachments: [{ file_path: captionPhoto, media_type: 'photo' }],
+        })
+        .expect(201)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({
+            content: 'Court 3',
+            attachments: [{ width: null, height: null }],
+          }),
+        );
+
+      // Attachments come back in the order they were sent.
+      const albumId = randomUUID();
+      const album: string[] = [];
+      for (let i = 0; i < 4; i++)
+        album.push(await uploadMedia(caller, room.id, albumId));
+      await as(caller)
+        .post(`/v1/chats/${room.id}/messages`, {
+          id: albumId,
+          attachments: album.map((file_path) => ({
+            file_path,
+            media_type: 'photo',
+          })),
+        })
+        .expect(201);
+      const { body: albumPage } = await as(friend)
+        .get(`/v1/chats/${room.id}/messages`)
+        .expect(200);
+      expect(
+        albumPage.items
+          .find((m: { id: string }) => m.id === albumId)
+          .attachments.map((a: { file_path: string }) => a.file_path),
+      ).toEqual(album);
+    });
+
+    it('authorises chat_media uploads as sending does', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      const stranger = await onboarded();
+      const outsider = await onboarded();
+      await befriend(caller, friend);
+      const crew = await group(caller, [friend]);
+      const upload = (user: TestUser, roomId: string, fields: object = {}) =>
+        as(user).post('/v1/uploads', {
+          purpose: 'chat_media',
+          content_type: 'image/jpeg',
+          chat_room_id: roomId,
+          message_id: randomUUID(),
+          ...fields,
+        });
+
+      await upload(outsider, crew.id).expect(404).expect(code('NOT_FOUND'));
+      await upload(caller, randomUUID()).expect(404).expect(code('NOT_FOUND'));
+      for (const fields of [
+        { content_type: 'image/gif' },
+        { message_id: undefined },
+        { chat_room_id: undefined },
+        { message_id: '1b1e9b3a-0d6f-1f0e-9c8e-8b7e0b1c2d3e' },
+        { session_id: randomUUID() },
+      ])
+        await upload(caller, crew.id, fields)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+
+      const blocked = await direct(caller, friend);
+      await block(friend, caller);
+      await upload(caller, blocked.id)
+        .expect(403)
+        .expect(code('MESSAGE_NOT_ALLOWED'));
+
+      const request = await direct(caller, stranger);
+      await db
+        .updateTable('chat_rooms')
+        .set({ request_status: 'declined' })
+        .where('id', '=', request.id)
+        .execute();
+      await upload(caller, request.id)
+        .expect(403)
+        .expect(code('MESSAGE_REQUEST_DECLINED'));
+
+      const session = await createSession(caller);
+      const sessionChat = await sessionRoom(session.id);
+      await as(caller)
+        .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Rain' })
+        .expect(200);
+      await upload(caller, sessionChat)
+        .expect(409)
+        .expect(code('CHAT_ARCHIVED'));
+    });
+
+    it('refuses paths that aren’t uploaded files of the message, and bad attachments', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const crew = await group(caller, [friend]);
+      const id = randomUUID();
+      const photo = await uploadMedia(caller, room.id, id);
+      const video = await uploadMedia(caller, room.id, id, 'video/mp4');
+      const png = await uploadMedia(caller, room.id, id, 'image/png');
+      const otherMessage = await uploadMedia(caller, room.id, randomUUID());
+      const otherRoom = await uploadMedia(caller, crew.id, id);
+      const send = (attachments: object[], content?: string) =>
+        as(caller).post(`/v1/chats/${room.id}/messages`, {
+          id,
+          content,
+          attachments,
+        });
+      const asPhoto = (file_path: string) => ({
+        file_path,
+        media_type: 'photo',
+      });
+      const asVideo = (thumbnail_path: string) => ({
+        file_path: video,
+        media_type: 'video',
+        thumbnail_path,
+        duration_seconds: 10,
+      });
+
+      for (const attachments of [
+        [asPhoto(otherMessage)],
+        [asPhoto(otherRoom)],
+        [asPhoto(`${room.id}/${id}/${randomUUID()}.jpg`)],
+        [asPhoto(`${room.id}/${id}/../${id}/${photo.split('/')[2]}`)],
+        [asPhoto(photo), asVideo(png)],
+        [asVideo(`${room.id}/${id}/${randomUUID()}.jpg`)],
+      ])
+        await send(attachments).expect(400).expect(code('INVALID_FILE_PATH'));
+
+      for (const [attachments, path] of [
+        [
+          Array.from({ length: 11 }, (_, i) =>
+            asPhoto(`${room.id}/${id}/${i}.jpg`),
+          ),
+          ['attachments'],
+        ],
+        [
+          [{ file_path: video, media_type: 'video', duration_seconds: 10 }],
+          ['attachments', 0, 'thumbnail_path'],
+        ],
+        [
+          [{ ...asVideo(photo), duration_seconds: 61 }],
+          ['attachments', 0, 'duration_seconds'],
+        ],
+        [
+          [{ ...asPhoto(photo), thumbnail_path: photo }],
+          ['attachments', 0, 'thumbnail_path'],
+        ],
+        [[asPhoto(photo), asPhoto(photo)], ['attachments']],
+        [
+          [{ file_path: photo, media_type: 'gif' }],
+          ['attachments', 0, 'media_type'],
+        ],
+        [[], ['content']],
+      ] as const) {
+        const res = await send([...attachments])
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(res.body.issues).toContainEqual(
+          expect.objectContaining({ path }),
+        );
+      }
+      expect(await messagesOf(room.id)).toHaveLength(0);
     });
   });
 

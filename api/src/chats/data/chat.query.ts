@@ -202,6 +202,11 @@ export class ChatQuery {
               't.content',
               't.sent_at',
               't.unsent_at',
+              sql<string[]>`array(
+                select a.media_type from message_attachments a
+                where a.message_id = t.id
+                order by a.position
+              )`.as('media_types'),
             ])
             .whereRef('t.chat_room_id', '=', 'r.id')
             .orderBy('t.sent_at', 'desc')
@@ -225,6 +230,7 @@ export class ChatQuery {
         'lm.content as last_message_content',
         'lm.sent_at as last_message_sent_at',
         'lm.unsent_at as last_message_unsent_at',
+        'lm.media_types as last_message_media_types',
         // Cursor key with the columns' full microsecond precision.
         sql<string>`to_char(coalesce(lm.sent_at, r.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
           'sort_key',
@@ -289,6 +295,21 @@ export class ChatQuery {
           .select(profileSummary(viewerId))
           .whereRef('u.id', '=', 'msg.subject_id'),
       ).as('subject'),
+      jsonArrayFrom(
+        eb
+          .selectFrom('message_attachments as a')
+          .select([
+            'a.id',
+            'a.media_type',
+            'a.file_path',
+            'a.thumbnail_path',
+            'a.duration_seconds',
+            'a.width',
+            'a.height',
+          ])
+          .whereRef('a.message_id', '=', 'msg.id')
+          .orderBy('a.position'),
+      ).as('attachments'),
     ]);
   }
 }

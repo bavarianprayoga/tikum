@@ -19,6 +19,16 @@ export abstract class ObjectStorage {
 
   abstract exists(bucket: Bucket, path: string): Promise<boolean>;
 
+  /**
+   * Signed read URLs for objects of a private bucket, valid `expiresIn`
+   * seconds, in one call, by path.
+   */
+  abstract createSignedUrls(
+    bucket: 'chat-media',
+    paths: string[],
+    expiresIn: number,
+  ): Promise<Map<string, string>>;
+
   abstract remove(bucket: Bucket, paths: string[]): Promise<void>;
 
   /** Copies the object at `from` to `to` in the same bucket; `to` must not exist. */

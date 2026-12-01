@@ -85,13 +85,29 @@ export const listMessagesQuerySchema = z
   });
 
 /**
- * `POST /chats/{id}/messages`, text only: `content` 1–4000 characters is
- * the domain's rule (`Message.text`). `attachments` arrives with chat
- * media.
+ * `POST /chats/{id}/messages`. The content length, the number of
+ * attachments and the photo/video rules are the domain's (`Message.text`);
+ * the paths are checked against Storage (`400 INVALID_FILE_PATH`).
+ * `file_path` is unique in `message_attachments`.
  */
 export const sendMessageSchema = z.strictObject({
   id: z.uuidv4(),
-  content: z.string(),
+  content: z.string().optional(),
+  attachments: z
+    .array(
+      z.strictObject({
+        file_path: z.string(),
+        media_type: z.enum(['photo', 'video']),
+        thumbnail_path: z.string().optional(),
+        duration_seconds: z.int().optional(),
+        width: z.int().positive().optional(),
+        height: z.int().positive().optional(),
+      }),
+    )
+    .refine((attachments) => distinct(attachments.map((a) => a.file_path)), {
+      message: 'attachments must have distinct file_path values',
+    })
+    .default([]),
 });
 
 export type ListChatsQuery = z.infer<typeof listChatsQuerySchema>;
