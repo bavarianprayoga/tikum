@@ -1,0 +1,42 @@
+info:
+  name: Respond to invitation
+  type: http
+  seq: 7
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/invitations/00000000-0000-4000-8000-000000000000"
+  body:
+    type: json
+    data: |-
+      { "status": "accepted" }
+  auth:
+    type: bearer
+    token: "{{guestToken}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "404"
+    - expression: res.body.code
+      operator: eq
+      value: "'NOT_FOUND'"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Accepts, declines or restores an invitation: [`PATCH /invitations/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#patch-invitationsid), response object [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session). Without friendships (**Invite friends**) the guest has no invitation, so this run sends an id nobody owns and asserts `404 NOT_FOUND`, the answer for anyone but the invited user.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The invited session with `my_invitation` and `my_participation_status` updated; also for the current status, and for an undo after the host invited again |
+  | 400 | `VALIDATION_FAILED` | `status` isn't an invitation status |
+  | 404 | `NOT_FOUND` | No such invitation, or it isn't the caller's |
+  | 409 | `INVITATION_EXPIRED` | Accepting or undoing an invitation that isn't valid any more; it's now `expired` |
+  | 409 | `INVALID_TRANSITION` | Not in the transition table |

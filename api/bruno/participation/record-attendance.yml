@@ -1,0 +1,43 @@
+info:
+  name: Record attendance
+  type: http
+  seq: 4
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/sessions/{{participationSessionId}}/attendance"
+  body:
+    type: json
+    data: |-
+      {
+        "attendance": [
+          { "user_id": "{{guestId}}", "attended": true }
+        ]
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.code
+      operator: eq
+      value: "'ATTENDANCE_WINDOW_CLOSED'"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The host records attendance: [`PUT /sessions/{id}/attendance`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#put-sessionsidattendance). Run **Approve request** first. The folder's session starts in three days, so this run asserts `409 ATTENDANCE_WINDOW_CLOSED`; from `start_time` until 48 hours after `end_time` on a `confirmed` or `finished` session it answers `200`.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items: Participant[] }` with the updated entries |
+  | 400 | `VALIDATION_FAILED` | An entry isn't a joined participant other than the host (one issue per entry), or `attended` isn't `true`, `false` or `null` |
+  | 403 | `NOT_HOST` | The caller doesn't host the session |
+  | 409 | `ATTENDANCE_WINDOW_CLOSED` | Not `confirmed`/`finished`, or outside `start_time ≤ now ≤ end_time + 48 h` |

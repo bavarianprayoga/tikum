@@ -1,0 +1,53 @@
+info:
+  name: List friends
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{baseUrl}}/friends?status=accepted&q=@{{friendGuestUsername}}&limit=20"
+  params:
+    - name: status
+      value: accepted
+      type: query
+    - name: q
+      value: "@{{friendGuestUsername}}"
+      type: query
+    - name: limit
+      value: "20"
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items.length
+      operator: eq
+      value: "1"
+    - expression: res.body.items[0].id
+      operator: eq
+      value: "{{friendshipId}}"
+    - expression: res.body.items[0].user.id
+      operator: eq
+      value: "{{friendGuestId}}"
+    - expression: res.body.items[0].next_session
+      operator: isNull
+    - expression: res.body.next_cursor
+      operator: isNull
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The signed-in user's friends, filtered to the guest by username: [`GET /friends`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#get-friends), items [Friendship](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#friendship). Run **Accept friend request** first. The guest has no sessions, so `next_session` is `null`. `status=incoming` and `outgoing` list pending requests newest first, without `next_session`.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items, next_cursor }`; friends by name, requests newest first |
+  | 400 | `VALIDATION_FAILED` | Unknown `status`, `q` shorter than 2 characters, a bad `cursor` (or one from another list) or `limit` |

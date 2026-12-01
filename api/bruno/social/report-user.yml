@@ -1,0 +1,46 @@
+info:
+  name: Report user
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{baseUrl}}/reports"
+  body:
+    type: json
+    data: |-
+      {
+        "user_id": "{{friendGuestId}}",
+        "reason": "harassment_or_unsafe_behaviour",
+        "details": "Kept messaging after the session.",
+        "block_user": true
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.id
+      operator: isString
+    - expression: res.body.status
+      operator: eq
+      value: "'pending'"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Reports the guest: [`POST /reports`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#post-reports). Run **Block user** first; `block_user` then changes nothing, as the guest is already blocked. A user the caller blocked can still be reported.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | `{ id, status: "pending", created_at }` |
+  | 200 | | The caller's `pending` report of the same target, unchanged |
+  | 400 | `VALIDATION_FAILED` | Not exactly one target, a `reason` of another target type, `details` over 500 characters, `hide_session` off a session or `block_user` off a user, or the caller's own id or message |
+  | 404 | `NOT_FOUND` | The target doesn't exist or the caller may not see it |

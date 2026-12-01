@@ -1,0 +1,7 @@
+packages:
+  - api
+
+# Build scripts pnpm may run. @scarf/scarf (via @nestjs/swagger → swagger-ui-dist)
+# only sends install analytics, so its postinstall stays disabled.
+allowBuilds:
+  '@scarf/scarf': false

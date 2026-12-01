@@ -1,0 +1,42 @@
+info:
+  name: Create upload
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/uploads"
+  body:
+    type: json
+    data: |-
+      {
+        "purpose": "avatar",
+        "content_type": "image/jpeg"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.bucket
+      operator: eq
+      value: "'avatars'"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  A signed upload URL for a new avatar: [`POST /uploads`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/uploads.md#post-uploads). **Create cover upload** covers `purpose: session_cover`. Upload the bytes with `uploadToSignedUrl(path, token, file)`, then send `path` as `photo_path` in **Account → Update my profile**.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | `{ bucket, path, token, signed_url, expires_at }`, valid 2 hours |
+  | 400 | `VALIDATION_FAILED` | Unsupported `purpose` (`chat_media` isn't implemented yet) or `content_type` |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |

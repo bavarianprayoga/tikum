@@ -1,0 +1,109 @@
+# API v1: endpoint index
+
+Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared response objects are in [objects.md](objects.md).
+
+**Source** column: `3.36` = listed in thesis Tabel 3.36; `added` = not in the thesis, with the reason on the endpoint's page. **Serves** names the use case (Tabel 3.6) or function (Tabel 3.3).
+
+## Account (`me.md`)
+
+| Method | Path | Purpose | Source | Serves |
+| --- | --- | --- | --- | --- |
+| `POST` | [`/me`](me.md#post-me) | Create the profile after sign-up (onboarding) | added | Fungsi 1 |
+| `GET` | [`/me`](me.md#get-me) | Own profile, settings, badges | 3.36 | Fungsi 1 |
+| `PATCH` | [`/me`](me.md#patch-me) | Edit profile, interests, home area, settings | 3.36 | Fungsi 1 |
+| `DELETE` | [`/me`](me.md#delete-me) | Delete the account | added | Fungsi 1 |
+| `PUT` | [`/me/device-token`](me.md#put-medevice-token) | Register an FCM token | 3.36 | Fungsi 1, 9 |
+| `DELETE` | [`/me/device-token/{token}`](me.md#delete-medevice-tokentoken) | Unregister an FCM token on sign-out | added | Fungsi 9 |
+| `GET` | [`/me/notification-settings`](me.md#get-menotification-settings) | Notification toggles | 3.36 | Fungsi 9 |
+| `PUT` | [`/me/notification-settings`](me.md#put-menotification-settings) | Update toggles | 3.36 | Fungsi 9 |
+| `GET` | [`/me/sessions`](me.md#get-mesessions) | Sessions tab (hosted and joined), drafts | 3.36 | Fungsi 11 |
+
+## Reference data (`reference-data.md`)
+
+| Method | Path | Purpose | Source | Serves |
+| --- | --- | --- | --- | --- |
+| `GET` | [`/categories`](reference-data.md#get-categories) | Category list | added | UC-01, UC-04 |
+| `GET` | [`/areas/districts`](reference-data.md#get-areasdistricts) | Kecamatan list for the area filter | added | UC-01 |
+| `GET` | [`/areas/nearby`](reference-data.md#get-areasnearby) | The 6 areas nearest a point | added | UC-04 |
+| `GET` | [`/places/autocomplete`](reference-data.md#get-placesautocomplete) | Venue search suggestions | added | UC-04 |
+| `GET` | [`/places/{place_id}`](reference-data.md#get-placesplace_id) | Venue details plus area match | added | UC-04 |
+| `GET` | [`/places/reverse-geocode`](reference-data.md#get-placesreverse-geocode) | Address and area for a dropped pin (temporarily via OpenCage instead of Google Geocoding) | added | UC-04 |
+
+## Sessions (`sessions.md`)
+
+| Method | Path | Purpose | Source | Serves |
+| --- | --- | --- | --- | --- |
+| `GET` | [`/home`](sessions.md#get-home) | Home feed | 3.36 | UC-01 |
+| `GET` | [`/sessions`](sessions.md#get-sessions) | Search with keyword, category and filters | 3.36 | UC-01 |
+| `GET` | [`/sessions/{id}`](sessions.md#get-sessionsid) | Session detail | 3.36 | UC-01 |
+| `POST` | [`/sessions`](sessions.md#post-sessions) | Create a session or save a draft | 3.36 | UC-04 |
+| `PATCH` | [`/sessions/{id}`](sessions.md#patch-sessionsid) | Edit a session or complete a draft | 3.36 | UC-04, UC-06 |
+| `DELETE` | [`/sessions/{id}`](sessions.md#delete-sessionsid) | Delete a draft | added | UC-04 |
+| `POST` | [`/sessions/{id}/cancel`](sessions.md#post-sessionsidcancel) | Cancel with a reason | 3.36 | UC-06 |
+| `POST` | [`/sessions/{id}/reschedule`](sessions.md#post-sessionsidreschedule) | Replace with a new session and invite participants | 3.36 | UC-07 |
+
+## Participation and invitations (`participation.md`)
+
+| Method | Path | Purpose | Source | Serves |
+| --- | --- | --- | --- | --- |
+| `POST` | [`/sessions/{id}/join`](participation.md#post-sessionsidjoin) | Join or request to join | 3.36 | UC-02 |
+| `POST` | [`/sessions/{id}/leave`](participation.md#post-sessionsidleave) | Leave, or withdraw a request | 3.36 | Fungsi 4 |
+| `GET` | [`/sessions/{id}/participants`](participation.md#get-sessionsidparticipants) | Participants, requests, invitations | added | UC-05 |
+| `PATCH` | [`/sessions/{id}/participants/{user_id}`](participation.md#patch-sessionsidparticipantsuser_id) | Approve or reject a request | 3.36 | UC-05 |
+| `PUT` | [`/sessions/{id}/attendance`](participation.md#put-sessionsidattendance) | Record attendance | 3.36 | Fungsi 11 |
+| `POST` | [`/sessions/{id}/invitations`](participation.md#post-sessionsidinvitations) | Invite friends | 3.36 | Fungsi 12 |
+| `PATCH` | [`/invitations/{id}`](participation.md#patch-invitationsid) | Accept or decline an invitation | 3.36 | UC-03 |
+
+## Chats (`chats.md`)
+
+| Method | Path | Purpose | Source | Serves |
+| --- | --- | --- | --- | --- |
+| `GET` | [`/chats`](chats.md#get-chats) | Inbox: messages, archived, requests | 3.36 | UC-08, Fungsi 8 |
+| `POST` | [`/chats`](chats.md#post-chats) | Start a direct message or group chat | 3.36 | Fungsi 8 |
+| `GET` | [`/chats/{id}`](chats.md#get-chatsid) | Room detail with members | added | UC-08, Fungsi 8 |
+| `PATCH` | [`/chats/{id}`](chats.md#patch-chatsid) | Accept or decline a request, mute, rename | 3.36 | Fungsi 8 |
+| `POST` | [`/chats/{id}/members`](chats.md#post-chatsidmembers) | Add people to a group chat | added | Fungsi 8 |
+| `GET` | [`/chats/{id}/messages`](chats.md#get-chatsidmessages) | Message history | 3.36 | UC-08 |
+| `POST` | [`/chats/{id}/messages`](chats.md#post-chatsidmessages) | Send a message | 3.36 | UC-08 |
+| `DELETE` | [`/chats/{id}/messages/{message_id}`](chats.md#delete-chatsidmessagesmessage_id) | Unsend a message | 3.36 | Fungsi 8 |
+| `POST` | [`/chats/{id}/read`](chats.md#post-chatsidread) | Mark as read | 3.36 | UC-08 |
+
+## People and safety (`social.md`)
+
+| Method | Path | Purpose | Source | Serves |
+| --- | --- | --- | --- | --- |
+| `GET` | [`/users`](social.md#get-users) | Search by name or username | added | Fungsi 12 |
+| `GET` | [`/users/suggestions`](social.md#get-userssuggestions) | People from your sessions | added | Fungsi 12 |
+| `GET` | [`/users/{id}`](social.md#get-usersid) | Profile with attendance record | 3.36 | Fungsi 12 |
+| `GET` | [`/friends`](social.md#get-friends) | Friends and friend requests | 3.36 | Fungsi 12 |
+| `POST` | [`/friends`](social.md#post-friends) | Send a friend request | 3.36 | Fungsi 12 |
+| `PATCH` | [`/friends/{id}`](social.md#patch-friendsid) | Accept a friend request | 3.36 | Fungsi 12 |
+| `DELETE` | [`/friends/{id}`](social.md#delete-friendsid) | Decline, cancel or unfriend | 3.36 | Fungsi 12 |
+| `GET` | [`/blocks`](social.md#get-blocks) | Blocked users | added | Fungsi 8 |
+| `POST` | [`/blocks`](social.md#post-blocks) | Block a user | 3.36 | Fungsi 8 |
+| `DELETE` | [`/blocks/{user_id}`](social.md#delete-blocksuser_id) | Unblock | 3.36 | Fungsi 8 |
+| `POST` | [`/reports`](social.md#post-reports) | Report a message, session or user | 3.36 | Fungsi 8 |
+
+## Notifications (`notifications.md`)
+
+| Method | Path | Purpose | Source | Serves |
+| --- | --- | --- | --- | --- |
+| `GET` | [`/notifications`](notifications.md#get-notifications) | Notification feed by tab | 3.36 | Fungsi 9 |
+| `PATCH` | [`/notifications/{id}`](notifications.md#patch-notificationsid) | Mark one read or unread | 3.36 | Fungsi 9 |
+| `POST` | [`/notifications/read`](notifications.md#post-notificationsread) | Mark a tab read | added | Fungsi 9 |
+
+## Uploads and operations
+
+| Method | Path | Purpose | Source | Serves |
+| --- | --- | --- | --- | --- |
+| `POST` | [`/uploads`](uploads.md#post-uploads) | Signed upload URL for a photo or video | 3.36 | UC-04, UC-08, Fungsi 1, 8 |
+| `GET` | [`/health`](conventions.md#health-check) | Liveness and database check, no auth | added | — |
+
+## Not served by the API
+
+| Function | Where it happens |
+| --- | --- |
+| Sign-up, sign-in, Continue with Google, password change and reset | Supabase Auth from the app ([frontend/architecture.md](../../frontend/architecture.md#authentication)) |
+| Receiving new chat messages live | Supabase Realtime ([realtime.md](../realtime.md)) |
+| Uploading file bytes | Supabase Storage with a signed URL ([storage.md](../storage.md)) |
+| Export to calendar (Fungsi 10), share invite link (Fungsi 6) | On the device, from data already loaded (thesis §3.3.4c) |

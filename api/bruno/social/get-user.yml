@@ -1,0 +1,54 @@
+info:
+  name: Get user profile
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/{{friendGuestId}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.id
+      operator: eq
+      value: "{{friendGuestId}}"
+    - expression: res.body.name
+      operator: eq
+      value: "'Andre'"
+    - expression: res.body.is_friend
+      operator: eq
+      value: "true"
+    - expression: res.body.friends_count
+      operator: eq
+      value: "1"
+    - expression: res.body.friendship.id
+      operator: eq
+      value: "{{friendshipId}}"
+    - expression: res.body.friendship.status
+      operator: eq
+      value: "'accepted'"
+    - expression: res.body.is_blocked
+      operator: eq
+      value: "false"
+    - expression: res.body.hosting_soon
+      operator: isArray
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The guest's profile with their attendance record: [`GET /users/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#get-usersid), response object [Profile](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#profile). Run **Accept friend request** first.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The profile; `is_blocked: true` when the caller blocked the user |
+  | 400 | `VALIDATION_FAILED` | Malformed id |
+  | 404 | `NOT_FOUND` | No such user, a deleted one, or the user blocked the caller |

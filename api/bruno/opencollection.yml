@@ -1,0 +1,55 @@
+opencollection: 1.0.0
+
+info:
+  name: Tikum API
+  version: "1"
+
+request:
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+docs:
+  content: |
+    # Tikum API
+
+    Requests for the Tikum NestJS API. The contract is in [docs/backend/api](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/README.md). Each request's docs link the section it implements.
+
+    ## Environments
+
+    | Environment | API | Supabase |
+    | --- | --- | --- |
+    | `local` | `http://localhost:3000/v1` (`pnpm --filter api start:dev`) | `http://127.0.0.1:54321` (`pnpm exec supabase start`) |
+
+    ## Setup
+
+    Copy `.env.example` to `.env` in this folder (gitignored) and fill it in. Bruno reads it as `process.env`, in the app and in the CLI.
+
+    | Variable | Value |
+    | --- | --- |
+    | `SUPABASE_PUBLISHABLE_KEY` | Publishable key from `pnpm exec supabase status` |
+    | `AUTH_EMAIL`, `AUTH_PASSWORD` | An existing local user: create one in Studio (Authentication → Add user), through the Auth admin API (`POST {SUPABASE_URL}/auth/v1/admin/users` with `{"email", "password", "email_confirm": true}` and the secret key as `apikey`), or sign up in the app |
+
+    ## Authentication
+
+    Bearer auth is set on the collection (`request.auth` in this file) with `{{accessToken}}`, and API requests inherit it (`auth: inherit`). Public endpoints (`GET /health`) and calls to Supabase itself leave `auth` out, which is Bruno's "No Auth" mode. `auth: none` isn't an OpenCollection auth value: Bruno's YAML parser warns `toBrunoAuth failed: Unsupported auth type` for it ([`@usebruno/filestore` `toBrunoAuth`](https://github.com/usebruno/bruno/blob/main/packages/bruno-filestore/src/formats/yml/common/auth.ts)).
+
+    Run **Supabase Auth → Sign in** first. It signs in with the `.env` credentials and stores the access token in the runtime variable `accessToken`, which lasts until Bruno restarts. Tokens expire after 1 hour (`jwt_expiry` in `supabase/config.jsonc`), so run it again when requests start answering `401 UNAUTHENTICATED`. The token is never written to these files.
+
+    ## Layout
+
+    - `supabase/`: calls to Supabase itself, not the Tikum API.
+    - One folder per contract page for the API (`account` ↔ `me.md`, `reference` ↔ `reference-data.md`, `sessions` ↔ `sessions.md`, `participation` ↔ `participation.md`, `social` ↔ `social.md`, `notifications` ↔ `notifications.md`, `uploads` ↔ `uploads.md`), one file per endpoint. Folder `seq` follows the endpoint index in docs/backend/api/README.md.
+    - Requests chain through runtime variables: **Sessions → Create session** stores `sessionId` for **Get**, **Update** and **Cancel session**, and **Save draft** stores `draftId` for **Delete draft**. **Home** and **Search sessions** never list the caller's own sessions, so they assert the response shape rather than items. Run the folder in order; **Cancel session** answers `409 SESSION_NOT_CANCELLABLE` when repeated on the same session. **Participation → Join session** signs up a throwaway guest through Supabase Auth in its pre-request script (local Auth has email confirmation off), so the folder runs host and guest calls without a second `.env` user; it stores `guestToken`, `guestId` and `participationSessionId` for the rest of the folder, and each run leaves one more guest in local Auth. Run the folder in order. **Notifications** reads that guest's join request from the signed-in user's feed (**List notifications** stores `notificationId` for **Mark notification**), so run it after **Participation**. **People and friends → Send friend request** signs up another throwaway guest the same way, who sends the signed-in user a friend request; the folder then accepts it, lists the friend, opens the guest's profile, searches for them and suggestions, deletes the friendship, then blocks the guest, lists the blocks, reports the guest (with `block_user`, already blocked) and unblocks them, so it ends where it started. Each run leaves one more report in `reports`. Run it in order. **Uploads → Create cover upload** saves a draft in its pre-request script and deletes it after the response, so it runs on its own.
+    - Run the whole collection headless with `pnpm dlx @usebruno/cli@latest run --env local` from this folder. Requests that call Google (**Reference data → Autocomplete places**, **Get place**) carry the tag `google` and need a real `GOOGLE_MAPS_API_KEY` in `api/.env`; without one, add `--exclude-tags=google` ([Bruno CLI: tags](https://docs.usebruno.com/bru-cli/commandOptions)). **Reverse geocode** carries the tag `geocoder` instead: it calls the upstream set by `REVERSE_GEOCODER` (`opencage` until Google billing is enabled, with `OPENCAGE_API_KEY`), so it runs with `--exclude-tags=google` too. **Account → Create my profile** answers `201` on the first run and `409 PROFILE_EXISTS` afterwards.
+    - Request bodies use the examples from the contract.
+    - Every request asserts at least the expected status code.
+  type: text/markdown
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git
+    presets:
+      defaultEnvironment: local
