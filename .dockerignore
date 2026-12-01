@@ -1,0 +1,23 @@
+# The build context is the repository root (api/Dockerfile). Only the
+# workspace manifests and the api sources go in.
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/coverage
+.git
+.github
+.claude
+app
+docs
+supabase
+
+# Secrets: never in the image or its build cache.
+**/.env
+**/.env.*
+**/env.json
+
+# Not needed to build or run the API.
+api/test
+api/bruno
+api/vitest.config*.ts
+**/*.spec.ts
