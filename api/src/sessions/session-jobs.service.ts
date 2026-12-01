@@ -120,9 +120,9 @@ export class SessionJobsService implements OnApplicationBootstrap {
 
   /**
    * `session-reminder` at `now`. Recipients are read now, so someone who
-   * joined after the reminder was due doesn't get it. A reminder already
-   * created at or after `expected_at` means this job ran before (a retry
-   * after its commit), so it isn't sent twice.
+   * joined after the reminder was due doesn't get it. The reminder is
+   * recorded in the same transaction, so a retry after its commit sends
+   * nothing.
    */
   reminder(data: ReminderJobData, now: Date): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
@@ -133,12 +133,12 @@ export class SessionJobsService implements OnApplicationBootstrap {
       const expectedAt = new Date(data.expected_at);
       if (!session.isReminderDue(data.kind, expectedAt, now)) return;
       if (
-        await this.notifications.sentSince(
+        !(await this.sessions.recordReminder(
           trx,
           session.id,
-          'session_reminder',
+          data.kind,
           expectedAt,
-        )
+        ))
       )
         return;
       await this.notifications.notify(

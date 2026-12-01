@@ -92,7 +92,7 @@ Every handler can run more than once (retry after a timeout, or a duplicate from
 3. Checks the status the transition starts from. A cancelled, rescheduled or already-confirmed session ends the job as a no-op, except that the deadline job still expires the pending requests of a session an edit confirmed first ([§ session-confirmation-deadline](#session-confirmation-deadline)).
 4. Writes the transition and its notifications, and commits.
 
-The checks and transitions are `Session` operations (`resolveDeadline`, `cancelAtStart`, `finish`, `isReminderDue`), so the handlers don't write status SQL. A transition makes a second run a no-op by step 3. A reminder changes no state, so it checks the feed instead: a `session_reminder` for the session created at or after the job's `expected_at` means the job already committed once, and a retry sends nothing. Two reminder kinds due within the same run would trip this check too, which needs a deadline within 15 minutes of `start_time − 21 h` (`deadline_3h` and `start_24h` coincide); the second one is then not sent.
+The checks and transitions are `Session` operations (`resolveDeadline`, `cancelAtStart`, `finish`, `isReminderDue`), so the handlers don't write status SQL. A transition makes a second run a no-op by step 3. A reminder changes no state, so it records itself instead: a [`session_reminders`](database.md#session_reminders) row for the session, `kind` and `expected_at`, inserted in the transaction that creates its notifications. A retry after that commit finds the row and sends nothing, and two kinds due at the same instant have a row each.
 
 Delivery jobs check the notification or message row, and skip it when it's gone or unsent.
 

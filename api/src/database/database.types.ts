@@ -165,6 +165,12 @@ export interface Reports {
   user_id: string | null;
 }
 
+export interface SessionReminders {
+  expected_at: Timestamp;
+  kind: string;
+  session_id: string;
+}
+
 export interface Sessions {
   address: string | null;
   area_id: number | null;
@@ -218,6 +224,7 @@ export interface DB {
   participations: Participations;
   profiles: Profiles;
   reports: Reports;
+  session_reminders: SessionReminders;
   sessions: Sessions;
   user_interests: UserInterests;
 }

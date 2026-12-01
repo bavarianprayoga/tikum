@@ -5,7 +5,6 @@ import type { Language } from '../../users/domain/profile.js';
 import { TAB_TYPES, type Tab } from '../domain/notification.js';
 import type {
   NewNotification,
-  NoticeEvent,
   Recipient,
 } from '../domain/notification-factory.js';
 
@@ -39,24 +38,6 @@ export class NotificationRepository {
       .insertInto('notifications')
       .values([...rows])
       .execute();
-  }
-
-  /** Whether a notification of `type` about the session was created at or after `since`. */
-  async existsSince(
-    db: Executor,
-    sessionId: string,
-    type: NoticeEvent['type'],
-    since: Date,
-  ): Promise<boolean> {
-    const row = await db
-      .selectFrom('notifications')
-      .select('id')
-      .where('session_id', '=', sessionId)
-      .where('type', '=', type)
-      .where('sent_at', '>=', since)
-      .limit(1)
-      .executeTakeFirst();
-    return row !== undefined;
   }
 
   /**

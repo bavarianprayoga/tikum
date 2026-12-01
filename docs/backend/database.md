@@ -18,7 +18,7 @@ PostgreSQL 17 with PostGIS, provided by Supabase. The schema is derived from the
 | Enumerations | `text` with a `check (col in (…))` constraint, not Postgres enum types: adding a value is a one-line migration and needs no `ALTER TYPE` outside a transaction. |
 | Booleans | `not null` with a default. |
 | Location | `geography(Point, 4326)`. Lat/lng are converted at the repository boundary. |
-| Foreign keys | Explicit `on delete`. `cascade` only for pure children (`message_attachments` → `messages`, `chat_members` → `chat_rooms`, `user_interests` and `device_tokens` → `profiles`). Everything else is `restrict` or `set null`. |
+| Foreign keys | Explicit `on delete`. `cascade` only for pure children (`message_attachments` → `messages`, `chat_members` → `chat_rooms`, `user_interests` and `device_tokens` → `profiles`, `session_reminders` → `sessions`). Everything else is `restrict` or `set null`. |
 | RLS | Enabled on every table in the migration that creates it ([Row level security](#row-level-security)). |
 
 Extensions: `postgis` and `pg_trgm` (keyword search), both created `with schema extensions` as Supabase recommends, so migrations write `extensions.geography` and `extensions.gin_trgm_ops`. `gen_random_uuid()` is built in from Postgres 13 and needs no extension ([Supabase: Postgres extensions](https://supabase.com/docs/guides/database/extensions)).
@@ -132,6 +132,10 @@ Indexes: (`session_id`, `status`) for counts, (`user_id`, `status`) for the Sess
 
 Indexes: **unique (`session_id`, `user_id`) where `status = 'pending'`** (one open invitation per person and session), (`user_id`, `status`).
 
+### `session_reminders`
+
+⊕ Proposed table. One row per `session-reminder` job that sent its notifications, inserted in the same transaction, so a retry sends nothing ([jobs.md § Idempotency](jobs.md#idempotency)). PK (`session_id`, `kind`, `expected_at`). `session_id` FK on delete cascade. `kind` check in (`deadline_3h`, `start_24h`, `start_1h`). `expected_at` timestamptz not null: the instant the job was scheduled for, so a reminder moved by a deadline edit is a new row.
+
 ### `chat_rooms`
 
 `id` uuid PK. `type` check in (`session`, `direct`, `group`). `session_id` unique FK → `sessions`, with `check ((type = 'session') = (session_id is not null))`. `name` text, ⊕ `check ((type = 'group') = (name is not null))` and ⊕ `check (char_length(name) between 1 and 50)`: every group has a name, no other room has one. `request_status` check in (`pending`, `accepted`, `declined`), `check (type = 'direct' or request_status is null)`. `is_archived` boolean not null default false. ⊕ `created_by` uuid not null, FK → `profiles`: the user who started the room (the host for a session chat). `created_at`.
@@ -210,6 +214,7 @@ Tables, columns and checks not in thesis §3.3.4. Each one is needed by a rule i
 | `districts.city_label` | The English city label the app shows (`South Jakarta`, `Tangerang Regency`), stored once instead of mapped in the app. |
 | `profiles.home_district_code` | Replaces `home_area_id`: the home area is a kecamatan, not a kelurahan. |
 | `profiles.deleted_at` | Account deletion ([me.md § DELETE /me](api/me.md#delete-me)): keeps the anonymised profile apart from live ones, lets the username check accept `deleted-<short id>`, and lets `ProfileGuard` reject the deleted user's remaining tokens. |
+| `session_reminders` (table) | Sending each reminder once when its job is retried after committing ([jobs.md § Idempotency](jobs.md#idempotency)). The feed can't tell reminder kinds apart, so two kinds due at the same instant would block each other. |
 | `participations.requested_at` | The host's join requests, oldest first ([participation.md § GET /sessions/{id}/participants](api/participation.md#get-sessionsidparticipants)). |
 | `chat_rooms.created_by` | Who started the room. `is_incoming_request` and the Requests filter compare it with the caller. |
 | `chat_rooms` name checks | Every group needs a name (`POST /chats` requires 1–50 characters); the thesis's check only forbade names on other types. |

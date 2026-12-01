@@ -1266,6 +1266,42 @@ describe('Sessions (e2e)', () => {
         ]),
       );
     });
+
+    it('sends two reminder kinds due at the same instant', async () => {
+      const host = await onboarded();
+      const joined = await onboarded();
+      const session = await create(host);
+      await participate(session.id, joined, 'joined');
+      // A deadline 21 hours before the start: deadline_3h and start_24h
+      // both became due a minute ago.
+      const start = new Date(Date.now() + 24 * HOUR - 60_000);
+      await db
+        .updateTable('sessions')
+        .set({
+          start_time: start,
+          end_time: new Date(start.getTime() + 2 * HOUR),
+          confirmation_deadline: new Date(start.getTime() - 21 * HOUR),
+        })
+        .where('id', '=', session.id)
+        .execute();
+      const expected_at = new Date(start.getTime() - 24 * HOUR).toISOString();
+
+      for (const kind of ['deadline_3h', 'start_24h'] as const)
+        await jobs.reminder(
+          { session_id: session.id, expected_at, kind },
+          new Date(),
+        );
+      const rows = await notificationsOf(session.id);
+      expect(rows.map((r) => r.user_id).sort()).toEqual(
+        [host.id, host.id, joined.id, joined.id].sort(),
+      );
+      for (const user of [host, joined])
+        expect(
+          new Set(
+            rows.filter((r) => r.user_id === user.id).map((r) => r.content),
+          ).size,
+        ).toBe(2);
+    });
   });
 
   describe('DELETE /sessions/{id}', () => {
