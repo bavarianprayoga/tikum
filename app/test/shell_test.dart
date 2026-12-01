@@ -33,11 +33,22 @@ void main() {
   // (tab, top-bar title, text in the body)
   const tabs = [
     ('Discover', 'Discover', 'Browse categories'),
-    ('Create', 'Create', 'Coming in milestone 3.'),
     ('Inbox', 'Inbox', 'Coming in milestone 4.'),
     ('Sessions', 'Sessions', 'Today'),
     ('Home', _greeting, 'Happening now'),
   ];
+
+  testWidgets('tapping the Create tab opens the create entry sheet', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+
+    await tester.tap(_inTabBar('Create'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('New session'), findsOneWidget);
+    expect(find.text('Drafts'), findsOneWidget);
+  });
 
   for (final (label, title, body) in tabs) {
     testWidgets('tapping the $label tab shows it', (tester) async {

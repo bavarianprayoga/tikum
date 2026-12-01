@@ -11,30 +11,35 @@ enum _FrameNav { push, go, none }
 class _Frame {
   /// Push a session details screen.
   const _Frame.session(this.name, String this.sessionId, {this.hint})
-    : tabRoute = null,
+    : path = null,
       nav = _FrameNav.push;
 
   /// Switch to a tab route.
-  const _Frame.tab(this.name, String this.tabRoute, {this.hint})
+  const _Frame.tab(this.name, String this.path, {this.hint})
     : sessionId = null,
       nav = _FrameNav.go;
+
+  /// Push any other route (create form, location flow, host screens).
+  const _Frame.push(this.name, String this.path, {this.hint})
+    : sessionId = null,
+      nav = _FrameNav.push;
 
   /// Not navigable: [hint] explains how to reach the state.
   const _Frame.auth(this.name, String this.hint)
     : sessionId = null,
-      tabRoute = null,
+      path = null,
       nav = _FrameNav.none;
 
   final String name;
   final String? sessionId;
-  final String? tabRoute;
+  final String? path;
   final _FrameNav nav;
   final String? hint;
 
   String? get route {
     final id = sessionId;
     if (id != null) return '/session/$id';
-    return tabRoute;
+    return path;
   }
 
   String get subtitle => [?hint, ?route].join(' · ');
@@ -116,10 +121,96 @@ const _groups = <(String, List<_Frame>)>[
       _Frame.session('9k Options sheet', 's11', hint: 'Tap the more button'),
     ],
   ),
+  (
+    'Create session',
+    [
+      _Frame.push('6a Create session', '/create/new'),
+      _Frame.push(
+        '6b Fee: per person',
+        '/create/new',
+        hint: 'Tap "Per person"',
+      ),
+      _Frame.push(
+        '6c Fee: split total',
+        '/create/new',
+        hint: 'Tap "Split total"',
+      ),
+      _Frame.push(
+        '6i Category: Others',
+        '/create/new',
+        hint: 'Choose the Others category',
+      ),
+      _Frame.push(
+        '6l Create session: filled',
+        '/create/new',
+        hint: 'Fill every field and scroll down',
+      ),
+      _Frame.push(
+        '6a Missing fields',
+        '/create/new',
+        hint: 'Tap "Create session" with empty fields',
+      ),
+      _Frame.push(
+        '6d Leave without creating?',
+        '/create/new',
+        hint: 'Type a name, then tap Close',
+      ),
+      _Frame.push('6e Location: map', '/create/location'),
+      _Frame.push('6f Location: search', '/create/location/search'),
+      _Frame.push(
+        '6g Area for this pin',
+        '/create/location',
+        hint: 'Tap "Change"',
+      ),
+      _Frame.push('6h Venue details', '/create/location/details'),
+      _Frame.tab(
+        '6j Create entry: drafts',
+        '/home',
+        hint: 'Tap the Create tab',
+      ),
+      _Frame.push('6k Host again', '/create/new?hostAgain=s22'),
+    ],
+  ),
+  (
+    'Host',
+    [
+      _Frame.session('9i Your session', 's19'),
+      _Frame.session('9e Under minimum', 's17'),
+      _Frame.session('9u Ongoing', 's1'),
+      _Frame.session('9w Ended', 's22'),
+      _Frame.push('10a Edit session', '/session/s19/edit'),
+      _Frame.push(
+        '10b Create a new session?',
+        '/session/s19/edit',
+        hint: 'Change the start time, then tap "Save changes"',
+      ),
+      _Frame.session('10c Reschedule sheet', 's17', hint: 'Tap "Reschedule"'),
+      _Frame.session(
+        '10c Reschedule: time error',
+        's17',
+        hint: 'Tap "Reschedule", then pick today at a time before now',
+      ),
+      _Frame.session('10d Cancel session', 's17', hint: 'Tap "Cancel session"'),
+      _Frame.push('11a Participants', '/session/s19/participants'),
+      _Frame.push('11a Participants: full', '/session/s1-full/participants'),
+      _Frame.push('11b Mark attendance', '/session/s22/attendance'),
+      _Frame.push('11c Invite friends', '/session/s1/invite'),
+      _Frame.push(
+        '11d Request approved',
+        '/session/s19/participants',
+        hint: 'Tap approve on Andre',
+      ),
+      _Frame.push(
+        '11e Request declined',
+        '/session/s19/participants',
+        hint: 'Tap decline on Dita',
+      ),
+    ],
+  ),
 ];
 
-/// Debug-only index of the milestone-2 Figma frames. Tapping a row opens
-/// that frame's screen in the matching state.
+/// Debug-only index of the milestone-2 and milestone-3 Figma frames.
+/// Tapping a row opens that frame's screen in the matching state.
 class DevFramesScreen extends StatelessWidget {
   const DevFramesScreen({super.key});
 

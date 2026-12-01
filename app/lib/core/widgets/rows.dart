@@ -383,26 +383,31 @@ class _CircleAction extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: Center(
-            child: Material(
-              color: fill,
-              clipBehavior: Clip.antiAlias,
-              shape: CircleBorder(
-                side: outlined
-                    ? const BorderSide(color: TikumColors.border)
-                    : BorderSide.none,
-              ),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: onTap,
-                child: SizedBox(
-                  width: 38,
-                  height: 38,
-                  child: Center(
-                    child: TikumIcon(icon, size: 18, color: iconColor),
+        child: Opacity(
+          // Disabled (e.g. approve on a full session) is dimmed like
+          // TikumButton.
+          opacity: onTap == null ? 0.4 : 1,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: Material(
+                color: fill,
+                clipBehavior: Clip.antiAlias,
+                shape: CircleBorder(
+                  side: outlined
+                      ? const BorderSide(color: TikumColors.border)
+                      : BorderSide.none,
+                ),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: onTap,
+                  child: SizedBox(
+                    width: 38,
+                    height: 38,
+                    child: Center(
+                      child: TikumIcon(icon, size: 18, color: iconColor),
+                    ),
                   ),
                 ),
               ),

@@ -4,5 +4,8 @@
   {"id": "f-3", "requester_id": "u-dimas", "addressee_id": "u-alvin", "status": "accepted", "created_at": "2025-09-21T17:15:00+07:00"},
   {"id": "f-4", "requester_id": "u-alvin", "addressee_id": "u-sari", "status": "accepted", "created_at": "2025-10-02T19:45:00+07:00"},
   {"id": "f-5", "requester_id": "u-yoga", "addressee_id": "u-alvin", "status": "pending", "created_at": "2025-11-12T21:00:00+07:00"},
-  {"id": "f-6", "requester_id": "u-raka", "addressee_id": "u-tika", "status": "accepted", "created_at": "2025-08-20T12:00:00+07:00"}
+  {"id": "f-6", "requester_id": "u-raka", "addressee_id": "u-tika", "status": "accepted", "created_at": "2025-08-20T12:00:00+07:00"},
+  {"id": "f-7", "requester_id": "u-kevin", "addressee_id": "u-alvin", "status": "accepted", "created_at": "2025-10-18T20:00:00+07:00"},
+  {"id": "f-8", "requester_id": "u-andre", "addressee_id": "u-raka", "status": "accepted", "created_at": "2025-09-05T18:00:00+07:00"},
+  {"id": "f-9", "requester_id": "u-dimas", "addressee_id": "u-andre", "status": "accepted", "created_at": "2025-10-01T08:00:00+07:00"}
 ]

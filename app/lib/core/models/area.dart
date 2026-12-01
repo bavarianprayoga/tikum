@@ -16,6 +16,9 @@ class Area {
     city: json['city'] as String,
   );
 
+  /// Stand-in for "no location yet" (a draft). Check [Session.hasLocation].
+  static const Area none = Area(id: 0, name: '', district: '', city: '');
+
   final int id;
 
   /// Kelurahan, e.g. "Pondok Aren".

@@ -1,0 +1,99 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/widgets/bars.dart';
+import 'package:tikum/core/widgets/buttons.dart';
+import 'package:tikum/core/widgets/inputs.dart';
+import 'package:tikum/features/sessions/create_session_screen.dart';
+
+import 'test_app.dart';
+
+Finder _createTab() => find.descendant(
+  of: find.byType(TikumTabBar),
+  matching: find.text('Create'),
+);
+
+Finder _field(String label) => find.descendant(
+  of: find.widgetWithText(TikumTextField, label),
+  matching: find.byType(TextField),
+);
+
+/// Create tab -> drafts sheet -> "New session".
+Future<void> _openNewForm(WidgetTester tester) async {
+  await tester.tap(_createTab());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('New session'));
+  await tester.pumpAndSettle();
+  expect(find.byType(CreateSessionScreen), findsOneWidget);
+}
+
+void main() {
+  testWidgets('the Create tab lists the drafts', (tester) async {
+    await pumpTikumApp(tester);
+
+    await tester.tap(_createTab());
+    await tester.pumpAndSettle();
+
+    expect(find.text('New session'), findsOneWidget);
+    expect(find.text('Drafts'), findsOneWidget);
+    expect(find.text('Futsal Night'), findsOneWidget);
+    expect(
+      find.text('Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov'),
+      findsOneWidget,
+    );
+    expect(find.text('Untitled session'), findsOneWidget);
+  });
+
+  testWidgets('deleting a draft removes it and offers Undo', (tester) async {
+    await pumpTikumApp(tester);
+
+    await tester.tap(_createTab());
+    await tester.pumpAndSettle();
+    // Last edited first: "Untitled session" is the first row.
+    await tester.tap(find.bySemanticsLabel('Delete draft').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Untitled session'), findsNothing);
+    expect(find.text('Futsal Night'), findsOneWidget);
+    expect(find.text('Draft deleted'), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+  });
+
+  testWidgets('Create session with empty fields shows the required errors', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    await _openNewForm(tester);
+
+    await tester.tap(find.widgetWithText(TikumButton, 'Create session'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Give your session a name'), findsOneWidget);
+    expect(
+      find.text('Choose a category so people can find it'),
+      findsOneWidget,
+    );
+    expect(find.text('Add where the session happens'), findsOneWidget);
+    expect(find.byType(CreateSessionScreen), findsOneWidget);
+  });
+
+  testWidgets('Split total shows the per-person range', (tester) async {
+    await pumpTikumApp(tester);
+    await _openNewForm(tester);
+
+    await tester.ensureVisible(find.text('Split total'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Split total'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(_field('Total cost *'), 'Rp400k');
+    await tester.enterText(_field('Min participants'), '4');
+    await tester.enterText(_field('Max participants'), '8');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rp50k–100k per person'), findsOneWidget);
+    expect(
+      find.text('The final price follows the final participant count.'),
+      findsOneWidget,
+    );
+  });
+}

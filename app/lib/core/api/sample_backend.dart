@@ -3,9 +3,119 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../clock.dart';
+import '../format.dart' show dayLabel, daysFromToday, shortDateLabel;
 import 'tikum_api.dart' show TikumApiException;
 
 typedef _Row = Map<String, Object?>;
+
+/// Error text when a new start time is not after now (create, reschedule).
+const String pastTimeMessage =
+    'This time has already passed. Pick a time after now.';
+
+/// The `sessions` columns a host may send in POST /sessions and
+/// PATCH /sessions/{id} (host_id, status bookkeeping and created_at are set
+/// by the API).
+const List<String> _bodyColumns = [
+  'category_id',
+  'custom_category',
+  'area_id',
+  'name',
+  'description',
+  'cover_photo_path',
+  'start_time',
+  'end_time',
+  'place_name',
+  'address',
+  'location_note',
+  'fee_type',
+  'fee_amount',
+  'min_participants',
+  'max_participants',
+  'reserved_slots',
+  'privacy',
+  'auto_cancel',
+  'confirmation_deadline',
+];
+
+const Set<String> _timeColumns = {
+  'start_time',
+  'end_time',
+  'confirmation_deadline',
+};
+
+const Set<String> _intColumns = {
+  'category_id',
+  'area_id',
+  'fee_amount',
+  'min_participants',
+  'max_participants',
+  'reserved_slots',
+};
+
+/// Edits of an existing session that are saved in place (Figma 10a).
+const Set<String> _inPlaceColumns = {
+  'name',
+  'description',
+  'cover_photo_path',
+  'location_note',
+  'fee_amount',
+  'min_participants',
+  'max_participants',
+  'reserved_slots',
+  'auto_cancel',
+  'confirmation_deadline',
+};
+
+/// Edits that need a new session (POST /sessions/{id}/reschedule), except
+/// switching fee_type to `free`, which is saved in place.
+const Set<String> _newSessionColumns = {
+  'category_id',
+  'custom_category',
+  'area_id',
+  'place_name',
+  'address',
+  'start_time',
+  'end_time',
+  'fee_type',
+  'privacy',
+};
+
+/// Sample venues for GET /places.
+///
+/// The real app does NOT get places from the Tikum API: the location picker
+/// searches Google Places on the device, and the API only receives the
+/// chosen place_name, address and coordinates (from which PostGIS picks the
+/// nearest area). This list exists so the sample location picker works.
+/// Every venue used by a sample session is added to it at runtime.
+const List<Map<String, Object?>> _samplePlaces = [
+  {
+    'name': 'Leo Sport Hall Futsal & Badminton',
+    'address':
+        'Jl. Raya Kby. Lama No.182, RT.4/RW.3, Cipulir, Kec. Kebayoran Lama, '
+        'Kota Jakarta Selatan',
+    'secondary_text':
+        'Jl. Raya Kby. Lama No.182, Cipulir, Kota Jakarta Selatan',
+    'area_id': 13,
+  },
+  {
+    'name': 'Leo Sport Futsal',
+    'address': 'Pondok Kacang Timur, Kota Tangerang Selatan',
+    'secondary_text': null,
+    'area_id': 19,
+  },
+  {
+    'name': 'Leo Sport Center',
+    'address': 'Kelapa Gading, Kota Jakarta Utara',
+    'secondary_text': null,
+    'area_id': 20,
+  },
+  {
+    'name': 'Leo Sports Badminton',
+    'address': 'Sudimara Barat, Kota Tangerang',
+    'secondary_text': null,
+    'area_id': 21,
+  },
+];
 
 /// The thesis columns of `sessions` that are sent as they are (the foreign
 /// keys host_id, category_id and area_id are sent as embedded objects).
@@ -33,16 +143,21 @@ const List<String> _sessionColumns = [
   'created_at',
 ];
 
-/// In-memory stand-in for the Tikum API (milestone 2).
+/// In-memory stand-in for the Tikum API (milestones 2 and 3).
 ///
 /// Loads the thesis-shaped fixtures in `assets/sample/` once, answers the
-/// routes of Tabel 3.37 that M2 needs, computes the derived fields
+/// routes of Tabel 3.37 that the app needs, computes the derived fields
 /// (joined_count, my_participation_status, friends_going, is_friend, ...)
-/// from the rows, and applies join / leave / invitation mutations in memory.
+/// from the rows, and applies join / leave / invitation and host mutations
+/// (create, edit, reschedule, cancel, approve, attendance, invite, drafts)
+/// in memory.
 ///
 /// Sample-only row fields: `distance_km` (stands in for PostGIS),
 /// `replace_note`, `variant_of` (a Figma state variant such as "s4-full",
-/// hidden from every list) and `sample_now` (the "now" of a variant).
+/// hidden from every list), `sample_now` (the "now" of a variant),
+/// `edited_at` (last save of a draft), `next_session_label` on people and
+/// `near_ids` on areas. GET /places and GET /areas are sample-only routes
+/// for the location picker.
 class SampleBackend {
   SampleBackend({Future<String> Function(String key)? loadAsset})
     : _loadAsset = loadAsset ?? rootBundle.loadString;
@@ -112,21 +227,45 @@ class SampleBackend {
       case ('PATCH', ['me']):
         return _patchMe(data);
       case ('GET', ['me', 'sessions']):
-        return _mySessions();
+        return params['status'] == 'draft' ? _drafts() : _mySessions();
       case ('GET', ['categories']):
         return _categories.map(_categoryJson).toList();
       case ('GET', ['home']):
         return _home();
       case ('GET', ['sessions']):
         return _search(params);
+      case ('POST', ['sessions']):
+        return _create(data);
       case ('GET', ['sessions', final id]):
         return _sessionJson(_sessionRow(id));
+      case ('PATCH', ['sessions', final id]):
+        return _patchSession(id, data);
+      case ('DELETE', ['sessions', final id]):
+        return _deleteDraft(id);
       case ('POST', ['sessions', final id, 'join']):
         return _join(id);
       case ('POST', ['sessions', final id, 'leave']):
         return _leave(id);
+      case ('POST', ['sessions', final id, 'reschedule']):
+        return _reschedule(id, data);
+      case ('POST', ['sessions', final id, 'cancel']):
+        return _cancel(id, data);
+      case ('GET', ['sessions', final id, 'participants']):
+        return _participantsJson(_sessionRow(id));
+      case ('PATCH', ['sessions', final id, 'participants', final userId]):
+        return _respondToRequest(id, userId, data);
+      case ('PUT', ['sessions', final id, 'attendance']):
+        return _saveAttendance(id, data);
+      case ('POST', ['sessions', final id, 'invitations']):
+        return _invite(id, data);
       case ('PATCH', ['invitations', final id]):
         return _patchInvitation(id, data);
+      case ('GET', ['friends']):
+        return _friends(params);
+      case ('GET', ['places']):
+        return _places(params);
+      case ('GET', ['areas']):
+        return _areasNear(params);
     }
     throw TikumApiException(404, 'Not found: $path');
   }
@@ -312,8 +451,12 @@ class SampleBackend {
     return {
       'id': id,
       'host': _profileJson(hostId),
-      'category': _categoryJson(_categoryById(row['category_id'])),
-      'area': _areaJson(_areaById(row['area_id'])),
+      'category': row['category_id'] == null
+          ? null
+          : _categoryJson(_categoryById(row['category_id'])),
+      'area': row['area_id'] == null
+          ? null
+          : _areaJson(_areaById(row['area_id'])),
       for (final c in _sessionColumns) c: row[c],
       'distance_km': row['distance_km'],
       'joined_count': joinedIds.length,
@@ -332,6 +475,7 @@ class SampleBackend {
           : {'id': fromRow['id'], 'start_time': fromRow['start_time']},
       'replace_note': row['replace_note'],
       'sample_now': row['sample_now'],
+      'edited_at': row['edited_at'],
     };
   }
 
@@ -657,5 +801,877 @@ class SampleBackend {
         );
     }
     return _sessionJson(session);
+  }
+
+  // ------------------------------------------------------------ host helpers
+
+  int _int(Object? value) => (value as num?)?.toInt() ?? 0;
+
+  /// One body value as it is stored: times as ISO 8601 with +07:00, numbers
+  /// as int, blank text as null.
+  Object? _normalize(String key, Object? value) {
+    if (value == null) return null;
+    if (_timeColumns.contains(key)) {
+      final time = value is DateTime ? value : DateTime.tryParse('$value');
+      if (time == null) {
+        throw TikumApiException(422, 'Invalid time for $key.');
+      }
+      return jakartaIso(time);
+    }
+    if (_intColumns.contains(key)) {
+      final number = value is num ? value.toInt() : int.tryParse('$value');
+      if (number == null) {
+        throw TikumApiException(422, 'Invalid number for $key.');
+      }
+      return number;
+    }
+    if (key == 'auto_cancel') {
+      if (value is bool) return value;
+      throw const TikumApiException(422, 'auto_cancel must be true or false.');
+    }
+    if (value is String) {
+      final text = value.trim();
+      return text.isEmpty ? null : text;
+    }
+    return value;
+  }
+
+  bool _same(String key, Object? a, Object? b) {
+    if (a == null || b == null) return a == b;
+    if (_timeColumns.contains(key)) return _t(a).isAtSameMomentAs(_t(b));
+    return a == b;
+  }
+
+  /// Copies the known columns of [body] into [row]. A new start time without
+  /// a new deadline (or with an end before it) lets [_fillDefaults] derive
+  /// them again.
+  void _applyBody(_Row row, _Row body) {
+    for (final key in _bodyColumns) {
+      if (body.containsKey(key)) row[key] = _normalize(key, body[key]);
+    }
+    if (body['start_time'] != null) {
+      final start = _t(row['start_time']);
+      if (body['confirmation_deadline'] == null) {
+        row['confirmation_deadline'] = null;
+      }
+      final end = row['end_time'];
+      if (body['end_time'] == null && end != null && !_t(end).isAfter(start)) {
+        row['end_time'] = null;
+      }
+    }
+  }
+
+  /// Form defaults for missing values (drafts may be saved half-filled).
+  void _fillDefaults(_Row row) {
+    row['fee_type'] ??= 'free';
+    if (row['fee_type'] == 'free') {
+      row['fee_amount'] = 0;
+    } else {
+      row['fee_amount'] ??= 0;
+    }
+    row['min_participants'] ??= 4;
+    row['max_participants'] ??= 8;
+    row['reserved_slots'] ??= 0;
+    row['privacy'] ??= 'open';
+    row['auto_cancel'] ??= false;
+    if (row['start_time'] == null) {
+      // Tomorrow 19:00 in Asia/Jakarta.
+      final j = toJakarta(tikumNow());
+      final start = DateTime.utc(
+        j.year,
+        j.month,
+        j.day + 1,
+        19,
+      ).subtract(jakartaOffset);
+      row['start_time'] = jakartaIso(start);
+    }
+    final start = _t(row['start_time']);
+    row['end_time'] ??= jakartaIso(start.add(const Duration(hours: 2)));
+    row['confirmation_deadline'] ??= jakartaIso(
+      start.subtract(const Duration(hours: 1)),
+    );
+  }
+
+  void _checkDeadline(_Row row) {
+    final start = _t(row['start_time']);
+    final deadline = _t(row['confirmation_deadline']);
+    if (deadline.isAfter(start.subtract(const Duration(hours: 1)))) {
+      throw const TikumApiException(
+        422,
+        'The confirmation deadline must be at least 1 hour before the start.',
+      );
+    }
+    if (!deadline.isAfter(tikumNow())) {
+      throw const TikumApiException(
+        422,
+        'The confirmation deadline has already passed. Pick a later time.',
+      );
+    }
+  }
+
+  /// The checks of the create form (Figma 6a) for a session that is
+  /// published (status open), in the order of the form.
+  void _validateForPublish(_Row row) {
+    if (row['name'] == null) {
+      throw const TikumApiException(422, 'Give your session a name');
+    }
+    final categoryId = row['category_id'];
+    if (categoryId == null || !_categories.any((c) => c['id'] == categoryId)) {
+      throw const TikumApiException(
+        422,
+        'Choose a category so people can find it',
+      );
+    }
+    final areaId = row['area_id'];
+    if (row['place_name'] == null ||
+        areaId == null ||
+        !_areas.any((a) => a['id'] == areaId)) {
+      throw const TikumApiException(422, 'Add where the session happens');
+    }
+    final start = _t(row['start_time']);
+    if (!start.isAfter(tikumNow())) {
+      throw const TikumApiException(422, pastTimeMessage);
+    }
+    if (!_t(row['end_time']).isAfter(start)) {
+      throw const TikumApiException(
+        422,
+        'The end time must be after the start time.',
+      );
+    }
+    final min = _int(row['min_participants']);
+    final max = _int(row['max_participants']);
+    if (min < 1) {
+      throw const TikumApiException(422, 'The minimum must be at least 1.');
+    }
+    if (min > max) {
+      throw const TikumApiException(
+        422,
+        "The minimum can't be more than the maximum.",
+      );
+    }
+    final reserved = _int(row['reserved_slots']);
+    if (reserved < 0 || reserved >= max) {
+      throw const TikumApiException(
+        422,
+        'Reserved spots must leave room for you and other participants.',
+      );
+    }
+    final feeType = row['fee_type'];
+    if (feeType != 'free' &&
+        feeType != 'per_person' &&
+        feeType != 'split_total') {
+      throw const TikumApiException(
+        422,
+        'fee_type must be free, per_person or split_total.',
+      );
+    }
+    if (feeType != 'free' && _int(row['fee_amount']) <= 0) {
+      throw const TikumApiException(422, 'Enter a price above Rp0.');
+    }
+    if (!const ['open', 'request', 'friend_only'].contains(row['privacy'])) {
+      throw const TikumApiException(
+        422,
+        'privacy must be open, request or friend_only.',
+      );
+    }
+    _checkDeadline(row);
+  }
+
+  _Row _hostRow(String id) {
+    final row = _sessionRow(id);
+    if (row['host_id'] != _meId) {
+      throw const TikumApiException(403, 'Only the host can do this.');
+    }
+    return row;
+  }
+
+  /// The session is published and has not ended, been cancelled or been
+  /// rescheduled.
+  void _checkActive(_Row row) {
+    if (row['status'] == 'draft') {
+      throw const TikumApiException(409, 'This session is still a draft.');
+    }
+    if (_isInactive(row) || _isEnded(row)) {
+      throw const TikumApiException(
+        409,
+        'This session has ended, was cancelled or was rescheduled.',
+      );
+    }
+  }
+
+  /// The host is a joined participant of their own session.
+  void _addHostParticipation(_Row row) {
+    final id = row['id'] as String;
+    if (_myParticipation(id) != null) return;
+    _participations.add({
+      'id': 'p-new-${_nextId++}',
+      'session_id': id,
+      'user_id': _meId,
+      'status': 'joined',
+      'joined_at': jakartaIso(tikumNow()),
+      'attended': null,
+    });
+  }
+
+  _Row? _participationOf(String sessionId, String userId) => _participations
+      .where((p) => p['session_id'] == sessionId && p['user_id'] == userId)
+      .firstOrNull;
+
+  bool _inSession(_Row session, String userId) {
+    if (session['host_id'] == userId) return true;
+    final status = _participationOf(session['id'] as String, userId)?['status'];
+    return status == 'joined' || status == 'pending';
+  }
+
+  void _expirePendingInvitations(String sessionId) {
+    for (final inv in _invitations) {
+      if (inv['session_id'] == sessionId && inv['status'] == 'pending') {
+        inv['status'] = 'expired';
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ host routes
+
+  /// POST /sessions. Body = `sessions` columns; `status: draft` saves a
+  /// draft (no checks), anything else publishes with status open.
+  _Row _create(_Row body) {
+    final isDraft = body['status'] == 'draft';
+    final now = jakartaIso(tikumNow());
+    final row = <String, Object?>{
+      'id': 's-new-${_nextId++}',
+      'host_id': _meId,
+      for (final c in _bodyColumns) c: null,
+      'status': isDraft ? 'draft' : 'open',
+      'cancel_reason': null,
+      'rescheduled_from_id': null,
+      'created_at': now,
+      // A restored draft keeps its "Edited ..." time.
+      'edited_at': isDraft && body['edited_at'] is String
+          ? body['edited_at']
+          : now,
+      'distance_km': null,
+    };
+    _applyBody(row, body);
+    _fillDefaults(row);
+    if (!isDraft) _validateForPublish(row);
+    _sessions.add(row);
+    if (!isDraft) _addHostParticipation(row);
+    return _sessionJson(row);
+  }
+
+  /// GET /me/sessions?status=draft: my drafts, last edited first.
+  List<_Row> _drafts() {
+    DateTime edited(_Row s) => _t(s['edited_at'] ?? s['created_at']);
+    final rows =
+        _sessions
+            .where((s) => s['host_id'] == _meId && s['status'] == 'draft')
+            .toList()
+          ..sort((a, b) => edited(b).compareTo(edited(a)));
+    return rows.map(_sessionJson).toList();
+  }
+
+  /// PATCH /sessions/{id}.
+  ///
+  /// Draft: any column; it is published (status open, with the create
+  /// checks) unless the body says `status: draft`.
+  /// Published: only the in-place edits of Figma 10a. The price and the
+  /// minimum can only decrease, the maximum and reserved spots can only
+  /// increase. Changing a "NEW SESSION" field is a 422 (use reschedule),
+  /// except switching the fee type to free.
+  _Row _patchSession(String id, _Row body) {
+    final row = _hostRow(id);
+    final now = jakartaIso(tikumNow());
+
+    if (row['status'] == 'draft') {
+      final copy = Map<String, Object?>.of(row);
+      _applyBody(copy, body);
+      _fillDefaults(copy);
+      copy['edited_at'] = now;
+      final publish = body['status'] != 'draft';
+      if (publish) {
+        _validateForPublish(copy);
+        copy['status'] = 'open';
+        copy['created_at'] = now;
+      }
+      row.addAll(copy);
+      if (publish) _addHostParticipation(row);
+      return _sessionJson(row);
+    }
+
+    _checkActive(row);
+    final copy = Map<String, Object?>.of(row);
+    for (final key in body.keys) {
+      if (key == 'status') {
+        if (body[key] != row['status']) {
+          throw const TikumApiException(
+            422,
+            'Use cancel or reschedule to change the status.',
+          );
+        }
+        continue;
+      }
+      if (_newSessionColumns.contains(key)) {
+        final value = _normalize(key, body[key]);
+        if (_same(key, value, row[key])) continue;
+        if (key == 'fee_type' && value == 'free') {
+          copy['fee_type'] = 'free';
+          continue;
+        }
+        throw const TikumApiException(
+          422,
+          'Changing the category, time, location, fee type or privacy '
+          'creates a new session. Use reschedule.',
+        );
+      }
+      if (_inPlaceColumns.contains(key)) {
+        copy[key] = _normalize(key, body[key]);
+      }
+    }
+    for (final key in const [
+      'fee_amount',
+      'min_participants',
+      'max_participants',
+      'reserved_slots',
+      'auto_cancel',
+      'confirmation_deadline',
+    ]) {
+      copy[key] ??= row[key];
+    }
+    if (copy['fee_type'] == 'free') copy['fee_amount'] = 0;
+
+    if (copy['name'] == null) {
+      throw const TikumApiException(422, 'Give your session a name');
+    }
+    if (copy['fee_type'] != 'free') {
+      final fee = _int(copy['fee_amount']);
+      if (fee > _int(row['fee_amount'])) {
+        throw const TikumApiException(422, 'The price can only decrease.');
+      }
+      if (fee <= 0) {
+        throw const TikumApiException(
+          422,
+          'Enter a price above Rp0, or switch the fee type to Free.',
+        );
+      }
+    }
+    final min = _int(copy['min_participants']);
+    final max = _int(copy['max_participants']);
+    final reserved = _int(copy['reserved_slots']);
+    if (min > _int(row['min_participants'])) {
+      throw const TikumApiException(422, 'The minimum can only decrease.');
+    }
+    if (min < 1) {
+      throw const TikumApiException(422, 'The minimum must be at least 1.');
+    }
+    if (max < _int(row['max_participants'])) {
+      throw const TikumApiException(422, 'The maximum can only increase.');
+    }
+    if (reserved < _int(row['reserved_slots'])) {
+      throw const TikumApiException(422, 'Reserved spots can only increase.');
+    }
+    if (min > max) {
+      throw const TikumApiException(
+        422,
+        "The minimum can't be more than the maximum.",
+      );
+    }
+    if (_joinedUserIds(id).length + reserved > max) {
+      throw const TikumApiException(
+        422,
+        'Not enough free spots for that many reserved spots.',
+      );
+    }
+    if (!_same(
+      'confirmation_deadline',
+      copy['confirmation_deadline'],
+      row['confirmation_deadline'],
+    )) {
+      _checkDeadline(copy);
+    }
+
+    row.addAll(copy);
+    row['edited_at'] = now;
+    return _sessionJson(row);
+  }
+
+  /// DELETE /sessions/{id}: drafts only. Returns the POST /sessions body
+  /// that restores the draft (Undo).
+  _Row _deleteDraft(String id) {
+    final row = _hostRow(id);
+    if (row['status'] != 'draft') {
+      throw const TikumApiException(
+        409,
+        'Only drafts can be deleted. Cancel the session instead.',
+      );
+    }
+    _sessions.remove(row);
+    return {
+      for (final c in _bodyColumns) c: row[c],
+      'status': 'draft',
+      'edited_at': row['edited_at'],
+    };
+  }
+
+  /// POST /sessions/{id}/reschedule {start_time, end_time,
+  /// confirmation_deadline, auto_cancel, ...any other column to change}.
+  ///
+  /// Creates a new session copied from the old one with
+  /// rescheduled_from_id, marks the old one rescheduled, and invites every
+  /// previous participant except the host (source reschedule).
+  _Row _reschedule(String id, _Row body) {
+    final old = _hostRow(id);
+    _checkActive(old);
+    final startValue = _normalize('start_time', body['start_time']);
+    if (startValue == null) {
+      throw const TikumApiException(422, 'Pick a new start time.');
+    }
+    final start = _t(startValue);
+    if (!start.isAfter(tikumNow())) {
+      throw const TikumApiException(422, pastTimeMessage);
+    }
+    final duration = _t(old['end_time']).difference(_t(old['start_time']));
+    final now = jakartaIso(tikumNow());
+
+    final row = Map<String, Object?>.of(old)
+      ..remove('variant_of')
+      ..remove('sample_now')
+      ..remove('replace_note');
+    for (final key in _bodyColumns) {
+      if (body.containsKey(key)) row[key] = _normalize(key, body[key]);
+    }
+    if (body['end_time'] == null) {
+      row['end_time'] = jakartaIso(start.add(duration));
+    }
+    if (body['confirmation_deadline'] == null) {
+      row['confirmation_deadline'] = jakartaIso(
+        start.subtract(const Duration(hours: 1)),
+      );
+    }
+    row['auto_cancel'] ??= old['auto_cancel'] ?? false;
+    row.addAll({
+      'id': 's-new-${_nextId++}',
+      'status': 'open',
+      'cancel_reason': null,
+      'rescheduled_from_id': id,
+      'created_at': now,
+      'edited_at': now,
+    });
+    _fillDefaults(row);
+    _validateForPublish(row);
+
+    old['status'] = 'rescheduled';
+    _expirePendingInvitations(id);
+    _sessions.add(row);
+    _addHostParticipation(row);
+    final newId = row['id'] as String;
+    for (final userId in _joinedUserIds(id)) {
+      if (userId == old['host_id']) continue;
+      _invitations.add({
+        'id': 'inv-new-${_nextId++}',
+        'session_id': newId,
+        'user_id': userId,
+        'source': 'reschedule',
+        'status': 'pending',
+        'sent_at': now,
+      });
+    }
+    return _sessionJson(row);
+  }
+
+  /// POST /sessions/{id}/cancel {cancel_reason} (reason required).
+  _Row _cancel(String id, _Row body) {
+    final row = _hostRow(id);
+    _checkActive(row);
+    final raw = body['cancel_reason'];
+    final reason = raw is String ? raw.trim() : '';
+    if (reason.isEmpty) {
+      throw const TikumApiException(422, 'Add a reason for the participants.');
+    }
+    row['status'] = 'cancelled';
+    row['cancel_reason'] = reason;
+    _expirePendingInvitations(id);
+    return _sessionJson(row);
+  }
+
+  /// PATCH /sessions/{id}/participants/{user_id} {status}: `joined`
+  /// approves a pending request (409 when full or after the deadline),
+  /// `rejected` declines it, `pending` undoes a rejection.
+  _Row _respondToRequest(String id, String userId, _Row body) {
+    final row = _hostRow(id);
+    final p =
+        _participationOf(id, userId) ??
+        (throw TikumApiException(
+          404,
+          'Not found: /sessions/$id/participants/$userId',
+        ));
+    final current = p['status'];
+    switch (body['status']) {
+      case 'joined':
+        if (current != 'pending') {
+          throw const TikumApiException(
+            409,
+            'This request was already answered.',
+          );
+        }
+        _checkActive(row);
+        if (_isFull(row)) {
+          throw const TikumApiException(
+            409,
+            "Session is full, so you can't approve requests.",
+          );
+        }
+        if (_isPastDeadline(row)) {
+          throw const TikumApiException(
+            409,
+            'The confirmation deadline has passed.',
+          );
+        }
+        p['status'] = 'joined';
+        p['joined_at'] = jakartaIso(tikumNow());
+      case 'rejected':
+        if (current != 'pending') {
+          throw const TikumApiException(
+            409,
+            'Only a pending request can be declined.',
+          );
+        }
+        p['status'] = 'rejected';
+      case 'pending':
+        // Undo of a rejection.
+        if (current != 'rejected') {
+          throw const TikumApiException(
+            409,
+            'Only a declined request can be restored.',
+          );
+        }
+        p['status'] = 'pending';
+      default:
+        throw const TikumApiException(
+          400,
+          'status must be joined, rejected or pending.',
+        );
+    }
+    return _participantsJson(row);
+  }
+
+  /// PUT /sessions/{id}/attendance {attended: {user_id: bool}}. Allowed from
+  /// the start until 48 hours after the end (the session's own "now").
+  _Row _saveAttendance(String id, _Row body) {
+    final row = _hostRow(id);
+    final attended = body['attended'];
+    if (attended is! Map) {
+      throw const TikumApiException(
+        400,
+        'attended must be an object of user_id: true|false.',
+      );
+    }
+    if (row['status'] == 'draft' || _isInactive(row)) {
+      throw const TikumApiException(409, "This session didn't take place.");
+    }
+    final now = _now(row);
+    if (now.isBefore(_t(row['start_time']))) {
+      throw const TikumApiException(
+        409,
+        'Attendance opens when the session starts.',
+      );
+    }
+    final closes = _t(row['end_time']).add(const Duration(hours: 48));
+    if (now.isAfter(closes)) {
+      throw const TikumApiException(
+        409,
+        'Attendance can only be changed for 48 hours after the session.',
+      );
+    }
+    final updates = <(_Row, bool)>[];
+    for (final entry in attended.entries) {
+      final value = entry.value;
+      final p = _participationOf(id, '${entry.key}');
+      if (value is! bool || p == null || p['status'] != 'joined') {
+        throw TikumApiException(
+          422,
+          'Only joined participants can be marked: ${entry.key}.',
+        );
+      }
+      updates.add((p, value));
+    }
+    for (final (p, value) in updates) {
+      p['attended'] = value;
+    }
+    return _participantsJson(row);
+  }
+
+  /// POST /sessions/{id}/invitations {user_id}: the host invites a friend
+  /// (source friend). Inviting again returns the pending invitation.
+  _Row _invite(String id, _Row body) {
+    final row = _hostRow(id);
+    final userId = body['user_id'];
+    if (userId is! String || userId.isEmpty) {
+      throw const TikumApiException(422, 'user_id is required.');
+    }
+    if (userId == _meId || _person(userId) == null) {
+      throw TikumApiException(404, 'Not found: /users/$userId');
+    }
+    if (!_isFriend(userId)) {
+      throw const TikumApiException(403, 'You can only invite your friends.');
+    }
+    _checkActive(row);
+    if (_inSession(row, userId)) {
+      throw const TikumApiException(
+        409,
+        'This person is already in the session.',
+      );
+    }
+    final existing = _invitations
+        .where(
+          (i) =>
+              i['session_id'] == id &&
+              i['user_id'] == userId &&
+              i['status'] == 'pending',
+        )
+        .firstOrNull;
+    final inv =
+        existing ??
+        <String, Object?>{
+          'id': 'inv-new-${_nextId++}',
+          'session_id': id,
+          'user_id': userId,
+          'source': 'friend',
+          'status': 'pending',
+          'sent_at': jakartaIso(tikumNow()),
+        };
+    if (existing == null) _invitations.add(inv);
+    return {...inv, 'valid_until': row['confirmation_deadline']};
+  }
+
+  // ------------------------------------------------------------ people lists
+
+  bool _areFriends(String a, String b) => _friendships.any(
+    (f) =>
+        f['status'] == 'accepted' &&
+        ((f['requester_id'] == a && f['addressee_id'] == b) ||
+            (f['requester_id'] == b && f['addressee_id'] == a)),
+  );
+
+  int _mutualFriendCount(String userId) => _people
+      .where(
+        (p) =>
+            p['id'] != userId &&
+            _isFriend(p['id'] as String) &&
+            _areFriends(p['id'] as String, userId),
+      )
+      .length;
+
+  /// "Attended 12 of 13 · 2 mutual friends", "Attended 24 of 24" (me),
+  /// "New to Tikum · no sessions yet".
+  String _participantSubtitle(String userId) {
+    final p = _person(userId);
+    final attended = _int(p?['attended_count']);
+    final joined = _int(p?['joined_count']);
+    if (joined == 0) return 'New to Tikum · no sessions yet';
+    final base = 'Attended $attended of $joined';
+    if (userId == _meId) return base;
+    final mutual = _mutualFriendCount(userId);
+    if (mutual == 0) return base;
+    return '$base · $mutual mutual ${mutual == 1 ? 'friend' : 'friends'}';
+  }
+
+  /// GET /sessions/{id}/participants: {session_id, requests, joined,
+  /// invited, reserved_slots, max_participants}. Requests and invitations
+  /// are only sent to the host.
+  _Row _participantsJson(_Row row) {
+    final id = row['id'] as String;
+    final hostId = row['host_id'] as String;
+    final isHost = hostId == _meId;
+    DateTime at(_Row p) => _t(p['joined_at'] ?? row['created_at']);
+    final rows = _participations.where((p) => p['session_id'] == id).toList()
+      ..sort((a, b) => at(a).compareTo(at(b)));
+
+    _Row entry(_Row p) {
+      final userId = p['user_id'] as String;
+      return {
+        ..._profileJson(userId),
+        'status': p['status'],
+        'joined_at': p['joined_at'],
+        'attended': p['attended'],
+        'is_host': userId == hostId,
+        'source': null,
+        'subtitle': _participantSubtitle(userId),
+      };
+    }
+
+    final joined = rows.where((p) => p['status'] == 'joined').toList();
+    return {
+      'session_id': id,
+      'requests': isHost
+          ? [
+              for (final p in rows)
+                if (p['status'] == 'pending') entry(p),
+            ]
+          : <_Row>[],
+      'joined': [
+        for (final p in joined)
+          if (p['user_id'] == hostId) entry(p),
+        for (final p in joined)
+          if (p['user_id'] != hostId) entry(p),
+      ],
+      'invited': isHost
+          ? [
+              for (final inv in _invitations)
+                if (inv['session_id'] == id)
+                  {
+                    ..._profileJson(inv['user_id'] as String),
+                    'status': inv['status'],
+                    'joined_at': null,
+                    'attended': null,
+                    'is_host': false,
+                    'source': inv['source'],
+                    'subtitle': _participantSubtitle(inv['user_id'] as String),
+                  },
+            ]
+          : <_Row>[],
+      'reserved_slots': _int(row['reserved_slots']),
+      'max_participants': _int(row['max_participants']),
+    };
+  }
+
+  /// "Hosting Badminton Doubles · Sat" (within a week) or
+  /// "Going to Coffee Cupping · 22 Nov", from the next session the person
+  /// hosts or joined. Fixture people may carry a fixed
+  /// `next_session_label` matching the Figma frame instead.
+  String? _nextSessionLabel(String userId) {
+    final rows =
+        _sessions
+            .where(
+              (s) =>
+                  !_isVariant(s) &&
+                  !_isInactive(s) &&
+                  !_isEnded(s) &&
+                  (s['host_id'] == userId ||
+                      _joinedUserIds(s['id'] as String).contains(userId)),
+            )
+            .toList()
+          ..sort(_byStart);
+    final next = rows.firstOrNull;
+    if (next == null) return null;
+    final start = _t(next['start_time']);
+    final when = daysFromToday(start) < 7
+        ? dayLabel(start).split(' ').first
+        : shortDateLabel(start);
+    final verb = next['host_id'] == userId ? 'Hosting' : 'Going to';
+    return '$verb ${next['name']} · $when';
+  }
+
+  /// GET /friends (?session_id=): my friends with `next_session_label`, and
+  /// with a session_id only those not in it (host, joined or pending),
+  /// each with `invited` (a pending friend invitation to it).
+  List<_Row> _friends(Map<String, String> params) {
+    final sessionId = params['session_id'];
+    final session = sessionId == null || sessionId.isEmpty
+        ? null
+        : _sessionRow(sessionId);
+    return [
+      for (final p in _people)
+        if (_isFriend(p['id'] as String) &&
+            (session == null || !_inSession(session, p['id'] as String)))
+          {
+            ..._profileJson(p['id'] as String),
+            'next_session_label':
+                p['next_session_label'] as String? ??
+                _nextSessionLabel(p['id'] as String),
+            'invited':
+                session != null &&
+                _invitations.any(
+                  (i) =>
+                      i['session_id'] == sessionId &&
+                      i['user_id'] == p['id'] &&
+                      i['source'] == 'friend' &&
+                      i['status'] == 'pending',
+                ),
+          },
+    ];
+  }
+
+  // ------------------------------------------------------------ location
+
+  /// GET /places?q= (sample-only, see [_samplePlaces]).
+  List<_Row> _places(Map<String, String> params) {
+    final q = (params['q'] ?? '').trim().toLowerCase();
+    final seen = <String>{};
+    final all = <_Row>[];
+    void add(String name, String address, Object? secondary, Object? areaId) {
+      final area = _areas.where((a) => a['id'] == areaId).firstOrNull;
+      if (area == null || !seen.add(name.toLowerCase())) return;
+      all.add({
+        'name': name,
+        'address': address,
+        'secondary_text': secondary,
+        'area': _areaJson(area),
+      });
+    }
+
+    for (final p in _samplePlaces) {
+      add(
+        p['name'] as String,
+        p['address'] as String,
+        p['secondary_text'],
+        p['area_id'],
+      );
+    }
+    final venues =
+        _sessions
+            .where(
+              (s) =>
+                  !_isVariant(s) &&
+                  s['status'] != 'draft' &&
+                  s['place_name'] is String,
+            )
+            .toList()
+          ..sort(
+            (a, b) => (a['place_name'] as String).compareTo(
+              b['place_name'] as String,
+            ),
+          );
+    for (final s in venues) {
+      add(
+        s['place_name'] as String,
+        s['address'] as String? ?? '',
+        null,
+        s['area_id'],
+      );
+    }
+    if (q.isEmpty) return all;
+    return all.where((p) {
+      final fields = [
+        p['name'] as String,
+        p['address'] as String,
+        (p['area'] as Map)['name'] as String,
+      ];
+      return fields.any((f) => f.toLowerCase().contains(q));
+    }).toList();
+  }
+
+  /// GET /areas (?near=area_id): all areas, or the areas around one (its
+  /// sample `near_ids`, else the area and the others in its city). In the
+  /// real API this is a PostGIS query around the pin.
+  List<_Row> _areasNear(Map<String, String> params) {
+    final nearId = int.tryParse(params['near'] ?? '');
+    if (nearId == null) return _areas.map(_areaJson).toList();
+    final center =
+        _areas.where((a) => a['id'] == nearId).firstOrNull ??
+        (throw TikumApiException(404, 'Not found: /areas/$nearId'));
+    final nearIds = center['near_ids'];
+    if (nearIds is List) {
+      return [
+        for (final id in nearIds)
+          if (_areas.where((a) => a['id'] == id).firstOrNull case final a?)
+            _areaJson(a),
+      ];
+    }
+    return [
+      _areaJson(center),
+      for (final a in _areas)
+        if (!identical(a, center) && a['city'] == center['city']) _areaJson(a),
+    ];
   }
 }

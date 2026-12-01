@@ -60,20 +60,25 @@ class Session {
     this.rescheduledFrom,
     this.replaceNote,
     this.sampleNow,
+    this.editedAt,
   });
 
   factory Session.fromJson(Json json) => Session(
     id: json['id'] as String,
     host: ProfileSummary.fromJson(asJson(json['host'])),
-    category: Category.fromJson(asJson(json['category'])),
+    category: json['category'] == null
+        ? Category.none
+        : Category.fromJson(asJson(json['category'])),
     customCategory: json['custom_category'] as String?,
-    area: Area.fromJson(asJson(json['area'])),
-    name: json['name'] as String,
+    area: json['area'] == null
+        ? Area.none
+        : Area.fromJson(asJson(json['area'])),
+    name: json['name'] as String? ?? '',
     description: json['description'] as String? ?? '',
     coverPhotoPath: json['cover_photo_path'] as String?,
     startTime: parseTime(json['start_time']),
     endTime: parseTime(json['end_time']),
-    placeName: json['place_name'] as String,
+    placeName: json['place_name'] as String? ?? '',
     address: json['address'] as String? ?? '',
     locationNote: json['location_note'] as String?,
     feeType: json['fee_type'] as String,
@@ -109,6 +114,7 @@ class Session {
         : SessionLink.fromJson(asJson(json['rescheduled_from'])),
     replaceNote: json['replace_note'] as String?,
     sampleNow: parseTimeOrNull(json['sample_now']),
+    editedAt: parseTimeOrNull(json['edited_at']),
   );
 
   // Columns of `sessions`.
@@ -180,10 +186,27 @@ class Session {
   /// frame). Null for normal sessions, which use [tikumNow].
   final DateTime? sampleNow;
 
+  /// Sample-only: when a draft was last saved ("Edited Thu 13 Nov"). The
+  /// real API would need an `updated_at` column for this.
+  final DateTime? editedAt;
+
   // Convenience getters.
 
   /// The moment the getters below compare against.
   DateTime get now => sampleNow ?? tikumNow();
+
+  bool get isDraft => status == 'draft';
+
+  /// False for a draft saved before a category was chosen ([category] is
+  /// then [Category.none]).
+  bool get hasCategory => category.id != Category.none.id;
+
+  /// False for a draft saved before a location was chosen ([area] is then
+  /// [Area.none] and [placeName] is empty).
+  bool get hasLocation => area.id != Area.none.id && placeName.isNotEmpty;
+
+  /// [name], or "Untitled session" for a draft without a name.
+  String get displayName => name.trim().isEmpty ? 'Untitled session' : name;
 
   bool get isFree => feeType == 'free';
   bool get isPerPerson => feeType == 'per_person';
@@ -256,12 +279,36 @@ class Session {
   /// Cover photo, or the category image when there is none.
   String get coverImage => coverPhotoPath ?? category.imagePath;
 
+  /// The `sessions` columns as a POST /sessions body (host again, restoring
+  /// a deleted draft). Times are ISO 8601 with +07:00.
+  Json toBody() => {
+    'category_id': hasCategory ? category.id : null,
+    'custom_category': customCategory,
+    'area_id': area.id == Area.none.id ? null : area.id,
+    'name': name.isEmpty ? null : name,
+    'description': description.isEmpty ? null : description,
+    'cover_photo_path': coverPhotoPath,
+    'start_time': timeToJson(startTime),
+    'end_time': timeToJson(endTime),
+    'place_name': placeName.isEmpty ? null : placeName,
+    'address': address.isEmpty ? null : address,
+    'location_note': locationNote,
+    'fee_type': feeType,
+    'fee_amount': feeAmount,
+    'min_participants': minParticipants,
+    'max_participants': maxParticipants,
+    'reserved_slots': reservedSlots,
+    'privacy': privacy,
+    'auto_cancel': autoCancel,
+    'confirmation_deadline': timeToJson(confirmationDeadline),
+  };
+
   Json toJson() => {
     'id': id,
     'host': host.toJson(),
-    'category': category.toJson(),
+    'category': hasCategory ? category.toJson() : null,
     'custom_category': customCategory,
-    'area': area.toJson(),
+    'area': area.id == Area.none.id ? null : area.toJson(),
     'name': name,
     'description': description,
     'cover_photo_path': coverPhotoPath,
@@ -293,5 +340,6 @@ class Session {
     'rescheduled_from': rescheduledFrom?.toJson(),
     'replace_note': replaceNote,
     'sample_now': timeToJson(sampleNow),
+    'edited_at': timeToJson(editedAt),
   };
 }

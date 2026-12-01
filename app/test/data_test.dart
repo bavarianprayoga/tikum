@@ -206,6 +206,492 @@ void main() {
       expect(feed.sections.first.key, 'popular_near_you');
       expect(feed.sections.first.subtitle, 'Sessions near Pondok Aren');
     });
+
+    test('HostActions.deleteDraft and restoreDraft refresh drafts', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final sub = container.listen(draftsProvider, (_, _) {});
+      addTearDown(sub.close);
+      final before = await container.read(draftsProvider.future);
+      expect(before.map((d) => d.displayName).toList(), [
+        'Untitled session',
+        'Futsal Night',
+      ]);
+      final actions = container.read(hostActionsProvider);
+      final body = await actions.deleteDraft('d-futsal-night');
+      final afterDelete = await container.read(draftsProvider.future);
+      expect(afterDelete.map((d) => d.displayName).toList(), [
+        'Untitled session',
+      ]);
+      await actions.restoreDraft(body);
+      final restored = await container.read(draftsProvider.future);
+      expect(restored.map(draftMetaLabel).toList(), [
+        'Sat 15 Nov, 19:00 · Edited Fri 14 Nov',
+        'Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov',
+      ]);
+    });
+
+    test('HostActions.reschedule sends Jakarta times', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final actions = container.read(hostActionsProvider);
+      final created = await actions.reschedule(
+        's17',
+        start: DateTime.utc(2025, 11, 22, 7),
+        end: DateTime.utc(2025, 11, 22, 9),
+      );
+      expect(sessionRangeLabel(created), 'Sat 22 Nov, 14:00–16:00');
+      expect(dayTimeLabel(created.confirmationDeadline), 'Sat 22 Nov, 13:00');
+      final old = await container.read(sessionProvider('s17').future);
+      expect(old.isRescheduled, isTrue);
+    });
+  });
+
+  group('host routes', () {
+    Matcher apiError(int code, [String? message]) => throwsA(
+      isA<TikumApiException>()
+          .having((e) => e.statusCode, 'statusCode', code)
+          .having((e) => e.message, 'message', message ?? anything),
+    );
+
+    Future<List<Session>> mySessions() async =>
+        asJsonList(await api.get('/me/sessions'))
+            .map(Session.fromJson)
+            .toList();
+
+    Future<List<Session>> drafts() async => asJsonList(
+      await api.get('/me/sessions', query: const {'status': 'draft'}),
+    ).map(Session.fromJson).toList();
+
+    Future<SessionParticipants> participants(String id) async =>
+        SessionParticipants.fromJson(
+          asJson(await api.get('/sessions/$id/participants')),
+        );
+
+    const newSession = <String, Object?>{
+      'name': 'Sunday Futsal',
+      'category_id': 1,
+      'area_id': 13,
+      'place_name': 'Leo Sport Hall Futsal & Badminton',
+      'address': 'Jl. Raya Kby. Lama No.182, Cipulir',
+      'start_time': '2025-11-23T19:00:00+07:00',
+      'end_time': '2025-11-23T21:00:00+07:00',
+      'fee_type': 'per_person',
+      'fee_amount': 50000,
+      'min_participants': 4,
+      'max_participants': 8,
+      'privacy': 'open',
+    };
+
+    test(
+      'POST /sessions creates a session that appears in /me/sessions',
+      () async {
+        final created = Session.fromJson(
+          asJson(await api.post('/sessions', body: newSession)),
+        );
+        expect(created.status, 'open');
+        expect(created.isHost, isTrue);
+        expect(created.joinedCount, 1);
+        expect(created.area.name, 'Cipulir');
+        expect(dayTimeLabel(created.confirmationDeadline), 'Sun 23 Nov, 18:00');
+        expect((await mySessions()).map((s) => s.id), contains(created.id));
+        expect((await getSession(created.id)).name, 'Sunday Futsal');
+      },
+    );
+
+    test('POST /sessions checks the required fields', () async {
+      await expectLater(
+        api.post('/sessions', body: {...newSession, 'name': ''}),
+        apiError(422, 'Give your session a name'),
+      );
+      await expectLater(
+        api.post('/sessions', body: {...newSession, 'category_id': null}),
+        apiError(422, 'Choose a category so people can find it'),
+      );
+      await expectLater(
+        api.post('/sessions', body: {...newSession, 'place_name': null}),
+        apiError(422, 'Add where the session happens'),
+      );
+      await expectLater(
+        api.post(
+          '/sessions',
+          body: {...newSession, 'start_time': '2025-11-14T08:00:00+07:00'},
+        ),
+        apiError(422, 'This time has already passed. Pick a time after now.'),
+      );
+    });
+
+    test('drafts: list, save, delete, restore, publish', () async {
+      final initial = await drafts();
+      expect(initial.map((d) => d.displayName).toList(), [
+        'Untitled session',
+        'Futsal Night',
+      ]);
+      expect(initial.first.isDraft, isTrue);
+      expect(initial.first.hasCategory, isFalse);
+      expect(initial.first.hasLocation, isFalse);
+      expect(
+        draftMetaLabel(initial.first),
+        'Sat 15 Nov, 19:00 · Edited Fri 14 Nov',
+      );
+      expect(
+        draftMetaLabel(initial.last),
+        'Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov',
+      );
+      final mine = (await mySessions()).map((s) => s.id);
+      expect(mine, isNot(contains('d-untitled')));
+
+      final saved = Session.fromJson(
+        asJson(
+          await api.post(
+            '/sessions',
+            body: {'name': 'Padel Night', 'status': 'draft'},
+          ),
+        ),
+      );
+      expect(saved.status, 'draft');
+      expect((await drafts()).first.id, saved.id);
+
+      final body = asJson(await api.delete('/sessions/d-futsal-night'));
+      expect(
+        (await drafts()).map((d) => d.id),
+        isNot(contains('d-futsal-night')),
+      );
+      final restored = Session.fromJson(
+        asJson(await api.post('/sessions', body: body)),
+      );
+      expect(restored.displayName, 'Futsal Night');
+      expect(
+        draftMetaLabel(restored),
+        'Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov',
+      );
+
+      await expectLater(api.delete('/sessions/s17'), apiError(409));
+
+      final published = Session.fromJson(
+        asJson(
+          await api.patch(
+            '/sessions/${restored.id}',
+            body: {
+              'area_id': 13,
+              'place_name': 'Leo Sport Hall Futsal & Badminton',
+              'address': 'Jl. Raya Kby. Lama No.182, Cipulir',
+            },
+          ),
+        ),
+      );
+      expect(published.status, 'open');
+      expect(published.joinedCount, 1);
+      expect((await mySessions()).map((s) => s.id), contains(restored.id));
+      expect((await drafts()).map((d) => d.id), isNot(contains(restored.id)));
+    });
+
+    test('Car Meetup is under minimum after its deadline', () async {
+      final s = await getSession('s17');
+      expect(s.isPastDeadline, isTrue);
+      expect(s.joinedCount, 2);
+      expect(s.minParticipants, 4);
+      expect(s.autoCancel, isFalse);
+      expect(s.status, 'open');
+      expect(dayTimeLabel(s.confirmationDeadline), 'Fri 14 Nov, 14:00');
+    });
+
+    test(
+      'reschedule creates a new session and invites the old participants',
+      () async {
+        final created = Session.fromJson(
+          asJson(
+            await api.post(
+              '/sessions/s17/reschedule',
+              body: {
+                'start_time': '2025-11-22T14:00:00+07:00',
+                'end_time': '2025-11-22T16:00:00+07:00',
+                'confirmation_deadline': '2025-11-22T13:00:00+07:00',
+                'auto_cancel': true,
+              },
+            ),
+          ),
+        );
+        expect(created.id, isNot('s17'));
+        expect(created.name, 'Car Meetup');
+        expect(created.status, 'open');
+        expect(created.autoCancel, isTrue);
+        expect(created.rescheduledFromId, 's17');
+        expect(created.rescheduledFrom?.id, 's17');
+        expect(created.joinedCount, 1);
+
+        final old = await getSession('s17');
+        expect(old.status, 'rescheduled');
+        expect(old.rescheduledTo?.id, created.id);
+
+        final p = await participants(created.id);
+        expect(p.invited.map((e) => e.id).toList(), ['u-bima']);
+        expect(p.invited.single.source, 'reschedule');
+        expect(p.invited.single.status, 'pending');
+      },
+    );
+
+    test('reschedule into the past fails with the exact message', () async {
+      await expectLater(
+        api.post(
+          '/sessions/s17/reschedule',
+          body: {
+            'start_time': '2025-11-14T19:00:00+07:00',
+            'end_time': '2025-11-14T21:00:00+07:00',
+          },
+        ),
+        apiError(422, 'This time has already passed. Pick a time after now.'),
+      );
+      expect((await getSession('s17')).status, 'open');
+    });
+
+    test('cancel needs a reason', () async {
+      await expectLater(
+        api.post('/sessions/s17/cancel', body: {'cancel_reason': '  '}),
+        apiError(422),
+      );
+      await expectLater(api.post('/sessions/s17/cancel'), apiError(422));
+      final cancelled = Session.fromJson(
+        asJson(
+          await api.post(
+            '/sessions/s17/cancel',
+            body: {'cancel_reason': 'Not enough people could join this week'},
+          ),
+        ),
+      );
+      expect(cancelled.status, 'cancelled');
+      expect(cancelled.cancelReason, 'Not enough people could join this week');
+    });
+
+    test(
+      'in-place edits follow the only-decrease / only-increase rules',
+      () async {
+        Future<Object?> edit(Map<String, Object?> body) =>
+            api.patch('/sessions/s19', body: body);
+        await expectLater(
+          edit({'fee_amount': 70000}),
+          apiError(422, 'The price can only decrease.'),
+        );
+        await expectLater(
+          edit({'min_participants': 5}),
+          apiError(422, 'The minimum can only decrease.'),
+        );
+        await expectLater(
+          edit({'max_participants': 5}),
+          apiError(422, 'The maximum can only increase.'),
+        );
+        await expectLater(
+          edit({'reserved_slots': 0}),
+          apiError(422, 'Reserved spots can only increase.'),
+        );
+        await expectLater(
+          edit({'start_time': '2025-11-23T10:00:00+07:00'}),
+          apiError(422),
+        );
+        final updated = Session.fromJson(
+          asJson(
+            await edit({
+              'name': 'Coffee Cupping',
+              'fee_amount': 50000,
+              'max_participants': 8,
+              'reserved_slots': 2,
+              'start_time': '2025-11-22T10:00:00+07:00',
+            }),
+          ),
+        );
+        expect(updated.feeAmount, 50000);
+        expect(updated.maxParticipants, 8);
+        expect(updated.reservedSlots, 2);
+        final free = Session.fromJson(asJson(await edit({'fee_type': 'free'})));
+        expect(free.isFree, isTrue);
+        expect(free.feeAmount, 0);
+      },
+    );
+
+    test('Coffee Cupping participants, approve and reject', () async {
+      final s = await getSession('s19');
+      expect(slotsCaption(s), '4/6 joined · incl. 1 reserved · min 4');
+      expect(s.description, startsWith('We taste four single-origin coffees'));
+
+      final p = await participants('s19');
+      expect(p.requests.map((e) => e.user.username).toList(), [
+        'andre.padel',
+        'dita.w',
+      ]);
+      expect(p.requests.map((e) => e.subtitle).toList(), [
+        'Attended 12 of 13 · 2 mutual friends',
+        'New to Tikum · no sessions yet',
+      ]);
+      expect(p.joined.map((e) => e.id).toList(), [
+        'u-alvin',
+        'u-nadia',
+        'u-sari',
+      ]);
+      expect(p.joined.first.isHost, isTrue);
+      expect(p.joined.first.subtitle, 'Attended 24 of 24');
+      expect(p.reservedSlots, 1);
+      expect(p.takenCount, 4);
+      expect(p.spotsLeft, 2);
+
+      final approved = SessionParticipants.fromJson(
+        asJson(
+          await api.patch(
+            '/sessions/s19/participants/u-andre',
+            body: {'status': 'joined'},
+          ),
+        ),
+      );
+      expect(approved.joined.map((e) => e.id), contains('u-andre'));
+      expect(approved.takenCount, 5);
+
+      final rejected = SessionParticipants.fromJson(
+        asJson(
+          await api.patch(
+            '/sessions/s19/participants/u-dita',
+            body: {'status': 'rejected'},
+          ),
+        ),
+      );
+      expect(rejected.requests, isEmpty);
+      final undone = SessionParticipants.fromJson(
+        asJson(
+          await api.patch(
+            '/sessions/s19/participants/u-dita',
+            body: {'status': 'pending'},
+          ),
+        ),
+      );
+      expect(undone.requests.single.id, 'u-dita');
+    });
+
+    test('approving a request on the full Board Game Night fails', () async {
+      final p = await participants('s1-full');
+      expect(p.isFull, isTrue);
+      expect(p.joined.length, 8);
+      expect(p.requests.map((e) => e.id).toList(), ['u-andre', 'u-dita']);
+      await expectLater(
+        api.patch(
+          '/sessions/s1-full/participants/u-andre',
+          body: {'status': 'joined'},
+        ),
+        apiError(409),
+      );
+    });
+
+    test('Board Game Night today has five joined', () async {
+      final p = await participants('s1');
+      expect(p.joined.map((e) => e.user.firstName).toList(), [
+        'Alvin',
+        'Raka',
+        'Lina',
+        'Bima',
+        'Nadia',
+      ]);
+      final s = await getSession('s1');
+      expect(
+        s.description,
+        'Casual board games, beginners welcome. We teach every game.',
+      );
+      expect(s.spotsLeft, 3);
+    });
+
+    test('attendance save sets attended', () async {
+      final past = await getSession('s22');
+      expect(past.isEnded, isTrue);
+      expect(sessionRangeLabel(past), 'Fri 7 Nov, 19:00–22:00');
+      expect(past.joinedCount, 7);
+      final before = await participants('s22');
+      expect(before.joined.every((e) => e.attended == null), isTrue);
+
+      final saved = SessionParticipants.fromJson(
+        asJson(
+          await api.put(
+            '/sessions/s22/attendance',
+            body: {
+              'attended': {'u-tika': false, 'u-sari': true},
+            },
+          ),
+        ),
+      );
+      ParticipantEntry entry(String id) =>
+          saved.joined.firstWhere((e) => e.id == id);
+      expect(entry('u-tika').attended, isFalse);
+      expect(entry('u-sari').attended, isTrue);
+      expect(entry('u-dita').attended, isNull);
+
+      await expectLater(
+        api.put(
+          '/sessions/s19/attendance',
+          body: {
+            'attended': {'u-sari': true},
+          },
+        ),
+        apiError(409),
+      );
+    });
+
+    test('friends to invite to Board Game Night', () async {
+      Future<List<FriendEntry>> friends() async => asJsonList(
+        await api.get('/friends', query: const {'session_id': 's1'}),
+      ).map(FriendEntry.fromJson).toList();
+      final list = await friends();
+      expect(list.map((f) => f.user.name).toList(), [
+        'Tika',
+        'Dimas',
+        'Sari',
+        'Kevin',
+      ]);
+      expect(list.map((f) => f.nextSessionLabel).toList(), [
+        'Hosting Morning Run 5K · Sun',
+        'Going to Badminton Doubles · Sat',
+        'Going to Coffee Cupping · 22 Nov',
+        'Hosting Karaoke Night · Thu',
+      ]);
+      expect(list.any((f) => f.invited), isFalse);
+      await api.post('/sessions/s1/invitations', body: {'user_id': 'u-tika'});
+      final after = await friends();
+      expect(after.firstWhere((f) => f.id == 'u-tika').invited, isTrue);
+      await expectLater(
+        api.post('/sessions/s1/invitations', body: {'user_id': 'u-yoga'}),
+        apiError(403),
+      );
+    });
+
+    test('places and areas for the location picker', () async {
+      final leo = asJsonList(
+        await api.get('/places', query: const {'q': 'leo'}),
+      ).map(Place.fromJson).toList();
+      expect(leo.map((p) => p.name).toList(), [
+        'Leo Sport Hall Futsal & Badminton',
+        'Leo Sport Futsal',
+        'Leo Sport Center',
+        'Leo Sports Badminton',
+      ]);
+      expect(leo.first.area.name, 'Cipulir');
+      expect(
+        leo.first.subtitle,
+        'Jl. Raya Kby. Lama No.182, Cipulir, Kota Jakarta Selatan',
+      );
+      expect(leo[1].subtitle, 'Pondok Kacang Timur, Kota Tangerang Selatan');
+
+      final seduh = asJsonList(
+        await api.get('/places', query: const {'q': 'seduh lab'}),
+      ).map(Place.fromJson).toList();
+      expect(seduh.single.area.name, 'Kebayoran Lama');
+
+      final near = asJsonList(
+        await api.get('/areas', query: const {'near': '13'}),
+      ).map(Area.fromJson).toList();
+      expect(near.map((a) => a.name).toList(), [
+        'Cipulir',
+        'Grogol Selatan',
+        'Kebayoran Lama Utara',
+        'Kebayoran Lama Selatan',
+        'Ulujami',
+        'Petukangan Utara',
+      ]);
+      expect(near.last.district, 'Pesanggrahan');
+    });
   });
 
   test('initialsOf matches the Figma avatars', () {

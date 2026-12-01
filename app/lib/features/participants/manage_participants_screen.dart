@@ -1,0 +1,193 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/format.dart';
+import '../../core/models/models.dart'
+    show ParticipantEntry, Session, SessionParticipants;
+import '../../core/providers.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/bars.dart';
+import '../../core/widgets/buttons.dart';
+import '../../core/widgets/feedback.dart';
+import '../../core/widgets/icon.dart';
+import '../../core/widgets/labels.dart';
+import '../../core/widgets/rows.dart';
+import 'participant_avatars.dart';
+
+/// Participants of a session I host (Figma 11a, 11a full, 11d approve,
+/// 11e reject with Undo): join requests, joined people with the host first,
+/// and reserved spots.
+class ManageParticipantsScreen extends ConsumerWidget {
+  const ManageParticipantsScreen({super.key, required this.sessionId});
+
+  final String sessionId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider(sessionId)).value;
+    final async = ref.watch(participantsProvider(sessionId));
+    final participants = async.value;
+
+    final Widget body;
+    if (session != null && participants != null) {
+      body = _ParticipantsBody(session: session, participants: participants);
+    } else if (async.hasError) {
+      body = const SingleChildScrollView(
+        child: TikumEmptyState(
+          icon: TikumIcons.alert,
+          title: "Couldn't load the participants",
+        ),
+      );
+    } else {
+      body = const Center(
+        child: CircularProgressIndicator(color: TikumColors.accent),
+      );
+    }
+
+    return Scaffold(
+      appBar: TikumPageHeader(
+        title: 'Participants',
+        subtitle: session == null
+            ? null
+            : '${session.name} · ${dayTimeLabel(session.startTime)}',
+      ),
+      body: body,
+      bottomNavigationBar: TikumActionBar(
+        primaryLabel: 'Invite friends',
+        onPrimary: () => context.push('/session/$sessionId/invite'),
+      ),
+    );
+  }
+}
+
+class _ParticipantsBody extends ConsumerWidget {
+  const _ParticipantsBody({required this.session, required this.participants});
+
+  final Session session;
+  final SessionParticipants participants;
+
+  Future<void> _approve(
+    BuildContext context,
+    HostActions actions,
+    ParticipantEntry entry,
+  ) async {
+    try {
+      await actions.respondToRequest(session.id, entry.id, true);
+    } on TikumApiException catch (e) {
+      if (context.mounted) showTikumToast(context, e.message);
+    }
+  }
+
+  Future<void> _reject(
+    BuildContext context,
+    HostActions actions,
+    ParticipantEntry entry,
+  ) async {
+    try {
+      await actions.respondToRequest(session.id, entry.id, false);
+      if (!context.mounted) return;
+      showTikumToast(
+        context,
+        'Request from ${entry.user.firstName} declined',
+        actionLabel: 'Undo',
+        onAction: () {
+          actions
+              .restoreRequest(session.id, entry.id)
+              .catchError((Object _) => participants);
+        },
+      );
+    } on TikumApiException catch (e) {
+      if (context.mounted) showTikumToast(context, e.message);
+    }
+  }
+
+  String _requestsSubtitle() {
+    final spots = participants.spotsLeft;
+    final deadline =
+        'Approve before ${dayTimeLabel(session.confirmationDeadline)}';
+    return spots == 0
+        ? '$deadline · No spots left.'
+        : '$deadline · ${spotsLeftLabel(spots)}';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final actions = ref.read(hostActionsProvider);
+    final p = participants;
+    final requests = p.requests;
+    final full = p.isFull;
+    final reserved = p.reservedSlots;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (full && requests.isNotEmpty) ...[
+            TikumNotice(
+              title: "Session is full, so you can't approve requests",
+              body:
+                  'All ${p.maxParticipants} spots are taken. Raise the '
+                  'maximum in Edit session, or decline the request.',
+            ),
+            const SizedBox(height: 20),
+          ],
+          if (requests.isNotEmpty) ...[
+            TikumSectionTitle(
+              'Requests · ${requests.length}',
+              subtitle: _requestsSubtitle(),
+            ),
+            const SizedBox(height: 4),
+            for (final r in requests)
+              TikumUserRow(
+                key: ValueKey('request-${r.id}'),
+                initials: r.user.initials,
+                avatarColor: avatarColorFor(r.id),
+                name: r.user.name,
+                subtitle: r.subtitle,
+                trailing: TikumApproveButtons(
+                  onReject: () => _reject(context, actions, r),
+                  onApprove: full ? null : () => _approve(context, actions, r),
+                ),
+              ),
+            const SizedBox(height: 20),
+          ],
+          TikumSectionTitle('Joined · ${p.takenCount} of ${p.maxParticipants}'),
+          const SizedBox(height: 4),
+          for (final j in p.joined)
+            TikumUserRow(
+              key: ValueKey('joined-${j.id}'),
+              initials: j.user.initials,
+              avatarColor: j.isHost && session.isHost
+                  ? selfAvatarColor
+                  : avatarColorFor(j.id),
+              name: j.isHost && session.isHost
+                  ? '${j.user.name} (you)'
+                  : j.user.name,
+              subtitle: j.subtitle,
+              trailing: j.isHost
+                  ? const TikumTag('HOST')
+                  : TikumIconButton(
+                      icon: TikumIcons.chat,
+                      semanticLabel: 'Message ${j.user.firstName}',
+                      onPressed: () =>
+                          showTikumToast(context, 'Chat comes in milestone 4'),
+                    ),
+            ),
+          if (reserved > 0)
+            TikumUserRow(
+              initials: 'R',
+              avatarColor: TikumColors.surfaceMuted,
+              name: reserved == 1
+                  ? '1 reserved spot'
+                  : '$reserved reserved spots',
+              subtitle: reserved == 1
+                  ? 'For someone joining outside Tikum'
+                  : 'For people joining outside Tikum',
+            ),
+        ],
+      ),
+    );
+  }
+}

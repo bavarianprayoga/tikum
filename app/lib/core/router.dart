@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tikum/features/sessions/host_routes.dart';
 
 import '../features/auth/auth_state.dart';
 import '../features/auth/login_screen.dart';
@@ -14,6 +15,8 @@ import '../features/discover/discover_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/sessions/create_session_screen.dart';
+import '../features/sessions/drafts_sheet.dart';
+import '../features/sessions/location_screens.dart';
 import '../features/sessions/my_sessions_screen.dart';
 import '../features/sessions/session_detail_screen.dart';
 import '../features/users/profile_screen.dart';
@@ -81,8 +84,11 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
           ),
           StatefulShellBranch(
             routes: [
+              // The Create tab opens the create entry sheet instead of this
+              // branch (see _AppShell); a direct /create link opens the form.
               GoRoute(
                 path: '/create',
+                redirect: (context, state) => '/create/new',
                 builder: (context, state) => const CreateSessionScreen(),
               ),
             ],
@@ -131,6 +137,32 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
         path: '/profile',
         builder: (context, state) => const ProfileScreen(),
       ),
+      GoRoute(
+        path: '/create/new',
+        builder: (context, state) {
+          final params = state.uri.queryParameters;
+          return CreateSessionScreen(
+            key: ValueKey(state.uri.toString()),
+            draftId: params['draft'],
+            hostAgainId: params['hostAgain'],
+          );
+        },
+      ),
+      GoRoute(
+        path: '/create/location',
+        builder: (context, state) =>
+            LocationMapScreen(initial: state.extra as PickedLocation?),
+      ),
+      GoRoute(
+        path: '/create/location/search',
+        builder: (context, state) => const LocationSearchScreen(),
+      ),
+      GoRoute(
+        path: '/create/location/details',
+        builder: (context, state) =>
+            LocationDetailsScreen(initial: state.extra! as PickedLocation),
+      ),
+      ...hostRoutes,
       if (kDebugMode) ...[
         GoRoute(
           path: '/dev/components',
@@ -200,7 +232,13 @@ class _AppShell extends ConsumerWidget {
       body: navigationShell,
       bottomNavigationBar: TikumTabBar(
         currentIndex: index,
-        onTap: (i) => navigationShell.goBranch(i, initialLocation: i == index),
+        onTap: (i) {
+          if (i == 2) {
+            showCreateEntry(context, ref);
+            return;
+          }
+          navigationShell.goBranch(i, initialLocation: i == index);
+        },
       ),
     );
   }
