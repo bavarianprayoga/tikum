@@ -7,6 +7,7 @@ import {
   Session,
   SessionNotCancellable,
   SessionNotEditable,
+  SessionNotReschedulable,
   UNDER_MINIMUM,
   availableSlots,
   feePerPerson,
@@ -15,6 +16,7 @@ import {
   type SessionPatch,
   type SessionRules,
   type SessionState,
+  type SessionStatus,
 } from './session.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -492,6 +494,99 @@ describe('Session', () => {
         expect(() =>
           stored().checkAreaNearPin([12, 13], { ...place, ...other }),
         ).toThrow(AreaNotNearPin);
+    });
+  });
+
+  describe('reschedule', () => {
+    const NEW = '7a2d4c1e-3b5f-4e6a-8c9d-0e1f2a3b4c55';
+    const times = { startTime: at(72), endTime: at(74) };
+
+    it('copies the old fields, reserved_slots included, applies the body and leaves the old session rescheduled', () => {
+      const old = stored({
+        reservedSlots: 2,
+        confirmationDeadline: at(40),
+        coverPhotoPath: `${ID}/0b8e6c2d-1f3a-4b5c-9d7e-2a4f6b8c0d11.png`,
+      });
+      const before = { ...old.toState() };
+      const cover = `${NEW}/1c9f7d3e-2a4b-4c6d-8e0f-3b5a7c9d1e22.png`;
+      const replacement = old.reschedule(
+        NEW,
+        { ...times, locationNote: null },
+        cover,
+        RULES,
+      );
+      expect(replacement.toState()).toEqual({
+        ...before,
+        ...times,
+        id: NEW,
+        status: 'open',
+        joinedCount: 1,
+        // Not copied: the default for the new start, and the cover's copy.
+        confirmationDeadline: at(71),
+        coverPhotoPath: cover,
+        locationNote: null,
+      });
+      expect(old.toState()).toEqual({ ...before, status: 'rescheduled' });
+    });
+
+    it('takes the body’s deadline, and defaults an omitted or null one from the new start', () => {
+      const deadline = (fields: SessionPatch) =>
+        stored({ confirmationDeadline: at(40) })
+          .reschedule(NEW, { ...times, ...fields }, null, RULES)
+          .toState().confirmationDeadline;
+      expect(deadline({ confirmationDeadline: at(60) })).toEqual(at(60));
+      expect(deadline({ confirmationDeadline: null })).toEqual(at(71));
+      // A replacement with the same details still gets a fresh deadline.
+      expect(
+        stored({ confirmationDeadline: at(40) })
+          .reschedule(NEW, {}, null, RULES)
+          .toState().confirmationDeadline,
+      ).toEqual(at(47));
+    });
+
+    it.each<[SessionStatus, boolean]>([
+      ['open', true],
+      ['confirmed', true],
+      ['draft', false],
+      ['cancelled', false],
+      ['rescheduled', false],
+      ['finished', false],
+    ])('reschedules a %s session before its start: %s', (status, allowed) => {
+      const run = () => stored({ status }).reschedule(NEW, times, null, RULES);
+      if (allowed) expect(run).not.toThrow();
+      else expect(run).toThrow(SessionNotReschedulable);
+    });
+
+    it('refuses a session that has started, and a second reschedule', () => {
+      const started = stored();
+      expect(() =>
+        started.reschedule(NEW, times, null, { ...RULES, now: at(48) }),
+      ).toThrow(SessionNotReschedulable);
+      const old = stored();
+      old.reschedule(NEW, times, null, RULES);
+      expect(() => old.reschedule(NEW, times, null, RULES)).toThrow(
+        SessionNotReschedulable,
+      );
+    });
+
+    it('runs the full open validation on the replacement and changes nothing when it fails', () => {
+      const old = stored();
+      const before = { ...old.toState() };
+      const fail = (fields: SessionPatch) =>
+        paths(() => old.reschedule(NEW, fields, null, RULES));
+      // Less than 1 hour away: on start_time only, not on the default deadline.
+      expect(fail({ startTime: at(0.5), endTime: at(2) })).toEqual([
+        'start_time',
+      ]);
+      expect(fail({ endTime: at(47) })).toEqual(['end_time']);
+      expect(fail({ name: null, feeAmount: 500 })).toEqual([
+        'name',
+        'fee_amount',
+      ]);
+      expect(fail({ confirmationDeadline: at(-1) })).toEqual([
+        'confirmation_deadline',
+      ]);
+      expect(old.toState()).toEqual(before);
     });
   });
 

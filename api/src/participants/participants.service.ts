@@ -255,10 +255,20 @@ export class ParticipantsService {
       const created =
         invitees.length === 0
           ? []
-          : await this.invitations.insertFriendInvitations(trx, id, invitees);
+          : await this.invitations.insertInvitations(
+              trx,
+              id,
+              'friend',
+              invitees,
+            );
       await this.notifications.notify(
         trx,
-        { type: 'invitation', session: session.toNotice(), actorId: hostId },
+        {
+          type: 'invitation',
+          source: 'friend',
+          session: session.toNotice(),
+          actorId: hostId,
+        },
         invitees,
       );
       return {

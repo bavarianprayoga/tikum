@@ -31,6 +31,15 @@ export const ImagePath = {
     return `${folder}/${randomUUID()}.${IMAGE_EXTENSIONS[contentType]}`;
   },
 
+  /**
+   * The path of a copy of `path` in `folder`: the same object name, so a
+   * session and its replacement can tell that their covers are the same
+   * image (objects.md § Session, `replacement_changes`).
+   */
+  copyTo(path: string, folder: string): string {
+    return `${folder}/${path.slice(path.indexOf('/') + 1)}`;
+  },
+
   isIn(path: string, folder: string): boolean {
     const [first, name, ...rest] = path.split('/');
     return (

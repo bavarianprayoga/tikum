@@ -6,6 +6,7 @@ import { startOfJakartaDay } from '../common/time.js';
 import type { Database, Executor } from '../database/executor.js';
 import { JobScheduler } from '../jobs/job-scheduler.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { InvitationRepository } from '../participants/data/invitation.repository.js';
 import { AreaRepository } from '../reference/data/area.repository.js';
 import { CategoryRepository } from '../reference/data/category.repository.js';
 import type { LatLng } from '../reference/domain/places-provider.js';
@@ -41,7 +42,7 @@ import {
 } from './domain/session.js';
 
 /**
- * Session use cases: docs/backend/api/sessions.md (UC-04, UC-06) and
+ * Session use cases: docs/backend/api/sessions.md (UC-04, UC-06, UC-07) and
  * `GET /me/sessions`. Jobs and notifications are written in the transaction
  * of the change that causes them (architecture.md § Side effects).
  */
@@ -58,6 +59,7 @@ export class SessionsService {
     private readonly uploads: UploadsService,
     private readonly scheduler: JobScheduler,
     private readonly notifications: NotificationsService,
+    private readonly invitations: InvitationRepository,
   ) {}
 
   get(viewer: Viewer, id: string): Promise<SessionView> {
@@ -143,11 +145,10 @@ export class SessionsService {
       session.cancel(reason, new Date());
       await this.sessions.update(trx, session);
       // Read as they expire: they're notified with the joined participants.
-      const requesters = await this.sessions.closeForCancel(
-        trx,
-        session,
-        userId,
-      );
+      const requesters = await this.sessions.close(trx, session, {
+        event: 'cancelled',
+        senderId: userId,
+      });
       const joined = await this.sessions.participantIds(trx, id, 'joined');
       await this.notifications.notify(
         trx,
@@ -160,6 +161,89 @@ export class SessionsService {
         [...joined, ...requesters],
       );
       return this.find(trx, { userId, origin: null }, id);
+    });
+  }
+
+  /**
+   * `POST /sessions/{id}/reschedule` (UC-07): a replacement published as by
+   * `POST /sessions`, with the old fields merged with `fields`; the old
+   * session `rescheduled` and closed; its joined participants invited to
+   * the replacement. Order of checks: `404` / `403 NOT_HOST`, `409
+   * SESSION_NOT_RESCHEDULABLE`, `400 VALIDATION_FAILED`, then the area rule
+   * when `fields` sends the place, pin or area.
+   */
+  async reschedule(
+    userId: string,
+    id: string,
+    fields: SessionPatch,
+  ): Promise<SessionView> {
+    const replacementId = randomUUID();
+    const editsLocation =
+      fields.placeId !== undefined ||
+      fields.location !== undefined ||
+      fields.areaId !== undefined;
+    // Storage and Google are asked before the transaction, which never waits
+    // on HTTP, from an unlocked read, and only for a session the transaction
+    // would reschedule. The transaction checks again under the lock; a copy
+    // it then doesn't reference is left for `storage-orphans`.
+    const old = await this.sessions.find(this.db, id);
+    const reschedulable =
+      old?.hostId === userId && old.isBeforeStart(new Date());
+    const place =
+      reschedulable && editsLocation
+        ? await this.lookUpPlaceArea({
+            placeId:
+              fields.placeId === undefined ? old.placeId : fields.placeId,
+            location:
+              fields.location === undefined ? old.location : fields.location,
+            areaId: fields.areaId === undefined ? old.areaId : fields.areaId,
+          })
+        : null;
+    const cover =
+      reschedulable && old.coverPhotoPath !== null
+        ? await this.uploads.copyCover(old.coverPhotoPath, replacementId)
+        : null;
+    const rules = await this.rules();
+
+    return this.db.transaction().execute(async (trx) => {
+      const session = await this.lockAsHost(trx, userId, id);
+      const replaced = session.toNotice();
+      const replacement = session.reschedule(
+        replacementId,
+        fields,
+        cover,
+        rules,
+      );
+      // The old session's pin and area were checked when it was saved.
+      if (editsLocation) await this.checkAreaNearPin(trx, replacement, place);
+      await this.sessions.insert(trx, replacement, session.id);
+      await this.publish(trx, replacement, rules.now);
+      await this.sessions.update(trx, session);
+      // The requesters whose request expires aren't notified (UC-07).
+      await this.sessions.close(trx, session, {
+        event: 'rescheduled',
+        senderId: userId,
+      });
+      const invitees = await this.sessions.rescheduleInvitees(trx, session);
+      if (invitees.length > 0)
+        await this.invitations.insertInvitations(
+          trx,
+          replacement.id,
+          'reschedule',
+          invitees,
+        );
+      await this.notifications.notify(
+        trx,
+        {
+          type: 'invitation',
+          source: 'reschedule',
+          replaced: { name: replaced.name, startTime: replaced.startTime },
+          session: replacement.toNotice(),
+          actorId: userId,
+        },
+        invitees,
+      );
+      return this.find(trx, { userId, origin: null }, replacement.id);
     });
   }
 

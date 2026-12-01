@@ -28,8 +28,8 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 ## Access control
 
 - `storage.objects` has RLS enabled and Tikum adds **no policies**. The app can't list, read private objects, write or delete with its own key.
-- Writes happen only through signed upload URLs issued by the API ([uploads.md](api/uploads.md)). The signed token authorises exactly one path, without a policy ([Supabase: storage access control](https://supabase.com/docs/guides/storage/security/access-control)).
-- The API uses `SUPABASE_SECRET_KEY` (server-only) for `createSignedUploadUrl`, `createSignedUrls`, `exists` and `remove`, through [`@supabase/storage-js`](https://supabase.com/docs/reference/javascript/storage-from-upload) with the key in the `apikey` header ([Supabase: API keys](https://supabase.com/docs/guides/api/api-keys)). The adapter (`SupabaseObjectStorage`) implements the `ObjectStorage` port in `src/uploads/`.
+- The app writes only through signed upload URLs issued by the API ([uploads.md](api/uploads.md)); the API itself writes only the cover copy of a reschedule ([§ Retention](#retention-and-cleanup)). The signed token authorises exactly one path, without a policy ([Supabase: storage access control](https://supabase.com/docs/guides/storage/security/access-control)).
+- The API uses `SUPABASE_SECRET_KEY` (server-only) for `createSignedUploadUrl`, `createSignedUrls`, `exists`, `copy` and `remove`, through [`@supabase/storage-js`](https://supabase.com/docs/reference/javascript/storage-from-upload) with the key in the `apikey` header ([Supabase: API keys](https://supabase.com/docs/guides/api/api-keys)). The adapter (`SupabaseObjectStorage`) implements the `ObjectStorage` port in `src/uploads/`.
 
 ## Upload flow
 
@@ -54,6 +54,7 @@ Image transformations (resized thumbnails) are a paid Supabase feature and aren'
 | --- | --- |
 | Avatar or cover replaced or removed | Old object deleted after the database commit. |
 | Draft deleted | Its cover deleted after commit. |
+| Session rescheduled | The old cover is copied to the new session's folder under the same object name (`{old_id}/{name}` → `{new_id}/{name}`) before the transaction, so each session owns its object and a later cover change on one never deletes the other's. A copy left unreferenced by a failed transaction goes to `storage-orphans`. |
 | Message unsent | Its attachment objects deleted after commit. |
 | Upload never referenced (app crashed, user cancelled) | `storage-orphans` job, daily: deletes objects older than 24 h whose path isn't referenced by any row ([jobs.md](jobs.md#storage-orphans)). |
 | Chat media of old sessions | Open item (design decision 18: how long photos and videos are kept). The 1 GB free-plan storage fills quickly with real use. |
