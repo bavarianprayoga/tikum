@@ -1,0 +1,33 @@
+info:
+  name: Delete draft
+  type: http
+  seq: 6
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/sessions/{{draftId}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Deletes a draft and, after the commit, its cover: [`DELETE /sessions/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#delete-sessionsid). Run **Save draft** first.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Deleted |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `NOT_HOST` | The caller doesn't host the session |
+  | 404 | `NOT_FOUND` | No such session, or someone else's draft |
+  | 409 | `NOT_A_DRAFT` | The session is published; cancel it instead |

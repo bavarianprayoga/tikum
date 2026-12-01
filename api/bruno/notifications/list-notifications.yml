@@ -1,0 +1,56 @@
+info:
+  name: List notifications
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/notifications?tab=sessions&needs_action=false&limit=10"
+  params:
+    - name: tab
+      value: sessions
+      type: query
+    - name: needs_action
+      value: "false"
+      type: query
+    - name: limit
+      value: "10"
+      type: query
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        // The guest's join request from Participation → Join session, answered since.
+        const request = (res.body.items || []).find(
+          (n) => n.type === "join_request" && n.session && n.session.id === bru.getVar("participationSessionId"),
+        );
+        if (request) bru.setVar("notificationId", request.id);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items
+      operator: isArray
+    - expression: res.body.unread_counts.sessions
+      operator: isNumber
+    - expression: res.body.unread_counts.friends
+      operator: isNumber
+    - expression: res.body.unread_counts.system
+      operator: isNumber
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The feed of one tab: [`GET /notifications`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/notifications.md#get-notifications), items [Notification](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#notification). Run the **Participation** folder first: its guest's join request to the signed-in user's session was approved, so it's in the `needs_action=false` group, and the after-response script stores its id as `notificationId` for **Mark notification**. `needs_action=true` returns the "Needs your action" group instead; without it, both. `unread_counts` covers every tab, whatever the filters.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items, next_cursor, unread_counts }`, newest first |
+  | 400 | `VALIDATION_FAILED` | `tab` isn't a tab, `needs_action` isn't `true` or `false`, a bad `cursor` or `limit` |

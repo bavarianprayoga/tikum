@@ -1,0 +1,178 @@
+# App integration
+
+How the Flutter app (Android only) connects to Supabase, the Tikum API, FCM and the device. This is the app's side of the contracts in [backend/](../backend/api/README.md).
+
+**Scope.** The screens, navigation and state management are being built in PRs #3–#9 with mock data. Those PRs use `go_router`, `flutter_riverpod`, `share_plus` and `add_2_calendar`. They're on hold until the backend endpoints exist, and are then wired to the API as described here. UI structure decisions stay in those PRs' review. This page covers what the app has to do to talk to the backend correctly.
+
+## Layout
+
+```text
+app/lib/
+  main.dart            bootstrap: Supabase.initialize, Firebase.initializeApp, ProviderScope, router
+  core/                config, API client, auth state, time and money formatting, push, deep links
+  features/<feature>/  screens, widgets, state, and the feature's API calls and models
+```
+
+`features/activities` predates design decision 2.1 (the UI says "session" everywhere, and the tab is Sessions).
+
+## Configuration
+
+Build-time values come from `app/env.json` through `flutter run --dart-define-from-file=env.json` (template: `app/env.example.json`, gitignored). They're read with `String.fromEnvironment` ([Flutter: dart-define](https://docs.flutter.dev/deployment/flavors#using-dart-define)).
+
+| Key | Value |
+| --- | --- |
+| `API_URL` | API origin without `/v1`. Emulator: `http://10.0.2.2:3000`. |
+| `SUPABASE_URL` | Supabase API URL. Emulator: `http://10.0.2.2:54321`. |
+| `SUPABASE_PUBLISHABLE_KEY` | Publishable key. Safe in the app: every table has RLS with no policies, except reading `messages` as a member ([database.md § RLS](../backend/database.md#row-level-security)). |
+| `GOOGLE_WEB_CLIENT_ID` | *When Google sign-in lands.* The OAuth web client id, passed as `serverClientId` so Google returns an ID token Supabase accepts. |
+
+Firebase is configured with `flutterfire configure`, which writes `android/app/google-services.json` and `lib/firebase_options.dart` ([FlutterFire: setup](https://firebase.google.com/docs/flutter/setup)). Those files identify the Firebase project and aren't secrets. The Admin SDK service account (`*firebase-adminsdk*.json`) belongs to the API and is gitignored.
+
+`android:usesCleartextTraffic` (or a network security config for `10.0.2.2`) is needed for the local `http://` URLs in debug builds only.
+
+## Packages
+
+| Concern | Package | Notes |
+| --- | --- | --- |
+| Auth, Realtime, Storage | [`supabase_flutter`](https://pub.dev/packages/supabase_flutter) | Persists and refreshes the session. Never used for table queries. |
+| Google sign-in | [`google_sign_in`](https://pub.dev/packages/google_sign_in) | Native account picker, then `signInWithIdToken`. |
+| HTTP | [`dio`](https://pub.dev/packages/dio) | Interceptors for the token and the retry on `401`. `http` works too, with a wrapper. |
+| JSON models | [`json_serializable`](https://pub.dev/packages/json_serializable) | `@JsonSerializable(fieldRename: FieldRename.snake)` matches the API's snake_case. |
+| Push | [`firebase_messaging`](https://pub.dev/packages/firebase_messaging), [`flutter_local_notifications`](https://pub.dev/packages/flutter_local_notifications) | FCM token and messages; notification channels and foreground display. |
+| Media | [`image_picker`](https://pub.dev/packages/image_picker) | Uses the Android Photo Picker, so no storage permission (design decision 16). Compression and video thumbnails need a further package, to be chosen with the chat media open item (design decision 18). |
+| Calendar, share | `add_2_calendar`, `share_plus` | Already in the PRs. Calendar insert intent without permission (design decision 8.2). |
+| Client ids | [`uuid`](https://pub.dev/packages/uuid) | v4 ids for messages ([chats.md](../backend/api/chats.md#post-chatsidmessages)). |
+
+## Authentication
+
+The app talks to Supabase Auth directly. The API never sees passwords ([conventions.md § Authentication](../backend/api/conventions.md#authentication)).
+
+```dart
+await Supabase.initialize(url: Env.supabaseUrl, anonKey: Env.supabasePublishableKey);
+final auth = Supabase.instance.client.auth;
+```
+
+| Flow | Calls |
+| --- | --- |
+| Sign up | `auth.signUp(email: …, password: …, data: {'name': …, 'username': …})`. The name and username go into `user_metadata` so onboarding can pre-fill them after email confirmation. |
+| Log in | `auth.signInWithPassword(email: …, password: …)` |
+| Continue with Google | `GoogleSignIn` (with `serverClientId`) → `idToken` → `auth.signInWithIdToken(provider: OAuthProvider.google, idToken: …, accessToken: …)` ([Supabase: Google login, Flutter](https://supabase.com/docs/guides/auth/social-login/auth-google?platform=flutter)) |
+| Forgot password | `auth.resetPasswordForEmail(email, redirectTo: 'tikum://auth-callback')`, then `auth.updateUser(UserAttributes(password: …))` after the `passwordRecovery` event |
+| Change password | `auth.updateUser(UserAttributes(password: …))` |
+| Log out | `DELETE /v1/me/device-token/{token}`, then `auth.signOut()` |
+
+`tikum://auth-callback` needs an intent filter for the `tikum` scheme in `AndroidManifest.xml` and an entry in `auth.additional_redirect_urls` in `supabase/config.jsonc` (and the hosted project's URL configuration) ([Supabase: deep linking](https://supabase.com/docs/guides/auth/native-mobile-deep-linking?platform=flutter)). Email confirmation is off locally (`enable_confirmations: false`). Whether it's on in production is undecided.
+
+### From session to profile
+
+`auth.onAuthStateChange` drives the router:
+
+1. No session → Log in.
+2. Session → `GET /v1/me`.
+   - `200` → Home (or the pending deep link).
+   - `404 PROFILE_NOT_FOUND` → onboarding: name and username (pre-filled from `user_metadata` or the Google profile), then Choose interests (skippable, design decision 12) → `POST /v1/me`. `409 USERNAME_TAKEN` keeps the user on the username field ([me.md](../backend/api/me.md#post-me)).
+3. `signedOut` → clear cached data and go to Log in.
+
+## API client
+
+| Rule | Behaviour |
+| --- | --- |
+| Base URL | `${API_URL}/v1` |
+| Token | `Authorization: Bearer ${auth.currentSession!.accessToken}` on every request. `supabase_flutter` refreshes it before expiry. |
+| `401 UNAUTHENTICATED` | `auth.refreshSession()` once and repeat the request. A second `401` signs the user out. |
+| `403 PROFILE_REQUIRED` | Go to onboarding. |
+| Errors | Parse the body into `ApiException(statusCode, code, message, issues)`. The UI picks copy by `code`. `message` is never shown ([conventions.md § Errors](../backend/api/conventions.md#errors)). `VALIDATION_FAILED` maps `issues[].path` to form fields. |
+| Lists | Collection responses are `{ items, next_cursor }`. Infinite lists request `cursor=next_cursor` until it's `null` ([pagination](../backend/api/conventions.md#collections-and-pagination)). |
+| Retries | Only idempotent requests are retried automatically: `GET`, the state transitions listed as idempotent, and `POST /chats/{id}/messages` with the same `id`. `POST /sessions` isn't; the Create button stays disabled while it's in flight ([conventions.md § Idempotency](../backend/api/conventions.md#idempotency-and-retries)). |
+
+Responses always contain every documented field, with `null` where there's no value, so models don't need defaults for missing keys.
+
+## Time and money
+
+The API sends UTC instants. The app shows them in **Asia/Jakarta**, not in the device's zone ([conventions.md § Time](../backend/api/conventions.md#time)). Asia/Jakarta has been UTC+7 without daylight saving since 1964, so a fixed offset is exact and the `timezone` package isn't needed:
+
+```dart
+const wib = Duration(hours: 7);
+
+/// Wall-clock time in Jakarta, for display with DateFormat.
+DateTime toWib(DateTime instant) => instant.toUtc().add(wib);
+
+/// A date and time picked in the UI (Jakarta wall clock) as the instant to send.
+DateTime fromWib(int y, int m, int d, int h, int min) =>
+    DateTime.utc(y, m, d, h, min).subtract(wib);
+```
+
+`toWib` returns a `DateTime` flagged UTC whose fields are the Jakarta wall time. Format it with `DateFormat` and never call `.toLocal()` on it. Date-only parameters (`date=2026-11-15`) are the Jakarta calendar date. "Today" in the Sessions tab is `toWib(DateTime.now())`'s date.
+
+Money is integer rupiah. Formatting (`Rp500k`, `Rp62.5k`) follows the Figma copy. For `split_total`, show `fee_per_person` from the API instead of computing it.
+
+## Realtime chat
+
+One `postgres_changes` channel per open chat screen, filtered by `chat_room_id`, plus a catch-up fetch (`after=`) on open and on every reconnect. Details and the snippet: [realtime.md](../backend/realtime.md#subscribing-from-the-app).
+
+## Uploads
+
+[uploads.md](../backend/api/uploads.md) has the contract. The app's side:
+
+1. Pick with the system picker. Compress photos, check video length (≤ 60 s) and extract a JPEG thumbnail for videos.
+2. `POST /v1/uploads` per file → `uploadToSignedUrl(path, token, file)`.
+3. Send the returned `path` to the endpoint that records it.
+
+For chat, generate the message `id` first, because it's part of each attachment's path. Upload every item and each video's thumbnail, then `POST /v1/chats/{room}/messages` with that `id`. If the send fails, retry with the same `id`: the files are already there and the API won't create a duplicate.
+
+## Push notifications
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant FCM
+    participant API
+    App->>App: requestPermission() (Android 13+)
+    App->>FCM: getToken()
+    App->>API: PUT /v1/me/device-token
+    FCM-->>App: onTokenRefresh
+    App->>API: PUT /v1/me/device-token
+    API->>FCM: send (notification + data)
+    FCM-->>App: tray (background) / onMessage (foreground)
+```
+
+- **Permission.** Android 13+ needs `POST_NOTIFICATIONS` at runtime: `FirebaseMessaging.instance.requestPermission()`. Ask after onboarding, not on first launch.
+- **Token.** Register after sign-in, on every app start, and on `onTokenRefresh`. Unregister before sign-out ([me.md](../backend/api/me.md#put-medevice-token)).
+- **Channels.** Create one channel per settings type at startup with `flutter_local_notifications`: `session_updates`, `reminders`, `invitations`, `messages`, `recommendations`, with localised names. The API sets `channelId` accordingly ([notifications.md § Push](../backend/notifications.md#push-fcm)). Set the default channel in the manifest (`com.google.firebase.messaging.default_notification_channel_id`).
+- **Background and killed.** Messages carry a `notification` block, so Android shows them without app code.
+- **Foreground.** `FirebaseMessaging.onMessage` delivers them to the app. Show an in-app banner, or nothing when the user is already on that chat or session.
+- **Taps.** `FirebaseMessaging.instance.getInitialMessage()` (cold start) and `onMessageOpenedApp` (background) give the `data` map. Route by `data.type`: `message` → chat `chat_room_id`; `friend_request`/`friend_accepted` → Notifications, Friends tab; everything else with a `session_id` → that session. Then refresh the Notifications badge.
+
+([FlutterFire: Cloud Messaging](https://firebase.google.com/docs/cloud-messaging/flutter/client), [receive messages](https://firebase.google.com/docs/cloud-messaging/flutter/receive))
+
+## Invite links and deep links
+
+Design decision 8.1: an invite link opens the session page, needs an account, and opens the Play Store page when Tikum isn't installed.
+
+| Piece | Status |
+| --- | --- |
+| Link format | `https://{domain}/s/{session_id}`. Domain TBD. |
+| Android App Links | `<intent-filter android:autoVerify="true">` for `https://{domain}/s/*` in `AndroidManifest.xml`. The domain serves `/.well-known/assetlinks.json` with the package name `com.tikum.tikum` and the SHA-256 fingerprint of each signing certificate (debug, release, Play App Signing) ([Android: App Links](https://developer.android.com/training/app-links/verify-android-applinks)). |
+| Not installed | The browser opens the same URL. That page redirects to the Play Store listing. No deferred deep linking (design decision 8.1). |
+| Logged out | Keep the pending link, run log in or sign-up and onboarding, then open it. |
+| Routing | `go_router` route `/s/:id` → the session page, which calls `GET /v1/sessions/{id}`. `404 NOT_FOUND` shows "Session not available". |
+
+The API can serve `assetlinks.json` and the redirect page once the domain exists, outside the `/v1` prefix. Release builds are currently signed with the debug key (README § Building), so verified links need the real release key first.
+
+## Calendar and share
+
+Both run on the device with data the app already has (thesis §3.3.4c). No API call.
+
+- **Add to calendar** (design decision 8.2): `add_2_calendar` with name, start and end (instants, so the calendar app converts them correctly), venue name and address, and a description naming the host plus, for `open` and `request` sessions, the invite link.
+- **Share invite link** (design decision 8.1): `share_plus` with the name, date, time (formatted in WIB), venue and link. Not offered for `friend_only` sessions. Android 13+ shows its own copy confirmation, so the "Link copied" snackbar is shown only below API 33.
+
+## Data freshness
+
+There's no offline mode in v1. Lists (Home, Sessions, Inbox, Notifications) load on open, on pull-to-refresh, when the app returns to the foreground, and when a push for that area arrives. The open chat is the only live screen. The session page refetches after every action the user takes on it, since responses return the updated [Session](../backend/api/objects.md#session).
+
+## References
+
+- Supabase Flutter: [reference](https://supabase.com/docs/reference/dart/introduction), [Google sign-in](https://supabase.com/docs/guides/auth/social-login/auth-google?platform=flutter), [deep linking](https://supabase.com/docs/guides/auth/native-mobile-deep-linking?platform=flutter), [Realtime](https://supabase.com/docs/reference/dart/subscribe), [Storage uploadToSignedUrl](https://pub.dev/documentation/supabase_flutter/latest/supabase_flutter/StorageFileApi/uploadToSignedUrl.html)
+- FlutterFire: [setup](https://firebase.google.com/docs/flutter/setup), [Cloud Messaging](https://firebase.google.com/docs/cloud-messaging/flutter/client)
+- Android: [App Links](https://developer.android.com/training/app-links), [notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission), [notification channels](https://developer.android.com/develop/ui/views/notifications/channels), [photo picker](https://developer.android.com/training/data-storage/shared/photopicker)
+- Flutter: [deep linking](https://docs.flutter.dev/ui/navigation/deep-linking), [go_router](https://pub.dev/packages/go_router), [Riverpod](https://riverpod.dev/)

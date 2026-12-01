@@ -10,14 +10,52 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Installs the pnpm version pinned in package.json#packageManager
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
-          cache: npm
-      - run: npm ci
-      - run: npm run lint -w api
-      - run: npm test -w api
-      - run: npm run build -w api
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter api lint
+      - run: pnpm --filter api test
+      - run: pnpm --filter api build
+
+  db:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # config.jsonc points auth.signing_keys_path at this file. With the path
+      # set, the CLI writes the key into it and needs the file to exist.
+      - name: Generate a throwaway ES256 signing key
+        run: |
+          echo '[]' > supabase/signing_keys.json
+          pnpm exec supabase gen signing-key --algorithm ES256 --append
+      # Applies the migrations and seed.sql. Only Postgres, Auth, Storage and
+      # the API gateway (SUPABASE_URL, JWKS) are needed by the tests.
+      - name: Start Supabase
+        run: pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Write api/.env from the local stack
+        run: |
+          eval "$(pnpm exec supabase status -o env)"
+          {
+            echo "DATABASE_URL=$DB_URL"
+            echo "SUPABASE_URL=$API_URL"
+            echo "SUPABASE_SECRET_KEY=$SECRET_KEY"
+            echo "GOOGLE_MAPS_API_KEY=unused-in-ci"
+          } > api/.env
+      - name: Database types match the migrations
+        run: |
+          pnpm --filter api db:types
+          git diff --exit-code -- api/src/database/database.types.ts
+      - run: pnpm --filter api test:integration
+      - run: pnpm --filter api test:e2e
 
   app:
     runs-on: ubuntu-latest

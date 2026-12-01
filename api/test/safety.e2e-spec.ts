@@ -1,0 +1,868 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { Kysely, sql } from 'kysely';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { setupApp } from '../src/app.setup.js';
+import type { Database } from '../src/database/executor.js';
+import {
+  PlaceNotFound,
+  PlacesProvider,
+} from '../src/reference/domain/places-provider.js';
+
+const SUPABASE_URL = process.env.SUPABASE_URL!;
+const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
+const HOUR = 60 * 60 * 1000;
+const PIN = { lat: -6.2722, lng: 106.7183 };
+
+interface TestUser {
+  id: string;
+  token: string;
+}
+
+/** Creates a confirmed user through the Auth admin API and signs it in. */
+async function signUp(): Promise<TestUser> {
+  const email = `e2e-${randomUUID()}@example.com`;
+  const password = `pw-${randomUUID()}`;
+  const headers = { apikey: SECRET_KEY, 'content-type': 'application/json' };
+  const created = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ email, password, email_confirm: true }),
+  }).then((r) => r.json() as Promise<{ id: string }>);
+  const session = await fetch(
+    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+    { method: 'POST', headers, body: JSON.stringify({ email, password }) },
+  ).then((r) => r.json() as Promise<{ access_token: string }>);
+  return { id: created.id, token: session.access_token };
+}
+
+describe('Blocks and reports (e2e)', () => {
+  let app: INestApplication<App>;
+  let db: Kysely<Database>;
+  let nearArea: number;
+  const users: TestUser[] = [];
+  const places = {
+    autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
+    details: vi.fn<PlacesProvider['details']>(),
+    locate: vi.fn<PlacesProvider['locate']>(),
+  };
+
+  function as(caller: TestUser) {
+    const agent = request(app.getHttpServer());
+    const auth = { Authorization: `Bearer ${caller.token}` };
+    return {
+      get: (url: string) => agent.get(url).set(auth),
+      post: (url: string, body?: object) =>
+        agent.post(url).set(auth).send(body),
+      patch: (url: string, body: object) =>
+        agent.patch(url).set(auth).send(body),
+      delete: (url: string) => agent.delete(url).set(auth),
+    };
+  }
+
+  async function onboarded(name = 'Test'): Promise<TestUser> {
+    const caller = await signUp();
+    users.push(caller);
+    await as(caller)
+      .post('/v1/me', { username: `s${caller.id.slice(0, 8)}`, name })
+      .expect(201);
+    return caller;
+  }
+
+  /** An `open` session starting in 3 days. */
+  async function create(host: TestUser, overrides: object = {}) {
+    const start = new Date(Date.now() + 72 * HOUR);
+    start.setUTCMinutes(0, 0, 0);
+    const { body: session } = await as(host)
+      .post('/v1/sessions', {
+        status: 'open',
+        name: 'Badminton Doubles',
+        category_id: 1,
+        start_time: start.toISOString(),
+        end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
+        place_name: 'GOR Bintaro',
+        address:
+          'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan',
+        location: PIN,
+        area_id: nearArea,
+        fee_type: 'free',
+        min_participants: 2,
+        max_participants: 10,
+        privacy: 'open',
+        auto_cancel: false,
+        ...overrides,
+      })
+      .expect(201);
+    return session as { id: string };
+  }
+
+  const befriend = (a: TestUser, b: TestUser, status = 'accepted') =>
+    db
+      .insertInto('friendships')
+      .values({ requester_id: a.id, addressee_id: b.id, status })
+      .execute();
+
+  const participate = (sessionId: string, user: TestUser, status: string) =>
+    db
+      .insertInto('participations')
+      .values({
+        session_id: sessionId,
+        user_id: user.id,
+        status,
+        joined_at: status === 'joined' ? new Date() : null,
+        requested_at: status === 'pending' ? new Date() : null,
+      })
+      .execute();
+
+  const invite = (sessionId: string, user: TestUser) =>
+    db
+      .insertInto('invitations')
+      .values({
+        session_id: sessionId,
+        user_id: user.id,
+        source: 'friend',
+        status: 'pending',
+      })
+      .execute();
+
+  const participation = (sessionId: string, user: TestUser) =>
+    db
+      .selectFrom('participations')
+      .select('status')
+      .where('session_id', '=', sessionId)
+      .where('user_id', '=', user.id)
+      .executeTakeFirst()
+      .then((p) => p?.status ?? null);
+
+  const invitation = (sessionId: string, user: TestUser) =>
+    db
+      .selectFrom('invitations')
+      .select('status')
+      .where('session_id', '=', sessionId)
+      .where('user_id', '=', user.id)
+      .executeTakeFirst()
+      .then((i) => i?.status ?? null);
+
+  const pair = (a: TestUser, b: TestUser) =>
+    db
+      .selectFrom('friendships')
+      .selectAll()
+      .where(
+        sql<boolean>`least(requester_id, addressee_id) = least(${a.id}::uuid, ${b.id}::uuid)`,
+      )
+      .where(
+        sql<boolean>`greatest(requester_id, addressee_id) = greatest(${a.id}::uuid, ${b.id}::uuid)`,
+      )
+      .execute();
+
+  const blocks = (blocker: TestUser) =>
+    db
+      .selectFrom('blocks')
+      .select('blocked_id')
+      .where('blocker_id', '=', blocker.id)
+      .execute()
+      .then((rows) => rows.map((r) => r.blocked_id));
+
+  const softDelete = (user: TestUser) =>
+    db
+      .updateTable('profiles')
+      .set({ deleted_at: new Date() })
+      .where('id', '=', user.id)
+      .execute();
+
+  const code =
+    (expected: string) =>
+    ({ body }: { body: { code: string } }) =>
+      expect(body.code).toBe(expected);
+
+  beforeAll(async () => {
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PlacesProvider)
+      .useValue(places)
+      .compile();
+    app = moduleFixture.createNestApplication();
+    setupApp(app);
+    await app.init();
+    db = app.get(Kysely);
+    nearArea = await db
+      .selectFrom('areas')
+      .select('id')
+      .where('code', '=', '36.74.03.1004')
+      .executeTakeFirstOrThrow()
+      .then((a) => a.id);
+  });
+
+  beforeEach(() => {
+    places.locate.mockReset();
+    places.locate.mockRejectedValue(new PlaceNotFound());
+  });
+
+  afterAll(async () => {
+    const userIds = users.map((u) => u.id);
+    const sessions = (
+      await db
+        .selectFrom('sessions')
+        .select('id')
+        .where('host_id', 'in', userIds)
+        .execute()
+    ).map((s) => s.id);
+    await db
+      .deleteFrom('reports')
+      .where((eb) =>
+        eb.or([eb('reporter_id', 'in', userIds), eb('user_id', 'in', userIds)]),
+      )
+      .execute();
+    await db
+      .deleteFrom('notifications')
+      .where((eb) =>
+        eb.or([eb('user_id', 'in', userIds), eb('actor_id', 'in', userIds)]),
+      )
+      .execute();
+    if (sessions.length) {
+      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
+        db,
+      );
+      const rooms = db
+        .selectFrom('chat_rooms')
+        .select('id')
+        .where('session_id', 'in', sessions);
+      await db
+        .deleteFrom('messages')
+        .where('chat_room_id', 'in', rooms)
+        .execute();
+      await db
+        .deleteFrom('chat_rooms')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db
+        .deleteFrom('invitations')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db
+        .deleteFrom('participations')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
+    }
+    await db
+      .deleteFrom('friendships')
+      .where((eb) =>
+        eb.or([
+          eb('requester_id', 'in', userIds),
+          eb('addressee_id', 'in', userIds),
+        ]),
+      )
+      .execute();
+    await db
+      .deleteFrom('blocks')
+      .where((eb) =>
+        eb.or([
+          eb('blocker_id', 'in', userIds),
+          eb('blocked_id', 'in', userIds),
+        ]),
+      )
+      .execute();
+    await db
+      .deleteFrom('participations')
+      .where('user_id', 'in', userIds)
+      .execute();
+    await db
+      .deleteFrom('notification_settings')
+      .where('user_id', 'in', userIds)
+      .execute();
+    for (const id of userIds)
+      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
+        method: 'DELETE',
+        headers: { apikey: SECRET_KEY },
+      });
+    await app.close();
+  });
+
+  describe('POST /blocks', () => {
+    it('blocks silently, removing the friendship, invitations and pending requests between the two', async () => {
+      const caller = await onboarded();
+      const target = await onboarded('Bima');
+      const other = await onboarded();
+      await befriend(target, caller);
+
+      // The caller's sessions: the target's request, invitation and spot.
+      const requested = await create(caller);
+      await participate(requested.id, target, 'pending');
+      const invited = await create(caller);
+      await invite(invited.id, target);
+      const joined = await create(caller);
+      await as(target).post(`/v1/sessions/${joined.id}/join`).expect(200);
+      // The target's sessions: the caller's request and invitation.
+      const theirs = await create(target);
+      await participate(theirs.id, caller, 'pending');
+      const theirInvite = await create(target);
+      await invite(theirInvite.id, caller);
+      // Someone else's session is untouched.
+      const elsewhere = await create(other);
+      await participate(elsewhere.id, target, 'pending');
+      await invite(elsewhere.id, caller);
+      const notifications = await db
+        .selectFrom('notifications')
+        .select(sql<number>`count(*)::int`.as('n'))
+        .where('user_id', 'in', [caller.id, target.id])
+        .executeTakeFirstOrThrow();
+
+      const { body } = await as(caller)
+        .post('/v1/blocks', { user_id: target.id })
+        .expect(201);
+      expect(body).toEqual({
+        user: {
+          id: target.id,
+          username: `s${target.id.slice(0, 8)}`,
+          name: 'Bima',
+          photo_path: null,
+          photo_url: null,
+          is_friend: false,
+        },
+        created_at: expect.any(String),
+      });
+
+      expect(await blocks(caller)).toEqual([target.id]);
+      expect(await pair(caller, target)).toEqual([]);
+      expect(await participation(requested.id, target)).toBe('rejected');
+      expect(await invitation(invited.id, target)).toBe('expired');
+      expect(await participation(joined.id, target)).toBe('joined');
+      expect(await participation(theirs.id, caller)).toBeNull();
+      expect(await invitation(theirInvite.id, caller)).toBe('expired');
+      expect(await participation(elsewhere.id, target)).toBe('pending');
+      expect(await invitation(elsewhere.id, caller)).toBe('pending');
+      // The session chat stays shared.
+      const member = await db
+        .selectFrom('chat_members as m')
+        .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
+        .select('m.user_id')
+        .where('r.session_id', '=', joined.id)
+        .where('m.user_id', '=', target.id)
+        .executeTakeFirst();
+      expect(member).toBeDefined();
+      // Nobody is notified.
+      expect(
+        await db
+          .selectFrom('notifications')
+          .select(sql<number>`count(*)::int`.as('n'))
+          .where('user_id', 'in', [caller.id, target.id])
+          .executeTakeFirstOrThrow(),
+      ).toEqual(notifications);
+
+      // A repeat is 200 with the same block, and runs no effects.
+      const again = await create(caller);
+      await participate(again.id, target, 'pending');
+      const { body: repeat } = await as(caller)
+        .post('/v1/blocks', { user_id: target.id })
+        .expect(200);
+      expect(repeat).toEqual(body);
+      expect(await participation(again.id, target)).toBe('pending');
+
+      // Unblocking brings nothing back, and repeats as 204.
+      await as(caller).delete(`/v1/blocks/${target.id}`).expect(204);
+      await as(caller).delete(`/v1/blocks/${target.id}`).expect(204);
+      expect(await blocks(caller)).toEqual([]);
+      expect(await pair(caller, target)).toEqual([]);
+      expect(await participation(requested.id, target)).toBe('rejected');
+      expect(await invitation(invited.id, target)).toBe('expired');
+      expect(await participation(theirs.id, caller)).toBeNull();
+    });
+
+    it('lets a blocked user block the blocker back, one block per direction', async () => {
+      const a = await onboarded();
+      const b = await onboarded();
+      await as(a).post('/v1/blocks', { user_id: b.id }).expect(201);
+      await as(b).post('/v1/blocks', { user_id: a.id }).expect(201);
+      expect(await blocks(a)).toEqual([b.id]);
+      expect(await blocks(b)).toEqual([a.id]);
+      await as(b).delete(`/v1/blocks/${a.id}`).expect(204);
+      expect(await blocks(a)).toEqual([b.id]);
+    });
+
+    it('refuses the caller, unknown and deleted users, and bad bodies', async () => {
+      const caller = await onboarded();
+      await as(caller)
+        .post('/v1/blocks', { user_id: caller.id })
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+      const deleted = await onboarded();
+      await softDelete(deleted);
+      for (const id of [randomUUID(), deleted.id])
+        await as(caller)
+          .post('/v1/blocks', { user_id: id })
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+      for (const body of [
+        {},
+        { user_id: 'nope' },
+        { user_id: deleted.id, x: 1 },
+      ])
+        await as(caller)
+          .post('/v1/blocks', body)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+      expect(await blocks(caller)).toEqual([]);
+    });
+
+    it('leaves no friendship when a friend request and a block of the pair race', async () => {
+      const results = await Promise.all(
+        Array.from({ length: 4 }, async (_, i) => {
+          const blocker = await onboarded();
+          const blocked = await onboarded();
+          // Alternate who sends the request: the blocker or the blocked user.
+          const [from, to] = i % 2 ? [blocker, blocked] : [blocked, blocker];
+          const [friend, block] = await Promise.all([
+            as(from).post('/v1/friends', { user_id: to.id }),
+            as(blocker).post('/v1/blocks', { user_id: blocked.id }),
+          ]);
+          return {
+            friend: friend.status,
+            block: block.status,
+            rows: await pair(blocker, blocked),
+          };
+        }),
+      );
+      for (const r of results) {
+        expect([201, 404]).toContain(r.friend);
+        expect(r.block).toBe(201);
+        expect(r.rows).toEqual([]);
+      }
+    });
+  });
+
+  describe('DELETE /blocks/{user_id}', () => {
+    it('answers 204 without a block and 400 for a malformed id', async () => {
+      const caller = await onboarded();
+      await as(caller).delete(`/v1/blocks/${randomUUID()}`).expect(204);
+      await as(caller)
+        .delete('/v1/blocks/nope')
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+    });
+  });
+
+  describe('GET /blocks', () => {
+    it('lists the caller’s blocks newest first, page by page, deleted profiles included', async () => {
+      const caller = await onboarded();
+      const first = await onboarded();
+      const second = await onboarded();
+      const third = await onboarded();
+      for (const user of [first, second, third])
+        await as(caller).post('/v1/blocks', { user_id: user.id }).expect(201);
+      await softDelete(first);
+      // Someone else's block isn't listed.
+      await as(third).post('/v1/blocks', { user_id: caller.id }).expect(201);
+
+      const page1 = await as(caller).get('/v1/blocks?limit=2').expect(200);
+      expect(
+        page1.body.items.map((i: { user: { id: string } }) => i.user.id),
+      ).toEqual([third.id, second.id]);
+      expect(page1.body.items[0]).toEqual({
+        user: expect.objectContaining({ id: third.id, is_friend: false }),
+        created_at: expect.any(String),
+      });
+      expect(page1.body.next_cursor).toEqual(expect.any(String));
+      const page2 = await as(caller)
+        .get(`/v1/blocks?limit=2&cursor=${page1.body.next_cursor}`)
+        .expect(200);
+      expect(
+        page2.body.items.map((i: { user: { id: string } }) => i.user.id),
+      ).toEqual([first.id]);
+      expect(page2.body.next_cursor).toBeNull();
+
+      for (const query of ['cursor=nope', 'limit=0', 'x=1'])
+        await as(caller)
+          .get(`/v1/blocks?${query}`)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+    });
+  });
+
+  describe('POST /reports', () => {
+    const report = (id: string) =>
+      db
+        .selectFrom('reports')
+        .selectAll()
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+
+    it('reports a visible session, and a repeat while pending returns it unchanged', async () => {
+      const caller = await onboarded();
+      const host = await onboarded();
+      const session = await create(host);
+
+      const { body } = await as(caller)
+        .post('/v1/reports', {
+          session_id: session.id,
+          reason: 'misleading_or_fake',
+          details: "The venue doesn't exist.",
+          hide_session: true,
+        })
+        .expect(201);
+      expect(body).toEqual({
+        id: expect.any(String),
+        status: 'pending',
+        created_at: expect.any(String),
+      });
+      expect(await report(body.id)).toMatchObject({
+        reporter_id: caller.id,
+        session_id: session.id,
+        message_id: null,
+        user_id: null,
+        reason: 'misleading_or_fake',
+        details: "The venue doesn't exist.",
+        hide_session: true,
+        status: 'pending',
+      });
+
+      const { body: repeat } = await as(caller)
+        .post('/v1/reports', {
+          session_id: session.id,
+          reason: 'spam_or_advertising',
+        })
+        .expect(200);
+      expect(repeat).toEqual(body);
+      expect(await report(body.id)).toMatchObject({
+        reason: 'misleading_or_fake',
+        hide_session: true,
+      });
+
+      // Once reviewed, the same target can be reported again.
+      await db
+        .updateTable('reports')
+        .set({ status: 'reviewed' })
+        .where('id', '=', body.id)
+        .execute();
+      const { body: next } = await as(caller)
+        .post('/v1/reports', {
+          session_id: session.id,
+          reason: 'wrong_category',
+        })
+        .expect(201);
+      expect(next.id).not.toBe(body.id);
+      expect(await report(next.id)).toMatchObject({
+        details: null,
+        hide_session: false,
+      });
+    });
+
+    it('settles simultaneous reports of one target on one report', async () => {
+      const caller = await onboarded();
+      const host = await onboarded();
+      const session = await create(host);
+      const responses = await Promise.all(
+        [0, 1, 2].map(() =>
+          as(caller).post('/v1/reports', {
+            session_id: session.id,
+            reason: 'something_else',
+          }),
+        ),
+      );
+      expect(responses.map((r) => r.status).sort((x, y) => x - y)).toEqual([
+        200, 200, 201,
+      ]);
+      expect(new Set(responses.map((r) => r.body.id)).size).toBe(1);
+    });
+
+    it('answers 404 for sessions the caller may not see', async () => {
+      const caller = await onboarded();
+      const host = await onboarded();
+      const blocker = await onboarded();
+      const blocked = await onboarded();
+      const { body: draft } = await as(host)
+        .post('/v1/sessions', { status: 'draft', name: 'Draft' })
+        .expect(201);
+      const byBlocker = await create(blocker);
+      const byBlocked = await create(blocked);
+      await as(blocker).post('/v1/blocks', { user_id: caller.id }).expect(201);
+      await as(caller).post('/v1/blocks', { user_id: blocked.id }).expect(201);
+      for (const id of [draft.id, byBlocker.id, byBlocked.id, randomUUID()])
+        await as(caller)
+          .post('/v1/reports', { session_id: id, reason: 'something_else' })
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+      // The host may report their own draft.
+      await as(host)
+        .post('/v1/reports', { session_id: draft.id, reason: 'something_else' })
+        .expect(201);
+    });
+
+    it('reports users the caller may see, including one the caller blocked', async () => {
+      const caller = await onboarded();
+      const user = await onboarded();
+      const blockedByCaller = await onboarded();
+      const blocker = await onboarded();
+      const deleted = await onboarded();
+      await softDelete(deleted);
+      await as(caller)
+        .post('/v1/blocks', { user_id: blockedByCaller.id })
+        .expect(201);
+      await as(blocker).post('/v1/blocks', { user_id: caller.id }).expect(201);
+
+      for (const target of [user, blockedByCaller])
+        await as(caller)
+          .post('/v1/reports', {
+            user_id: target.id,
+            reason: 'asked_for_more_than_listed_fee',
+          })
+          .expect(201);
+      for (const id of [blocker.id, deleted.id, randomUUID()])
+        await as(caller)
+          .post('/v1/reports', { user_id: id, reason: 'something_else' })
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+      const { body } = await as(caller)
+        .post('/v1/reports', { user_id: caller.id, reason: 'something_else' })
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+      expect(body.issues).toEqual([
+        expect.objectContaining({ path: ['user_id'] }),
+      ]);
+    });
+
+    it('with block_user, blocks the user too, also on a repeat report', async () => {
+      const caller = await onboarded();
+      const user = await onboarded();
+      await befriend(caller, user);
+      const session = await create(caller);
+      await participate(session.id, user, 'pending');
+
+      const { body } = await as(caller)
+        .post('/v1/reports', {
+          user_id: user.id,
+          reason: 'harassment_or_unsafe_behaviour',
+        })
+        .expect(201);
+      expect(await blocks(caller)).toEqual([]);
+
+      const { body: repeat } = await as(caller)
+        .post('/v1/reports', {
+          user_id: user.id,
+          reason: 'something_else',
+          block_user: true,
+        })
+        .expect(200);
+      expect(repeat).toEqual(body);
+      expect(await report(body.id)).toMatchObject({
+        reason: 'harassment_or_unsafe_behaviour',
+      });
+      expect(await blocks(caller)).toEqual([user.id]);
+      expect(await pair(caller, user)).toEqual([]);
+      expect(await participation(session.id, user)).toBe('rejected');
+
+      // A new report with block_user on a user already blocked.
+      const other = await onboarded();
+      const { body: fresh } = await as(caller)
+        .post('/v1/reports', {
+          user_id: other.id,
+          reason: 'misleading_session_details',
+          block_user: true,
+        })
+        .expect(201);
+      expect(await report(fresh.id)).toMatchObject({ user_id: other.id });
+      expect((await blocks(caller)).sort()).toEqual([user.id, other.id].sort());
+      await as(caller)
+        .post('/v1/reports', {
+          user_id: other.id,
+          reason: 'something_else',
+          block_user: true,
+        })
+        .expect(200);
+      expect(await blocks(caller)).toHaveLength(2);
+    });
+
+    it('reports a message in a room the caller belongs to, not their own', async () => {
+      const host = await onboarded();
+      const sender = await onboarded();
+      const outsider = await onboarded();
+      const session = await create(host);
+      await as(sender).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const room = await db
+        .selectFrom('chat_rooms')
+        .select('id')
+        .where('session_id', '=', session.id)
+        .executeTakeFirstOrThrow();
+      const message = await db
+        .insertInto('messages')
+        .values({
+          id: randomUUID(),
+          chat_room_id: room.id,
+          sender_id: sender.id,
+          content: 'Transfer me first',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+
+      const { body } = await as(host)
+        .post('/v1/reports', {
+          message_id: message.id,
+          reason: 'asks_for_personal_or_payment_details',
+        })
+        .expect(201);
+      expect(await report(body.id)).toMatchObject({
+        message_id: message.id,
+        session_id: null,
+        user_id: null,
+      });
+      for (const [caller, id] of [
+        [outsider, message.id],
+        [host, randomUUID()],
+      ] as const)
+        await as(caller)
+          .post('/v1/reports', { message_id: id, reason: 'spam_or_scam' })
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+      const { body: own } = await as(sender)
+        .post('/v1/reports', { message_id: message.id, reason: 'spam_or_scam' })
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+      expect(own.issues).toEqual([
+        expect.objectContaining({ path: ['message_id'] }),
+      ]);
+    });
+
+    it('validates the target, reason, details and options', async () => {
+      const caller = await onboarded();
+      const user = await onboarded();
+      const session = await create(user);
+      const id = randomUUID();
+      const cases: [object, PropertyKey[]][] = [
+        [{ reason: 'something_else' }, []],
+        [
+          {
+            session_id: session.id,
+            user_id: user.id,
+            reason: 'something_else',
+          },
+          ['user_id'],
+        ],
+        [{ session_id: session.id, reason: 'spam_or_scam' }, ['reason']],
+        [{ user_id: user.id, reason: 'wrong_category' }, ['reason']],
+        [{ user_id: user.id }, ['reason']],
+        [
+          {
+            session_id: session.id,
+            reason: 'something_else',
+            details: 'x'.repeat(501),
+          },
+          ['details'],
+        ],
+        [
+          { user_id: user.id, reason: 'something_else', hide_session: true },
+          ['hide_session'],
+        ],
+        [
+          {
+            session_id: session.id,
+            reason: 'something_else',
+            block_user: true,
+          },
+          ['block_user'],
+        ],
+        [
+          { message_id: id, reason: 'spam_or_scam', block_user: true },
+          ['block_user'],
+        ],
+        [{ user_id: 'nope', reason: 'something_else' }, ['user_id']],
+        [{ user_id: user.id, reason: 'something_else', x: 1 }, []],
+      ];
+      for (const [body, path] of cases) {
+        const res = await as(caller)
+          .post('/v1/reports', body)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(res.body.issues).toContainEqual(
+          expect.objectContaining({ path }),
+        );
+      }
+      // details at the limit is fine.
+      await as(caller)
+        .post('/v1/reports', {
+          session_id: session.id,
+          reason: 'something_else',
+          details: 'x'.repeat(500),
+        })
+        .expect(201);
+      expect(
+        await db
+          .selectFrom('reports')
+          .select('id')
+          .where('reporter_id', '=', caller.id)
+          .execute(),
+      ).toHaveLength(1);
+    });
+  });
+
+  describe('the notification feed across a block', () => {
+    it('hides a blocked actor’s notifications from items, counts and marking, until unblocked', async () => {
+      const caller = await onboarded();
+      const actor = await onboarded('Andre');
+      const blocker = await onboarded();
+      // A notification from each, and one without an actor.
+      await as(actor).post('/v1/friends', { user_id: caller.id }).expect(201);
+      await as(blocker).post('/v1/friends', { user_id: caller.id }).expect(201);
+      await db
+        .insertInto('notifications')
+        .values({
+          user_id: caller.id,
+          type: 'terms_updated',
+          content: 'Terms updated',
+        })
+        .execute();
+      const feed = () =>
+        as(caller)
+          .get('/v1/notifications?tab=friends')
+          .expect(200)
+          .then((r) => r.body);
+      const meCount = () =>
+        as(caller)
+          .get('/v1/me')
+          .expect(200)
+          .then((r) => r.body.unread_notification_count as number);
+      const before = await feed();
+      expect(before.items).toHaveLength(2);
+      expect(before.unread_counts.friends).toBe(2);
+      expect(await meCount()).toBe(3);
+      const fromActor = before.items.find(
+        (n: { actor: { id: string } }) => n.actor.id === actor.id,
+      ).id;
+
+      // The caller blocks one actor, and the other blocks the caller.
+      await as(caller).post('/v1/blocks', { user_id: actor.id }).expect(201);
+      await as(blocker).post('/v1/blocks', { user_id: caller.id }).expect(201);
+      const hidden = await feed();
+      expect(hidden.items).toEqual([]);
+      expect(hidden.unread_counts.friends).toBe(0);
+      expect(await meCount()).toBe(1);
+      await as(caller)
+        .patch(`/v1/notifications/${fromActor}`, { is_read: true })
+        .expect(404)
+        .expect(code('NOT_FOUND'));
+      await as(caller).post('/v1/notifications/read').expect(204);
+      expect(await meCount()).toBe(0);
+      const rows = await db
+        .selectFrom('notifications')
+        .select(['actor_id', 'is_read'])
+        .where('user_id', '=', caller.id)
+        .execute();
+      expect(rows).toHaveLength(3);
+      for (const row of rows) expect(row.is_read).toBe(row.actor_id === null);
+
+      // Unblocking brings them back, still unread.
+      await as(caller).delete(`/v1/blocks/${actor.id}`).expect(204);
+      await as(blocker).delete(`/v1/blocks/${caller.id}`).expect(204);
+      const back = await feed();
+      expect(back.items).toHaveLength(2);
+      expect(back.unread_counts.friends).toBe(2);
+      expect(await meCount()).toBe(2);
+      await as(caller)
+        .patch(`/v1/notifications/${fromActor}`, { is_read: true })
+        .expect(200);
+    });
+  });
+});

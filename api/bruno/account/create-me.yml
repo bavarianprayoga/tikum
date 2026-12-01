@@ -1,0 +1,42 @@
+info:
+  name: Create my profile
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/me"
+  body:
+    type: json
+    data: |-
+      {
+        "username": "alvin",
+        "name": "Alvin",
+        "home_district_code": "36.74.03",
+        "interest_category_ids": [1, 2]
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: in
+      value: "201, 409"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Onboarding: creates the caller's profile, interests and default notification settings: [`POST /me`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#post-me), response object [Me](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#me). Run **Supabase Auth → Sign in** first. The body is the contract example; `36.74.03` (Pondok Aren) is in the seed. The first run answers `201`, every later one `409 PROFILE_EXISTS`.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | Profile created |
+  | 400 | `VALIDATION_FAILED` | Malformed or unknown field, unknown `home_district_code` or category id, duplicate category ids |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 409 | `PROFILE_EXISTS` | The caller already has a profile |
+  | 409 | `USERNAME_TAKEN` | Another user has the username (case-insensitive) |

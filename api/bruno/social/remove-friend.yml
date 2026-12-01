@@ -1,0 +1,31 @@
+info:
+  name: Remove friend
+  type: http
+  seq: 7
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/friends/{{friendshipId}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Unfriends the guest: [`DELETE /friends/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#delete-friendsid). Declines (addressee), cancels (requester) or unfriends (either); the row is deleted and nobody is notified. Run **Accept friend request** first.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Deleted |
+  | 400 | `VALIDATION_FAILED` | Malformed id |
+  | 404 | `NOT_FOUND` | No such friendship, or the caller isn't one of the two |

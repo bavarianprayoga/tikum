@@ -1,0 +1,154 @@
+import { z } from 'zod';
+import { cursorSchema, limitSchema } from '../../common/pagination.js';
+import {
+  lat,
+  lng,
+  placeIdParamSchema,
+} from '../../reference/http/reference.schemas.js';
+
+// docs/backend/api/sessions.md. These schemas check the per-field formats
+// (types, lengths, enum values). Required fields, cross-field and clock rules
+// depend on the status and, for PATCH, on the stored session, so the domain
+// checks them (`Session`). Strings are trimmed before validation
+// (conventions.md § Requests).
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+/** An RFC 3339 instant with any offset, normalised to UTC (conventions.md § Time). */
+const instant = z.iso
+  .datetime({ offset: true })
+  .transform((value) => new Date(value));
+const participants = z.int().min(2).max(100);
+
+/** Fields of `POST /sessions` other than `status`; every nullable column may be sent as `null`. */
+const sessionFields = {
+  name: text(80).nullable().optional(),
+  description: text(2000).nullable().optional(),
+  category_id: z.int().positive().nullable().optional(),
+  custom_category: text(30).nullable().optional(),
+  start_time: instant.nullable().optional(),
+  end_time: instant.nullable().optional(),
+  confirmation_deadline: instant.nullable().optional(),
+  place_id: placeIdParamSchema.nullable().optional(),
+  place_name: z.string().trim().min(1).nullable().optional(),
+  address: z.string().trim().min(1).nullable().optional(),
+  location: z
+    .strictObject({
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+    })
+    .nullable()
+    .optional(),
+  location_note: text(200).nullable().optional(),
+  area_id: z.int().positive().nullable().optional(),
+  fee_type: z.enum(['free', 'per_person', 'split_total']).nullable().optional(),
+  // Not nullable: the columns have defaults (0, 0, false) and no "empty" state.
+  fee_amount: z.int().min(0).optional(),
+  min_participants: participants.nullable().optional(),
+  max_participants: participants.nullable().optional(),
+  reserved_slots: z.int().min(0).max(99).optional(),
+  privacy: z.enum(['open', 'request', 'friend_only']).nullable().optional(),
+  auto_cancel: z.boolean().optional(),
+};
+
+/** `POST /sessions`. The cover is attached afterwards with `PATCH`: its path contains the session id. */
+export const createSessionSchema = z.strictObject({
+  status: z.enum(['open', 'draft']),
+  ...sessionFields,
+});
+
+/** `PATCH /sessions/{id}`: partial; `"status": "open"` publishes a draft. */
+export const updateSessionSchema = z.strictObject({
+  status: z.literal('open').optional(),
+  ...sessionFields,
+  cover_photo_path: z.string().trim().min(1).nullable().optional(),
+});
+
+export const cancelSessionSchema = z.strictObject({
+  reason: text(300),
+});
+
+export const sessionIdParamSchema = z.uuid();
+
+const origin = {
+  lat: lat.optional(),
+  lng: lng.optional(),
+};
+const bothOrNeither = (query: { lat?: number; lng?: number }) =>
+  (query.lat === undefined) === (query.lng === undefined);
+const bothOrNeitherError = {
+  path: ['lng'],
+  message: 'lat and lng must be sent together',
+};
+
+/** `GET /sessions/{id}`: the optional current location, for `distance_km`. */
+export const getSessionQuerySchema = z
+  .strictObject(origin)
+  .refine(bothOrNeither, bothOrNeitherError);
+
+/** `GET /me/sessions` (me.md). */
+export const mySessionsQuerySchema = z
+  .strictObject({
+    scope: z.enum(['upcoming', 'past', 'drafts']).default('upcoming'),
+    cursor: cursorSchema(z.tuple([z.iso.datetime(), z.uuid()])).optional(),
+    limit: limitSchema,
+    ...origin,
+  })
+  .refine(bothOrNeither, bothOrNeitherError);
+
+/** A whole number in a query string, at least `min`. */
+const integerParam = (min: number) =>
+  z.string().trim().min(1).pipe(z.coerce.number<string>().int().min(min));
+/** A repeatable query parameter (`?category_id=1&category_id=3`), read as a list either way. */
+const repeatable = <T extends z.ZodType<unknown, string>>(item: T) =>
+  z.union([z.array(item).min(1), item.transform((value) => [value])]);
+/** `HH:mm`, a time of day in `Asia/Jakarta` (conventions.md § Time). */
+const timeOfDay = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time as HH:mm');
+
+/** `GET /sessions`: search and filters. */
+export const searchSessionsQuerySchema = z
+  .strictObject({
+    q: z.string().trim().min(1).max(100).optional(),
+    category_id: repeatable(integerParam(1)).optional(),
+    date: z.iso.date().optional(),
+    time_from: timeOfDay.default('00:00'),
+    time_to: timeOfDay.default('23:59'),
+    max_distance_km: z
+      .string()
+      .trim()
+      .min(1)
+      .pipe(z.coerce.number<string>().positive())
+      .optional(),
+    district_code: repeatable(z.string().trim().min(1)).optional(),
+    fee_min: integerParam(0).optional(),
+    fee_max: integerParam(0).optional(),
+    has_slots: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+    sort: z.enum(['start_time', 'distance']).default('start_time'),
+    offset: integerParam(0).default(0),
+    limit: limitSchema,
+    ...origin,
+  })
+  .refine(bothOrNeither, bothOrNeitherError)
+  // `HH:mm` strings order like the times they name.
+  .refine((query) => query.time_from <= query.time_to, {
+    path: ['time_to'],
+    message: 'time_to must not be before time_from',
+  })
+  .refine(
+    (query) =>
+      query.fee_min === undefined ||
+      query.fee_max === undefined ||
+      query.fee_min <= query.fee_max,
+    { path: ['fee_max'], message: 'fee_max must not be below fee_min' },
+  );
+
+export type CreateSessionBody = z.infer<typeof createSessionSchema>;
+export type UpdateSessionBody = z.infer<typeof updateSessionSchema>;
+export type CancelSessionBody = z.infer<typeof cancelSessionSchema>;
+export type GetSessionQuery = z.infer<typeof getSessionQuerySchema>;
+export type MySessionsQuery = z.infer<typeof mySessionsQuerySchema>;
+export type SearchSessionsQuery = z.infer<typeof searchSessionsQuerySchema>;
