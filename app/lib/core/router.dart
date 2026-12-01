@@ -22,7 +22,14 @@ import '../features/sessions/drafts_sheet.dart';
 import '../features/sessions/location_screens.dart';
 import '../features/sessions/my_sessions_screen.dart';
 import '../features/sessions/session_detail_screen.dart';
+import '../features/users/add_friends_screen.dart';
+import '../features/users/blocked_users_screen.dart';
+import '../features/users/change_password_screen.dart';
+import '../features/users/edit_profile_screen.dart';
+import '../features/users/friends_screen.dart';
+import '../features/users/other_profile_screen.dart';
 import '../features/users/profile_screen.dart';
+import '../features/users/settings_screen.dart';
 import 'dev_components_screen.dart';
 import 'dev_frames_screen.dart';
 import 'format.dart' show greeting;
@@ -139,6 +146,38 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       GoRoute(
         path: '/profile',
         builder: (context, state) => const ProfileScreen(),
+      ),
+      // Milestone 5: profiles, friends and settings (outside the shell).
+      GoRoute(
+        path: '/profile/edit',
+        builder: (context, state) => const EditProfileScreen(),
+      ),
+      GoRoute(
+        path: '/user/:id',
+        builder: (context, state) => OtherProfileScreen(
+          key: ValueKey('user-${state.pathParameters['id']}'),
+          userId: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
+        path: '/friends',
+        builder: (context, state) => const FriendsScreen(),
+      ),
+      GoRoute(
+        path: '/friends/add',
+        builder: (context, state) => const AddFriendsScreen(),
+      ),
+      GoRoute(
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/password',
+        builder: (context, state) => const ChangePasswordScreen(),
+      ),
+      GoRoute(
+        path: '/settings/blocked',
+        builder: (context, state) => const BlockedUsersScreen(),
       ),
       GoRoute(
         path: '/create/new',

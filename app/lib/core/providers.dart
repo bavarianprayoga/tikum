@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api/tikum_api.dart';
 import 'clock.dart' show jakartaIso;
-import 'format.dart' show dateParam;
+import 'format.dart' show dateParam, textScaleFor;
 import 'models/models.dart';
 
 export 'api/sample_backend.dart'
@@ -10,7 +10,11 @@ export 'api/sample_backend.dart'
         maxAttachmentsPerMessage,
         maxVideoSeconds,
         pastTimeMessage,
-        tooManyAttachmentsMessage;
+        reportTargetError,
+        tooManyAttachmentsMessage,
+        usernameTakenError,
+        weakPasswordError,
+        wrongCurrentPasswordError;
 export 'api/tikum_api.dart' show TikumApi, TikumApiException, apiProvider;
 
 // ---------------------------------------------------------------- me
@@ -29,6 +33,16 @@ class MeNotifier extends AsyncNotifier<Me> {
         .patch('/me', body: {'interest_slugs': slugs});
     state = AsyncData(Me.fromJson(asJson(json)));
     ref.invalidate(homeFeedProvider);
+  }
+
+  /// PATCH /me with any profile fields (see [SettingsActions.updateProfile]);
+  /// the answer replaces the state. Throws [TikumApiException] (422) for
+  /// invalid input, e.g. [usernameTakenError].
+  Future<Me> patch(Map<String, Object?> body) async {
+    final json = await ref.read(apiProvider).patch('/me', body: body);
+    final me = Me.fromJson(asJson(json));
+    state = AsyncData(me);
+    return me;
   }
 }
 
@@ -249,6 +263,8 @@ class SessionActions {
     _ref.invalidate(homeFeedProvider);
     _ref.invalidate(mySessionsProvider);
     _ref.invalidate(sessionSearchProvider);
+    // "Needs your action" lists pending invitations.
+    _ref.invalidate(notificationsProvider);
   }
 }
 
@@ -482,6 +498,9 @@ class HostActions {
     _ref.invalidate(homeFeedProvider);
     _ref.invalidate(draftsProvider);
     _ref.invalidate(sessionSearchProvider);
+    // "Needs your action" lists my under-minimum sessions.
+    _ref.invalidate(notificationsProvider);
+    _ref.invalidate(userProfileProvider);
   }
 }
 
@@ -643,3 +662,343 @@ class ChatActions {
 }
 
 final chatActionsProvider = Provider<ChatActions>((ref) => ChatActions(ref));
+
+// ---------------------------------------------------------------- notifications
+
+/// GET /notifications?tab=sessions|friends|system. The Sessions tab carries
+/// the computed "Needs your action" cards; Friends and System are split into
+/// New and Earlier. Every tab has the unread counts of all three tabs.
+final notificationsProvider = FutureProvider.family<NotificationsTab, String>((
+  ref,
+  tab,
+) async {
+  final json = await ref
+      .watch(apiProvider)
+      .get('/notifications', query: {'tab': tab});
+  return NotificationsTab.fromJson(asJson(json));
+});
+
+/// Unread notifications in all tabs (the bell dot).
+final unreadNotificationsCountProvider = FutureProvider<int>((ref) async {
+  final tab = await ref.watch(notificationsProvider('sessions').future);
+  return tab.unreadTotal;
+});
+
+/// Marking notifications read.
+class NotificationActions {
+  NotificationActions(this._ref);
+
+  final Ref _ref;
+
+  /// PATCH /notifications/{id} {is_read}.
+  Future<TikumNotification> markRead(String id, {bool isRead = true}) async {
+    final json = await _ref
+        .read(apiProvider)
+        .patch('/notifications/$id', body: {'is_read': isRead});
+    _ref.invalidate(notificationsProvider);
+    _ref.invalidate(meProvider);
+    return TikumNotification.fromJson(asJson(json));
+  }
+
+  /// Marks every unread notification in [ids] read (e.g. a tab on opening).
+  Future<void> markAllRead(Iterable<String> ids) async {
+    final api = _ref.read(apiProvider);
+    for (final id in ids) {
+      await api.patch('/notifications/$id', body: const {'is_read': true});
+    }
+    _ref.invalidate(notificationsProvider);
+    _ref.invalidate(meProvider);
+  }
+}
+
+final notificationActionsProvider = Provider<NotificationActions>(
+  (ref) => NotificationActions(ref),
+);
+
+// ---------------------------------------------------------------- people
+
+/// GET /users/{id}: profile, stats, interests, hosting soon and our
+/// friendship (also works for my own id).
+final userProfileProvider = FutureProvider.family<UserProfile, String>((
+  ref,
+  id,
+) async {
+  final json = await ref.watch(apiProvider).get('/users/$id');
+  return UserProfile.fromJson(asJson(json));
+});
+
+/// GET /friends: my friends (oldest friendship first) with
+/// `next_session_label` ("Hosting Futsal 5v5 · Sun").
+final friendsListProvider = FutureProvider<List<FriendEntry>>((ref) async {
+  final json = await ref.watch(apiProvider).get('/friends');
+  return asJsonList(json).map(FriendEntry.fromJson).toList();
+});
+
+/// GET /friends?requests=true: pending friend requests to me.
+final friendRequestsProvider = FutureProvider<List<FriendRequest>>((ref) async {
+  final json = await ref
+      .watch(apiProvider)
+      .get('/friends', query: const {'requests': 'true'});
+  return asJsonList(json).map(FriendRequest.fromJson).toList();
+});
+
+/// GET /users?q=: people by name or username. Empty for a blank query.
+final userSearchProvider = FutureProvider.family<List<UserListEntry>, String>((
+  ref,
+  query,
+) async {
+  if (query.trim().isEmpty) return const <UserListEntry>[];
+  final json = await ref
+      .watch(apiProvider)
+      .get('/users', query: {'q': query.trim()});
+  return asJsonList(json).map(UserListEntry.fromJson).toList();
+});
+
+/// GET /users/suggestions: "People from your sessions".
+final friendSuggestionsProvider = FutureProvider<List<UserListEntry>>((
+  ref,
+) async {
+  final json = await ref.watch(apiProvider).get('/users/suggestions');
+  return asJsonList(json).map(UserListEntry.fromJson).toList();
+});
+
+/// GET /blocks: people I blocked, last blocked first.
+final blockedUsersProvider = FutureProvider<List<BlockedUser>>((ref) async {
+  final json = await ref.watch(apiProvider).get('/blocks');
+  return asJsonList(json).map(BlockedUser.fromJson).toList();
+});
+
+/// Friend requests, blocks and reports. Each call goes through [TikumApi]
+/// and then refreshes the providers that show people. Errors are thrown as
+/// [TikumApiException] (422 with [reportTargetError] for a report without
+/// exactly one target, 409 for a request to someone I blocked).
+class SocialActions {
+  SocialActions(this._ref);
+
+  final Ref _ref;
+
+  TikumApi get _api => _ref.read(apiProvider);
+
+  /// POST /friends {user_id}. When they already asked me, this accepts.
+  Future<void> sendFriendRequest(String userId) async {
+    await _api.post('/friends', body: {'user_id': userId});
+    _refreshPeople();
+  }
+
+  /// PATCH /friends/{id} {status: accepted}. [id] is the friendship id or
+  /// the other person's user id.
+  Future<void> acceptFriend(String id) async {
+    await _api.patch('/friends/$id', body: const {'status': 'accepted'});
+    _refreshPeople();
+  }
+
+  /// DELETE /friends/{id}: decline a request to me, cancel mine, or
+  /// unfriend. [id] is the friendship id or the other person's user id.
+  /// Returns the deleted row for [restoreFriendship] (Undo).
+  Future<Map<String, Object?>> declineOrRemoveFriend(String id) async {
+    final json = await _api.delete('/friends/$id');
+    _refreshPeople();
+    return Map<String, Object?>.from(asJson(json));
+  }
+
+  /// Undo of [declineOrRemoveFriend] (sample-only POST /friends {restore}).
+  Future<void> restoreFriendship(Map<String, Object?> row) async {
+    await _api.post('/friends', body: {'restore': row});
+    _refreshPeople();
+  }
+
+  /// POST /blocks {user_id}. Also removes our friendship or request.
+  Future<BlockedUser> block(String userId) async {
+    final json = await _api.post('/blocks', body: {'user_id': userId});
+    _refreshPeople();
+    return BlockedUser.fromJson(asJson(json));
+  }
+
+  /// DELETE /blocks/{user_id}. Returns the removed block for
+  /// [restoreBlock] (Undo).
+  Future<BlockedUser> unblock(String userId) async {
+    final json = await _api.delete('/blocks/$userId');
+    _refreshPeople();
+    return BlockedUser.fromJson(asJson(json));
+  }
+
+  /// Undo of [unblock]: blocks again with the original date.
+  Future<void> restoreBlock(BlockedUser block) async {
+    await _api.post(
+      '/blocks',
+      body: {
+        'user_id': block.userId,
+        'created_at': timeToJson(block.createdAt),
+      },
+    );
+    _refreshPeople();
+  }
+
+  /// POST /reports. Pass exactly one of [messageId], [sessionId] and
+  /// [userId]. [alsoBlock] blocks the reported user, the session's host or
+  /// the message's sender; [hideSession] (session reports) hides the
+  /// session from Home and search.
+  Future<void> report({
+    required String reason,
+    String? details,
+    String? messageId,
+    String? sessionId,
+    String? userId,
+    bool alsoBlock = false,
+    bool hideSession = false,
+  }) async {
+    await _api.post(
+      '/reports',
+      body: {
+        'reason': reason,
+        'details': ?details,
+        'message_id': ?messageId,
+        'session_id': ?sessionId,
+        'user_id': ?userId,
+        'also_block': alsoBlock,
+        'hide_session': hideSession,
+      },
+    );
+    if (alsoBlock) _refreshPeople();
+    if (hideSession) {
+      _ref.invalidate(homeFeedProvider);
+      _ref.invalidate(sessionSearchProvider);
+      _ref.invalidate(userProfileProvider);
+    }
+  }
+
+  void _refreshPeople() {
+    _ref.invalidate(meProvider);
+    _ref.invalidate(userProfileProvider);
+    _ref.invalidate(friendsListProvider);
+    _ref.invalidate(friendRequestsProvider);
+    _ref.invalidate(friendsProvider);
+    _ref.invalidate(userSearchProvider);
+    _ref.invalidate(friendSuggestionsProvider);
+    _ref.invalidate(blockedUsersProvider);
+    _ref.invalidate(notificationsProvider);
+    _ref.invalidate(homeFeedProvider);
+    _ref.invalidate(sessionProvider);
+    _ref.invalidate(participantsProvider);
+    _ref.invalidate(chatsProvider);
+    _ref.invalidate(chatRequestsProvider);
+    _ref.invalidate(chatProvider);
+  }
+}
+
+final socialActionsProvider = Provider<SocialActions>(
+  (ref) => SocialActions(ref),
+);
+
+// ---------------------------------------------------------------- settings
+
+/// GET /me/notification-settings: one row per channel (push, email) and
+/// type.
+final notificationSettingsProvider = FutureProvider<List<NotificationSetting>>((
+  ref,
+) async {
+  final json = await ref.watch(apiProvider).get('/me/notification-settings');
+  return asJsonList(json).map(NotificationSetting.fromJson).toList();
+});
+
+/// The app-wide text scale from `me.text_size`: small 0.9, default 1.0,
+/// large 1.15, extra_large 1.3. Apply it with MediaQuery's textScaler.
+class TextScaleNotifier extends Notifier<double> {
+  @override
+  double build() {
+    final textSize = ref.watch(meProvider.select((me) => me.value?.textSize));
+    return textScaleFor(textSize ?? 'default');
+  }
+
+  /// Shows [textSize] at once, before PATCH /me answers.
+  void preview(String textSize) => state = textScaleFor(textSize);
+}
+
+final textScaleProvider = NotifierProvider<TextScaleNotifier, double>(
+  TextScaleNotifier.new,
+);
+
+/// Profile, settings and account actions. Errors are thrown as
+/// [TikumApiException] (422 with [usernameTakenError], [weakPasswordError]
+/// or [wrongCurrentPasswordError]).
+class SettingsActions {
+  SettingsActions(this._ref);
+
+  final Ref _ref;
+
+  TikumApi get _api => _ref.read(apiProvider);
+
+  /// PATCH /me with the given fields only. [photoPath]: pass an asset path,
+  /// or null to remove the photo; omit to keep it.
+  Future<Me> updateProfile({
+    String? name,
+    String? username,
+    Object? photoPath = _unset,
+    List<String>? interestSlugs,
+    int? homeAreaId,
+    String? language,
+    String? textSize,
+    String? theme,
+    String? messagePermission,
+  }) => _patchMe({
+    'name': ?name,
+    'username': ?username,
+    if (!identical(photoPath, _unset)) 'photo_path': photoPath as String?,
+    'interest_slugs': ?interestSlugs,
+    'home_area_id': ?homeAreaId,
+    'language': ?language,
+    'text_size': ?textSize,
+    'theme': ?theme,
+    'message_permission': ?messagePermission,
+  });
+
+  /// PUT /me/notification-settings with the changed rows.
+  Future<List<NotificationSetting>> updateSettings(
+    List<NotificationSetting> settings,
+  ) async {
+    final json = await _api.put(
+      '/me/notification-settings',
+      body: {
+        'settings': [for (final s in settings) s.toJson()],
+      },
+    );
+    _ref.invalidate(notificationSettingsProvider);
+    return asJsonList(json).map(NotificationSetting.fromJson).toList();
+  }
+
+  /// POST /me/password {current, new}.
+  Future<void> changePassword(String current, String next) async {
+    await _api.post('/me/password', body: {'current': current, 'new': next});
+  }
+
+  /// DELETE /me (sample: returns ok; the caller signs out).
+  Future<void> deleteAccount() async {
+    await _api.delete('/me');
+  }
+
+  /// PATCH /me {text_size}; [textScaleProvider] follows at once.
+  Future<Me> setTextSize(String textSize) async {
+    _ref.read(textScaleProvider.notifier).preview(textSize);
+    try {
+      return await _patchMe({'text_size': textSize});
+    } catch (_) {
+      _ref.invalidate(textScaleProvider);
+      rethrow;
+    }
+  }
+
+  Future<Me> _patchMe(Map<String, Object?> body) async {
+    final me = await _ref.read(meProvider.notifier).patch(body);
+    _ref.invalidate(userProfileProvider);
+    if (body.containsKey('interest_slugs') ||
+        body.containsKey('home_area_id')) {
+      _ref.invalidate(homeFeedProvider);
+      _ref.invalidate(sessionSearchProvider);
+    }
+    return me;
+  }
+}
+
+final settingsActionsProvider = Provider<SettingsActions>(
+  (ref) => SettingsActions(ref),
+);

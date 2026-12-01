@@ -14,6 +14,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
 import '../participants/participant_avatars.dart';
+import '../users/report_sheet.dart';
 
 const _white = Color(0xFFFFFFFF);
 const _black40 = Color(0x66000000);
@@ -236,7 +237,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               tone: TikumTone.alert,
               onTap: () {
                 Navigator.of(sheetContext).pop();
-                showTikumToast(context, 'Reporting comes in milestone 5');
+                showReportSheet(
+                  context,
+                  ref,
+                  target: ReportTarget.message(
+                    messageId: m.id,
+                    name: m.sender.firstName,
+                  ),
+                );
               },
             ),
         ],
@@ -311,7 +319,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 label: 'View profile',
                 onTap: () {
                   close();
-                  showTikumToast(context, 'Profiles come in milestone 5');
+                  context.push('/user/${other.id}');
                 },
               ),
             TikumSheetActionRow(
@@ -329,7 +337,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 tone: TikumTone.alert,
                 onTap: () {
                   close();
-                  showTikumToast(context, 'Reporting comes in milestone 5');
+                  showReportSheet(
+                    context,
+                    ref,
+                    target: ReportTarget.user(userId: other.id, name: name),
+                  );
                 },
               ),
               TikumSheetActionRow(

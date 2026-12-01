@@ -1,0 +1,309 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models/models.dart' show UserProfile;
+import '../../core/providers.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/bars.dart';
+import '../../core/widgets/buttons.dart';
+import '../../core/widgets/feedback.dart';
+import '../../core/widgets/icon.dart';
+import '../../core/widgets/inputs.dart';
+import '../../core/widgets/labels.dart';
+import '../../core/widgets/rows.dart';
+import '../chats/chat_navigation.dart';
+import '../participants/participant_avatars.dart';
+import 'profile_screen.dart';
+import 'report_sheet.dart';
+import 'user_widgets.dart';
+
+/// Another person's profile ('/user/:id', Figma 2c): stats, friend button
+/// (Friends / Add friend / Requested / Accept), Message, interests, the
+/// sessions they host next, and Report / Block. My own id shows
+/// [ProfileScreen].
+class OtherProfileScreen extends ConsumerWidget {
+  const OtherProfileScreen({super.key, required this.userId});
+
+  final String userId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final meId = ref.watch(meProvider).value?.id;
+    if (meId != null && meId == userId) return const ProfileScreen();
+
+    final async = ref.watch(userProfileProvider(userId));
+    final profile = async.value;
+    if (profile != null && profile.isMe) return const ProfileScreen();
+
+    final Widget body;
+    if (profile != null) {
+      body = _ProfileBody(profile: profile);
+    } else if (async.hasError) {
+      body = const SingleChildScrollView(
+        child: TikumEmptyState(
+          icon: TikumIcons.alert,
+          title: "Couldn't load this profile",
+        ),
+      );
+    } else {
+      body = const Center(
+        child: CircularProgressIndicator(color: TikumColors.accent),
+      );
+    }
+
+    return Scaffold(
+      appBar: const TikumPageHeader(title: 'Profile'),
+      body: body,
+    );
+  }
+}
+
+class _ProfileBody extends ConsumerWidget {
+  const _ProfileBody({required this.profile});
+
+  final UserProfile profile;
+
+  // ------------------------------------------------------------ friend button
+
+  Future<void> _unfriend(BuildContext context, WidgetRef ref) async {
+    final name = profile.firstName;
+    if (!await confirmUnfriend(context, name) || !context.mounted) return;
+    final social = ref.read(socialActionsProvider);
+    Map<String, Object?>? row;
+    await runWithToast(
+      context,
+      () async => row = await social.declineOrRemoveFriend(profile.id),
+      message: 'You unfriended $name',
+      actionLabel: 'Undo',
+      onAction: () {
+        final deleted = row;
+        if (deleted != null) {
+          social.restoreFriendship(deleted).catchError((Object _) {});
+        }
+      },
+    );
+  }
+
+  Future<void> _cancelRequest(BuildContext context, WidgetRef ref) async {
+    if (!await confirmCancelFriendRequest(context, profile.firstName) ||
+        !context.mounted) {
+      return;
+    }
+    await runWithToast(
+      context,
+      () => ref.read(socialActionsProvider).declineOrRemoveFriend(profile.id),
+      message: 'Friend request cancelled',
+    );
+  }
+
+  Widget _friendButton(BuildContext context, WidgetRef ref) {
+    final social = ref.read(socialActionsProvider);
+    if (profile.isBlocked) {
+      return TikumButton(
+        label: 'Unblock',
+        variant: TikumButtonVariant.secondary,
+        size: TikumButtonSize.medium,
+        onPressed: () => runWithToast(
+          context,
+          () => social.unblock(profile.id),
+          message: '${profile.firstName} unblocked',
+        ),
+      );
+    }
+    if (profile.isFriend) {
+      return TikumButton(
+        label: 'Friends',
+        icon: TikumIcons.check,
+        size: TikumButtonSize.medium,
+        onPressed: () => _unfriend(context, ref),
+      );
+    }
+    if (profile.isRequestedByMe) {
+      return TikumButton(
+        label: 'Requested',
+        variant: TikumButtonVariant.secondary,
+        size: TikumButtonSize.medium,
+        onPressed: () => _cancelRequest(context, ref),
+      );
+    }
+    if (profile.hasRequestedMe) {
+      return TikumButton(
+        label: 'Accept',
+        size: TikumButtonSize.medium,
+        onPressed: () => runWithToast(
+          context,
+          () => social.acceptFriend(profile.friendshipId ?? profile.id),
+          message: 'You and ${profile.firstName} are now friends',
+        ),
+      );
+    }
+    return TikumButton(
+      label: 'Add friend',
+      icon: TikumIcons.userPlus,
+      size: TikumButtonSize.medium,
+      onPressed: () => runWithToast(
+        context,
+        () => social.sendFriendRequest(profile.id),
+        message: 'Friend request sent',
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------ safety
+
+  Future<void> _confirmBlock(BuildContext context, WidgetRef ref) async {
+    final name = profile.firstName;
+    final block = await showTikumDialog<bool>(
+      context,
+      builder: (dialogContext) => TikumDialog(
+        title: 'Block $name?',
+        body:
+            "They can't message you, see your sessions or join them. You can "
+            'unblock them in Settings.',
+        confirmLabel: 'Block',
+        onConfirm: () => Navigator.of(dialogContext).pop(true),
+      ),
+    );
+    if (block != true || !context.mounted) return;
+    final ok = await runWithToast(
+      context,
+      () => ref.read(socialActionsProvider).block(profile.id),
+      message: '$name blocked',
+    );
+    if (ok && context.mounted && context.canPop()) context.pop();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = profile;
+    final name = p.firstName;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          Column(
+            spacing: 4,
+            children: [
+              TikumAvatar(
+                p.user.initials,
+                size: 88,
+                color: avatarColorFor(p.id),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                p.name,
+                textAlign: TextAlign.center,
+                style: TikumText.title20.copyWith(fontWeight: FontWeight.w700),
+              ),
+              Text(
+                p.handleLine,
+                textAlign: TextAlign.center,
+                style: TikumText.body14.copyWith(color: TikumColors.inkMuted),
+              ),
+            ],
+          ),
+          Row(
+            spacing: 10,
+            children: [
+              Expanded(
+                child: TikumStat(
+                  value: p.attendedLabel,
+                  label: 'attended',
+                  card: true,
+                ),
+              ),
+              Expanded(
+                child: TikumStat(
+                  value: '${p.user.hostedCount ?? 0}',
+                  label: 'hosted',
+                  card: true,
+                ),
+              ),
+              Expanded(
+                child: TikumStat(
+                  value: '${p.friendsCount}',
+                  label: 'friends',
+                  card: true,
+                ),
+              ),
+            ],
+          ),
+          Row(
+            spacing: 10,
+            children: [
+              Expanded(child: _friendButton(context, ref)),
+              Expanded(
+                child: TikumButton(
+                  label: 'Message',
+                  variant: TikumButtonVariant.secondary,
+                  size: TikumButtonSize.medium,
+                  onPressed: p.isBlocked
+                      ? null
+                      : () => openDirectChat(context, ref, p.id),
+                ),
+              ),
+            ],
+          ),
+          if (p.interests.isNotEmpty)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [
+                const Text('Interests', style: TikumText.title16Bold),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final c in p.interests)
+                      TikumChip(
+                        label: c.name,
+                        selected: true,
+                        style: TikumChipStyle.category,
+                        size: TikumChipSize.small,
+                        categorySlug: c.slug,
+                        onTap: null,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          if (p.hostingSoon.isNotEmpty)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                const Text('Hosting soon', style: TikumText.title16Bold),
+                for (final s in p.hostingSoon) HostedSessionRow(session: s),
+              ],
+            ),
+          Wrap(
+            spacing: 24,
+            children: [
+              TikumTextButton(
+                label: 'Report $name',
+                icon: TikumIcons.flag,
+                tone: TikumTone.alert,
+                onPressed: () => showReportSheet(
+                  context,
+                  ref,
+                  target: ReportTarget.user(userId: p.id, name: name),
+                ),
+              ),
+              if (!p.isBlocked)
+                TikumTextButton(
+                  label: 'Block $name',
+                  icon: TikumIcons.ban,
+                  tone: TikumTone.alert,
+                  onPressed: () => _confirmBlock(context, ref),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

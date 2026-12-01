@@ -22,6 +22,7 @@ class Me {
     this.attendedCount,
     this.joinedCount,
     this.hostedCount,
+    this.friendsCount,
   });
 
   factory Me.fromJson(Json json) => Me(
@@ -42,6 +43,7 @@ class Me {
     attendedCount: intOrNull(json['attended_count']),
     joinedCount: intOrNull(json['joined_count']),
     hostedCount: intOrNull(json['hosted_count']),
+    friendsCount: intOrNull(json['friends_count']),
   );
 
   final String id;
@@ -70,6 +72,9 @@ class Me {
   final int? joinedCount;
   final int? hostedCount;
 
+  /// Number of friends (sample-only fixed `friends_count`, 38 in Figma).
+  final int? friendsCount;
+
   bool get hasInterests => interests.isNotEmpty;
 
   String get firstName => name.trim().split(RegExp(r'\s+')).first;
@@ -92,5 +97,6 @@ class Me {
     'attended_count': attendedCount,
     'joined_count': joinedCount,
     'hosted_count': hostedCount,
+    'friends_count': friendsCount,
   };
 }

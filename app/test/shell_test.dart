@@ -91,7 +91,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Notifications'));
     await tester.pumpAndSettle();
     expect(find.byType(NotificationsScreen), findsOneWidget);
-    expect(find.text('Coming in milestone 5.'), findsOneWidget);
+    expect(find.text('Needs your action'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
@@ -106,6 +106,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ProfileScreen), findsOneWidget);
-    expect(find.text('Coming in milestone 5.'), findsOneWidget);
+    expect(find.text('Edit profile'), findsOneWidget);
   });
 }

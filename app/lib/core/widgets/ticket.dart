@@ -963,12 +963,20 @@ class TikumSessionListRow extends StatelessWidget {
 
     final children = <Widget>[];
     if (showMeter) {
+      // Scales down instead of overflowing when the reserved label and fee
+      // do not fit next to the holes (narrow screens, large text).
       children.add(
-        TikumSlotMeter(
-          filled: filled,
-          max: max,
-          small: true,
-          reservedLabel: reservedLabel,
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: TikumSlotMeter(
+              filled: filled,
+              max: max,
+              small: true,
+              reservedLabel: reservedLabel,
+            ),
+          ),
         ),
       );
     }

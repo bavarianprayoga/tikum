@@ -278,9 +278,109 @@ const _groups = <(String, List<_Frame>)>[
       _Frame.push('12t Media viewer: own photo', '/chat/c-s1/media/m-s1-5/0'),
     ],
   ),
+  (
+    'Profile & settings',
+    [
+      _Frame.push('2a Profile', '/profile'),
+      _Frame.push(
+        '2a Profile saved',
+        '/profile',
+        hint: 'Tap "Edit profile", then "Save changes"',
+      ),
+      _Frame.push('2b Edit profile', '/profile/edit'),
+      _Frame.push(
+        '2b Discard changes?',
+        '/profile/edit',
+        hint: 'Change a field, then tap Back',
+      ),
+      _Frame.push('2c Other profile: Raka', '/user/u-raka'),
+      _Frame.push('2c Lina requested', '/user/u-lina'),
+      _Frame.push('2c Unfriend dialog', '/user/u-raka', hint: 'Tap "Friends"'),
+      _Frame.push('2d Friends', '/friends'),
+      _Frame.push('2e Settings', '/settings'),
+      _Frame.push('2f Change password', '/settings/password'),
+      _Frame.push(
+        '2f Change password: error',
+        '/settings/password',
+        hint: 'Type two different new passwords, then "Update password"',
+      ),
+      _Frame.push('2g Blocked users', '/settings/blocked'),
+      _Frame.push(
+        '2h Log out / Delete account',
+        '/settings',
+        hint: 'Scroll down, tap "Log out" or "Delete account"',
+      ),
+      _Frame.push(
+        '2i Settings: lower sections',
+        '/settings',
+        hint: 'Scroll down',
+      ),
+      _Frame.push('2j Add friends', '/friends/add'),
+      _Frame.push('2k Language sheet', '/settings', hint: 'Tap "Language"'),
+      _Frame.push('2k Text size sheet', '/settings', hint: 'Tap "Text size"'),
+      _Frame.push('2k Theme sheet', '/settings', hint: 'Tap "Theme"'),
+    ],
+  ),
+  (
+    'Notifications',
+    [
+      _Frame.push('3a Notifications: Sessions', '/notifications'),
+      _Frame.push(
+        '3a Invitation declined',
+        '/notifications',
+        hint: 'Tap "Decline" on Morning Run 5K',
+      ),
+      _Frame.push(
+        '3b Notifications: System',
+        '/notifications',
+        hint: 'Tap "System"',
+      ),
+      _Frame.tab(
+        '3c Unread bell',
+        '/home',
+        hint: 'The bell shows a dot while notifications are unread',
+      ),
+      _Frame.push(
+        '3d Notifications: Friends',
+        '/notifications',
+        hint: 'Tap "Friends"',
+      ),
+      _Frame.push(
+        '3d Friend request declined',
+        '/notifications',
+        hint: 'Tap "Friends", then "Decline" on Nadia',
+      ),
+    ],
+  ),
+  (
+    'Report',
+    [
+      _Frame.session('9g Report host', 's11', hint: 'Tap "Report host"'),
+      _Frame.session(
+        '9l Report session',
+        's11',
+        hint: 'Tap the more button, then "Report session"',
+      ),
+      _Frame.push(
+        '12h Report message',
+        '/chat/c-s1',
+        hint: 'Long-press a message from Raka, then "Report message"',
+      ),
+      _Frame.session(
+        '9a Report sent',
+        's11',
+        hint: 'Tap "Report host", pick a reason, then "Submit report"',
+      ),
+      _Frame.push(
+        '12a Report sent',
+        '/chat/c-s1',
+        hint: 'Report a message from Raka, pick a reason, then "Submit report"',
+      ),
+    ],
+  ),
 ];
 
-/// Debug-only index of the milestone-2 to milestone-4 Figma frames.
+/// Debug-only index of the milestone-2 to milestone-5 Figma frames.
 /// Tapping a row opens that frame's screen in the matching state.
 class DevFramesScreen extends StatelessWidget {
   const DevFramesScreen({super.key});

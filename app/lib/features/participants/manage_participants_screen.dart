@@ -14,6 +14,7 @@ import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
 import '../chats/chat_navigation.dart';
+import '../users/user_widgets.dart' show TappableRow, openUserProfile;
 import 'participant_avatars.dart';
 
 /// Participants of a session I host (Figma 11a, 11a full, 11d approve,
@@ -141,15 +142,20 @@ class _ParticipantsBody extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             for (final r in requests)
-              TikumUserRow(
+              TappableRow(
                 key: ValueKey('request-${r.id}'),
-                initials: r.user.initials,
-                avatarColor: avatarColorFor(r.id),
-                name: r.user.name,
-                subtitle: r.subtitle,
-                trailing: TikumApproveButtons(
-                  onReject: () => _reject(context, actions, r),
-                  onApprove: full ? null : () => _approve(context, actions, r),
+                onTap: () => openUserProfile(context, r.id),
+                child: TikumUserRow(
+                  initials: r.user.initials,
+                  avatarColor: avatarColorFor(r.id),
+                  name: r.user.name,
+                  subtitle: r.subtitle,
+                  trailing: TikumApproveButtons(
+                    onReject: () => _reject(context, actions, r),
+                    onApprove: full
+                        ? null
+                        : () => _approve(context, actions, r),
+                  ),
                 ),
               ),
             const SizedBox(height: 20),
@@ -157,23 +163,28 @@ class _ParticipantsBody extends ConsumerWidget {
           TikumSectionTitle('Joined · ${p.takenCount} of ${p.maxParticipants}'),
           const SizedBox(height: 4),
           for (final j in p.joined)
-            TikumUserRow(
+            TappableRow(
               key: ValueKey('joined-${j.id}'),
-              initials: j.user.initials,
-              avatarColor: j.isHost && session.isHost
-                  ? selfAvatarColor
-                  : avatarColorFor(j.id),
-              name: j.isHost && session.isHost
-                  ? '${j.user.name} (you)'
-                  : j.user.name,
-              subtitle: j.subtitle,
-              trailing: j.isHost
-                  ? const TikumTag('HOST')
-                  : TikumIconButton(
-                      icon: TikumIcons.chat,
-                      semanticLabel: 'Message ${j.user.firstName}',
-                      onPressed: () => openDirectChat(context, ref, j.id),
-                    ),
+              onTap: j.isHost && session.isHost
+                  ? null
+                  : () => openUserProfile(context, j.id),
+              child: TikumUserRow(
+                initials: j.user.initials,
+                avatarColor: j.isHost && session.isHost
+                    ? selfAvatarColor
+                    : avatarColorFor(j.id),
+                name: j.isHost && session.isHost
+                    ? '${j.user.name} (you)'
+                    : j.user.name,
+                subtitle: j.subtitle,
+                trailing: j.isHost
+                    ? const TikumTag('HOST')
+                    : TikumIconButton(
+                        icon: TikumIcons.chat,
+                        semanticLabel: 'Message ${j.user.firstName}',
+                        onPressed: () => openDirectChat(context, ref, j.id),
+                      ),
+              ),
             ),
           if (reserved > 0)
             TikumUserRow(

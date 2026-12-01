@@ -8,6 +8,7 @@ import '../format.dart'
 import 'tikum_api.dart' show TikumApiException;
 
 part 'sample_chats.dart';
+part 'sample_social.dart';
 
 typedef _Row = Map<String, Object?>;
 
@@ -171,7 +172,6 @@ class SampleBackend {
   late _Row _me;
   String? _email;
   late List<int> _interestIds;
-  int _unread = 0;
   late List<_Row> _people;
   late List<_Row> _categories;
   late List<_Row> _areas;
@@ -180,6 +180,7 @@ class SampleBackend {
   late List<_Row> _invitations;
   late List<_Row> _friendships;
   late _ChatStore _chats;
+  late _SocialStore _social;
   int _nextId = 1;
 
   // ------------------------------------------------------------ loading
@@ -198,7 +199,6 @@ class SampleBackend {
       for (final r in rows(me['user_interests']))
         (r['category_id'] as num).toInt(),
     ];
-    _unread = (me['unread_notifications'] as num?)?.toInt() ?? 0;
 
     _people = rows(await read('people'));
     _categories = rows(await read('categories'));
@@ -213,6 +213,25 @@ class SampleBackend {
       members: rows(await read('chat_members')),
       messages: rows(await read('messages')),
       attachments: rows(await read('message_attachments')),
+    );
+    // Milestone-5 fixtures. A missing file (e.g. a test with its own asset
+    // loader) is treated as an empty list.
+    Future<List<_Row>> optional(String name) async {
+      try {
+        return rows(await read(name));
+      } catch (_) {
+        return <_Row>[];
+      }
+    }
+
+    _social = _SocialStore(
+      this,
+      notifications: await optional('notifications'),
+      settings: await optional('notification_settings'),
+      blocks: await optional('blocks'),
+      reports: await optional('reports'),
+      userInterests: await optional('user_interests'),
+      suggestions: await optional('friend_suggestions'),
     );
   }
 
@@ -276,7 +295,43 @@ class SampleBackend {
       case ('PATCH', ['invitations', final id]):
         return _patchInvitation(id, data);
       case ('GET', ['friends']):
-        return _friends(params);
+        return params['requests'] == 'true'
+            ? _social.friendRequests()
+            : _friends(params);
+      case ('POST', ['friends']):
+        return _social.sendFriendRequest(data);
+      case ('PATCH', ['friends', final id]):
+        return _social.patchFriendship(id, data);
+      case ('DELETE', ['friends', final id]):
+        return _social.deleteFriendship(id);
+      case ('GET', ['users']):
+        return _social.searchUsers(params);
+      case ('GET', ['users', 'suggestions']):
+        return _social.suggestionList();
+      case ('GET', ['users', final id]):
+        return _social.userProfile(id);
+      case ('GET', ['notifications']):
+        return _social.notificationsTab(params);
+      case ('PATCH', ['notifications', final id]):
+        return _social.patchNotification(id, data);
+      case ('GET', ['me', 'notification-settings']):
+        return _social.settingsJson();
+      case ('PUT', ['me', 'notification-settings']):
+        return _social.putSettings(
+          body is List ? <String, Object?>{'settings': body} : data,
+        );
+      case ('POST', ['me', 'password']):
+        return _social.changePassword(data);
+      case ('DELETE', ['me']):
+        return _social.deleteAccount();
+      case ('GET', ['blocks']):
+        return _social.blockList();
+      case ('POST', ['blocks']):
+        return _social.block(data);
+      case ('DELETE', ['blocks', final userId]):
+        return _social.unblock(userId);
+      case ('POST', ['reports']):
+        return _social.createReport(data);
       case ('GET', ['places']):
         return _places(params);
       case ('GET', ['areas']):
@@ -511,16 +566,77 @@ class SampleBackend {
         for (final c in _categories)
           if (_interestIds.contains(c['id'])) _categoryJson(c),
       ],
-      'unread_notifications': _unread,
+      'unread_notifications': _social.unreadTotal(),
       'attended_count': _me['attended_count'],
       'joined_count': _me['joined_count'],
       'hosted_count': _me['hosted_count'],
+      'friends_count': _social.friendsCount(_meId),
     };
   }
 
   // ------------------------------------------------------------ routes
 
+  static const Map<String, List<String>> _profileChoices = {
+    'language': ['en', 'id'],
+    'text_size': ['small', 'default', 'large', 'extra_large'],
+    'theme': ['dark', 'light', 'system'],
+    'message_permission': ['everyone', 'friends', 'nobody'],
+  };
+
+  /// PATCH /me {name, username, photo_path, interest_slugs, home_area_id,
+  /// language, text_size, theme, message_permission}. Everything is checked
+  /// before anything is saved; a username that someone else has is a 422
+  /// with [usernameTakenError].
   _Row _patchMe(_Row body) {
+    String? name;
+    if (body.containsKey('name')) {
+      final value = body['name'];
+      name = value is String ? value.trim() : '';
+      if (name.isEmpty) {
+        throw const TikumApiException(422, 'Enter your name.');
+      }
+    }
+    String? username;
+    if (body.containsKey('username')) {
+      final value = body['username'];
+      var text = value is String ? value.trim().toLowerCase() : '';
+      if (text.startsWith('@')) text = text.substring(1);
+      if (text.isEmpty) {
+        throw const TikumApiException(422, 'Choose a username.');
+      }
+      final taken = _people.any(
+        (p) =>
+            p['id'] != _meId &&
+            (p['username'] as String?)?.toLowerCase() == text,
+      );
+      if (taken) throw const TikumApiException(422, usernameTakenError);
+      username = text;
+    }
+    final choices = <String, String>{};
+    for (final entry in _profileChoices.entries) {
+      if (!body.containsKey(entry.key)) continue;
+      final value = body[entry.key];
+      if (value is! String || !entry.value.contains(value)) {
+        throw TikumApiException(
+          422,
+          '${entry.key} must be one of ${entry.value.join(', ')}.',
+        );
+      }
+      choices[entry.key] = value;
+    }
+    int? areaId;
+    if (body.containsKey('home_area_id')) {
+      final value = body['home_area_id'];
+      areaId = value is num ? value.toInt() : null;
+      if (areaId == null || !_areas.any((a) => a['id'] == areaId)) {
+        throw const TikumApiException(422, 'Choose a home area.');
+      }
+    }
+    final photo = body['photo_path'];
+    if (body.containsKey('photo_path') && photo != null && photo is! String) {
+      throw const TikumApiException(422, 'photo_path must be text or null.');
+    }
+
     final slugs = body['interest_slugs'];
     if (slugs is List) {
       _interestIds = [
@@ -528,19 +644,14 @@ class SampleBackend {
           if (slugs.contains(c['slug'])) (c['id'] as num).toInt(),
       ];
     }
-    for (final key in const [
-      'name',
-      'username',
-      'language',
-      'text_size',
-      'theme',
-      'message_permission',
-    ]) {
-      final value = body[key];
-      if (value is String) _me[key] = value;
+    if (name != null) _me['name'] = name;
+    if (username != null) _me['username'] = username;
+    _me.addAll(choices);
+    if (areaId != null) _me['home_area_id'] = areaId;
+    if (body.containsKey('photo_path')) {
+      final path = photo is String ? photo.trim() : '';
+      _me['photo_path'] = path.isEmpty ? null : path;
     }
-    final areaId = body['home_area_id'];
-    if (areaId is int) _me['home_area_id'] = areaId;
     return _meJson();
   }
 
@@ -559,7 +670,9 @@ class SampleBackend {
     final happening = _mySessionRows().where(_isOngoing).firstOrNull;
     List<_Row> list(List<String> ids) => [
       for (final id in ids)
-        if (_findSession(id) case final row?) _sessionJson(row),
+        if (_findSession(id) case final row?
+            when !_social.hiddenSessionIds.contains(id))
+          _sessionJson(row),
     ];
     final homeAreaId = _me['home_area_id'];
     final homeArea = homeAreaId == null
@@ -634,6 +747,7 @@ class SampleBackend {
     final rows = _sessions.where((s) {
       if (_isVariant(s) || s['host_id'] == _meId) return false;
       if (_isInactive(s) || _isEnded(s)) return false;
+      if (_social.hiddenSessionIds.contains(s['id'])) return false;
 
       final category = _categoryById(s['category_id']);
       if (categorySlug != null && category['slug'] != categorySlug) {
@@ -1577,18 +1691,24 @@ class SampleBackend {
     return '$verb ${next['name']} · $when';
   }
 
-  /// GET /friends (?session_id=): my friends with `next_session_label`, and
-  /// with a session_id only those not in it (host, joined or pending),
-  /// each with `invited` (a pending friend invitation to it).
+  /// GET /friends (?session_id=): my friends (oldest friendship first) with
+  /// `next_session_label`, and with a session_id only those not in it
+  /// (host, joined or pending), each with `invited` (a pending friend
+  /// invitation to it).
   List<_Row> _friends(Map<String, String> params) {
     final sessionId = params['session_id'];
     final session = sessionId == null || sessionId.isEmpty
         ? null
         : _sessionRow(sessionId);
+    final friends = _people.where((p) => _isFriend(p['id'] as String)).toList()
+      ..sort(
+        (a, b) => _social
+            .friendSince(a['id'] as String)
+            .compareTo(_social.friendSince(b['id'] as String)),
+      );
     return [
-      for (final p in _people)
-        if (_isFriend(p['id'] as String) &&
-            (session == null || !_inSession(session, p['id'] as String)))
+      for (final p in friends)
+        if (session == null || !_inSession(session, p['id'] as String))
           {
             ..._profileJson(p['id'] as String),
             'next_session_label':

@@ -1,0 +1,11 @@
+[
+  {"user_id": "u-alvin", "channel": "push", "type": "session_updates", "is_enabled": true},
+  {"user_id": "u-alvin", "channel": "push", "type": "reminders", "is_enabled": true},
+  {"user_id": "u-alvin", "channel": "push", "type": "messages", "is_enabled": true},
+  {"user_id": "u-alvin", "channel": "push", "type": "invitations", "is_enabled": true},
+  {"user_id": "u-alvin", "channel": "push", "type": "recommendations", "is_enabled": true},
+  {"user_id": "u-alvin", "channel": "email", "type": "session_updates", "is_enabled": true},
+  {"user_id": "u-alvin", "channel": "email", "type": "reminders", "is_enabled": true},
+  {"user_id": "u-alvin", "channel": "email", "type": "invitations", "is_enabled": true},
+  {"user_id": "u-alvin", "channel": "email", "type": "recommendations", "is_enabled": false}
+]

@@ -16,6 +16,7 @@ import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
+import '../users/report_sheet.dart';
 import 'host_session_view.dart';
 
 /// Session details, participant view (Figma 9a-9ab). A host sees
@@ -33,7 +34,7 @@ class SessionDetailScreen extends ConsumerWidget {
     if (session != null && session.isHost) {
       return HostSessionView(
         session: session,
-        onOptions: () => _openOptionsSheet(context, session),
+        onOptions: () => _openOptionsSheet(context, ref, session),
       );
     }
 
@@ -61,7 +62,7 @@ class SessionDetailScreen extends ConsumerWidget {
         actionIcon: TikumIcons.more,
         onAction: session == null
             ? null
-            : () => _openOptionsSheet(context, session),
+            : () => _openOptionsSheet(context, ref, session),
       ),
       body: body,
       bottomNavigationBar: bottomBar,
@@ -360,7 +361,7 @@ void _confirmLeave(BuildContext context, SessionActions actions, Session s) {
   );
 }
 
-void _openOptionsSheet(BuildContext context, Session s) {
+void _openOptionsSheet(BuildContext context, WidgetRef ref, Session s) {
   showTikumSheet<void>(
     context,
     builder: (sheetContext) => TikumSheet(
@@ -396,7 +397,14 @@ void _openOptionsSheet(BuildContext context, Session s) {
             tone: TikumTone.alert,
             onTap: () {
               Navigator.of(sheetContext).pop();
-              _toast(context, 'Reporting comes in milestone 5');
+              showReportSheet(
+                context,
+                ref,
+                target: ReportTarget.session(
+                  sessionId: s.id,
+                  name: s.host.firstName,
+                ),
+              );
             },
           ),
       ],
@@ -487,8 +495,14 @@ class _SessionDetailBody extends ConsumerWidget {
                 label: 'Report host',
                 icon: TikumIcons.flag,
                 tone: TikumTone.alert,
-                onPressed: () =>
-                    _toast(context, 'Reporting comes in milestone 5'),
+                onPressed: () => showReportSheet(
+                  context,
+                  ref,
+                  target: ReportTarget.host(
+                    userId: s.host.id,
+                    name: s.host.firstName,
+                  ),
+                ),
               ),
             ),
         ],
