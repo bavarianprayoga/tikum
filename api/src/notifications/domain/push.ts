@@ -1,0 +1,179 @@
+import type { MediaType } from '../../chats/domain/message.js';
+import type { NotificationType as SettingsType } from '../../users/domain/notification-setting.js';
+import type { NotificationType } from './notification.js';
+
+/**
+ * One FCM message to one device (docs/backend/notifications.md § Message
+ * format). `channelId` is the settings type: the app creates one Android
+ * channel per settings type.
+ */
+export interface PushMessage {
+  token: string;
+  title: string;
+  body: string;
+  /** String values only (FCM). */
+  data: Record<string, string>;
+  channelId: SettingsType;
+  /** Replaces the older tray entry with the same tag; `null` for none. */
+  tag: string | null;
+  priority: 'high' | 'normal';
+}
+
+/**
+ * Port to Firebase Cloud Messaging (docs/backend/architecture.md § Layers).
+ * An abstract class so it doubles as the injection token.
+ */
+export abstract class PushSender {
+  /**
+   * Sends one message per entry and returns, in the same order, each one's
+   * FCM error code (`messaging/…`), or `null` when FCM accepted it. Throws
+   * when the request as a whole fails.
+   */
+  abstract sendEach(
+    messages: readonly PushMessage[],
+  ): Promise<(string | null)[]>;
+}
+
+/**
+ * Codes after which a token is deleted (notifications.md § Delivery; FCM:
+ * error codes, manage tokens).
+ */
+const UNREGISTERED = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+]);
+
+/**
+ * Codes that fail the job so pg-boss retries it: internal errors, an
+ * unavailable server, and the quota errors (FCM's `QUOTA_EXCEEDED`, which
+ * the Admin SDK reports as one of the two rate codes).
+ */
+const TRANSIENT = new Set([
+  'messaging/internal-error',
+  'messaging/server-unavailable',
+  'messaging/message-rate-exceeded',
+  'messaging/device-message-rate-exceeded',
+]);
+
+/** What a send's codes ask for: the tokens to delete, and the first transient code, if any. */
+export function sendOutcome(
+  messages: readonly PushMessage[],
+  codes: readonly (string | null)[],
+): { unregistered: string[]; transient: string | null } {
+  return {
+    unregistered: messages
+      .filter((_, i) => UNREGISTERED.has(codes[i]!))
+      .map((m) => m.token),
+    transient: codes.find((code) => TRANSIENT.has(code!)) ?? null,
+  };
+}
+
+/**
+ * The settings type of each type that is pushed (notifications.md § Types,
+ * "Push: yes"). Joins and leaves and the reserved System types aren't.
+ */
+const PUSHED: Partial<Record<NotificationType, SettingsType>> = {
+  join_request: 'session_updates',
+  request_approved: 'session_updates',
+  request_rejected: 'session_updates',
+  request_expired: 'session_updates',
+  session_updated: 'session_updates',
+  price_changed: 'session_updates',
+  session_cancelled: 'session_updates',
+  under_minimum: 'session_updates',
+  invitation: 'invitations',
+  session_reminder: 'reminders',
+  friend_request: 'invitations',
+  friend_accepted: 'invitations',
+};
+
+/** The types the recipient has to act on ("Needs action" in § Types): pushed with `high` priority. */
+const NEEDS_ACTION = new Set<NotificationType>([
+  'join_request',
+  'under_minimum',
+  'invitation',
+  'friend_request',
+]);
+
+/** The settings type whose `push` toggle controls the type, or `null` when the type isn't pushed. */
+export function pushSettingsType(type: NotificationType): SettingsType | null {
+  return PUSHED[type] ?? null;
+}
+
+/** A stored notification, as delivery reads it. */
+export interface DeliveredNotification {
+  id: string;
+  type: NotificationType;
+  content: string;
+  session: { id: string; name: string } | null;
+}
+
+/**
+ * The messages of a pushed notification, one per token (notifications.md §
+ * Message format): titled with the session's name, or "Tikum" without a
+ * session, the row's `content` as the body.
+ */
+export function notificationMessages(
+  notification: DeliveredNotification,
+  tokens: readonly string[],
+): PushMessage[] {
+  const { id, type, content, session } = notification;
+  return tokens.map((token) => ({
+    token,
+    title: session ? session.name : 'Tikum',
+    body: content,
+    data: {
+      type,
+      notification_id: id,
+      ...(session && { session_id: session.id }),
+    },
+    channelId: PUSHED[type]!,
+    tag: session ? `session:${session.id}` : null,
+    priority: NEEDS_ACTION.has(type) ? 'high' : 'normal',
+  }));
+}
+
+/** A text message, as `chat-message-push` reads it. */
+export interface PushedChatMessage {
+  id: string;
+  roomId: string;
+  roomType: 'session' | 'direct' | 'group';
+  /** The session's or the group's name; `null` for a direct room. */
+  roomName: string | null;
+  senderName: string;
+  content: string | null;
+  mediaTypes: MediaType[];
+  /** The first message of a pending message request. */
+  opensRequest: boolean;
+}
+
+/**
+ * The messages of a chat message, one per token (notifications.md § Chat
+ * messages): titled with the room's name or, in a direct room, the sender's;
+ * the body names the sender outside direct rooms. Media without a caption
+ * reads "Photo", "Video" or "N items" (design decision 16), and the message
+ * opening a request reads "Kevin wants to send you a message".
+ */
+export function chatMessages(
+  message: PushedChatMessage,
+  tokens: readonly string[],
+): PushMessage[] {
+  const { id, roomId, roomType, roomName, senderName, mediaTypes } = message;
+  let text: string;
+  if (message.content !== null) text = message.content;
+  else if (mediaTypes.length > 1) text = `${mediaTypes.length} items`;
+  else text = mediaTypes[0] === 'photo' ? 'Photo' : 'Video';
+  let body: string;
+  if (message.opensRequest) body = `${senderName} wants to send you a message`;
+  else if (roomType === 'direct') body = text;
+  else body = `${senderName}: ${text}`;
+  return tokens.map((token) => ({
+    token,
+    title: roomType === 'direct' ? senderName : roomName!,
+    body,
+    data: { type: 'message', chat_room_id: roomId, message_id: id },
+    channelId: 'messages',
+    tag: `chat:${roomId}`,
+    priority: 'high',
+  }));
+}

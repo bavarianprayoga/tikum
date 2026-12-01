@@ -8,6 +8,11 @@ import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
 import type { Database } from '../src/database/executor.js';
 import {
+  PushSender,
+  type PushMessage,
+} from '../src/notifications/domain/push.js';
+import { NotificationsService } from '../src/notifications/notifications.service.js';
+import {
   PlaceNotFound,
   PlacesProvider,
 } from '../src/reference/domain/places-provider.js';
@@ -51,6 +56,7 @@ describe('Notifications (e2e)', () => {
   let app: INestApplication<App>;
   let db: Kysely<Database>;
   let jobs: SessionJobsService;
+  let notifications: NotificationsService;
   let nearArea: number;
   const users: TestUser[] = [];
   const places = {
@@ -58,6 +64,14 @@ describe('Notifications (e2e)', () => {
     details: vi.fn<PlacesProvider['details']>(),
     locate: vi.fn<PlacesProvider['locate']>(),
   };
+  // No test calls Firebase. The app's own worker may deliver the same jobs,
+  // so the fake answers by token, and tests read what was sent by id.
+  const fcmAnswers = new Map<string, string>();
+  const push = { sendEach: vi.fn<PushSender['sendEach']>() };
+  const pushedFor = (notificationId: string): PushMessage[] =>
+    push.sendEach.mock.calls
+      .flatMap(([messages]) => messages)
+      .filter((m) => m.data.notification_id === notificationId);
 
   function as(caller: TestUser) {
     const agent = request(app.getHttpServer());
@@ -68,6 +82,7 @@ describe('Notifications (e2e)', () => {
         agent.post(url).set(auth).send(body),
       patch: (url: string, body: object) =>
         agent.patch(url).set(auth).send(body),
+      put: (url: string, body: object) => agent.put(url).set(auth).send(body),
     };
   }
 
@@ -156,12 +171,15 @@ describe('Notifications (e2e)', () => {
     })
       .overrideProvider(PlacesProvider)
       .useValue(places)
+      .overrideProvider(PushSender)
+      .useValue(push)
       .compile();
     app = moduleFixture.createNestApplication();
     setupApp(app);
     await app.init();
     db = app.get(Kysely);
     jobs = app.get(SessionJobsService);
+    notifications = app.get(NotificationsService);
     nearArea = await db
       .selectFrom('areas')
       .select('id')
@@ -173,6 +191,9 @@ describe('Notifications (e2e)', () => {
   beforeEach(() => {
     places.locate.mockReset();
     places.locate.mockRejectedValue(new PlaceNotFound());
+    push.sendEach.mockImplementation((messages) =>
+      Promise.resolve(messages.map((m) => fcmAnswers.get(m.token) ?? null)),
+    );
   });
 
   afterAll(async () => {
@@ -588,6 +609,172 @@ describe('Notifications (e2e)', () => {
         friends: 1,
         system: 2,
       });
+    });
+  });
+
+  describe('push delivery', () => {
+    /** Registers a new device token for the user. */
+    async function device(user: TestUser): Promise<string> {
+      const token = `fcm-${randomUUID()}`;
+      await as(user).put('/v1/me/device-token', { token }).expect(204);
+      return token;
+    }
+
+    /** The user's notification of `type`, newest first. */
+    const notificationOf = (user: TestUser, type: string) =>
+      db
+        .selectFrom('notifications')
+        .select('id')
+        .where('user_id', '=', user.id)
+        .where('type', '=', type)
+        .orderBy('sent_at', 'desc')
+        .executeTakeFirstOrThrow()
+        .then((n) => n.id);
+
+    const deliveryJobs = (notificationId: string) =>
+      sql<{ name: string }>`
+        select name from pgboss.job
+        where data->>'notification_id' = ${notificationId}
+      `
+        .execute(db)
+        .then((result) => result.rows);
+
+    const tokensOf = (user: TestUser) =>
+      db
+        .selectFrom('device_tokens')
+        .select('token')
+        .where('user_id', '=', user.id)
+        .orderBy('token')
+        .execute()
+        .then((rows) => rows.map((r) => r.token));
+
+    it('queues notification-delivery with each notification in its transaction, and a rollback leaves neither', async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      const session = await create(host);
+      await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const joinRequest = await notificationOf(host, 'join_request');
+      await expect(deliveryJobs(joinRequest)).resolves.toEqual([
+        { name: 'notification-delivery' },
+      ]);
+
+      let rolledBack = '';
+      await expect(
+        db.transaction().execute(async (trx) => {
+          await notifications.notify(
+            trx,
+            { type: 'friend_request', actorId: guest.id },
+            [host.id],
+          );
+          rolledBack = (
+            await trx
+              .selectFrom('notifications')
+              .select('id')
+              .where('user_id', '=', host.id)
+              .where('type', '=', 'friend_request')
+              .executeTakeFirstOrThrow()
+          ).id;
+          const queued = await sql`
+            select id from pgboss.job where data->>'notification_id' = ${rolledBack}
+          `.execute(trx);
+          expect(queued.rows).toHaveLength(1);
+          throw new Error('rolled back');
+        }),
+      ).rejects.toThrow('rolled back');
+      await expect(
+        db
+          .selectFrom('notifications')
+          .select('id')
+          .where('id', '=', rolledBack)
+          .execute(),
+      ).resolves.toEqual([]);
+      await expect(deliveryJobs(rolledBack)).resolves.toEqual([]);
+    });
+
+    it("pushes to each of the recipient's devices in the documented format", async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      const tokens = [await device(host), await device(host)];
+      const session = await create(host);
+      await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const id = await notificationOf(host, 'join_request');
+
+      await notifications.deliver({ notification_id: id });
+      for (const token of tokens)
+        expect(pushedFor(id)).toContainEqual({
+          token,
+          title: 'Badminton Doubles',
+          body: 'Test asked to join Badminton Doubles.',
+          data: {
+            type: 'join_request',
+            notification_id: id,
+            session_id: session.id,
+          },
+          channelId: 'session_updates',
+          tag: `session:${session.id}`,
+          priority: 'high',
+        });
+      expect(new Set(pushedFor(id).map((m) => m.token))).toEqual(
+        new Set(tokens),
+      );
+    });
+
+    it('pushes nothing when the toggle is off, the type is not pushed, or the user has no devices', async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      await device(host);
+      await as(host)
+        .put('/v1/me/notification-settings', {
+          items: [
+            { channel: 'push', type: 'session_updates', is_enabled: false },
+          ],
+        })
+        .expect(200);
+      const session = await create(host);
+      await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const toggledOff = await notificationOf(host, 'join_request');
+      await notifications.deliver({ notification_id: toggledOff });
+      expect(pushedFor(toggledOff)).toEqual([]);
+
+      const other = await onboarded();
+      await device(other);
+      const open = await create(other, { privacy: 'open' });
+      await as(guest).post(`/v1/sessions/${open.id}/join`).expect(200);
+      const joined = await notificationOf(other, 'participant_joined');
+      await notifications.deliver({ notification_id: joined });
+      expect(pushedFor(joined)).toEqual([]);
+
+      const noDevices = await onboarded();
+      const third = await create(noDevices);
+      await as(guest).post(`/v1/sessions/${third.id}/join`).expect(200);
+      const request = await notificationOf(noDevices, 'join_request');
+      await notifications.deliver({ notification_id: request });
+      expect(pushedFor(request)).toEqual([]);
+    });
+
+    it('deletes tokens FCM no longer accepts, and throws on a transient error so the job retries', async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      const notRegistered = await device(host);
+      const invalid = await device(host);
+      const valid = await device(host);
+      fcmAnswers.set(
+        notRegistered,
+        'messaging/registration-token-not-registered',
+      );
+      fcmAnswers.set(invalid, 'messaging/invalid-registration-token');
+      const session = await create(host);
+      await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const id = await notificationOf(host, 'join_request');
+
+      await notifications.deliver({ notification_id: id });
+      await expect(tokensOf(host)).resolves.toEqual([valid]);
+
+      fcmAnswers.set(valid, 'messaging/server-unavailable');
+      await expect(
+        notifications.deliver({ notification_id: id }),
+      ).rejects.toThrow('FCM answered messaging/server-unavailable');
+      await expect(tokensOf(host)).resolves.toEqual([valid]);
     });
   });
 });
