@@ -21,7 +21,6 @@ const COMPARED_COLUMNS = [
   'description',
   'category_id',
   'custom_category',
-  'cover_photo_path',
   'start_time',
   'end_time',
   'confirmation_deadline',
@@ -423,14 +422,10 @@ export class SessionQuery {
           sql<string[] | null>`(
           select array_remove(array[${sql.join(
             COMPARED_COLUMNS.map((column) => {
-              // A replacement's cover is a copy under the same object name
-              // in its own folder.
               const value =
                 column === 'location'
                   ? sql`o.location::text is distinct from s.location::text`
-                  : column === 'cover_photo_path'
-                    ? sql`split_part(o.cover_photo_path, '/', 2) is distinct from split_part(s.cover_photo_path, '/', 2)`
-                    : sql`${sql.ref(`o.${column}`)} is distinct from ${sql.ref(`s.${column}`)}`;
+                  : sql`${sql.ref(`o.${column}`)} is distinct from ${sql.ref(`s.${column}`)}`;
               return sql`case when ${value} then ${column} end`;
             }),
           )}]::text[], null)

@@ -666,7 +666,7 @@ describe('Reschedule (e2e)', () => {
     const { body: replacement } = await reschedule(host, old.id, {}).expect(
       201,
     );
-    // Its own object under the same name, so the cover reads as unchanged.
+    // Its own object under the same name.
     expect(replacement.cover_photo_path).toBe(
       `${replacement.id}/${path.split('/')[1]}`,
     );
