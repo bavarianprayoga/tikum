@@ -1,0 +1,89 @@
+info:
+  name: Reschedule session
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{baseUrl}}/sessions/{{rescheduleSessionId}}/reschedule"
+  body:
+    type: json
+    data: |-
+      {
+        "start_time": "{{rescheduleStartTime}}",
+        "end_time": "{{rescheduleEndTime}}",
+        "confirmation_deadline": null,
+        "auto_cancel": false
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // A session of its own, starting 12:00 UTC three days from now, so
+        // repeated runs and the other requests never share it.
+        const day = 24 * 60 * 60 * 1000;
+        const start = new Date(Date.now() + 3 * day);
+        start.setUTCHours(12, 0, 0, 0);
+        const session = await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{baseUrl}}/sessions"),
+          headers: {
+            Authorization: "Bearer " + bru.getVar("accessToken"),
+            "Content-Type": "application/json",
+          },
+          data: {
+            status: "open",
+            name: "Badminton Doubles",
+            category_id: 1,
+            start_time: start.toISOString(),
+            end_time: new Date(start.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+            place_id: null,
+            place_name: "GOR Bintaro",
+            address: "Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan",
+            location: { lat: -6.2722, lng: 106.7183 },
+            area_id: 46,
+            fee_type: "split_total",
+            fee_amount: 500000,
+            min_participants: 5,
+            max_participants: 10,
+            privacy: "request",
+          },
+        });
+        bru.setVar("rescheduleSessionId", session.data.id);
+        // The new times: a week later, 13:00–16:00 UTC.
+        const next = new Date(start.getTime() + 7 * day + 60 * 60 * 1000);
+        bru.setVar("rescheduleStartTime", next.toISOString());
+        bru.setVar("rescheduleEndTime", new Date(next.getTime() + 3 * 60 * 60 * 1000).toISOString());
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.rescheduled_from.id
+      operator: eq
+      value: "{{rescheduleSessionId}}"
+    - expression: res.body.status
+      operator: eq
+      value: "'open'"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Replaces a session with a new one and invites its participants: [`POST /sessions/{id}/reschedule`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#post-sessionsidreschedule) (UC-07). The pre-request script publishes a session of its own, so the request runs on its own and again without a reset. The body is the under-minimum sheet's: new times only. After an `IMPORTANT_CHANGE` from **Update session**, the app sends the edited fields instead. Omitted fields are copied from the old session, except `confirmation_deadline`, which defaults to the new `start_time − 1 h`. The old session becomes `rescheduled` with its chat archived, and its joined participants get a `reschedule` invitation to the new one.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | The new [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session), with `rescheduled_from` and `replacement_changes` |
+  | 400 | `VALIDATION_FAILED` | `status` or an unknown key in the body, or the merged session fails the `open` validation (`start_time ≥ now + 1 h` included) |
+  | 400 | `AREA_NOT_NEAR_PIN` | The body sends `place_id`, `location` or `area_id`, and the area isn't one of the 6 nearest the pin or the place's area |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `NOT_HOST` | The caller doesn't host the session |
+  | 404 | `NOT_FOUND` | No such session, someone else's draft, or a block |
+  | 409 | `SESSION_NOT_RESCHEDULABLE` | A draft, not `open`/`confirmed` (already rescheduled included), or started |
+  | 502 | `UPSTREAM_UNAVAILABLE` | The Place Details call of the area rule failed |

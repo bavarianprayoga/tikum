@@ -2,7 +2,7 @@
 
 Finding, creating and managing sessions. Thesis: UC-01 (Mencari sesi), UC-04 (Membuat sesi), UC-06 (Mengelola sesi), UC-07 (Menjadwalkan ulang sesi). Response object: [Session](objects.md#session).
 
-**Implementation status.** `GET /sessions`, `GET /sessions/{id}`, `POST /sessions`, `PATCH /sessions/{id}`, `DELETE /sessions/{id}` and `POST /sessions/{id}/cancel` are implemented in `api/src/sessions/` with their jobs and notifications ([jobs.md](../jobs.md), [notifications.md](../notifications.md)), and `GET /home` in `api/src/home/` ([architecture.md § Module layout](../architecture.md#module-layout)). Notifications are created as rows only, without push ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)). Reschedule remains.
+**Implementation status.** `GET /sessions`, `GET /sessions/{id}`, `POST /sessions`, `PATCH /sessions/{id}`, `DELETE /sessions/{id}`, `POST /sessions/{id}/cancel` and `POST /sessions/{id}/reschedule` are implemented in `api/src/sessions/` with their jobs and notifications ([jobs.md](../jobs.md), [notifications.md](../notifications.md)), and `GET /home` in `api/src/home/` ([architecture.md § Module layout](../architecture.md#module-layout)). Notifications are created as rows only, without push ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)).
 
 ## Visibility
 
@@ -265,23 +265,32 @@ UC-07. Replaces the session with a new one and invites its participants. Host on
 }
 ```
 
-The body accepts any field of `POST /sessions` except `status`. Omitted fields are copied from the old session, and so is `reserved_slots` (design decision 5.10). The resulting session must pass the full `open` validation, including `start_time ≥ now + 1 h`. `confirmation_deadline` defaults to the new `start_time − 1 h`.
+The body accepts any field of `POST /sessions` except `status`, all optional; `status` or an unknown key is `400 VALIDATION_FAILED`. An empty body `{}` makes a replacement with the same details. Omitted fields are copied from the old session, and so is `reserved_slots` (design decision 5.10); `null` clears a nullable field, as on a draft. Two fields aren't copied:
 
-| Precondition | Error |
-| --- | --- |
-| Caller is the host | `403 NOT_HOST` |
-| Old `status` is `open` or `confirmed`, and `now < start_time` | `409 SESSION_NOT_RESCHEDULABLE` |
-| No session has `rescheduled_from_id = id` yet (the column is unique) | `409 SESSION_NOT_RESCHEDULABLE` |
+- `confirmation_deadline` is the body's value, else (omitted or `null`) the new `start_time − 1 h`. The old deadline belongs to the old start and has often passed.
+- `cover_photo_path`: the new session gets its own copy of the old cover (below), or none when the old session has none.
 
-**Effects**, one transaction (UC-07 steps 3–8):
+The resulting session must pass the full `open` validation, including `start_time ≥ now + 1 h` and a future deadline.
 
-1. Lock the old session row.
-2. Insert the new session: the old fields merged with the body, `status = open`, `rescheduled_from_id = old.id`.
-3. Insert the host's participation (`joined`), the new session chat (`created_by` the host) and the host's membership.
-4. Old session: `status = rescheduled`. Old chat: `is_archived = true`, still readable (design decision 13), with a `rescheduled` system message, sender the host ([chats.md § System messages](chats.md#system-messages)). Old pending participations and pending invitations become `expired`.
-5. For each participant who was `joined` in the old session (not the host): insert an invitation (`source = reschedule`, `status = pending`, `sent_at = now()`) to the new session and notify them with `invitation`.
-6. Schedule the new session's jobs.
+| Order | Check | Error |
+| --- | --- | --- |
+| 1 | The session is visible to the caller, and the caller is the host | `404 NOT_FOUND` (unknown, someone else's draft, across a block), `403 NOT_HOST` |
+| 2 | Old `status` is `open` or `confirmed`, and `now < start_time` | `409 SESSION_NOT_RESCHEDULABLE` |
+| 3 | The merged session passes the `open` validation | `400 VALIDATION_FAILED` |
+| 4 | The area rule of [`POST /sessions`](#validation-for-status-open-uc-04-alternate-flow-2a) on the merged place, pin and area, only when the body sends `place_id`, `location` or `area_id` | `400 AREA_NOT_NEAR_PIN`, `502 UPSTREAM_UNAVAILABLE` |
 
-The new session is open to new participants as well (design decision 6). Invitees must accept to join, even when they agreed in chat.
+A draft fails check 2. So does a session that was already rescheduled: the status is read under the row lock, and the same transaction sets `rescheduled`, so of two concurrent reschedules one answers `201` and the other `409`. The unique `rescheduled_from_id` is the backstop. An old session's pin and area were checked when it was saved, so a body without them skips the area rule and never calls Google.
 
-**Responses:** `201` [Session](objects.md#session) (the new session; `rescheduled_from` and `replacement_changes` are set). `409 SESSION_NOT_RESCHEDULABLE`, `403 NOT_HOST`, `400 VALIDATION_FAILED`.
+**Before the transaction**, from an unlocked read and only when that read shows the caller is the host of a session check 2 accepts (otherwise the transaction answers the error): the Place Details call of the area rule, when check 4 applies and needs it, and the cover copy. The new session's id is generated first, and the old cover is copied in `session-covers` from `{old_id}/{name}` to `{new_id}/{name}`, the same object name in the new session's folder ([storage.md § Retention](../storage.md#retention-and-cleanup)). A shared path would break: a later cover change on either session deletes its old object. A copy that a failed transaction leaves unreferenced is removed by the `storage-orphans` job.
+
+**Effects**, one transaction (UC-07 steps 3–8), in lock order session → participations → chat room:
+
+1. Lock the old session row and run checks 1–4.
+2. Insert the new session: the merged fields, `status = open`, `rescheduled_from_id = old.id`.
+3. Publish it as `POST /sessions` does: the host's participation (`joined`), the new session chat (`created_by` the host) and the host's membership, then the confirmation deadline, start and end jobs and the reminders still ahead ([jobs.md](../jobs.md)).
+4. Old session: `status = rescheduled`. Old pending participations and pending invitations become `expired`; the requesters whose request expired aren't notified. Old chat: `is_archived = true`, still readable (design decision 13), with one `rescheduled` system message, sender the host, no subject ([chats.md § System messages](chats.md#system-messages)).
+5. For each participant who was `joined` in the old session, except the host and anyone blocked either way with the host: insert an invitation (`source = reschedule`, `status = pending`, `sent_at = now()`) to the new session and notify them with `invitation` (actor the host, `session_id` the new session, [notifications.md § Content templates](../notifications.md#content-templates)). Blocked participants are skipped because the new session is hidden from them ([§ Visibility](#visibility)), and the feed would hide the notification anyway ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)).
+
+The old session's jobs find it `rescheduled` and do nothing ([jobs.md § Idempotency](../jobs.md#idempotency)), and its `under_minimum` notification no longer needs action. The new session is open to new participants as well (design decision 6). Invitees must accept to join, even when they agreed in chat; accepting joins directly, as for friend invitations ([participation.md § PATCH /invitations/{id}](participation.md#patch-invitationsid)).
+
+**Responses:** `201` [Session](objects.md#session), the new session as the host sees it (`rescheduled_from` and `replacement_changes` are set). `409 SESSION_NOT_RESCHEDULABLE`, `403 NOT_HOST`, `404 NOT_FOUND`, `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `502 UPSTREAM_UNAVAILABLE` (the Place Details call of the area rule).

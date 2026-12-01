@@ -29,7 +29,13 @@ export type SessionEvent =
   | { type: 'request_approved' }
   | { type: 'request_rejected' }
   | { type: 'price_changed'; fee: number }
-  | { type: 'invitation' };
+  | { type: 'invitation'; source: 'friend' }
+  | {
+      type: 'invitation';
+      source: 'reschedule';
+      /** The session the invitee had joined, which `session` replaces. */
+      replaced: { name: string; startTime: Date };
+    };
 
 /** A friend request and its acceptance (social.md § POST /friends): no session. */
 export type FriendEvent =
@@ -215,10 +221,21 @@ function render(
         ? `${s.name} now costs ${fee} per person.`
         : `${s.name} sekarang ${fee} per orang.`;
     }
-    case 'invitation':
+    case 'invitation': {
+      if (notice.source === 'friend')
+        return en
+          ? `${actorName} invited you to ${s.name}.`
+          : `${actorName} mengundangmu ke ${s.name}.`;
+      // "Rescheduled" only when the start moved (design decision 6.2).
+      const { replaced } = notice;
+      if (replaced.startTime.getTime() !== s.startTime.getTime())
+        return en
+          ? `${actorName} rescheduled ${replaced.name} to ${at(s.startTime)}.`
+          : `${actorName} menjadwalkan ulang ${replaced.name} ke ${at(s.startTime)}.`;
       return en
-        ? `${actorName} invited you to ${s.name}.`
-        : `${actorName} mengundangmu ke ${s.name}.`;
+        ? `${actorName} replaced ${replaced.name} with a new session.`
+        : `${actorName} mengganti ${replaced.name} dengan sesi baru.`;
+    }
   }
 }
 

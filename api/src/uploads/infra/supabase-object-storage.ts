@@ -47,6 +47,11 @@ export class SupabaseObjectStorage extends ObjectStorage {
     if (error) throw error;
   }
 
+  async copy(bucket: Bucket, from: string, to: string): Promise<void> {
+    const { error } = await this.client.from(bucket).copy(from, to);
+    if (error) throw error;
+  }
+
   publicUrl(bucket: 'avatars' | 'session-covers', path: string): string {
     return this.client.from(bucket).getPublicUrl(path).data.publicUrl;
   }

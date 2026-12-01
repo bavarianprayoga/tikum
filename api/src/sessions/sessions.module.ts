@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { JobsModule } from '../jobs/jobs.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
+import { InvitationRepository } from '../participants/data/invitation.repository.js';
 import { ReferenceModule } from '../reference/reference.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { SessionSearchQuery } from './data/session-search.query.js';
@@ -20,10 +21,18 @@ import { SessionsService } from './sessions.service.js';
     SessionRepository,
     SessionQuery,
     SessionSearchQuery,
+    InvitationRepository,
   ],
   // Participants lock and read sessions through the service and the
   // repository, and Home reads its sections through the query
-  // (architecture.md § Module layout).
-  exports: [SessionsService, SessionRepository, SessionQuery],
+  // (architecture.md § Module layout). Invitations are written by both
+  // modules: friend invitations by participants, reschedule invitations
+  // here.
+  exports: [
+    SessionsService,
+    SessionRepository,
+    SessionQuery,
+    InvitationRepository,
+  ],
 })
 export class SessionsModule {}

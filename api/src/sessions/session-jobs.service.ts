@@ -160,7 +160,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
    * among them, and any remaining requesters get `session_cancelled`.
    */
   private async cancelBySystem(trx: Executor, session: Session) {
-    const requesters = await this.sessions.closeForCancel(trx, session, null);
+    const requesters = await this.sessions.close(trx, session, null);
     const joined = await this.sessions.participantIds(
       trx,
       session.id,

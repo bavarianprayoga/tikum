@@ -63,6 +63,12 @@ export const updateSessionSchema = z.strictObject({
   cover_photo_path: z.string().trim().min(1).nullable().optional(),
 });
 
+/**
+ * `POST /sessions/{id}/reschedule`: any field of `POST /sessions` except
+ * `status`; omitted fields are copied from the old session.
+ */
+export const rescheduleSessionSchema = z.strictObject(sessionFields);
+
 export const cancelSessionSchema = z.strictObject({
   reason: text(300),
 });
@@ -148,6 +154,7 @@ export const searchSessionsQuerySchema = z
 
 export type CreateSessionBody = z.infer<typeof createSessionSchema>;
 export type UpdateSessionBody = z.infer<typeof updateSessionSchema>;
+export type RescheduleSessionBody = z.infer<typeof rescheduleSessionSchema>;
 export type CancelSessionBody = z.infer<typeof cancelSessionSchema>;
 export type GetSessionQuery = z.infer<typeof getSessionQuerySchema>;
 export type MySessionsQuery = z.infer<typeof mySessionsQuerySchema>;

@@ -106,6 +106,48 @@ describe('NotificationFactory', () => {
     expect(fee(1250000)).toEqual(['Rp1.3M per person.', 'Rp1,3 jt per orang.']);
   });
 
+  it('invites friends, and old participants with "rescheduled" only when the start moved', () => {
+    const invitation = (
+      event:
+        | { source: 'friend' }
+        | {
+            source: 'reschedule';
+            replaced: { name: string; startTime: Date };
+          },
+    ) =>
+      contents(
+        { type: 'invitation', ...event, session: SESSION, actorId: HOST },
+        [EN, ID],
+        'Dimas',
+      );
+    expect(invitation({ source: 'friend' })).toEqual([
+      'Dimas invited you to Badminton Doubles.',
+      'Dimas mengundangmu ke Badminton Doubles.',
+    ]);
+    // The old session's name, the new session's start.
+    expect(
+      invitation({
+        source: 'reschedule',
+        replaced: {
+          name: 'Sunday Doubles',
+          startTime: new Date('2026-11-14T12:00:00.000Z'),
+        },
+      }),
+    ).toEqual([
+      'Dimas rescheduled Sunday Doubles to Mon 16 Nov at 00:30.',
+      'Dimas menjadwalkan ulang Sunday Doubles ke Sen, 16 Nov pukul 00.30.',
+    ]);
+    expect(
+      invitation({
+        source: 'reschedule',
+        replaced: { name: 'Sunday Doubles', startTime: SESSION.startTime },
+      }),
+    ).toEqual([
+      'Dimas replaced Sunday Doubles with a new session.',
+      'Dimas mengganti Sunday Doubles dengan sesi baru.',
+    ]);
+  });
+
   it('writes friend notices without a session, naming the actor', () => {
     const notice = (type: 'friend_request' | 'friend_accepted'): Notice => ({
       type,

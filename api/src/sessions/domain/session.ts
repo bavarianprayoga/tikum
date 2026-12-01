@@ -194,6 +194,16 @@ export class SessionNotCancellable extends DomainError {
   }
 }
 
+export class SessionNotReschedulable extends DomainError {
+  constructor() {
+    super(
+      409,
+      'SESSION_NOT_RESCHEDULABLE',
+      'The session has started, is no longer open or confirmed, or was already rescheduled',
+    );
+  }
+}
+
 export class SessionNotJoinable extends DomainError {
   constructor() {
     super(
@@ -596,6 +606,43 @@ export class Session {
     if (this.state.status !== 'draft') this.checkEditable(now);
   }
 
+  /**
+   * `POST /sessions/{id}/reschedule` (UC-07): the replacement, `open` with
+   * the host joined, and this session `rescheduled`. The replacement copies
+   * this session's fields, `reserved_slots` included (design decision 5.10),
+   * with `fields` applied as on a draft (`null` clears). Two fields aren't
+   * copied: `confirmation_deadline` is the body's, else the new
+   * `start_time − 1 h`, and `cover_photo_path` is `cover`, the copy of this
+   * session's cover (or `null`), never the same object. The replacement
+   * passes the full `open` validation. Nothing changes when a rule fails.
+   */
+  reschedule(
+    id: string,
+    fields: SessionPatch,
+    cover: string | null,
+    rules: SessionRules,
+  ): Session {
+    // An already rescheduled session fails here too, under the row lock.
+    if (!this.isBeforeStart(rules.now)) throw new SessionNotReschedulable();
+    const next = merge(
+      {
+        ...this.state,
+        id,
+        status: 'open',
+        cancelReason: null,
+        joinedCount: 1,
+        confirmationDeadline: null,
+      },
+      fields,
+    );
+    next.coverPhotoPath = cover;
+    if (next.confirmationDeadline === null && next.startTime !== null)
+      next.confirmationDeadline = new Date(next.startTime.getTime() - HOUR_MS);
+    check(next, rules, 'publish');
+    this.state.status = 'rescheduled';
+    return new Session(next);
+  }
+
   /** `POST /sessions/{id}/cancel` (UC-06 S-2). */
   cancel(reason: string, now: Date): void {
     if (!this.isBeforeStart(now)) throw new SessionNotCancellable();
@@ -696,8 +743,8 @@ export class Session {
     return this.state.joinedCount + this.state.reservedSlots;
   }
 
-  /** `open` or `confirmed`, and not started. */
-  private isBeforeStart(now: Date): boolean {
+  /** `open` or `confirmed`, and not started: the session can still be edited, cancelled or rescheduled. */
+  isBeforeStart(now: Date): boolean {
     return (
       (this.state.status === 'open' || this.state.status === 'confirmed') &&
       now < this.state.startTime!

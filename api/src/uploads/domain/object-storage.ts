@@ -21,6 +21,9 @@ export abstract class ObjectStorage {
 
   abstract remove(bucket: Bucket, paths: string[]): Promise<void>;
 
+  /** Copies the object at `from` to `to` in the same bucket; `to` must not exist. */
+  abstract copy(bucket: Bucket, from: string, to: string): Promise<void>;
+
   /** `{SUPABASE_URL}/storage/v1/object/public/{bucket}/{path}` (docs/backend/storage.md § Reading files). */
   abstract publicUrl(
     bucket: 'avatars' | 'session-covers',

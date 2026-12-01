@@ -72,6 +72,19 @@ export class UploadsService {
     return this.remove('session-covers', path);
   }
 
+  /**
+   * Copies a session's cover into another session's folder and returns the
+   * copy's path: a reschedule gives the replacement its own object, which a
+   * later cover change on either session can delete without touching the
+   * other (docs/backend/storage.md § Retention). A copy no row ends up
+   * referencing is left for the `storage-orphans` job.
+   */
+  async copyCover(path: string, sessionId: string): Promise<string> {
+    const copy = ImagePath.copyTo(path, sessionId);
+    await this.storage.copy('session-covers', path, copy);
+    return copy;
+  }
+
   avatarUrl(path: string): string {
     return this.storage.publicUrl('avatars', path);
   }
