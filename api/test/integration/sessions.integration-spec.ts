@@ -774,4 +774,25 @@ describe('PgBossJobScheduler', () => {
         }),
       ]);
     }));
+
+  it('schedules storage-orphans daily at 03:00 Jakarta time with its retry policy', async () => {
+    const { rows: queues } = await sql`
+      select retry_limit, retry_delay, retry_backoff, expire_seconds
+      from pgboss.queue where name = 'storage-orphans'
+    `.execute(db);
+    expect(queues).toEqual([
+      {
+        retry_limit: 1,
+        retry_delay: 600,
+        retry_backoff: false,
+        expire_seconds: 1800,
+      },
+    ]);
+    const { rows: schedules } = await sql`
+      select cron, timezone from pgboss.schedule where name = 'storage-orphans'
+    `.execute(db);
+    expect(schedules).toEqual([
+      { cron: '0 3 * * *', timezone: 'Asia/Jakarta' },
+    ]);
+  });
 });

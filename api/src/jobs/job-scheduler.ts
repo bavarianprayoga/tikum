@@ -18,6 +18,9 @@ export const DELIVERY_QUEUES = [
 
 export type DeliveryQueue = (typeof DELIVERY_QUEUES)[number];
 
+/** The maintenance queue (jobs.md § Maintenance jobs), run by a cron schedule. */
+export type MaintenanceQueue = 'storage-orphans';
+
 /** `notification-delivery`'s data. */
 export interface NotificationDeliveryData {
   notification_id: string;

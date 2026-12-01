@@ -15,7 +15,7 @@ Work that happens at a point in time or outside the request, run by [pg-boss](ht
 
 Version: pg-boss 12.38.2 (`^12.38.2` in `api/package.json`, the newest release at least 14 days old when it was added). pg-boss creates and migrates its own schema on `start()`; it's not part of `supabase/migrations`, so `supabase db reset` drops it and the next start recreates it.
 
-**Implementation status.** The four session queues, `notification-delivery` and `chat-message-push` and their handlers are implemented. `storage-orphans` isn't created yet.
+**Implementation status.** All seven queues and their handlers are implemented: the four session queues, `notification-delivery`, `chat-message-push` and `storage-orphans`.
 
 ## Setup
 
@@ -36,9 +36,9 @@ await boss.work('notification-delivery', { batchSize: 1, localConcurrency: 5, po
 
 Every worker takes one job per fetch, so each job retries on its own. A worker polls every 2 s by default, which would deliver one push per queue every 2 s. The two delivery queues therefore run 5 workers per process, each polling every 0.5 s, pg-boss's minimum ([pg-boss: workers](https://pgboss.io/api/workers)). A handler's error is logged as a warning with the queue and job id, then rethrown: pg-boss records failures in `pgboss.job.output` but doesn't log them.
 
-`JobsModule` owns the `PgBoss` instance. `JobsService.onModuleInit` starts it and creates the queues. `beforeApplicationShutdown` calls `stop({ graceful: true })`, which waits up to 30 s for running handlers. It runs before `onApplicationShutdown`, where `DatabaseModule` ends the Kysely pool the handlers write with ([NestJS: lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events)). Application services schedule jobs through the `JobScheduler` port (`src/jobs/job-scheduler.ts`, adapter `PgBossJobScheduler`), so domain code doesn't import pg-boss.
+`JobsModule` owns the `PgBoss` instance. `JobsService.onModuleInit` starts it, creates the queues and registers the `storage-orphans` cron schedule; `schedule()` keeps one schedule per queue name, so each start rewrites the same row. `beforeApplicationShutdown` calls `stop({ graceful: true })`, which waits up to 30 s for running handlers. It runs before `onApplicationShutdown`, where `DatabaseModule` ends the Kysely pool the handlers write with ([NestJS: lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events)). Application services schedule jobs through the `JobScheduler` port (`src/jobs/job-scheduler.ts`, adapter `PgBossJobScheduler`), so domain code doesn't import pg-boss.
 
-The handlers live in the module that owns the data they change, not in `jobs/`. `SessionJobsService` (`src/sessions/session-jobs.service.ts`) registers its four workers with `JobsService.work()` from `onApplicationBootstrap`, which Nest calls after every module's `onModuleInit`, so pg-boss has started by then. `SessionsModule` imports `JobsModule` both to schedule and to register workers, and `JobsModule` imports no feature module, so the graph stays acyclic ([architecture.md § Module layout](architecture.md#module-layout)). The delivery workers are registered the same way, by `NotificationsService` (`notification-delivery`) and `ChatsService` (`chat-message-push`).
+The handlers live in the module that owns the data they change, not in `jobs/`. `SessionJobsService` (`src/sessions/session-jobs.service.ts`) registers its four workers with `JobsService.work()` from `onApplicationBootstrap`, which Nest calls after every module's `onModuleInit`, so pg-boss has started by then. `SessionsModule` imports `JobsModule` both to schedule and to register workers, and `JobsModule` imports no feature module, so the graph stays acyclic ([architecture.md § Module layout](architecture.md#module-layout)). The delivery workers are registered the same way, by `NotificationsService` (`notification-delivery`) and `ChatsService` (`chat-message-push`), and so is `storage-orphans`, by `UploadsService`.
 
 ### Scheduling inside a transaction
 
@@ -154,6 +154,8 @@ Created in the same transaction as the message, data `{ message_id }`, by `POST 
 ### `storage-orphans`
 
 Daily. Lists objects older than 24 hours in each bucket and removes those whose path isn't referenced by `profiles.photo_path`, `sessions.cover_photo_path`, `message_attachments.file_path` or `message_attachments.thumbnail_path` ([storage.md § Retention](storage.md#retention-and-cleanup)).
+
+Each bucket is checked against its own columns: `avatars` against `profiles.photo_path`, `session-covers` against `sessions.cover_photo_path`, `chat-media` against both `message_attachments` columns. The candidates are read in one query per bucket from `storage.objects` (`created_at`), which the API's `postgres` role can read; Storage's `list()` works one folder at a time. They're removed through Storage, never as rows, in requests of at most 1,000 paths, Storage's per-request limit. A failed removal fails the run, and the retry lists what is left.
 
 ## Time zone
 

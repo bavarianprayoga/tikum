@@ -1,5 +1,7 @@
 /** The Storage buckets (docs/backend/storage.md § Buckets). */
-export type Bucket = 'avatars' | 'session-covers' | 'chat-media';
+export const BUCKETS = ['avatars', 'session-covers', 'chat-media'] as const;
+
+export type Bucket = (typeof BUCKETS)[number];
 
 export interface SignedUpload {
   signedUrl: string;
