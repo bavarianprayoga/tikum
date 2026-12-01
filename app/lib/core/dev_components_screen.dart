@@ -4,6 +4,7 @@ import '../features/auth/auth_widgets.dart';
 import 'theme.dart';
 import 'widgets/bars.dart';
 import 'widgets/buttons.dart';
+import 'widgets/chat_widgets.dart';
 import 'widgets/feedback.dart';
 import 'widgets/host_widgets.dart';
 import 'widgets/icon.dart';
@@ -95,12 +96,27 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
   bool _came = true;
   bool _noShow = false;
   int _areaIndex = 0;
+  final _composerText = TextEditingController();
+  final _captionText = TextEditingController(
+    text: 'Games are set up at the long table at the back',
+  );
+  final _trayItems = <TikumMediaItem>[
+    TikumMediaItem(imagePath: _categoryImage('games')),
+    TikumMediaItem(
+      imagePath: _categoryImage('sports'),
+      isVideo: true,
+      durationLabel: '0:12',
+    ),
+    TikumMediaItem(imagePath: _categoryImage('food_drinks')),
+  ];
 
   @override
   void dispose() {
     _typed.dispose();
     _search.dispose();
     _mapSearch.dispose();
+    _composerText.dispose();
+    _captionText.dispose();
     super.dispose();
   }
 
@@ -1057,6 +1073,281 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     ]);
   }
 
+  List<Widget> _chatWidgetsSection() {
+    final games = TikumColors.category('games');
+    final sports = TikumColors.category('sports');
+    final automotive = TikumColors.category('automotive');
+    final entertainment = TikumColors.category('entertainment');
+    void longPress() => _toast('Message options');
+    void mediaTap(int index) => _toast('Media ${index + 1} tapped');
+
+    return _section('Chat widgets', [
+      _caption('chat rows (session, group, dm)'),
+      TikumChatRow(
+        type: TikumChatRowType.session,
+        title: 'Board Game Night',
+        time: '1h',
+        preview: 'Nadia: See you at 7!',
+        unreadCount: 3,
+        day: '14',
+        month: 'Nov',
+        categoryColor: games,
+        onTap: () => _toast('Chat tapped'),
+      ),
+      TikumChatRow(
+        type: TikumChatRowType.group,
+        title: 'Sunmori Crew',
+        time: '2h',
+        preview: 'Bima: Sunday 06:00 at BSD?',
+        unreadCount: 5,
+        groupColors: (automotive, sports),
+        onTap: () => _toast('Chat tapped'),
+      ),
+      TikumChatRow(
+        type: TikumChatRowType.dm,
+        title: 'Tika',
+        time: '4h',
+        preview: 'Coming to the Morning Run on Sunday?',
+        unreadCount: 1,
+        initials: 'TK',
+        avatarColor: sports,
+        onTap: () => _toast('Chat tapped'),
+      ),
+      TikumChatRow(
+        type: TikumChatRowType.dm,
+        title: 'Raka',
+        time: '5h',
+        preview: 'You: Nice. See you at the arena at 4!',
+        initials: 'RK',
+        avatarColor: TikumColors.accent,
+        onTap: () => _toast('Chat tapped'),
+      ),
+      _caption('chat rows (archived)'),
+      TikumChatRow(
+        type: TikumChatRowType.session,
+        title: 'Padel for Beginners · 13 Nov',
+        time: '',
+        preview: 'Read-only · rescheduled to Sun 16 Nov',
+        day: '13',
+        month: 'Nov',
+        categoryColor: sports,
+        onTap: () => _toast('Chat tapped'),
+      ),
+      _caption('chat header (session, dm, group, media)'),
+      _frame(
+        TikumChatHeader(
+          title: 'Board Game Night',
+          subtitle: '5 participants · Fri 14 Nov, 19:00',
+          avatar: TikumAvatar('BG', size: 36, color: games),
+          onBack: () {},
+          onMore: () => _toast('More tapped'),
+        ),
+      ),
+      _frame(
+        TikumChatHeader(
+          title: 'Raka Pratama',
+          subtitle: 'Friend',
+          avatar: const TikumAvatar('RK', size: 36),
+          onBack: () {},
+          onMore: () => _toast('More tapped'),
+        ),
+      ),
+      _frame(
+        TikumChatHeader(
+          title: 'Sunmori Crew',
+          subtitle: '6 members',
+          avatar: TikumGroupAvatar(
+            colors: (automotive, sports),
+            size: 36,
+            ringColor: TikumColors.canvas,
+          ),
+          onBack: () {},
+          onMore: () => _toast('More tapped'),
+        ),
+      ),
+      _frame(
+        TikumChatHeader(
+          media: true,
+          title: 'Raka Pratama',
+          subtitle: 'Today, 14:02',
+          onBack: () {},
+          onDownload: () => _toast('Saved to your gallery'),
+          onMore: () => _toast('More tapped'),
+        ),
+      ),
+      _caption('pinned session'),
+      TikumPinnedSession(
+        timeLabel: '19:00',
+        categoryColor: games,
+        title: 'Board Game Night',
+        detail: 'Kopi Ruang · 5/8 · Free',
+        onView: () => _toast('View tapped'),
+      ),
+      _caption('messages (session chat)'),
+      const TikumChatDay('Yesterday'),
+      TikumChatBubble(
+        isMe: true,
+        text:
+            "Hi all! I'll bring Catan and Codenames. "
+            'Anything else you want to play?',
+        time: '20:14',
+        status: '✓✓ Read',
+        onLongPress: longPress,
+      ),
+      TikumChatBubble(
+        isMe: false,
+        senderName: 'Raka',
+        initials: 'RK',
+        avatarColor: TikumColors.accent,
+        text: 'Splendor please 🙏',
+        time: '20:20',
+        onLongPress: longPress,
+      ),
+      TikumChatBubble(
+        isMe: false,
+        senderName: 'Lina',
+        initials: 'LN',
+        avatarColor: entertainment,
+        text: 'I can bring Dixit. Is there parking near Kopi Ruang?',
+        time: '20:31',
+        onLongPress: longPress,
+      ),
+      const TikumSystemMessage('Bima joined the session'),
+      const TikumChatDay('Today'),
+      TikumChatBubble(
+        isMe: true,
+        text: "Yes, there's parking in front. See you at 7!",
+        time: '09:02',
+        status: '✓✓ Read',
+        media: [TikumMediaItem(imagePath: _categoryImage('games'))],
+        onMediaTap: mediaTap,
+        onLongPress: longPress,
+      ),
+      TikumChatBubble(
+        isMe: false,
+        senderName: 'Nadia',
+        initials: 'NA',
+        avatarColor: TikumColors.category('creative_learning'),
+        text: 'See you at 7!',
+        time: '18:02',
+        onLongPress: longPress,
+      ),
+      _caption('messages (dm media, albums)'),
+      TikumChatBubble(
+        isMe: false,
+        initials: 'RK',
+        avatarColor: TikumColors.accent,
+        text: 'Bibs are provided on Sunday, just bring your shoes.',
+        time: '14:02',
+        media: [TikumMediaItem(imagePath: _categoryImage('sports'))],
+        onMediaTap: mediaTap,
+        onLongPress: longPress,
+      ),
+      TikumChatBubble(
+        isMe: true,
+        time: '14:10',
+        status: '✓ Sent',
+        media: [
+          TikumMediaItem(imagePath: _categoryImage('games')),
+          TikumMediaItem(
+            imagePath: _categoryImage('sports'),
+            isVideo: true,
+            durationLabel: '0:12',
+          ),
+        ],
+        onMediaTap: mediaTap,
+        onLongPress: longPress,
+      ),
+      TikumChatBubble(
+        isMe: true,
+        text: 'Games are set up at the long table at the back',
+        time: '19:01',
+        status: '✓ Sent',
+        media: [
+          TikumMediaItem(imagePath: _categoryImage('games')),
+          TikumMediaItem(imagePath: _categoryImage('food_drinks')),
+          TikumMediaItem(
+            imagePath: _categoryImage('sports'),
+            isVideo: true,
+            durationLabel: '0:12',
+          ),
+        ],
+        onMediaTap: mediaTap,
+        onLongPress: longPress,
+      ),
+      _caption('media thumb (photo, video)'),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          TikumMediaThumb(
+            imagePath: _categoryImage('food_drinks'),
+            width: 114,
+            height: 152,
+          ),
+          TikumMediaThumb(
+            imagePath: _categoryImage('sports'),
+            isVideo: true,
+            durationLabel: '0:12',
+            width: 114,
+            height: 152,
+          ),
+        ],
+      ),
+      _caption('composer (empty, attachments, read-only)'),
+      _frame(
+        TikumComposer(
+          controller: _composerText,
+          onSend: () {
+            _toast('Sent: ${_composerText.text.trim()}');
+            _composerText.clear();
+          },
+          onAttach: () => _toast('Attach tapped'),
+        ),
+      ),
+      _frame(
+        TikumComposer(
+          controller: _captionText,
+          attachments: _trayItems,
+          onRemove: (index) => setState(() => _trayItems.removeAt(index)),
+          onAddMore: () => setState(
+            () => _trayItems.add(
+              TikumMediaItem(imagePath: _categoryImage('creative_learning')),
+            ),
+          ),
+          onSend: () => _toast('Sent ${_trayItems.length} items'),
+          onAttach: () => _toast('Attach tapped'),
+        ),
+      ),
+      _frame(const TikumComposer(readOnly: true)),
+      _caption('request cards'),
+      TikumRequestCard(
+        name: 'Andre',
+        initials: 'AN',
+        avatarColor: TikumColors.category('food_drinks'),
+        attendedText: 'Attended 12 of 13',
+        time: '2h',
+        message: 'Hi! Is Board Game Night still open?',
+        contextLine: 'Requested Board Game Night',
+        onBlock: () => _toast('Block tapped'),
+        onDelete: () => _toast('Message request deleted'),
+        onAccept: () => _toast('Accept tapped'),
+      ),
+      TikumRequestCard(
+        name: 'lina',
+        initials: 'LN',
+        avatarColor: entertainment,
+        attendedText: 'Attended 8 of 8',
+        time: '1d',
+        message: 'Are you joining padel on Sunday?',
+        contextLine: 'Hosts Padel for Beginners',
+        onBlock: () => _toast('Block tapped'),
+        onDelete: () => _toast('Message request deleted'),
+        onAccept: () => _toast('Accept tapped'),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1074,6 +1365,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           ..._barsSection(),
           ..._sessionWidgetsSection(),
           ..._hostWidgetsSection(),
+          ..._chatWidgetsSection(),
         ],
       ),
     );

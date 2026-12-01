@@ -11,6 +11,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/ticket.dart';
+import '../chats/chat_navigation.dart';
 import '../discover/browse_session_card.dart';
 
 /// 4a Home (interests set) / 4b Home (no interests: banner + popular near you).
@@ -52,13 +53,13 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-class _HappeningNow extends StatelessWidget {
+class _HappeningNow extends ConsumerWidget {
   const _HappeningNow(this.session);
 
   final Session session;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = session;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -77,7 +78,7 @@ class _HappeningNow extends StatelessWidget {
           max: s.maxParticipants,
           hostLabel: hostedByLabel(s),
           actionLabel: 'Open chat',
-          onAction: () => showTikumToast(context, 'Chat comes in milestone 4'),
+          onAction: () => openSessionChat(context, ref, s.id),
           onTap: () => openSession(context, s),
         ),
       ],

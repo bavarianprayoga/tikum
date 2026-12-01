@@ -15,6 +15,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/ticket.dart';
+import '../chats/chat_navigation.dart';
 import 'host_session_view.dart';
 
 /// Session details, participant view (Figma 9a-9ab). A host sees
@@ -287,9 +288,6 @@ Future<void> _run(
 
 void _toast(BuildContext context, String message) =>
     showTikumToast(context, message);
-
-void _chatToast(BuildContext context) =>
-    _toast(context, 'Chat comes in milestone 4');
 
 void _join(BuildContext context, SessionActions actions, Session s) {
   _run(
@@ -754,7 +752,8 @@ class _SessionActionBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = session;
     final actions = ref.read(sessionActionsProvider);
-    void chat() => _chatToast(context);
+    void chat() => openSessionChat(context, ref, s.id);
+    void contactHost() => openDirectChat(context, ref, s.host.id);
 
     switch (_viewOf(s)) {
       case _View.host:
@@ -775,7 +774,7 @@ class _SessionActionBar extends ConsumerWidget {
           secondaryLabel: 'Chat',
           onSecondary: chat,
           primaryLabel: 'Contact host',
-          onPrimary: chat,
+          onPrimary: contactHost,
         );
       case _View.joined:
         if (s.canLeave) {
@@ -790,7 +789,7 @@ class _SessionActionBar extends ConsumerWidget {
           secondaryLabel: 'Chat',
           onSecondary: chat,
           primaryLabel: 'Contact host',
-          onPrimary: chat,
+          onPrimary: contactHost,
         );
       case _View.requested:
         return TikumActionBar(

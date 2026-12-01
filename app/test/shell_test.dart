@@ -33,7 +33,7 @@ void main() {
   // (tab, top-bar title, text in the body)
   const tabs = [
     ('Discover', 'Discover', 'Browse categories'),
-    ('Inbox', 'Inbox', 'Coming in milestone 4.'),
+    ('Inbox', 'Inbox', 'Search chats'),
     ('Sessions', 'Sessions', 'Today'),
     ('Home', _greeting, 'Happening now'),
   ];

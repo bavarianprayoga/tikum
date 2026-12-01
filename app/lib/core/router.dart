@@ -9,7 +9,10 @@ import '../features/auth/login_screen.dart';
 import '../features/auth/onboarding_screen.dart';
 import '../features/auth/reset_password_screen.dart';
 import '../features/auth/signup_screen.dart';
+import '../features/chats/chat_screen.dart';
 import '../features/chats/inbox_screen.dart';
+import '../features/chats/media_viewer_screen.dart';
+import '../features/chats/new_message_screen.dart';
 import '../features/discover/category_screen.dart';
 import '../features/discover/discover_screen.dart';
 import '../features/home/home_screen.dart';
@@ -163,6 +166,30 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
             LocationDetailsScreen(initial: state.extra! as PickedLocation),
       ),
       ...hostRoutes,
+      // Chat screens (milestone 4), outside the shell like session details.
+      GoRoute(
+        path: '/chat/:id',
+        builder: (context, state) => ChatScreen(
+          key: ValueKey('chat-${state.pathParameters['id']}'),
+          chatId: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
+        path: '/chat/:id/media/:messageId/:index',
+        builder: (context, state) => MediaViewerScreen(
+          chatId: state.pathParameters['id']!,
+          messageId: state.pathParameters['messageId']!,
+          index: int.tryParse(state.pathParameters['index'] ?? '') ?? 0,
+        ),
+      ),
+      GoRoute(
+        path: '/new-message',
+        builder: (context, state) => const NewMessageScreen(),
+      ),
+      GoRoute(
+        path: '/new-message/group',
+        builder: (context, state) => const NewGroupScreen(),
+      ),
       if (kDebugMode) ...[
         GoRoute(
           path: '/dev/components',

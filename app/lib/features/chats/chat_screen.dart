@@ -1,0 +1,718 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/format.dart';
+import '../../core/models/models.dart'
+    show ChatMessage, ChatRoom, MessageAttachment, NewAttachment;
+import '../../core/providers.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/buttons.dart';
+import '../../core/widgets/chat_widgets.dart';
+import '../../core/widgets/feedback.dart';
+import '../../core/widgets/icon.dart';
+import '../../core/widgets/labels.dart';
+import '../participants/participant_avatars.dart';
+
+const _white = Color(0xFFFFFFFF);
+const _black40 = Color(0x66000000);
+
+/// Bundled images offered by the sample photo picker (no real camera or
+/// gallery in sample mode). The games image stands in for a 0:12 video.
+const List<NewAttachment> sampleMediaLibrary = [
+  NewAttachment.photo('assets/images/sessions/board-game-night.jpg'),
+  NewAttachment.video(
+    'assets/images/categories/games.jpg',
+    durationSeconds: 12,
+  ),
+  NewAttachment.photo('assets/images/sessions/futsal-5v5.jpg'),
+  NewAttachment.photo('assets/images/sessions/basketball-3x3.jpg'),
+  NewAttachment.photo('assets/images/sessions/coffee-cupping.jpg'),
+  NewAttachment.photo('assets/images/sessions/morning-run-5k.jpg'),
+  NewAttachment.photo('assets/images/sessions/karaoke-night.jpg'),
+  NewAttachment.photo('assets/images/sessions/night-ride-to-ancol.jpg'),
+  NewAttachment.photo('assets/images/sessions/ramen-hunting.jpg'),
+  NewAttachment.photo('assets/images/sessions/padel-for-beginners.jpg'),
+  NewAttachment.photo('assets/images/sessions/padel-fun-match.jpg'),
+  NewAttachment.photo('assets/images/categories/sports.jpg'),
+  NewAttachment.photo('assets/images/categories/automotive.jpg'),
+  NewAttachment.photo('assets/images/categories/food_drinks.jpg'),
+  NewAttachment.photo('assets/images/categories/entertainment.jpg'),
+  NewAttachment.photo('assets/images/categories/creative_learning.jpg'),
+];
+
+TikumMediaItem _mediaItem(String path, bool isVideo, int? seconds) =>
+    TikumMediaItem(
+      imagePath: path,
+      isVideo: isVideo,
+      durationLabel: isVideo && seconds != null ? durationLabel(seconds) : null,
+    );
+
+TikumMediaItem _attachmentItem(MessageAttachment a) =>
+    _mediaItem(a.filePath, a.isVideo, a.durationSeconds);
+
+TikumMediaItem _pickedItem(NewAttachment a) =>
+    _mediaItem(a.filePath, a.isVideo, a.durationSeconds);
+
+/// One chat (Figma 12a session, 12c archived, 12d direct, 12e group, 12i /
+/// 12j other session chats, message requests): messages grouped by day,
+/// the pinned session, long-press sheets, the options sheet and the
+/// composer with photo / video attachments (12p-12r).
+class ChatScreen extends ConsumerStatefulWidget {
+  const ChatScreen({super.key, required this.chatId});
+
+  final String chatId;
+
+  @override
+  ConsumerState<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends ConsumerState<ChatScreen> {
+  final TextEditingController _text = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+  final List<NewAttachment> _picked = [];
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(chatActionsProvider)
+          .markRead(widget.chatId)
+          .catchError((Object _) {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  // ------------------------------------------------------------ sending
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      // The list is reversed: offset 0 is the newest message.
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  Future<void> _send() async {
+    final text = _text.text.trim();
+    final items = List<NewAttachment>.of(_picked);
+    if (text.isEmpty && items.isEmpty) return;
+    if (items.length > maxAttachmentsPerMessage) {
+      showTikumToast(context, tooManyAttachmentsMessage);
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      await ref.read(chatActionsProvider).send(widget.chatId, text, items);
+      if (!mounted) return;
+      _text.clear();
+      setState(() {
+        _picked.clear();
+        _sending = false;
+      });
+      _scrollToBottom();
+    } on TikumApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _sending = false);
+      showTikumToast(context, e.message);
+    }
+  }
+
+  // ------------------------------------------------------------ attachments
+
+  Future<void> _openAttachSheet() async {
+    final choose = await showTikumSheet<bool>(
+      context,
+      builder: (sheetContext) => TikumSheet(
+        children: [
+          TikumSheetActionRow(
+            icon: TikumIcons.camera,
+            label: 'Take photo or video',
+            onTap: () => Navigator.of(sheetContext).pop(true),
+          ),
+          TikumSheetActionRow(
+            icon: TikumIcons.image,
+            label: 'Choose photos or videos',
+            onTap: () => Navigator.of(sheetContext).pop(true),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            child: Text(
+              'Up to $maxAttachmentsPerMessage items · videos up to 1 minute',
+              style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (choose == true && mounted) await _openPicker();
+  }
+
+  Future<void> _openPicker() async {
+    final picked = await showTikumSheet<List<NewAttachment>>(
+      context,
+      builder: (_) => const SampleMediaPickerSheet(),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    setState(() => _picked.addAll(picked));
+    if (_picked.length > maxAttachmentsPerMessage) {
+      showTikumToast(context, tooManyAttachmentsMessage);
+    }
+  }
+
+  void _removePicked(int index) {
+    if (index < 0 || index >= _picked.length) return;
+    setState(() => _picked.removeAt(index));
+  }
+
+  // ------------------------------------------------------------ message sheets
+
+  Future<void> _copy(ChatMessage m) async {
+    await Clipboard.setData(ClipboardData(text: m.text));
+    if (mounted) showTikumToast(context, 'Text copied');
+  }
+
+  Future<void> _unsend(ChatMessage m) async {
+    final actions = ref.read(chatActionsProvider);
+    try {
+      await actions.unsend(widget.chatId, m.id);
+      if (!mounted) return;
+      showTikumToast(
+        context,
+        'Message unsent',
+        actionLabel: 'Undo',
+        onAction: () {
+          actions.undoUnsend(widget.chatId, m.id).catchError((Object _) {});
+        },
+      );
+    } on TikumApiException catch (e) {
+      if (mounted) showTikumToast(context, e.message);
+    }
+  }
+
+  void _openMessageSheet(ChatRoom room, ChatMessage m) {
+    final canUnsend = m.isMine && !room.isReadOnly;
+    showTikumSheet<void>(
+      context,
+      builder: (sheetContext) => TikumSheet(
+        children: [
+          if (m.hasText)
+            TikumSheetActionRow(
+              icon: TikumIcons.copy,
+              label: 'Copy text',
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _copy(m);
+              },
+            ),
+          if (canUnsend)
+            TikumSheetActionRow(
+              icon: TikumIcons.trash,
+              label: 'Unsend message',
+              tone: TikumTone.alert,
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _unsend(m);
+              },
+            ),
+          if (!m.isMine)
+            TikumSheetActionRow(
+              icon: TikumIcons.flag,
+              label: 'Report message',
+              tone: TikumTone.alert,
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                showTikumToast(context, 'Reporting comes in milestone 5');
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------ options sheet
+
+  Future<void> _toggleMute(ChatRoom room) async {
+    final mute = !room.isMuted;
+    try {
+      await ref.read(chatActionsProvider).mute(room.id, mute);
+      if (!mounted) return;
+      showTikumToast(
+        context,
+        mute ? 'Conversation muted' : 'Conversation unmuted',
+      );
+    } on TikumApiException catch (e) {
+      if (mounted) showTikumToast(context, e.message);
+    }
+  }
+
+  void _confirmBlock(ChatRoom room, String name) {
+    showTikumDialog<void>(
+      context,
+      builder: (dialogContext) => TikumDialog(
+        title: 'Block $name?',
+        body: "They can't message you or see your sessions.",
+        confirmLabel: 'Block',
+        onConfirm: () async {
+          Navigator.of(dialogContext).pop();
+          // Sample mode has no blocks table yet: a pending request from
+          // them is removed, and the toast confirms the block.
+          if (room.isRequest) {
+            try {
+              await ref
+                  .read(chatActionsProvider)
+                  .respondToRequest(room.id, false);
+            } on TikumApiException catch (_) {
+              // Already answered.
+            }
+          }
+          if (mounted) showTikumToast(context, '$name blocked');
+        },
+      ),
+    );
+  }
+
+  void _openOptions(ChatRoom room) {
+    final other = room.isDirect ? room.otherUser : null;
+    final name = other?.firstName ?? room.title;
+    final sessionId = room.sessionId;
+    showTikumSheet<void>(
+      context,
+      builder: (sheetContext) {
+        void close() => Navigator.of(sheetContext).pop();
+        return TikumSheet(
+          children: [
+            if (room.isSession && sessionId != null)
+              TikumSheetActionRow(
+                icon: TikumIcons.ticket,
+                label: 'View session',
+                onTap: () {
+                  close();
+                  context.push('/session/$sessionId');
+                },
+              ),
+            if (other != null)
+              TikumSheetActionRow(
+                icon: TikumIcons.user,
+                label: 'View profile',
+                onTap: () {
+                  close();
+                  showTikumToast(context, 'Profiles come in milestone 5');
+                },
+              ),
+            TikumSheetActionRow(
+              icon: room.isMuted ? TikumIcons.bell : TikumIcons.bellOff,
+              label: room.isMuted ? 'Unmute conversation' : 'Mute conversation',
+              onTap: () {
+                close();
+                _toggleMute(room);
+              },
+            ),
+            if (other != null) ...[
+              TikumSheetActionRow(
+                icon: TikumIcons.flag,
+                label: 'Report $name',
+                tone: TikumTone.alert,
+                onTap: () {
+                  close();
+                  showTikumToast(context, 'Reporting comes in milestone 5');
+                },
+              ),
+              TikumSheetActionRow(
+                icon: TikumIcons.ban,
+                label: 'Block $name',
+                tone: TikumTone.alert,
+                onTap: () {
+                  close();
+                  _confirmBlock(room, name);
+                },
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  // ------------------------------------------------------------ parts
+
+  Widget _avatar(ChatRoom room, String meId) {
+    final session = room.session;
+    if (room.isSession) {
+      return TikumAvatar(
+        initialsOf(room.title),
+        size: 36,
+        color: session == null
+            ? null
+            : TikumColors.category(session.category.slug),
+      );
+    }
+    if (room.isGroup) {
+      final others = room.othersThan(meId);
+      return TikumGroupAvatar(
+        size: 36,
+        ringColor: TikumColors.canvas,
+        colors: (
+          others.isEmpty ? TikumColors.accent : avatarColorFor(others[0].id),
+          others.length < 2
+              ? TikumColors.inkSubtle
+              : avatarColorFor(others[1].id),
+        ),
+      );
+    }
+    final other = room.otherUser;
+    return TikumAvatar(
+      other?.initials ?? initialsOf(room.title),
+      size: 36,
+      color: other == null ? null : avatarColorFor(other.id),
+    );
+  }
+
+  Widget? _pinned(ChatRoom room) {
+    final s = room.session;
+    if (!room.isSession || room.isArchived || s == null) return null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: TikumPinnedSession(
+        timeLabel: timeLabel(s.startTime),
+        categoryColor: TikumColors.category(s.category.slug),
+        title: s.name,
+        detail: pinnedSessionDetail(s),
+        onView: () => context.push('/session/${s.id}'),
+      ),
+    );
+  }
+
+  Widget? _archivedNotice(ChatRoom room) {
+    if (!room.isArchived) return null;
+    final s = room.session;
+    final to = s?.rescheduledTo;
+    String? body;
+    if (s != null) {
+      if (to != null) {
+        body = '${s.name} was rescheduled to ${dayLabel(to.startTime)}.';
+      } else if (s.isCancelled) {
+        body = '${s.name} was cancelled.';
+      }
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: TikumNotice(
+        tone: TikumTone.neutral,
+        icon: TikumIcons.archive,
+        title: 'This chat is archived',
+        body: body,
+        linkLabel: to == null ? null : 'View new session',
+        onLink: to == null ? null : () => context.push('/session/${to.id}'),
+      ),
+    );
+  }
+
+  Widget _message(ChatRoom room, ChatMessage m) {
+    if (m.isSystem) return TikumSystemMessage(m.text, key: ValueKey(m.id));
+    final media = [for (final a in m.attachments) _attachmentItem(a)];
+    return TikumChatBubble(
+      key: ValueKey(m.id),
+      isMe: m.isMine,
+      senderName: m.isMine || room.isDirect ? null : m.sender.firstName,
+      text: m.hasText ? m.text : null,
+      time: timeLabel(m.sentAt),
+      status: m.isMine ? m.statusLabel : null,
+      initials: m.sender.initials,
+      avatarColor: avatarColorFor(m.sender.id),
+      media: media,
+      onMediaTap: media.isEmpty
+          ? null
+          : (i) => context.push('/chat/${widget.chatId}/media/${m.id}/$i'),
+      onLongPress: () => _openMessageSheet(room, m),
+    );
+  }
+
+  Widget _messages(ChatRoom room, List<ChatMessage> messages) {
+    final children = <Widget>[];
+    for (var i = 0; i < messages.length; i++) {
+      final m = messages[i];
+      if (i == 0 || !isSameJakartaDay(messages[i - 1].sentAt, m.sentAt)) {
+        children.add(TikumChatDay(chatDayLabel(m.sentAt)));
+      }
+      children.add(_message(room, m));
+    }
+    if (children.isEmpty) {
+      children.add(
+        const TikumEmptyState(
+          icon: TikumIcons.chat,
+          title: 'No messages yet',
+          body: 'Say hi to start the conversation.',
+        ),
+      );
+    }
+    // Reversed, so the newest message sits above the composer and new
+    // messages stay in view.
+    return SingleChildScrollView(
+      controller: _scroll,
+      reverse: true,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: children,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final roomAsync = ref.watch(chatProvider(widget.chatId));
+    final messagesAsync = ref.watch(chatMessagesProvider(widget.chatId));
+    final meId = ref.watch(meProvider).value?.id ?? '';
+    final room = roomAsync.value;
+    final messages = messagesAsync.value;
+
+    final Widget body;
+    if (room != null && messages != null) {
+      body = _messages(room, messages);
+    } else if (roomAsync.hasError || messagesAsync.hasError) {
+      body = const SingleChildScrollView(
+        child: TikumEmptyState(
+          icon: TikumIcons.alert,
+          title: "Couldn't load this chat",
+        ),
+      );
+    } else {
+      body = const Center(
+        child: CircularProgressIndicator(color: TikumColors.accent),
+      );
+    }
+
+    final pinned = room == null ? null : _pinned(room);
+    final notice = room == null ? null : _archivedNotice(room);
+    final subtitle = room?.subtitle ?? '';
+
+    return Scaffold(
+      appBar: TikumChatHeader(
+        title: room?.title ?? '',
+        subtitle: subtitle.isEmpty ? null : subtitle,
+        avatar: room == null ? null : _avatar(room, meId),
+        onMore: room == null ? null : () => _openOptions(room),
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ?pinned,
+          ?notice,
+          Expanded(child: body),
+          if (room != null)
+            TikumComposer(
+              controller: _text,
+              readOnly: room.isReadOnly,
+              onSend: _sending ? null : _send,
+              onAttach: _openAttachSheet,
+              attachments: [for (final a in _picked) _pickedItem(a)],
+              onRemove: _removePicked,
+              onAddMore: _picked.isEmpty ? null : _openPicker,
+              maxAttachments: maxAttachmentsPerMessage,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sample media picker
+// ---------------------------------------------------------------------------
+
+/// Sample stand-in for the gallery (12p / 12q): a grid of bundled images
+/// with multi-select. Pops with the chosen items in selection order.
+class SampleMediaPickerSheet extends StatefulWidget {
+  const SampleMediaPickerSheet({super.key});
+
+  @override
+  State<SampleMediaPickerSheet> createState() => _SampleMediaPickerSheetState();
+}
+
+class _SampleMediaPickerSheetState extends State<SampleMediaPickerSheet> {
+  final List<int> _selected = [];
+
+  void _toggle(int index) {
+    setState(() {
+      if (_selected.contains(index)) {
+        _selected.remove(index);
+      } else {
+        _selected.add(index);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final tile = ((media.size.width - 32 - 16) / 3).floorToDouble();
+    final count = _selected.length;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: media.size.height * 0.85),
+      child: Material(
+        color: TikumColors.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 10, 16, 16 + media.padding.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: TikumColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text('Choose photos or videos', style: TikumText.title18Bold),
+              const SizedBox(height: 4),
+              Text(
+                'Up to $maxAttachmentsPerMessage items · videos up to 1 minute',
+                style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (var i = 0; i < sampleMediaLibrary.length; i++)
+                        _PickerTile(
+                          item: sampleMediaLibrary[i],
+                          index: i,
+                          size: tile,
+                          order: _selected.contains(i)
+                              ? _selected.indexOf(i) + 1
+                              : null,
+                          onTap: () => _toggle(i),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TikumButton(
+                label: count == 0 ? 'Add' : 'Add $count',
+                onPressed: count == 0
+                    ? null
+                    : () => Navigator.of(
+                        context,
+                      ).pop([for (final i in _selected) sampleMediaLibrary[i]]),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PickerTile extends StatelessWidget {
+  const _PickerTile({
+    required this.item,
+    required this.index,
+    required this.size,
+    required this.order,
+    required this.onTap,
+  });
+
+  final NewAttachment item;
+  final int index;
+  final double size;
+
+  /// 1-based selection order, null when not selected.
+  final int? order;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = order != null;
+    final seconds = item.durationSeconds;
+    final label = item.isVideo
+        ? 'Video ${index + 1}${seconds == null ? '' : ', ${durationLabel(seconds)}'}'
+        : 'Photo ${index + 1}';
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
+            children: [
+              TikumMediaThumb(
+                imagePath: item.filePath,
+                isVideo: item.isVideo,
+                durationLabel: seconds == null ? null : durationLabel(seconds),
+                width: size,
+                height: size,
+                radius: 10,
+                showPlayIcon: false,
+              ),
+              if (selected)
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: TikumColors.accent, width: 2),
+                    ),
+                  ),
+                ),
+              Positioned(
+                top: 6,
+                right: 6,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: selected ? TikumColors.accent : _black40,
+                    border: Border.all(color: _white, width: 1.5),
+                  ),
+                  child: selected
+                      ? Text(
+                          '$order',
+                          style: TikumText.body11Bold.copyWith(color: _white),
+                        )
+                      : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
