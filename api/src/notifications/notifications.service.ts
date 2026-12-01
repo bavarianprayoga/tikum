@@ -13,7 +13,6 @@ import { NotificationNotFound, type Tab } from './domain/notification.js';
 import {
   NotificationFactory,
   type Notice,
-  type NoticeEvent,
 } from './domain/notification-factory.js';
 
 /**
@@ -52,16 +51,6 @@ export class NotificationsService {
       db,
       this.factory.build(notice, recipients, actor ? actor.name : null),
     );
-  }
-
-  /** Whether a notification of `type` about the session was created at or after `since`. */
-  sentSince(
-    db: Executor,
-    sessionId: string,
-    type: NoticeEvent['type'],
-    since: Date,
-  ): Promise<boolean> {
-    return this.notifications.existsSince(db, sessionId, type, since);
   }
 
   /** `GET /notifications`: one page of a tab, and the unread counts of every tab. */

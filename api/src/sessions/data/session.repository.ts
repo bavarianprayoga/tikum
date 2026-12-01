@@ -8,6 +8,7 @@ import {
   Session,
   type FeeType,
   type Privacy,
+  type ReminderKind,
   type SessionState,
   type SessionStatus,
 } from '../domain/session.js';
@@ -223,6 +224,26 @@ export class SessionRepository {
       .insertInto('chat_members')
       .values({ chat_room_id: room.id, user_id: session.hostId })
       .execute();
+  }
+
+  /**
+   * Records that the `kind` reminder due at `expectedAt` is sent; `false`
+   * when it already was, by a run of the same job that committed (jobs.md §
+   * Idempotency).
+   */
+  async recordReminder(
+    db: Executor,
+    sessionId: string,
+    kind: ReminderKind,
+    expectedAt: Date,
+  ): Promise<boolean> {
+    const row = await db
+      .insertInto('session_reminders')
+      .values({ session_id: sessionId, kind, expected_at: expectedAt })
+      .onConflict((oc) => oc.doNothing())
+      .returning('session_id')
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   /** User ids of the session's participations in `status` (`joined` includes the host). */
