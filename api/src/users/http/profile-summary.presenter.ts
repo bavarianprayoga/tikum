@@ -1,0 +1,26 @@
+import type { UploadsService } from '../../uploads/uploads.service.js';
+
+export interface ProfileSummaryRow {
+  id: string;
+  username: string;
+  name: string;
+  photo_path: string | null;
+  is_friend: boolean;
+}
+
+/** [ProfileSummary](docs/backend/api/objects.md#profilesummary): a person embedded in another object. */
+export function presentProfileSummary(
+  profile: ProfileSummaryRow,
+  uploads: UploadsService,
+) {
+  return {
+    id: profile.id,
+    username: profile.username,
+    name: profile.name,
+    photo_path: profile.photo_path,
+    photo_url: profile.photo_path
+      ? uploads.avatarUrl(profile.photo_path)
+      : null,
+    is_friend: profile.is_friend,
+  };
+}

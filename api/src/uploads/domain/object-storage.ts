@@ -1,0 +1,29 @@
+/** The Storage buckets (docs/backend/storage.md § Buckets). */
+export type Bucket = 'avatars' | 'session-covers' | 'chat-media';
+
+export interface SignedUpload {
+  signedUrl: string;
+  token: string;
+}
+
+/**
+ * Port to the object store (docs/backend/architecture.md § Layers). An
+ * abstract class so it doubles as the injection token.
+ */
+export abstract class ObjectStorage {
+  /** A URL that authorises one upload to `path`; `upsert` is off. Valid 2 hours. */
+  abstract createSignedUploadUrl(
+    bucket: Bucket,
+    path: string,
+  ): Promise<SignedUpload>;
+
+  abstract exists(bucket: Bucket, path: string): Promise<boolean>;
+
+  abstract remove(bucket: Bucket, paths: string[]): Promise<void>;
+
+  /** `{SUPABASE_URL}/storage/v1/object/public/{bucket}/{path}` (docs/backend/storage.md § Reading files). */
+  abstract publicUrl(
+    bucket: 'avatars' | 'session-covers',
+    path: string,
+  ): string;
+}

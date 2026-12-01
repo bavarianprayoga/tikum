@@ -1,0 +1,36 @@
+info:
+  name: List suggestions
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/suggestions?limit=20"
+  params:
+    - name: limit
+      value: "20"
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items
+      operator: isArray
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  "People from your sessions": [`GET /users/suggestions`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#get-userssuggestions). Users `joined` in the same sessions as the signed-in user who aren't friends and have no pending request either way, such as the **Participation** folder's guests. The guest of this folder is a friend, so it's never listed.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items }`: `user`, `shared_session_count`, `last_shared_session` |
+  | 400 | `VALIDATION_FAILED` | `limit` outside 1–50, or any other parameter |

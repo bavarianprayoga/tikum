@@ -1,0 +1,30 @@
+info:
+  name: Unblock user
+  type: http
+  seq: 11
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/blocks/{{friendGuestId}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Unblocks the guest: [`DELETE /blocks/{user_id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#delete-blocksuser_id). Nothing the block removed comes back. Run **Block user** first.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Unblocked, or there was no block |
+  | 400 | `VALIDATION_FAILED` | Malformed id |

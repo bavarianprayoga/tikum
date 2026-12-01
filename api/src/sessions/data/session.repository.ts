@@ -1,0 +1,287 @@
+import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
+import { DatabaseError } from 'pg';
+import { ValidationFailed } from '../../common/domain-error.js';
+import type { Executor } from '../../database/executor.js';
+import type { LatLng } from '../../reference/domain/places-provider.js';
+import {
+  Session,
+  type FeeType,
+  type Privacy,
+  type SessionState,
+  type SessionStatus,
+} from '../domain/session.js';
+
+function point(location: LatLng | null) {
+  return location === null
+    ? null
+    : sql<string>`extensions.st_point(${location.lng}, ${location.lat}, 4326)::extensions.geography`;
+}
+
+/**
+ * The only constraint a valid `Session` can still hit: a draft's `area_id`
+ * without a pin isn't compared with the nearby areas, so an unknown id
+ * reaches the foreign key.
+ */
+function toDomainError(error: unknown): unknown {
+  if (
+    error instanceof DatabaseError &&
+    error.constraint === 'sessions_area_id_fkey'
+  )
+    return new ValidationFailed([
+      {
+        path: ['area_id'],
+        code: 'custom',
+        message: 'area_id is not a known area',
+      },
+    ]);
+  return error;
+}
+
+function toRow(state: Readonly<SessionState>) {
+  return {
+    host_id: state.hostId,
+    status: state.status,
+    name: state.name,
+    description: state.description,
+    category_id: state.categoryId,
+    custom_category: state.customCategory,
+    cover_photo_path: state.coverPhotoPath,
+    start_time: state.startTime,
+    end_time: state.endTime,
+    confirmation_deadline: state.confirmationDeadline,
+    place_id: state.placeId,
+    place_name: state.placeName,
+    address: state.address,
+    location: point(state.location),
+    location_note: state.locationNote,
+    area_id: state.areaId,
+    fee_type: state.feeType,
+    fee_amount: state.feeAmount,
+    min_participants: state.minParticipants,
+    max_participants: state.maxParticipants,
+    reserved_slots: state.reservedSlots,
+    privacy: state.privacy,
+    auto_cancel: state.autoCancel,
+    cancel_reason: state.cancelReason,
+  };
+}
+
+/**
+ * Data Mapper for `Session` (`sessions`), plus the rows a session's status
+ * changes write: the host's participation, the session chat, and the
+ * expiry of pending requests and invitations.
+ */
+@Injectable()
+export class SessionRepository {
+  /** The session as stored, or `null`, without a lock. */
+  find(db: Executor, id: string): Promise<Session | null> {
+    return this.load(db, id, false);
+  }
+
+  /** Locks the session row (lock order session → participations → chat room, conventions.md § Concurrency). */
+  findForUpdate(db: Executor, id: string): Promise<Session | null> {
+    return this.load(db, id, true);
+  }
+
+  /**
+   * With `forUpdate`, the lock is taken in a statement of its own. Under
+   * READ COMMITTED a statement that waits for a row lock re-reads only the
+   * locked row afterwards; its subqueries keep the snapshot from before the
+   * wait, so a `joined_count` counted in the locking statement would miss
+   * the join committed by the transaction it waited for
+   * ([PostgreSQL: Read Committed](https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED)).
+   * The count runs in the next statement, on a snapshot taken after the lock.
+   */
+  private async load(
+    db: Executor,
+    id: string,
+    forUpdate: boolean,
+  ): Promise<Session | null> {
+    if (forUpdate)
+      await db
+        .selectFrom('sessions')
+        .select('id')
+        .where('id', '=', id)
+        .forUpdate()
+        .execute();
+    const row = await db
+      .selectFrom('sessions as s')
+      .selectAll('s')
+      .select([
+        sql<number | null>`extensions.st_y(s.location::extensions.geometry)`.as(
+          'lat',
+        ),
+        sql<number | null>`extensions.st_x(s.location::extensions.geometry)`.as(
+          'lng',
+        ),
+        sql<number>`(select count(*)::int from participations p where p.session_id = s.id and p.status = 'joined')`.as(
+          'joined_count',
+        ),
+      ])
+      .where('s.id', '=', id)
+      .executeTakeFirst();
+    if (!row) return null;
+    return Session.fromPersistence({
+      id: row.id,
+      hostId: row.host_id,
+      status: row.status as SessionStatus,
+      cancelReason: row.cancel_reason,
+      joinedCount: row.joined_count,
+      name: row.name,
+      description: row.description,
+      categoryId: row.category_id,
+      customCategory: row.custom_category,
+      coverPhotoPath: row.cover_photo_path,
+      startTime: row.start_time,
+      endTime: row.end_time,
+      confirmationDeadline: row.confirmation_deadline,
+      placeId: row.place_id,
+      placeName: row.place_name,
+      address: row.address,
+      location:
+        row.lat === null || row.lng === null
+          ? null
+          : { lat: row.lat, lng: row.lng },
+      locationNote: row.location_note,
+      areaId: row.area_id,
+      feeType: row.fee_type as FeeType | null,
+      feeAmount: row.fee_amount,
+      minParticipants: row.min_participants,
+      maxParticipants: row.max_participants,
+      reservedSlots: row.reserved_slots,
+      privacy: row.privacy as Privacy | null,
+      autoCancel: row.auto_cancel,
+    });
+  }
+
+  async insert(db: Executor, session: Session): Promise<void> {
+    try {
+      await db
+        .insertInto('sessions')
+        .values({ id: session.id, ...toRow(session.toState()) })
+        .execute();
+    } catch (error) {
+      throw toDomainError(error);
+    }
+  }
+
+  async update(db: Executor, session: Session): Promise<void> {
+    try {
+      await db
+        .updateTable('sessions')
+        .set({ ...toRow(session.toState()), updated_at: sql`now()` })
+        .where('id', '=', session.id)
+        .execute();
+    } catch (error) {
+      throw toDomainError(error);
+    }
+  }
+
+  async delete(db: Executor, id: string): Promise<void> {
+    await db.deleteFrom('sessions').where('id', '=', id).execute();
+  }
+
+  /**
+   * Publishing (sessions.md § POST /sessions, effects 2–3): the host's
+   * `joined` participation, the session chat created by the host, and the
+   * host's membership.
+   */
+  async insertHostParticipationAndChat(
+    db: Executor,
+    session: Session,
+  ): Promise<void> {
+    await db
+      .insertInto('participations')
+      .values({
+        session_id: session.id,
+        user_id: session.hostId,
+        status: 'joined',
+        joined_at: sql`now()`,
+      })
+      .execute();
+    const room = await db
+      .insertInto('chat_rooms')
+      .values({
+        type: 'session',
+        session_id: session.id,
+        created_by: session.hostId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('chat_members')
+      .values({ chat_room_id: room.id, user_id: session.hostId })
+      .execute();
+  }
+
+  /** User ids of the session's participations in `status` (`joined` includes the host). */
+  async participantIds(
+    db: Executor,
+    sessionId: string,
+    status: 'joined' | 'pending',
+  ): Promise<string[]> {
+    const rows = await db
+      .selectFrom('participations')
+      .select('user_id')
+      .where('session_id', '=', sessionId)
+      .where('status', '=', status)
+      .execute();
+    return rows.map((r) => r.user_id);
+  }
+
+  /**
+   * Pending participations and pending invitations become `expired`, in lock
+   * order (participations before the chat room). Returns the requesters
+   * whose participation expired.
+   */
+  async expirePending(db: Executor, sessionId: string): Promise<string[]> {
+    const requesters = await db
+      .updateTable('participations')
+      .set({ status: 'expired' })
+      .where('session_id', '=', sessionId)
+      .where('status', '=', 'pending')
+      .returning('user_id')
+      .execute();
+    await db
+      .updateTable('invitations')
+      .set({ status: 'expired' })
+      .where('session_id', '=', sessionId)
+      .where('status', '=', 'pending')
+      .execute();
+    return requesters.map((r) => r.user_id);
+  }
+
+  /**
+   * Cancelling (sessions.md § POST /sessions/{id}/cancel, effects 2, 3 and
+   * 5): pending requests and invitations expire, then the session chat is
+   * archived. A host's cancellation (`actorId` the host) adds a `cancelled`
+   * system message sent by them. A system cancellation (`actorId` `null`)
+   * adds none: it has no sender (chats.md § System messages). Returns the
+   * requesters whose participation expired.
+   */
+  async closeForCancel(
+    db: Executor,
+    session: Session,
+    actorId: string | null,
+  ): Promise<string[]> {
+    const requesters = await this.expirePending(db, session.id);
+    const room = await db
+      .updateTable('chat_rooms')
+      .set({ is_archived: true })
+      .where('session_id', '=', session.id)
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    if (actorId !== null)
+      await db
+        .insertInto('messages')
+        .values({
+          chat_room_id: room.id,
+          sender_id: actorId,
+          kind: 'system',
+          event: 'cancelled',
+        })
+        .execute();
+    return requesters;
+  }
+}

@@ -1,0 +1,85 @@
+info:
+  name: Send friend request
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/friends"
+  body:
+    type: json
+    data: |-
+      { "user_id": "{{meId}}" }
+  auth:
+    type: bearer
+    token: "{{friendGuestToken}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // A throwaway guest: local Auth signs up without email confirmation
+        // (auth.email.enable_confirmations = false in supabase/config.jsonc).
+        const suffix = Date.now().toString(36);
+        const signUp = await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{supabaseUrl}}/auth/v1/signup"),
+          headers: {
+            apikey: bru.interpolate("{{supabasePublishableKey}}"),
+            "Content-Type": "application/json",
+          },
+          data: { email: "friend-" + suffix + "@example.com", password: "friend-" + suffix + "-pw" },
+        });
+        bru.setVar("friendGuestToken", signUp.data.access_token);
+        bru.setVar("friendGuestId", signUp.data.user.id);
+        bru.setVar("friendGuestUsername", "friend_" + suffix);
+        await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{baseUrl}}/me"),
+          headers: {
+            Authorization: "Bearer " + signUp.data.access_token,
+            "Content-Type": "application/json",
+          },
+          data: { username: "friend_" + suffix, name: "Andre" },
+        });
+        // The signed-in user is the addressee.
+        const me = await bru.sendRequest({
+          method: "GET",
+          url: bru.interpolate("{{baseUrl}}/me"),
+          headers: { Authorization: "Bearer " + bru.getVar("accessToken") },
+        });
+        bru.setVar("meId", me.data.id);
+    - type: after-response
+      code: |-
+        bru.setVar("friendshipId", res.body.id);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.status
+      operator: eq
+      value: "'pending'"
+    - expression: res.body.direction
+      operator: eq
+      value: "'outgoing'"
+    - expression: res.body.user.id
+      operator: eq
+      value: "{{meId}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Sends a friend request: [`POST /friends`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#post-friends), response object [Friendship](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#friendship). Run **Account → Create my profile** first. The pre-request script signs up a throwaway guest through Supabase Auth (`POST {supabaseUrl}/auth/v1/signup` with the publishable key), creates the guest's profile (`POST /me`, name "Andre"), and reads the signed-in user's id (`GET /me`). The request runs as the guest (`friendGuestToken`), so the signed-in user gets `friend_request`. The runtime variables `friendGuestToken`, `friendGuestId`, `friendGuestUsername`, `meId` and `friendshipId` serve the rest of the folder, which ends by deleting the friendship. Each run leaves one more guest in local Auth.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | A new `pending` request; the addressee gets `friend_request` |
+  | 200 | | The caller already sent one (unchanged), or the other user had: it's accepted and they get `friend_accepted` |
+  | 400 | `VALIDATION_FAILED` | `user_id` isn't a UUID, or is the caller's |
+  | 404 | `NOT_FOUND` | No such user, a deleted one, or a block either way |
+  | 409 | `ALREADY_FRIENDS` | Already friends |

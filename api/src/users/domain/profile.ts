@@ -1,0 +1,105 @@
+import { DomainError } from '../../common/domain-error.js';
+
+export type Language = 'en' | 'id';
+export type TextSize = 'small' | 'default' | 'large' | 'extra_large';
+export type Theme = 'dark' | 'light' | 'system';
+export type MessagePermission = 'everyone' | 'friends' | 'nobody';
+
+export interface ProfileState {
+  id: string;
+  username: string;
+  name: string;
+  photoPath: string | null;
+  homeDistrictCode: string | null;
+  language: Language;
+  textSize: TextSize;
+  theme: Theme;
+  messagePermission: MessagePermission;
+  interestIds: number[];
+}
+
+export type NewProfile = Pick<
+  ProfileState,
+  'username' | 'name' | 'homeDistrictCode' | 'interestIds'
+>;
+
+/** A partial update: omitted fields stay, `null` clears a nullable one. */
+export type ProfilePatch = Partial<Omit<ProfileState, 'id'>>;
+
+export class ProfileExists extends DomainError {
+  constructor() {
+    super(409, 'PROFILE_EXISTS', 'The profile already exists');
+  }
+}
+
+export class ProfileNotFound extends DomainError {
+  constructor() {
+    super(404, 'PROFILE_NOT_FOUND', 'Create the profile with POST /me first');
+  }
+}
+
+/** Another user's profile that doesn't exist, is deleted, or whose user blocked the caller (social.md § GET /users/{id}). */
+export class UserNotFound extends DomainError {
+  constructor() {
+    super(404, 'NOT_FOUND', 'User not found');
+  }
+}
+
+export class UsernameTaken extends DomainError {
+  constructor() {
+    super(409, 'USERNAME_TAKEN', 'The username is already in use');
+  }
+}
+
+/** Pengguna in the class diagram (docs/backend/architecture.md § Domain model). */
+export class Profile {
+  private constructor(private readonly state: ProfileState) {}
+
+  static fromPersistence(state: ProfileState): Profile {
+    return new Profile(state);
+  }
+
+  /** A new profile with the onboarding defaults (docs/backend/api/me.md § POST /me). */
+  static create(id: string, fields: NewProfile): Profile {
+    return new Profile({
+      id,
+      username: fields.username.toLowerCase(),
+      name: fields.name,
+      photoPath: null,
+      homeDistrictCode: fields.homeDistrictCode,
+      language: 'en',
+      textSize: 'default',
+      theme: 'dark',
+      messagePermission: 'everyone',
+      interestIds: fields.interestIds,
+    });
+  }
+
+  get id(): string {
+    return this.state.id;
+  }
+
+  /** The state to persist. */
+  toState(): Readonly<ProfileState> {
+    return this.state;
+  }
+
+  /**
+   * Applies `patch` and returns the photo it replaced or removed, which the
+   * caller deletes from Storage after the commit, or `null`.
+   */
+  update(patch: ProfilePatch): string | null {
+    const previousPhoto = this.state.photoPath;
+    Object.assign(
+      this.state,
+      Object.fromEntries(
+        Object.entries(patch).filter(([, value]) => value !== undefined),
+      ),
+    );
+    if (patch.username !== undefined)
+      this.state.username = patch.username.toLowerCase();
+    return previousPhoto !== null && previousPhoto !== this.state.photoPath
+      ? previousPhoto
+      : null;
+  }
+}

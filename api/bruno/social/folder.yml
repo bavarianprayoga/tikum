@@ -1,0 +1,7 @@
+info:
+  name: People and friends
+  type: folder
+  seq: 7
+
+request:
+  auth: inherit

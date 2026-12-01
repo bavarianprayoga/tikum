@@ -1,0 +1,40 @@
+info:
+  name: Update notification settings
+  type: http
+  seq: 7
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/me/notification-settings"
+  body:
+    type: json
+    data: |-
+      { "items": [{ "channel": "email", "type": "reminders", "is_enabled": true }] }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items.length
+      operator: eq
+      value: "8"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Sets the listed pairs; the others keep their value: [`PUT /me/notification-settings`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#put-menotification-settings).
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The full list, as in `GET` |
+  | 400 | `CHANNEL_NOT_SUPPORTED` | A pair that doesn't exist, e.g. `email` + `messages` |
+  | 400 | `VALIDATION_FAILED` | Unknown channel or type, or a pair listed twice |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |
