@@ -1,0 +1,1309 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { Kysely, sql } from 'kysely';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { setupApp } from '../src/app.setup.js';
+import type { Database } from '../src/database/executor.js';
+import {
+  PlaceNotFound,
+  PlacesProvider,
+} from '../src/reference/domain/places-provider.js';
+
+const SUPABASE_URL = process.env.SUPABASE_URL!;
+const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
+const HOUR = 60 * 60 * 1000;
+const PIN = { lat: -6.2722, lng: 106.7183 };
+const HEADERS = { apikey: SECRET_KEY, 'content-type': 'application/json' };
+
+interface TestUser {
+  id: string;
+  token: string;
+}
+
+/** Creates a confirmed user through the Auth admin API and signs it in. */
+async function signUp(): Promise<TestUser> {
+  const email = `e2e-${randomUUID()}@example.com`;
+  const password = `pw-${randomUUID()}`;
+  const created = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    method: 'POST',
+    headers: HEADERS,
+    body: JSON.stringify({ email, password, email_confirm: true }),
+  }).then((r) => r.json() as Promise<{ id: string }>);
+  const session = await fetch(
+    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+    {
+      method: 'POST',
+      headers: HEADERS,
+      body: JSON.stringify({ email, password }),
+    },
+  ).then((r) => r.json() as Promise<{ access_token: string }>);
+  return { id: created.id, token: session.access_token };
+}
+
+interface Room {
+  id: string;
+  [field: string]: unknown;
+}
+
+describe('Chats (e2e)', () => {
+  let app: INestApplication<App>;
+  let db: Kysely<Database>;
+  let nearArea: number;
+  const users: TestUser[] = [];
+  const places = {
+    autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
+    details: vi.fn<PlacesProvider['details']>(),
+    locate: vi.fn<PlacesProvider['locate']>(),
+  };
+
+  function as(caller: TestUser) {
+    const agent = request(app.getHttpServer());
+    const auth = { Authorization: `Bearer ${caller.token}` };
+    return {
+      get: (url: string, query: object = {}) =>
+        agent.get(url).query(query).set(auth),
+      post: (url: string, body?: object) =>
+        agent.post(url).set(auth).send(body),
+      patch: (url: string, body: object) =>
+        agent.patch(url).set(auth).send(body),
+      delete: (url: string) => agent.delete(url).set(auth),
+    };
+  }
+
+  async function onboarded(name = 'Test'): Promise<TestUser> {
+    const caller = await signUp();
+    users.push(caller);
+    await as(caller)
+      .post('/v1/me', { username: `c${caller.id.slice(0, 8)}`, name })
+      .expect(201);
+    return caller;
+  }
+
+  /** `n` users with profiles but no session, as group members that never call the API. */
+  async function bareUsers(n: number): Promise<string[]> {
+    const ids = await Promise.all(
+      Array.from({ length: n }, () =>
+        fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+          method: 'POST',
+          headers: HEADERS,
+          body: JSON.stringify({
+            email: `e2e-${randomUUID()}@example.com`,
+            password: `pw-${randomUUID()}`,
+            email_confirm: true,
+          }),
+        })
+          .then((r) => r.json() as Promise<{ id: string }>)
+          .then((u) => u.id),
+      ),
+    );
+    users.push(...ids.map((id) => ({ id, token: '' })));
+    await db
+      .insertInto('profiles')
+      .values(
+        ids.map((id) => ({ id, username: `b${id.slice(0, 8)}`, name: 'Bare' })),
+      )
+      .execute();
+    return ids;
+  }
+
+  const befriend = (a: { id: string }, b: { id: string }) =>
+    db
+      .insertInto('friendships')
+      .values({ requester_id: a.id, addressee_id: b.id, status: 'accepted' })
+      .execute();
+
+  const block = (blocker: TestUser, blocked: TestUser) =>
+    db
+      .insertInto('blocks')
+      .values({ blocker_id: blocker.id, blocked_id: blocked.id })
+      .execute();
+
+  const setPermission = (user: TestUser, permission: string) =>
+    db
+      .updateTable('profiles')
+      .set({ message_permission: permission })
+      .where('id', '=', user.id)
+      .execute();
+
+  /** An `open` session starting in 3 days that anyone can join directly. */
+  async function createSession(host: TestUser) {
+    const start = new Date(Date.now() + 72 * HOUR);
+    start.setUTCMinutes(0, 0, 0);
+    const { body } = await as(host)
+      .post('/v1/sessions', {
+        status: 'open',
+        name: 'Badminton Doubles',
+        category_id: 1,
+        start_time: start.toISOString(),
+        end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
+        place_name: 'GOR Bintaro',
+        address:
+          'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan',
+        location: PIN,
+        area_id: nearArea,
+        fee_type: 'free',
+        min_participants: 2,
+        max_participants: 10,
+        privacy: 'open',
+        auto_cancel: false,
+      })
+      .expect(201);
+    return body as { id: string; name: string };
+  }
+
+  const sessionRoom = (sessionId: string) =>
+    db
+      .selectFrom('chat_rooms')
+      .select('id')
+      .where('session_id', '=', sessionId)
+      .executeTakeFirstOrThrow()
+      .then((r) => r.id);
+
+  async function direct(caller: TestUser, other: TestUser): Promise<Room> {
+    const { body } = await as(caller)
+      .post('/v1/chats', { type: 'direct', user_id: other.id })
+      .expect(201);
+    return body as Room;
+  }
+
+  async function group(
+    caller: TestUser,
+    members: { id: string }[],
+    name = 'Sunmori crew',
+  ): Promise<Room> {
+    const { body } = await as(caller)
+      .post('/v1/chats', {
+        type: 'group',
+        name,
+        member_ids: members.map((m) => m.id),
+      })
+      .expect(201);
+    return body as Room;
+  }
+
+  async function send(
+    caller: TestUser,
+    roomId: string,
+    content = 'Parking is behind the hall.',
+    id = randomUUID(),
+  ) {
+    const { body } = await as(caller)
+      .post(`/v1/chats/${roomId}/messages`, { id, content })
+      .expect(201);
+    return body as { id: string; sent_at: string; [field: string]: unknown };
+  }
+
+  const list = (caller: TestUser, query: object = {}) =>
+    as(caller)
+      .get('/v1/chats', query)
+      .expect(200)
+      .then((r) => r.body as { items: Room[]; next_cursor: string | null });
+
+  const listIds = async (caller: TestUser, filter = 'active') =>
+    (await list(caller, { filter, limit: 50 })).items.map((r) => r.id);
+
+  const me = (caller: TestUser) =>
+    as(caller)
+      .get('/v1/me')
+      .expect(200)
+      .then(
+        (r) =>
+          r.body as {
+            unread_chat_count: number;
+            message_request_count: number;
+          },
+      );
+
+  const roomRow = (id: string) =>
+    db
+      .selectFrom('chat_rooms')
+      .selectAll()
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+
+  const memberRow = (roomId: string, user: TestUser) =>
+    db
+      .selectFrom('chat_members')
+      .selectAll()
+      .where('chat_room_id', '=', roomId)
+      .where('user_id', '=', user.id)
+      .executeTakeFirst();
+
+  const messagesOf = (roomId: string) =>
+    db
+      .selectFrom('messages')
+      .select(['sender_id', 'kind', 'event', 'subject_id', 'content'])
+      .where('chat_room_id', '=', roomId)
+      .orderBy('sent_at')
+      .orderBy('kind')
+      .execute();
+
+  const code =
+    (expected: string) =>
+    ({ body }: { body: { code: string } }) =>
+      expect(body.code).toBe(expected);
+
+  const summary = (user: TestUser, isFriend: boolean, name = 'Test') => ({
+    id: user.id,
+    username: `c${user.id.slice(0, 8)}`,
+    name,
+    photo_path: null,
+    photo_url: null,
+    is_friend: isFriend,
+  });
+
+  beforeAll(async () => {
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PlacesProvider)
+      .useValue(places)
+      .compile();
+    app = moduleFixture.createNestApplication();
+    setupApp(app);
+    await app.init();
+    db = app.get(Kysely);
+    nearArea = await db
+      .selectFrom('areas')
+      .select('id')
+      .where('code', '=', '36.74.03.1004')
+      .executeTakeFirstOrThrow()
+      .then((a) => a.id);
+  });
+
+  beforeEach(() => {
+    places.locate.mockReset();
+    places.locate.mockRejectedValue(new PlaceNotFound());
+  });
+
+  afterAll(async () => {
+    const ids = users.map((u) => u.id);
+    const sessions = (
+      await db
+        .selectFrom('sessions')
+        .select('id')
+        .where('host_id', 'in', ids)
+        .execute()
+    ).map((s) => s.id);
+    await db.deleteFrom('reports').where('reporter_id', 'in', ids).execute();
+    await db
+      .deleteFrom('notifications')
+      .where((eb) =>
+        eb.or([eb('user_id', 'in', ids), eb('actor_id', 'in', ids)]),
+      )
+      .execute();
+    const rooms = db
+      .selectFrom('chat_rooms')
+      .select('id')
+      .where('created_by', 'in', ids);
+    await db
+      .deleteFrom('messages')
+      .where('chat_room_id', 'in', rooms)
+      .execute();
+    await db.deleteFrom('chat_rooms').where('created_by', 'in', ids).execute();
+    if (sessions.length) {
+      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
+        db,
+      );
+      await db
+        .deleteFrom('invitations')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db
+        .deleteFrom('participations')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
+    }
+    await db
+      .deleteFrom('friendships')
+      .where((eb) =>
+        eb.or([eb('requester_id', 'in', ids), eb('addressee_id', 'in', ids)]),
+      )
+      .execute();
+    await db
+      .deleteFrom('blocks')
+      .where((eb) =>
+        eb.or([eb('blocker_id', 'in', ids), eb('blocked_id', 'in', ids)]),
+      )
+      .execute();
+    await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
+    await db
+      .deleteFrom('notification_settings')
+      .where('user_id', 'in', ids)
+      .execute();
+    for (const id of ids)
+      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
+        method: 'DELETE',
+        headers: { apikey: SECRET_KEY },
+      });
+    await app.close();
+  });
+
+  describe('POST /chats with type direct', () => {
+    it('opens a chat between friends once, from either side', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(friend, caller);
+
+      const room = await direct(caller, friend);
+      expect(room).toEqual({
+        id: expect.any(String),
+        type: 'direct',
+        name: null,
+        session: null,
+        other_user: summary(friend, true),
+        member_count: 2,
+        members_preview: [],
+        request_status: null,
+        is_incoming_request: false,
+        is_archived: false,
+        is_muted: false,
+        unread_count: 0,
+        last_message: null,
+        created_at: expect.any(String),
+      });
+      expect(await roomRow(room.id)).toMatchObject({ created_by: caller.id });
+
+      const { body: again } = await as(caller)
+        .post('/v1/chats', { type: 'direct', user_id: friend.id })
+        .expect(200);
+      expect(again.id).toBe(room.id);
+      const { body: back } = await as(friend)
+        .post('/v1/chats', { type: 'direct', user_id: caller.id })
+        .expect(200);
+      expect(back.id).toBe(room.id);
+      expect(back.other_user).toEqual(summary(caller, true));
+
+      // Without a message the room is listed for its creator only.
+      expect(await listIds(caller)).toContain(room.id);
+      expect(await listIds(friend)).not.toContain(room.id);
+      await send(caller, room.id);
+      expect(await listIds(friend)).toContain(room.id);
+    });
+
+    it('creates one room when both sides start it at once', async () => {
+      const a = await onboarded();
+      const b = await onboarded();
+      const responses = await Promise.all([
+        as(a).post('/v1/chats', { type: 'direct', user_id: b.id }),
+        as(b).post('/v1/chats', { type: 'direct', user_id: a.id }),
+      ]);
+      expect(responses.map((r) => r.status).sort((x, y) => x - y)).toEqual([
+        200, 201,
+      ]);
+      expect(new Set(responses.map((r) => r.body.id)).size).toBe(1);
+    });
+
+    it('applies the message_permission table, and returns an existing room whatever it says now', async () => {
+      const caller = await onboarded();
+      const stranger = await onboarded();
+      const friendsOnly = await onboarded();
+      const nobody = await onboarded();
+      await setPermission(friendsOnly, 'friends');
+      await setPermission(nobody, 'nobody');
+      await befriend(caller, nobody);
+
+      for (const user of [friendsOnly, nobody])
+        await as(caller)
+          .post('/v1/chats', { type: 'direct', user_id: user.id })
+          .expect(403)
+          .expect(code('MESSAGE_NOT_ALLOWED'));
+
+      const request = await direct(caller, stranger);
+      expect(request).toMatchObject({
+        request_status: 'pending',
+        is_incoming_request: false,
+        other_user: summary(stranger, false),
+      });
+      await setPermission(stranger, 'nobody');
+      const { body } = await as(caller)
+        .post('/v1/chats', { type: 'direct', user_id: stranger.id })
+        .expect(200);
+      expect(body.id).toBe(request.id);
+    });
+
+    it('refuses the caller, unknown and deleted users, and bad bodies', async () => {
+      const caller = await onboarded();
+      const deleted = await onboarded();
+      await db
+        .updateTable('profiles')
+        .set({ deleted_at: new Date() })
+        .where('id', '=', deleted.id)
+        .execute();
+      const { body } = await as(caller)
+        .post('/v1/chats', { type: 'direct', user_id: caller.id })
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+      expect(body.issues).toEqual([
+        expect.objectContaining({ path: ['user_id'] }),
+      ]);
+      for (const id of [deleted.id, randomUUID()])
+        await as(caller)
+          .post('/v1/chats', { type: 'direct', user_id: id })
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+      for (const bad of [
+        { user_id: deleted.id },
+        { type: 'direct' },
+        { type: 'direct', user_id: 'nope' },
+        { type: 'direct', user_id: deleted.id, name: 'x' },
+        { type: 'session', user_id: deleted.id },
+      ])
+        await as(caller)
+          .post('/v1/chats', bad)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+    });
+  });
+
+  describe('message requests', () => {
+    it('shows the request to the recipient once it says something, hides their reads, and accepts on reply', async () => {
+      const sender = await onboarded('Kevin');
+      const recipient = await onboarded();
+      const room = await direct(sender, recipient);
+
+      expect(await listIds(recipient, 'requests')).toEqual([]);
+      expect(await me(recipient)).toMatchObject({ message_request_count: 0 });
+      await send(sender, room.id, 'Hi, is the session on?');
+      const second = await send(sender, room.id, 'Saw you at badminton.');
+
+      // The recipient: under Requests, not in the Messages tab.
+      expect(await listIds(recipient)).not.toContain(room.id);
+      const requests = await list(recipient, { filter: 'requests' });
+      expect(requests.items).toEqual([
+        expect.objectContaining({
+          id: room.id,
+          request_status: 'pending',
+          is_incoming_request: true,
+          other_user: summary(sender, false, 'Kevin'),
+          unread_count: 2,
+          last_message: {
+            id: expect.any(String),
+            sender_id: sender.id,
+            event: null,
+            content: 'Saw you at badminton.',
+            media_types: [],
+            sent_at: expect.any(String),
+            unsent_at: null,
+          },
+        }),
+      ]);
+      expect(await me(recipient)).toEqual(
+        expect.objectContaining({
+          unread_chat_count: 0,
+          message_request_count: 1,
+        }),
+      );
+      // The sender: in the normal list, as their own outgoing request.
+      expect(await list(sender)).toMatchObject({
+        items: [{ id: room.id, is_incoming_request: false, unread_count: 0 }],
+      });
+
+      // Reading is invisible to the sender while pending.
+      await as(recipient).post(`/v1/chats/${room.id}/read`).expect(204);
+      const lastReadOf = async (viewer: TestUser, user: TestUser) => {
+        const { body } = await as(viewer)
+          .get(`/v1/chats/${room.id}`)
+          .expect(200);
+        return (
+          body.members as {
+            user: { id: string };
+            last_read_at: string | null;
+          }[]
+        ).find((m) => m.user.id === user.id)!.last_read_at;
+      };
+      expect(await lastReadOf(sender, recipient)).toBeNull();
+      expect(await lastReadOf(recipient, recipient)).toEqual(
+        expect.any(String),
+      );
+      expect(await lastReadOf(recipient, sender)).toBe(second.sent_at);
+      expect(
+        (await list(recipient, { filter: 'requests' })).items[0],
+      ).toMatchObject({ unread_count: 0 });
+
+      // The sender keeps sending; the recipient's reply accepts.
+      await send(sender, room.id, 'Hello?');
+      const reply = await send(recipient, room.id, 'Yes, see you there.');
+      expect((await roomRow(room.id)).request_status).toBe('accepted');
+      expect(await lastReadOf(sender, recipient)).toBe(reply.sent_at);
+      expect(await listIds(recipient)).toContain(room.id);
+      expect(await listIds(recipient, 'requests')).not.toContain(room.id);
+      expect(await me(recipient)).toMatchObject({ message_request_count: 0 });
+    });
+
+    it('lets the recipient accept or decline once, and refuses the sender after a decline', async () => {
+      const sender = await onboarded();
+      const recipient = await onboarded();
+      const accepted = await direct(sender, recipient);
+      await send(sender, accepted.id);
+      const { body } = await as(recipient)
+        .patch(`/v1/chats/${accepted.id}`, { request_status: 'accepted' })
+        .expect(200);
+      expect(body).toMatchObject({
+        request_status: 'accepted',
+        is_incoming_request: false,
+      });
+      expect(body).not.toHaveProperty('members');
+      await as(recipient)
+        .patch(`/v1/chats/${accepted.id}`, { request_status: 'declined' })
+        .expect(409)
+        .expect(code('REQUEST_NOT_PENDING'));
+
+      const other = await onboarded();
+      const declined = await direct(other, recipient);
+      await send(other, declined.id);
+      const { body: bySender } = await as(other)
+        .patch(`/v1/chats/${declined.id}`, { request_status: 'accepted' })
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+      expect(bySender.issues).toEqual([
+        expect.objectContaining({ path: ['request_status'] }),
+      ]);
+      await as(recipient)
+        .patch(`/v1/chats/${declined.id}`, { request_status: 'declined' })
+        .expect(200);
+      await as(other)
+        .post(`/v1/chats/${declined.id}/messages`, {
+          id: randomUUID(),
+          content: 'Please?',
+        })
+        .expect(403)
+        .expect(code('MESSAGE_REQUEST_DECLINED'));
+      expect(await listIds(recipient, 'requests')).not.toContain(declined.id);
+      expect(await listIds(recipient)).not.toContain(declined.id);
+      expect(await listIds(other)).not.toContain(declined.id);
+      await as(recipient).get(`/v1/chats/${declined.id}`).expect(200);
+    });
+  });
+
+  describe('PATCH /chats/{id}', () => {
+    it('mutes for the caller, renames groups, and refuses fields that don’t apply', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const crew = await group(caller, [friend]);
+
+      const { body } = await as(friend)
+        .patch(`/v1/chats/${crew.id}`, { is_muted: true, name: ' Futsal ' })
+        .expect(200);
+      expect(body).toMatchObject({ is_muted: true, name: 'Futsal' });
+      expect((await memberRow(crew.id, friend))!.is_muted).toBe(true);
+      expect((await memberRow(crew.id, caller))!.is_muted).toBe(false);
+
+      for (const [patch, path] of [
+        [{ name: 'Pair' }, ['name']],
+        [{ request_status: 'accepted' }, ['request_status']],
+        [{ is_muted: 'yes' }, ['is_muted']],
+        [{ x: 1 }, []],
+      ] as const) {
+        const res = await as(caller)
+          .patch(`/v1/chats/${room.id}`, patch)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(res.body.issues).toContainEqual(
+          expect.objectContaining({ path }),
+        );
+      }
+      await as(caller)
+        .patch(`/v1/chats/${crew.id}`, { name: 'x'.repeat(51) })
+        .expect(400);
+      expect((await roomRow(crew.id)).name).toBe('Futsal');
+    });
+  });
+
+  describe('group chats', () => {
+    it('creates a group of friends with a group_created line, and previews up to 3 other members', async () => {
+      const caller = await onboarded('Bima');
+      const friends = await Promise.all([1, 2, 3, 4].map(() => onboarded()));
+      for (const f of friends) await befriend(caller, f);
+      const room = await group(caller, friends);
+      expect(room).toMatchObject({
+        type: 'group',
+        name: 'Sunmori crew',
+        session: null,
+        other_user: null,
+        member_count: 5,
+        request_status: null,
+        last_message: expect.objectContaining({
+          sender_id: caller.id,
+          event: 'group_created',
+          content: null,
+        }),
+      });
+      const byJoin = [...friends].sort((a, b) => a.id.localeCompare(b.id));
+      expect(room.members_preview).toEqual(
+        byJoin.slice(0, 3).map((f) => summary(f, true)),
+      );
+      expect(await messagesOf(room.id)).toEqual([
+        {
+          sender_id: caller.id,
+          kind: 'system',
+          event: 'group_created',
+          subject_id: null,
+          content: null,
+        },
+      ]);
+      // A friend of the creator sees the others as non-friends.
+      const { body } = await as(friends[0])
+        .get(`/v1/chats/${room.id}`)
+        .expect(200);
+      expect(body.members_preview).toHaveLength(3);
+      expect(body.members_preview).toEqual(
+        [caller, ...friends.slice(1)]
+          .sort((a, b) => a.id.localeCompare(b.id))
+          .slice(0, 3)
+          .map((u) =>
+            u === caller ? summary(caller, true, 'Bima') : summary(u, false),
+          ),
+      );
+      expect(
+        body.members.map((m: { user: { id: string } }) => m.user.id),
+      ).toEqual([caller, ...friends].map((u) => u.id).sort());
+      expect(await listIds(friends[0])).toContain(room.id);
+    });
+
+    it('refuses non-friends with their ids, the caller and bad bodies', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      const stranger = await onboarded();
+      const pending = await onboarded();
+      await befriend(caller, friend);
+      await db
+        .insertInto('friendships')
+        .values({
+          requester_id: caller.id,
+          addressee_id: pending.id,
+          status: 'pending',
+        })
+        .execute();
+      const { body } = await as(caller)
+        .post('/v1/chats', {
+          type: 'group',
+          name: 'Crew',
+          member_ids: [friend.id, stranger.id, pending.id],
+        })
+        .expect(403)
+        .expect(code('NOT_FRIENDS'));
+      expect([...body.user_ids].sort((a, b) => a.localeCompare(b))).toEqual(
+        [stranger.id, pending.id].sort((a, b) => a.localeCompare(b)),
+      );
+
+      for (const [bad, path] of [
+        [{ name: 'Crew', member_ids: [friend.id, caller.id] }, ['member_ids']],
+        [{ name: 'Crew', member_ids: [friend.id, friend.id] }, ['member_ids']],
+        [{ name: 'Crew', member_ids: [] }, ['member_ids']],
+        [
+          {
+            name: 'Crew',
+            member_ids: Array.from({ length: 50 }, () => randomUUID()),
+          },
+          ['member_ids'],
+        ],
+        [{ name: ' ', member_ids: [friend.id] }, ['name']],
+        [{ name: 'x'.repeat(51), member_ids: [friend.id] }, ['name']],
+      ] as const) {
+        const res = await as(caller)
+          .post('/v1/chats', { type: 'group', ...bad })
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(res.body.issues).toContainEqual(
+          expect.objectContaining({ path }),
+        );
+      }
+    });
+
+    it('adds friends with one member_added line each, skips members, and stops at 50', async () => {
+      const caller = await onboarded();
+      const member = await onboarded();
+      const newcomer = await onboarded();
+      const stranger = await onboarded();
+      for (const f of [member, newcomer]) await befriend(caller, f);
+      const room = await group(caller, [member]);
+      const pair = await direct(caller, member);
+      await send(caller, pair.id);
+      expect((await list(member)).items.map((r) => r.id)).toEqual([
+        pair.id,
+        room.id,
+      ]);
+
+      const { body } = await as(caller)
+        .post(`/v1/chats/${room.id}/members`, {
+          user_ids: [member.id, newcomer.id],
+        })
+        .expect(200);
+      expect(body.member_count).toBe(3);
+      expect(body.members).toHaveLength(3);
+      expect((await messagesOf(room.id)).slice(1)).toEqual([
+        {
+          sender_id: caller.id,
+          kind: 'system',
+          event: 'member_added',
+          subject_id: newcomer.id,
+          content: null,
+        },
+      ]);
+      // The member_added line is now the room's last message.
+      const after = await list(member);
+      expect(after.items.map((r) => r.id)).toEqual([room.id, pair.id]);
+      expect(after.items[0].last_message).toMatchObject({
+        sender_id: caller.id,
+        event: 'member_added',
+        content: null,
+      });
+
+      await as(caller)
+        .post(`/v1/chats/${room.id}/members`, { user_ids: [stranger.id] })
+        .expect(403)
+        .expect(code('NOT_FRIENDS'));
+      // Members add their own friends.
+      await befriend(newcomer, stranger);
+      await as(newcomer)
+        .post(`/v1/chats/${room.id}/members`, { user_ids: [stranger.id] })
+        .expect(200);
+      const { body: messages } = await as(member)
+        .get(`/v1/chats/${room.id}/messages`)
+        .expect(200);
+      expect(messages.items[0]).toMatchObject({
+        kind: 'system',
+        event: 'member_added',
+        content: null,
+        sender: summary(newcomer, false),
+        subject: summary(stranger, false),
+        attachments: [],
+      });
+
+      // 4 members now; 46 more reach 50.
+      const bare = await bareUsers(47);
+      for (const id of bare) await befriend(caller, { id });
+      const { body: tooMany } = await as(caller)
+        .post(`/v1/chats/${room.id}/members`, { user_ids: bare })
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+      expect(tooMany.issues).toEqual([
+        expect.objectContaining({ path: ['user_ids'] }),
+      ]);
+      await as(caller)
+        .post(`/v1/chats/${room.id}/members`, { user_ids: bare.slice(0, 46) })
+        .expect(200)
+        .expect(({ body: full }) => expect(full.member_count).toBe(50));
+      // Skipping existing members leaves room for nobody new.
+      await as(caller)
+        .post(`/v1/chats/${room.id}/members`, { user_ids: bare.slice(40, 47) })
+        .expect(400);
+      await as(caller)
+        .post(`/v1/chats/${room.id}/members`, { user_ids: bare.slice(40, 46) })
+        .expect(200);
+    }, 30_000);
+
+    it('adds members to groups only, never the caller', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const crew = await group(caller, [friend]);
+      for (const [id, ids] of [
+        [room.id, [friend.id]],
+        [crew.id, [caller.id]],
+        [crew.id, []],
+      ] as const)
+        await as(caller)
+          .post(`/v1/chats/${id}/members`, { user_ids: ids })
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+    });
+  });
+
+  describe('session chats', () => {
+    it('follows publish, join and leave, and stays readable once archived', async () => {
+      const host = await onboarded('Lina');
+      const joiner = await onboarded('Bima');
+      const leaver = await onboarded();
+      const session = await createSession(host);
+      const roomId = await sessionRoom(session.id);
+      for (const user of [joiner, leaver])
+        await as(user).post(`/v1/sessions/${session.id}/join`).expect(200);
+      await as(leaver).post(`/v1/sessions/${session.id}/leave`).expect(200);
+      await as(leaver).get(`/v1/chats/${roomId}`).expect(404);
+
+      const { body } = await as(joiner).get(`/v1/chats/${roomId}`).expect(200);
+      expect(body).toMatchObject({
+        type: 'session',
+        name: null,
+        other_user: null,
+        members_preview: [],
+        member_count: 2,
+        request_status: null,
+        is_archived: false,
+        last_message: expect.objectContaining({
+          sender_id: leaver.id,
+          event: 'left_session',
+          content: null,
+        }),
+        session: expect.objectContaining({
+          id: session.id,
+          name: 'Badminton Doubles',
+          status: 'open',
+        }),
+      });
+      expect(await listIds(joiner)).toContain(roomId);
+      const { body: lines } = await as(joiner)
+        .get(`/v1/chats/${roomId}/messages`)
+        .expect(200);
+      expect(
+        lines.items.map((m: { event: string; sender: { id: string } }) => [
+          m.event,
+          m.sender.id,
+        ]),
+      ).toEqual([
+        ['left_session', leaver.id],
+        ['joined_session', leaver.id],
+        ['joined_session', joiner.id],
+      ]);
+
+      const id = randomUUID();
+      await send(joiner, roomId, 'On my way', id);
+      await as(host)
+        .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Rain' })
+        .expect(200);
+      expect(await listIds(joiner)).not.toContain(roomId);
+      const archived = await list(joiner, { filter: 'archived' });
+      expect(archived.items.map((r) => r.id)).toContain(roomId);
+      expect(archived.items.find((r) => r.id === roomId)).toMatchObject({
+        is_archived: true,
+        session: expect.objectContaining({ status: 'cancelled' }),
+      });
+      await as(joiner).get(`/v1/chats/${roomId}/messages`).expect(200);
+      await as(joiner).get(`/v1/chats/${roomId}`).expect(200);
+      await as(joiner)
+        .post(`/v1/chats/${roomId}/messages`, {
+          id: randomUUID(),
+          content: 'x',
+        })
+        .expect(409)
+        .expect(code('CHAT_ARCHIVED'));
+      // The room's state is checked before the id, so a retry gets 409 too.
+      await as(joiner)
+        .post(`/v1/chats/${roomId}/messages`, { id, content: 'On my way' })
+        .expect(409)
+        .expect(code('CHAT_ARCHIVED'));
+      await as(joiner)
+        .delete(`/v1/chats/${roomId}/messages/${id}`)
+        .expect(409)
+        .expect(code('CHAT_ARCHIVED'));
+      await as(joiner).post(`/v1/chats/${roomId}/read`).expect(204);
+      await as(joiner)
+        .patch(`/v1/chats/${roomId}`, { is_muted: true })
+        .expect(200);
+    });
+  });
+
+  describe('blocks', () => {
+    it('keep existing rooms listed and readable, and refuse new and further direct messages only', async () => {
+      const a = await onboarded();
+      const b = await onboarded();
+      const c = await onboarded();
+      await befriend(a, b);
+      await befriend(a, c);
+      const room = await direct(a, b);
+      await send(b, room.id);
+      const crew = await group(a, [b, c]);
+      await block(b, a);
+
+      for (const [caller, other] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        await as(caller)
+          .post('/v1/chats', { type: 'direct', user_id: other.id })
+          .expect(403)
+          .expect(code('MESSAGE_NOT_ALLOWED'));
+        await as(caller)
+          .post(`/v1/chats/${room.id}/messages`, {
+            id: randomUUID(),
+            content: 'Hi',
+          })
+          .expect(403)
+          .expect(code('MESSAGE_NOT_ALLOWED'));
+        expect(await listIds(caller)).toContain(room.id);
+        await as(caller).get(`/v1/chats/${room.id}/messages`).expect(200);
+        await as(caller).post(`/v1/chats/${room.id}/read`).expect(204);
+      }
+      // Group chats are unaffected.
+      await send(a, crew.id);
+      await send(b, crew.id);
+      // A stranger whom either blocked can't start a request either.
+      const stranger = await onboarded();
+      await block(stranger, c);
+      await as(c)
+        .post('/v1/chats', { type: 'direct', user_id: stranger.id })
+        .expect(403)
+        .expect(code('MESSAGE_NOT_ALLOWED'));
+    });
+  });
+
+  describe('GET /chats', () => {
+    it('sorts by the latest text message, else created_at, and pages with a cursor', async () => {
+      const caller = await onboarded();
+      const others = await Promise.all([1, 2, 3, 4].map(() => onboarded()));
+      for (const o of others) await befriend(caller, o);
+      const rooms: Room[] = [];
+      for (const o of others) rooms.push(await direct(caller, o));
+      // Oldest room gets the newest message; room 2 never says anything.
+      await send(caller, rooms[1].id);
+      await send(others[0], rooms[0].id);
+      const crew = await group(caller, [others[0]]);
+
+      const ids = await listIds(caller);
+      expect(ids.slice(0, 5)).toEqual([
+        crew.id,
+        rooms[0].id,
+        rooms[1].id,
+        rooms[3].id,
+        rooms[2].id,
+      ]);
+
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: { items: Room[]; next_cursor: string | null } = await list(
+          caller,
+          cursor ? { limit: 2, cursor } : { limit: 2 },
+        );
+        expect(page.items.length).toBeLessThanOrEqual(2);
+        seen.push(...page.items.map((r) => r.id));
+        cursor = page.next_cursor;
+      } while (cursor);
+      expect(seen).toEqual(ids);
+
+      const { body: first } = await as(caller)
+        .get('/v1/chats', { limit: 2 })
+        .expect(200);
+      for (const query of [
+        { filter: 'archived', cursor: first.next_cursor },
+        { cursor: 'nope' },
+        { limit: 51 },
+        { filter: 'all' },
+      ])
+        await as(caller)
+          .get('/v1/chats', query)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+    });
+
+    it('counts unread text messages from others, as Me does', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      const newcomer = await onboarded();
+      await befriend(caller, friend);
+      await befriend(friend, newcomer);
+      const room = await direct(friend, caller);
+      const crew = await group(friend, [caller]);
+      for (const content of ['one', 'two'])
+        await send(friend, room.id, content);
+      const unsent = await send(friend, crew.id, 'gone');
+      await as(friend)
+        .delete(`/v1/chats/${crew.id}/messages/${unsent.id}`)
+        .expect(204);
+      await as(friend)
+        .post(`/v1/chats/${crew.id}/members`, { user_ids: [newcomer.id] })
+        .expect(200);
+      await send(caller, crew.id, 'mine');
+
+      const unread = async () => {
+        const items = (await list(caller)).items;
+        return Object.fromEntries(items.map((r) => [r.id, r.unread_count]));
+      };
+      // The caller's own message marked the group read up to it.
+      expect(await unread()).toEqual({ [room.id]: 2, [crew.id]: 0 });
+      expect((await me(caller)).unread_chat_count).toBe(1);
+
+      await as(caller)
+        .patch(`/v1/chats/${room.id}`, { is_muted: true })
+        .expect(200);
+      expect((await me(caller)).unread_chat_count).toBe(1);
+      await as(caller).post(`/v1/chats/${room.id}/read`).expect(204);
+      expect(await unread()).toEqual({ [room.id]: 0, [crew.id]: 0 });
+      expect((await me(caller)).unread_chat_count).toBe(0);
+
+      // Unsent messages still count; system lines don't.
+      const late = await send(friend, crew.id, 'late');
+      await as(friend)
+        .delete(`/v1/chats/${crew.id}/messages/${late.id}`)
+        .expect(204);
+      const preview = (await list(caller)).items.find((r) => r.id === crew.id)!;
+      expect(preview).toMatchObject({
+        unread_count: 1,
+        last_message: {
+          id: late.id,
+          content: null,
+          unsent_at: expect.any(String),
+        },
+      });
+      expect((await me(caller)).unread_chat_count).toBe(1);
+    });
+  });
+
+  describe('GET /chats/{id}/messages', () => {
+    it('pages before and after a message on (sent_at, id)', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const sent = [];
+      for (const n of [1, 2, 3, 4, 5])
+        sent.push(await send(n % 2 ? caller : friend, room.id, `m${n}`));
+      const contents = (body: { items: { content: string }[] }) =>
+        body.items.map((m) => m.content);
+
+      const { body: latest } = await as(friend)
+        .get(`/v1/chats/${room.id}/messages`, { limit: 2 })
+        .expect(200);
+      expect(contents(latest)).toEqual(['m5', 'm4']);
+      expect(latest.next_cursor).toBe(sent[3].id);
+      expect(latest.items[0]).toEqual({
+        id: sent[4].id,
+        chat_room_id: room.id,
+        sender: summary(caller, true),
+        kind: 'text',
+        event: null,
+        subject: null,
+        content: 'm5',
+        sent_at: sent[4].sent_at,
+        unsent_at: null,
+        attachments: [],
+      });
+      const { body: older } = await as(friend)
+        .get(`/v1/chats/${room.id}/messages`, {
+          limit: 2,
+          before: latest.next_cursor,
+        })
+        .expect(200);
+      expect(contents(older)).toEqual(['m3', 'm2']);
+      const { body: oldest } = await as(friend)
+        .get(`/v1/chats/${room.id}/messages`, {
+          limit: 2,
+          before: older.next_cursor,
+        })
+        .expect(200);
+      expect(oldest).toMatchObject({ next_cursor: null });
+      expect(contents(oldest)).toEqual(['m1']);
+
+      const { body: newer } = await as(friend)
+        .get(`/v1/chats/${room.id}/messages`, { limit: 2, after: sent[0].id })
+        .expect(200);
+      expect(contents(newer)).toEqual(['m2', 'm3']);
+      expect(newer.next_cursor).toBe(sent[2].id);
+      const { body: rest } = await as(friend)
+        .get(`/v1/chats/${room.id}/messages`, { after: newer.next_cursor })
+        .expect(200);
+      expect(rest).toMatchObject({ next_cursor: null });
+      expect(contents(rest)).toEqual(['m4', 'm5']);
+
+      const elsewhere = await group(caller, [friend]);
+      const foreign = await send(caller, elsewhere.id);
+      for (const [query, path] of [
+        [{ before: sent[0].id, after: sent[1].id }, ['after']],
+        [{ before: foreign.id }, ['before']],
+        [{ after: randomUUID() }, ['after']],
+        [{ before: 'nope' }, ['before']],
+        [{ limit: 101 }, ['limit']],
+      ] as const) {
+        const res = await as(caller)
+          .get(`/v1/chats/${room.id}/messages`, query)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(res.body.issues).toContainEqual(
+          expect.objectContaining({ path }),
+        );
+      }
+      await as(caller)
+        .get(`/v1/chats/${room.id}/messages`, { limit: 100 })
+        .expect(200)
+        .expect(({ body }) => expect(body.items).toHaveLength(5));
+    });
+  });
+
+  describe('POST /chats/{id}/messages', () => {
+    it('stores the message, marks the sender read and answers retries with 200', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      const outsider = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const id = randomUUID();
+      const message = await send(
+        caller,
+        room.id,
+        '  Parking is behind the hall. ',
+        id,
+      );
+      expect(message).toMatchObject({
+        id,
+        content: 'Parking is behind the hall.',
+        sender: summary(caller, false),
+      });
+      expect(
+        (await memberRow(room.id, caller))!.last_read_at!.toISOString(),
+      ).toBe(message.sent_at);
+
+      const { body: retry } = await as(caller)
+        .post(`/v1/chats/${room.id}/messages`, {
+          id,
+          content: 'Parking is behind the hall.',
+        })
+        .expect(200);
+      expect(retry).toEqual(message);
+      const other = await group(caller, [friend]);
+      for (const [user, roomId, content] of [
+        [caller, room.id, 'Something else'],
+        [friend, room.id, 'Parking is behind the hall.'],
+        [caller, other.id, 'Parking is behind the hall.'],
+      ] as const)
+        await as(user)
+          .post(`/v1/chats/${roomId}/messages`, { id, content })
+          .expect(409)
+          .expect(code('MESSAGE_ID_CONFLICT'));
+      expect(await messagesOf(room.id)).toHaveLength(1);
+
+      await as(outsider)
+        .post(`/v1/chats/${room.id}/messages`, {
+          id: randomUUID(),
+          content: 'x',
+        })
+        .expect(404)
+        .expect(code('NOT_FOUND'));
+      for (const [body, path] of [
+        [{ id: randomUUID(), content: ' ' }, ['content']],
+        [{ id: randomUUID(), content: 'x'.repeat(4001) }, ['content']],
+        [{ id: randomUUID() }, ['content']],
+        [{ content: 'x' }, ['id']],
+        [{ id: '1b1e9b3a-0d6f-1f0e-9c8e-8b7e0b1c2d3e', content: 'x' }, ['id']],
+        [{ id: randomUUID(), content: 'x', attachments: [] }, []],
+      ] as const) {
+        const res = await as(caller)
+          .post(`/v1/chats/${room.id}/messages`, body)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(res.body.issues).toContainEqual(
+          expect.objectContaining({ path }),
+        );
+      }
+      await as(caller)
+        .post(`/v1/chats/${room.id}/messages`, {
+          id: randomUUID(),
+          content: 'x'.repeat(4000),
+        })
+        .expect(201);
+    });
+
+    it('settles a concurrent identical pair on one row', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const body = { id: randomUUID(), content: 'Twice' };
+      const responses = await Promise.all([
+        as(caller).post(`/v1/chats/${room.id}/messages`, body),
+        as(caller).post(`/v1/chats/${room.id}/messages`, body),
+      ]);
+      expect(responses.map((r) => r.status).sort((x, y) => x - y)).toEqual([
+        200, 201,
+      ]);
+      expect(responses[0].body).toEqual(responses[1].body);
+      expect(await messagesOf(room.id)).toHaveLength(1);
+    });
+  });
+
+  describe('DELETE /chats/{id}/messages/{message_id}', () => {
+    it('unsends the sender’s text messages once, and answers 404 for anything else', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const crew = await group(caller, [friend]);
+      const message = await send(caller, crew.id);
+      const theirs = await send(friend, crew.id);
+      const url = (id: string, roomId = crew.id) =>
+        `/v1/chats/${roomId}/messages/${id}`;
+
+      await as(caller).delete(url(message.id)).expect(204);
+      const row = await db
+        .selectFrom('messages')
+        .select(['content', 'unsent_at'])
+        .where('id', '=', message.id)
+        .executeTakeFirstOrThrow();
+      expect(row).toEqual({ content: null, unsent_at: expect.any(Date) });
+      await as(caller).delete(url(message.id)).expect(204);
+      expect(
+        (
+          await db
+            .selectFrom('messages')
+            .select('unsent_at')
+            .where('id', '=', message.id)
+            .executeTakeFirstOrThrow()
+        ).unsent_at,
+      ).toEqual(row.unsent_at);
+      const { body } = await as(friend)
+        .get(`/v1/chats/${crew.id}/messages`)
+        .expect(200);
+      expect(
+        body.items.find((m: { id: string }) => m.id === message.id),
+      ).toMatchObject({
+        content: null,
+        unsent_at: row.unsent_at!.toISOString(),
+      });
+
+      const system = await db
+        .selectFrom('messages')
+        .select('id')
+        .where('chat_room_id', '=', crew.id)
+        .where('kind', '=', 'system')
+        .executeTakeFirstOrThrow();
+      const other = await direct(caller, friend);
+      for (const target of [
+        url(theirs.id),
+        url(system.id),
+        url(randomUUID()),
+        url(message.id, other.id),
+      ])
+        await as(caller).delete(target).expect(404).expect(code('NOT_FOUND'));
+      const outsider = await onboarded();
+      await as(outsider).delete(url(theirs.id)).expect(404);
+      await as(caller).delete(url('nope')).expect(400);
+    });
+  });
+
+  describe('membership', () => {
+    it('answers 404 on every room route for non-members', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      const outsider = await onboarded();
+      await befriend(caller, friend);
+      await befriend(outsider, friend);
+      const room = await group(caller, [friend]);
+      const message = await send(caller, room.id);
+      for (const res of [
+        as(outsider).get(`/v1/chats/${room.id}`),
+        as(outsider).patch(`/v1/chats/${room.id}`, { is_muted: true }),
+        as(outsider).post(`/v1/chats/${room.id}/members`, {
+          user_ids: [friend.id],
+        }),
+        as(outsider).get(`/v1/chats/${room.id}/messages`),
+        as(outsider).post(`/v1/chats/${room.id}/messages`, {
+          id: randomUUID(),
+          content: 'x',
+        }),
+        as(outsider).delete(`/v1/chats/${room.id}/messages/${message.id}`),
+        as(outsider).post(`/v1/chats/${room.id}/read`),
+        as(caller).get(`/v1/chats/${randomUUID()}`),
+      ])
+        await res.expect(404).expect(code('NOT_FOUND'));
+      await as(caller).get('/v1/chats/nope').expect(400);
+      expect(await listIds(outsider)).not.toContain(room.id);
+    });
+  });
+});

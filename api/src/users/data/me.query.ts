@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
+import { hasUnread, listedIn } from '../../chats/data/chat.query.js';
 import type { Database, Executor } from '../../database/executor.js';
 import { blockedEitherWay } from '../../sessions/data/session.query.js';
 
@@ -92,50 +93,23 @@ export class MeQuery {
           // The feed's rule: a blocked actor's notifications don't count (social.md § Blocks apply everywhere).
           .where((w) => w.not(blockedEitherWay('n.actor_id', userId)))
           .as('unread_notification_count'),
-        // Rooms of the Messages tab (GET /chats?filter=active: not archived, no
-        // incoming pending or declined request) with a text message from
-        // someone else after the caller's last_read_at.
+        // Rooms of the Messages tab with an unread message, and the Requests
+        // tab's rooms: the predicates of GET /chats and ChatRoom's
+        // `unread_count` (chats/data/chat.query.ts).
         eb
           .selectFrom('chat_members as m')
           .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
           .select(sql<number>`count(*)::int`.as('n'))
           .whereRef('m.user_id', '=', 'p.id')
-          .where('r.is_archived', '=', false)
-          .where(sql<boolean>`r.request_status is distinct from 'declined'`)
-          .where(
-            sql<boolean>`not (r.request_status = 'pending' and r.created_by <> p.id)`,
-          )
-          .where((w) =>
-            w.exists(
-              w
-                .selectFrom('messages as msg')
-                .select(sql`1`.as('one'))
-                .whereRef('msg.chat_room_id', '=', 'r.id')
-                .where('msg.kind', '=', 'text')
-                .whereRef('msg.sender_id', '<>', 'p.id')
-                .where(
-                  sql<boolean>`(m.last_read_at is null or msg.sent_at > m.last_read_at)`,
-                ),
-            ),
-          )
+          .where(listedIn('active', userId))
+          .where(hasUnread(userId))
           .as('unread_chat_count'),
-        // Incoming pending message requests that have a message (GET
-        // /chats?filter=requests hides rooms without one).
         eb
           .selectFrom('chat_members as m')
           .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
           .select(sql<number>`count(*)::int`.as('n'))
           .whereRef('m.user_id', '=', 'p.id')
-          .where('r.request_status', '=', 'pending')
-          .whereRef('r.created_by', '<>', 'p.id')
-          .where((w) =>
-            w.exists(
-              w
-                .selectFrom('messages as msg')
-                .select(sql`1`.as('one'))
-                .whereRef('msg.chat_room_id', '=', 'r.id'),
-            ),
-          )
+          .where(listedIn('requests', userId))
           .as('message_request_count'),
       ])
       .where('p.id', '=', userId)

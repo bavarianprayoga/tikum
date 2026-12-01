@@ -51,6 +51,34 @@ export class UsernameTaken extends DomainError {
   }
 }
 
+/** How the sender of a new direct chat relates to its recipient. */
+export interface MessageSender {
+  isFriend: boolean;
+  /** A block in either direction. */
+  blocked: boolean;
+}
+
+/**
+ * Whether a user with `permission` accepts a new direct chat from `sender`
+ * (chats.md § Message requests): `everyone` from anyone, `friends` from
+ * friends only, `nobody` from no one. A block either way always refuses.
+ * Non-friends whom `everyone` accepts start a message request.
+ */
+export function acceptsMessagesFrom(
+  permission: MessagePermission,
+  sender: MessageSender,
+): boolean {
+  if (sender.blocked) return false;
+  switch (permission) {
+    case 'everyone':
+      return true;
+    case 'friends':
+      return sender.isFriend;
+    case 'nobody':
+      return false;
+  }
+}
+
 /** Pengguna in the class diagram (docs/backend/architecture.md § Domain model). */
 export class Profile {
   private constructor(private readonly state: ProfileState) {}

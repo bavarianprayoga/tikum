@@ -1,0 +1,30 @@
+info:
+  name: Mark chat read
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/read"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Marks the room read up to now: [`POST /chats/{id}/read`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chatsidread). Run **Start direct chat** first. Archived rooms too.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Read |
+  | 404 | `NOT_FOUND` | Not a member of the room |

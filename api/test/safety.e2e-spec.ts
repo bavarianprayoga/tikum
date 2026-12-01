@@ -586,10 +586,23 @@ describe('Blocks and reports (e2e)', () => {
           .post('/v1/reports', { session_id: id, reason: 'something_else' })
           .expect(404)
           .expect(code('NOT_FOUND'));
-      // The host may report their own draft.
-      await as(host)
-        .post('/v1/reports', { session_id: draft.id, reason: 'something_else' })
+    });
+
+    it('refuses a session the caller hosts, on session_id', async () => {
+      const host = await onboarded();
+      const { body: draft } = await as(host)
+        .post('/v1/sessions', { status: 'draft', name: 'Draft' })
         .expect(201);
+      const session = await create(host);
+      for (const id of [draft.id, session.id]) {
+        const { body } = await as(host)
+          .post('/v1/reports', { session_id: id, reason: 'something_else' })
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(body.issues).toEqual([
+          expect.objectContaining({ path: ['session_id'] }),
+        ]);
+      }
     });
 
     it('reports users the caller may see, including one the caller blocked', async () => {
@@ -724,6 +737,39 @@ describe('Blocks and reports (e2e)', () => {
       expect(own.issues).toEqual([
         expect.objectContaining({ path: ['message_id'] }),
       ]);
+    });
+
+    it('answers 404 for system lines and unsent messages', async () => {
+      const host = await onboarded();
+      const sender = await onboarded();
+      const session = await create(host);
+      await as(sender).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const room = await db
+        .selectFrom('chat_rooms')
+        .select('id')
+        .where('session_id', '=', session.id)
+        .executeTakeFirstOrThrow();
+      const joined = await db
+        .selectFrom('messages')
+        .select('id')
+        .where('chat_room_id', '=', room.id)
+        .where('event', '=', 'joined_session')
+        .executeTakeFirstOrThrow();
+      const id = randomUUID();
+      await as(sender)
+        .post(`/v1/chats/${room.id}/messages`, { id, content: 'Transfer me' })
+        .expect(201);
+      await as(sender)
+        .delete(`/v1/chats/${room.id}/messages/${id}`)
+        .expect(204);
+      for (const messageId of [joined.id, id])
+        await as(host)
+          .post('/v1/reports', {
+            message_id: messageId,
+            reason: 'spam_or_scam',
+          })
+          .expect(404)
+          .expect(code('NOT_FOUND'));
     });
 
     it('validates the target, reason, details and options', async () => {

@@ -118,11 +118,13 @@ export class ParticipationRepository {
     await this.systemMessage(db, room, userId, 'left_session');
   }
 
+  /** Locks the session chat's row: messages are inserted under it (chats.md § GET /chats/{id}/messages). */
   private async sessionRoom(db: Executor, sessionId: string): Promise<string> {
     const { id } = await db
       .selectFrom('chat_rooms')
       .select('id')
       .where('session_id', '=', sessionId)
+      .forUpdate()
       .executeTakeFirstOrThrow();
     return id;
   }

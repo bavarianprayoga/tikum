@@ -4,6 +4,7 @@ import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
+import { ChatsModule } from './chats/chats.module.js';
 import { AllExceptionsFilter } from './common/exception.filter.js';
 import { validationPipe } from './common/validation.js';
 import { envSchema } from './config/env.js';
@@ -39,6 +40,7 @@ import { UsersModule } from './users/users.module.js';
     ParticipantsModule,
     NotificationsModule,
     SafetyModule,
+    ChatsModule,
   ],
   // POST /uploads authorises against the modules that own the targets
   // (sessions; chats later), which import UploadsModule.

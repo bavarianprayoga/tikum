@@ -1,0 +1,39 @@
+info:
+  name: Get chat
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseUrl}}/chats/{{chatRoomId}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.id
+      operator: eq
+      value: "{{chatRoomId}}"
+    - expression: res.body.member_count
+      operator: eq
+      value: "2"
+    - expression: res.body.members.length
+      operator: eq
+      value: "2"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Room header and members: [`GET /chats/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#get-chatsid), response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom) with `members`. Run **Start direct chat** first. While a request is `pending`, its sender reads the recipient's `last_read_at` as `null`.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The room, archived ones included |
+  | 404 | `NOT_FOUND` | Not a member of the room |

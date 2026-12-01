@@ -1,0 +1,60 @@
+info:
+  name: Send message
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/messages"
+  body:
+    type: json
+    data: |-
+      { "id": "{{chatMessageId}}", "content": "Parking is behind the hall." }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const { v4: uuidv4 } = require("uuid");
+        bru.setVar("chatMessageId", uuidv4());
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.id
+      operator: eq
+      value: "{{chatMessageId}}"
+    - expression: res.body.chat_room_id
+      operator: eq
+      value: "{{chatRoomId}}"
+    - expression: res.body.kind
+      operator: eq
+      value: "'text'"
+    - expression: res.body.content
+      operator: eq
+      value: "'Parking is behind the hall.'"
+    - expression: res.body.attachments.length
+      operator: eq
+      value: "0"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Sends a text message: [`POST /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chatsidmessages), response object [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Start direct chat** first. The pre-request script generates the client message id (`chatMessageId`); sending the same id and content again answers `200` with the stored message. Attachments come with chat media.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | The new message; the sender's `last_read_at` moves to it |
+  | 200 | | A retry: the caller's identical message with this `id` in this room |
+  | 400 | `VALIDATION_FAILED` | `id` isn't a UUID v4, `content` isn't 1–4000 characters, or an unknown field |
+  | 403 | `MESSAGE_NOT_ALLOWED` | Direct room and a block either way |
+  | 403 | `MESSAGE_REQUEST_DECLINED` | The recipient declined this message request |
+  | 404 | `NOT_FOUND` | Not a member of the room |
+  | 409 | `CHAT_ARCHIVED` | The session chat is archived |
+  | 409 | `MESSAGE_ID_CONFLICT` | The `id` belongs to another message |

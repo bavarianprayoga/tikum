@@ -1,0 +1,31 @@
+info:
+  name: Unsend message
+  type: http
+  seq: 10
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/messages/{{chatMessageId}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Unsends the caller's message: [`DELETE /chats/{id}/messages/{message_id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#delete-chatsidmessagesmessage_id). Run **Send message** first. The row stays with `content: null` and `unsent_at` set; unsending again answers `204` and changes nothing.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Unsent, or already unsent |
+  | 404 | `NOT_FOUND` | Not a member, or not the caller's own text message in this room (system messages included) |
+  | 409 | `CHAT_ARCHIVED` | The session chat is archived |

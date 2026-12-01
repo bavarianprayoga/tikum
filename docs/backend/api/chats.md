@@ -4,6 +4,8 @@ Session chats, direct messages, group chats and message requests. Thesis: UC-08 
 
 Sending goes through the API. Receiving while the chat is open goes through Supabase Realtime ([realtime.md](../realtime.md)). Push for closed apps is sent by the API ([notifications.md](../notifications.md#chat-messages)).
 
+**Implementation status.** Rooms, message requests, members, text messages, unsend and read are implemented in `api/src/chats/` ([architecture.md § Module layout](../architecture.md#module-layout)). Still to come: chat media (the `chat_media` upload purpose, `attachments` on `POST /chats/{id}/messages`, signed URLs, `last_message.media_types`, deleting Storage objects after unsend), so `attachments` is an unknown field for now, and `media_types` and `attachments` are always `[]`; and push delivery (`chat-message-push`, [jobs.md](../jobs.md#chat-message-push)), so sending queues nothing yet.
+
 ## Room types and membership
 
 | Type | Created by | Members | Read-only when |
@@ -12,7 +14,7 @@ Sending goes through the API. Receiving while the chat is open goes through Supa
 | `direct` | `POST /chats` with `type: direct` | The two users | Never archived. Sending is blocked by a block or a declined request. |
 | `group` | `POST /chats` with `type: group` | Creator plus friends; members can add their friends | Never archived |
 
-Only members can read or write a room. Non-members get `404 NOT_FOUND`.
+Only members can read or write a room. Every `/chats/{id}…` route answers `404 NOT_FOUND` unless the caller has a `chat_members` row. Archived rooms stay readable.
 
 Every room records who started it in `chat_rooms.created_by` (*proposed column*): the host for a session chat, the caller of `POST /chats` otherwise.
 
@@ -36,6 +38,8 @@ Who may start a direct chat with a user is set by their `message_permission`:
 
 A block in either direction always answers `403 MESSAGE_NOT_ALLOWED`. This table is a proposal: design decision 18 still has open which options exist besides Everyone, and whether they also limit message requests.
 
+A block doesn't touch existing rooms: both users keep them listed and readable, can mark them read and mute them. It refuses only starting a direct chat (`POST /chats`) and sending in a direct room between the two. Group and session chats are unaffected ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)).
+
 ## `GET /chats`
 
 | Param | Values | Contents |
@@ -45,7 +49,11 @@ A block in either direction always answers `403 MESSAGE_NOT_ALLOWED`. This table
 | | `requests` | Incoming pending message requests: `request_status = pending` and `created_by` isn't the caller. |
 | `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). |
 
-Sorted by the last message's `sent_at` descending, falling back to `created_at` for rooms without messages. Rooms without any message are hidden from the recipient (a request only appears once it says something).
+Sorted by the last message's `sent_at` descending, falling back to `created_at` for rooms without messages, then by room id descending. A direct room without any message is hidden from the member who didn't create it (a request only appears once it says something).
+
+The cursor is a keyset on that sort key, at its full microsecond precision, and the room id. It's only valid with the `filter` it came from (`400 VALIDATION_FAILED` on `cursor` otherwise). `limit`: default 20, maximum 50. One SQL statement per page.
+
+The `active` and `requests` predicates are the ones Me's `unread_chat_count` and `message_request_count` count with ([objects.md § Me](objects.md#me)), and ChatRoom's `unread_count` is the same rule as `unread_chat_count`'s: one definition in `api/src/chats/data/chat.query.ts` serves both.
 
 **Responses:** `200 { "items": ChatRoom[], "next_cursor": string | null }`.
 
@@ -68,11 +76,24 @@ Starts a direct message or a group chat.
 
 Uniqueness of a direct room per pair is enforced in the transaction with `pg_advisory_xact_lock` on the sorted pair of user ids. The schema has no column that could carry a unique index ([database.md](../database.md#chat_rooms)).
 
-**Responses:** `200` / `201` [ChatRoom](objects.md#chatroom). `403 MESSAGE_NOT_ALLOWED`, `403 NOT_FRIENDS`.
+A direct chat is decided in this order, under the pair lock, which is taken first:
+
+1. `user_id` is the caller: `400 VALIDATION_FAILED` on `user_id` (before the lock).
+2. Unknown user, or a deleted profile (`profiles.deleted_at`): `404 NOT_FOUND`.
+3. A block either way: `403 MESSAGE_NOT_ALLOWED`.
+4. The pair already has a direct room: `200` with it, whatever `message_permission` says now.
+5. The `message_permission` table: `403 MESSAGE_NOT_ALLOWED`.
+6. `201` with the new room: `created_by` the caller, both members, `request_status = pending` when they aren't friends, else `null`.
+
+A group's `member_ids` must not include the caller (`400 VALIDATION_FAILED` on `member_ids`). Every other id must be an accepted friend of the caller; the `403 NOT_FRIENDS` body adds `user_ids`, the ids that aren't. The room, its members and the `group_created` message are inserted in one transaction.
+
+**Responses:** `200` / `201` [ChatRoom](objects.md#chatroom). `400 VALIDATION_FAILED`, `403 MESSAGE_NOT_ALLOWED`, `403 NOT_FRIENDS`, `404 NOT_FOUND`.
 
 ## `GET /chats/{id}`
 
 Room header and member list. Added: opening a chat from a notification or a deep link needs the room without the list.
+
+`members` are ordered by `joined_at`, then user id.
 
 **Responses:** `200` [ChatRoom](objects.md#chatroom) with `members` ([objects.md](objects.md#chatroom)).
 
@@ -86,7 +107,9 @@ Any combination of:
 | `is_muted` | Any member, for themself | Muted rooms send no push. They're still counted as unread. |
 | `name` | Any member of a `group` | 1–50 characters. |
 
-**Responses:** `200` [ChatRoom](objects.md#chatroom). `409 REQUEST_NOT_PENDING`, `400 VALIDATION_FAILED` for a field that doesn't apply to the room type.
+The room row is locked (`FOR UPDATE`) before any change. `request_status` on a room that never was a request, or by the request's sender, is `400 VALIDATION_FAILED` on `request_status`; on a request already accepted or declined it's `409 REQUEST_NOT_PENDING`. `name` outside a group is `400 VALIDATION_FAILED` on `name`.
+
+**Responses:** `200` [ChatRoom](objects.md#chatroom) without `members`. `409 REQUEST_NOT_PENDING`, `400 VALIDATION_FAILED` for a field that doesn't apply to the room type.
 
 ## `POST /chats/{id}/members`
 
@@ -96,7 +119,7 @@ Adds people to a group chat. Added: design decision 2.2, "members can add people
 { "user_ids": ["…"] }
 ```
 
-Group rooms only (`400 VALIDATION_FAILED` otherwise). Each id must be one of the caller's friends (`403 NOT_FRIENDS`). Existing members are skipped. The total stays ≤ 50.
+Group rooms only (`400 VALIDATION_FAILED` otherwise). `user_ids` are 1–49 distinct ids, not including the caller (`400 VALIDATION_FAILED`). Each id must be one of the caller's friends (`403 NOT_FRIENDS`, adding `user_ids`), existing members included. Existing members are skipped. The room row is locked first; then the total after adding must stay ≤ 50 (`400 VALIDATION_FAILED` on `user_ids`).
 
 **Effects:** one `member_added` system message per added user, sender the caller, subject the added user.
 
@@ -129,7 +152,7 @@ UC-08 steps 1–3. Archived rooms are readable.
 | `after` | Message id. Returns newer messages, oldest first: catch-up after a Realtime event or a reconnect. |
 | `limit` | Default 30, maximum 100. |
 
-`before` and `after` are mutually exclusive. Order key: `(sent_at, id)`.
+`before` and `after` are mutually exclusive (`400 VALIDATION_FAILED` on `after`). Order key: `(sent_at, id)`. Every message, system ones included, is inserted under the room's row lock with `sent_at` taken at the insert, so a message committed after the one passed as `after` always sorts after it. A cursor id that isn't a message of this room is `400 VALIDATION_FAILED` on its parameter. Unsent and system messages are included.
 
 **Responses:** `200 { "items": Message[], "next_cursor": string | null }`. `next_cursor` is the message id to pass to the same parameter for the next page.
 
@@ -151,22 +174,26 @@ UC-08 steps 4–6.
 | Field | Rules |
 | --- | --- |
 | `id` | Required UUID v4, generated by the app before uploading attachments. It's also the message's folder in Storage. |
-| `content` | ≤ 4000 characters. Required unless there are attachments. |
+| `content` | ≤ 4000 characters after trimming. Required unless there are attachments. |
 | `attachments` | ≤ 10 (UC-08 S-1, `too_big` issue on `attachments`). Each `file_path` must be under `{chat_room_id}/{id}/` in `chat-media` and exist (`400 INVALID_FILE_PATH`). |
 | `attachments[].media_type` | `photo` \| `video` |
 | `attachments[].thumbnail_path` | Required for videos, forbidden for photos. A `image/jpeg` object under the same folder, uploaded with its own `POST /uploads`. |
 | `attachments[].duration_seconds` | Required for videos, 1–60 (design decision 16). |
 
+Checked in this order, after the body:
+
 | Check | Error |
 | --- | --- |
 | Caller is a member | `404 NOT_FOUND` |
-| Room isn't archived | `409 CHAT_ARCHIVED` (UC-08 alternate flow 4a) |
+| Room isn't archived, checked under the room's row lock | `409 CHAT_ARCHIVED` (UC-08 alternate flow 4a) |
 | Direct room: no block either way, request not `declined` | `403 MESSAGE_NOT_ALLOWED`, `403 MESSAGE_REQUEST_DECLINED` |
-| `id` is new, or belongs to an identical message from the caller in this room | `409 MESSAGE_ID_CONFLICT` |
+| `id` is new, or belongs to an identical message from the caller in this room (then `200` with it) | `409 MESSAGE_ID_CONFLICT` |
+
+Sends to a room wait on its row lock, so of two concurrent identical sends the second finds the stored row: one row, two 2xx responses. The insert also does nothing on an `id` taken in another room, and the stored row is then compared (`409`). The sender of a pending request can keep sending.
 
 **Effects**, one transaction:
 
-1. Insert the message (`sent_at = now()`) and its attachments.
+1. Insert the message (`sent_at` taken at the insert, under the room's row lock) and its attachments.
 2. Set the sender's `chat_members.last_read_at = sent_at`.
 3. If the sender is the recipient of a pending request, set `request_status = accepted`.
 4. Queue push delivery to the other members ([notifications.md § Chat messages](../notifications.md#chat-messages)).
@@ -177,7 +204,7 @@ After commit, Realtime delivers the new row to members with the room open (UC-08
 
 ## `DELETE /chats/{id}/messages/{message_id}`
 
-Unsend (Fungsi 8). Sender only, text messages only (`404 NOT_FOUND` otherwise). Not in archived rooms (`409 CHAT_ARCHIVED`).
+Unsend (Fungsi 8). Sender only, text messages of this room only (`404 NOT_FOUND` otherwise, checked first). Not in archived rooms (`409 CHAT_ARCHIVED`). The room row is locked first.
 
 **Effects:** `unsent_at = now()`, `content = null`, attachment rows deleted. After commit the Storage objects are deleted. The update reaches open chats through Realtime. Unsending is final. The app's undo snackbar delays this request instead of reverting it.
 

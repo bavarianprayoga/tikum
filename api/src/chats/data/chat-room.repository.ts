@@ -1,0 +1,290 @@
+import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
+import type { Executor } from '../../database/executor.js';
+import {
+  blockedEitherWay,
+  isFriend,
+} from '../../sessions/data/session.query.js';
+import type { MessagePermission } from '../../users/domain/profile.js';
+import { ChatMember } from '../domain/chat-member.js';
+import {
+  ChatRoom,
+  type ChatRoomType,
+  type RequestStatus,
+} from '../domain/chat-room.js';
+
+/** A room and the caller's membership of it. */
+export interface Membership {
+  room: ChatRoom;
+  member: ChatMember;
+}
+
+/**
+ * Data Mapper for `ChatRoom` (`chat_rooms`) and `ChatMember`
+ * (`chat_members`), and the rows creating a room or adding members writes:
+ * the members and the `group_created` / `member_added` system messages
+ * (chats.md § System messages). The room row is the last lock of the lock
+ * order session → participations → chat room (conventions.md § Concurrency).
+ */
+@Injectable()
+export class ChatRoomRepository {
+  /** The room and the caller's membership, or `null` when the caller isn't a member. Without a lock. */
+  find(db: Executor, roomId: string, userId: string) {
+    return this.load(db, roomId, userId);
+  }
+
+  /**
+   * Locks the room row, in a statement of its own, then reads the room and
+   * the caller's membership on a snapshot taken after the lock (as
+   * `SessionRepository.findForUpdate` does). `null` when the caller isn't
+   * a member.
+   */
+  async findForUpdate(
+    db: Executor,
+    roomId: string,
+    userId: string,
+  ): Promise<Membership | null> {
+    await db
+      .selectFrom('chat_rooms')
+      .select('id')
+      .where('id', '=', roomId)
+      .forUpdate()
+      .execute();
+    return this.load(db, roomId, userId);
+  }
+
+  /** Whether the user has a `chat_members` row in the room. */
+  async isMember(
+    db: Executor,
+    roomId: string,
+    userId: string,
+  ): Promise<boolean> {
+    const row = await db
+      .selectFrom('chat_members')
+      .select('user_id')
+      .where('chat_room_id', '=', roomId)
+      .where('user_id', '=', userId)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  /** Whether a member of the room other than `userId` and `userId` blocked each other, either way. */
+  async blockedWithOthers(
+    db: Executor,
+    roomId: string,
+    userId: string,
+  ): Promise<boolean> {
+    const row = await db
+      .selectFrom('chat_members as cm')
+      .select('cm.user_id')
+      .where('cm.chat_room_id', '=', roomId)
+      .where('cm.user_id', '<>', userId)
+      .where(blockedEitherWay('cm.user_id', userId))
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  /**
+   * The recipient of a new direct chat from `senderId`, as the sender
+   * relates to them: a live profile's `message_permission`, friendship
+   * and blocks either way. `undefined` for an unknown or deleted user.
+   */
+  directRecipient(db: Executor, senderId: string, userId: string) {
+    return db
+      .selectFrom('profiles as u')
+      .select([
+        sql<MessagePermission>`u.message_permission`.as('message_permission'),
+        isFriend('u.id', senderId).as('is_friend'),
+        blockedEitherWay('u.id', senderId).as('blocked'),
+      ])
+      .where('u.id', '=', userId)
+      .where('u.deleted_at', 'is', null)
+      .executeTakeFirst();
+  }
+
+  /** The direct room between the two users, if any. Callers hold the pair lock. */
+  async findDirect(db: Executor, a: string, b: string): Promise<string | null> {
+    const row = await db
+      .selectFrom('chat_rooms as r')
+      .innerJoin('chat_members as ma', 'ma.chat_room_id', 'r.id')
+      .innerJoin('chat_members as mb', 'mb.chat_room_id', 'r.id')
+      .select('r.id')
+      .where('r.type', '=', 'direct')
+      .where('ma.user_id', '=', a)
+      .where('mb.user_id', '=', b)
+      .executeTakeFirst();
+    return row?.id ?? null;
+  }
+
+  /** A direct room started by `createdBy`, with both members. */
+  async insertDirect(
+    db: Executor,
+    createdBy: string,
+    otherId: string,
+    requestStatus: RequestStatus | null,
+  ): Promise<string> {
+    const { id } = await db
+      .insertInto('chat_rooms')
+      .values({
+        type: 'direct',
+        created_by: createdBy,
+        request_status: requestStatus,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('chat_members')
+      .values([
+        { chat_room_id: id, user_id: createdBy },
+        { chat_room_id: id, user_id: otherId },
+      ])
+      .execute();
+    return id;
+  }
+
+  /** A group of `createdBy` and `memberIds`, with its `group_created` message from the creator. */
+  async insertGroup(
+    db: Executor,
+    createdBy: string,
+    name: string,
+    memberIds: readonly string[],
+  ): Promise<string> {
+    const { id } = await db
+      .insertInto('chat_rooms')
+      .values({ type: 'group', name, created_by: createdBy })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('chat_members')
+      .values(
+        [createdBy, ...memberIds].map((userId) => ({
+          chat_room_id: id,
+          user_id: userId,
+        })),
+      )
+      .execute();
+    await db
+      .insertInto('messages')
+      .values({
+        chat_room_id: id,
+        sender_id: createdBy,
+        kind: 'system',
+        event: 'group_created',
+      })
+      .execute();
+    return id;
+  }
+
+  /** The room's member ids. */
+  async memberIds(db: Executor, roomId: string): Promise<string[]> {
+    const rows = await db
+      .selectFrom('chat_members')
+      .select('user_id')
+      .where('chat_room_id', '=', roomId)
+      .execute();
+    return rows.map((r) => r.user_id);
+  }
+
+  /** Adds `userIds` to the room, each with a `member_added` message from the adder. Callers hold the room lock. */
+  async addMembers(
+    db: Executor,
+    roomId: string,
+    addedBy: string,
+    userIds: readonly string[],
+  ): Promise<void> {
+    if (userIds.length === 0) return;
+    await db
+      .insertInto('chat_members')
+      .values(
+        userIds.map((userId) => ({ chat_room_id: roomId, user_id: userId })),
+      )
+      .execute();
+    await db
+      .insertInto('messages')
+      .values(
+        userIds.map((userId) => ({
+          chat_room_id: roomId,
+          sender_id: addedBy,
+          kind: 'system',
+          event: 'member_added',
+          subject_id: userId,
+        })),
+      )
+      .execute();
+  }
+
+  async update(db: Executor, room: ChatRoom): Promise<void> {
+    const { id, name, requestStatus } = room.toState();
+    await db
+      .updateTable('chat_rooms')
+      .set({ name, request_status: requestStatus })
+      .where('id', '=', id)
+      .execute();
+  }
+
+  async updateMember(db: Executor, member: ChatMember): Promise<void> {
+    const { chatRoomId, userId, isMuted, lastReadAt } = member.toState();
+    await db
+      .updateTable('chat_members')
+      .set({ is_muted: isMuted, last_read_at: lastReadAt })
+      .where('chat_room_id', '=', chatRoomId)
+      .where('user_id', '=', userId)
+      .execute();
+  }
+
+  /** `POST /chats/{id}/read`: read up to now. `false` when the user isn't a member. */
+  async markRead(
+    db: Executor,
+    roomId: string,
+    userId: string,
+  ): Promise<boolean> {
+    const rows = await db
+      .updateTable('chat_members')
+      .set({ last_read_at: sql`now()` })
+      .where('chat_room_id', '=', roomId)
+      .where('user_id', '=', userId)
+      .returning('user_id')
+      .execute();
+    return rows.length === 1;
+  }
+
+  private async load(
+    db: Executor,
+    roomId: string,
+    userId: string,
+  ): Promise<Membership | null> {
+    const row = await db
+      .selectFrom('chat_rooms as r')
+      .innerJoin('chat_members as m', 'm.chat_room_id', 'r.id')
+      .select([
+        'r.id',
+        'r.type',
+        'r.name',
+        'r.request_status',
+        'r.is_archived',
+        'r.created_by',
+        'm.is_muted',
+        'm.last_read_at',
+      ])
+      .where('r.id', '=', roomId)
+      .where('m.user_id', '=', userId)
+      .executeTakeFirst();
+    if (!row) return null;
+    return {
+      room: ChatRoom.fromPersistence({
+        id: row.id,
+        type: row.type as ChatRoomType,
+        name: row.name,
+        requestStatus: row.request_status as RequestStatus | null,
+        isArchived: row.is_archived,
+        createdBy: row.created_by,
+      }),
+      member: ChatMember.fromPersistence({
+        chatRoomId: row.id,
+        userId,
+        isMuted: row.is_muted,
+        lastReadAt: row.last_read_at,
+      }),
+    };
+  }
+}

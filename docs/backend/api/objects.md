@@ -361,6 +361,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
   "last_message": {
     "id": "b7d0…",
     "sender_id": "…",
+    "event": null,
     "content": "Hi, is the 21 Nov session still on?",
     "media_types": [],
     "sent_at": "2026-11-14T10:05:00.000Z",
@@ -377,15 +378,15 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `session` | SessionSummary? | Session chats only. |
 | `other_user` | ProfileSummary? | *Computed.* Direct chats only. |
 | `member_count` | integer | *Computed.* |
-| `members_preview` | ProfileSummary[] | *Computed.* Group chats: up to 3 members other than the caller. |
+| `members_preview` | ProfileSummary[] | *Computed.* Group chats: up to 3 members other than the caller, by `joined_at`, then user id. Empty for other rooms. |
 | `request_status` | `pending` \| `accepted` \| `declined` \| null | Direct chats started by a non-friend. `null` otherwise. |
 | `is_incoming_request` | boolean | *Computed.* `request_status = pending` and `created_by` (*proposed column*, the user who started the room) isn't the caller. The room is listed under Requests. |
 | `is_archived` | boolean | Read-only. Session chats of cancelled or rescheduled sessions. |
 | `is_muted` | boolean | The caller's `chat_members.is_muted`. |
-| `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`. System messages don't count. |
-| `last_message` | MessagePreview? | *Computed.* `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items" (design decision 16). |
+| `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`, all of them when it's `null`. System messages don't count; unsent text messages do. |
+| `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items" (design decision 16). |
 
-`GET /chats/{id}` adds `members`:
+`GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id:
 
 ```json
 "members": [

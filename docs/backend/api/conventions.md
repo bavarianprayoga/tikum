@@ -170,7 +170,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 409 | `SESSION_FULL` | No free spots: `joined_count + reserved_slots >= max_participants`. |
 | 409 | `DEADLINE_PASSED` | The confirmation deadline has passed (join, leave, approve, invite). |
 | 409 | `REQUEST_REJECTED` | The host rejected the caller's earlier request for this session. |
-| 409 | `REQUEST_NOT_PENDING` | The join or friend request is no longer pending. |
+| 409 | `REQUEST_NOT_PENDING` | The join, friend or message request is no longer pending. |
 | 409 | `HOST_CANNOT_LEAVE` | Hosts cancel their session instead of leaving it. |
 | 409 | `SESSION_NOT_EDITABLE` | Edit after start, or on a cancelled, rescheduled or finished session. |
 | 409 | `IMPORTANT_CHANGE` | The edit contains changes that need a new session (UC-06 S-3). Adds `important_fields: string[]`. Nothing was saved. |

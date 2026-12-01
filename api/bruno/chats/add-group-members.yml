@@ -1,0 +1,45 @@
+info:
+  name: Add group members
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{baseUrl}}/chats/{{groupRoomId}}/members"
+  body:
+    type: json
+    data: |-
+      { "user_ids": ["{{chatGuestId}}"] }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.id
+      operator: eq
+      value: "{{groupRoomId}}"
+    - expression: res.body.member_count
+      operator: eq
+      value: "2"
+    - expression: res.body.members.length
+      operator: eq
+      value: "2"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Adds friends to a group: [`POST /chats/{id}/members`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chatsidmembers), response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom) with `members`. Run **Create group chat** first. The guest is already a member, so it's skipped and nothing changes; each user actually added gets a `member_added` system message from the caller.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The group with its members |
+  | 400 | `VALIDATION_FAILED` | Not a group, `user_ids` not 1–49 distinct UUIDs or including the caller, or more than 50 members after adding |
+  | 403 | `NOT_FRIENDS` | Some ids aren't the caller's friends; adds `user_ids` |
+  | 404 | `NOT_FOUND` | Not a member of the room |
