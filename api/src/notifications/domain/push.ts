@@ -133,6 +133,32 @@ export function notificationMessages(
   }));
 }
 
+/**
+ * The longest chat `body`, in UTF-8 bytes. FCM rejects a message whose
+ * payload passes 4096 bytes (`messaging/invalid-argument`, dropped without a
+ * push), and a message's `content` may hold 4000 characters of up to 4 bytes
+ * each (chats.md). 1000 bytes leaves room for the title, `data` and the
+ * Android options, and is more than the tray shows.
+ */
+export const MAX_BODY_BYTES = 1000;
+
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const ELLIPSIS = '…';
+
+/** `text` within `MAX_BODY_BYTES`, cut on a grapheme boundary (never inside an emoji) and ended with "…". */
+export function clipBody(text: string): string {
+  if (Buffer.byteLength(text) <= MAX_BODY_BYTES) return text;
+  const room = MAX_BODY_BYTES - Buffer.byteLength(ELLIPSIS);
+  let clipped = '';
+  let bytes = 0;
+  for (const { segment } of GRAPHEMES.segment(text)) {
+    bytes += Buffer.byteLength(segment);
+    if (bytes > room) break;
+    clipped += segment;
+  }
+  return clipped + ELLIPSIS;
+}
+
 /** A text message, as `chat-message-push` reads it. */
 export interface PushedChatMessage {
   id: string;
@@ -152,7 +178,8 @@ export interface PushedChatMessage {
  * messages): titled with the room's name or, in a direct room, the sender's;
  * the body names the sender outside direct rooms. Media without a caption
  * reads "Photo", "Video" or "N items" (design decision 16), and the message
- * opening a request reads "Kevin wants to send you a message".
+ * opening a request reads "Kevin wants to send you a message". A long text
+ * is clipped to `MAX_BODY_BYTES`.
  */
 export function chatMessages(
   message: PushedChatMessage,
@@ -170,7 +197,7 @@ export function chatMessages(
   return tokens.map((token) => ({
     token,
     title: roomType === 'direct' ? senderName : roomName!,
-    body,
+    body: clipBody(body),
     data: { type: 'message', chat_room_id: roomId, message_id: id },
     channelId: 'messages',
     tag: `chat:${roomId}`,
