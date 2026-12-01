@@ -1,0 +1,57 @@
+import { Profile } from './profile.js';
+
+const ID = '0c7f1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
+const OLD = `${ID}/5a1e7c2d-0b3f-4c8a-9d1e-2f3a4b5c6d7e.jpg`;
+const NEW = `${ID}/77aa0c2e-1b2c-4d3e-8f4a-5b6c7d8e9f0a.png`;
+
+function withPhoto(photoPath: string | null): Profile {
+  const profile = Profile.create(ID, {
+    username: 'alvin',
+    name: 'Alvin',
+    homeDistrictCode: null,
+    interestIds: [],
+  });
+  profile.update({ photoPath });
+  return profile;
+}
+
+describe('Profile', () => {
+  it('stores the username lowercase on create and update', () => {
+    const profile = Profile.create(ID, {
+      username: 'Alvin',
+      name: 'Alvin',
+      homeDistrictCode: null,
+      interestIds: [],
+    });
+    expect(profile.toState().username).toBe('alvin');
+    profile.update({ username: 'AlvinW' });
+    expect(profile.toState().username).toBe('alvinw');
+  });
+
+  it('keeps omitted fields and clears a field set to null', () => {
+    const profile = withPhoto(OLD);
+    profile.update({ name: 'Alvin W.', photoPath: undefined });
+    expect(profile.toState()).toMatchObject({
+      name: 'Alvin W.',
+      photoPath: OLD,
+    });
+    profile.update({ photoPath: null });
+    expect(profile.toState().photoPath).toBeNull();
+  });
+
+  it.each([
+    ['replaced', OLD, NEW, OLD],
+    ['removed', OLD, null, OLD],
+    ['unchanged', OLD, OLD, null],
+    ['set for the first time', null, NEW, null],
+  ])(
+    'returns the photo to delete when it is %s',
+    (_case, before, after, removed) => {
+      expect(withPhoto(before).update({ photoPath: after })).toBe(removed);
+    },
+  );
+
+  it('returns no photo to delete when the patch leaves the photo alone', () => {
+    expect(withPhoto(OLD).update({ theme: 'light' })).toBeNull();
+  });
+});

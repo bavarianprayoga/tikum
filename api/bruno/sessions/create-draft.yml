@@ -1,0 +1,54 @@
+info:
+  name: Save draft
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/sessions"
+  body:
+    type: json
+    data: |-
+      {
+        "status": "draft",
+        "name": "Badminton Doubles",
+        "category_id": 1,
+        "location": { "lat": -6.2722, "lng": 106.7183 },
+        "area_id": 46
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("draftId", res.body.id);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.status
+      operator: eq
+      value: "'draft'"
+    - expression: res.body.chat_room_id
+      operator: isNull
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Saves a draft: [`POST /sessions`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#validation-for-status-draft) with `"status": "draft"`. Every other field is optional; fields that are present get their format checks, the area is checked against the pin when both are set, and the rest waits for publishing (`PATCH` with `"status": "open"`). Drafts have no chat and no participation. The id is stored in `draftId` for **Delete draft**.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | The draft [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session) |
+  | 400 | `VALIDATION_FAILED` | A field fails its format or a rule the table enforces on drafts |
+  | 400 | `AREA_NOT_NEAR_PIN` | `area_id` isn't one of the 6 areas nearest `location` |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |

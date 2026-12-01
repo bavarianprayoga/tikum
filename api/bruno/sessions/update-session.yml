@@ -1,0 +1,53 @@
+info:
+  name: Update session
+  type: http
+  seq: 3
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/sessions/{{sessionId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Badminton Doubles Night",
+        "description": "Friendly doubles, all levels welcome. Bring indoor shoes.",
+        "location_note": "Court 4",
+        "max_participants": 12
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.name
+      operator: eq
+      value: "'Badminton Doubles Night'"
+    - expression: res.body.available_slots
+      operator: eq
+      value: "11"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Edits a session: [`PATCH /sessions/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#patch-sessionsid). Run **Create session** first. The body holds regular changes only (name, description, location note, a higher maximum), so it's saved. Sending an important change (`place_name`, `start_time`, a lower `max_participants`, …) answers `409 IMPORTANT_CHANGE` with `important_fields` and saves nothing. On a draft any field can be set or cleared, and `"status": "open"` publishes it.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | Saved; the body is the updated [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session) |
+  | 400 | `VALIDATION_FAILED` | A field fails its format, or the merged session fails the `open` rules |
+  | 400 | `INVALID_FILE_PATH` | `cover_photo_path` isn't an uploaded cover in the session's folder |
+  | 400 | `AREA_NOT_NEAR_PIN` | Drafts: `area_id` isn't one of the 6 areas nearest `location` |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `NOT_HOST` | The caller doesn't host the session |
+  | 404 | `NOT_FOUND` | No such session, someone else's draft, or a block |
+  | 409 | `IMPORTANT_CHANGE` | The edit needs a new session; adds `important_fields` |
+  | 409 | `SESSION_NOT_EDITABLE` | Started, or not `open`/`confirmed` |
+  | 409 | `DEADLINE_PASSED` | `confirmation_deadline` edit after the current deadline |

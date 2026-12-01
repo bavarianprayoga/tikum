@@ -11,6 +11,7 @@ AGENTS.md
 .env
 env.json
 *service-account*.json
+*firebase-adminsdk*.json
 
 node_modules/
 

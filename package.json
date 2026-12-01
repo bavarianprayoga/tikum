@@ -1,9 +1,11 @@
 {
   "name": "tikum",
   "private": true,
-  "workspaces": [
-    "api"
-  ],
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=12"
+  },
   "devDependencies": {
     "supabase": "^3.4.0"
   }

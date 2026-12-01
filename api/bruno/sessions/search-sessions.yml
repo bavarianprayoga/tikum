@@ -1,0 +1,68 @@
+info:
+  name: Search sessions
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{baseUrl}}/sessions?q=badminton&category_id=1&category_id=2&time_from=18:00&has_slots=true&max_distance_km=10&lat=-6.2722&lng=106.7273&sort=distance&limit=20"
+  params:
+    - name: q
+      value: badminton
+      type: query
+    - name: category_id
+      value: "1"
+      type: query
+    - name: category_id
+      value: "2"
+      type: query
+    - name: time_from
+      value: "18:00"
+      type: query
+    - name: has_slots
+      value: "true"
+      type: query
+    - name: max_distance_km
+      value: "10"
+      type: query
+    - name: lat
+      value: "-6.2722"
+      type: query
+    - name: lng
+      value: "106.7273"
+      type: query
+    - name: sort
+      value: distance
+      type: query
+    - name: limit
+      value: "20"
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items
+      operator: isArray
+    - expression: res.body.total
+      operator: isNumber
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Search and filter: [`GET /sessions`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#get-sessions), items are [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session) objects. Badminton or games within 10 km of the pin's neighbourhood, starting at 18:00 WIB or later, with a free spot, nearest first. `category_id` and `district_code` repeat for any-of. The caller's own sessions are never listed, so the sessions this folder creates don't appear; `total` counts every match, for offset pagination (`offset`, `limit`).
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items: Session[], total: integer }` |
+  | 400 | `VALIDATION_FAILED` | A malformed or unknown parameter, `time_from` after `time_to`, `fee_min` above `fee_max`, only one of `lat`/`lng` |
+  | 400 | `LOCATION_REQUIRED` | `max_distance_km` or `sort=distance` without `lat`/`lng` and without a home district |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |

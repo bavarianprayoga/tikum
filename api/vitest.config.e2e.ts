@@ -1,3 +1,4 @@
+import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -6,5 +7,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    // Loads api/.env (all variables, not only VITE_*), as `nest start --env-file .env` does.
+    env: loadEnv('', import.meta.dirname, ''),
   },
 });

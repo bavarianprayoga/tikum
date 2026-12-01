@@ -1,0 +1,46 @@
+info:
+  name: Mark all read
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/notifications/read"
+  body:
+    type: json
+    data: |-
+      { "tab": "sessions" }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const feed = await bru.sendRequest({
+          method: "GET",
+          url: bru.interpolate("{{baseUrl}}/notifications?tab=sessions&limit=1"),
+          headers: { Authorization: "Bearer " + bru.getVar("accessToken") },
+        });
+        bru.setVar("sessionsUnread", feed.data.unread_counts.sessions);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+    - expression: bru.getVar("sessionsUnread")
+      operator: eq
+      value: "0"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Marks every unread notification of a tab read: [`POST /notifications/read`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/notifications.md#post-notificationsread). Without a body, or without `tab`, every tab is marked read. The after-response script reads the feed again and the assertions check that the Sessions tab has nothing unread.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Marked, also when nothing was unread |
+  | 400 | `VALIDATION_FAILED` | `tab` isn't a tab |
