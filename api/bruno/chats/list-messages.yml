@@ -1,0 +1,43 @@
+info:
+  name: List messages
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/messages?limit=30"
+  params:
+    - name: limit
+      value: "30"
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items.length
+      operator: eq
+      value: "1"
+    - expression: res.body.items[0].id
+      operator: eq
+      value: "{{chatMessageId}}"
+    - expression: res.body.next_cursor
+      operator: isNull
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Message history: [`GET /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#get-chatsidmessages), items [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Send message** first. Without a cursor, the latest page, newest first; `before={message_id}` pages back, `after={message_id}` catches up oldest first. System lines and unsent messages are included.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items, next_cursor }`; `next_cursor` is the last item's id when more exist |
+  | 400 | `VALIDATION_FAILED` | Both `before` and `after`, a cursor that isn't a message of this room, or `limit` outside 1–100 |
+  | 404 | `NOT_FOUND` | Not a member of the room |

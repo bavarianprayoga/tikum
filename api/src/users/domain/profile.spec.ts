@@ -1,4 +1,4 @@
-import { Profile } from './profile.js';
+import { acceptsMessagesFrom, Profile } from './profile.js';
 
 const ID = '0c7f1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
 const OLD = `${ID}/5a1e7c2d-0b3f-4c8a-9d1e-2f3a4b5c6d7e.jpg`;
@@ -53,5 +53,26 @@ describe('Profile', () => {
 
   it('returns no photo to delete when the patch leaves the photo alone', () => {
     expect(withPhoto(OLD).update({ theme: 'light' })).toBeNull();
+  });
+});
+
+describe('acceptsMessagesFrom', () => {
+  it('applies the message_permission table of chats.md', () => {
+    const friend = { isFriend: true, blocked: false };
+    const other = { isFriend: false, blocked: false };
+    expect(acceptsMessagesFrom('everyone', friend)).toBe(true);
+    expect(acceptsMessagesFrom('everyone', other)).toBe(true);
+    expect(acceptsMessagesFrom('friends', friend)).toBe(true);
+    expect(acceptsMessagesFrom('friends', other)).toBe(false);
+    expect(acceptsMessagesFrom('nobody', friend)).toBe(false);
+    expect(acceptsMessagesFrom('nobody', other)).toBe(false);
+  });
+
+  it('refuses across a block whatever the permission', () => {
+    for (const permission of ['everyone', 'friends', 'nobody'] as const)
+      for (const isFriend of [true, false])
+        expect(
+          acceptsMessagesFrom(permission, { isFriend, blocked: true }),
+        ).toBe(false);
   });
 });

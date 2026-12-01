@@ -2,7 +2,7 @@
 
 User search, profiles, friendships, blocks and reports. Thesis: Fungsi 8 (pelaporan, blokir), Fungsi 12 (Pertemanan); design decisions 10 and 17.
 
-**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users` and `GET /users/{id}` in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). Blocks and reports (`/blocks`, `/reports`) are implemented in `api/src/safety/`,, and the notification feed hides blocked actors (below). Home and session search leave out sessions hidden with `hide_session` ([sessions.md](sessions.md#get-home)). Friend notifications are created as rows only, like the session ones ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)).
+**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users` and `GET /users/{id}` in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). Blocks and reports (`/blocks`, `/reports`) are implemented in `api/src/safety/`, and the notification feed hides blocked actors (below). Home and session search leave out sessions hidden with `hide_session` ([sessions.md](sessions.md#get-home)). Friend notifications are created as rows only, like the session ones ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)).
 
 ## Blocks apply everywhere
 
@@ -10,7 +10,7 @@ If either user blocked the other:
 
 - each one's profile answers `404 NOT_FOUND` to the other, except that the blocker can still open the blocked user's profile (`is_blocked: true`) to unblock them,
 - they are excluded from each other's user search, suggestions, Home and session search,
-- direct messages between them are refused (`403 MESSAGE_NOT_ALLOWED`),
+- direct messages between them are refused (`403 MESSAGE_NOT_ALLOWED`): starting a direct chat, and sending in their direct room. Existing rooms stay listed and readable for both ([chats.md § Message requests](chats.md#message-requests)),
 - friend requests between them are refused (`404 NOT_FOUND`),
 - notifications whose actor is the other user are left out of the caller's feed ([notifications.md § GET /notifications](notifications.md#get-notifications)): its items, `unread_counts`, Me's `unread_notification_count`, `PATCH /notifications/{id}` (`404 NOT_FOUND`) and `POST /notifications/read` (which leaves them unread). The rows are kept, so unblocking brings them back.
 
@@ -164,7 +164,7 @@ Reports a message, a session or a user (Fungsi 8, design decision 10). Exactly o
 
 | Field | Rules |
 | --- | --- |
-| `message_id` \| `session_id` \| `user_id` | Exactly one. The target must be visible to the caller (below). A message must not be sent by the caller, and a user must not be the caller. |
+| `message_id` \| `session_id` \| `user_id` | Exactly one. The target must be visible to the caller (below). A message must not be sent by the caller, a session must not be hosted by the caller (drafts included), and a user must not be the caller: `400 VALIDATION_FAILED` on the target field. |
 | `reason` | One of the codes below for the target type. |
 | `details` | Optional, ≤ 500 characters ("Details (optional)"). *Proposed column.* |
 | `hide_session` | Session reports only, default `false`. Hides the session from the caller's Home and search, whatever the report's `status` (v1 reviews no report). The session can still be opened by id. *Proposed column.* |
@@ -180,7 +180,7 @@ Reports a message, a session or a user (Fungsi 8, design decision 10). Exactly o
 | --- | --- |
 | Session | [sessions.md § Visibility](sessions.md#visibility): not someone else's draft, and no block either way with the host. |
 | User | As on [`GET /users/{id}`](#get-usersid): a profile that isn't deleted and whose user hasn't blocked the caller. A user the caller blocked can be reported. |
-| Message | In a room where the caller has a `chat_members` row. |
+| Message | A `text` message that isn't unsent, in a room where the caller has a `chat_members` row. A system line or an unsent message answers `404` like an invisible one: neither carries content to report. |
 
 The target is looked up first, so a target the caller can't see answers `404` before `reason` is checked against it.
 

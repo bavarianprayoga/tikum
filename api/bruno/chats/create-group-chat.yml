@@ -1,0 +1,51 @@
+info:
+  name: Create group chat
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseUrl}}/chats"
+  body:
+    type: json
+    data: |-
+      { "type": "group", "name": "Sunmori crew", "member_ids": ["{{chatGuestId}}"] }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("groupRoomId", res.body.id);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.type
+      operator: eq
+      value: "'group'"
+    - expression: res.body.name
+      operator: eq
+      value: "'Sunmori crew'"
+    - expression: res.body.member_count
+      operator: eq
+      value: "2"
+    - expression: res.body.members_preview[0].id
+      operator: eq
+      value: "{{chatGuestId}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Starts a group chat with friends: [`POST /chats`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chats), response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom). Run **Start direct chat** first, which makes the guest a friend. The room starts with a `group_created` system message from the creator. Stores `groupRoomId`.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | The new group |
+  | 400 | `VALIDATION_FAILED` | `name` not 1–50 characters, `member_ids` not 1–49 distinct UUIDs, or including the caller |
+  | 403 | `NOT_FRIENDS` | Some `member_ids` aren't the caller's friends; adds `user_ids` |

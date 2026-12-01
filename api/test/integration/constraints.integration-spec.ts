@@ -249,5 +249,18 @@ describe('schema constraints', () => {
         ).rejects.toMatchObject({ constraint });
       }),
     );
+
+    // With now(), a message committed after another could sort before it
+    // (chats.md § GET /chats/{id}/messages).
+    it('dates a message at its insert, not at its transaction start', () =>
+      rolledBack(async (trx) => {
+        const { sari: _, ...room } = await groupRoom(trx);
+        const { after_start } = await trx
+          .insertInto('messages')
+          .values({ ...room, content: 'Hi' })
+          .returning(sql<boolean>`sent_at > now()`.as('after_start'))
+          .executeTakeFirstOrThrow();
+        expect(after_start).toBe(true);
+      }));
   });
 });
