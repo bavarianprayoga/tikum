@@ -1,0 +1,235 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../theme.dart';
+
+enum TikumTagStyle { strong, neutral, category, alert, accent, outline }
+
+/// Uppercase Barlow Condensed label. accent and outline always render Small;
+/// others Regular unless small = true.
+class TikumTag extends StatelessWidget {
+  const TikumTag(
+    this.label, {
+    super.key,
+    this.style = TikumTagStyle.strong,
+    this.categorySlug,
+    this.small = false,
+  });
+
+  final String label;
+  final TikumTagStyle style;
+  final String? categorySlug;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final isOutline = style == TikumTagStyle.outline;
+    final isSmall =
+        small ||
+        style == TikumTagStyle.accent ||
+        style == TikumTagStyle.outline;
+
+    final Color? fill;
+    final Color textColor;
+    switch (style) {
+      case TikumTagStyle.strong:
+        fill = TikumColors.ink;
+        textColor = TikumColors.onInk;
+      case TikumTagStyle.neutral:
+        fill = TikumColors.surfaceMuted;
+        textColor = TikumColors.ink;
+      case TikumTagStyle.category:
+        fill = TikumColors.category(categorySlug ?? 'others');
+        textColor = TikumColors.onColor;
+      case TikumTagStyle.alert:
+        fill = TikumColors.alert;
+        textColor = TikumColors.onColor;
+      case TikumTagStyle.accent:
+        fill = TikumColors.accent;
+        textColor = TikumColors.onColor;
+      case TikumTagStyle.outline:
+        fill = null;
+        textColor = TikumColors.inkMuted;
+    }
+
+    final textStyle = (isSmall ? TikumText.tag11 : TikumText.tag12).copyWith(
+      color: textColor,
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(isOutline ? 4 : 6),
+        border: isOutline ? Border.all(color: TikumColors.borderStrong) : null,
+      ),
+      child: Padding(
+        padding: isSmall
+            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+            : const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        child: Text(label.toUpperCase(), style: textStyle),
+      ),
+    );
+  }
+}
+
+enum TikumBadgeTone { accent, ink }
+
+class TikumBadge extends StatelessWidget {
+  const TikumBadge(this.count, {super.key, this.tone = TikumBadgeTone.accent});
+
+  final int count;
+  final TikumBadgeTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final isAccent = tone == TikumBadgeTone.accent;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 20, minHeight: 18),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: isAccent ? TikumColors.accent : TikumColors.ink,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Text(
+            '$count',
+            textAlign: TextAlign.center,
+            style: TikumText.body11Bold.copyWith(
+              color: isAccent ? TikumColors.ink : TikumColors.onInk,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// size must be one of 28, 36, 44, 72, 88. isSelf = Surface muted fill + Ink text.
+class TikumAvatar extends StatelessWidget {
+  const TikumAvatar(
+    this.initials, {
+    super.key,
+    this.size = 44,
+    this.color,
+    this.isSelf = false,
+  });
+
+  final String initials;
+  final double size;
+  final Color? color;
+  final bool isSelf;
+
+  double get _fontSize {
+    switch (size.round()) {
+      case 28:
+        return 10;
+      case 36:
+        return 13;
+      case 44:
+        return 16;
+      case 72:
+        return 26;
+      case 88:
+        return 32;
+    }
+    return size * 0.36;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = isSelf
+        ? TikumColors.surfaceMuted
+        : (color ?? TikumColors.accent);
+    final textColor = isSelf ? TikumColors.ink : TikumColors.onColor;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+      child: Text(
+        initials,
+        maxLines: 1,
+        style: TikumText.body13SemiBold.copyWith(
+          fontSize: _fontSize,
+          color: textColor,
+        ),
+      ),
+    );
+  }
+}
+
+class TikumDivider extends StatelessWidget {
+  const TikumDivider({super.key, this.vertical = false});
+
+  final bool vertical;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: vertical ? 1 : double.infinity,
+      height: vertical ? 32 : 1,
+      child: const ColoredBox(color: TikumColors.border),
+    );
+  }
+}
+
+class TikumSectionHeader extends StatelessWidget {
+  const TikumSectionHeader(this.title, {super.key, this.subtitle});
+
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: TikumText.title18),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class TikumSectionTitle extends StatelessWidget {
+  const TikumSectionTitle(this.title, {super.key, this.count, this.subtitle});
+
+  final String title;
+  final String? count, subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(title, style: TikumText.title16Bold)),
+            if (count != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                count!,
+                style: TikumText.mono12.copyWith(color: TikumColors.inkMuted),
+              ),
+            ],
+          ],
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+          ),
+        ],
+      ],
+    );
+  }
+}

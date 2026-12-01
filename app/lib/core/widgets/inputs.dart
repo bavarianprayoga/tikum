@@ -1,0 +1,679 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../theme.dart';
+import 'icon.dart';
+
+const double _disabledOpacity = 0.4;
+
+/// Labelled text input (wraps a real TextField). Focused / Error / Placeholder /
+/// Filled look come from focus, errorText and content. readOnly + onTap =
+/// picker field (date, location) with a trailing chevron.
+class TikumTextField extends StatefulWidget {
+  const TikumTextField({
+    super.key,
+    this.label,
+    this.hint,
+    this.controller,
+    this.errorText,
+    this.helperText,
+    this.multiline = false,
+    this.leadingIcon,
+    this.trailingIcon,
+    this.tagLabel,
+    this.readOnly = false,
+    this.onTap,
+    this.onChanged,
+    this.keyboardType,
+    this.obscureText = false,
+    this.textInputAction,
+  });
+
+  final String? label;
+  final String? hint;
+  final String? errorText;
+  final String? helperText;
+  final String? tagLabel;
+  final TextEditingController? controller;
+  final bool multiline;
+  final bool readOnly;
+  final bool obscureText;
+  final TikumIcons? leadingIcon;
+  final TikumIcons? trailingIcon;
+  final VoidCallback? onTap;
+  final ValueChanged<String>? onChanged;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+
+  @override
+  State<TikumTextField> createState() => _TikumTextFieldState();
+}
+
+class _TikumTextFieldState extends State<TikumTextField> {
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocusChange);
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocusChange);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChange() {
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasError = widget.errorText != null;
+    final focused = _focus.hasFocus;
+    final multi = widget.multiline && !widget.obscureText;
+    final trailing =
+        widget.trailingIcon ??
+        (widget.readOnly ? TikumIcons.chevronRight : null);
+
+    final Color borderColor;
+    final double borderWidth;
+    if (hasError) {
+      borderColor = TikumColors.alert;
+      borderWidth = 1;
+    } else if (focused) {
+      borderColor = TikumColors.ink;
+      borderWidth = 1.5;
+    } else {
+      borderColor = TikumColors.border;
+      borderWidth = 1;
+    }
+
+    final hasLabel = widget.label != null || widget.tagLabel != null;
+
+    Widget icon(TikumIcons value) {
+      return SizedBox(
+        height: 20,
+        child: Center(
+          child: TikumIcon(value, size: 18, color: TikumColors.inkMuted),
+        ),
+      );
+    }
+
+    final textStyle = TikumText.body14.copyWith(height: 20 / 14);
+
+    Widget field = TextField(
+      controller: widget.controller,
+      focusNode: _focus,
+      readOnly: widget.readOnly,
+      obscureText: widget.obscureText,
+      onChanged: widget.onChanged,
+      onTap: widget.readOnly ? null : widget.onTap,
+      keyboardType:
+          widget.keyboardType ?? (multi ? TextInputType.multiline : null),
+      textInputAction: widget.textInputAction,
+      minLines: multi ? 2 : null,
+      maxLines: multi ? 6 : 1,
+      style: textStyle,
+      cursorColor: TikumColors.accent,
+      decoration: InputDecoration.collapsed(
+        hintText: widget.hint,
+        hintStyle: textStyle.copyWith(color: TikumColors.inkMuted),
+      ),
+    );
+    if (widget.readOnly) {
+      field = IgnorePointer(child: field);
+    }
+
+    Widget box = AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      constraints: BoxConstraints(minHeight: multi ? 64 : 42),
+      // The stroke sits inside the 42px (or 64px) Figma box, so padding
+      // shrinks as the stroke grows.
+      padding: EdgeInsets.symmetric(
+        horizontal: 12 - borderWidth,
+        vertical: 11 - borderWidth,
+      ),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor, width: borderWidth),
+      ),
+      child: Row(
+        crossAxisAlignment: multi
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
+        children: [
+          if (widget.leadingIcon != null) ...[
+            icon(widget.leadingIcon!),
+            const SizedBox(width: 8),
+          ],
+          Expanded(child: field),
+          if (trailing != null) ...[const SizedBox(width: 8), icon(trailing)],
+        ],
+      ),
+    );
+
+    box = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.readOnly ? widget.onTap : () => _focus.requestFocus(),
+      child: box,
+    );
+    if (widget.readOnly && widget.onTap != null) {
+      box = Semantics(button: true, label: widget.label, child: box);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hasLabel) ...[
+          Row(
+            children: [
+              if (widget.label != null)
+                Flexible(
+                  child: Text(
+                    widget.label!,
+                    style: TikumText.body12Medium.copyWith(
+                      color: TikumColors.inkMuted,
+                    ),
+                  ),
+                ),
+              if (widget.label != null && widget.tagLabel != null)
+                const SizedBox(width: 6),
+              if (widget.tagLabel != null) _InlineTag(widget.tagLabel!),
+            ],
+          ),
+          const SizedBox(height: 5),
+        ],
+        box,
+        if (hasError || widget.helperText != null) ...[
+          const SizedBox(height: 5),
+          Text(
+            hasError ? widget.errorText! : widget.helperText!,
+            style: TikumText.body11.copyWith(
+              color: hasError ? TikumColors.alert : TikumColors.inkMuted,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Small Accent tag drawn next to a field label.
+class _InlineTag extends StatelessWidget {
+  const _InlineTag(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: TikumColors.accent,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: Text(
+          label.toUpperCase(),
+          style: TikumText.tag11.copyWith(color: TikumColors.onColor),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pill search bar. Shows the clear icon while it has text; filter icon only
+/// when onFilterTap != null.
+class TikumSearchField extends StatefulWidget {
+  const TikumSearchField({
+    super.key,
+    this.hint = 'Search sessions',
+    this.controller,
+    this.onChanged,
+    this.onSubmitted,
+    this.onFilterTap,
+    this.autofocus = false,
+  });
+
+  final String hint;
+  final TextEditingController? controller;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onFilterTap;
+  final bool autofocus;
+
+  @override
+  State<TikumSearchField> createState() => _TikumSearchFieldState();
+}
+
+class _TikumSearchFieldState extends State<TikumSearchField> {
+  TextEditingController? _ownController;
+
+  TextEditingController get _controller =>
+      widget.controller ?? (_ownController ??= TextEditingController());
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onTextChange);
+  }
+
+  @override
+  void didUpdateWidget(TikumSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      (oldWidget.controller ?? _ownController)?.removeListener(_onTextChange);
+      _controller.addListener(_onTextChange);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onTextChange);
+    _ownController?.dispose();
+    super.dispose();
+  }
+
+  void _onTextChange() {
+    setState(() {});
+  }
+
+  void _clear() {
+    _controller.clear();
+    widget.onChanged?.call('');
+  }
+
+  Widget _iconAction({
+    required TikumIcons icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        // The bar is 42px tall, so the hit area is full height and wider than
+        // the 20px icon.
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Center(child: TikumIcon(icon, size: 20)),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasText = _controller.text.isNotEmpty;
+    final textStyle = TikumText.body15.copyWith(height: 20 / 15);
+
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: TikumColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 4),
+          const TikumIcon(TikumIcons.search, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: _controller,
+              autofocus: widget.autofocus,
+              onChanged: widget.onChanged,
+              onSubmitted: widget.onSubmitted,
+              textInputAction: TextInputAction.search,
+              style: textStyle,
+              cursorColor: TikumColors.accent,
+              decoration: InputDecoration.collapsed(
+                hintText: widget.hint,
+                hintStyle: textStyle.copyWith(color: TikumColors.inkMuted),
+              ),
+            ),
+          ),
+          if (hasText) ...[
+            const SizedBox(width: 6),
+            _iconAction(
+              icon: TikumIcons.clear,
+              label: 'Clear search',
+              onTap: _clear,
+            ),
+          ],
+          if (widget.onFilterTap != null) ...[
+            const SizedBox(width: 6),
+            _iconAction(
+              icon: TikumIcons.filter,
+              label: 'Filter',
+              onTap: widget.onFilterTap!,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 44x26 switch, thumb animates (150 ms). onChanged null = disabled
+/// (40% opacity). Semantics: toggled.
+class TikumToggle extends StatelessWidget {
+  const TikumToggle({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.semanticLabel,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final handler = onChanged;
+    const duration = Duration(milliseconds: 150);
+
+    final track = SizedBox(
+      width: 44,
+      height: 26,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: AnimatedContainer(
+              duration: duration,
+              decoration: BoxDecoration(
+                color: value ? TikumColors.ink : TikumColors.border,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(
+                  color: value ? TikumColors.ink : TikumColors.borderStrong,
+                  width: 2,
+                ),
+              ),
+            ),
+          ),
+          AnimatedPositioned(
+            duration: duration,
+            curve: Curves.easeOut,
+            left: value ? 21 : 3,
+            top: 3,
+            child: AnimatedContainer(
+              duration: duration,
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: value ? TikumColors.surface : TikumColors.inkSubtle,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Semantics(
+      toggled: value,
+      enabled: handler != null,
+      label: semanticLabel,
+      onTap: handler == null ? null : () => handler(!value),
+      excludeSemantics: true,
+      child: Opacity(
+        opacity: handler == null ? _disabledOpacity : 1,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: handler == null ? null : () => handler(!value),
+          child: SizedBox(width: 48, height: 48, child: Center(child: track)),
+        ),
+      ),
+    );
+  }
+}
+
+enum TikumChipStyle { category, neutral }
+
+enum TikumChipSize { medium, small }
+
+/// categorySlug is required for TikumChipStyle.category (colour when selected).
+class TikumChip extends StatelessWidget {
+  const TikumChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.style = TikumChipStyle.neutral,
+    this.size = TikumChipSize.medium,
+    this.categorySlug,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  final TikumChipStyle style;
+  final TikumChipSize size;
+  final String? categorySlug;
+  final TikumIcons? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color fill;
+    final Color stroke;
+    final Color labelColor;
+    final TextStyle baseStyle;
+    if (!selected) {
+      fill = TikumColors.surface;
+      stroke = TikumColors.border;
+      labelColor = TikumColors.ink;
+      baseStyle = TikumText.body13Medium;
+    } else if (style == TikumChipStyle.category) {
+      fill = TikumColors.category(categorySlug ?? 'others');
+      stroke = fill;
+      labelColor = TikumColors.onColor;
+      baseStyle = TikumText.body13SemiBold;
+    } else {
+      fill = TikumColors.ink;
+      stroke = TikumColors.ink;
+      labelColor = TikumColors.onInk;
+      baseStyle = TikumText.body13Medium;
+    }
+
+    final small = size == TikumChipSize.small;
+    final padding = small
+        ? const EdgeInsets.symmetric(horizontal: 11, vertical: 5)
+        : const EdgeInsets.symmetric(horizontal: 14, vertical: 7);
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: onTap != null,
+      child: Material(
+        color: fill,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: stroke),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: padding,
+            // Text line height 18 gives 32px (medium) and 28px (small) bars.
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  TikumIcon(icon!, size: 16, color: labelColor),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: baseStyle.copyWith(
+                      color: labelColor,
+                      height: 18 / 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 2 or 3 equal segments; the selected one is Accent with a check icon.
+/// badges[i] (optional) shows a count.
+class TikumSegmentedControl extends StatelessWidget {
+  const TikumSegmentedControl({
+    super.key,
+    required this.segments,
+    required this.selectedIndex,
+    required this.onChanged,
+    this.badges,
+  });
+
+  final List<String> segments;
+  final int selectedIndex;
+  final ValueChanged<int> onChanged;
+  final List<int?>? badges;
+
+  @override
+  Widget build(BuildContext context) {
+    final children = <Widget>[];
+    for (var i = 0; i < segments.length; i++) {
+      if (i > 0) {
+        children.add(
+          const SizedBox(
+            width: 1,
+            child: ColoredBox(color: TikumColors.borderStrong),
+          ),
+        );
+      }
+      final badge = (badges != null && i < badges!.length) ? badges![i] : null;
+      children.add(
+        Expanded(
+          child: _Segment(
+            label: segments[i],
+            active: i == selectedIndex,
+            badge: badge,
+            onTap: () => onChanged(i),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: 38,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: TikumColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: TikumColors.borderStrong),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+}
+
+class _Segment extends StatelessWidget {
+  const _Segment({
+    required this.label,
+    required this.active,
+    required this.badge,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final int? badge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = active ? TikumColors.onColor : TikumColors.ink;
+    final style = (active ? TikumText.body13SemiBold : TikumText.body13Medium)
+        .copyWith(color: color, height: 16 / 13);
+
+    return Semantics(
+      button: true,
+      selected: active,
+      child: Material(
+        color: active ? TikumColors.accent : TikumColors.surface,
+        child: InkWell(
+          onTap: onTap,
+          child: Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (active) ...[
+                  const TikumIcon(
+                    TikumIcons.check,
+                    size: 16,
+                    color: TikumColors.onColor,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    style: style,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (badge != null) ...[
+                  const SizedBox(width: 6),
+                  _CountPill(count: badge!, onAccent: active),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Count pill drawn inline so inputs.dart does not depend on labels.dart.
+/// On the Accent (active) segment it uses the Ink tone to stay visible.
+class _CountPill extends StatelessWidget {
+  const _CountPill({required this.count, required this.onAccent});
+
+  final int count;
+  final bool onAccent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 20, minHeight: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: onAccent ? TikumColors.ink : TikumColors.accent,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        '$count',
+        style: TikumText.body11Bold.copyWith(
+          color: onAccent ? TikumColors.onInk : TikumColors.ink,
+        ),
+      ),
+    );
+  }
+}
