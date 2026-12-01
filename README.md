@@ -19,7 +19,8 @@ Android app for finding participants and organising shared activities.
 │   ├── migrations/      SQL migrations: the single source of truth for the database schema
 │   └── seed.sql         Reference and sample data, applied by `supabase db reset`
 ├── docs/                Engineering documentation: API contract, data model, architecture
-├── .github/workflows/   CI (API lint/test/build; database types, integration and e2e tests; Flutter analyze/test)
+├── .github/workflows/   CI (API lint/test/build; the Docker image; database types, integration and e2e tests; Flutter analyze/test)
+├── compose.yaml         The deployed API: api/Dockerfile, configured by api/.env.production
 ├── package.json         pnpm workspace root (pins pnpm and the Supabase CLI)
 └── pnpm-workspace.yaml
 ```
@@ -154,6 +155,19 @@ cd app && flutter analyze && flutter test
 ```bash
 pnpm --filter api build           # compiles to api/dist
 pnpm --filter api start:prod      # node dist/main; configuration comes from the environment
+```
+
+### API image (deployment)
+
+The API runs on the project's server as a Docker container against the hosted Supabase project. `api/Dockerfile` builds from the repository root, where the workspace lockfile is: a build stage compiles `dist/` and `pnpm deploy --prod` copies the production dependencies, and the runtime stage runs `node dist/main.js` as the unprivileged `node` user with `NODE_ENV=production` (`/v1/docs` off). The base is `node:24-trixie-slim`: Node.js supports glibc on arm64 and x64 as tier 1, and musl (Alpine) only on x64, as tier 2 ([Node.js: platform list](https://github.com/nodejs/node/blob/v24.x/BUILDING.md#platform-list)). Node is PID 1, so `docker stop` reaches the shutdown hooks, which stop pg-boss before the database pool closes. The image's health check calls `GET /v1/health`, which also checks the database.
+
+`compose.yaml` reads `api/.env.production` (gitignored): the variables of `api/.env.example` with the hosted values. `DATABASE_URL` is the Session pooler string ([database.md § Connections](docs/backend/database.md#connections)). It publishes the API on host port `API_PORT` (default `8080`), so `3000` stays free for the development API and the Bruno collection. Migrations aren't part of the image; they reach the hosted project with `supabase db push` ([database.md](docs/backend/database.md#migrations-workflow)).
+
+```bash
+docker compose up -d --build      # build the image and start or replace the container
+docker compose ps                 # state and health
+docker compose logs -f api        # logs (rotated: 3 files of 10 MB)
+docker compose down               # stop and remove the container
 ```
 
 ### App

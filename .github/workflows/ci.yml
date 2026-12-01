@@ -21,6 +21,14 @@ jobs:
       - run: pnpm --filter api test
       - run: pnpm --filter api build
 
+  # The deployed image (compose.yaml). Built only, on x64: api/Dockerfile has
+  # nothing architecture-specific, and the server builds it on arm64.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f api/Dockerfile -t tikum-api .
+
   db:
     runs-on: ubuntu-latest
     steps:

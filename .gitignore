@@ -9,6 +9,8 @@ AGENTS.md
 
 # Secrets
 .env
+.env.*
+!.env.example
 env.json
 *service-account*.json
 *firebase-adminsdk*.json
