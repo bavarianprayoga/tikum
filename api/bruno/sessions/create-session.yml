@@ -1,0 +1,80 @@
+info:
+  name: Create session
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/sessions"
+  body:
+    type: json
+    data: |-
+      {
+        "status": "open",
+        "name": "Badminton Doubles",
+        "description": "Friendly doubles, all levels welcome.",
+        "category_id": 1,
+        "custom_category": null,
+        "start_time": "{{startTime}}",
+        "end_time": "{{endTime}}",
+        "confirmation_deadline": null,
+        "place_id": "ChIJexample",
+        "place_name": "GOR Bintaro",
+        "address": "Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan",
+        "location": { "lat": -6.2722, "lng": 106.7183 },
+        "location_note": "Court 3",
+        "area_id": 46,
+        "fee_type": "split_total",
+        "fee_amount": 500000,
+        "min_participants": 5,
+        "max_participants": 10,
+        "reserved_slots": 0,
+        "privacy": "request",
+        "auto_cancel": false
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // Starts at 12:00 UTC (19:00 WIB) three days from now, so it passes start_time ≥ now + 1 h.
+        const start = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+        start.setUTCHours(12, 0, 0, 0);
+        bru.setVar("startTime", start.toISOString());
+        bru.setVar("endTime", new Date(start.getTime() + 2 * 60 * 60 * 1000).toISOString());
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("sessionId", res.body.id);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.status
+      operator: eq
+      value: "'open'"
+    - expression: res.body.my_participation_status
+      operator: eq
+      value: "'joined'"
+    - expression: res.body.chat_room_id
+      operator: isString
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Publishes a session: [`POST /sessions`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#post-sessions), response object [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session). Run **Account → Create my profile** first. The body is the contract example with `start_time` and `end_time` set by the pre-request script (three days ahead), an ASCII `place_id`, and `area_id: 46`: Pondok Jaya (`36.74.03.1004` in the seed), the nearest area to the pin (**Reference data → List nearby areas**). The contract's `1520` isn't a seeded id. The response's `id` is stored in the runtime variable `sessionId` for the next requests.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | Created with the host's participation (`joined`), the session chat and the host's membership |
+  | 400 | `VALIDATION_FAILED` | A field or rule of § Validation for `status: "open"` fails; adds `issues` |
+  | 400 | `AREA_NOT_NEAR_PIN` | `area_id` isn't one of the 6 areas nearest `location` (checked once everything else is valid) |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |

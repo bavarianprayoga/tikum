@@ -1,0 +1,46 @@
+info:
+  name: Get session
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/sessions/{{sessionId}}?lat=-6.2722&lng=106.7273"
+  params:
+    - name: lat
+      value: "-6.2722"
+      type: query
+    - name: lng
+      value: "106.7273"
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.id
+      operator: eq
+      value: "{{sessionId}}"
+    - expression: res.body.distance_km
+      operator: eq
+      value: "1"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Session detail: [`GET /sessions/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#get-sessionsid), response object [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session). Run **Create session** first. The optional `lat`/`lng` (about 1 km east of the pin) is the origin for `distance_km`; without it the caller's home district centre is used.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The session as the caller sees it |
+  | 400 | `VALIDATION_FAILED` | `id` isn't a UUID; only one of `lat`/`lng` |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |
+  | 404 | `NOT_FOUND` | No such session, someone else's draft, or a block between the caller and the host |

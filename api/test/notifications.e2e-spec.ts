@@ -1,0 +1,593 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { Kysely, sql, type Insertable, type Updateable } from 'kysely';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { setupApp } from '../src/app.setup.js';
+import type { Database } from '../src/database/executor.js';
+import {
+  PlaceNotFound,
+  PlacesProvider,
+} from '../src/reference/domain/places-provider.js';
+import { SessionJobsService } from '../src/sessions/session-jobs.service.js';
+
+const SUPABASE_URL = process.env.SUPABASE_URL!;
+const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
+const HOUR = 60 * 60 * 1000;
+const PIN = { lat: -6.2722, lng: 106.7183 };
+
+interface TestUser {
+  id: string;
+  token: string;
+}
+
+/** Creates a confirmed user through the Auth admin API and signs it in. */
+async function signUp(): Promise<TestUser> {
+  const email = `e2e-${randomUUID()}@example.com`;
+  const password = `pw-${randomUUID()}`;
+  const headers = { apikey: SECRET_KEY, 'content-type': 'application/json' };
+  const created = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ email, password, email_confirm: true }),
+  }).then((r) => r.json() as Promise<{ id: string }>);
+  const session = await fetch(
+    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+    { method: 'POST', headers, body: JSON.stringify({ email, password }) },
+  ).then((r) => r.json() as Promise<{ access_token: string }>);
+  return { id: created.id, token: session.access_token };
+}
+
+interface FeedItem {
+  id: string;
+  type: string;
+  needs_action: boolean;
+  [key: string]: unknown;
+}
+
+describe('Notifications (e2e)', () => {
+  let app: INestApplication<App>;
+  let db: Kysely<Database>;
+  let jobs: SessionJobsService;
+  let nearArea: number;
+  const users: TestUser[] = [];
+  const places = {
+    autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
+    details: vi.fn<PlacesProvider['details']>(),
+    locate: vi.fn<PlacesProvider['locate']>(),
+  };
+
+  function as(caller: TestUser) {
+    const agent = request(app.getHttpServer());
+    const auth = { Authorization: `Bearer ${caller.token}` };
+    return {
+      get: (url: string) => agent.get(url).set(auth),
+      post: (url: string, body?: object) =>
+        agent.post(url).set(auth).send(body),
+      patch: (url: string, body: object) =>
+        agent.patch(url).set(auth).send(body),
+    };
+  }
+
+  async function onboarded(): Promise<TestUser> {
+    const caller = await signUp();
+    users.push(caller);
+    await as(caller)
+      .post('/v1/me', { username: `n${caller.id.slice(0, 8)}`, name: 'Test' })
+      .expect(201);
+    return caller;
+  }
+
+  /** The contract's example body, a `request` session starting in 3 days. */
+  async function create(host: TestUser, overrides: object = {}) {
+    const start = new Date(Date.now() + 72 * HOUR);
+    start.setUTCMinutes(0, 0, 0);
+    const { body: session } = await as(host)
+      .post('/v1/sessions', {
+        status: 'open',
+        name: 'Badminton Doubles',
+        category_id: 1,
+        start_time: start.toISOString(),
+        end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
+        place_name: 'GOR Bintaro',
+        address:
+          'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan',
+        location: PIN,
+        area_id: nearArea,
+        fee_type: 'free',
+        min_participants: 5,
+        max_participants: 10,
+        privacy: 'request',
+        auto_cancel: false,
+        ...overrides,
+      })
+      .expect(201);
+    return session as { id: string; [key: string]: unknown };
+  }
+
+  const befriend = (a: TestUser, b: TestUser, status = 'accepted') =>
+    db
+      .insertInto('friendships')
+      .values({ requester_id: a.id, addressee_id: b.id, status })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+      .then((f) => f.id);
+
+  const setSession = (id: string, values: Updateable<Database['sessions']>) =>
+    db.updateTable('sessions').set(values).where('id', '=', id).execute();
+
+  /** A row of a type no endpoint creates yet. */
+  const insert = (
+    user: TestUser,
+    values: Partial<Insertable<Database['notifications']>> & { type: string },
+  ) =>
+    db
+      .insertInto('notifications')
+      .values({ user_id: user.id, content: 'Hello.', ...values })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+      .then((n) => n.id);
+
+  async function feed(user: TestUser, query = '') {
+    const { body } = await as(user)
+      .get(`/v1/notifications${query}`)
+      .expect(200);
+    return body as {
+      items: FeedItem[];
+      next_cursor: string | null;
+      unread_counts: Record<string, number>;
+    };
+  }
+
+  /** The one item of `type` in the tab, or `undefined` when it isn't in the group. */
+  const itemOf = async (user: TestUser, type: string, query = '') =>
+    (await feed(user, query)).items.find((n) => n.type === type);
+
+  const code =
+    (expected: string) =>
+    ({ body }: { body: { code: string } }) =>
+      expect(body.code).toBe(expected);
+
+  beforeAll(async () => {
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PlacesProvider)
+      .useValue(places)
+      .compile();
+    app = moduleFixture.createNestApplication();
+    setupApp(app);
+    await app.init();
+    db = app.get(Kysely);
+    jobs = app.get(SessionJobsService);
+    nearArea = await db
+      .selectFrom('areas')
+      .select('id')
+      .where('code', '=', '36.74.03.1004')
+      .executeTakeFirstOrThrow()
+      .then((a) => a.id);
+  });
+
+  beforeEach(() => {
+    places.locate.mockReset();
+    places.locate.mockRejectedValue(new PlaceNotFound());
+  });
+
+  afterAll(async () => {
+    const ids = users.map((u) => u.id);
+    const sessions = (
+      await db
+        .selectFrom('sessions')
+        .select('id')
+        .where('host_id', 'in', ids)
+        .execute()
+    ).map((s) => s.id);
+    await db
+      .deleteFrom('notifications')
+      .where((eb) =>
+        eb.or([
+          eb('user_id', 'in', ids),
+          eb('actor_id', 'in', ids),
+          ...(sessions.length ? [eb('session_id', 'in', sessions)] : []),
+        ]),
+      )
+      .execute();
+    if (sessions.length) {
+      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
+        db,
+      );
+      const rooms = db
+        .selectFrom('chat_rooms')
+        .select('id')
+        .where('session_id', 'in', sessions);
+      await db
+        .deleteFrom('messages')
+        .where('chat_room_id', 'in', rooms)
+        .execute();
+      await db
+        .deleteFrom('chat_rooms')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db
+        .deleteFrom('participations')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db
+        .deleteFrom('invitations')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
+    }
+    await db
+      .deleteFrom('friendships')
+      .where((eb) =>
+        eb.or([eb('requester_id', 'in', ids), eb('addressee_id', 'in', ids)]),
+      )
+      .execute();
+    await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
+    await db
+      .deleteFrom('notification_settings')
+      .where('user_id', 'in', ids)
+      .execute();
+    for (const id of ids)
+      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
+        method: 'DELETE',
+        headers: { apikey: SECRET_KEY },
+      });
+    await app.close();
+  });
+
+  describe('GET /notifications', () => {
+    it('embeds the session and the actor, and asks the host to act on a join request until it is approved', async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      const session = await create(host);
+      await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
+
+      const { items } = await feed(host);
+      expect(items).toEqual([
+        {
+          id: expect.any(String),
+          type: 'join_request',
+          tab: 'sessions',
+          content: 'Test asked to join Badminton Doubles.',
+          is_read: false,
+          sent_at: expect.any(String),
+          session: {
+            id: session.id,
+            name: 'Badminton Doubles',
+            status: 'open',
+            category: { id: 1, name: 'Sports', slug: 'sports' },
+            custom_category: null,
+            start_time: session.start_time,
+            end_time: session.end_time,
+            place_name: 'GOR Bintaro',
+            area: {
+              id: nearArea,
+              name: 'Pondok Jaya',
+              district: 'Pondok Aren',
+              district_code: '36.74.03',
+              city: 'Tangerang Selatan',
+              city_label: 'South Tangerang',
+            },
+            cover_photo_url: null,
+          },
+          actor: {
+            id: guest.id,
+            username: `n${guest.id.slice(0, 8)}`,
+            name: 'Test',
+            photo_path: null,
+            photo_url: null,
+            is_friend: false,
+          },
+          needs_action: true,
+          refs: { requester_id: guest.id },
+        },
+      ]);
+      expect(await itemOf(host, 'join_request', '?needs_action=true')).toEqual(
+        items[0],
+      );
+      expect(
+        await itemOf(host, 'join_request', '?needs_action=false'),
+      ).toBeUndefined();
+
+      await as(host)
+        .patch(`/v1/sessions/${session.id}/participants/${guest.id}`, {
+          status: 'joined',
+        })
+        .expect(200);
+      expect(await itemOf(host, 'join_request')).toMatchObject({
+        id: items[0].id,
+        needs_action: false,
+        refs: { requester_id: guest.id },
+      });
+      expect(
+        await itemOf(host, 'join_request', '?needs_action=true'),
+      ).toBeUndefined();
+      expect(
+        await itemOf(host, 'join_request', '?needs_action=false'),
+      ).toMatchObject({ id: items[0].id });
+    });
+
+    it('stops asking for a join request at the confirmation deadline, and marks a friend actor', async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      await befriend(guest, host);
+      const session = await create(host);
+      await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
+      expect(await itemOf(host, 'join_request')).toMatchObject({
+        needs_action: true,
+        actor: { id: guest.id, is_friend: true },
+      });
+
+      await setSession(session.id, {
+        confirmation_deadline: new Date(Date.now() - 60_000),
+      });
+      expect(await itemOf(host, 'join_request')).toMatchObject({
+        needs_action: false,
+      });
+    });
+
+    it('asks to answer an invitation while it is pending and the session has room', async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      await befriend(host, guest);
+      const session = await create(host);
+      const { body } = await as(host)
+        .post(`/v1/sessions/${session.id}/invitations`, {
+          user_ids: [guest.id],
+        })
+        .expect(201);
+      const invitationId = body.items[0].id as string;
+
+      expect(await itemOf(guest, 'invitation')).toMatchObject({
+        tab: 'sessions',
+        content: 'Test invited you to Badminton Doubles.',
+        session: { id: session.id },
+        actor: { id: host.id, is_friend: true },
+        needs_action: true,
+        refs: { invitation_id: invitationId },
+      });
+
+      // The host and 9 reserved spots fill the 10.
+      await setSession(session.id, { reserved_slots: 9 });
+      expect(await itemOf(guest, 'invitation')).toMatchObject({
+        needs_action: false,
+      });
+      await setSession(session.id, { reserved_slots: 8 });
+      expect(await itemOf(guest, 'invitation')).toMatchObject({
+        needs_action: true,
+      });
+
+      await as(guest)
+        .patch(`/v1/invitations/${invitationId}`, { status: 'declined' })
+        .expect(200);
+      expect(await itemOf(guest, 'invitation')).toMatchObject({
+        needs_action: false,
+        refs: { invitation_id: invitationId },
+      });
+    });
+
+    it('asks the host to act on under_minimum until the session is cancelled', async () => {
+      const host = await onboarded();
+      const session = await create(host);
+      const deadline = new Date(Date.now() - 60_000);
+      await setSession(session.id, { confirmation_deadline: deadline });
+      await jobs.confirmationDeadline({
+        session_id: session.id,
+        expected_at: deadline.toISOString(),
+      });
+      expect(await itemOf(host, 'under_minimum')).toMatchObject({
+        needs_action: true,
+        actor: null,
+        refs: {},
+      });
+
+      await as(host)
+        .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Rain' })
+        .expect(200);
+      expect(await itemOf(host, 'under_minimum')).toMatchObject({
+        needs_action: false,
+        session: { id: session.id, status: 'cancelled' },
+      });
+    });
+
+    it('filters by tab, sessions by default, and asks to answer a pending friend request', async () => {
+      const user = await onboarded();
+      const requester = await onboarded();
+      const stranger = await onboarded();
+      const friendshipId = await befriend(requester, user, 'pending');
+      const request = await insert(user, {
+        type: 'friend_request',
+        actor_id: requester.id,
+      });
+      const accepted = await insert(user, {
+        type: 'friend_accepted',
+        actor_id: stranger.id,
+      });
+      const system = await insert(user, { type: 'password_changed' });
+
+      expect((await feed(user)).items).toEqual([]);
+      expect((await feed(user, '?tab=sessions')).items).toEqual([]);
+      const friends = await feed(user, '?tab=friends');
+      expect(friends.items).toMatchObject([
+        {
+          id: accepted,
+          tab: 'friends',
+          actor: { id: stranger.id, is_friend: false },
+          needs_action: false,
+          refs: {},
+        },
+        {
+          id: request,
+          tab: 'friends',
+          session: null,
+          actor: { id: requester.id, is_friend: false },
+          needs_action: true,
+          refs: { friendship_id: friendshipId },
+        },
+      ]);
+      expect(
+        (await feed(user, '?tab=friends&needs_action=true')).items.map(
+          (n) => n.id,
+        ),
+      ).toEqual([request]);
+      expect((await feed(user, '?tab=system')).items).toEqual([
+        expect.objectContaining({
+          id: system,
+          tab: 'system',
+          session: null,
+          actor: null,
+          needs_action: false,
+          refs: {},
+        }),
+      ]);
+
+      await db
+        .updateTable('friendships')
+        .set({ status: 'accepted' })
+        .where('id', '=', friendshipId)
+        .execute();
+      expect(
+        await itemOf(user, 'friend_request', '?tab=friends'),
+      ).toMatchObject({
+        needs_action: false,
+        actor: { is_friend: true },
+        refs: { friendship_id: friendshipId },
+      });
+    });
+
+    it('pages newest first by sent_at then id, and rejects a cursor that is not one', async () => {
+      const user = await onboarded();
+      const now = Date.now();
+      const at = (minutes: number) => new Date(now - minutes * 60_000);
+      const ids = [
+        await insert(user, { type: 'terms_updated', sent_at: at(1) }),
+        await insert(user, { type: 'terms_updated', sent_at: at(2) }),
+        await insert(user, { type: 'terms_updated', sent_at: at(2) }),
+        await insert(user, { type: 'terms_updated', sent_at: at(3) }),
+        await insert(user, { type: 'terms_updated', sent_at: at(4) }),
+      ];
+      // Equal sent_at: the larger id first.
+      if (ids[1] < ids[2]) [ids[1], ids[2]] = [ids[2], ids[1]];
+
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 3; page++) {
+        const query: string = `?tab=system&limit=2${cursor ? `&cursor=${cursor}` : ''}`;
+        const body = await feed(user, query);
+        seen.push(...body.items.map((n) => n.id));
+        cursor = body.next_cursor;
+      }
+      expect(seen).toEqual(ids);
+      expect(cursor).toBeNull();
+
+      for (const query of [
+        '?cursor=garbage',
+        `?cursor=${Buffer.from(JSON.stringify(['x', 'y'])).toString('base64url')}`,
+        '?needs_action=yes',
+        '?tab=inbox',
+        '?limit=51',
+      ])
+        await as(user)
+          .get(`/v1/notifications${query}`)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+    });
+  });
+
+  describe('marking read', () => {
+    async function seeded() {
+      const user = await onboarded();
+      const ids = {
+        session: await insert(user, { type: 'session_updated' }),
+        friend: await insert(user, { type: 'friend_accepted' }),
+        system: [
+          await insert(user, { type: 'terms_updated' }),
+          await insert(user, { type: 'password_changed' }),
+        ],
+      };
+      return { user, ids };
+    }
+
+    it('counts unread per tab on every page, whatever the filters', async () => {
+      const { user } = await seeded();
+      const counts = { sessions: 1, friends: 1, system: 2 };
+      for (const query of ['', '?tab=friends', '?tab=system&needs_action=true'])
+        expect((await feed(user, query)).unread_counts).toEqual(counts);
+    });
+
+    it("PATCH marks the caller's notification read and unread again, and hides other users' ones", async () => {
+      const { user, ids } = await seeded();
+      const other = await onboarded();
+
+      const { body } = await as(user)
+        .patch(`/v1/notifications/${ids.friend}`, { is_read: true })
+        .expect(200);
+      expect(body).toMatchObject({
+        id: ids.friend,
+        type: 'friend_accepted',
+        tab: 'friends',
+        is_read: true,
+      });
+      expect((await feed(user)).unread_counts.friends).toBe(0);
+
+      await as(user)
+        .patch(`/v1/notifications/${ids.friend}`, { is_read: false })
+        .expect(200)
+        .expect(({ body }) => expect(body.is_read).toBe(false));
+      expect((await feed(user)).unread_counts.friends).toBe(1);
+
+      await as(other)
+        .patch(`/v1/notifications/${ids.friend}`, { is_read: true })
+        .expect(404)
+        .expect(code('NOT_FOUND'));
+      await as(user)
+        .patch(`/v1/notifications/${randomUUID()}`, { is_read: true })
+        .expect(404);
+      expect((await feed(user)).unread_counts.friends).toBe(1);
+
+      await as(user)
+        .patch('/v1/notifications/not-a-uuid', { is_read: true })
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+      for (const payload of [{}, { is_read: 'true' }])
+        await as(user)
+          .patch(`/v1/notifications/${ids.friend}`, payload)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+    });
+
+    it('POST /notifications/read marks one tab, or every tab without a body', async () => {
+      const { user } = await seeded();
+      const other = await seeded();
+
+      await as(user)
+        .post('/v1/notifications/read', { tab: 'system' })
+        .expect(204);
+      expect((await feed(user)).unread_counts).toEqual({
+        sessions: 1,
+        friends: 1,
+        system: 0,
+      });
+      await as(user)
+        .post('/v1/notifications/read', { tab: 'chats' })
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+
+      await as(user).post('/v1/notifications/read').expect(204);
+      expect((await feed(user)).unread_counts).toEqual({
+        sessions: 0,
+        friends: 0,
+        system: 0,
+      });
+      expect((await feed(other.user)).unread_counts).toEqual({
+        sessions: 1,
+        friends: 1,
+        system: 2,
+      });
+    });
+  });
+});

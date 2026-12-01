@@ -1,0 +1,214 @@
+# API conventions
+
+Rules that apply to every endpoint. Endpoint pages only document what differs.
+
+## Base URL and versioning
+
+```text
+{API_URL}/v1
+```
+
+| Environment | Base URL |
+| --- | --- |
+| Local, from the host | `http://localhost:3000/v1` |
+| Local, from the Android emulator | `http://10.0.2.2:3000/v1` |
+| Hosted | TBD (Singapore region, next to the Supabase project) |
+
+The prefix is set once with `app.setGlobalPrefix('v1')` ([NestJS: global prefix](https://docs.nestjs.com/faq/global-prefix)). Within `v1`, changes are additive only: new endpoints, new optional request fields, new response fields. Clients ignore unknown response fields. Removing or renaming a field, changing its type or meaning, or tightening validation requires `v2`.
+
+All traffic outside local development uses HTTPS.
+
+## Authentication
+
+Every endpoint except [`GET /health`](#health-check) requires a Supabase Auth access token:
+
+```http
+Authorization: Bearer <access_token>
+```
+
+- The app obtains the token from `supabase_flutter` (`supabase.auth.currentSession?.accessToken`). The API never issues or refreshes tokens.
+- The API verifies the signature against the project's JWKS (`{SUPABASE_URL}/auth/v1/.well-known/jwks.json`), and checks `iss` = `{SUPABASE_URL}/auth/v1`, `aud` = `authenticated` and `exp`. Details: [architecture.md § Authentication](../architecture.md#authentication).
+- The caller's user id is the token's `sub` claim. User ids in request bodies never identify the caller.
+- Missing, malformed, expired or wrongly signed tokens return `401 UNAUTHENTICATED`. The app refreshes the session once and retries; a second `401` signs the user out.
+- A valid token whose user has no `profiles` row yet (sign-up finished, onboarding not) gets `404 PROFILE_NOT_FOUND` from `GET /me` and `403 PROFILE_REQUIRED` from every endpoint except `POST /me`, `GET /categories` and `GET /areas/districts` (onboarding lists the categories and the districts before the profile exists).
+- A valid token whose profile has `deleted_at` set gets `401 UNAUTHENTICATED` from every endpoint, `POST /me` and `GET /me` included ([architecture.md § Authentication](../architecture.md#authentication)).
+
+Spec: [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) (bearer tokens), [Supabase: JWTs](https://supabase.com/docs/guides/auth/jwts), [Supabase: JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys).
+
+## Requests
+
+- Bodies are JSON (`Content-Type: application/json`, UTF-8). File content never goes through the API ([uploads.md](uploads.md)).
+- Path ids are UUIDs, except `categories.id` and `areas.id` (integers) and Google `place_id` (string). A malformed id returns `400 VALIDATION_FAILED`; a well-formed id that doesn't exist or isn't visible to the caller returns `404 NOT_FOUND`.
+- Query parameters that accept several values repeat the key: `?category_id=1&category_id=3`.
+- Booleans in query strings are `true` or `false`.
+- Strings are trimmed before validation. A string that is empty after trimming fails validation (`400 VALIDATION_FAILED`). To keep a value, omit the field. To clear a nullable field, send `null`.
+- Unknown body fields are rejected with `400 VALIDATION_FAILED` (strict schemas). This catches typos like `max_participant`.
+- `PATCH` bodies are partial: omitted fields stay unchanged, `null` clears a nullable field.
+
+## Responses
+
+- JSON object keys are `snake_case` and equal to the thesis §3.3.4 column names. Status and enum values are lowercase `snake_case` strings, exactly as listed in the thesis (`split_total`, `friend_only`, …).
+- Related rows are embedded as objects (`host`, `category`, `area`) instead of being returned as bare foreign keys. Requests reference them by id (`category_id`, `area_id`).
+- Fields that are not stored but derived (`joined_count`, `distance_km`, `is_host`, …) are marked *computed* in [objects.md](objects.md).
+- Nullable fields are always present, as `null` when empty. Keys are never omitted to mean "empty".
+- Storage paths are returned with a ready URL next to them (`photo_path` and `photo_url`). See [storage.md](../storage.md#reading-files).
+
+| Status | Used for |
+| --- | --- |
+| `200 OK` | Reads, updates, and idempotent repeats of a create that already happened |
+| `201 Created` | A new resource was created; the body is the resource |
+| `204 No Content` | Success without a body (deletes, read markers) |
+| `400` / `401` / `403` / `404` / `409` | See [Errors](#errors) |
+| `502 Bad Gateway` | An upstream API (Google Places, Geocoding, OpenCage) failed |
+| `500 Internal Server Error` | Bug; logged with a request id |
+
+## Identifiers
+
+- `uuid` v4 strings for every table except `categories` and `areas`, which use integer ids.
+- `POST /chats/{id}/messages` takes a client-generated message id (see [Idempotency](#idempotency-and-retries)). No other endpoint accepts client ids.
+
+## Time
+
+- Every timestamp is an RFC 3339 instant in UTC with millisecond precision: `2026-11-15T12:00:00.000Z`. Requests may use any offset (`2026-11-15T19:00:00+07:00`); the API normalises to UTC.
+- **Service time zone: `Asia/Jakarta` (WIB, UTC+7, no daylight saving).** Every area Tikum covers is in it. Two rules follow:
+  1. **Display:** the app formats session times in `Asia/Jakarta`, not in the device's zone. A session at 19:00 WIB reads 19:00 for every viewer, including one whose phone is set to another zone. (If Tikum ever covers another zone, add `areas.time_zone` and return it with each session.)
+  2. **Date-only inputs** (`date=2026-11-15`, "today", the Sessions tab split between past and upcoming) are calendar dates in `Asia/Jakarta`. `date=2026-11-15` means `[2026-11-14T17:00:00Z, 2026-11-15T17:00:00Z)`. Interpreting it in UTC would put every session between 00:00 and 07:00 WIB on the wrong day.
+- Time-of-day inputs (`time_from=18:00`) are `HH:mm` in `Asia/Jakarta`.
+- Durations are integer seconds (`duration_seconds`).
+
+Spec: [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339), [IANA time zone database](https://www.iana.org/time-zones).
+
+## Money and numbers
+
+- Money is an integer number of rupiah (`fee_amount: 500000`). No decimals, no currency field. Formatting (`Rp500k`) is the app's job.
+- Per-person shares of a `split_total` fee are rounded up to the next rupiah, so the shares never add up to less than the total.
+- Distances are kilometres as a number with one decimal place (`distance_km: 3.2`), straight-line (PostGIS geography distance).
+- Coordinates are WGS 84 decimal degrees: `{ "lat": -6.2722, "lng": 106.7183 }`.
+
+## Collections and pagination
+
+Every endpoint that returns a list returns an object with `items`, so pagination and summary fields can be added without breaking clients.
+
+**Cursor pagination** for feeds that grow at the top (chats, messages, notifications, friends, search results without totals):
+
+```http
+GET /v1/notifications?limit=20&cursor=eyJzIjoiMjAyNi0xMS0xNFQxMjowMDowMFoiLCJpIjoiLi4uIn0
+```
+
+```json
+{ "items": [], "next_cursor": "eyJ..." }
+```
+
+- `limit`: default 20, maximum 50.
+- `cursor` is opaque. Clients pass back `next_cursor` unchanged. `next_cursor: null` means the end.
+- Cursors encode the sort key and the id (keyset pagination), so inserts don't shift pages. They're only valid with the same filter parameters.
+
+**Offset pagination** only for session search, where the UI shows a result count:
+
+```json
+{ "items": [], "total": 42 }
+```
+
+- `offset`: default 0. `limit`: default 20, maximum 50.
+
+Short bounded lists (categories, notification settings) return `{ "items": [...] }` without pagination fields.
+
+## Errors
+
+Error bodies extend the default NestJS exception body with a stable machine-readable `code`:
+
+```json
+{
+  "statusCode": 409,
+  "error": "Conflict",
+  "code": "SESSION_FULL",
+  "message": "This session has no free spots."
+}
+```
+
+- The app branches on `code`, never on `message`. `message` is English, for logs and developer tools; user-facing copy comes from the app's strings, keyed by `code`.
+- Some codes add fields, listed per code below.
+- Validation errors list every failing field:
+
+```json
+{
+  "statusCode": 400,
+  "error": "Bad Request",
+  "code": "VALIDATION_FAILED",
+  "message": "Request validation failed",
+  "issues": [
+    { "path": ["min_participants"], "code": "too_big", "message": "min_participants must not exceed max_participants" },
+    { "path": ["confirmation_deadline"], "code": "custom", "message": "confirmation_deadline must be at least 1 hour before start_time" }
+  ]
+}
+```
+
+`issues[].path` and `issues[].code` come from the zod issue ([zod: error handling](https://zod.dev/error-customization)). Cross-field rules use `code: "custom"` and the path of the field the user has to change.
+
+### Error codes
+
+| HTTP | `code` | Meaning |
+| --- | --- | --- |
+| 400 | `VALIDATION_FAILED` | Body, query or path failed validation. Adds `issues`. |
+| 400 | `BAD_REQUEST` | The body isn't valid JSON. A client bug, so the app has no copy for it. |
+| 400 | `LOCATION_REQUIRED` | A distance filter or sort was requested, but there's neither `lat`/`lng` nor a home district. |
+| 400 | `CHANNEL_NOT_SUPPORTED` | Notification setting for a channel/type pair that doesn't exist (e.g. email for messages). |
+| 400 | `AREA_NOT_NEAR_PIN` | `area_id` is neither one of the 6 areas nearest to the session's pin nor, with the pin on the picked place, the place's matched area ([sessions.md § Validation](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)). Checked after the other rules, so `VALIDATION_FAILED` wins when both apply. |
+| 400 | `INVALID_FILE_PATH` | A storage path is outside the caller's allowed prefix, or the object doesn't exist. |
+| 401 | `UNAUTHENTICATED` | Token missing, malformed, expired or not signed by the project. |
+| 403 | `PROFILE_REQUIRED` | Token is valid but onboarding (`POST /me`) hasn't happened. Not returned by `POST /me`, `GET /me`, `GET /categories` and `GET /areas/districts`. |
+| 403 | `NOT_HOST` | Only the session's host may do this. |
+| 403 | `NOT_FRIEND_OF_HOST` | `friend_only` session and the caller isn't the host's friend. |
+| 403 | `NOT_FRIENDS` | The target users must be the caller's friends (group chat members, friend invitations). |
+| 403 | `MESSAGE_NOT_ALLOWED` | Recipient's `message_permission` or a block prevents messaging. |
+| 403 | `MESSAGE_REQUEST_DECLINED` | The recipient declined this message request. |
+| 404 | `NOT_FOUND` | Doesn't exist, or the caller may not see it (other people's drafts, blocked users). |
+| 404 | `PROFILE_NOT_FOUND` | `GET /me` before onboarding. |
+| 409 | `PROFILE_EXISTS` | `POST /me` when the profile already exists. |
+| 409 | `USERNAME_TAKEN` | Username already in use (case-insensitive). |
+| 409 | `SESSION_NOT_JOINABLE` | Session is a draft, cancelled, rescheduled, finished or already started. Leaving answers it for a session that isn't `open` or `confirmed`. |
+| 409 | `SESSION_FULL` | No free spots: `joined_count + reserved_slots >= max_participants`. |
+| 409 | `DEADLINE_PASSED` | The confirmation deadline has passed (join, leave, approve, invite). |
+| 409 | `REQUEST_REJECTED` | The host rejected the caller's earlier request for this session. |
+| 409 | `REQUEST_NOT_PENDING` | The join or friend request is no longer pending. |
+| 409 | `HOST_CANNOT_LEAVE` | Hosts cancel their session instead of leaving it. |
+| 409 | `SESSION_NOT_EDITABLE` | Edit after start, or on a cancelled, rescheduled or finished session. |
+| 409 | `IMPORTANT_CHANGE` | The edit contains changes that need a new session (UC-06 S-3). Adds `important_fields: string[]`. Nothing was saved. |
+| 409 | `NOT_A_DRAFT` | Only drafts can be deleted. |
+| 409 | `SESSION_NOT_CANCELLABLE` | Cancel after start, or on a session that isn't `open` or `confirmed`. |
+| 409 | `SESSION_NOT_RESCHEDULABLE` | Reschedule after start, on a session that isn't `open` or `confirmed`, or that was already rescheduled. |
+| 409 | `INVITATION_EXPIRED` | Invitation no longer valid: session full, deadline passed, or session not joinable. |
+| 409 | `INVALID_TRANSITION` | Status change not allowed from the current status (e.g. accepting an accepted invitation with a different outcome). |
+| 409 | `ATTENDANCE_WINDOW_CLOSED` | Attendance can be recorded from start time until 48 hours after end time. |
+| 409 | `CHAT_ARCHIVED` | Archived chats are read-only. |
+| 409 | `MESSAGE_ID_CONFLICT` | A client message id was reused for a different message. |
+| 409 | `ALREADY_FRIENDS` | Friend request to an existing friend. |
+| 502 | `UPSTREAM_UNAVAILABLE` | Google Places, Geocoding or OpenCage failed or timed out. |
+| 500 | `INTERNAL_ERROR` | Unexpected error. |
+
+`403` vs `404`: when revealing that a resource exists would leak something (another host's draft, a user who blocked the caller), the API answers `404 NOT_FOUND`. `403` is only used when the caller can already see the resource.
+
+## Idempotency and retries
+
+Mobile networks drop responses, so the app retries. The rules below make retries safe without an `Idempotency-Key` header:
+
+- **State transitions are idempotent.** Repeating `POST /sessions/{id}/join` while already `joined` or `pending` returns `200` with the current state and sends no second notification. The same holds for `leave`, accepting an accepted invitation, re-sending a pending friend request, blocking a blocked user, and unblocking.
+- **Messages carry a client-generated id.** `POST /chats/{id}/messages` with an `id` that already exists for the same sender and room returns `200` with the stored message. No duplicate row, no duplicate push.
+- **Side effects run once per state change.** Notifications and push are created in the same transaction as the change that causes them ([architecture.md § Side effects](../architecture.md#side-effects-notifications-push-and-jobs)), so a retried request that changes nothing produces nothing.
+- `POST /sessions` is not idempotent. The app disables the Create button while the request is in flight.
+
+## Concurrency
+
+Operations that check a limit and then write lock the row that holds the limit (`SELECT … FOR UPDATE`) inside one transaction. Two simultaneous joins for the last spot can't both succeed (thesis §3.3.4c). Locks are always taken in the order session → participations → chat room, which rules out deadlocks between endpoints.
+
+## Health check
+
+```http
+GET /v1/health
+```
+
+No authentication. `200 {"status":"ok"}` when the process is up and a `select 1` against the database succeeds within 1 s, otherwise `503 {"status":"unavailable"}`. Used by the hosting platform's health probe.
+
+## OpenAPI
+
+The OpenAPI 3.0 document is generated by [`@nestjs/swagger`](https://docs.nestjs.com/openapi/introduction#standard-schema-zod-valibot) from the zod schemas passed to the parameter decorators, and served outside production: Swagger UI at `/v1/docs`, the JSON document at `/v1/docs-json`. It declares one HTTP bearer scheme (`bearer`) as the global security requirement; `GET /health` is listed under it too, although it takes no token. It covers request bodies, query and path parameters, not response bodies. These Markdown pages remain the reviewed contract. The generated document has to agree with them, and a mismatch is a bug in one of the two.

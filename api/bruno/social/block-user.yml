@@ -1,0 +1,44 @@
+info:
+  name: Block user
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseUrl}}/blocks"
+  body:
+    type: json
+    data: |-
+      { "user_id": "{{friendGuestId}}" }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.user.id
+      operator: eq
+      value: "{{friendGuestId}}"
+    - expression: res.body.user.is_friend
+      operator: eq
+      value: "false"
+    - expression: res.body.created_at
+      operator: isString
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Blocks the guest: [`POST /blocks`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#post-blocks). Run **Send friend request** first (it signs up the guest, `friendGuestId`). In one transaction under the pair lock: the block, and the friendship, pending invitations and pending requests between the two are removed. Nobody is notified. **Unblock user** ends the folder where it started.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | Blocked |
+  | 200 | | Already blocked by the caller; nothing else changes |
+  | 400 | `VALIDATION_FAILED` | `user_id` isn't a UUID, or is the caller's |
+  | 404 | `NOT_FOUND` | No such user, or a deleted one |

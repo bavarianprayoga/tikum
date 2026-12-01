@@ -1,0 +1,31 @@
+info:
+  name: Unregister device token
+  type: http
+  seq: 5
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/me/device-token/fcm-registration-token"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Removes the caller's FCM token on sign-out: [`DELETE /me/device-token/{token}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#delete-medevice-tokentoken). Another user's token is left alone.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Removed, or the caller doesn't hold the token |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |

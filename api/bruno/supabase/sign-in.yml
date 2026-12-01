@@ -1,0 +1,54 @@
+info:
+  name: Sign in
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{supabaseUrl}}/auth/v1/token?grant_type=password"
+  headers:
+    - name: apikey
+      value: "{{supabasePublishableKey}}"
+  params:
+    - name: grant_type
+      value: password
+      type: query
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{authEmail}}",
+        "password": "{{authPassword}}"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200) {
+          bru.setVar("accessToken", res.body.access_token);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.access_token
+      operator: isString
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Signs in to the local Supabase Auth with `AUTH_EMAIL` and `AUTH_PASSWORD` from `.env`, and stores `access_token` in the runtime variable `accessToken` for the other requests.
+
+  This is the password grant that `supabase.auth.signInWithPassword` calls in the app ([Supabase Auth API](https://github.com/supabase/auth)). The publishable key goes in the `apikey` header ([API keys](https://supabase.com/docs/guides/api/api-keys)).
+
+  | Status | When |
+  | --- | --- |
+  | 200 | Signed in. The body also has `refresh_token`, `expires_in` and `user`. |
+  | 400 | Wrong email or password (`invalid_credentials`), or the user doesn't exist |
+  | 401 | Missing or wrong `apikey` |

@@ -1,0 +1,38 @@
+info:
+  name: List districts
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/areas/districts?q=pondok"
+  params:
+    - name: q
+      value: pondok
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items[0].code
+      operator: eq
+      value: "36.74.03"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Kecamatan for the Home area picker and the Area filter: [`GET /areas/districts`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-areasdistricts), items are [District](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#district) objects. `q` is an optional case-insensitive prefix of the kecamatan name; `pondok` finds Pondok Aren in the seed. Needs a token but no profile, because `POST /me` takes `home_district_code`.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items: District[] }`, ordered by name, then city |
+  | 400 | `VALIDATION_FAILED` | Empty `q` or an unknown parameter |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
