@@ -199,6 +199,24 @@ describe('Sessions (e2e)', () => {
       .execute(db)
       .then((result) => result.rows);
 
+  /** The `notification-delivery` jobs of the session's notifications, by notification id. */
+  const deliveryJobs = (sessionId: string) =>
+    sql<{ notification_id: string }>`
+      select j.data->>'notification_id' as notification_id from pgboss.job j
+      join notifications n on n.id::text = j.data->>'notification_id'
+      where j.name = 'notification-delivery' and n.session_id = ${sessionId}
+    `
+      .execute(db)
+      .then((result) => result.rows.map((r) => r.notification_id).sort());
+
+  const notificationIds = (sessionId: string) =>
+    db
+      .selectFrom('notifications')
+      .select('id')
+      .where('session_id', '=', sessionId)
+      .execute()
+      .then((rows) => rows.map((r) => r.id).sort());
+
   const statusOf = (sessionId: string) =>
     db
       .selectFrom('sessions')
@@ -972,6 +990,9 @@ describe('Sessions (e2e)', () => {
         },
       ]);
       await expect(notificationsOf(session.id)).resolves.toEqual(expected);
+      const delivered = await deliveryJobs(session.id);
+      expect(delivered).toHaveLength(2);
+      expect(delivered).toEqual(await notificationIds(session.id));
 
       await as(host)
         .patch(`/v1/sessions/${session.id}`, {
@@ -980,6 +1001,7 @@ describe('Sessions (e2e)', () => {
         })
         .expect(200);
       await expect(notificationsOf(session.id)).resolves.toEqual(expected);
+      await expect(deliveryJobs(session.id)).resolves.toEqual(delivered);
     });
 
     /** A published session with a joined participant and a requester, its deadline 1 minute ago. */
@@ -1042,8 +1064,13 @@ describe('Sessions (e2e)', () => {
         ),
       ]);
 
+      const delivered = await deliveryJobs(session.id);
+      expect(delivered).toHaveLength(3);
+      expect(delivered).toEqual(await notificationIds(session.id));
+
       await jobs.confirmationDeadline(data);
       await expect(notificationsOf(session.id)).resolves.toEqual(rows);
+      await expect(deliveryJobs(session.id)).resolves.toEqual(delivered);
     });
 
     it('only expires requests when an edit confirmed the session before the deadline job ran', async () => {

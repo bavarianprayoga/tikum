@@ -1,12 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { fromKysely, PgBoss } from 'pg-boss';
 import type { Executor } from '../../database/executor.js';
-import { JobScheduler, type SessionQueue } from '../job-scheduler.js';
+import {
+  JobScheduler,
+  type ChatMessagePushData,
+  type NotificationDeliveryData,
+  type SessionQueue,
+} from '../job-scheduler.js';
 
 /**
  * `JobScheduler` on pg-boss. `upsert()` with a `singletonKey` moves the
  * queued job with that key or creates it; `send()` wouldn't deduplicate on a
- * `standard` queue (pg-boss: jobs). `fromKysely` runs the job's statements on
+ * `standard` queue (pg-boss: jobs). Delivery jobs need no key: each change
+ * that creates one commits once. `fromKysely` runs the job's statements on
  * the caller's transaction (pg-boss: adapters).
  */
 @Injectable()
@@ -42,6 +48,27 @@ export class PgBossJobScheduler extends JobScheduler {
         startAfter: at,
         db: fromKysely(db),
       },
+    );
+  }
+
+  async deliverNotifications(
+    db: Executor,
+    notificationIds: readonly string[],
+  ): Promise<void> {
+    await this.boss.insert(
+      'notification-delivery',
+      notificationIds.map((id) => ({
+        data: { notification_id: id } satisfies NotificationDeliveryData,
+      })),
+      { db: fromKysely(db) },
+    );
+  }
+
+  async pushMessage(db: Executor, messageId: string): Promise<void> {
+    await this.boss.send(
+      'chat-message-push',
+      { message_id: messageId } satisfies ChatMessagePushData,
+      { db: fromKysely(db) },
     );
   }
 }

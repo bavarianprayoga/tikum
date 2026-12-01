@@ -11,6 +11,8 @@ export const envSchema = z
     /** Temporary: OpenCage until billing is enabled on the Google project. */
     REVERSE_GEOCODER: z.enum(['google', 'opencage']).default('google'),
     OPENCAGE_API_KEY: z.string().min(1).optional(),
+    /** The service account JSON's contents; parsed on the first push. */
+    FIREBASE_SERVICE_ACCOUNT: z.string().min(1),
     NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
   })
   .refine(

@@ -1,10 +1,17 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { ValidationFailed } from '../common/domain-error.js';
 import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
 import { lockPair } from '../database/pair-lock.js';
 import { FriendshipRepository } from '../friends/data/friendship.repository.js';
+import {
+  JobScheduler,
+  type ChatMessagePushData,
+} from '../jobs/job-scheduler.js';
+import { JobsService } from '../jobs/jobs.service.js';
+import { chatMessages } from '../notifications/domain/push.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotFriends } from '../participants/domain/invitation.js';
 import type { ChatMediaContentType } from '../uploads/domain/upload.js';
 import {
@@ -51,10 +58,11 @@ export interface ChatPatch {
  * Chats: docs/backend/api/chats.md (UC-08, Fungsi 8, design decisions 2.2
  * and 16). Every `/chats/{id}` operation answers `404 NOT_FOUND` unless the
  * caller is a member. The room row is the last lock taken (conventions.md
- * § Concurrency); creating a direct room takes the pair lock first.
+ * § Concurrency); creating a direct room takes the pair lock first. Also the
+ * handler of `chat-message-push` (jobs.md), with the messages it reads.
  */
 @Injectable()
-export class ChatsService {
+export class ChatsService implements OnApplicationBootstrap {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly rooms: ChatRoomRepository,
@@ -62,7 +70,16 @@ export class ChatsService {
     private readonly query: ChatQuery,
     private readonly friendships: FriendshipRepository,
     private readonly uploads: UploadsService,
+    private readonly scheduler: JobScheduler,
+    private readonly jobs: JobsService,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await this.jobs.work<ChatMessagePushData>('chat-message-push', (data) =>
+      this.pushMessage(data),
+    );
+  }
 
   /** `GET /chats`: one page of the list. */
   async list(
@@ -207,7 +224,8 @@ export class ChatsService {
    * the `id`. An `id` already stored as the caller's identical message in
    * this room is a retry (`200`); any other use of it is `409
    * MESSAGE_ID_CONFLICT`. Concurrent sends to the room wait on its lock, so
-   * an identical one finds the stored row. The attachments' files are
+   * an identical one finds the stored row. A new message queues its
+   * `chat-message-push` in the transaction. The attachments' files are
    * checked in Storage before the transaction, which never waits on HTTP,
    * and signed after the commit.
    */
@@ -255,6 +273,7 @@ export class ChatsService {
       member.markReadAt(sentAt);
       await this.rooms.updateMember(trx, member);
       if (room.acceptOnReply(callerId)) await this.rooms.update(trx, room);
+      await this.scheduler.pushMessage(trx, message.id);
       return {
         message: await this.query.message(trx, callerId, message.id),
         created: true,
@@ -285,6 +304,24 @@ export class ChatsService {
       return paths;
     });
     if (removed.length) await this.uploads.removeChatMedia(removed);
+  }
+
+  /**
+   * `chat-message-push` (notifications.md § Chat messages): a message that
+   * is gone or unsent sends nothing, and a pending message request pushes
+   * its first message only, as "Kevin wants to send you a message".
+   */
+  async pushMessage(data: ChatMessagePushData): Promise<void> {
+    const message = await this.messages.findForPush(this.db, data.message_id);
+    if (!message) return;
+    if (message.pendingRequest && !message.first) return;
+    const tokens = await this.messages.pushTokens(this.db, message.id);
+    await this.notifications.push(
+      chatMessages(
+        { ...message, opensRequest: message.pendingRequest },
+        tokens,
+      ),
+    );
   }
 
   /** `POST /chats/{id}/read`. Archived rooms too. */

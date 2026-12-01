@@ -7,7 +7,12 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
+import { ChatsService } from '../src/chats/chats.service.js';
 import type { Database } from '../src/database/executor.js';
+import {
+  PushSender,
+  type PushMessage,
+} from '../src/notifications/domain/push.js';
 import {
   PlaceNotFound,
   PlacesProvider,
@@ -55,6 +60,7 @@ interface Room {
 describe('Chats (e2e)', () => {
   let app: INestApplication<App>;
   let db: Kysely<Database>;
+  let chats: ChatsService;
   let nearArea: number;
   const users: TestUser[] = [];
   const uploaded: string[] = [];
@@ -63,6 +69,17 @@ describe('Chats (e2e)', () => {
     details: vi.fn<PlacesProvider['details']>(),
     locate: vi.fn<PlacesProvider['locate']>(),
   };
+  // No test calls Firebase. The app's own worker may push the same jobs, so
+  // tests read what was sent by message id.
+  const push = {
+    sendEach: vi.fn<PushSender['sendEach']>((messages) =>
+      Promise.resolve(messages.map(() => null)),
+    ),
+  };
+  const pushedFor = (messageId: string): PushMessage[] =>
+    push.sendEach.mock.calls
+      .flatMap(([messages]) => messages)
+      .filter((m) => m.data.message_id === messageId);
 
   function as(caller: TestUser) {
     const agent = request(app.getHttpServer());
@@ -74,6 +91,7 @@ describe('Chats (e2e)', () => {
         agent.post(url).set(auth).send(body),
       patch: (url: string, body: object) =>
         agent.patch(url).set(auth).send(body),
+      put: (url: string, body: object) => agent.put(url).set(auth).send(body),
       delete: (url: string) => agent.delete(url).set(auth),
     };
   }
@@ -304,11 +322,14 @@ describe('Chats (e2e)', () => {
     })
       .overrideProvider(PlacesProvider)
       .useValue(places)
+      .overrideProvider(PushSender)
+      .useValue(push)
       .compile();
     app = moduleFixture.createNestApplication();
     setupApp(app);
     await app.init();
     db = app.get(Kysely);
+    chats = app.get(ChatsService);
     nearArea = await db
       .selectFrom('areas')
       .select('id')
@@ -1260,6 +1281,139 @@ describe('Chats (e2e)', () => {
       ]);
       expect(responses[0].body).toEqual(responses[1].body);
       expect(await messagesOf(room.id)).toHaveLength(1);
+    });
+  });
+
+  describe('push', () => {
+    /** Registers a new device token for the user. */
+    async function device(user: TestUser): Promise<string> {
+      const token = `fcm-${randomUUID()}`;
+      await as(user).put('/v1/me/device-token', { token }).expect(204);
+      return token;
+    }
+
+    const pushJobs = (messageId: string) =>
+      sql<{ name: string }>`
+        select name from pgboss.job where data->>'message_id' = ${messageId}
+      `
+        .execute(db)
+        .then((result) => result.rows);
+
+    const tokensPushed = (messageId: string) =>
+      new Set(pushedFor(messageId).map((m) => m.token));
+
+    it('queues chat-message-push with a new text message only, not for a retry or system lines', async () => {
+      const kevin = await onboarded('Kevin');
+      const friend = await onboarded();
+      await befriend(kevin, friend);
+      const crew = await group(kevin, [friend]);
+      const id = randomUUID();
+      await send(kevin, crew.id, 'Parking is behind the hall.', id);
+      await as(kevin)
+        .post(`/v1/chats/${crew.id}/messages`, {
+          id,
+          content: 'Parking is behind the hall.',
+        })
+        .expect(200);
+      await expect(pushJobs(id)).resolves.toEqual([
+        { name: 'chat-message-push' },
+      ]);
+      const line = await db
+        .selectFrom('messages')
+        .select('id')
+        .where('chat_room_id', '=', crew.id)
+        .where('kind', '=', 'system')
+        .executeTakeFirstOrThrow();
+      await expect(pushJobs(line.id)).resolves.toEqual([]);
+    });
+
+    it('pushes to members who have messages push on, haven’t muted the room or blocked the sender, and haven’t read it', async () => {
+      const kevin = await onboarded('Kevin');
+      const [reader, muted, blocker, off, caughtUp] = await Promise.all(
+        Array.from({ length: 5 }, () => onboarded()),
+      );
+      const members = [reader, muted, blocker, off, caughtUp];
+      for (const member of members) await befriend(kevin, member);
+      const tokens = new Map<TestUser, string>();
+      for (const user of [kevin, ...members])
+        tokens.set(user, await device(user));
+      const crew = await group(kevin, members);
+      await as(muted)
+        .patch(`/v1/chats/${crew.id}`, { is_muted: true })
+        .expect(200);
+      await block(blocker, kevin);
+      await as(off)
+        .put('/v1/me/notification-settings', {
+          items: [{ channel: 'push', type: 'messages', is_enabled: false }],
+        })
+        .expect(200);
+
+      // Read past the message before it's sent: the app's worker may run
+      // the job as soon as the send commits.
+      await db
+        .updateTable('chat_members')
+        .set({ last_read_at: new Date(Date.now() + HOUR) })
+        .where('chat_room_id', '=', crew.id)
+        .where('user_id', '=', caughtUp.id)
+        .execute();
+      const message = await send(kevin, crew.id);
+      await chats.pushMessage({ message_id: message.id });
+      expect(tokensPushed(message.id)).toEqual(new Set([tokens.get(reader)]));
+      expect(pushedFor(message.id)[0]).toEqual({
+        token: tokens.get(reader),
+        title: 'Sunmori crew',
+        body: 'Kevin: Parking is behind the hall.',
+        data: {
+          type: 'message',
+          chat_room_id: crew.id,
+          message_id: message.id,
+        },
+        channelId: 'messages',
+        tag: `chat:${crew.id}`,
+        priority: 'high',
+      });
+
+      const unsent = await send(kevin, crew.id, 'Wrong chat.');
+      await as(kevin)
+        .delete(`/v1/chats/${crew.id}/messages/${unsent.id}`)
+        .expect(204);
+      // Only this call: the worker may have pushed it before the unsend.
+      const before = push.sendEach.mock.calls.length;
+      await chats.pushMessage({ message_id: unsent.id });
+      expect(
+        push.sendEach.mock.calls
+          .slice(before)
+          .flatMap(([messages]) => messages)
+          .filter((m) => m.data.message_id === unsent.id),
+      ).toEqual([]);
+    });
+
+    it('pushes a pending request once, for its first message, and never to its sender', async () => {
+      const kevin = await onboarded('Kevin');
+      const recipient = await onboarded();
+      const kevinsToken = await device(kevin);
+      const token = await device(recipient);
+      const room = await direct(kevin, recipient);
+      const first = await send(kevin, room.id, 'Hi, is the session on?');
+      const second = await send(kevin, room.id, 'Saw you at badminton.');
+
+      await chats.pushMessage({ message_id: first.id });
+      await chats.pushMessage({ message_id: second.id });
+      expect(tokensPushed(first.id)).toEqual(new Set([token]));
+      expect(pushedFor(first.id)[0]).toMatchObject({
+        title: 'Kevin',
+        body: 'Kevin wants to send you a message',
+      });
+      expect(pushedFor(second.id)).toEqual([]);
+
+      // Replying accepts the request: Kevin gets the reply, as any message.
+      const reply = await send(recipient, room.id, 'Yes, 7pm.');
+      await chats.pushMessage({ message_id: reply.id });
+      expect(tokensPushed(reply.id)).toEqual(new Set([kevinsToken]));
+      expect(pushedFor(reply.id)[0]).toMatchObject({
+        title: 'Test',
+        body: 'Yes, 7pm.',
+      });
     });
   });
 

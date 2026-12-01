@@ -15,7 +15,7 @@ Work that happens at a point in time or outside the request, run by [pg-boss](ht
 
 Version: pg-boss 12.38.2 (`^12.38.2` in `api/package.json`, the newest release at least 14 days old when it was added). pg-boss creates and migrates its own schema on `start()`; it's not part of `supabase/migrations`, so `supabase db reset` drops it and the next start recreates it.
 
-**Implementation status.** The four session queues and their handlers are implemented. `notification-delivery`, `chat-message-push` and `storage-orphans` aren't created yet: notification rows are inserted without a delivery job until push lands ([notifications.md](notifications.md#how-a-notification-is-created)).
+**Implementation status.** The four session queues, `notification-delivery` and `chat-message-push` and their handlers are implemented. `storage-orphans` isn't created yet.
 
 ## Setup
 
@@ -30,12 +30,15 @@ for (const name of QUEUES) {
   await boss.createQueue(name, QUEUE_OPTIONS[name]);
 }
 await boss.work('session-confirmation-deadline', { batchSize: 1 }, ([job]) => handlers.deadline(job));
+await boss.work('notification-delivery', { batchSize: 1, localConcurrency: 5, pollingIntervalSeconds: 0.5 }, ([job]) => handlers.deliver(job));
 // … one work() per queue
 ```
 
+Every worker takes one job per fetch, so each job retries on its own. A worker polls every 2 s by default, which would deliver one push per queue every 2 s. The two delivery queues therefore run 5 workers per process, each polling every 0.5 s, pg-boss's minimum ([pg-boss: workers](https://pgboss.io/api/workers)). A handler's error is logged as a warning with the queue and job id, then rethrown: pg-boss records failures in `pgboss.job.output` but doesn't log them.
+
 `JobsModule` owns the `PgBoss` instance. `JobsService.onModuleInit` starts it and creates the queues. `beforeApplicationShutdown` calls `stop({ graceful: true })`, which waits up to 30 s for running handlers. It runs before `onApplicationShutdown`, where `DatabaseModule` ends the Kysely pool the handlers write with ([NestJS: lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events)). Application services schedule jobs through the `JobScheduler` port (`src/jobs/job-scheduler.ts`, adapter `PgBossJobScheduler`), so domain code doesn't import pg-boss.
 
-The handlers live in the module that owns the data they change, not in `jobs/`. `SessionJobsService` (`src/sessions/session-jobs.service.ts`) registers its four workers with `JobsService.work()` from `onApplicationBootstrap`, which Nest calls after every module's `onModuleInit`, so pg-boss has started by then. `SessionsModule` imports `JobsModule` both to schedule and to register workers, and `JobsModule` imports no feature module, so the graph stays acyclic ([architecture.md § Module layout](architecture.md#module-layout)).
+The handlers live in the module that owns the data they change, not in `jobs/`. `SessionJobsService` (`src/sessions/session-jobs.service.ts`) registers its four workers with `JobsService.work()` from `onApplicationBootstrap`, which Nest calls after every module's `onModuleInit`, so pg-boss has started by then. `SessionsModule` imports `JobsModule` both to schedule and to register workers, and `JobsModule` imports no feature module, so the graph stays acyclic ([architecture.md § Module layout](architecture.md#module-layout)). The delivery workers are registered the same way, by `NotificationsService` (`notification-delivery`) and `ChatsService` (`chat-message-push`).
 
 ### Scheduling inside a transaction
 
@@ -140,11 +143,11 @@ Type `session_reminder`, settings type `reminders`. Instants already in the past
 
 ### `notification-delivery`
 
-Created in the same transaction as the `notifications` row, data `{ notification_id }`. Sends push and, when enabled, email according to the recipient's settings. Details: [notifications.md § Push](notifications.md#push-fcm).
+Created in the same transaction as the `notifications` row, data `{ notification_id }`. Sends push and, when enabled, email according to the recipient's settings. Details: [notifications.md § Push](notifications.md#push-fcm). Only push is sent until an email provider is chosen ([notifications.md § Email](notifications.md#email)).
 
 ### `chat-message-push`
 
-Created in the same transaction as the message, data `{ message_id }`. Pushes to every member except the sender who isn't muted, hasn't blocked the sender, and has `messages` push enabled. A pending message request pushes the recipient once per request, not per message. Details: [notifications.md § Chat messages](notifications.md#chat-messages).
+Created in the same transaction as the message, data `{ message_id }`, by `POST /chats/{id}/messages` for a new message (not for a retried `id`). Pushes to every member except the sender who isn't muted, hasn't blocked the sender, and has `messages` push enabled. A pending message request pushes the recipient once per request, not per message. Details: [notifications.md § Chat messages](notifications.md#chat-messages).
 
 ## Maintenance jobs
 

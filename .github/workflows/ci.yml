@@ -57,6 +57,7 @@ jobs:
             echo "SUPABASE_URL=$API_URL"
             echo "SUPABASE_SECRET_KEY=$SECRET_KEY"
             echo "GOOGLE_MAPS_API_KEY=unused-in-ci"
+            echo "FIREBASE_SERVICE_ACCOUNT=unused-in-ci"
           } > api/.env
       - name: Database types match the migrations
         run: |

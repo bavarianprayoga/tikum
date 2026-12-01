@@ -2,6 +2,11 @@ packages:
   - api
 
 # Build scripts pnpm may run. @scarf/scarf (via @nestjs/swagger → swagger-ui-dist)
-# only sends install analytics, so its postinstall stays disabled.
+# only sends install analytics, so its postinstall stays disabled. Through
+# firebase-admin, @firebase/util's postinstall bakes FIREBASE_WEBAPP_CONFIG
+# into the web SDK and protobufjs's checks its CLI's optional dependencies;
+# the API needs neither.
 allowBuilds:
   '@scarf/scarf': false
+  '@firebase/util': false
+  protobufjs: false
