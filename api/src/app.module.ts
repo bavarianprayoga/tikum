@@ -43,7 +43,7 @@ import { UsersModule } from './users/users.module.js';
     ChatsModule,
   ],
   // POST /uploads authorises against the modules that own the targets
-  // (sessions; chats later), which import UploadsModule.
+  // (sessions, chats), which import UploadsModule.
   controllers: [AppController, UploadsController],
   providers: [
     AppService,

@@ -42,6 +42,19 @@ export class SupabaseObjectStorage extends ObjectStorage {
     return data;
   }
 
+  async createSignedUrls(
+    bucket: 'chat-media',
+    paths: string[],
+    expiresIn: number,
+  ): Promise<Map<string, string>> {
+    const { data, error } = await this.client
+      .from(bucket)
+      .createSignedUrls(paths, expiresIn);
+    if (error) throw error;
+    // Every path is a stored object, so each entry has its path and URL.
+    return new Map(data.map((entry) => [entry.path!, entry.signedUrl!]));
+  }
+
   async remove(bucket: Bucket, paths: string[]): Promise<void> {
     const { error } = await this.client.from(bucket).remove(paths);
     if (error) throw error;

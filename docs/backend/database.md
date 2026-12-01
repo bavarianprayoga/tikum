@@ -166,7 +166,7 @@ Index: (`chat_room_id`, `sent_at` desc, `id` desc) for history pages and last-me
 
 ### `message_attachments`
 
-`id` uuid PK. `message_id` FK on delete cascade. `file_path` text not null unique. `media_type` check in (`photo`, `video`). ⊕ `thumbnail_path` text, `check ((media_type = 'video') = (thumbnail_path is not null))`. ⊕ `duration_seconds` integer `check (media_type = 'photo' or duration_seconds between 1 and 60)`. ⊕ `width`, `height` integer, positive.
+`id` uuid PK. `message_id` FK on delete cascade. `file_path` text not null unique. `media_type` check in (`photo`, `video`). ⊕ `thumbnail_path` text, `check ((media_type = 'video') = (thumbnail_path is not null))`. ⊕ `duration_seconds` integer `check (media_type = 'photo' or duration_seconds between 1 and 60)`. ⊕ `width`, `height` integer, positive. ⊕ `position` smallint not null, `check (position >= 0)`, **unique (`message_id`, `position`)**: the attachment's index in the array the sender posted.
 
 Index: (`message_id`) for the cascade and the attachment lookup.
 
@@ -220,6 +220,7 @@ Tables, columns and checks not in thesis §3.3.4. Each one is needed by a rule i
 | `chat_rooms` name checks | Every group needs a name (`POST /chats` requires 1–50 characters); the thesis's check only forbade names on other types. |
 | `messages.kind`, `event`, `subject_id` | System messages in chat ("Bima joined the session", "Bima added Sari to the group"), shown by the app's chat screens. |
 | `message_attachments.thumbnail_path`, `duration_seconds`, `width`, `height` | Poster frame and length in the video bubble, the 60-second limit, layout before media loads (design decisions 13 and 16). |
+| `message_attachments.position` | Showing a message's photos and videos in the order the sender picked them. |
 | `notifications.actor_id` | Avatar on friend and invitation notifications, and finding the friendship or request to act on. |
 | `reports.details` | "Details (optional)" in the report sheet. |
 | `reports.hide_session` | "Hide this session" in the session report sheet (design decision 10). |

@@ -29,6 +29,12 @@ runtime:
     - expression: res.body.items[0].unread_count
       operator: eq
       value: "0"
+    - expression: res.body.items[0].last_message.media_types.length
+      operator: eq
+      value: "1"
+    - expression: res.body.items[0].last_message.media_types[0]
+      operator: eq
+      value: "'photo'"
 
 settings:
   encodeUrl: true

@@ -4,7 +4,7 @@ Session chats, direct messages, group chats and message requests. Thesis: UC-08 
 
 Sending goes through the API. Receiving while the chat is open goes through Supabase Realtime ([realtime.md](../realtime.md)). Push for closed apps is sent by the API ([notifications.md](../notifications.md#chat-messages)).
 
-**Implementation status.** Rooms, message requests, members, text messages, unsend and read are implemented in `api/src/chats/` ([architecture.md § Module layout](../architecture.md#module-layout)). Still to come: chat media (the `chat_media` upload purpose, `attachments` on `POST /chats/{id}/messages`, signed URLs, `last_message.media_types`, deleting Storage objects after unsend), so `attachments` is an unknown field for now, and `media_types` and `attachments` are always `[]`; and push delivery (`chat-message-push`, [jobs.md](../jobs.md#chat-message-push)), so sending queues nothing yet.
+**Implementation status.** Rooms, message requests, members, messages with attachments (the `chat_media` upload purpose, signed URLs, `last_message.media_types`), unsend with the deletion of its Storage objects, and read are implemented in `api/src/chats/` ([architecture.md § Module layout](../architecture.md#module-layout)). Still to come: push delivery (`chat-message-push`, [jobs.md](../jobs.md#chat-message-push)), so sending queues nothing yet.
 
 ## Room types and membership
 

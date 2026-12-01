@@ -1,5 +1,8 @@
 import { presentSessionSummary } from '../../sessions/http/session.presenter.js';
-import type { UploadsService } from '../../uploads/uploads.service.js';
+import type {
+  SignedUrls,
+  UploadsService,
+} from '../../uploads/uploads.service.js';
 import { presentProfileSummary } from '../../users/http/profile-summary.presenter.js';
 import type {
   ChatRoomDetailView,
@@ -50,8 +53,7 @@ export function presentChatRoom(
             sender_id: room.last_message_sender_id,
             event: room.last_message_event,
             content: room.last_message_content,
-            // Attachments come with chat media (part B of the chats slice).
-            media_types: [],
+            media_types: room.last_message_media_types!,
             sent_at: iso(room.last_message_sent_at!),
             unsent_at: iso(room.last_message_unsent_at),
           },
@@ -75,8 +77,16 @@ export function presentChatRoomDetail(
   };
 }
 
-/** [Message](docs/backend/api/objects.md#message). */
-export function presentMessage(message: MessageView, uploads: UploadsService) {
+/**
+ * [Message](docs/backend/api/objects.md#message). `media` holds the signed
+ * URLs of the response's attachments, from one batched call.
+ */
+export function presentMessage(
+  message: MessageView,
+  uploads: UploadsService,
+  media: SignedUrls,
+) {
+  const urlExpiresAt = media.expiresAt.toISOString();
   return {
     id: message.id,
     chat_room_id: message.chat_room_id,
@@ -87,7 +97,18 @@ export function presentMessage(message: MessageView, uploads: UploadsService) {
     content: message.content,
     sent_at: iso(message.sent_at),
     unsent_at: iso(message.unsent_at),
-    // Attachments come with chat media (part B of the chats slice).
-    attachments: [],
+    attachments: message.attachments.map((attachment) => ({
+      id: attachment.id,
+      media_type: attachment.media_type,
+      file_path: attachment.file_path,
+      url: media.urls.get(attachment.file_path)!,
+      url_expires_at: urlExpiresAt,
+      thumbnail_path: attachment.thumbnail_path,
+      thumbnail_url:
+        attachment.thumbnail_path && media.urls.get(attachment.thumbnail_path)!,
+      duration_seconds: attachment.duration_seconds,
+      width: attachment.width,
+      height: attachment.height,
+    })),
   };
 }

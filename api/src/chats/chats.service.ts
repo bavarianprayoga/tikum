@@ -6,6 +6,12 @@ import type { Database, Executor } from '../database/executor.js';
 import { lockPair } from '../database/pair-lock.js';
 import { FriendshipRepository } from '../friends/data/friendship.repository.js';
 import { NotFriends } from '../participants/domain/invitation.js';
+import type { ChatMediaContentType } from '../uploads/domain/upload.js';
+import {
+  UploadsService,
+  type SignedUrls,
+  type Upload,
+} from '../uploads/uploads.service.js';
 import { UserNotFound } from '../users/domain/profile.js';
 import {
   ChatRoomRepository,
@@ -25,7 +31,11 @@ import {
   ChatRoom,
   MessageNotAllowed,
 } from './domain/chat-room.js';
-import { Message, MessageNotFound } from './domain/message.js';
+import {
+  Message,
+  MessageNotFound,
+  type MessageAttachmentState,
+} from './domain/message.js';
 
 export type NewChat =
   | { type: 'direct'; userId: string }
@@ -51,6 +61,7 @@ export class ChatsService {
     private readonly messages: MessageRepository,
     private readonly query: ChatQuery,
     private readonly friendships: FriendshipRepository,
+    private readonly uploads: UploadsService,
   ) {}
 
   /** `GET /chats`: one page of the list. */
@@ -133,14 +144,40 @@ export class ChatsService {
   }
 
   /**
+   * `POST /uploads` with `chat_media` (uploads.md): the caller may send to
+   * the room, checked as in sending, under the room's row lock.
+   */
+  async createMediaUpload(
+    userId: string,
+    roomId: string,
+    messageId: string,
+    contentType: ChatMediaContentType,
+  ): Promise<Upload> {
+    await this.db.transaction().execute(async (trx) => {
+      const { room } = await this.lock(trx, roomId, userId);
+      room.checkSend({
+        blocked:
+          room.type === 'direct' &&
+          (await this.rooms.blockedWithOthers(trx, roomId, userId)),
+      });
+    });
+    return this.uploads.createChatMediaUpload(roomId, messageId, contentType);
+  }
+
+  /**
    * `GET /chats/{id}/messages`: one page before or after a message of the
-   * room, else the latest. `next_cursor` is the last item's id.
+   * room, else the latest. `next_cursor` is the last item's id. `media`
+   * signs the page's attachments.
    */
   async listMessages(
     viewerId: string,
     roomId: string,
     page: { before?: string; after?: string; limit: number },
-  ): Promise<{ items: MessageView[]; nextCursor: string | null }> {
+  ): Promise<{
+    items: MessageView[];
+    nextCursor: string | null;
+    media: SignedUrls;
+  }> {
     if (!(await this.rooms.isMember(this.db, roomId, viewerId)))
       throw new ChatNotFound();
     const cursor = page.before ?? page.after;
@@ -160,6 +197,7 @@ export class ChatsService {
     return {
       items,
       nextCursor: rows.length > page.limit ? items[page.limit - 1].id : null,
+      media: await this.sign(items),
     };
   }
 
@@ -169,20 +207,35 @@ export class ChatsService {
    * the `id`. An `id` already stored as the caller's identical message in
    * this room is a retry (`200`); any other use of it is `409
    * MESSAGE_ID_CONFLICT`. Concurrent sends to the room wait on its lock, so
-   * an identical one finds the stored row.
+   * an identical one finds the stored row. The attachments' files are
+   * checked in Storage before the transaction, which never waits on HTTP,
+   * and signed after the commit.
    */
-  send(
+  async send(
     callerId: string,
     roomId: string,
-    fields: { id: string; content: string },
-  ): Promise<{ message: MessageView; created: boolean }> {
+    fields: {
+      id: string;
+      content: string | null;
+      attachments: MessageAttachmentState[];
+    },
+  ): Promise<{ message: MessageView; created: boolean; media: SignedUrls }> {
     const message = Message.text({
       id: fields.id,
       chatRoomId: roomId,
       senderId: callerId,
       content: fields.content,
+      attachments: fields.attachments,
     });
-    return this.db.transaction().execute(async (trx) => {
+    await this.uploads.checkChatMedia(
+      roomId,
+      message.id,
+      fields.attachments.map((a) => a.filePath),
+      fields.attachments.flatMap((a) =>
+        a.thumbnailPath === null ? [] : [a.thumbnailPath],
+      ),
+    );
+    const sent = await this.db.transaction().execute(async (trx) => {
       const { room, member } = await this.lock(trx, roomId, callerId);
       room.checkSend({
         blocked:
@@ -207,21 +260,31 @@ export class ChatsService {
         created: true,
       };
     });
+    return { ...sent, media: await this.sign([sent.message]) };
   }
 
   /**
    * `DELETE /chats/{id}/messages/{message_id}`: the sender's own text
-   * message, not in an archived room. Repeating it changes nothing.
+   * message, not in an archived room. Repeating it changes nothing. The
+   * attachments' Storage objects are deleted after the commit; a failure
+   * leaves orphans (storage.md § Retention and cleanup).
    */
-  unsend(callerId: string, roomId: string, messageId: string): Promise<void> {
-    return this.db.transaction().execute(async (trx) => {
+  async unsend(
+    callerId: string,
+    roomId: string,
+    messageId: string,
+  ): Promise<void> {
+    const removed = await this.db.transaction().execute(async (trx) => {
       const { room } = await this.lock(trx, roomId, callerId);
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
+      const paths = message.mediaPaths;
       const changed = message.unsend(callerId, new Date());
       room.checkWritable();
       if (changed) await this.messages.unsend(trx, message);
+      return paths;
     });
+    if (removed.length) await this.uploads.removeChatMedia(removed);
   }
 
   /** `POST /chats/{id}/read`. Archived rooms too. */
@@ -331,6 +394,19 @@ export class ChatsService {
       message: await this.query.message(trx, callerId, stored.id),
       created: false,
     };
+  }
+
+  /** Signed URLs for every attachment file and thumbnail of `messages`, in one call. */
+  private sign(messages: MessageView[]): Promise<SignedUrls> {
+    return this.uploads.signChatMedia(
+      messages.flatMap((m) =>
+        m.attachments.flatMap((a) =>
+          a.thumbnail_path === null
+            ? [a.file_path]
+            : [a.file_path, a.thumbnail_path],
+        ),
+      ),
+    );
   }
 
   private async view(

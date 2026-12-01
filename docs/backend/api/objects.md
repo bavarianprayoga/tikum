@@ -436,7 +436,7 @@ Tables `messages` and `message_attachments`.
 | `subject` | ProfileSummary? | *Computed* from `subject_id` (*proposed column*). The second person of a `member_added` event (who was added). `null` otherwise. |
 | `content` | string? | ≤ 4000 characters. `null` for attachment-only messages, unsent messages and system messages. |
 | `unsent_at` | timestamp? | Set when the sender unsends. `content` and `attachments` are then empty. |
-| `attachments` | Attachment[] | At most 10. |
+| `attachments` | Attachment[] | At most 10, in the order they were sent (`message_attachments.position`). |
 | `attachments[].media_type` | `photo` \| `video` | |
 | `attachments[].url` / `url_expires_at` | string / timestamp | *Computed.* Signed download URL, valid 1 hour ([storage.md](../storage.md#reading-files)). The app caches files by `file_path`, not by URL. |
 | `attachments[].thumbnail_path` / `thumbnail_url` | string? | Videos: a JPEG poster frame made by the app and uploaded next to the video, shown with the play button before the video loads (design decision 13 lists `thumbnail_url`). `null` for photos. URL signed like `url`. *Proposed column.* |

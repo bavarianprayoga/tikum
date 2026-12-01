@@ -94,6 +94,7 @@ export interface MessageAttachments {
   id: Generated<string>;
   media_type: string;
   message_id: string;
+  position: number;
   thumbnail_path: string | null;
   width: number | null;
 }

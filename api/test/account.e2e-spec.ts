@@ -371,7 +371,7 @@ describe('Account (e2e)', () => {
   });
 
   describe('POST /uploads', () => {
-    it('answers 400 VALIDATION_FAILED for purposes and types not implemented', async () => {
+    it('answers 400 VALIDATION_FAILED for unsupported types and missing extra fields', async () => {
       const caller = await onboarded();
       await as(caller)
         .post('/v1/uploads', { purpose: 'avatar', content_type: 'video/mp4' })

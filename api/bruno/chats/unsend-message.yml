@@ -13,6 +13,22 @@ runtime:
     - expression: res.status
       operator: eq
       value: "204"
+    - expression: bru.getVar("chatPhotoServed")
+      operator: eq
+      value: "false"
+  scripts:
+    - type: after-response
+      code: |-
+        // The photo's Storage object is deleted after the commit, so its
+        // signed URL from List messages no longer serves it. A non-2xx
+        // response throws.
+        let served = true;
+        try {
+          await bru.sendRequest({ method: "GET", url: bru.getVar("chatPhotoUrl") });
+        } catch {
+          served = false;
+        }
+        bru.setVar("chatPhotoServed", served);
 
 settings:
   encodeUrl: true
@@ -22,7 +38,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Unsends the caller's message: [`DELETE /chats/{id}/messages/{message_id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#delete-chatsidmessagesmessage_id). Run **Send message** first. The row stays with `content: null` and `unsent_at` set; unsending again answers `204` and changes nothing.
+  Unsends the caller's message: [`DELETE /chats/{id}/messages/{message_id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#delete-chatsidmessagesmessage_id). Run **Send message** first. The row stays with `content: null` and `unsent_at` set, its attachments go, and their Storage objects are deleted after the commit; the post-response script checks that the photo's signed URL no longer serves it. Unsending again answers `204` and changes nothing.
 
   | Status | `code` | When |
   | --- | --- | --- |
