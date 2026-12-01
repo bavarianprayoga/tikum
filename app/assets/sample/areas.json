@@ -1,0 +1,14 @@
+[
+  {"id": 1, "name": "Pondok Aren", "district": "Pondok Aren", "city": "South Tangerang"},
+  {"id": 2, "name": "Kebayoran Baru", "district": "Kebayoran Baru", "city": "South Jakarta"},
+  {"id": 3, "name": "Kebayoran Lama", "district": "Kebayoran Lama", "city": "South Jakarta"},
+  {"id": 4, "name": "Mampang Prapatan", "district": "Mampang Prapatan", "city": "South Jakarta"},
+  {"id": 5, "name": "Tanah Abang", "district": "Tanah Abang", "city": "Central Jakarta"},
+  {"id": 6, "name": "Kelapa Dua", "district": "Kelapa Dua", "city": "Tangerang Regency"},
+  {"id": 7, "name": "Cisauk", "district": "Cisauk", "city": "Tangerang Regency"},
+  {"id": 8, "name": "Serpong Utara", "district": "Serpong Utara", "city": "South Tangerang"},
+  {"id": 9, "name": "Serpong", "district": "Serpong", "city": "South Tangerang"},
+  {"id": 10, "name": "Tebet", "district": "Tebet", "city": "South Jakarta"},
+  {"id": 11, "name": "Ciputat", "district": "Ciputat", "city": "South Tangerang"},
+  {"id": 12, "name": "Cilandak", "district": "Cilandak", "city": "South Jakarta"}
+]

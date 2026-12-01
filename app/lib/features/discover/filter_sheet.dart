@@ -1,0 +1,565 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/clock.dart';
+import '../../core/format.dart';
+import '../../core/providers.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/buttons.dart';
+import '../../core/widgets/feedback.dart';
+import '../../core/widgets/icon.dart';
+import '../../core/widgets/inputs.dart';
+import '../../core/widgets/rows.dart';
+
+/// The sample areas (assets/sample/areas.json): (id, name).
+const List<(int, String)> sampleAreas = [
+  (1, 'Pondok Aren'),
+  (2, 'Kebayoran Baru'),
+  (3, 'Kebayoran Lama'),
+  (4, 'Mampang Prapatan'),
+  (5, 'Tanah Abang'),
+  (6, 'Kelapa Dua'),
+  (7, 'Cisauk'),
+  (8, 'Serpong Utara'),
+  (9, 'Serpong'),
+  (10, 'Tebet'),
+  (11, 'Ciputat'),
+  (12, 'Cilandak'),
+];
+
+/// Area name by id, or null.
+String? sampleAreaName(int? id) {
+  if (id == null) return null;
+  for (final (areaId, name) in sampleAreas) {
+    if (areaId == id) return name;
+  }
+  return null;
+}
+
+/// Default distance after Reset (km).
+const int defaultDistanceKm = 8;
+
+/// The slider's right end: "Over 20 km" = no distance limit.
+const int _anyDistanceKm = 20;
+
+/// Fee bounds shown when no fee filter is set.
+const int _feeFloor = 0;
+const int _feeCeiling = 200000;
+
+const List<int> _minFeeOptions = [0, 25000, 50000, 100000, 150000];
+const List<int> _maxFeeOptions = [25000, 50000, 100000, 150000, 200000];
+
+/// Opens the 5c FilterSheet and returns the edited query, or null when the
+/// sheet was dismissed. [showCategory] adds the Category section (keyword
+/// search). Reset keeps [SessionQuery.q] and, without the Category section,
+/// the category of [initial].
+Future<SessionQuery?> showFilterSheet(
+  BuildContext context, {
+  required SessionQuery initial,
+  bool showCategory = false,
+}) {
+  return showTikumSheet<SessionQuery>(
+    context,
+    builder: (context) =>
+        FilterSheet(initial: initial, showCategory: showCategory),
+  );
+}
+
+class FilterSheet extends ConsumerStatefulWidget {
+  const FilterSheet({
+    super.key,
+    required this.initial,
+    this.showCategory = false,
+  });
+
+  final SessionQuery initial;
+  final bool showCategory;
+
+  @override
+  ConsumerState<FilterSheet> createState() => _FilterSheetState();
+}
+
+class _FilterSheetState extends ConsumerState<FilterSheet> {
+  late SessionQuery _query = widget.initial;
+  final _start = TextEditingController();
+  final _end = TextEditingController();
+  final _area = TextEditingController();
+  final _minFee = TextEditingController();
+  final _maxFee = TextEditingController();
+  int? _lastCount;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFields();
+  }
+
+  @override
+  void dispose() {
+    _start.dispose();
+    _end.dispose();
+    _area.dispose();
+    _minFee.dispose();
+    _maxFee.dispose();
+    super.dispose();
+  }
+
+  void _syncFields() {
+    _start.text = _query.startTime ?? '00:00';
+    _end.text = _query.endTime ?? '23:59';
+    _area.text = sampleAreaName(_query.areaId) ?? 'Any area';
+    _minFee.text = formatRupiahShort(_query.minFee ?? _feeFloor);
+    _maxFee.text = formatRupiahShort(_query.maxFee ?? _feeCeiling);
+  }
+
+  void _update(SessionQuery next) {
+    setState(() {
+      _query = next;
+      _syncFields();
+    });
+  }
+
+  void _reset() {
+    _update(
+      SessionQuery(
+        q: widget.initial.q,
+        categorySlug: widget.showCategory ? null : widget.initial.categorySlug,
+        maxDistanceKm: defaultDistanceKm.toDouble(),
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------ pickers
+
+  Future<void> _pickDate() async {
+    final today = toJakarta(tikumNow());
+    final first = DateTime(today.year, today.month, today.day);
+    var initial = first;
+    if (_query.date != null) {
+      final j = toJakarta(_query.date!);
+      final chosen = DateTime(j.year, j.month, j.day);
+      if (!chosen.isBefore(first)) initial = chosen;
+    }
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: first,
+      lastDate: first.add(const Duration(days: 90)),
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: Theme.of(context).colorScheme.copyWith(
+            brightness: Brightness.dark,
+            primary: TikumColors.accent,
+            onPrimary: TikumColors.onColor,
+            surface: TikumColors.surface,
+            onSurface: TikumColors.ink,
+          ),
+          datePickerTheme: const DatePickerThemeData(
+            backgroundColor: TikumColors.surface,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    // 05:00 UTC = 12:00 in Jakarta, so the Jakarta calendar day is the
+    // picked day whatever the device time zone is.
+    _update(
+      _query.copyWith(
+        date: DateTime.utc(picked.year, picked.month, picked.day, 5),
+      ),
+    );
+  }
+
+  TimeOfDay _parseTime(String hhmm) {
+    final parts = hhmm.split(':');
+    return TimeOfDay(
+      hour: int.tryParse(parts.first) ?? 0,
+      minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
+    );
+  }
+
+  String _formatTime(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:'
+      '${t.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _pickTime({required bool start}) async {
+    final current = start
+        ? (_query.startTime ?? '00:00')
+        : (_query.endTime ?? '23:59');
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _parseTime(current),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final value = _formatTime(picked);
+    _update(
+      start
+          ? _query.copyWith(startTime: value == '00:00' ? null : value)
+          : _query.copyWith(endTime: value == '23:59' ? null : value),
+    );
+  }
+
+  Future<void> _pickArea() async {
+    final picked = await showTikumSheet<int>(
+      context,
+      builder: (context) => _OptionsSheet(
+        title: 'Area',
+        options: [(0, 'Any area'), ...sampleAreas],
+        selected: _query.areaId ?? 0,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    _update(_query.copyWith(areaId: picked == 0 ? null : picked));
+  }
+
+  Future<void> _pickFee({required bool min}) async {
+    final options = min ? _minFeeOptions : _maxFeeOptions;
+    final current = min
+        ? (_query.minFee ?? _feeFloor)
+        : (_query.maxFee ?? _feeCeiling);
+    final picked = await showTikumSheet<int>(
+      context,
+      builder: (context) => _OptionsSheet(
+        title: min ? 'Minimum fee' : 'Maximum fee',
+        options: [for (final o in options) (o, formatRupiahShort(o))],
+        selected: current,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    if (min) {
+      var next = _query.copyWith(minFee: picked == _feeFloor ? null : picked);
+      if (next.maxFee != null && next.maxFee! < picked) {
+        next = next.copyWith(maxFee: null);
+      }
+      _update(next);
+    } else {
+      var next = _query.copyWith(maxFee: picked == _feeCeiling ? null : picked);
+      if (next.minFee != null && next.minFee! > picked) {
+        next = next.copyWith(minFee: null);
+      }
+      _update(next);
+    }
+  }
+
+  // ------------------------------------------------------------ build
+
+  Widget _section(String label, Widget control) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Text(label, style: TikumText.body14SemiBold),
+        control,
+      ],
+    );
+  }
+
+  Widget _categorySection() {
+    final categories = ref.watch(categoriesProvider);
+    final list = categories.hasValue ? categories.requireValue : const [];
+    return _section(
+      'Category',
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          TikumChip(
+            label: 'Any category',
+            selected: _query.categorySlug == null,
+            onTap: () => _update(_query.copyWith(categorySlug: null)),
+          ),
+          for (final c in list)
+            TikumChip(
+              label: c.name,
+              selected: _query.categorySlug == c.slug,
+              onTap: () => _update(_query.copyWith(categorySlug: c.slug)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dateSection() {
+    final date = _query.date;
+    return _section(
+      'Date',
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          TikumChip(
+            label: 'Any date',
+            selected: date == null,
+            onTap: () => _update(_query.copyWith(date: null)),
+          ),
+          TikumChip(
+            label: date == null ? 'Pick a date' : dayLabel(date),
+            icon: TikumIcons.calendar,
+            selected: date != null,
+            onTap: _pickDate,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _timeSection() {
+    return _section(
+      'Time',
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Expanded(
+            child: TikumTextField(
+              label: 'Start',
+              controller: _start,
+              readOnly: true,
+              trailingIcon: TikumIcons.clock,
+              onTap: () => _pickTime(start: true),
+            ),
+          ),
+          Expanded(
+            child: TikumTextField(
+              label: 'End',
+              controller: _end,
+              readOnly: true,
+              trailingIcon: TikumIcons.clock,
+              onTap: () => _pickTime(start: false),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _distanceSection() {
+    final km = _query.maxDistanceKm?.round();
+    final muted = TikumText.body13.copyWith(color: TikumColors.inkMuted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Text(
+          km == null
+              ? 'Distance from you: any distance'
+              : 'Distance from you: within $km km',
+          style: TikumText.body14SemiBold,
+        ),
+        TikumDistanceSlider(
+          valueKm: km ?? _anyDistanceKm,
+          onChanged: (value) => _update(
+            _query.copyWith(
+              maxDistanceKm: value >= _anyDistanceKm ? null : value.toDouble(),
+            ),
+          ),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Under 1 km', style: muted),
+            Text('Over 20 km', style: muted),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _areaSection() {
+    return _section(
+      'Area',
+      TikumTextField(
+        controller: _area,
+        readOnly: true,
+        leadingIcon: TikumIcons.pin,
+        onTap: _pickArea,
+      ),
+    );
+  }
+
+  Widget _feeSection() {
+    return _section(
+      'Fee range',
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Expanded(
+            child: TikumTextField(
+              label: 'Min',
+              controller: _minFee,
+              readOnly: true,
+              onTap: () => _pickFee(min: true),
+            ),
+          ),
+          Expanded(
+            child: TikumTextField(
+              label: 'Max',
+              controller: _maxFee,
+              readOnly: true,
+              onTap: () => _pickFee(min: false),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _slotsSection() {
+    return _section(
+      'Slots available',
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Only sessions with open slots',
+              style: TikumText.body14Medium,
+            ),
+          ),
+          TikumToggle(
+            value: _query.hasSlots,
+            semanticLabel: 'Only sessions with open slots',
+            onChanged: (value) => _update(_query.copyWith(hasSlots: value)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final result = ref.watch(sessionSearchProvider(_query));
+    final count = result.hasValue ? result.requireValue.total : _lastCount;
+    _lastCount = count;
+    final showLabel = switch (count) {
+      null => 'Show sessions',
+      1 => 'Show 1 session',
+      final n => 'Show $n sessions',
+    };
+
+    final media = MediaQuery.of(context);
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: media.size.height * 0.9),
+      child: Material(
+        color: TikumColors.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 18,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: TikumColors.borderStrong,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  Semantics(
+                    header: true,
+                    child: Text('Filter', style: TikumText.title20),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 18,
+                  children: [
+                    if (widget.showCategory) _categorySection(),
+                    _dateSection(),
+                    _timeSection(),
+                    _distanceSection(),
+                    _areaSection(),
+                    _feeSection(),
+                    _slotsSection(),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                0,
+                20,
+                24 + media.padding.bottom,
+              ),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Expanded(
+                    child: TikumButton(
+                      label: 'Reset',
+                      variant: TikumButtonVariant.secondary,
+                      onPressed: _reset,
+                    ),
+                  ),
+                  Expanded(
+                    child: TikumButton(
+                      label: showLabel,
+                      onPressed: () => Navigator.of(context).pop(_query),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// TikumSheet with one radio row per option; pops with the chosen value.
+class _OptionsSheet extends StatelessWidget {
+  const _OptionsSheet({
+    required this.title,
+    required this.options,
+    required this.selected,
+  });
+
+  final String title;
+  final List<(int, String)> options;
+  final int selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.8,
+      ),
+      child: SingleChildScrollView(
+        child: TikumSheet(
+          title: title,
+          children: [
+            for (final (value, label) in options)
+              TikumRadioRow(
+                label: label,
+                selected: value == selected,
+                onTap: () => Navigator.of(context).pop(value),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

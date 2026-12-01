@@ -1,19 +1,11 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/features/notifications/notifications_screen.dart';
 import 'package:tikum/features/users/profile_screen.dart';
-import 'package:tikum/main.dart';
 
-/// Pumps the app in the 412x917 Figma frame with semantics on.
-Future<void> _pumpApp(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(1236, 2751);
-  tester.view.devicePixelRatio = 3;
-  addTearDown(tester.view.reset);
+import 'test_app.dart';
 
-  await tester.pumpWidget(const TikumApp());
-  await tester.pumpAndSettle();
-}
+const _greeting = 'Good evening, Alvin';
 
 Finder _inTabBar(String label) {
   return find.descendant(
@@ -31,37 +23,55 @@ Finder _inTopBar(String label) {
 
 void main() {
   testWidgets('starts on Home with the tab bar', (tester) async {
-    await _pumpApp(tester);
+    await pumpTikumApp(tester);
 
-    expect(find.text('Coming in milestone 2.'), findsOneWidget);
+    expect(find.text('Happening now'), findsOneWidget);
     expect(find.byType(TikumTabBar), findsOneWidget);
-    expect(_inTopBar('Home'), findsOneWidget);
+    expect(_inTopBar(_greeting), findsOneWidget);
   });
 
+  // (tab, top-bar title, text in the body)
   const tabs = [
-    ('Discover', 'Coming in milestone 2.'),
-    ('Create', 'Coming in milestone 3.'),
-    ('Inbox', 'Coming in milestone 4.'),
-    ('Sessions', 'Coming in milestone 2.'),
-    ('Home', 'Coming in milestone 2.'),
+    ('Discover', 'Discover', 'Browse categories'),
+    ('Create', 'Create', 'Coming in milestone 3.'),
+    ('Inbox', 'Inbox', 'Coming in milestone 4.'),
+    ('Sessions', 'Sessions', 'Today'),
+    ('Home', _greeting, 'Happening now'),
   ];
 
-  for (final (label, body) in tabs) {
+  for (final (label, title, body) in tabs) {
     testWidgets('tapping the $label tab shows it', (tester) async {
-      await _pumpApp(tester);
+      await pumpTikumApp(tester);
 
       await tester.tap(_inTabBar(label));
       await tester.pumpAndSettle();
 
-      expect(_inTopBar(label), findsOneWidget);
+      expect(_inTopBar(title), findsOneWidget);
       expect(find.text(body), findsOneWidget);
     });
   }
 
+  testWidgets('a category opens with its name and back returns to Discover', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+
+    await tester.tap(_inTabBar('Discover'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sports'));
+    await tester.pumpAndSettle();
+    expect(_inTopBar('Sports'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(_inTopBar('Discover'), findsOneWidget);
+    expect(find.text('Browse categories'), findsOneWidget);
+  });
+
   testWidgets('bell opens Notifications and Back returns to the open tab', (
     tester,
   ) async {
-    await _pumpApp(tester);
+    await pumpTikumApp(tester);
 
     await tester.tap(_inTabBar('Discover'));
     await tester.pumpAndSettle();
@@ -79,7 +89,7 @@ void main() {
   });
 
   testWidgets('avatar opens Profile', (tester) async {
-    await _pumpApp(tester);
+    await pumpTikumApp(tester);
 
     await tester.tap(find.bySemanticsLabel('Profile'));
     await tester.pumpAndSettle();

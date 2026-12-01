@@ -1,0 +1,9 @@
+[
+  {"id": 1, "name": "Sports", "slug": "sports", "activities": "Badminton, Futsal, Running, Hiking."},
+  {"id": 2, "name": "Games", "slug": "games", "activities": "Video Games, Board Games, Chess."},
+  {"id": 3, "name": "Automotive", "slug": "automotive", "activities": "Morning ride, Touring, Car Meetups."},
+  {"id": 4, "name": "Food & Drinks", "slug": "food_drinks", "activities": "Coffee, Dining, Food Hunting."},
+  {"id": 5, "name": "Entertainment", "slug": "entertainment", "activities": "Concerts, Karaoke, Movies, Parties."},
+  {"id": 6, "name": "Creative & Learning", "slug": "creative_learning", "activities": "Photography, Workshops, Study Groups."},
+  {"id": 7, "name": "Others", "slug": "others", "activities": "Anything that doesn't fit above"}
+]
