@@ -1,62 +1,380 @@
 [
-  {"chat_room_id": "c-s1", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-11-07T20:00:00+07:00", "last_read_at": "2025-11-13T20:15:00+07:00"},
-  {"chat_room_id": "c-s1", "user_id": "u-raka", "is_muted": false, "joined_at": "2025-11-08T09:00:00+07:00", "last_read_at": "2025-11-14T09:10:00+07:00"},
-  {"chat_room_id": "c-s1", "user_id": "u-lina", "is_muted": false, "joined_at": "2025-11-09T12:00:00+07:00", "last_read_at": "2025-11-14T09:30:00+07:00"},
-  {"chat_room_id": "c-s1", "user_id": "u-bima", "is_muted": false, "joined_at": "2025-11-10T18:00:00+07:00", "last_read_at": "2025-11-13T21:00:00+07:00"},
-  {"chat_room_id": "c-s1", "user_id": "u-nadia", "is_muted": false, "joined_at": "2025-11-12T21:00:00+07:00", "last_read_at": "2025-11-14T18:02:00+07:00"},
-
-  {"chat_room_id": "c-s11", "user_id": "u-raka", "is_muted": false, "joined_at": "2025-11-08T19:00:00+07:00", "last_read_at": "2025-11-14T14:20:00+07:00"},
-  {"chat_room_id": "c-s11", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-11-09T08:00:00+07:00", "last_read_at": "2025-11-14T14:25:00+07:00"},
-  {"chat_room_id": "c-s11", "user_id": "u-lina", "is_muted": false, "joined_at": "2025-11-09T10:00:00+07:00", "last_read_at": "2025-11-13T20:31:00+07:00"},
-  {"chat_room_id": "c-s11", "user_id": "u-bima", "is_muted": false, "joined_at": "2025-11-13T20:45:00+07:00", "last_read_at": "2025-11-13T20:45:00+07:00"},
-  {"chat_room_id": "c-s11", "user_id": "u-f09", "is_muted": false, "joined_at": "2025-11-09T12:00:00+07:00", "last_read_at": "2025-11-13T21:00:00+07:00"},
-  {"chat_room_id": "c-s11", "user_id": "u-f10", "is_muted": false, "joined_at": "2025-11-10T10:00:00+07:00", "last_read_at": null},
-  {"chat_room_id": "c-s11", "user_id": "u-f11", "is_muted": false, "joined_at": "2025-11-11T13:00:00+07:00", "last_read_at": null},
-  {"chat_room_id": "c-s11", "user_id": "u-f12", "is_muted": false, "joined_at": "2025-11-12T15:00:00+07:00", "last_read_at": null},
-  {"chat_room_id": "c-s11", "user_id": "u-dita", "is_muted": false, "joined_at": "2025-11-13T17:00:00+07:00", "last_read_at": null},
-  {"chat_room_id": "c-s11", "user_id": "u-iko", "is_muted": false, "joined_at": "2025-11-14T11:00:00+07:00", "last_read_at": null},
-
-  {"chat_room_id": "c-s13", "user_id": "u-raka", "is_muted": false, "joined_at": "2025-11-08T15:30:00+07:00", "last_read_at": "2025-11-13T18:02:00+07:00"},
-  {"chat_room_id": "c-s13", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-11-08T17:00:00+07:00", "last_read_at": "2025-11-13T18:05:00+07:00"},
-  {"chat_room_id": "c-s13", "user_id": "u-lina", "is_muted": false, "joined_at": "2025-11-09T09:00:00+07:00", "last_read_at": "2025-11-12T20:31:00+07:00"},
-  {"chat_room_id": "c-s13", "user_id": "u-bima", "is_muted": false, "joined_at": "2025-11-12T20:45:00+07:00", "last_read_at": "2025-11-12T20:45:00+07:00"},
-  {"chat_room_id": "c-s13", "user_id": "u-f13", "is_muted": false, "joined_at": "2025-11-08T18:00:00+07:00", "last_read_at": null},
-  {"chat_room_id": "c-s13", "user_id": "u-f14", "is_muted": false, "joined_at": "2025-11-08T19:00:00+07:00", "last_read_at": null},
-  {"chat_room_id": "c-s13", "user_id": "u-f15", "is_muted": false, "joined_at": "2025-11-09T10:00:00+07:00", "last_read_at": null},
-  {"chat_room_id": "c-s13", "user_id": "u-f16", "is_muted": false, "joined_at": "2025-11-10T10:00:00+07:00", "last_read_at": null},
-  {"chat_room_id": "c-s13", "user_id": "u-f17", "is_muted": false, "joined_at": "2025-11-11T10:00:00+07:00", "last_read_at": null},
-  {"chat_room_id": "c-s13", "user_id": "u-f18", "is_muted": false, "joined_at": "2025-11-12T10:00:00+07:00", "last_read_at": null},
-
-  {"chat_room_id": "c-s9", "user_id": "u-lina", "is_muted": false, "joined_at": "2025-11-04T18:00:00+07:00", "last_read_at": "2025-11-13T16:30:00+07:00"},
-  {"chat_room_id": "c-s9", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-11-05T20:00:00+07:00", "last_read_at": "2025-11-13T16:40:00+07:00"},
-
-  {"chat_room_id": "c-s12", "user_id": "u-raka", "is_muted": false, "joined_at": "2025-11-01T20:00:00+07:00", "last_read_at": "2025-11-08T15:30:00+07:00"},
-  {"chat_room_id": "c-s12", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-11-02T09:00:00+07:00", "last_read_at": "2025-11-08T15:45:00+07:00"},
-  {"chat_room_id": "c-s12", "user_id": "u-f13", "is_muted": false, "joined_at": "2025-11-03T10:00:00+07:00", "last_read_at": null},
-  {"chat_room_id": "c-s12", "user_id": "u-f14", "is_muted": false, "joined_at": "2025-11-04T11:00:00+07:00", "last_read_at": null},
-
-  {"chat_room_id": "c-s5", "user_id": "u-kevin", "is_muted": false, "joined_at": "2025-11-05T21:00:00+07:00", "last_read_at": "2025-11-20T19:02:00+07:00"},
-  {"chat_room_id": "c-s5", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-11-06T19:00:00+07:00", "last_read_at": "2025-11-20T19:05:00+07:00"},
-
-  {"chat_room_id": "c-sunmori", "user_id": "u-bima", "is_muted": false, "joined_at": "2025-11-12T20:55:00+07:00", "last_read_at": "2025-11-14T17:02:00+07:00"},
-  {"chat_room_id": "c-sunmori", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-11-12T20:55:00+07:00", "last_read_at": null},
-  {"chat_room_id": "c-sunmori", "user_id": "u-raka", "is_muted": false, "joined_at": "2025-11-12T20:55:00+07:00", "last_read_at": "2025-11-13T20:20:00+07:00"},
-  {"chat_room_id": "c-sunmori", "user_id": "u-lina", "is_muted": false, "joined_at": "2025-11-12T20:55:00+07:00", "last_read_at": "2025-11-13T20:31:00+07:00"},
-  {"chat_room_id": "c-sunmori", "user_id": "u-dimas", "is_muted": false, "joined_at": "2025-11-12T20:55:00+07:00", "last_read_at": "2025-11-12T21:05:00+07:00"},
-  {"chat_room_id": "c-sunmori", "user_id": "u-sari", "is_muted": false, "joined_at": "2025-11-13T20:40:00+07:00", "last_read_at": "2025-11-14T10:00:00+07:00"},
-
-  {"chat_room_id": "c-dm-tika", "user_id": "u-tika", "is_muted": false, "joined_at": "2025-11-08T09:20:00+07:00", "last_read_at": "2025-11-08T09:50:00+07:00"},
-  {"chat_room_id": "c-dm-tika", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-11-08T09:20:00+07:00", "last_read_at": "2025-11-08T09:45:00+07:00"},
-
-  {"chat_room_id": "c-dm-raka", "user_id": "u-raka", "is_muted": false, "joined_at": "2025-09-10T20:30:00+07:00", "last_read_at": "2025-11-14T14:12:00+07:00"},
-  {"chat_room_id": "c-dm-raka", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-09-10T20:30:00+07:00", "last_read_at": "2025-11-14T14:10:00+07:00"},
-
-  {"chat_room_id": "c-dm-sari", "user_id": "u-sari", "is_muted": false, "joined_at": "2025-10-02T20:00:00+07:00", "last_read_at": "2025-11-11T18:20:00+07:00"},
-  {"chat_room_id": "c-dm-sari", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-10-02T20:00:00+07:00", "last_read_at": "2025-11-11T18:30:00+07:00"},
-
-  {"chat_room_id": "c-dm-andre", "user_id": "u-andre", "is_muted": false, "joined_at": "2025-11-14T17:25:00+07:00", "last_read_at": "2025-11-14T17:25:00+07:00"},
-  {"chat_room_id": "c-dm-andre", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-11-14T17:25:00+07:00", "last_read_at": null},
-
-  {"chat_room_id": "c-dm-lina", "user_id": "u-lina", "is_muted": false, "joined_at": "2025-11-13T18:00:00+07:00", "last_read_at": "2025-11-13T18:00:00+07:00"},
-  {"chat_room_id": "c-dm-lina", "user_id": "u-alvin", "is_muted": false, "joined_at": "2025-11-13T18:00:00+07:00", "last_read_at": null}
+  {
+    "chat_room_id": "c-s1",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-07T20:00:00+07:00",
+    "last_read_at": "2025-11-13T20:15:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s1",
+    "user_id": "u-raka",
+    "is_muted": false,
+    "joined_at": "2025-11-08T09:00:00+07:00",
+    "last_read_at": "2025-11-14T09:10:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s1",
+    "user_id": "u-lina",
+    "is_muted": false,
+    "joined_at": "2025-11-09T12:00:00+07:00",
+    "last_read_at": "2025-11-14T09:30:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s1",
+    "user_id": "u-bima",
+    "is_muted": false,
+    "joined_at": "2025-11-10T18:00:00+07:00",
+    "last_read_at": "2025-11-13T21:00:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s1",
+    "user_id": "u-nadia",
+    "is_muted": false,
+    "joined_at": "2025-11-12T21:00:00+07:00",
+    "last_read_at": "2025-11-14T18:02:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s11",
+    "user_id": "u-raka",
+    "is_muted": false,
+    "joined_at": "2025-11-08T19:00:00+07:00",
+    "last_read_at": "2025-11-14T14:20:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s11",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-09T08:00:00+07:00",
+    "last_read_at": "2025-11-14T14:25:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s11",
+    "user_id": "u-lina",
+    "is_muted": false,
+    "joined_at": "2025-11-09T10:00:00+07:00",
+    "last_read_at": "2025-11-13T20:31:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s11",
+    "user_id": "u-bima",
+    "is_muted": false,
+    "joined_at": "2025-11-13T20:45:00+07:00",
+    "last_read_at": "2025-11-13T20:45:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s11",
+    "user_id": "u-f09",
+    "is_muted": false,
+    "joined_at": "2025-11-09T12:00:00+07:00",
+    "last_read_at": "2025-11-13T21:00:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s11",
+    "user_id": "u-f10",
+    "is_muted": false,
+    "joined_at": "2025-11-10T10:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s11",
+    "user_id": "u-f11",
+    "is_muted": false,
+    "joined_at": "2025-11-11T13:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s11",
+    "user_id": "u-f12",
+    "is_muted": false,
+    "joined_at": "2025-11-12T15:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s11",
+    "user_id": "u-dita",
+    "is_muted": false,
+    "joined_at": "2025-11-13T17:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s11",
+    "user_id": "u-iko",
+    "is_muted": false,
+    "joined_at": "2025-11-14T11:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s13",
+    "user_id": "u-raka",
+    "is_muted": false,
+    "joined_at": "2025-11-08T15:30:00+07:00",
+    "last_read_at": "2025-11-13T18:02:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s13",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-08T17:00:00+07:00",
+    "last_read_at": "2025-11-13T18:05:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s13",
+    "user_id": "u-lina",
+    "is_muted": false,
+    "joined_at": "2025-11-09T09:00:00+07:00",
+    "last_read_at": "2025-11-12T20:31:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s13",
+    "user_id": "u-bima",
+    "is_muted": false,
+    "joined_at": "2025-11-12T20:45:00+07:00",
+    "last_read_at": "2025-11-12T20:45:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s13",
+    "user_id": "u-f13",
+    "is_muted": false,
+    "joined_at": "2025-11-08T18:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s13",
+    "user_id": "u-f14",
+    "is_muted": false,
+    "joined_at": "2025-11-08T19:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s13",
+    "user_id": "u-f15",
+    "is_muted": false,
+    "joined_at": "2025-11-09T10:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s13",
+    "user_id": "u-f16",
+    "is_muted": false,
+    "joined_at": "2025-11-10T10:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s13",
+    "user_id": "u-f17",
+    "is_muted": false,
+    "joined_at": "2025-11-11T10:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s13",
+    "user_id": "u-f18",
+    "is_muted": false,
+    "joined_at": "2025-11-12T10:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s9",
+    "user_id": "u-lina",
+    "is_muted": false,
+    "joined_at": "2025-11-04T18:00:00+07:00",
+    "last_read_at": "2025-11-13T16:30:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s9",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-05T20:00:00+07:00",
+    "last_read_at": "2025-11-13T16:40:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s12",
+    "user_id": "u-raka",
+    "is_muted": false,
+    "joined_at": "2025-11-01T20:00:00+07:00",
+    "last_read_at": "2025-11-08T15:30:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s12",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-02T09:00:00+07:00",
+    "last_read_at": "2025-11-08T15:45:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s12",
+    "user_id": "u-f13",
+    "is_muted": false,
+    "joined_at": "2025-11-03T10:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s12",
+    "user_id": "u-f14",
+    "is_muted": false,
+    "joined_at": "2025-11-04T11:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s5",
+    "user_id": "u-kevin",
+    "is_muted": false,
+    "joined_at": "2025-11-05T21:00:00+07:00",
+    "last_read_at": "2025-11-20T19:02:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s5",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-06T19:00:00+07:00",
+    "last_read_at": "2025-11-20T19:05:00+07:00"
+  },
+  {
+    "chat_room_id": "c-sunmori",
+    "user_id": "u-bima",
+    "is_muted": false,
+    "joined_at": "2025-11-12T20:55:00+07:00",
+    "last_read_at": "2025-11-14T17:02:00+07:00"
+  },
+  {
+    "chat_room_id": "c-sunmori",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-12T20:55:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-sunmori",
+    "user_id": "u-raka",
+    "is_muted": false,
+    "joined_at": "2025-11-12T20:55:00+07:00",
+    "last_read_at": "2025-11-13T20:20:00+07:00"
+  },
+  {
+    "chat_room_id": "c-sunmori",
+    "user_id": "u-lina",
+    "is_muted": false,
+    "joined_at": "2025-11-12T20:55:00+07:00",
+    "last_read_at": "2025-11-13T20:31:00+07:00"
+  },
+  {
+    "chat_room_id": "c-sunmori",
+    "user_id": "u-dimas",
+    "is_muted": false,
+    "joined_at": "2025-11-12T20:55:00+07:00",
+    "last_read_at": "2025-11-12T21:05:00+07:00"
+  },
+  {
+    "chat_room_id": "c-sunmori",
+    "user_id": "u-sari",
+    "is_muted": false,
+    "joined_at": "2025-11-13T20:40:00+07:00",
+    "last_read_at": "2025-11-14T10:00:00+07:00"
+  },
+  {
+    "chat_room_id": "c-dm-tika",
+    "user_id": "u-tika",
+    "is_muted": false,
+    "joined_at": "2025-11-08T09:20:00+07:00",
+    "last_read_at": "2025-11-08T09:50:00+07:00"
+  },
+  {
+    "chat_room_id": "c-dm-tika",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-08T09:20:00+07:00",
+    "last_read_at": "2025-11-08T09:45:00+07:00"
+  },
+  {
+    "chat_room_id": "c-dm-raka",
+    "user_id": "u-raka",
+    "is_muted": false,
+    "joined_at": "2025-09-10T20:30:00+07:00",
+    "last_read_at": "2025-11-14T14:12:00+07:00"
+  },
+  {
+    "chat_room_id": "c-dm-raka",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-09-10T20:30:00+07:00",
+    "last_read_at": "2025-11-14T14:10:00+07:00"
+  },
+  {
+    "chat_room_id": "c-dm-sari",
+    "user_id": "u-sari",
+    "is_muted": false,
+    "joined_at": "2025-10-02T20:00:00+07:00",
+    "last_read_at": "2025-11-11T18:20:00+07:00"
+  },
+  {
+    "chat_room_id": "c-dm-sari",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-10-02T20:00:00+07:00",
+    "last_read_at": "2025-11-11T18:30:00+07:00"
+  },
+  {
+    "chat_room_id": "c-dm-andre",
+    "user_id": "u-andre",
+    "is_muted": false,
+    "joined_at": "2025-11-14T17:25:00+07:00",
+    "last_read_at": "2025-11-14T17:25:00+07:00"
+  },
+  {
+    "chat_room_id": "c-dm-andre",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-14T17:25:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-dm-lina",
+    "user_id": "u-lina",
+    "is_muted": false,
+    "joined_at": "2025-11-13T18:00:00+07:00",
+    "last_read_at": "2025-11-13T18:00:00+07:00"
+  },
+  {
+    "chat_room_id": "c-dm-lina",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-13T18:00:00+07:00",
+    "last_read_at": null
+  },
+  {
+    "chat_room_id": "c-s17",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-10T20:00:00+07:00",
+    "last_read_at": "2025-11-12T09:00:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s17",
+    "user_id": "u-bima",
+    "is_muted": false,
+    "joined_at": "2025-11-10T20:00:00+07:00",
+    "last_read_at": "2025-11-12T09:00:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s19",
+    "user_id": "u-alvin",
+    "is_muted": false,
+    "joined_at": "2025-11-10T20:00:00+07:00",
+    "last_read_at": "2025-11-12T09:00:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s19",
+    "user_id": "u-sari",
+    "is_muted": false,
+    "joined_at": "2025-11-10T20:00:00+07:00",
+    "last_read_at": "2025-11-12T09:00:00+07:00"
+  },
+  {
+    "chat_room_id": "c-s19",
+    "user_id": "u-nadia",
+    "is_muted": false,
+    "joined_at": "2025-11-10T20:00:00+07:00",
+    "last_read_at": "2025-11-12T09:00:00+07:00"
+  }
 ]

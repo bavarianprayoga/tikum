@@ -89,6 +89,11 @@ const _groups = <(String, List<_Frame>)>[
         hint: 'Search "padel" or "underwater hockey"',
       ),
       _Frame.tab('8a Sessions', '/sessions'),
+      _Frame.tab(
+        '8b Sessions (nothing today)',
+        '/sessions',
+        hint: 'Shown when nothing is scheduled today; sample data has sessions today, so the list opens at Today',
+      ),
       _Frame.tab('8c Sessions: past', '/sessions', hint: 'Tap "Past"'),
     ],
   ),
@@ -119,6 +124,16 @@ const _groups = <(String, List<_Frame>)>[
       _Frame.session('9t Ended', 's16'),
       _Frame.session('9f Leave dialog', 's11', hint: 'Tap "Leave session"'),
       _Frame.session('9k Options sheet', 's11', hint: 'Tap the more button'),
+      _Frame.session(
+        '9z Share invite link',
+        's11',
+        hint: 'More, then Share invite link opens the Android share sheet',
+      ),
+      _Frame.session(
+        '9aa Add to calendar',
+        's11',
+        hint: 'More, then Add to calendar opens the phone calendar app',
+      ),
     ],
   ),
   (
@@ -179,6 +194,11 @@ const _groups = <(String, List<_Frame>)>[
       _Frame.session('9u Ongoing', 's1'),
       _Frame.session('9w Ended', 's22'),
       _Frame.push('10a Edit session', '/session/s19/edit'),
+      _Frame.push(
+        '10e Edit session (scrolled)',
+        '/session/s19/edit',
+        hint: 'Scroll down to the Creates a new session fields',
+      ),
       _Frame.push(
         '10b Create a new session?',
         '/session/s19/edit',
@@ -244,6 +264,13 @@ const _groups = <(String, List<_Frame>)>[
       ),
       _Frame.push('12i Session chat: Badminton', '/chat/c-s11'),
       _Frame.push('12j Session chat: Futsal', '/chat/c-s13'),
+      _Frame.push('12k Session chat: Car Meetup', '/chat/c-s17'),
+      _Frame.push('12l Session chat: Coffee Cupping', '/chat/c-s19'),
+      _Frame.push('12m Archived chat: Futsal 5v5 (8 Nov)', '/chat/c-s12'),
+      _Frame.push(
+        '12n Archived chat: Padel for Beginners (13 Nov)',
+        '/chat/c-s9',
+      ),
       _Frame.push(
         '12o Message request chat',
         '/chat/c-dm-andre',
@@ -376,6 +403,13 @@ const _groups = <(String, List<_Frame>)>[
         '/chat/c-s1',
         hint: 'Report a message from Raka, pick a reason, then "Submit report"',
       ),
+    ],
+  ),
+  (
+    'Built in Flutter (not in Figma)',
+    [
+      _Frame.push('Help & feedback', '/settings/help'),
+      _Frame.push('Terms & privacy policy', '/settings/terms'),
     ],
   ),
 ];

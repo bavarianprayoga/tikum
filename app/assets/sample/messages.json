@@ -1,60 +1,533 @@
 [
-  {"id": "m-s1-1", "chat_room_id": "c-s1", "sender_id": "u-alvin", "content": "Hi all! I'll bring Catan and Codenames. Anything else you want to play?", "sent_at": "2025-11-13T20:14:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s1-2", "chat_room_id": "c-s1", "sender_id": "u-raka", "content": "Splendor please 🙏", "sent_at": "2025-11-13T20:20:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s1-3", "chat_room_id": "c-s1", "sender_id": "u-lina", "content": "I can bring Dixit. Is there parking near Kopi Ruang?", "sent_at": "2025-11-13T20:31:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s1-4", "chat_room_id": "c-s1", "sender_id": "u-bima", "content": "Bima joined the session", "sent_at": "2025-11-13T20:45:00+07:00", "unsent_at": null, "kind": "system"},
-  {"id": "m-s1-5", "chat_room_id": "c-s1", "sender_id": "u-alvin", "content": "Yes, there's parking in front. See you at 7!", "sent_at": "2025-11-14T09:02:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s1-6", "chat_room_id": "c-s1", "sender_id": "u-nadia", "content": "See you at 7!", "sent_at": "2025-11-14T18:02:00+07:00", "unsent_at": null, "kind": "text"},
-
-  {"id": "m-s11-1", "chat_room_id": "c-s11", "sender_id": "u-alvin", "content": "Hi all! Does anyone have a spare racket? Mine has a broken string.", "sent_at": "2025-11-13T20:14:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s11-2", "chat_room_id": "c-s11", "sender_id": "u-raka", "content": "I have one, I'll bring it.", "sent_at": "2025-11-13T20:20:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s11-3", "chat_room_id": "c-s11", "sender_id": "u-lina", "content": "Which court are we on?", "sent_at": "2025-11-13T20:31:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s11-4", "chat_room_id": "c-s11", "sender_id": "u-bima", "content": "Bima joined the session", "sent_at": "2025-11-13T20:45:00+07:00", "unsent_at": null, "kind": "system"},
-  {"id": "m-s11-5", "chat_room_id": "c-s11", "sender_id": "u-alvin", "content": "Thanks Raka! See you tomorrow.", "sent_at": "2025-11-14T09:02:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s11-6", "chat_room_id": "c-s11", "sender_id": "u-raka", "content": "Court 3, bring water", "sent_at": "2025-11-14T14:20:00+07:00", "unsent_at": null, "kind": "text"},
-
-  {"id": "m-s13-1", "chat_room_id": "c-s13", "sender_id": "u-alvin", "content": "Hi! Do we need to bring our own bibs?", "sent_at": "2025-11-12T20:14:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s13-2", "chat_room_id": "c-s13", "sender_id": "u-raka", "content": "No need, I have two sets.", "sent_at": "2025-11-12T20:20:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s13-3", "chat_room_id": "c-s13", "sender_id": "u-lina", "content": "Is the pitch indoor?", "sent_at": "2025-11-12T20:31:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s13-4", "chat_room_id": "c-s13", "sender_id": "u-bima", "content": "Bima joined the session", "sent_at": "2025-11-12T20:45:00+07:00", "unsent_at": null, "kind": "system"},
-  {"id": "m-s13-5", "chat_room_id": "c-s13", "sender_id": "u-alvin", "content": "Great, see you Sunday.", "sent_at": "2025-11-13T09:02:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s13-6", "chat_room_id": "c-s13", "sender_id": "u-raka", "content": "Bibs provided", "sent_at": "2025-11-13T18:02:00+07:00", "unsent_at": null, "kind": "text"},
-
-  {"id": "m-s9-1", "chat_room_id": "c-s9", "sender_id": "u-lina", "content": "Welcome! Rackets are provided, just bring sports shoes.", "sent_at": "2025-11-11T19:00:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s9-2", "chat_room_id": "c-s9", "sender_id": "u-alvin", "content": "Thanks! Is there parking at Senayan Padel?", "sent_at": "2025-11-11T19:20:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s9-3", "chat_room_id": "c-s9", "sender_id": "u-lina", "content": "Only 2 of us so far, I'll move it to Sunday so more people can join.", "sent_at": "2025-11-13T16:25:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s9-4", "chat_room_id": "c-s9", "sender_id": "u-lina", "content": "Lina rescheduled the session to Sun 16 Nov", "sent_at": "2025-11-13T16:30:00+07:00", "unsent_at": null, "kind": "system"},
-
-  {"id": "m-s12-1", "chat_room_id": "c-s12", "sender_id": "u-raka", "content": "Who's in for Saturday?", "sent_at": "2025-11-06T19:00:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s12-2", "chat_room_id": "c-s12", "sender_id": "u-alvin", "content": "I'm in!", "sent_at": "2025-11-06T19:15:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s12-3", "chat_room_id": "c-s12", "sender_id": "u-raka", "content": "Only 4 of us so far, I'll move it to next Sunday.", "sent_at": "2025-11-08T15:25:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s12-4", "chat_room_id": "c-s12", "sender_id": "u-raka", "content": "Raka rescheduled the session to Sun 16 Nov", "sent_at": "2025-11-08T15:30:00+07:00", "unsent_at": null, "kind": "system"},
-
-  {"id": "m-s5-1", "chat_room_id": "c-s5", "sender_id": "u-kevin", "content": "Room booked for 3 hours. Song requests welcome!", "sent_at": "2025-11-19T19:10:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s5-2", "chat_room_id": "c-s5", "sender_id": "u-alvin", "content": "Count me in 🎤", "sent_at": "2025-11-19T19:30:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s5-3", "chat_room_id": "c-s5", "sender_id": "u-kevin", "content": "Only 2 of us so far, I'll move it to Friday so more people can come.", "sent_at": "2025-11-20T19:01:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-s5-4", "chat_room_id": "c-s5", "sender_id": "u-kevin", "content": "Kevin rescheduled the session to Fri 21 Nov", "sent_at": "2025-11-20T19:02:00+07:00", "unsent_at": null, "kind": "system"},
-
-  {"id": "m-sunmori-1", "chat_room_id": "c-sunmori", "sender_id": "u-bima", "content": "Made a group for our Sunday rides 🏍️", "sent_at": "2025-11-12T21:00:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-sunmori-2", "chat_room_id": "c-sunmori", "sender_id": "u-dimas", "content": "Nice one, Bima!", "sent_at": "2025-11-12T21:05:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-sunmori-3", "chat_room_id": "c-sunmori", "sender_id": "u-alvin", "content": "Anyone up for a ride this weekend?", "sent_at": "2025-11-13T20:14:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-sunmori-4", "chat_room_id": "c-sunmori", "sender_id": "u-raka", "content": "Count me in!", "sent_at": "2025-11-13T20:20:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-sunmori-5", "chat_room_id": "c-sunmori", "sender_id": "u-lina", "content": "Me too. Puncak again or somewhere new?", "sent_at": "2025-11-13T20:31:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-sunmori-6", "chat_room_id": "c-sunmori", "sender_id": "u-bima", "content": "Bima added Sari to the group", "sent_at": "2025-11-13T20:40:00+07:00", "unsent_at": null, "kind": "system"},
-  {"id": "m-sunmori-7", "chat_room_id": "c-sunmori", "sender_id": "u-alvin", "content": "Let's do Puncak, the weather looks good.", "sent_at": "2025-11-14T09:02:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-sunmori-8", "chat_room_id": "c-sunmori", "sender_id": "u-bima", "content": "Sunday 06:00 at BSD?", "sent_at": "2025-11-14T17:02:00+07:00", "unsent_at": null, "kind": "text"},
-
-  {"id": "m-dm-tika-1", "chat_room_id": "c-dm-tika", "sender_id": "u-tika", "content": "Thanks for hosting last night, it was fun!", "sent_at": "2025-11-08T09:20:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-dm-tika-2", "chat_room_id": "c-dm-tika", "sender_id": "u-alvin", "content": "Glad you came! See you next time.", "sent_at": "2025-11-08T09:45:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-dm-tika-3", "chat_room_id": "c-dm-tika", "sender_id": "u-tika", "content": "Coming to the Morning Run on Sunday?", "sent_at": "2025-11-14T15:12:00+07:00", "unsent_at": null, "kind": "text"},
-
-  {"id": "m-dm-raka-1", "chat_room_id": "c-dm-raka", "sender_id": "u-raka", "content": "Bibs are provided on Sunday, just bring your shoes.", "sent_at": "2025-11-14T14:02:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-dm-raka-2", "chat_room_id": "c-dm-raka", "sender_id": "u-alvin", "content": "Nice. See you at the arena at 4!", "sent_at": "2025-11-14T14:10:00+07:00", "unsent_at": null, "kind": "text"},
-
-  {"id": "m-dm-sari-1", "chat_room_id": "c-dm-sari", "sender_id": "u-alvin", "content": "A few clips from Friday's game night", "sent_at": "2025-11-11T17:55:00+07:00", "unsent_at": null, "kind": "text"},
-  {"id": "m-dm-sari-2", "chat_room_id": "c-dm-sari", "sender_id": "u-sari", "content": "Thanks for hosting!", "sent_at": "2025-11-11T18:20:00+07:00", "unsent_at": null, "kind": "text"},
-
-  {"id": "m-dm-andre-1", "chat_room_id": "c-dm-andre", "sender_id": "u-andre", "content": "Hi! Is Board Game Night still open?", "sent_at": "2025-11-14T17:25:00+07:00", "unsent_at": null, "kind": "text"},
-
-  {"id": "m-dm-lina-1", "chat_room_id": "c-dm-lina", "sender_id": "u-lina", "content": "Are you joining padel on Sunday?", "sent_at": "2025-11-13T18:00:00+07:00", "unsent_at": null, "kind": "text"}
+  {
+    "id": "m-s1-1",
+    "chat_room_id": "c-s1",
+    "sender_id": "u-alvin",
+    "content": "Hi all! I'll bring Catan and Codenames. Anything else you want to play?",
+    "sent_at": "2025-11-13T20:14:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s1-2",
+    "chat_room_id": "c-s1",
+    "sender_id": "u-raka",
+    "content": "Splendor please 🙏",
+    "sent_at": "2025-11-13T20:20:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s1-3",
+    "chat_room_id": "c-s1",
+    "sender_id": "u-lina",
+    "content": "I can bring Dixit. Is there parking near Kopi Ruang?",
+    "sent_at": "2025-11-13T20:31:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s1-4",
+    "chat_room_id": "c-s1",
+    "sender_id": "u-bima",
+    "content": "Bima joined the session",
+    "sent_at": "2025-11-13T20:45:00+07:00",
+    "unsent_at": null,
+    "kind": "system"
+  },
+  {
+    "id": "m-s1-5",
+    "chat_room_id": "c-s1",
+    "sender_id": "u-alvin",
+    "content": "Yes, there's parking in front. See you at 7!",
+    "sent_at": "2025-11-14T09:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s1-6",
+    "chat_room_id": "c-s1",
+    "sender_id": "u-nadia",
+    "content": "See you at 7!",
+    "sent_at": "2025-11-14T18:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s11-1",
+    "chat_room_id": "c-s11",
+    "sender_id": "u-alvin",
+    "content": "Hi all! Does anyone have a spare racket? Mine has a broken string.",
+    "sent_at": "2025-11-13T20:14:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s11-2",
+    "chat_room_id": "c-s11",
+    "sender_id": "u-raka",
+    "content": "I have one, I'll bring it.",
+    "sent_at": "2025-11-13T20:20:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s11-3",
+    "chat_room_id": "c-s11",
+    "sender_id": "u-lina",
+    "content": "Which court are we on?",
+    "sent_at": "2025-11-13T20:31:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s11-4",
+    "chat_room_id": "c-s11",
+    "sender_id": "u-bima",
+    "content": "Bima joined the session",
+    "sent_at": "2025-11-13T20:45:00+07:00",
+    "unsent_at": null,
+    "kind": "system"
+  },
+  {
+    "id": "m-s11-5",
+    "chat_room_id": "c-s11",
+    "sender_id": "u-alvin",
+    "content": "Thanks Raka! See you tomorrow.",
+    "sent_at": "2025-11-14T09:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s11-6",
+    "chat_room_id": "c-s11",
+    "sender_id": "u-raka",
+    "content": "Court 3, bring water",
+    "sent_at": "2025-11-14T14:20:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s13-1",
+    "chat_room_id": "c-s13",
+    "sender_id": "u-alvin",
+    "content": "Hi! Do we need to bring our own bibs?",
+    "sent_at": "2025-11-12T20:14:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s13-2",
+    "chat_room_id": "c-s13",
+    "sender_id": "u-raka",
+    "content": "No need, I have two sets.",
+    "sent_at": "2025-11-12T20:20:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s13-3",
+    "chat_room_id": "c-s13",
+    "sender_id": "u-lina",
+    "content": "Is the pitch indoor?",
+    "sent_at": "2025-11-12T20:31:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s13-4",
+    "chat_room_id": "c-s13",
+    "sender_id": "u-bima",
+    "content": "Bima joined the session",
+    "sent_at": "2025-11-12T20:45:00+07:00",
+    "unsent_at": null,
+    "kind": "system"
+  },
+  {
+    "id": "m-s13-5",
+    "chat_room_id": "c-s13",
+    "sender_id": "u-alvin",
+    "content": "Great, see you Sunday.",
+    "sent_at": "2025-11-13T09:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s13-6",
+    "chat_room_id": "c-s13",
+    "sender_id": "u-raka",
+    "content": "Bibs provided",
+    "sent_at": "2025-11-13T18:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s9-1",
+    "chat_room_id": "c-s9",
+    "sender_id": "u-lina",
+    "content": "Welcome! Rackets are provided, just bring sports shoes.",
+    "sent_at": "2025-11-11T19:00:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s9-2",
+    "chat_room_id": "c-s9",
+    "sender_id": "u-alvin",
+    "content": "Thanks! Is there parking at Senayan Padel?",
+    "sent_at": "2025-11-11T19:20:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s9-3",
+    "chat_room_id": "c-s9",
+    "sender_id": "u-lina",
+    "content": "Only 2 of us so far, I'll move it to Sunday so more people can join.",
+    "sent_at": "2025-11-13T16:25:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s9-4",
+    "chat_room_id": "c-s9",
+    "sender_id": "u-lina",
+    "content": "Lina rescheduled the session to Sun 16 Nov",
+    "sent_at": "2025-11-13T16:30:00+07:00",
+    "unsent_at": null,
+    "kind": "system"
+  },
+  {
+    "id": "m-s12-1",
+    "chat_room_id": "c-s12",
+    "sender_id": "u-raka",
+    "content": "Who's in for Saturday?",
+    "sent_at": "2025-11-06T19:00:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s12-2",
+    "chat_room_id": "c-s12",
+    "sender_id": "u-alvin",
+    "content": "I'm in!",
+    "sent_at": "2025-11-06T19:15:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s12-3",
+    "chat_room_id": "c-s12",
+    "sender_id": "u-raka",
+    "content": "Only 4 of us so far, I'll move it to next Sunday.",
+    "sent_at": "2025-11-08T15:25:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s12-4",
+    "chat_room_id": "c-s12",
+    "sender_id": "u-raka",
+    "content": "Raka rescheduled the session to Sun 16 Nov",
+    "sent_at": "2025-11-08T15:30:00+07:00",
+    "unsent_at": null,
+    "kind": "system"
+  },
+  {
+    "id": "m-s5-1",
+    "chat_room_id": "c-s5",
+    "sender_id": "u-kevin",
+    "content": "Room booked for 3 hours. Song requests welcome!",
+    "sent_at": "2025-11-19T19:10:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s5-2",
+    "chat_room_id": "c-s5",
+    "sender_id": "u-alvin",
+    "content": "Count me in 🎤",
+    "sent_at": "2025-11-19T19:30:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s5-3",
+    "chat_room_id": "c-s5",
+    "sender_id": "u-kevin",
+    "content": "Only 2 of us so far, I'll move it to Friday so more people can come.",
+    "sent_at": "2025-11-20T19:01:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s5-4",
+    "chat_room_id": "c-s5",
+    "sender_id": "u-kevin",
+    "content": "Kevin rescheduled the session to Fri 21 Nov",
+    "sent_at": "2025-11-20T19:02:00+07:00",
+    "unsent_at": null,
+    "kind": "system"
+  },
+  {
+    "id": "m-sunmori-1",
+    "chat_room_id": "c-sunmori",
+    "sender_id": "u-bima",
+    "content": "Made a group for our Sunday rides 🏍️",
+    "sent_at": "2025-11-12T21:00:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-sunmori-2",
+    "chat_room_id": "c-sunmori",
+    "sender_id": "u-dimas",
+    "content": "Nice one, Bima!",
+    "sent_at": "2025-11-12T21:05:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-sunmori-3",
+    "chat_room_id": "c-sunmori",
+    "sender_id": "u-alvin",
+    "content": "Anyone up for a ride this weekend?",
+    "sent_at": "2025-11-13T20:14:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-sunmori-4",
+    "chat_room_id": "c-sunmori",
+    "sender_id": "u-raka",
+    "content": "Count me in!",
+    "sent_at": "2025-11-13T20:20:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-sunmori-5",
+    "chat_room_id": "c-sunmori",
+    "sender_id": "u-lina",
+    "content": "Me too. Puncak again or somewhere new?",
+    "sent_at": "2025-11-13T20:31:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-sunmori-6",
+    "chat_room_id": "c-sunmori",
+    "sender_id": "u-bima",
+    "content": "Bima added Sari to the group",
+    "sent_at": "2025-11-13T20:40:00+07:00",
+    "unsent_at": null,
+    "kind": "system"
+  },
+  {
+    "id": "m-sunmori-7",
+    "chat_room_id": "c-sunmori",
+    "sender_id": "u-alvin",
+    "content": "Let's do Puncak, the weather looks good.",
+    "sent_at": "2025-11-14T09:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-sunmori-8",
+    "chat_room_id": "c-sunmori",
+    "sender_id": "u-bima",
+    "content": "Sunday 06:00 at BSD?",
+    "sent_at": "2025-11-14T17:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-dm-tika-1",
+    "chat_room_id": "c-dm-tika",
+    "sender_id": "u-tika",
+    "content": "Thanks for hosting last night, it was fun!",
+    "sent_at": "2025-11-08T09:20:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-dm-tika-2",
+    "chat_room_id": "c-dm-tika",
+    "sender_id": "u-alvin",
+    "content": "Glad you came! See you next time.",
+    "sent_at": "2025-11-08T09:45:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-dm-tika-3",
+    "chat_room_id": "c-dm-tika",
+    "sender_id": "u-tika",
+    "content": "Coming to the Morning Run on Sunday?",
+    "sent_at": "2025-11-14T15:12:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-dm-raka-1",
+    "chat_room_id": "c-dm-raka",
+    "sender_id": "u-raka",
+    "content": "Bibs are provided on Sunday, just bring your shoes.",
+    "sent_at": "2025-11-14T14:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-dm-raka-2",
+    "chat_room_id": "c-dm-raka",
+    "sender_id": "u-alvin",
+    "content": "Nice. See you at the arena at 4!",
+    "sent_at": "2025-11-14T14:10:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-dm-sari-1",
+    "chat_room_id": "c-dm-sari",
+    "sender_id": "u-alvin",
+    "content": "A few clips from Friday's game night",
+    "sent_at": "2025-11-11T17:55:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-dm-sari-2",
+    "chat_room_id": "c-dm-sari",
+    "sender_id": "u-sari",
+    "content": "Thanks for hosting!",
+    "sent_at": "2025-11-11T18:20:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-dm-andre-1",
+    "chat_room_id": "c-dm-andre",
+    "sender_id": "u-andre",
+    "content": "Hi! Is Board Game Night still open?",
+    "sent_at": "2025-11-14T17:25:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-dm-lina-1",
+    "chat_room_id": "c-dm-lina",
+    "sender_id": "u-lina",
+    "content": "Are you joining padel on Sunday?",
+    "sent_at": "2025-11-13T18:00:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s17-0",
+    "chat_room_id": "c-s17",
+    "sender_id": "u-bima",
+    "content": "Bima joined the session",
+    "sent_at": "2025-11-10T19:50:00+07:00",
+    "unsent_at": null,
+    "kind": "system"
+  },
+  {
+    "id": "m-s17-1",
+    "chat_room_id": "c-s17",
+    "sender_id": "u-alvin",
+    "content": "Hi all! We meet at the main parking area of The Breeze.",
+    "sent_at": "2025-11-10T20:14:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s17-2",
+    "chat_room_id": "c-s17",
+    "sender_id": "u-bima",
+    "content": "Nice, I'll bring the Civic.",
+    "sent_at": "2025-11-10T20:20:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s17-3",
+    "chat_room_id": "c-s17",
+    "sender_id": "u-bima",
+    "content": "Is there a route after the meetup or do we just hang out?",
+    "sent_at": "2025-11-10T20:31:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s17-4",
+    "chat_room_id": "c-s17",
+    "sender_id": "u-alvin",
+    "content": "Just hanging out and coffee this time.",
+    "sent_at": "2025-11-11T09:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s17-5",
+    "chat_room_id": "c-s17",
+    "sender_id": "u-bima",
+    "content": "Sounds good. See you tomorrow!",
+    "sent_at": "2025-11-11T18:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s19-0",
+    "chat_room_id": "c-s19",
+    "sender_id": "u-sari",
+    "content": "Sari joined the session",
+    "sent_at": "2025-11-09T19:50:00+07:00",
+    "unsent_at": null,
+    "kind": "system"
+  },
+  {
+    "id": "m-s19-1",
+    "chat_room_id": "c-s19",
+    "sender_id": "u-alvin",
+    "content": "Hi all! We'll taste four single origins. Any requests?",
+    "sent_at": "2025-11-09T20:14:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s19-2",
+    "chat_room_id": "c-s19",
+    "sender_id": "u-sari",
+    "content": "Something fruity please!",
+    "sent_at": "2025-11-09T20:20:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s19-3",
+    "chat_room_id": "c-s19",
+    "sender_id": "u-nadia",
+    "content": "Is there parking at the venue?",
+    "sent_at": "2025-11-09T20:31:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s19-4",
+    "chat_room_id": "c-s19",
+    "sender_id": "u-alvin",
+    "content": "Yes, there's parking in front. See you at 10!",
+    "sent_at": "2025-11-10T09:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  },
+  {
+    "id": "m-s19-5",
+    "chat_room_id": "c-s19",
+    "sender_id": "u-sari",
+    "content": "See you at 10!",
+    "sent_at": "2025-11-10T18:02:00+07:00",
+    "unsent_at": null,
+    "kind": "text"
+  }
 ]

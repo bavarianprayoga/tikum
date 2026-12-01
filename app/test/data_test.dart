@@ -726,7 +726,8 @@ void main() {
         expect(first.subtitle, '5 participants · Fri 14 Nov, 19:00');
         expect(pinnedSessionDetail(first.session!), 'Kopi Ruang · 5/8 · Free');
 
-        final active = list.where((c) => !c.isArchived).toList();
+        // The Figma inbox (7a) shows these 7; older host chats follow below.
+        final active = list.where((c) => !c.isArchived).take(7).toList();
         expect(active.map((c) => c.title).toList(), [
           'Board Game Night',
           'Sunmori Crew',
