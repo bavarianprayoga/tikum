@@ -7,11 +7,13 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
-    // Each file boots the API: two pools of up to 10 connections, and
-    // pg-boss workers that poll every queue (5 per delivery queue). One file
-    // per CPU core (vitest's default) exhausts local Supabase's 100
-    // connections on a many-core machine, so files run four at a time.
-    maxWorkers: 4,
+    // Each file boots the API with two pools of up to 10 connections (the
+    // pg-boss workers poll every queue, 5 per delivery queue, so both fill).
+    // Local Supabase allows 100 and its own services hold about 40 once
+    // Storage has served uploads, so two files at a time stay under the
+    // limit; one file per CPU core (vitest's default) doesn't on a
+    // many-core machine.
+    maxWorkers: 2,
     // Setup-heavy tests (discovery's search fixtures take about 2 s alone)
     // run several times slower while other files share the database.
     testTimeout: 15_000,
