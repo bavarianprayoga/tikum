@@ -1,15 +1,15 @@
 # Notifications
 
-What creates a notification, who receives it, and how push is delivered. Thesis: Fungsi 9 (notifikasi), Tabel 3.27 (`notifications`), Tabel 3.37 (jobs); design decisions 2 and 2.3. The feed endpoints are in [api/notifications.md](api/notifications.md).
+What creates a notification, who receives it, and how push is delivered. Thesis: Fungsi 9 (notifikasi), Tabel 3.31 (`notifications`), Tabel 3.39 (jobs). The feed endpoints are in [api/notifications.md](api/notifications.md).
 
 ## Channels
 
 | Channel | What it carries | Controlled by |
 | --- | --- | --- |
-| In-app feed | Every notification, always (design decision 2.3) | Nothing. Rows are always created. |
+| In-app feed | Every notification, always | Nothing. Rows are always created. |
 | Push (FCM) | Notifications and chat messages | `notification_settings` (settings type) |
 
-Tikum sends no email notifications. Chat messages never create notification rows ([Chat messages](#chat-messages)).
+Tikum sends no email notifications: Firebase Cloud Messaging only sends push, and email would need a mail provider, a verified sender and an unsubscribe link, while push and the feed already carry every notification. The account's email address is for signing in only. Chat messages never create notification rows ([Chat messages](#chat-messages)).
 
 ## How a notification is created
 
@@ -28,7 +28,7 @@ The caller never notifies themselves. When the actor is also a recipient (a host
 
 ## Types
 
-Settings types are the Settings toggles (design decision 2.3). Tabs are the Notifications screen tabs (design decision 2). "Needs action" is computed when the feed is read ([Notification](api/objects.md#notification)).
+Settings types are the push toggles in [Settings](../frontend/app-structure.md#settings). Tabs are the Notifications screen tabs ([app-structure.md § Navigation](../frontend/app-structure.md#navigation)). "Needs action" is computed when the feed is read ([Notification](api/objects.md#notification)).
 
 | `type` | Tab | Settings type | Recipient | Created when | Push | Needs action |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -39,21 +39,21 @@ Settings types are the Settings toggles (design decision 2.3). Tabs are the Noti
 | `request_rejected` | sessions | `session_updates` | Requester | The host rejects | yes | — |
 | `request_expired` | sessions | `session_updates` | Requester | Still pending at the deadline | yes | — |
 | `session_updated` | sessions | `session_updates` | Joined participants and pending requesters; at confirmation, the host too, unless the host's edit confirmed it | A regular edit that changes a field; the session is confirmed | yes | — |
-| `price_changed` | sessions | `session_updates` | Remaining joined participants, the host included | Someone leaves a `split_total` session and `fee_per_person.current` rises (design decision 9) | yes | — |
+| `price_changed` | sessions | `session_updates` | Remaining joined participants, the host included | Someone leaves a `split_total` session and `fee_per_person.current` rises | yes | — |
 | `session_cancelled` | sessions | `session_updates` | Joined participants and pending requesters; on a system cancellation, the host too | The host cancels or deletes their account; auto-cancel at the deadline; cancellation at start | yes | — |
-| `under_minimum` | sessions | `session_updates` | Host | Deadline passed below the minimum, `auto_cancel` off (design decision 6) | yes | Until the host reschedules or cancels, or the session starts |
+| `under_minimum` | sessions | `session_updates` | Host | Deadline passed below the minimum, `auto_cancel` off | yes | Until the host reschedules or cancels, or the session starts |
 | `invitation` | sessions | `invitations` | Invitee | The host invites a friend; a reschedule invites old participants | yes | While the invitation is `pending` and valid |
 | `session_reminder` | sessions | `reminders` | Host and joined participants | [Reminder jobs](jobs.md#session-reminder) | yes | — |
 | `friend_request` | friends | `invitations` | Addressee | A friend request is sent | yes | While the request is `pending` |
-| `friend_accepted` | friends | `invitations` | Requester | The request is accepted (design decision 17) | yes | — |
+| `friend_accepted` | friends | `invitations` | Requester | The request is accepted | yes | — |
 | `report_reviewed` | system | — | Reporter | *Reserved.* Needs the admin review tool (out of scope for v1) | — | — |
 | `password_changed` | system | — | The user | *Reserved.* Password changes happen in Supabase Auth, not the API | — | — |
 | `message_request_removed` | system | — | Sender | *Reserved.* Not specified yet | — | — |
 | `terms_updated` | system | — | Everyone | *Reserved.* Needs an admin tool | — | — |
 
-The System tab types come from design decision 2 and the app's mock data. They're in the `type` check constraint so the feed can show them, but no API code path creates them in v1.
+The System tab types come from the Notifications screen ([app-structure.md § Navigation](../frontend/app-structure.md#navigation)) and the app's mock data. They're in the `type` check constraint so the feed can show them, but no API code path creates them in v1.
 
-"Push" is a proposal. Design decision 2 names request approved, session cancelled and price changed as the important ones that are also pushed. The table extends that to every type the recipient has to act on or would want to know about away from the app. Joins and leaves only appear in the feed, because a host of a 20-person session would otherwise get 20 pushes. Whether these defaults hold is part of design decision 18 ("which toggles are on by default").
+"Push" is a proposal: every type the recipient has to act on or would want to know about away from the app, such as request approved, session cancelled and price changed. Joins and leaves only appear in the feed, because a host of a 20-person session would otherwise get 20 pushes. Whether these defaults hold is an [open item](../README.md#open-items).
 
 The `recommendations` settings type has no notification type yet. The toggle exists in Settings (push only), but nothing in the design says what a recommendation notification is or when it's sent.
 
@@ -94,7 +94,7 @@ The implemented templates (`{when}` is "Sun 15 Nov at 19:00", `{time}` the time 
 | `friend_request` | | {actor} sent you a friend request. |
 | `friend_accepted` | `PATCH /friends/{id}`, or a request back to the requester | {actor} accepted your friend request. |
 
-A reschedule invitation names the old session, which the invitee joined, and `{when}` is the new session's start; "rescheduled" is used only when the start moved (design decision 6.2). Its `session_id` is the new session.
+A reschedule invitation names the old session, which the invitee joined, and `{when}` is the new session's start; "rescheduled" is used only when the start moved ([app-structure.md § Rescheduled or replaced](../frontend/app-structure.md#rescheduled-or-replaced)). Its `session_id` is the new session.
 
 `{fee}` is the new `fee_per_person.current` in rupiah, written short. `actor_id` of `price_changed` is the participant who left.
 
@@ -168,16 +168,16 @@ A message with a `notification` block is shown by Android when the app is in the
 
 ## Chat messages
 
-Design decision 2: the Inbox is the only place for messages. A message therefore creates no notification row, only push, through `chat-message-push` ([jobs.md](jobs.md#chat-message-push)).
+The Inbox is the only place for messages ([app-structure.md § Navigation](../frontend/app-structure.md#navigation)). A message therefore creates no notification row, only push, through `chat-message-push` ([jobs.md](jobs.md#chat-message-push)).
 
 | Recipient | Push |
 | --- | --- |
 | Members of the room except the sender | Yes, when `messages` push is on and the room isn't muted (`chat_members.is_muted`) |
 | A member who blocked the sender (session and group chats) | No |
 | Recipient of a pending message request | One push for the first message ("Kevin wants to send you a message"), none for further messages in the same request |
-| Sender of a pending message request | Never learns the request was read (design decision 2.2), and gets no push about it |
+| Sender of a pending message request | Never learns the request was read ([chats.md § Message requests](api/chats.md#message-requests)), and gets no push about it |
 
-Format: title is the room name (session name, group name, or the sender's name for direct messages), body is "Kevin: Parking is behind the hall." in groups and session chats, or the text alone in direct messages. Media without a caption reads "Photo", "Video" or "3 items" (design decision 16). A body over 1,000 bytes is cut between characters and ends with "…": FCM rejects a message over 4,096 bytes, and `content` holds up to 4,000 characters. `data` = `{ type: "message", chat_room_id, message_id }`. `tag` = `chat:{chat_room_id}`, so a room has one entry in the tray. `channelId` = `messages`.
+Format: title is the room name (session name, group name, or the sender's name for direct messages), body is "Kevin: Parking is behind the hall." in groups and session chats, or the text alone in direct messages. Media without a caption reads "Photo", "Video" or "3 items", as in the Inbox. A body over 1,000 bytes is cut between characters and ends with "…": FCM rejects a message over 4,096 bytes, and `content` holds up to 4,000 characters. `data` = `{ type: "message", chat_room_id, message_id }`. `tag` = `chat:{chat_room_id}`, so a room has one entry in the tray. `channelId` = `messages`.
 
 Push is skipped for members who have the room open, as far as the API can know: when `chat_members.last_read_at ≥ sent_at` by the time the job runs (the app marks the room read while it's on screen).
 

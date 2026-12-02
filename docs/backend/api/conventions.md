@@ -81,6 +81,7 @@ Spec: [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339), [IANA time zone databa
 ## Money and numbers
 
 - Money is an integer number of rupiah (`fee_amount: 500000`). No decimals, no currency field. Formatting (`Rp500k`) is the app's job.
+- Tikum handles no payment. It shows the fee, and the host collects it outside the app, which keeps payment providers, refunds and payouts out of v1. A host who asks for more than the listed fee can be reported (`asked_for_more_than_listed_fee`, [social.md § POST /reports](social.md#post-reports)).
 - Per-person shares of a `split_total` fee are rounded up to the next rupiah, so the shares never add up to less than the total.
 - Distances are kilometres as a number with one decimal place (`distance_km: 3.2`), straight-line (PostGIS geography distance).
 - Coordinates are WGS 84 decimal degrees: `{ "lat": -6.2722, "lng": 106.7183 }`.

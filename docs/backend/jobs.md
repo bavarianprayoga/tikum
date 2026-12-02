@@ -1,6 +1,6 @@
 # Jobs
 
-Work that happens at a point in time or outside the request, run by [pg-boss](https://pgboss.io/) inside the API process. pg-boss stores queues and jobs in the same Postgres database (schema `pgboss`), so a job can be created in the same transaction as the change that needs it (thesis Tabel 3.37 and §3.3.4c).
+Work that happens at a point in time or outside the request, run by [pg-boss](https://pgboss.io/) inside the API process. pg-boss stores queues and jobs in the same Postgres database (schema `pgboss`), so a job can be created in the same transaction as the change that needs it (thesis Tabel 3.39 and §3.3.4c).
 
 ## Why pg-boss
 
@@ -68,7 +68,7 @@ await boss.upsert('session-confirmation-deadline', { session_id, expected_at: de
 | --- | --- | --- | --- |
 | [`session-confirmation-deadline`](#session-confirmation-deadline) | Publishing a session; deadline edit | `confirmation_deadline` | Expire pending requests; confirm, auto-cancel or alert the host |
 | [`session-start`](#session-start) | Publishing. Never moved: a new start time is an important edit and creates a new session | `start_time` | Cancel sessions still under the minimum |
-| [`session-end`](#session-end) | Publishing | `end_time` | `confirmed` → `finished` *(added)* |
+| [`session-end`](#session-end) | Publishing | `end_time` | `confirmed` → `finished` |
 | [`session-reminder`](#session-reminder) | Publishing; deadline edit | deadline − 3 h, start − 24 h, start − 1 h | Reminder notifications |
 | [`notification-delivery`](#notification-delivery) | Every notification insert | Immediately | Push (FCM) for one notification |
 | [`chat-message-push`](#chat-message-push) | Every text message insert (not system messages) | Immediately | Push to room members who don't have it muted |
@@ -103,7 +103,7 @@ Delivery jobs check the notification or message row, and skip it when it's gone 
 
 ### `session-confirmation-deadline`
 
-Tabel 3.37 ("Pemeriksaan jumlah peserta minimum" and "Kedaluwarsa permintaan bergabung"), design decisions 6, 6.1 and 9. Tabel 3.37 lists the two as separate jobs at the same instant. They run as one job here, request expiry first, in one transaction, so the minimum check counts the final participants (design decision 6.1). At `confirmation_deadline`, for a session in `open`:
+Tabel 3.39 ("Pemeriksaan tenggat konfirmasi"). Request expiry runs first, in the same transaction, so the minimum check counts the final participants: the deadline is when the count becomes final. At `confirmation_deadline`, for a session in `open`:
 
 1. Pending participations become `expired`. Each requester gets `request_expired`.
 2. Pending invitations become `expired` (no notification).
@@ -113,7 +113,7 @@ Tabel 3.37 ("Pemeriksaan jumlah peserta minimum" and "Kedaluwarsa permintaan ber
 | --- | --- | --- |
 | `filled ≥ min_participants` | `status = confirmed` | Joined participants and host: `session_updated` ("… is confirmed") |
 | below minimum, `auto_cancel = true` | `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message ([chats.md § System messages](api/chats.md#system-messages)) | Joined participants and host: `session_cancelled` |
-| below minimum, `auto_cancel = false` | stays `open` | Host: `under_minimum` (needs action: reschedule or cancel, design decision 6) |
+| below minimum, `auto_cancel = false` | stays `open` | Host: `under_minimum` (needs action: reschedule or cancel; with no action by the start, [`session-start`](#session-start) cancels) |
 
 After the deadline nobody can join or leave ([participation.md](api/participation.md)), so `filled` can only change through the host's regular edits (more `reserved_slots`, a lower `min_participants`). A regular edit on an `open` session after its deadline that brings `filled` to the minimum confirms the session in the same transaction. The joined participants then get the confirmation `session_updated` instead of the edit's, and the host, who made the edit, gets none. If that edit lands before the deadline job runs (the job is retrying, or the edit came within the polling interval), the job finds the session `confirmed` and runs steps 1 and 2 only, so the pending requests still expire.
 
@@ -123,11 +123,11 @@ At `start_time`, for a session still in `open`: it's under the minimum (otherwis
 
 ### `session-end`
 
-*Added.* At `end_time`, `confirmed` → `finished`. No notification. The attendance window (`end_time` + 48 h, design decision 13) is computed from `end_time` and needs no job. The session chat stays writable after the session ends (design decision 13).
+Tabel 3.39 ("Penyelesaian sesi"). At `end_time`, `confirmed` → `finished`. No notification. The attendance window (`end_time` + 48 h, [participation.md § PUT /sessions/{id}/attendance](api/participation.md#put-sessionsidattendance)) is computed from `end_time` and needs no job. The session chat stays writable after the session ends.
 
 ### `session-reminder`
 
-Tabel 3.37 lists reminders. Recipients and instants are design decision 2.3, still marked "proposed, to confirm" in its open items. Data: `{ session_id, expected_at, kind }`.
+Tabel 3.39 ("Pengingat"): three hours before the confirmation deadline, and 24 hours and one hour before the start. The deadline reminder comes while participants can still leave and the host can still invite or approve; the start reminders reduce no-shows. Data: `{ session_id, expected_at, kind }`.
 
 | `kind` | When | Recipients | Condition at run time |
 | --- | --- | --- | --- |
@@ -137,7 +137,7 @@ Tabel 3.37 lists reminders. Recipients and instants are design decision 2.3, sti
 
 "Under the minimum after its deadline" is `open`, `now ≥ confirmation_deadline` and `joined_count + reserved_slots < min_participants`. With the default deadline (`start_time − 1 h`), `start_1h` and the deadline job are due at the same instant and may run in either order, so the condition doesn't depend on the deadline job having run.
 
-Type `session_reminder`, settings type `reminders`. Instants already in the past when the session is published aren't scheduled, and neither is a deadline reminder whose new instant has passed when the deadline is edited (design decision 18: no deadline reminder when the deadline is less than 3 hours away). Recipients are read when the job runs, so someone who joins after the reminder was due doesn't get it. A reminder that runs more than 15 minutes late (the API was down) is dropped instead of delivered out of context.
+Type `session_reminder`, settings type `reminders`. Instants already in the past when the session is published aren't scheduled, and neither is a deadline reminder whose new instant has passed when the deadline is edited: a deadline less than 3 hours away gets no deadline reminder. Recipients are read when the job runs, so someone who joins after the reminder was due doesn't get it. A reminder that runs more than 15 minutes late (the API was down) is dropped instead of delivered out of context.
 
 ## Delivery jobs
 

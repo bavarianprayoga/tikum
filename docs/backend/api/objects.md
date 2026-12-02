@@ -1,6 +1,6 @@
 # Shared objects
 
-Response objects used by more than one endpoint. Columns come from thesis §3.3.4 (Tabel 3.18–3.34); *computed* fields are derived per request and never stored. Types: `uuid`, `string`, `integer`, `number`, `boolean`, `timestamp` (RFC 3339 UTC), `?` = nullable.
+Response objects used by more than one endpoint. Columns come from thesis §3.3.4 (Tabel 3.18–3.36); *computed* fields are derived per request and never stored. Types: `uuid`, `string`, `integer`, `number`, `boolean`, `timestamp` (RFC 3339 UTC), `?` = nullable.
 
 ## Category
 
@@ -13,7 +13,7 @@ Table `categories`.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `id` | integer | |
-| `name` | string | Display label (English, design decision 1.4). |
+| `name` | string | Display label (English, [category rules](reference-data.md#category-rules)). |
 | `slug` | string | Stable key: `sports`, `games`, `automotive`, `food_drinks`, `entertainment`, `creative_learning`, `others`. |
 
 Helper texts ("Badminton, Futsal, Running, Hiking.") and category images are app assets keyed by `slug`.
@@ -30,16 +30,16 @@ Table `areas`: one row per kelurahan.
 | --- | --- | --- |
 | `id` | integer | |
 | `name` | string | Kelurahan. |
-| `district` | string | Kecamatan. Cards show this level (location resolver §7). |
-| `district_code` | string | Kemendagri kecamatan code (`NN.NN.NN`), the key of [District](#district). *Proposed column.* |
+| `district` | string | Kecamatan. Cards show this level ([app-structure.md § Cards and rows](../../frontend/app-structure.md#cards-and-rows)). |
+| `district_code` | string | Kemendagri kecamatan code (`NN.NN.NN`), the key of [District](#district). |
 | `city` | string | City or regency, Indonesian name. |
-| `city_label` | string | English label of the city (`South Jakarta`, `Tangerang Regency`), from `districts.city_label`. *Proposed column.* |
+| `city_label` | string | English label of the city (`South Jakarta`, `Tangerang Regency`), from `districts.city_label`. |
 
 `center` is not exposed. Endpoints that need distances return `distance_km` instead.
 
 ## District
 
-Table `districts`: one row per kecamatan. *Proposed table.* The Home area and the Area filter work at this level (design decision 11, location resolver §8).
+Table `districts`: one row per kecamatan. The Home area and the Area filter work at this level.
 
 ```json
 { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" }
@@ -107,7 +107,7 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `email` | string | *Computed.* From the token's `email` claim (stored in `auth.users`, not `profiles`). |
-| `home_district` | District? | From `home_district_code` (*proposed column*). Its centre is the origin for distances when location is off. |
+| `home_district` | District? | From `home_district_code`. Its centre is the origin for distances when location is off. |
 | `text_size` | `small` \| `default` \| `large` \| `extra_large` | |
 | `theme` | `dark` \| `light` \| `system` | |
 | `message_permission` | `everyone` \| `friends` \| `nobody` | Who may start a direct message with this user. |
@@ -150,7 +150,7 @@ Table `friendships`.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `status` | `pending` \| `accepted` | Declined, cancelled and removed friendships are deleted (design decision 13). |
+| `status` | `pending` \| `accepted` | Declined, cancelled and removed friendships are deleted ([social.md § DELETE /friends/{id}](social.md#delete-friendsid)). |
 | `direction` | `incoming` \| `outgoing` | *Computed.* `incoming`: the caller is `addressee_id`. Accepted friendships keep the original direction. |
 | `user` | ProfileSummary | *Computed.* The other person. |
 | `next_session` | SessionSummary? | *Computed.* Only in `GET /friends?status=accepted`: the friend's soonest `open` or `confirmed` session with `start_time` after now, hosted or joined, that the caller may see ([sessions.md § Visibility](sessions.md#visibility)). |
@@ -215,24 +215,24 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `name` | string? | ≤ 80 characters. Nullable only on drafts. |
 | `description` | string? | ≤ 2000 characters. |
 | `category` | Category? | Nullable only on drafts. |
-| `custom_category` | string? | The activity for `others` (design decision 1.6), ≤ 30 characters. Required when the category is `others`, otherwise `null`. Shown in place of the category label. |
+| `custom_category` | string? | The activity for `others` ([category rules](reference-data.md#category-rules)), ≤ 30 characters. Required when the category is `others`, otherwise `null`. Shown in place of the category label. |
 | `cover_photo_path` / `cover_photo_url` | string? | Path in `session-covers`; URL *computed*. `null` → the app shows the category image. |
 | `start_time`, `end_time` | timestamp? | `end_time > start_time`; may cross midnight. Nullable only on drafts. |
 | `confirmation_deadline` | timestamp? | Defaults to `start_time − 1 h`; never later than that. |
-| `place_id` | string? | Google place id; `null` for a dropped pin. *Proposed column* ([database.md](../database.md#proposed-additions)). |
+| `place_id` | string? | Google place id; `null` for a dropped pin. |
 | `place_name`, `address` | string? | Venue name and address as confirmed by the host. |
 | `location` | `{lat, lng}`? | The pin. Stored as `geography(Point)`. |
 | `location_note` | string? | ≤ 200 characters ("Court 3, 2nd floor"). |
 | `area` | Area? | From `area_id`. |
 | `fee_type` | `free` \| `per_person` \| `split_total` | |
 | `fee_amount` | integer | Rupiah. `0` for `free`; per person for `per_person`; total for `split_total`. |
-| `min_participants`, `max_participants` | integer | Include the host (decision 5.4) and reserved spots (decision 5.10). `2 ≤ min ≤ max ≤ 100`. |
+| `min_participants`, `max_participants` | integer | Include the host and reserved spots ([participation.md § Capacity](participation.md#capacity)). `2 ≤ min ≤ max ≤ 100`. |
 | `reserved_slots` | integer | Spots for people outside the app. `0 ≤ reserved_slots ≤ max − joined_count`. |
 | `privacy` | `open` \| `request` \| `friend_only` | |
 | `auto_cancel` | boolean | |
 | `cancel_reason` | string? | Host's reason, or a reserved value: `under_minimum` for system cancellations, `account_deleted` when the host deleted their account ([me.md](me.md#delete-me)). |
 | `rescheduled_from_id` | uuid? | The session this one replaced. |
-| `updated_at` | timestamp | Last change. Drafts are listed by it. *Proposed column.* |
+| `updated_at` | timestamp | Last change. Drafts are listed by it. |
 
 ### Computed fields
 
@@ -241,7 +241,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `joined_count` | integer | Participations with status `joined`, host included. Reserved spots excluded. |
 | `available_slots` | integer? | `max(0, max_participants − joined_count − reserved_slots)`. `null` for a draft without `max_participants`. |
 | `fee_per_person` | `{min, max, current}`? | `free`: all `0`. `per_person`: all `fee_amount`. `split_total`: `min = ⌈fee / max_participants⌉`, `max = ⌈fee / min_participants⌉`, `current = ⌈fee / max(joined_count + reserved_slots, min_participants)⌉`. `null` for a draft without `fee_type`, or a `split_total` draft without both participant limits. |
-| `distance_km` | number? | From the request's `lat`/`lng`, else from the centre of the caller's home district, else `null`. `null` for ended, cancelled and rescheduled sessions (location resolver §7). |
+| `distance_km` | number? | From the request's `lat`/`lng`, else from the centre of the caller's home district, else `null`. `null` for ended, cancelled and rescheduled sessions. |
 | `is_host` | boolean | |
 | `my_participation_status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` \| null | The caller's `participations.status`. The host reads `joined`, except on a draft (`null`: drafts have no participations). |
 | `my_invitation` | Invitation? | The caller's latest invitation to this session (by `sent_at`), when it's `pending` or `declined` and the session is still joinable (`open` or `confirmed`, `now < start_time`). |
@@ -250,10 +250,10 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `participants_preview` | ProfileSummary[] | Up to 6 joined participants for the avatar stack: the caller first when joined, then the host, then by `joined_at`. |
 | `chat_room_id` | uuid? | The session chat, when the caller is a member (host or `joined`). Otherwise `null`. |
 | `rescheduled_to` | `{id, start_time}`? | The session that replaced this one (`status = rescheduled`). |
-| `rescheduled_from` | `{id, start_time}`? | The session this one replaced. The app chooses "Rescheduled" or "Replaced" wording by comparing the two `start_time` values (design decision 6.2). |
+| `rescheduled_from` | `{id, start_time}`? | The session this one replaced. The app chooses "Rescheduled" or "Replaced" wording by comparing the two `start_time` values ([app-structure.md § Rescheduled or replaced](../../frontend/app-structure.md#rescheduled-or-replaced)). |
 | `replacement_changes` | string[]? | Only when `rescheduled_to` or `rescheduled_from` is set: the field names that differ between the two sessions (`place_name`, `fee_amount`, …), as named in the `POST /sessions` body (`category_id`, `area_id`) and in its order. `cover_photo_path` isn't compared. A session that is both a replacement and replaced compares with `rescheduled_to`. Used for "Dimas changed the venue to GOR Cilandak." |
 
-Drafts are only visible to their host. All nullable "Nullable only on drafts" fields are guaranteed non-null for every other status. A draft whose `start_time` has passed reads with `start_time`, `end_time` and `confirmation_deadline` set to `null` from every endpoint (design decision 5.8), and loses them on its next `PATCH`.
+Drafts are only visible to their host. All nullable "Nullable only on drafts" fields are guaranteed non-null for every other status. A draft whose `start_time` has passed reads with `start_time`, `end_time` and `confirmation_deadline` set to `null` from every endpoint, and loses them on its next `PATCH`.
 
 ### Lifecycle
 
@@ -313,7 +313,7 @@ An entry of `GET /sessions/{id}/participants`. Table `participations` plus the u
 | `joined_at` | timestamp? | When the status became `joined`. |
 | `attended` | boolean? | Recorded by the host after start. `null` until recorded. |
 | `is_host` | boolean | *Computed.* |
-| `attendance` | `{attended_count, recorded_count}` | *Computed.* The user's overall record, so the host can judge a request (design decision 10). |
+| `attendance` | `{attended_count, recorded_count}` | *Computed.* The user's overall record, so the host can judge a request. |
 
 ## Invitation
 
@@ -335,7 +335,7 @@ Table `invitations`.
 | --- | --- | --- |
 | `source` | `reschedule` \| `friend` | |
 | `status` | `pending` \| `accepted` \| `declined` \| `expired` | |
-| `valid_until` | timestamp | *Computed.* The session's `confirmation_deadline`. The invitation also stops being valid earlier when the session fills up (design decision 8). |
+| `valid_until` | timestamp | *Computed.* The session's `confirmation_deadline`. The invitation also stops being valid earlier when the session fills up ([participation.md § PATCH /invitations/{id}](participation.md#patch-invitationsid)). |
 | `invited_by` | ProfileSummary? | *Computed.* The host for `friend` invitations (the same object as the session's `host`); `null` for `reschedule`. |
 
 ## ChatRoom
@@ -378,11 +378,11 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `member_count` | integer | *Computed.* |
 | `members_preview` | ProfileSummary[] | *Computed.* Group chats: up to 3 members other than the caller, by `joined_at`, then user id. Empty for other rooms. |
 | `request_status` | `pending` \| `accepted` \| `declined` \| null | Direct chats started by a non-friend. `null` otherwise. |
-| `is_incoming_request` | boolean | *Computed.* `request_status = pending` and `created_by` (*proposed column*, the user who started the room) isn't the caller. The room is listed under Requests. |
+| `is_incoming_request` | boolean | *Computed.* `request_status = pending` and `created_by` (the user who started the room) isn't the caller. The room is listed under Requests. |
 | `is_archived` | boolean | Read-only. Session chats of cancelled or rescheduled sessions. |
 | `is_muted` | boolean | The caller's `chat_members.is_muted`. |
 | `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`, all of them when it's `null`. System messages don't count; unsent text messages do. |
-| `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items" (design decision 16). |
+| `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". |
 
 `GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id:
 
@@ -392,7 +392,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 ]
 ```
 
-`last_read_at` drives read receipts. It's `null` for the recipient of a pending request until they reply (design decision 2.2).
+`last_read_at` drives read receipts. It's `null` for the recipient of a pending request until they reply ([chats.md § Message requests](chats.md#message-requests)).
 
 ## Message
 
@@ -429,17 +429,17 @@ Tables `messages` and `message_attachments`.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `sender` | ProfileSummary | The author; for a system message, the person who caused the event. |
-| `kind` | `text` \| `system` | `system`: a centred event line ([chats.md § System messages](chats.md#system-messages)). *Proposed column.* |
-| `event` | string? | System messages only: `group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`. `null` for text messages. *Proposed column.* |
-| `subject` | ProfileSummary? | *Computed* from `subject_id` (*proposed column*). The second person of a `member_added` event (who was added). `null` otherwise. |
+| `kind` | `text` \| `system` | `system`: a centred event line ([chats.md § System messages](chats.md#system-messages)). |
+| `event` | string? | System messages only: `group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`. `null` for text messages. |
+| `subject` | ProfileSummary? | *Computed* from `subject_id`. The second person of a `member_added` event (who was added). `null` otherwise. |
 | `content` | string? | ≤ 4000 characters. `null` for attachment-only messages, unsent messages and system messages. |
 | `unsent_at` | timestamp? | Set when the sender unsends. `content` and `attachments` are then empty. |
 | `attachments` | Attachment[] | At most 10, in the order they were sent (`message_attachments.position`). |
 | `attachments[].media_type` | `photo` \| `video` | |
 | `attachments[].url` / `url_expires_at` | string / timestamp | *Computed.* Signed download URL, valid 1 hour ([storage.md](../storage.md#reading-files)). The app caches files by `file_path`, not by URL. |
-| `attachments[].thumbnail_path` / `thumbnail_url` | string? | Videos: a JPEG poster frame made by the app and uploaded next to the video, shown with the play button before the video loads (design decision 13 lists `thumbnail_url`). `null` for photos. URL signed like `url`. *Proposed column.* |
-| `attachments[].duration_seconds` | integer? | Videos (≤ 60, design decision 16). *Proposed column.* |
-| `attachments[].width`, `height` | integer? | Pixel size, for layout before the image loads. *Proposed columns.* |
+| `attachments[].thumbnail_path` / `thumbnail_url` | string? | Videos: a JPEG poster frame made by the app and uploaded next to the video, shown with the play button before the video loads. `null` for photos. URL signed like `url`. |
+| `attachments[].duration_seconds` | integer? | Videos (≤ 60). |
+| `attachments[].width`, `height` | integer? | Pixel size, for layout before the image loads. |
 
 ## Notification
 
@@ -463,9 +463,9 @@ Table `notifications`.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `type` | string | See the catalogue in [notifications.md](../notifications.md#types). |
-| `tab` | `sessions` \| `friends` \| `system` | *Computed* from `type` (design decision 2), as in the [types table](../notifications.md#types). |
+| `tab` | `sessions` \| `friends` \| `system` | *Computed* from `type`, as in the [types table](../notifications.md#types). |
 | `content` | string | Rendered when created. Also used as the push body. |
 | `session` | SessionSummary? | From `session_id`. |
-| `actor` | ProfileSummary? | The user who caused it. From `actor_id` (*proposed column*). |
+| `actor` | ProfileSummary? | The user who caused it. From `actor_id`. |
 | `needs_action` | boolean | *Computed* on every read. The notification still asks for an answer: a pending valid invitation, a pending friend request, a pending join request before the deadline, or an under-minimum session the host hasn't rescheduled or cancelled and that hasn't started. The exact rules are in [notifications.md § GET /notifications](notifications.md#get-notifications). |
 | `refs` | object | *Computed.* Ids needed to act from the notification, only the keys that apply (`{}` otherwise): `requester_id` (join request), `invitation_id` (the recipient's latest invitation to the session), `friendship_id` (friend request or accepted, while the friendship exists). |

@@ -23,7 +23,7 @@ const PREFIX =
 
 /**
  * Finds the `areas` row for a Google address (docs/backend/api/reference-data.md
- * § Area matching, location resolver §5). Names are compared normalised, so
+ * § Area matching). Names are compared normalised, so
  * Google's "Paku Jaya" matches Kemendagri's "Pakujaya".
  */
 export class AreaMatcher {

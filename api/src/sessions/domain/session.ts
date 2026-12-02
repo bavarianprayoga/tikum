@@ -103,10 +103,13 @@ const REQUIRED: readonly Field[] = [
 
 const HOUR_MS = 60 * 60 * 1000;
 
-/** Attendance can be recorded until this long after `end_time` (design decision 10). */
+/**
+ * Attendance can be recorded until this long after `end_time`
+ * (participation.md § PUT /sessions/{id}/attendance).
+ */
 const ATTENDANCE_WINDOW_MS = 48 * HOUR_MS;
 
-/** `cancel_reason` of a system cancellation (database.md § Proposed additions). */
+/** `cancel_reason` of a system cancellation (database.md § sessions). */
 export const UNDER_MINIMUM = 'under_minimum';
 
 /** `cancel_reason` of a session cancelled because its host deleted their account (me.md § DELETE /me). */
@@ -453,7 +456,7 @@ export class Session {
    * `POST /sessions/{id}/join`, checks 3–7 in order (participation.md):
    * joinable, before the deadline, a friend on `friend_only`, not rejected,
    * a free spot. An invited caller skips checks 5 and 6 and joins directly,
-   * as `PATCH /invitations/{id}` does (design decision 8.3). Returns the
+   * as `PATCH /invitations/{id}` does (participation.md). Returns the
    * status the caller gets.
    */
   checkJoin(caller: JoinContext, now: Date): 'joined' | 'pending' {
@@ -513,9 +516,9 @@ export class Session {
   /**
    * A joined participant leaves: allowed on an `open` or `confirmed`
    * session (a cancelled or rescheduled one keeps its participants and its
-   * archived chat), before the deadline only (design decision 9). Returns
-   * whether `fee_per_person.current` rose, which only happens on
-   * `split_total`.
+   * archived chat), before the deadline only (participation.md § POST
+   * /sessions/{id}/leave). Returns whether `fee_per_person.current` rose,
+   * which only happens on `split_total`.
    */
   release(now: Date): boolean {
     if (this.state.status !== 'open' && this.state.status !== 'confirmed')
@@ -537,7 +540,7 @@ export class Session {
   }
 
   /**
-   * `PUT /sessions/{id}/attendance` (design decision 10): `confirmed` or
+   * `PUT /sessions/{id}/attendance` (participation.md): `confirmed` or
    * `finished`, from `start_time` until 48 hours after `end_time`, both
    * instants included.
    */
@@ -622,7 +625,7 @@ export class Session {
   /**
    * `POST /sessions/{id}/reschedule` (UC-07): the replacement, `open` with
    * the host joined, and this session `rescheduled`. The replacement copies
-   * this session's fields, `reserved_slots` included (design decision 5.10),
+   * this session's fields, `reserved_slots` included (sessions.md § POST /sessions/{id}/reschedule),
    * with `fields` applied as on a draft (`null` clears). Two fields aren't
    * copied: `confirmation_deadline` is the body's, else the new
    * `start_time − 1 h`, and `cover_photo_path` is `cover`, the copy of this
@@ -775,8 +778,8 @@ export class Session {
    */
   private change(fields: SessionPatch, publish: boolean, rules: SessionRules) {
     const next = { ...this.state };
-    // A draft whose start has passed has no times any more (design decision
-    // 5.8, me.md § GET /me/sessions).
+    // A draft whose start has passed has no times any more (me.md § GET
+    // /me/sessions).
     if (next.startTime !== null && next.startTime <= rules.now) {
       next.startTime = null;
       next.endTime = null;

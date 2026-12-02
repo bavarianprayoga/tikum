@@ -1,6 +1,6 @@
 # Chats
 
-Session chats, direct messages, group chats and message requests. Thesis: UC-08 (Mengirim pesan sesi), Fungsi 8; design decisions 2.2 and 16. Response objects: [ChatRoom](objects.md#chatroom), [Message](objects.md#message).
+Session chats, direct messages, group chats and message requests. Thesis: UC-08 (Mengirim pesan sesi), Fungsi 8. Screens: [app-structure.md § Inbox](../../frontend/app-structure.md#inbox) and [§ Chat](../../frontend/app-structure.md#chat). Response objects: [ChatRoom](objects.md#chatroom), [Message](objects.md#message).
 
 Sending goes through the API. Receiving while the chat is open goes through Supabase Realtime ([realtime.md](../realtime.md)). Push for closed apps is sent by the API ([notifications.md](../notifications.md#chat-messages)).
 
@@ -16,13 +16,13 @@ Sending goes through the API. Receiving while the chat is open goes through Supa
 
 Only members can read or write a room. Every `/chats/{id}…` route answers `404 NOT_FOUND` unless the caller has a `chat_members` row. Archived rooms stay readable.
 
-Every room records who started it in `chat_rooms.created_by` (*proposed column*): the host for a session chat, the caller of `POST /chats` otherwise.
+Every room records who started it in `chat_rooms.created_by`: the host for a session chat, the caller of `POST /chats` otherwise.
 
 ## Message requests
 
-A direct chat started by someone who isn't the recipient's friend is a message request (design decision 2.2):
+A direct chat started by someone who isn't the recipient's friend is a message request. Tikum is for meeting strangers, so their messages are kept apart from friends' chats:
 
-- `request_status = pending` from creation. The recipient, the member who isn't `created_by`, sees the room under Requests (`is_incoming_request = true`), with the sender's attendance record and the reason they wrote.
+- `request_status = pending` from creation. The recipient, the member who isn't `created_by`, sees the room under Requests (`is_incoming_request = true`) and can open the sender's profile before answering.
 - The sender sees the room in their normal list and can keep sending until the recipient decides.
 - The recipient can accept (`PATCH request_status: accepted`), delete (`declined`) or block. Replying also accepts.
 - While `pending`, the recipient's `last_read_at` is hidden from the sender, so reading creates no pressure to reply.
@@ -36,7 +36,7 @@ Who may start a direct chat with a user is set by their `message_permission`:
 | `friends` | Direct chat | `403 MESSAGE_NOT_ALLOWED` |
 | `nobody` | `403 MESSAGE_NOT_ALLOWED` | `403 MESSAGE_NOT_ALLOWED` |
 
-A block in either direction always answers `403 MESSAGE_NOT_ALLOWED`. This table is a proposal: design decision 18 still has open which options exist besides Everyone, and whether they also limit message requests.
+A block in either direction always answers `403 MESSAGE_NOT_ALLOWED`. This table is a proposal: which options exist besides Everyone, and whether they also limit message requests, is an [open item](../../README.md#open-items).
 
 A block doesn't touch existing rooms: both users keep them listed and readable, can mark them read and mute them. It refuses only starting a direct chat (`POST /chats`) and sending in a direct room between the two. Group and session chats are unaffected ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)).
 
@@ -91,7 +91,7 @@ A group's `member_ids` must not include the caller (`400 VALIDATION_FAILED` on `
 
 ## `GET /chats/{id}`
 
-Room header and member list. Added: opening a chat from a notification or a deep link needs the room without the list.
+Room header and member list, for opening a chat from a notification or a deep link without the list.
 
 `members` are ordered by `joined_at`, then user id.
 
@@ -113,7 +113,7 @@ The room row is locked (`FOR UPDATE`) before any change. `request_status` on a r
 
 ## `POST /chats/{id}/members`
 
-Adds people to a group chat. Added: design decision 2.2, "members can add people".
+Adds people to a group chat: members can add their friends.
 
 ```json
 { "user_ids": ["…"] }
@@ -127,7 +127,7 @@ Group rooms only (`400 VALIDATION_FAILED` otherwise). `user_ids` are 1–49 dist
 
 ## System messages
 
-Centred event lines in a chat ("Bima joined the session", "Bima added Sari to the group"). They are `messages` rows with `kind = system`, an `event`, no `content` and no attachments (*proposed columns*, [database.md § messages](../database.md#messages)). The API inserts them in the transaction of the operation that causes them. The app renders the line from `event`, `sender` and `subject`.
+Centred event lines in a chat ("Bima joined the session", "Bima added Sari to the group"). They are `messages` rows with `kind = system`, an `event`, no `content` and no attachments ([database.md § messages](../database.md#messages)). The API inserts them in the transaction of the operation that causes them. The app renders the line from `event`, `sender` and `subject`.
 
 | `event` | Inserted by | Room | `sender` (actor) | `subject` | App line |
 | --- | --- | --- | --- | --- | --- |
@@ -178,7 +178,7 @@ UC-08 steps 4–6.
 | `attachments` | ≤ 10 (UC-08 S-1, `too_big` issue on `attachments`). Each `file_path` must be under `{chat_room_id}/{id}/` in `chat-media` and exist (`400 INVALID_FILE_PATH`). |
 | `attachments[].media_type` | `photo` \| `video` |
 | `attachments[].thumbnail_path` | Required for videos, forbidden for photos. A `image/jpeg` object under the same folder, uploaded with its own `POST /uploads`. |
-| `attachments[].duration_seconds` | Required for videos, 1–60 (design decision 16). |
+| `attachments[].duration_seconds` | Required for videos, 1–60. |
 
 Checked in this order, after the body:
 

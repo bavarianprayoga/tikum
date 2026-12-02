@@ -50,7 +50,8 @@ export class SessionJobsService implements OnApplicationBootstrap {
 
   /**
    * `session-confirmation-deadline`: pending requests expire first, so the
-   * minimum is checked on the final participants (design decision 6.1).
+   * minimum is checked on the final participants (jobs.md
+   * § session-confirmation-deadline).
    */
   confirmationDeadline(data: SessionJobData): Promise<void> {
     return this.db.transaction().execute(async (trx) => {

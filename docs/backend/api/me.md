@@ -20,7 +20,7 @@ sequenceDiagram
 
 ## `POST /me`
 
-Creates the caller's `profiles` row. Added: sign-up writes `auth.users` only, and the API is the only writer of `public` tables.
+Creates the caller's `profiles` row: sign-up writes `auth.users` only, and the API is the only writer of `public` tables.
 
 **Body**
 
@@ -37,8 +37,8 @@ Creates the caller's `profiles` row. Added: sign-up writes `auth.users` only, an
 | --- | --- |
 | `username` | Required. 3–30 characters of `a–z`, `0–9`, `.` and `_`; starts with a letter or digit. Stored lowercase. Unique, case-insensitive. |
 | `name` | Required. 1–50 characters. For Google sign-ups the app pre-fills it from the Google profile. |
-| `home_district_code` | Optional. Existing `districts.code` (*proposed column*, [database.md](../database.md#proposed-additions)). |
-| `interest_category_ids` | Optional, default `[]`. Existing `categories.id` values, no duplicates. Skipping interests is allowed (design decision 12). |
+| `home_district_code` | Optional. Existing `districts.code` ([database.md](../database.md#districts)). |
+| `interest_category_ids` | Optional, default `[]`. Existing `categories.id` values, no duplicates. Skipping interests is allowed. |
 
 **Effects** (one transaction): insert `profiles` with `id = sub`, `text_size = default`, `theme = dark`, `message_permission = everyone`, `created_at = now()`. Insert `user_interests`. Insert the default `notification_settings` rows ([defaults](#notification-settings)).
 
@@ -46,7 +46,7 @@ Creates the caller's `profiles` row. Added: sign-up writes `auth.users` only, an
 
 An unknown `home_district_code` or category id is a `400 VALIDATION_FAILED` with one `custom` issue on `home_district_code` or `interest_category_ids`. The foreign keys and the unique index on `lower(username)` decide these cases and `PROFILE_EXISTS` inside the insert, so concurrent requests can't pass a pre-check together. `username` may be sent in any case; it's stored and returned lowercase.
 
-Username availability is checked here, not on the sign-up form. On `USERNAME_TAKEN` the app keeps the user on onboarding and asks for another one. This also resolves the open item "where a Google sign-up picks its username" (design decision 18): every sign-up picks it on the onboarding screen.
+Username availability is checked here, not on the sign-up form. On `USERNAME_TAKEN` the app keeps the user on onboarding and asks for another one. Google sign-ups pick their username on the same onboarding screen.
 
 ## `GET /me`
 
@@ -89,7 +89,7 @@ Partial update. Every field is optional.
 
 ## `DELETE /me`
 
-Deletes the account. Added: Delete account is in Figma (PRD open question).
+Deletes the account: Settings › Delete account.
 
 **Effects**, one transaction. The `profiles` row is locked first. Then each upcoming session the caller is in (`open` or `confirmed`, `start_time` after now, the caller `joined`, as host too, or `pending`) is locked in id order, so two deletions can't deadlock, and the session's status is checked again under the lock:
 
@@ -121,7 +121,7 @@ The app calls this after sign-in, on every app start, and from `FirebaseMessagin
 
 ## `DELETE /me/device-token/{token}`
 
-Removes a token. Added: sign-out has to stop pushes to that device. The app calls it before `supabase.auth.signOut()`.
+Removes a token: sign-out has to stop pushes to that device. The app calls it before `supabase.auth.signOut()`.
 
 **Responses:** `204`, also when the token is unknown. Only a token the caller holds is removed; another user's token with the same value stays.
 
@@ -137,7 +137,7 @@ Table `notification_settings`: one row per type the user can toggle. Each toggle
 | `messages` | on |
 | `recommendations` | off |
 
-The defaults are a proposal (design decision 18, "which toggles are on by default").
+The defaults are a proposal ([open item](../../README.md#open-items)).
 
 ### `GET /me/notification-settings`
 
@@ -167,7 +167,7 @@ Sets the listed types. Types that aren't listed keep their value, so one toggle 
 
 ## `GET /me/sessions`
 
-The Sessions tab: one list grouped by date, with past dates above and upcoming below, anchored at today (design decision 4). Also the drafts sheet (design decision 5.8).
+The Sessions tab: one list grouped by date, with past dates above and upcoming below, anchored at today ([app-structure.md § Sessions tab](../../frontend/app-structure.md#sessions-tab)). Also the drafts sheet ([app-structure.md § Drafts](../../frontend/app-structure.md#drafts)).
 
 **Query**
 
@@ -181,7 +181,7 @@ The Sessions tab: one list grouped by date, with past dates above and upcoming b
 | --- | --- | --- |
 | `upcoming` | Non-draft sessions the caller hosts, plus sessions where their participation is `joined` or `pending`, with `start_time ≥` start of today in `Asia/Jakarta`. Today's ongoing and ended sessions are included. | `start_time` ascending |
 | `past` | The same set with `start_time <` start of today. Includes `cancelled`, `rescheduled` and `finished` sessions the caller was in when it happened. | `start_time` descending |
-| `drafts` | The caller's drafts. A draft whose `start_time` has passed is returned with `start_time`, `end_time` and `confirmation_deadline` set to `null` (design decision 5.8). | `updated_at` descending |
+| `drafts` | The caller's drafts. A draft whose `start_time` has passed is returned with `start_time`, `end_time` and `confirmation_deadline` set to `null`. | `updated_at` descending |
 
 Participations with status `left`, `rejected` or `expired` are excluded, and so are sessions hidden by a block ([sessions.md § Visibility](sessions.md#visibility)). Ties in the sort key are ordered by `id`, which the cursor carries with the key (microsecond precision), so pages never skip or repeat a session.
 

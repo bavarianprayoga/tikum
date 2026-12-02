@@ -118,7 +118,7 @@ export class ChatQuery {
   /**
    * `GET /chats/{id}`: the room as a member sees it, with every member by
    * `joined_at`, then user id. The recipient's `last_read_at` is hidden
-   * from the sender while a request is pending (design decision 2.2).
+   * from the sender while a request is pending (chats.md § Message requests).
    */
   find(db: Executor, viewerId: string, id: string) {
     return this.select(db, viewerId)

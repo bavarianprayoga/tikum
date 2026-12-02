@@ -1,6 +1,6 @@
 # Tikum engineering documentation
 
-Contract and design documentation for the Tikum API and its integration with the Android app. Product requirements and UX rules live in Notion and the thesis proposal (links in the [root README](../README.md#documentation)). These pages turn them into an implementable contract.
+Contract and design documentation for the Tikum API and the Android app. The thesis proposal defines the requirements ([root README](../README.md#documentation)). These pages hold the product rules, the app's screen structure and the implementable contract.
 
 **Status:** API contract `v1`, draft. Nothing in `docs/backend/api` is implemented yet. The contract changes through pull requests that update these pages together with the code (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
@@ -8,7 +8,7 @@ Contract and design documentation for the Tikum API and its integration with the
 
 | Page | Contents |
 | --- | --- |
-| [backend/architecture.md](backend/architecture.md) | Layers, domain model, NestJS modules, request lifecycle, persistence, auth, side effects, configuration, testing, decision record |
+| [backend/architecture.md](backend/architecture.md) | Layers, domain model, NestJS modules, request lifecycle, persistence, auth, side effects, configuration, hosting, testing, decision record |
 | [backend/api/README.md](backend/api/README.md) | Endpoint index with thesis traceability |
 | [backend/api/conventions.md](backend/api/conventions.md) | Base URL, authentication, JSON format, time, money, pagination, errors, idempotency |
 | [backend/api/objects.md](backend/api/objects.md) | Shared response objects (`Session`, `ProfileSummary`, `ChatRoom`, `Message`, …) |
@@ -24,21 +24,21 @@ Contract and design documentation for the Tikum API and its integration with the
 | [backend/storage.md](backend/storage.md) | Buckets, object paths, upload and download flow |
 | [backend/realtime.md](backend/realtime.md) | Live chat delivery through Postgres Changes |
 | [backend/jobs.md](backend/jobs.md) | pg-boss queues, schedules, idempotency |
-| [backend/notifications.md](backend/notifications.md) | Notification types, recipients, push (FCM) and email delivery |
+| [backend/notifications.md](backend/notifications.md) | Notification types, recipients, push (FCM) delivery |
 | [frontend/architecture.md](frontend/architecture.md) | App-side integration: auth, API client, realtime, uploads, push, deep links, formatting |
+| [frontend/app-structure.md](frontend/app-structure.md) | Screens, navigation and the product rules that apply on the device |
 
 ## Sources and precedence
 
-1. **Thesis proposal §3.3** (data design in §3.3.4, use cases in Tabel 3.6–3.14, functions in Tabel 3.3) defines tables, columns, status values and the API operations in Tabel 3.36. Names in code and JSON follow it.
-2. **Notion design decisions** define product rules the thesis doesn't spell out (edit classification details, reserved spots, reminders, invite links, …).
-3. **This folder** resolves the remaining gaps. Every addition beyond the thesis is marked in the page where it appears and listed below, so the thesis can be updated or the addition dropped.
+1. **Thesis proposal §3.3** (data design in §3.3.4, use cases in Tabel 3.6–3.14, functions in Tabel 3.3) defines tables, columns, status values and the API operations in Tabel 3.38. Names in code and JSON follow it.
+2. **This folder** defines the product rules the thesis doesn't spell out (edit classification, reserved spots, reminders, invite links, …) and resolves the remaining gaps. Every addition beyond the thesis is marked in the page where it appears and listed below, so the thesis can be updated or the addition dropped.
 
 ## Glossary
 
 | Thesis (Indonesian) | Code and API | Meaning |
 | --- | --- | --- |
 | Pengguna | `profiles`, `Profile` | Account holder. The same person can host one session and join another. |
-| Penyelenggara (host) | `host` | User who created a session. Counts as a participant (design decision 5.4). |
+| Penyelenggara (host) | `host` | User who created a session. Counts as a participant ([participation.md § Capacity](backend/api/participation.md#capacity)). |
 | Peserta | `participant` | User who joined, requested or was invited to someone else's session. |
 | Sesi | `sessions`, `Session` | Hosted activity with time, place, fee and participant limits. |
 | Keikutsertaan | `participations`, `Participation` | A user's membership of one session, including attendance. |
@@ -57,25 +57,9 @@ Contract and design documentation for the Tikum API and its integration with the
 
 | Addition | Where | Reason |
 | --- | --- | --- |
-| `POST /me` (profile creation) | [me.md](backend/api/me.md#post-me) | Sign-up happens in Supabase Auth; the profile row still has to be written by the API. |
-| `DELETE /me`, `DELETE /me/device-token/{token}` | [me.md](backend/api/me.md) | Delete account (Figma), stop pushes to a device on sign-out. |
-| `GET /categories`, `GET /areas/*`, `GET /places/*` | [reference-data.md](backend/api/reference-data.md) | Pickers and the location flow (Tabel 3.4 names the Google APIs but 3.36 lists no operation). |
-| `DELETE /sessions/{id}` | [sessions.md](backend/api/sessions.md#delete-sessionsid) | Deleting drafts (design decision 5.8). |
-| `GET /sessions/{id}/participants` | [participation.md](backend/api/participation.md#get-sessionsidparticipants) | UC-05 step 1 needs the list of requests. |
-| `GET /chats/{id}`, `POST /chats/{id}/members` | [chats.md](backend/api/chats.md) | Opening a chat from a notification; adding people to a group (decision 2.2). |
-| `GET /users`, `GET /users/suggestions` | [social.md](backend/api/social.md) | Add friends search and "People from your sessions" (decision 17). |
-| `GET /blocks` | [social.md](backend/api/social.md#get-blocks) | Blocked users list in Settings. |
-| `POST /notifications/read` | [notifications.md](backend/api/notifications.md#post-notificationsread) | Mark a whole tab read. |
 | `GET /health` | [conventions.md](backend/api/conventions.md#health-check) | Liveness probe for hosting. |
 | OpenCage reverse geocoding, `REVERSE_GEOCODER` (temporary) | [reference-data.md](backend/api/reference-data.md#get-placesreverse-geocode) | Tabel 3.4 names the Google Geocoding API, which needs a billing account the team doesn't have yet. OpenCage stands in for `GET /places/reverse-geocode` until then; the switch back to Google is a configuration change. |
-| Columns `sessions.place_id`, `sessions.updated_at`, `areas.code`, `message_attachments.thumbnail_path/duration_seconds/width/height`, `notifications.actor_id`, `reports.details`, `reports.hide_session` | [database.md](backend/database.md#proposed-additions) | See the reasons there. |
-| Table `districts` (`city_type`, `city_label`), `areas.district_code`, `profiles.home_district_code` (replaces `home_area_id`) | [database.md](backend/database.md#districts) | The Home area is a kecamatan (design decision 11, location resolver §8) and the Area filter matches per kecamatan. |
-| `profiles.deleted_at` | [database.md](backend/database.md#profiles) | Account deletion: anonymised `deleted-…` usernames and `ProfileGuard` rejecting remaining tokens. |
-| `chat_rooms.created_by`; group-name checks | [database.md](backend/database.md#chat_rooms) | Who started a room drives `is_incoming_request` and the Requests filter; every group has a 1–50 character name. |
-| `messages.kind`, `event`, `subject_id` (system messages) | [chats.md](backend/api/chats.md#system-messages) | The app's centred event lines ("Bima joined the session"). |
 | `security definer` function `private.is_chat_member` for the `messages` policy | [database.md](backend/database.md#row-level-security) | The documented subquery policy returned no rows: `chat_members` has RLS with no policy. |
-| Job `session-end` (status `finished`) | [jobs.md](backend/jobs.md#session-end) | Tabel 3.37 has no job that ends a session. |
-| Jobs `notification-delivery`, `chat-message-push`, `storage-orphans` | [jobs.md](backend/jobs.md#queues) | Push and email outside the request, and cleanup of uploads that were never used. Tabel 3.37 lists scheduled jobs only. |
 
 ## Differences from the sample backend in PRs #4–#9
 
@@ -90,6 +74,24 @@ The Flutter work in the open stacked pull requests runs on an in-memory sample b
 | `GET /chats/for-session/{id}` | `Session.chat_room_id` | One less round trip, no extra route. |
 | `PATCH /chats/{id}/messages/{id}` (restore after unsend) | Not supported; the app delays `DELETE` until its undo snackbar closes | Unsend is final on the server, which keeps Realtime and push consistent. |
 | `POST /me/password` | Supabase Auth (`auth.updateUser`) | Passwords never pass through the API. |
-| `GET /places`, `GET /areas` | `GET /places/autocomplete`, `/places/{place_id}`, `/places/reverse-geocode`, `/areas/nearby`, `/areas/districts` | Matches the Google calls in the location resolver page. |
+| `GET /places`, `GET /areas` | `GET /places/autocomplete`, `/places/{place_id}`, `/places/reverse-geocode`, `/areas/nearby`, `/areas/districts` | One endpoint per Google call of the location picker ([reference-data.md](backend/api/reference-data.md)). |
 | Timestamps with `+07:00` | UTC (`Z`) | [Time](backend/api/conventions.md#time). |
 | Split share computed in the app | `Session.fee_per_person` computed by the API | One implementation of the pricing rule, shared with the fee filter. |
+
+## Open items
+
+Product questions still open. The page that depends on each one links here.
+
+| Topic | Open question | Current behaviour |
+| --- | --- | --- |
+| Drafts | How long drafts are kept. | Kept until published or deleted ([sessions.md § DELETE /sessions/{id}](backend/api/sessions.md#delete-sessionsid)). |
+| Others activity | Whether changing a session's activity (`custom_category`) should create a new session. | Saved in place, like the name ([sessions.md § Published sessions](backend/api/sessions.md#published-sessions)). |
+| Map view | Whether Discover needs a map, or the list is enough. | List only ([app-structure.md § Discover](frontend/app-structure.md#discover)). |
+| Parties | An age limit or content rules for Entertainment's parties, or drop them from the category. | No rule ([reference-data.md § Category rules](backend/api/reference-data.md#category-rules)). |
+| From hosts you've joined | A hide or mute option for a host in that Home section. | None ([sessions.md § GET /home](backend/api/sessions.md#get-home)). |
+| Chat media | How long photos and videos are kept, compression settings, and the maximum file size. The 1 GB free-plan storage fills quickly in real use. | Kept with their message; 50 MB per file ([storage.md](backend/storage.md#retention-and-cleanup)). |
+| Who can message me | Which options exist besides Everyone, and whether they also limit message requests. | `everyone`, `friends`, `nobody` ([chats.md § Message requests](backend/api/chats.md#message-requests)). |
+| Push defaults | Which push toggles are on by default, and which types push at all. | All on except Recommendations ([me.md § Notification settings](backend/api/me.md#notification-settings), [notifications.md § Types](backend/notifications.md#types)). |
+| Friend requests | A limit on pending requests, and whether someone who was declined can send another right away. | No limit; a declined request leaves no row, so a new one can be sent ([social.md § DELETE /friends/{id}](backend/api/social.md#delete-friendsid)). |
+| Area names | Google's and Kemendagri's spellings of kelurahan, checked on a sample of real venues before relying on name matching. | Name matching with normalisation ([reference-data.md § GET /places/{place_id}](backend/api/reference-data.md#get-placesplace_id)). |
+| Same-day hosting | The default deadline of 1 hour before the start rests on one host's experience that many sports sessions are created on the same day. If the thesis cites it, it needs interview or observation data. | Deadline defaults to 1 hour before the start ([sessions.md § POST /sessions](backend/api/sessions.md#post-sessions)). |

@@ -15,7 +15,7 @@ Hidden sessions answer `404 NOT_FOUND` everywhere, including the host-only endpo
 
 ## `GET /home`
 
-Home tab (design decision 3, Fungsi 2).
+Home tab (Fungsi 2, [app-structure.md § Home](../../frontend/app-structure.md#home)).
 
 | Param | Notes |
 | --- | --- |
@@ -48,7 +48,7 @@ Section titles and subtitles ("Sessions near Pondok Aren") are app copy. Empty s
 
 ## `GET /sessions`
 
-Search and filter (UC-01: "kategori, kata kunci, tanggal, rentang waktu, jarak, area, rentang biaya, dan ketersediaan tempat"; design decision 11).
+Search and filter (UC-01: "kategori, kata kunci, tanggal, rentang waktu, jarak, area, rentang biaya, dan ketersediaan tempat"; [app-structure.md § Discover](../../frontend/app-structure.md#discover)).
 
 | Param | Type | Rule |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ Search and filter (UC-01: "kategori, kata kunci, tanggal, rentang waktu, jarak, 
 | `date` | `YYYY-MM-DD` | Sessions starting on that `Asia/Jakarta` calendar date. |
 | `time_from`, `time_to` | `HH:mm` | Default `00:00` and `23:59`, in `Asia/Jakarta`. Sessions whose local start time is ≥ `time_from` and that end on their local start date with a local end time ≤ `time_to`, both bounds inclusive. `time_to = 23:59` places no end bound, so a session that ends after midnight only matches it. `time_from > time_to` is `400 VALIDATION_FAILED` on `time_to`. |
 | `max_distance_km` | number > 0 | Straight-line distance from the origin ≤ value. |
-| `district_code` | string, repeatable | Any of (kecamatan codes from [`GET /areas/districts`](reference-data.md#get-areasdistricts)). Combined with distance using AND (design decision 11). |
+| `district_code` | string, repeatable | Any of (kecamatan codes from [`GET /areas/districts`](reference-data.md#get-areasdistricts)). Combined with distance using AND. |
 | `fee_min`, `fee_max` | integer ≥ 0 | The session's `fee_per_person` range `[min, max]` overlaps `[fee_min, fee_max]`: `max ≥ fee_min` and `min ≤ fee_max`, each when given. Free sessions have the range `[0, 0]`. `fee_min > fee_max` is `400 VALIDATION_FAILED` on `fee_max`. |
 | `has_slots` | `true` \| `false` | `true`: `available_slots > 0`. `false` doesn't filter. |
 | `lat`, `lng` | number | Origin. Without them the centre of the caller's home district is used. |
@@ -118,7 +118,7 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
 | `name`, `category_id`, `start_time`, `end_time`, `place_name`, `address`, `location`, `area_id`, `fee_type`, `min_participants`, `max_participants` and `privacy` are required (not `null`) | the field |
 | `category_id` exists | `category_id` |
 | `custom_category` (1–30 characters) is required when the category is `others` and must be `null` otherwise | `custom_category` |
-| `start_time ≥ now + 1 h` (design decision 5.2) | `start_time` |
+| `start_time ≥ now + 1 h`: otherwise the default deadline (`start_time − 1 h`) would already have passed on publishing, closing Leave and running the minimum check at once | `start_time` |
 | `end_time > start_time` | `end_time` |
 | `confirmation_deadline` defaults to `start_time − 1 h`. If given: `now < confirmation_deadline ≤ start_time − 1 h`. A start less than 1 h away is reported on `start_time` only. | `confirmation_deadline` |
 | `fee_type = free` ⇒ `fee_amount = 0`; otherwise `fee_amount ≥ 1000` | `fee_amount` |
@@ -149,7 +149,7 @@ Every field except `status` is optional, and every nullable column may be `null`
 `status: "open"`, in one transaction:
 
 1. Insert the session with `status = open`.
-2. Insert the host's participation: `status = joined`, `joined_at = now()` (design decision 5.4).
+2. Insert the host's participation: `status = joined`, `joined_at = now()`. The host counts toward the limits ([participation.md § Capacity](participation.md#capacity)).
 3. Insert the session chat (`chat_rooms.type = session`, `created_by` the host) and the host's `chat_members` row (UC-04 step 5).
 4. Schedule the session's jobs: confirmation deadline, start, end and reminders ([jobs.md](../jobs.md)).
 
@@ -157,7 +157,7 @@ Every field except `status` is optional, and every nullable column may be `null`
 
 **Responses:** `201` [Session](objects.md#session). `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `502 UPSTREAM_UNAVAILABLE` (the Place Details call of the area rule).
 
-The cover photo is attached afterwards with [`POST /uploads`](uploads.md) (`purpose: session_cover`) and `PATCH /sessions/{id}`, because the object path contains the session id. `POST /sessions` therefore doesn't take `cover_photo_path` (an unknown key, `400 VALIDATION_FAILED`). "Host again" (design decision 5.9) is a client-side pre-fill of this request from an ended session.
+The cover photo is attached afterwards with [`POST /uploads`](uploads.md) (`purpose: session_cover`) and `PATCH /sessions/{id}`, because the object path contains the session id. `POST /sessions` therefore doesn't take `cover_photo_path` (an unknown key, `400 VALIDATION_FAILED`). "Host again" is a client-side pre-fill of this request from an ended session ([app-structure.md § Host again](../../frontend/app-structure.md#host-again)).
 
 ## `PATCH /sessions/{id}`
 
@@ -165,13 +165,13 @@ Edits a session or completes a draft. Host only (`403 NOT_HOST`).
 
 ### Drafts
 
-Any field from `POST /sessions`, and `cover_photo_path`, can be set or cleared. `"status": "open"` publishes the draft: the merged draft must pass the full `open` validation, and the effects of `POST /sessions` apply. Creating the session from the draft consumes the draft (design decision 5.8): the row keeps its id and becomes `open`. A draft whose `start_time` has passed loses `start_time`, `end_time` and `confirmation_deadline` on its next edit, as it already reads without them ([me.md § GET /me/sessions](me.md#get-mesessions)).
+Any field from `POST /sessions`, and `cover_photo_path`, can be set or cleared. `"status": "open"` publishes the draft: the merged draft must pass the full `open` validation, and the effects of `POST /sessions` apply. Creating the session from the draft consumes the draft: the row keeps its id and becomes `open`. A draft whose `start_time` has passed loses `start_time`, `end_time` and `confirmation_deadline` on its next edit, as it already reads without them ([me.md § GET /me/sessions](me.md#get-mesessions)).
 
 ### Published sessions
 
-Allowed while `status` is `open` or `confirmed` and `now < start_time` (design decision 7). Otherwise `409 SESSION_NOT_EDITABLE`.
+Allowed while `status` is `open` or `confirmed` and `now < start_time`: once a session has started, participants are there or on their way. Otherwise `409 SESSION_NOT_EDITABLE`.
 
-The API classifies each changed field. If any change is important, it saves nothing and answers `409 IMPORTANT_CHANGE` with the important fields. The app shows "Create a new session?", and on confirm sends the same edited details to [`POST /sessions/{id}/reschedule`](#post-sessionsidreschedule) (UC-06 S-3 → UC-07 alternate flow 1a).
+The API classifies each changed field. A change participants didn't agree to (when, where, what, or a higher price) is important and needs their consent again; a change that is cosmetic or only benefits them is regular, so fixing a typo never drops anyone. If any change is important, it saves nothing and answers `409 IMPORTANT_CHANGE` with the important fields. The app shows "Create a new session?", and on confirm sends the same edited details to [`POST /sessions/{id}/reschedule`](#post-sessionsidreschedule) (UC-06 S-3 → UC-07 alternate flow 1a).
 
 ```json
 {
@@ -186,7 +186,7 @@ The API classifies each changed field. If any change is important, it saves noth
 | Change | Classification | Source |
 | --- | --- | --- |
 | `name`, `description` | regular | UC-06 |
-| `custom_category` | regular | Design decision 18 (currently in place, like the name) |
+| `custom_category` | regular | In place, like the name; an [open item](../../README.md#open-items) |
 | `cover_photo_path` | regular | Not listed in UC-06; cosmetic |
 | `location_note` | regular | Not listed in UC-06; doesn't move the venue |
 | `max_participants` increase | regular | UC-06 |
@@ -197,8 +197,8 @@ The API classifies each changed field. If any change is important, it saves noth
 | `min_participants` decrease on `per_person` or `free` | regular | UC-06 (`free` by the same reasoning: the price can't rise) |
 | `min_participants` decrease on `split_total` | **important** | UC-06 (raises the top of the per-person range) |
 | `min_participants` increase | **important** | UC-06 |
-| `reserved_slots` increase (up to `available_slots`) | regular | Design decision 5.10 |
-| `reserved_slots` decrease | **important** | Design decision 5.10 |
+| `reserved_slots` increase (up to `available_slots`) | regular | UC-06 |
+| `reserved_slots` decrease | **important** | UC-06 (can drop the session below its minimum or raise a Split total share) |
 | `auto_cancel` | regular | UC-06 |
 | `confirmation_deadline` | regular, while the current deadline hasn't passed (`409 DEADLINE_PASSED` after). New value: `now < deadline ≤ start_time − 1 h`. | UC-06 |
 | `category_id`, `start_time`, `end_time`, `place_id`, `place_name`, `address`, `location`, `area_id`, `privacy` | **important** | UC-06 |
@@ -220,7 +220,7 @@ Fields sent with their current value count as unchanged.
 
 ## `DELETE /sessions/{id}`
 
-Deletes a draft. Added for the drafts sheet (design decision 5.8). Host only.
+Deletes a draft, from the drafts sheet ([app-structure.md § Drafts](../../frontend/app-structure.md#drafts)). Host only.
 
 **Responses:** `204`. `409 NOT_A_DRAFT` for any other status (cancel instead), `403 NOT_HOST`, `404 NOT_FOUND`. The cover object, if any, is deleted after commit.
 
@@ -240,7 +240,7 @@ UC-06 S-2. Host only.
 **Effects**, one transaction:
 
 1. `status = cancelled`, `cancel_reason = reason`.
-2. The session chat becomes read-only: `chat_rooms.is_archived = true` (design decision 6).
+2. The session chat becomes read-only: `chat_rooms.is_archived = true`.
 3. Pending participations become `expired`, and pending invitations become `expired`.
 4. Notify joined participants (not the host) and the former pending requesters with `session_cancelled`.
 5. Insert a `cancelled` system message in the session chat, sender the host ([chats.md § System messages](chats.md#system-messages)).
@@ -253,8 +253,8 @@ Scheduled jobs find the session cancelled and do nothing.
 
 UC-07. Replaces the session with a new one and invites its participants. Host only. It's reached in two ways:
 
-- **Under the minimum** (design decision 6): the body carries the new times only. The sheet edits `start_time`, `end_time`, `confirmation_deadline` and `auto_cancel`.
-- **Important edit** (UC-06 S-3, design decision 7): the body carries the edited fields from the rejected `PATCH`.
+- **Under the minimum** ([jobs.md § session-confirmation-deadline](../jobs.md#session-confirmation-deadline)): the body carries the new times only. The sheet edits `start_time`, `end_time`, `confirmation_deadline` and `auto_cancel`.
+- **Important edit** (UC-06 S-3, [§ Published sessions](#published-sessions)): the body carries the edited fields from the rejected `PATCH`.
 
 ```json
 {
@@ -265,7 +265,7 @@ UC-07. Replaces the session with a new one and invites its participants. Host on
 }
 ```
 
-The body accepts any field of `POST /sessions` except `status`, all optional; `status` or an unknown key is `400 VALIDATION_FAILED`. An empty body `{}` makes a replacement with the same details. Omitted fields are copied from the old session, and so is `reserved_slots` (design decision 5.10); `null` clears a nullable field, as on a draft. Two fields aren't copied:
+The body accepts any field of `POST /sessions` except `status`, all optional; `status` or an unknown key is `400 VALIDATION_FAILED`. An empty body `{}` makes a replacement with the same details. Omitted fields are copied from the old session, and so is `reserved_slots`; `null` clears a nullable field, as on a draft. Two fields aren't copied:
 
 - `confirmation_deadline` is the body's value, else (omitted or `null`) the new `start_time − 1 h`. The old deadline belongs to the old start and has often passed.
 - `cover_photo_path`: the new session gets its own copy of the old cover (below), or none when the old session has none.
@@ -288,9 +288,9 @@ A draft fails check 2. So does a session that was already rescheduled: the statu
 1. Lock the old session row and run checks 1–4.
 2. Insert the new session: the merged fields, `status = open`, `rescheduled_from_id = old.id`.
 3. Publish it as `POST /sessions` does: the host's participation (`joined`), the new session chat (`created_by` the host) and the host's membership, then the confirmation deadline, start and end jobs and the reminders still ahead ([jobs.md](../jobs.md)).
-4. Old session: `status = rescheduled`. Old pending participations and pending invitations become `expired`; the requesters whose request expired aren't notified. Old chat: `is_archived = true`, still readable (design decision 13), with one `rescheduled` system message, sender the host, no subject ([chats.md § System messages](chats.md#system-messages)).
+4. Old session: `status = rescheduled`. Old pending participations and pending invitations become `expired`; the requesters whose request expired aren't notified. Old chat: `is_archived = true`, still readable, with one `rescheduled` system message, sender the host, no subject ([chats.md § System messages](chats.md#system-messages)).
 5. For each participant who was `joined` in the old session, except the host and anyone blocked either way with the host: insert an invitation (`source = reschedule`, `status = pending`, `sent_at = now()`) to the new session and notify them with `invitation` (actor the host, `session_id` the new session, [notifications.md § Content templates](../notifications.md#content-templates)). Blocked participants are skipped because the new session is hidden from them ([§ Visibility](#visibility)), and the feed would hide the notification anyway ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)).
 
-The old session's jobs find it `rescheduled` and do nothing ([jobs.md § Idempotency](../jobs.md#idempotency)), and its `under_minimum` notification no longer needs action. The new session is open to new participants as well (design decision 6). Invitees must accept to join, even when they agreed in chat; accepting joins directly, as for friend invitations ([participation.md § PATCH /invitations/{id}](participation.md#patch-invitationsid)).
+The old session's jobs find it `rescheduled` and do nothing ([jobs.md § Idempotency](../jobs.md#idempotency)), and its `under_minimum` notification no longer needs action. The new session is open to new participants as well, which improves its chance of reaching the minimum. Invitees must accept to join, even when they agreed in chat; accepting joins directly, as for friend invitations ([participation.md § PATCH /invitations/{id}](participation.md#patch-invitationsid)).
 
 **Responses:** `201` [Session](objects.md#session), the new session as the host sees it (`rescheduled_from` and `replacement_changes` are set). `409 SESSION_NOT_RESCHEDULABLE`, `403 NOT_HOST`, `404 NOT_FOUND`, `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `502 UPSTREAM_UNAVAILABLE` (the Place Details call of the area rule).

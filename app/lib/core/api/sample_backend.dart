@@ -150,7 +150,7 @@ const List<String> _sessionColumns = [
 /// In-memory stand-in for the Tikum API (milestones 2 and 3).
 ///
 /// Loads the thesis-shaped fixtures in `assets/sample/` once, answers the
-/// routes of Tabel 3.37 that the app needs, computes the derived fields
+/// routes of Tabel 3.38 that the app needs, computes the derived fields
 /// (joined_count, my_participation_status, friends_going, is_friend, ...)
 /// from the rows, and applies join / leave / invitation and host mutations
 /// (create, edit, reschedule, cancel, approve, attendance, invite, drafts)

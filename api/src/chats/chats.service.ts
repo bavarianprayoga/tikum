@@ -55,8 +55,7 @@ export interface ChatPatch {
 }
 
 /**
- * Chats: docs/backend/api/chats.md (UC-08, Fungsi 8, design decisions 2.2
- * and 16). Every `/chats/{id}` operation answers `404 NOT_FOUND` unless the
+ * Chats: docs/backend/api/chats.md (UC-08, Fungsi 8). Every `/chats/{id}` operation answers `404 NOT_FOUND` unless the
  * caller is a member. The room row is the last lock taken (conventions.md
  * § Concurrency); creating a direct room takes the pair lock first. Also the
  * handler of `chat-message-push` (jobs.md), with the messages it reads.
