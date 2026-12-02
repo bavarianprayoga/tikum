@@ -12,7 +12,6 @@ http:
       {
         "name": "Alvin W.",
         "username": "alvinw",
-        "language": "id",
         "text_size": "large",
         "theme": "system",
         "message_permission": "friends",

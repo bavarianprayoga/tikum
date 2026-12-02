@@ -127,9 +127,9 @@ Group rooms only (`400 VALIDATION_FAILED` otherwise). `user_ids` are 1–49 dist
 
 ## System messages
 
-Centred event lines in a chat ("Bima joined the session", "Bima added Sari to the group"). They are `messages` rows with `kind = system`, an `event`, no `content` and no attachments (*proposed columns*, [database.md § messages](../database.md#messages)). The API inserts them in the transaction of the operation that causes them. The app renders the line from `event`, `sender` and `subject` in the reader's language, so a row reads correctly in both `en` and `id`.
+Centred event lines in a chat ("Bima joined the session", "Bima added Sari to the group"). They are `messages` rows with `kind = system`, an `event`, no `content` and no attachments (*proposed columns*, [database.md § messages](../database.md#messages)). The API inserts them in the transaction of the operation that causes them. The app renders the line from `event`, `sender` and `subject`.
 
-| `event` | Inserted by | Room | `sender` (actor) | `subject` | App line (en) |
+| `event` | Inserted by | Room | `sender` (actor) | `subject` | App line |
 | --- | --- | --- | --- | --- | --- |
 | `group_created` | [`POST /chats`](#post-chats) with `type: group` | The new group | Creator | — | Bima created the group |
 | `member_added` | [`POST /chats/{id}/members`](#post-chatsidmembers), one per added user | The group | The member who added | The added user | Bima added Sari to the group |

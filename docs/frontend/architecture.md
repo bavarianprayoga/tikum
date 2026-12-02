@@ -138,7 +138,7 @@ sequenceDiagram
 
 - **Permission.** Android 13+ needs `POST_NOTIFICATIONS` at runtime: `FirebaseMessaging.instance.requestPermission()`. Ask after onboarding, not on first launch.
 - **Token.** Register after sign-in, on every app start, and on `onTokenRefresh`. Unregister before sign-out ([me.md](../backend/api/me.md#put-medevice-token)).
-- **Channels.** Create one channel per settings type at startup with `flutter_local_notifications`: `session_updates`, `reminders`, `invitations`, `messages`, `recommendations`, with localised names. The API sets `channelId` accordingly ([notifications.md § Push](../backend/notifications.md#push-fcm)). Set the default channel in the manifest (`com.google.firebase.messaging.default_notification_channel_id`).
+- **Channels.** Create one channel per settings type at startup with `flutter_local_notifications`: `session_updates`, `reminders`, `invitations`, `messages`, `recommendations`. The API sets `channelId` accordingly ([notifications.md § Push](../backend/notifications.md#push-fcm)). Set the default channel in the manifest (`com.google.firebase.messaging.default_notification_channel_id`).
 - **Background and killed.** Messages carry a `notification` block, so Android shows them without app code.
 - **Foreground.** `FirebaseMessaging.onMessage` delivers them to the app. Show an in-app banner, or nothing when the user is already on that chat or session.
 - **Taps.** `FirebaseMessaging.instance.getInitialMessage()` (cold start) and `onMessageOpenedApp` (background) give the `data` map. Route by `data.type`: `message` → chat `chat_room_id`; `friend_request`/`friend_accepted` → Notifications, Friends tab; everything else with a `session_id` → that session. Then refresh the Notifications badge.

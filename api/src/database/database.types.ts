@@ -144,7 +144,6 @@ export interface Profiles {
   deleted_at: Timestamp | null;
   home_district_code: string | null;
   id: string;
-  language: Generated<string>;
   message_permission: Generated<string>;
   name: string;
   photo_path: string | null;
