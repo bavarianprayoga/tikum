@@ -2,7 +2,7 @@
 
 How the Flutter app (Android only) connects to Supabase, the Tikum API, FCM and the device. This is the app's side of the contracts in [backend/](../backend/api/README.md).
 
-**Scope.** The screens, navigation and state management are being built in PRs #3–#9 with mock data. Those PRs use `go_router`, `flutter_riverpod`, `share_plus` and `add_2_calendar`. They're on hold until the backend endpoints exist, and are then wired to the API as described here. UI structure decisions stay in those PRs' review. This page covers what the app has to do to talk to the backend correctly.
+**Scope.** The screens, navigation and state management were built in PRs #3–#9 on a sample backend, with `go_router`, `flutter_riverpod`, `share_plus` and `add_2_calendar`, and are wired to the API as described here. What each screen contains is in [app-structure.md](app-structure.md). This page covers what the app has to do to talk to the backend correctly.
 
 ## Layout
 
@@ -13,7 +13,7 @@ app/lib/
   features/<feature>/  screens, widgets, state, and the feature's API calls and models
 ```
 
-`features/activities` predates design decision 2.1 (the UI says "session" everywhere, and the tab is Sessions).
+`features/activities` predates the rule that the UI says "session" everywhere ([app-structure.md § Language](app-structure.md#language)); the tab is Sessions.
 
 ## Configuration
 
@@ -39,8 +39,8 @@ Firebase is configured with `flutterfire configure`, which writes `android/app/g
 | HTTP | [`dio`](https://pub.dev/packages/dio) | Interceptors for the token and the retry on `401`. `http` works too, with a wrapper. |
 | JSON models | [`json_serializable`](https://pub.dev/packages/json_serializable) | `@JsonSerializable(fieldRename: FieldRename.snake)` matches the API's snake_case. |
 | Push | [`firebase_messaging`](https://pub.dev/packages/firebase_messaging), [`flutter_local_notifications`](https://pub.dev/packages/flutter_local_notifications) | FCM token and messages; notification channels and foreground display. |
-| Media | [`image_picker`](https://pub.dev/packages/image_picker) | Uses the Android Photo Picker, so no storage permission (design decision 16). Compression and video thumbnails need a further package, to be chosen with the chat media open item (design decision 18). |
-| Calendar, share | `add_2_calendar`, `share_plus` | Already in the PRs. Calendar insert intent without permission (design decision 8.2). |
+| Media | [`image_picker`](https://pub.dev/packages/image_picker) | Uses the Android Photo Picker, so no storage permission. Compression and video thumbnails need a further package, to be chosen with the chat media [open item](../README.md#open-items). |
+| Calendar, share | `add_2_calendar`, `share_plus` | Calendar insert intent, which works with any calendar app and needs no calendar permission. |
 | Client ids | [`uuid`](https://pub.dev/packages/uuid) | v4 ids for messages ([chats.md](../backend/api/chats.md#post-chatsidmessages)). |
 
 ## Authentication
@@ -70,7 +70,7 @@ final auth = Supabase.instance.client.auth;
 1. No session → Log in.
 2. Session → `GET /v1/me`.
    - `200` → Home (or the pending deep link).
-   - `404 PROFILE_NOT_FOUND` → onboarding: name and username (pre-filled from `user_metadata` or the Google profile), then Choose interests (skippable, design decision 12) → `POST /v1/me`. `409 USERNAME_TAKEN` keeps the user on the username field ([me.md](../backend/api/me.md#post-me)).
+   - `404 PROFILE_NOT_FOUND` → onboarding: name and username (pre-filled from `user_metadata` or the Google profile), then Choose interests (skippable) → `POST /v1/me`. `409 USERNAME_TAKEN` keeps the user on the username field ([me.md](../backend/api/me.md#post-me)).
 3. `signedOut` → clear cached data and go to Log in.
 
 ## API client
@@ -147,13 +147,13 @@ sequenceDiagram
 
 ## Invite links and deep links
 
-Design decision 8.1: an invite link opens the session page, needs an account, and opens the Play Store page when Tikum isn't installed.
+An invite link opens the session page and follows the session's privacy ([participation.md § POST /sessions/{id}/join](../backend/api/participation.md#post-sessionsidjoin)). It needs an account, because joining, requesting and chatting need one anyway, so there is one session page for everyone. It opens the Play Store page when Tikum isn't installed.
 
 | Piece | Status |
 | --- | --- |
 | Link format | `https://{domain}/s/{session_id}`. Domain TBD. |
 | Android App Links | `<intent-filter android:autoVerify="true">` for `https://{domain}/s/*` in `AndroidManifest.xml`. The domain serves `/.well-known/assetlinks.json` with the package name `com.tikum.tikum` and the SHA-256 fingerprint of each signing certificate (debug, release, Play App Signing) ([Android: App Links](https://developer.android.com/training/app-links/verify-android-applinks)). |
-| Not installed | The browser opens the same URL. That page redirects to the Play Store listing. No deferred deep linking (design decision 8.1). |
+| Not installed | The browser opens the same URL. That page redirects to the Play Store listing. No deferred deep linking: after installing, the person taps the link again. |
 | Logged out | Keep the pending link, run log in or sign-up and onboarding, then open it. |
 | Routing | `go_router` route `/s/:id` → the session page, which calls `GET /v1/sessions/{id}`. `404 NOT_FOUND` shows "Session not available". |
 
@@ -163,8 +163,8 @@ The API can serve `assetlinks.json` and the redirect page once the domain exists
 
 Both run on the device with data the app already has (thesis §3.3.4c). No API call.
 
-- **Add to calendar** (design decision 8.2): `add_2_calendar` with name, start and end (instants, so the calendar app converts them correctly), venue name and address, and a description naming the host plus, for `open` and `request` sessions, the invite link.
-- **Share invite link** (design decision 8.1): `share_plus` with the name, date, time (formatted in WIB), venue and link. Not offered for `friend_only` sessions. Android 13+ shows its own copy confirmation, so the "Link copied" snackbar is shown only below API 33.
+- **Add to calendar** (Fungsi 10, sessions the user hosts or joined): `add_2_calendar` with name, start and end (instants, so the calendar app converts them correctly), venue name and address, and a description naming the host ("Tikum session hosted by Raka.") plus, for `open` and `request` sessions, the invite link. The user saves the event in the calendar app. Tikum has no calendar screen, and the event isn't updated afterwards; changes still arrive as notifications.
+- **Share invite link** (Fungsi 6): `share_plus` with the name, date, time (formatted in WIB), venue, link, and the session photo as the preview. Copy invite link copies only the link. Not offered for `friend_only` sessions. Android 13+ shows its own copy confirmation, so the "Link copied" snackbar is shown only below API 33.
 
 ## Data freshness
 

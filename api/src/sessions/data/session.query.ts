@@ -149,7 +149,7 @@ export function sessionSummary(
   ] as const;
 }
 
-/** A draft whose start has passed reads without its times (design decision 5.8). */
+/** A draft whose start has passed reads without its times (me.md § GET /me/sessions). */
 function draftTime(
   column: 'start_time' | 'end_time' | 'confirmation_deadline',
 ) {
@@ -336,7 +336,7 @@ export class SessionQuery {
             .where('p.status', '=', 'joined')
             .as('joined_count'),
           // Ended, cancelled and rescheduled sessions have no distance
-          // (location resolver §7).
+          // (objects.md § Session).
           sql<number | null>`case
           when s.status in ('finished', 'cancelled', 'rescheduled') then null
           else round((extensions.st_distance(s.location, ${origin}) / 1000)::numeric, 1)::float8

@@ -1,0 +1,207 @@
+# App structure
+
+The app's screens, what each one contains, and the product rules that apply only on the device. The Figma page "Tikum Mockup 8 Golden Rules" is the visual reference ([root README](../../README.md#documentation)). The data and rules behind each screen are in the [API contract](../backend/api/README.md), and how the app talks to the backend is in [architecture.md](architecture.md).
+
+## Language
+
+Tikum is English only, app-wide: screens, notification text and push. Settings has no language option. Kecamatan and kelurahan names stay in Indonesian, as Kemendagri writes them. Google and the reverse geocoder are still asked for Indonesian results, because area matching compares the official Indonesian names ([reference-data.md § GET /places/{place_id}](../backend/api/reference-data.md#get-placesplace_id)). That isn't the app's language.
+
+The UI says "session" everywhere, including the Sessions tab. "Activity" names only what people do, as in the [category rules](../backend/api/reference-data.md#category-rules) and the activity of an Others session.
+
+## Navigation
+
+| Element | Contents |
+| --- | --- |
+| Bottom bar | Home, Discover, Create, Inbox, Sessions. While notifications are unread, the Home icon shows a dot, so they're noticed from the other tabs. |
+| Top bar | Home only: Profile and Notifications (with the unread badge). The other tabs and their sub-screens show their title and their own actions. |
+| Notifications | Three tabs ([api/notifications.md](../backend/api/notifications.md)). **Sessions:** invitations, approvals, changes, cancellations and reminders; items that need an answer are grouped under "Needs your action". **Friends:** friend requests (Decline, Accept) and accepted requests. **System:** account and safety notices (report reviewed, password changed, message request removed, terms updated). |
+| Inbox | Messages only. Notifications never appear in the Inbox, and chat messages never appear in Notifications ([notifications.md § Chat messages](../backend/notifications.md#chat-messages)). |
+
+Each kind of information has exactly one place.
+
+## Home
+
+| Section | Contents |
+| --- | --- |
+| Happening now | Only while a session the user hosts or joined is ongoing: that session's card with Open chat. |
+| Recommended | Sessions in the user's interest categories. Without interests (skipped at onboarding), popular sessions nearby, so Home is never empty. |
+| Friends' sessions | Sessions a friend hosts or joined. |
+| From hosts you've joined | New sessions by hosts whose sessions the user joined before, also when they aren't friends. |
+
+Data: [`GET /home`](../backend/api/sessions.md#get-home). Empty sections are hidden.
+
+## Discover
+
+- A search field at the top, with the filter.
+- Below it, the categories in one column. A category card shows the category's default image, its name and its example activities (the helper text of the [category rules](../backend/api/reference-data.md#category-rules), as in onboarding). Tapping it opens the category's session list, with the same filter.
+
+| Filter | Rule |
+| --- | --- |
+| Category | One or more. |
+| Date | One calendar date. |
+| Time range | A start and an end time (default 00:00 to 23:59). Shows sessions that start at or after the start and end by the end. |
+| Distance | Slider from under 1 km to over 20 km, the value shown while dragging. Measured from the current location, or from the Home area when location is off. |
+| Area | One or more kecamatan. Default Any area. Applied together with distance. |
+| Fee range | Per-person price. |
+| Slots available | Only sessions with a free spot. |
+
+The apply button reads "Show sessions", without a result count: a count would need a request on every filter change. Data: [`GET /sessions`](../backend/api/sessions.md#get-sessions).
+
+## Create session
+
+| Field | Rule |
+| --- | --- |
+| Cover photo | Optional. Without one, cards use the category's default image. |
+| Name | |
+| Category | |
+| Activity | Others only: a required short text (e.g. Camping), shown in place of "Others" (`custom_category`). |
+| Start time, End time | Each with a date, so a session can end after midnight. The start is at least 1 hour away. |
+| Location | [Location picker](#location-picker). |
+| Description | |
+| Fee type | Free; Per person (a fixed price, e.g. a ticket); Split total: the host enters the total cost and the app shows the per-person range from the minimum and maximum participants (Rp500k for 5–10 participants is Rp50k–Rp100k). |
+| Participants | Minimum and maximum. The host counts as one. |
+| Reserved spots | Default 0. Spots for people who come without the app. They count toward the minimum and maximum and take a Split total share. |
+| Privacy | Open, Request, Friend only. |
+| Auto-cancel if under minimum | Toggle. |
+| Confirmation deadline | Default and latest: 1 hour before the start. |
+
+Create session is the only button, fixed at the bottom. Validation: [`POST /sessions`](../backend/api/sessions.md#post-sessions).
+
+Copy addressed to the other participants leaves the host out, e.g. "The 7 participants get an invitation" when 8 have joined, the host included.
+
+### Drafts
+
+- Close (X) or back after changing any field opens "Leave without creating?" with Save as draft and Delete. Tapping outside the dialog returns to the form. With no changes, Close leaves directly.
+- With saved drafts, + on the bottom bar opens a sheet: New session at the top, then the drafts, newest edited first. Each shows its name (or "Untitled session"), category, start time and when it was last edited, with a delete icon (with Undo). Without drafts, + opens Create directly.
+- A draft whose start time has passed opens with the date and time cleared. Creating the session removes the draft.
+
+Data: [`GET /me/sessions`](../backend/api/me.md#get-mesessions) with `scope=drafts`, [`DELETE /sessions/{id}`](../backend/api/sessions.md#delete-sessionsid).
+
+### Host again
+
+On an ended session the user hosted, the main button is Host again. It opens Create pre-filled with everything except participants: name, category, activity, cover photo, location, description, fee, minimum and maximum, reserved spots, privacy, auto-cancel, and the confirmation deadline as the same time before the start. The start moves to the same weekday and time in the first week that is at least 1 hour away. Nobody is invited. Weekly hosts use it in place of recurring sessions.
+
+### Location picker
+
+| Screen (Figma) | Behaviour |
+| --- | --- |
+| 6e Pin | A map with a pin the host can drag. A sheet shows the place name, the address and the area found for the pin. A dragged pin is looked up once it stops moving ([`GET /places/reverse-geocode`](../backend/api/reference-data.md#get-placesreverse-geocode)). |
+| 6f Search | Google suggestions while the host types, from 3 characters and after a short pause, plus Use current location. "powered by Google" sits under the results. Picking one moves the pin ([`GET /places/autocomplete`](../backend/api/reference-data.md#get-placesautocomplete), [`GET /places/{place_id}`](../backend/api/reference-data.md#get-placesplace_id)). |
+| 6g Change area | The 6 areas nearest the pin, for when the matched area is wrong. When no area matched, nothing is selected and the host has to pick one before saving. |
+| 6h Venue details | Venue name (pre-filled from the place and editable; typed by the host for a dropped pin), address (editable), area, optional note. Save returns to Create. |
+
+Maps show the Google logo. The area can only be changed to one of the 6 nearest the pin, never searched country-wide, so a venue can't be saved in an area far from its pin ([sessions.md § POST /sessions](../backend/api/sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)). On a published session, a new location is an important change ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)).
+
+## Inbox
+
+- Two tabs: Messages and Requests (with an unread count).
+- **Messages:** direct messages, group chats and session chats. Archived session chats sit in an Archived section at the bottom.
+- **New message:** search by name or username, or New group chat with several friends at once. Group chats don't belong to a session, and members can add their friends.
+- **Requests:** messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
+- A media message without a caption is previewed as "Photo", "Video" or "N items".
+
+Data: [chats.md](../backend/api/chats.md).
+
+## Sessions tab
+
+- One list in one column, grouped by date. Past dates are above and reached by scrolling up; there is no Past button. Upcoming dates are below.
+- The list opens anchored at Today. A divider line separates past dates from Today. With no sessions today, the Today header is hidden and the list anchors at the next upcoming session.
+- A row shows the status (start time, Ongoing or Ended), category · venue · kecamatan (the activity for Others), slots including reserved spots, and the fee. Rows show no distance.
+- A past session that didn't take place keeps its start time, and the row gives the reason: "Rescheduled to Sun 16 Nov", "Replaced by a new session", "Cancelled · under minimum".
+
+Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
+
+## Session page
+
+| Element | Rule |
+| --- | --- |
+| Location | Venue, then kecamatan, city · distance. Tapping it opens Google Maps: at the place for a searched venue (`place_id`), at the coordinates for a dropped pin ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)). |
+| Slots | Joined of maximum, reserved spots included: "4/6 joined · incl. 1 reserved · min 4". |
+| Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
+| Leave | Until the confirmation deadline. After it, the button becomes Contact host. |
+| Replacement link | "Rescheduled from Sat 8 Nov ›" or "Replaces an earlier session ›" ([below](#rescheduled-or-replaced)). |
+| Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. |
+| Host actions | Edit session (before the start, not once cancelled or rescheduled), Manage participants, Cancel session (a reason is required and shown to participants; the chat becomes read-only), Reschedule (under the minimum after the deadline), Host again (after the end). |
+| Options | Add to calendar (hosted or joined), Share invite link and Copy invite link (neither on Friend only sessions), Report session (not for the host; can also hide the session), Report host. |
+
+Add to calendar and the invite link run on the device ([architecture.md § Calendar and share](architecture.md#calendar-and-share)).
+
+**Reschedule sheet.** Only the new start and end time, the confirmation deadline and auto-cancel, with "This creates a new session and invites existing participants." Everything else is copied, and any other change goes through Edit session ([sessions.md § POST /sessions/{id}/reschedule](../backend/api/sessions.md#post-sessionsidreschedule)).
+
+**Edit session.** An important change shows a "Create a new session?" dialog explaining that the change creates a new session. On confirm, the new session is created from the edited details and the old participants are invited ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)).
+
+### Rescheduled or replaced
+
+A reschedule and an important edit both leave the old session with status `rescheduled`. The wording depends on whether the start time changed, by comparing the new session's `start_time` with the old one's (`rescheduled_from`, `rescheduled_to` on [Session](../backend/api/objects.md#session)). "Rescheduled" means a new time, so a venue or fee change is called a replacement.
+
+| Place | Start time changed | Start time unchanged (e.g. only the venue changed) |
+| --- | --- | --- |
+| Sessions tab row | Rescheduled to Sun 16 Nov | Replaced by a new session |
+| Old session: banner title | This session was rescheduled | This session was replaced |
+| Old session: status tag | Rescheduled | Replaced |
+| Old session: line under the date | Rescheduled to Fri 21 Nov | Replaced by a new session |
+| New session: link back | Rescheduled from Sat 8 Nov › | Replaces an earlier session › |
+| Archived chat banner | Karaoke Night was rescheduled to Fri 21 Nov. | Sunday Badminton was replaced by a new session. |
+| Inbox Archived row | Read-only · rescheduled to Sun 16 Nov | Read-only · replaced by a new session |
+
+The banner of a replaced session says what changed, e.g. "Dimas changed the venue to GOR Cilandak." (`replacement_changes`). Both versions offer View new session and View chat (read-only). The invitation text follows the same rule ([notifications.md § Content templates](../backend/notifications.md#content-templates)).
+
+## Manage participants
+
+- **Requests** (Request sessions): Approve and Reject until the confirmation deadline ("Approve before Sat 22 Nov, 09:00"), each with the requester's attendance record. Requests still pending at the deadline expire.
+- **Invite friends**, with the invite link. The link follows the privacy: on Open sessions it joins, on Request sessions it sends a request ("People who open it still need your approval"), and Friend only sessions have no link.
+- **Reserved spots** are listed under Joined ("1 reserved spot") and changed in Edit session.
+- **Mark no-show**, changeable until 48 hours after the end.
+
+Data: [participation.md](../backend/api/participation.md).
+
+## Chat
+
+- One chat per session. A cancelled or rescheduled session's chat is archived: read-only, with its photos and videos still openable.
+- **Photos and videos** (direct, group and session chats): the attach button left of the message field opens a sheet with Take photo or video and Choose photos or videos (the system photo picker, so Tikum never reads the whole gallery). Picked items appear in a tray above the field, where each can be removed or more added, and the field becomes an optional caption. Up to 10 items per message, videos up to 1 minute. In the chat, the media sits in the bubble with the caption below it; videos show a play button and their length. Tapping opens a full-screen viewer with Save, plus Report for other people's media.
+- **Message options:** Copy text; Report message on other people's messages.
+- **Chat options:** Report and Block. Direct messages also have View profile and Mute conversation.
+
+Data: [chats.md](../backend/api/chats.md).
+
+## Profile and friends
+
+- **Own profile** with Edit profile: name, username, photo, interests.
+- **Other user's profile:** attendance ("attended 12 of 13"), the friend button, Report and Block.
+- **Friend button:** Add friend → Requested (tap again to cancel the request); Accept request when the other person sent one; Friends, which opens an "Unfriend Raka?" dialog. Unfriending, declining and cancelling aren't announced to the other person.
+- **Friends page:** search, Friend requests (Decline, Accept), and all friends with their next session. + opens Add friends: search by name or username, and People from your sessions, each with Add (Requested once sent).
+
+Data: [social.md](../backend/api/social.md).
+
+## Settings
+
+| Section | Contents |
+| --- | --- |
+| Account | Email, Change password |
+| Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). Its centre is the origin for distance when location is off, and for popular sessions nearby. |
+| Push notifications | Session updates, Reminders, Messages, Invitations & friend requests, Recommendations ([me.md § Notification settings](../backend/api/me.md#notification-settings)) |
+| Display | Text size, Theme |
+| Privacy & safety | Who can message me, Blocked users (Unblock) |
+| About | Help & feedback, Terms & privacy policy |
+| | Log out, Delete account ([me.md § DELETE /me](../backend/api/me.md#delete-me)) |
+
+## Sign-in and onboarding
+
+- **Log in:** email and password. **Sign up:** name, username, email and password. Both offer Continue with Google.
+- **Choose interests** follows sign-up. It can be skipped, and interests can be changed later in Edit profile.
+- **Invite link while logged out:** Log in or Sign up first (there is no guest view), then the session page. After Sign up, Choose interests comes first. Without Tikum installed, the link opens the Play Store, and the person taps the link again after installing ([architecture.md § Invite links and deep links](architecture.md#invite-links-and-deep-links)).
+
+## Cards and rows
+
+| Where | Location | Example |
+| --- | --- | --- |
+| Session card | Venue, then distance · kecamatan | Kedai Seduh Kemang<br>9.3 km · Mampang Prapatan |
+| Sessions tab row, Hosting lists on profiles | Category · venue · kecamatan, one line | Sports · GOR Bintaro · Pondok Aren |
+| Session page | Venue, then kecamatan, city · distance | Seduh Lab<br>Kebayoran Lama, South Jakarta · 7.5 km |
+| Session chat header | Venue · slots · fee | Kopi Ruang · 5/8 · Free |
+
+- A session card also shows the cover photo (or the category's default image), the status (start time, Ongoing or Ended), the fee (Free, the price per person, or the Split total range), the category, and the slots with reserved spots ("7/20 · 2 reserved", reserved holes grey in the slot meter).
+- An Others session shows its activity in place of the category ("Volunteering · Tebet Eco Park · Tebet"). It stays in Others for filters, the Others category page and its colour.
+- The card puts the distance before the kecamatan, so a narrow card cuts off the area name, not the distance.
+- Places are shown by kecamatan: many kelurahan names are unknown even to locals, and a city is too wide. Where the kecamatan isn't what locals call the place, the venue name and the distance make up for it.
+- Distance is a straight line from the current location, or from the centre of the Home area when location is off. Ended, cancelled and rescheduled sessions show none (`distance_km` on [Session](../backend/api/objects.md#session)).

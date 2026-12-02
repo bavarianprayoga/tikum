@@ -24,7 +24,7 @@ import {
 } from './domain/places-provider.js';
 import { ReverseGeocoder } from './domain/reverse-geocoder.js';
 
-/** The host may only pick one of the 6 areas nearest the pin (location resolver §5.5). */
+/** The host may only pick one of the 6 areas nearest the pin (sessions.md § The area rule). */
 export const NEARBY_AREA_COUNT = 6;
 
 export interface MatchedLocation {

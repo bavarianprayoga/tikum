@@ -29,8 +29,8 @@ export interface ReportRequest {
 }
 
 /**
- * Blocks and reports: docs/backend/api/social.md (Fungsi 8, design
- * decision 10). Blocking is silent: nobody is notified of a block or of
+ * Blocks and reports: docs/backend/api/social.md (Fungsi 8). Blocking is
+ * silent: nobody is notified of a block or of
  * what it removes.
  */
 @Injectable()

@@ -34,7 +34,7 @@ flowchart LR
     FCM --> App
 ```
 
-The API runs in the same region as the Supabase project (thesis §2.1.8), so each request's database round trips stay within the region.
+Thesis §2.1.8 puts the API in the same region as the Supabase project, so each request's database round trips stay within the region. The test deployment doesn't yet: the API's server is in OCI `ap-batam-1` and the hosted project in Tokyo (`ap-northeast-1`), about 75 ms apart ([Hosting](#hosting)).
 
 ## Layers
 
@@ -297,6 +297,17 @@ Node loads `api/.env` (`nest start --env-file .env`; the end-to-end Vitest confi
 | `OPENCAGE_API_KEY` | when `REVERSE_GEOCODER=opencage` | OpenCage Geocoding API key. Server only. Enforced by a `refine` in the schema. |
 | `FIREBASE_SERVICE_ACCOUNT` | yes | Service account JSON (the file's contents, not a path), for `firebase-admin`. Matches the `*firebase-adminsdk*.json` ignore rule if kept as a file locally. Parsed on the first push, so any non-empty value starts the API; delivery jobs then fail and retry ([notifications.md § Delivery](notifications.md#delivery)). CI sets a placeholder: no test calls Firebase. |
 | `NODE_ENV` | no | `production` disables `/v1/docs`. The Docker image sets it. |
+
+## Hosting
+
+The API runs as a Docker container on the team's arm64 Linux server, against the hosted Supabase project ([Decision record](#decision-record), row 12). The project is on the Supabase free plan ([Supabase: pricing](https://supabase.com/pricing)):
+
+| Limit | Value | Consequence |
+| --- | --- | --- |
+| Database size | 500 MB | |
+| File storage | 1 GB | Chat media fills it quickly in real use ([open item](../README.md#open-items)). |
+| Upload size | 50 MB per file | The `chat-media` bucket limit ([storage.md § Buckets](storage.md#buckets)). |
+| Inactivity | The project pauses after about a week without activity | Keep it active before the thesis defence, or upgrade for that month. The whole stack also runs locally. |
 
 ## Testing
 

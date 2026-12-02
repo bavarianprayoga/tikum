@@ -86,7 +86,8 @@ export class Participation {
   /**
    * An accepted invitation joins directly from any status but `joined`,
    * also on `request` sessions and after a rejection: the host chose the
-   * person (design decision 8.3). `false` when already joined.
+   * person (participation.md § PATCH /invitations/{id}). `false` when
+   * already joined.
    */
   acceptInvitation(now: Date): boolean {
     if (this.state.status === 'joined') return false;

@@ -1,6 +1,8 @@
 # Realtime
 
-New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.34, UC-08 step 6). Nothing else is realtime in v1. Lists (Inbox, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
+New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.36, UC-08 step 6). Nothing else is realtime in v1. Lists (Inbox, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
+
+Push (FCM) covers closed apps only and can't carry chat on its own: it stores nothing, Android may delay or reorder deliveries, and a message is limited to 4 KB ([FCM: message options](https://firebase.google.com/docs/cloud-messaging/concept-options)). The database is the source of truth for messages, and a tapped push opens the chat, which loads from the API.
 
 ## How it works
 

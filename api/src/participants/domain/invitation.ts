@@ -80,7 +80,7 @@ export class Invitation {
 
   /**
    * Valid while the session takes a new participant (thesis note under
-   * Tabel 3.9, design decision 8): `open` or `confirmed`, before the start
+   * Tabel 3.9, participation.md § PATCH /invitations/{id}): `open` or `confirmed`, before the start
    * and the deadline, with a free spot.
    */
   isValidFor(session: Session, now: Date): boolean {

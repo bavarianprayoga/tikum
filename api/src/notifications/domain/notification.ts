@@ -1,6 +1,6 @@
 import { DomainError } from '../../common/domain-error.js';
 
-/** The Notifications screen tabs (design decision 2). */
+/** The Notifications screen tabs (app-structure.md § Navigation). */
 export const TABS = ['sessions', 'friends', 'system'] as const;
 export type Tab = (typeof TABS)[number];
 

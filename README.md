@@ -188,12 +188,8 @@ Release builds are currently signed with the debug keystore (`app/android/app/bu
 
 | Resource | Contents |
 | --- | --- |
-| [docs/](docs/README.md) | API contract, database, storage, realtime, jobs, notifications, backend and app architecture |
+| [docs/](docs/README.md) | API contract, product rules, database, storage, realtime, jobs, notifications, backend and app architecture, open items |
+| [docs/frontend/app-structure.md](docs/frontend/app-structure.md) | Screens and navigation |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Branching, reviews, commits, migrations, secrets |
-| [Notion: Tikum](https://app.notion.com/p/087351f1b7de826ba9288145ef96db81) | Project hub |
-| [Notion: Tech stack](https://app.notion.com/p/417351f1b7de81d18494f93c91706acb) | Components and how they connect |
-| [Notion: App structure](https://app.notion.com/p/415351f1b7de801e8997caeadb15d829) | Screens and navigation |
-| [Notion: Design decisions](https://app.notion.com/p/415351f1b7de8044a4b2f09fa40f0178) | Product rules and their rationale |
-| [Notion: Location resolver](https://app.notion.com/p/415351f1b7de81a396bfd9b3e4c9b3e6) | Venue search, area matching and display rules |
 | [Thesis proposal (Google Docs)](https://docs.google.com/document/d/1X2S1lRzOGmt1qdVoK19C7KvodCsgn83g2SmdZjiSM00/edit?tab=t.69n0gs1no1n4) | Requirements, use cases, UML, data design (§3.3.4) |
 | [Figma: Tikum Mockup 8 Golden Rules](https://www.figma.com/design/F8buiiPa6ZqeIUYt66Yz2d/?node-id=644-16270) | UI design |

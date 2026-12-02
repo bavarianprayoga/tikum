@@ -63,10 +63,10 @@ Data shown or entered on screens uses the 3.3.4 table and column names and these
 | `profiles.theme` / `message_permission` | `dark`, `light`, `system` / `everyone`, `friends`, `nobody` |
 | `notification_settings.type` | `session_updates`, `reminders`, `messages`, `invitations`, `recommendations` |
 
-Screen data maps to the API operations in 3.3.4 Tabel 3.37 (e.g. Home ↔ `GET /home`, session detail ↔ `GET /sessions/{id}`).
+Screen data maps to the API operations in 3.3.4 Tabel 3.38 (e.g. Home ↔ `GET /home`, session detail ↔ `GET /sessions/{id}`).
 
 **Out of scope**
-- Real sign-in (Supabase Auth), API calls, live chat (Realtime), file uploads (Storage), push notifications (FCM) and email: phase 2, after the API exists.
+- Real sign-in (Supabase Auth), API calls, live chat (Realtime), file uploads (Storage), push notifications (FCM): phase 2, after the API exists. Tikum sends no email notifications ([notifications.md](../backend/notifications.md#channels)).
 - Scheduled backend behaviour (deadline check, auto-cancel, request expiry, reminders): its results appear only as sample session states.
 - iOS, in-app payment, venue booking, live location tracking, ratings or reviews, the Photos album: excluded in PRODUCT.md.
 - Indonesian translation: labels stay in English, as in the mockup.

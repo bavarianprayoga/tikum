@@ -154,7 +154,7 @@ function render(
     case 'invitation': {
       if (notice.source === 'friend')
         return `${actorName} invited you to ${s.name}.`;
-      // "Rescheduled" only when the start moved (design decision 6.2).
+      // "Rescheduled" only when the start moved (app-structure.md § Rescheduled or replaced).
       const { replaced } = notice;
       if (replaced.startTime.getTime() !== s.startTime.getTime())
         return `${actorName} rescheduled ${replaced.name} to ${at(s.startTime)}.`;

@@ -39,7 +39,7 @@ export class PlacesController {
         primary_text: s.primaryText,
         secondary_text: s.secondaryText,
       })),
-      // The app shows "powered by Google" under the results (location resolver §9).
+      // The app shows "powered by Google" under the results (Places API policies).
       attribution: 'powered_by_google',
     };
   }

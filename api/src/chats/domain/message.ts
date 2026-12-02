@@ -21,7 +21,7 @@ export const MAX_CONTENT_LENGTH = 4000;
 /** Attachments per message (UC-08 S-1). */
 export const MAX_ATTACHMENTS = 10;
 
-/** Video length in seconds (design decision 16). */
+/** Video length in seconds (chats.md § POST /chats/{id}/messages). */
 export const MAX_VIDEO_SECONDS = 60;
 
 export interface MessageAttachmentState {

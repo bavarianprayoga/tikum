@@ -71,7 +71,8 @@ export class ParticipantsService {
       const now = new Date();
       // Joining answers a pending invitation. Its validity is checks 3, 4
       // and 7, and the host chose the person, so checks 5 and 6 don't apply
-      // (design decision 8.3). A failed check rolls the acceptance back.
+      // (participation.md § POST /sessions/{id}/join). A failed check rolls
+      // the acceptance back.
       const invited = await this.invitations.acceptPending(trx, id, userId);
       const status = session.checkJoin(
         {

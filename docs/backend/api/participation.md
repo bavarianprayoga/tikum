@@ -6,7 +6,7 @@ Joining, leaving, join requests, attendance and invitations. Thesis: UC-02 (Berg
 
 ## Capacity
 
-The host and reserved spots count toward the limits (design decisions 5.4 and 5.10):
+The host and reserved spots count toward the limits, because they are people who attend: the minimum check, the free spots and the Split total share then match who actually comes.
 
 ```text
 joined_count    = participations with status 'joined' (host included)
@@ -58,9 +58,9 @@ UC-02. No body.
 | `privacy` is `open` or `friend_only` | `joined`, `joined_at = now()` (S-1) | Chat membership (S-1 step 2) and a `joined_session` system message ([chats.md](chats.md#system-messages)); host gets `participant_joined` (S-1 step 3) |
 | `privacy` is `request` | `pending` (S-2) | Host gets `join_request` (S-2 step 2) |
 
-A `pending` request doesn't hold a spot. Capacity is checked again on approval. An invite link for a `request` session ends here too, and the host approves (design decision 8.1).
+A `pending` request doesn't hold a spot. Capacity is checked again on approval. An invite link for a `request` session ends here too, and the host approves, so a link shared outside Tikum never bypasses the privacy ([architecture.md § Invite links](../../frontend/architecture.md#invite-links-and-deep-links)).
 
-Checks 3, 4 and 7 are exactly the [invitation validity](#patch-invitationsid), so once they pass, a `pending` invitation is valid. Checks 5 and 6 don't apply to a caller with a `pending` invitation, as in [`PATCH /invitations/{id}`](#patch-invitationsid): the host chose the person (design decision 8.3), so a rejected requester the host invited afterwards joins through either endpoint.
+Checks 3, 4 and 7 are exactly the [invitation validity](#patch-invitationsid), so once they pass, a `pending` invitation is valid. Checks 5 and 6 don't apply to a caller with a `pending` invitation, as in [`PATCH /invitations/{id}`](#patch-invitationsid): the host chose the person, so a rejected requester the host invited afterwards joins through either endpoint.
 
 **Responses:** `200` [Session](objects.md#session) with the new `my_participation_status`.
 
@@ -70,7 +70,7 @@ Fungsi 4. No body.
 
 | Caller's status | Result |
 | --- | --- |
-| `joined`, not host | Allowed on an `open` or `confirmed` session, otherwise `409 SESSION_NOT_JOINABLE`: a cancelled or rescheduled session keeps its participants and its archived chat. Then allowed while `now < confirmation_deadline` (design decision 9); otherwise `409 DEADLINE_PASSED`, and the app shows Contact host. Status becomes `left`. The `chat_members` row is deleted and a `left_session` system message is inserted ([chats.md](chats.md#system-messages)). The host gets `participant_left`. For `split_total`, if `fee_per_person.current` rose, the remaining joined participants get `price_changed`. |
+| `joined`, not host | Allowed on an `open` or `confirmed` session, otherwise `409 SESSION_NOT_JOINABLE`: a cancelled or rescheduled session keeps its participants and its archived chat. Then allowed while `now < confirmation_deadline`: after it, a leave could drop the session below its minimum; otherwise `409 DEADLINE_PASSED`, and the app shows Contact host. Status becomes `left`. The `chat_members` row is deleted and a `left_session` system message is inserted ([chats.md](chats.md#system-messages)). The host gets `participant_left`. For `split_total`, if `fee_per_person.current` rose, the remaining joined participants get `price_changed`. |
 | `pending` | The request is withdrawn: the participation row is deleted. No notification. |
 | host | `409 HOST_CANNOT_LEAVE` |
 | none, `left`, `rejected`, `expired` | `200`, nothing changes |
@@ -81,7 +81,7 @@ The host check comes first, before the caller's participation is read. `price_ch
 
 ## `GET /sessions/{id}/participants`
 
-Manage participants for the host, and the participant list for everyone else. Added: UC-05 step 1 ("Penyelenggara meminta daftar permintaan bergabung") needs it.
+Manage participants for the host, and the participant list for everyone else. UC-05 step 1 ("Penyelenggara meminta daftar permintaan bergabung").
 
 ```json
 {
@@ -100,7 +100,7 @@ Manage participants for the host, and the participant list for everyone else. Ad
 | `requests` | Participant[] with status `pending`, oldest first by `requested_at`, each with the requester's `attendance` record | Host only (`[]` for others) |
 | `invited` | `{ invitation: Invitation, user: ProfileSummary }[]` for `pending` invitations, by `sent_at` | Host only (`[]` for others) |
 
-`participations.requested_at` is set each time the status becomes `pending`, so a request made again after leaving goes to the end ([database.md § Proposed additions](../database.md#proposed-additions)).
+`participations.requested_at` is set each time the status becomes `pending`, so a request made again after leaving goes to the end ([database.md § participations](../database.md#participations)).
 
 `attendance` counts as `attended_count` / `attendance_recorded_count` of [Me](objects.md#me): the user's participations in sessions they don't host, `attended = true` / `attended is not null`.
 
@@ -116,7 +116,7 @@ UC-05: approve or reject a join request. Host only.
 
 | `status` | Checks | Effects |
 | --- | --- | --- |
-| `joined` (approve) | Participation is `pending` (`409 REQUEST_NOT_PENDING`); `now < confirmation_deadline` (`409 DEADLINE_PASSED`, design decision 6.1); `available_slots > 0` under the session lock (`409 SESSION_FULL`, UC-05 alternate flow 4a) | `joined_at = now()`, chat membership (step 6) and a `joined_session` system message, sender the requester ([chats.md](chats.md#system-messages)); the requester gets `request_approved` (step 7) |
+| `joined` (approve) | Participation is `pending` (`409 REQUEST_NOT_PENDING`); `now < confirmation_deadline` (`409 DEADLINE_PASSED`: the participant count becomes final at the deadline); `available_slots > 0` under the session lock (`409 SESSION_FULL`, UC-05 alternate flow 4a) | `joined_at = now()`, chat membership (step 6) and a `joined_session` system message, sender the requester ([chats.md](chats.md#system-messages)); the requester gets `request_approved` (step 7) |
 | `rejected` | Participation is `pending` | The requester gets `request_rejected` (S-1, then step 7) |
 
 The checks run in the order of the table row: `REQUEST_NOT_PENDING`, then `DEADLINE_PASSED`, then `SESSION_FULL`. Repeating an approval or a rejection therefore answers `409 REQUEST_NOT_PENDING`.
@@ -141,7 +141,7 @@ Fungsi 11: the host records attendance. Partial: only the listed participants ch
 | Rule | Error |
 | --- | --- |
 | Caller is the host | `403 NOT_HOST` |
-| `status` is `confirmed` or `finished` and `start_time ≤ now ≤ end_time + 48 h` (design decision 10) | `409 ATTENDANCE_WINDOW_CLOSED` |
+| `status` is `confirmed` or `finished` and `start_time ≤ now ≤ end_time + 48 h`, so a wrong mark can be fixed without attendance changing long after the session | `409 ATTENDANCE_WINDOW_CLOSED` |
 | Each `user_id` has a `joined` participation and isn't the host | `400 VALIDATION_FAILED` (issue per entry) |
 | `attended` is `true`, `false` or `null` (clears the mark) | `400 VALIDATION_FAILED` |
 
@@ -153,7 +153,7 @@ Attendance feeds the attendance record on profiles ("attended 12 of 13").
 
 ## `POST /sessions/{id}/invitations`
 
-Fungsi 12: the host invites friends (design decision 8.3).
+Fungsi 12: the host invites friends. Only the host invites; participants share the invite link instead, which keeps the host's privacy choice.
 
 ```json
 { "user_ids": ["…", "…"] }
@@ -181,11 +181,11 @@ UC-03. Only the invited user may change it (`404 NOT_FOUND` for anyone else).
 { "status": "accepted" }
 ```
 
-**Validity** (thesis note under Tabel 3.9, design decision 8): the session is `open` or `confirmed`, `now < start_time`, `now < confirmation_deadline`, and `available_slots > 0`. An invalid invitation is set to `expired` in the same request and answers `409 INVITATION_EXPIRED` (UC-03 alternate flow 2a).
+**Validity** (thesis note under Tabel 3.9): the session is `open` or `confirmed`, `now < start_time`, `now < confirmation_deadline`, and `available_slots > 0`. An invalid invitation is set to `expired` in the same request and answers `409 INVITATION_EXPIRED` (UC-03 alternate flow 2a).
 
 | From → to | Allowed when | Effects |
 | --- | --- | --- |
-| `pending` → `accepted` | Valid | Participation becomes `joined` directly, also on `request` sessions, because the host chose the person (design decision 8.3). Chat membership and a `joined_session` system message ([chats.md](chats.md#system-messages)). The host gets `participant_joined` (steps 5–8). |
+| `pending` → `accepted` | Valid | Participation becomes `joined` directly, also on `request` sessions, because the host chose the person. Chat membership and a `joined_session` system message ([chats.md](chats.md#system-messages)). The host gets `participant_joined` (steps 5–8). |
 | `pending` → `declined` | Always | None (S-1). |
 | `declined` → `accepted` | Valid | As `pending` → `accepted`. |
 | `declined` → `pending` | Valid | Undo of a decline from the app's snackbar. |
