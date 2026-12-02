@@ -8,8 +8,7 @@ http:
   url: "{{baseUrl}}/me/notification-settings"
   body:
     type: json
-    data: |-
-      { "items": [{ "type": "reminders", "is_enabled": true }] }
+    data: '{ "items": [{ "type": "reminders", "is_enabled": false }] }'
   auth: inherit
 
 runtime:

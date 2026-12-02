@@ -10,9 +10,9 @@ http:
     type: json
     data: |-
       {
-        "name": "Alvin W.",
-        "username": "alvinw",
-        "text_size": "large",
+        "name": "John Jawir",
+        "username": "johnjaw",
+        "text_size": "default",
         "theme": "system",
         "message_permission": "friends",
         "home_district_code": "36.74.03",
