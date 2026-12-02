@@ -1,8 +1,10 @@
-# Personal Claude Code / agent files (each teammate keeps their own)
+# Personal Claude Code / agent files
 CLAUDE.md
 CLAUDE.local.md
 AGENTS.md
 .claude/
+.mcp.json
+.codegraph
 
 # IDE settings
 .idea/
