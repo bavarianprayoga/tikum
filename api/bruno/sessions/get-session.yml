@@ -26,6 +26,12 @@ runtime:
     - expression: res.body.distance_km
       operator: eq
       value: "1"
+    - expression: res.body.host.attendance.attended_count
+      operator: isNumber
+    - expression: res.body.host.attendance.recorded_count
+      operator: isNumber
+    - expression: res.body.host.hosted_count
+      operator: isNumber
 
 settings:
   encodeUrl: true
@@ -35,7 +41,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Session detail: [`GET /sessions/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#get-sessionsid), response object [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session). Run **Create session** first. The optional `lat`/`lng` (about 1 km east of the pin) is the origin for `distance_km`; without it the caller's home district centre is used.
+  Session detail: [`GET /sessions/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#get-sessionsid), response object [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session). Run **Create session** first. The optional `lat`/`lng` (about 1 km east of the pin) is the origin for `distance_km`; without it the caller's home district centre is used. `host` carries the host's `attendance` record and `hosted_count`.
 
   | Status | `code` | When |
   | --- | --- | --- |

@@ -114,7 +114,14 @@ export function presentSession(session: SessionView, uploads: UploadsService) {
     rescheduled_from_id: session.rescheduled_from_id,
     created_at: iso(session.created_at),
     updated_at: iso(session.updated_at),
-    host,
+    host: {
+      ...host,
+      attendance: {
+        attended_count: session.host!.attended_count,
+        recorded_count: session.host!.recorded_count,
+      },
+      hosted_count: session.host!.hosted_count,
+    },
 
     joined_count: counts.joinedCount,
     available_slots: availableSlots(counts),

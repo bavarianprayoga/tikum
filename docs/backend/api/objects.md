@@ -189,7 +189,16 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
   "rescheduled_from_id": null,
   "created_at": "2026-11-10T08:00:00.000Z",
   "updated_at": "2026-11-12T09:30:00.000Z",
-  "host": { "id": "…", "username": "raka", "name": "Raka Pratama", "photo_path": null, "photo_url": null, "is_friend": true },
+  "host": {
+    "id": "…",
+    "username": "raka",
+    "name": "Raka Pratama",
+    "photo_path": null,
+    "photo_url": null,
+    "is_friend": true,
+    "attendance": { "attended_count": 18, "recorded_count": 18 },
+    "hosted_count": 6
+  },
 
   "joined_count": 8,
   "available_slots": 2,
@@ -238,6 +247,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 
 | Field | Type | Definition |
 | --- | --- | --- |
+| `host` | ProfileSummary & `{attendance, hosted_count}` | The host (`host_id`): a [ProfileSummary](#profilesummary) plus `attendance` (`{attended_count, recorded_count}`, as on [Participant](#participant)) and `hosted_count` (as on [Me](#me)), for "Attended 18 of 18 · hosted 6". Only the host has them: `my_invitation.invited_by`, `friends_going` and `participants_preview` are plain ProfileSummary. |
 | `joined_count` | integer | Participations with status `joined`, host included. Reserved spots excluded. |
 | `available_slots` | integer? | `max(0, max_participants − joined_count − reserved_slots)`. `null` for a draft without `max_participants`. |
 | `fee_per_person` | `{min, max, current}`? | `free`: all `0`. `per_person`: all `fee_amount`. `split_total`: `min = ⌈fee / max_participants⌉`, `max = ⌈fee / min_participants⌉`, `current = ⌈fee / max(joined_count + reserved_slots, min_participants)⌉`. `null` for a draft without `fee_type`, or a `split_total` draft without both participant limits. |
@@ -303,7 +313,8 @@ An entry of `GET /sessions/{id}/participants`. Table `participations` plus the u
   "joined_at": null,
   "attended": null,
   "is_host": false,
-  "attendance": { "attended_count": 9, "recorded_count": 9 }
+  "attendance": { "attended_count": 9, "recorded_count": 9 },
+  "mutual_friends_count": 2
 }
 ```
 
@@ -314,6 +325,7 @@ An entry of `GET /sessions/{id}/participants`. Table `participations` plus the u
 | `attended` | boolean? | Recorded by the host after start. `null` until recorded. |
 | `is_host` | boolean | *Computed.* |
 | `attendance` | `{attended_count, recorded_count}` | *Computed.* The user's overall record, so the host can judge a request. |
+| `mutual_friends_count` | integer | *Computed.* As on [Profile](#profile): users with an accepted friendship with both the caller and this user. `0` on the caller's own entry. |
 
 ## Invitation
 
@@ -336,7 +348,7 @@ Table `invitations`.
 | `source` | `reschedule` \| `friend` | |
 | `status` | `pending` \| `accepted` \| `declined` \| `expired` | |
 | `valid_until` | timestamp | *Computed.* The session's `confirmation_deadline`. The invitation also stops being valid earlier when the session fills up ([participation.md § PATCH /invitations/{id}](participation.md#patch-invitationsid)). |
-| `invited_by` | ProfileSummary? | *Computed.* The host for `friend` invitations (the same object as the session's `host`); `null` for `reschedule`. |
+| `invited_by` | ProfileSummary? | *Computed.* The host for `friend` invitations, as a plain ProfileSummary (without the `attendance` and `hosted_count` of the session's `host`); `null` for `reschedule`. |
 
 ## ChatRoom
 
