@@ -14,7 +14,9 @@ services:
       PORT: 3000
     ports:
       # 3000 stays free for the development API and the Bruno collection.
-      - "${API_PORT:-8080}:3000"
+      # Loopback only: Tailscale Funnel proxies to it, and Docker-published
+      # ports bypass the host firewall.
+      - "127.0.0.1:${API_PORT:-8080}:3000"
     restart: unless-stopped
     logging:
       options:
