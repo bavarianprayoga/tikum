@@ -9,7 +9,7 @@ http:
   body:
     type: json
     data: |-
-      { "items": [{ "channel": "email", "type": "reminders", "is_enabled": true }] }
+      { "items": [{ "type": "reminders", "is_enabled": true }] }
   auth: inherit
 
 runtime:
@@ -19,7 +19,7 @@ runtime:
       value: "200"
     - expression: res.body.items.length
       operator: eq
-      value: "8"
+      value: "5"
 
 settings:
   encodeUrl: true
@@ -29,12 +29,11 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Sets the listed pairs; the others keep their value: [`PUT /me/notification-settings`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#put-menotification-settings).
+  Sets the listed types; the others keep their value: [`PUT /me/notification-settings`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#put-menotification-settings).
 
   | Status | `code` | When |
   | --- | --- | --- |
   | 200 | | The full list, as in `GET` |
-  | 400 | `CHANNEL_NOT_SUPPORTED` | A pair that doesn't exist, e.g. `email` + `messages` |
-  | 400 | `VALIDATION_FAILED` | Unknown channel or type, or a pair listed twice |
+  | 400 | `VALIDATION_FAILED` | Unknown type or key (e.g. `channel`), or a type listed twice |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |

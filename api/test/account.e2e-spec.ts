@@ -392,17 +392,14 @@ describe('Account (e2e)', () => {
   });
 
   describe('notification settings', () => {
-    it('lists the 8 defaults, updates one pair and rejects unsupported pairs', async () => {
+    it('lists the 5 defaults, updates one type and rejects a channel', async () => {
       const caller = await onboarded();
       const defaults = [
-        { channel: 'push', type: 'session_updates', is_enabled: true },
-        { channel: 'email', type: 'session_updates', is_enabled: true },
-        { channel: 'push', type: 'reminders', is_enabled: true },
-        { channel: 'email', type: 'reminders', is_enabled: false },
-        { channel: 'push', type: 'invitations', is_enabled: true },
-        { channel: 'email', type: 'invitations', is_enabled: true },
-        { channel: 'push', type: 'messages', is_enabled: true },
-        { channel: 'push', type: 'recommendations', is_enabled: false },
+        { type: 'session_updates', is_enabled: true },
+        { type: 'reminders', is_enabled: true },
+        { type: 'invitations', is_enabled: true },
+        { type: 'messages', is_enabled: true },
+        { type: 'recommendations', is_enabled: false },
       ];
       await as(caller)
         .get('/v1/me/notification-settings')
@@ -410,22 +407,20 @@ describe('Account (e2e)', () => {
 
       await as(caller)
         .put('/v1/me/notification-settings', {
-          items: [{ channel: 'email', type: 'reminders', is_enabled: true }],
+          items: [{ type: 'recommendations', is_enabled: true }],
         })
         .expect(200, {
           items: defaults.map((s) =>
-            s.channel === 'email' && s.type === 'reminders'
-              ? { ...s, is_enabled: true }
-              : s,
+            s.type === 'recommendations' ? { ...s, is_enabled: true } : s,
           ),
         });
 
       await as(caller)
         .put('/v1/me/notification-settings', {
-          items: [{ channel: 'email', type: 'messages', is_enabled: true }],
+          items: [{ channel: 'push', type: 'messages', is_enabled: false }],
         })
         .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('CHANNEL_NOT_SUPPORTED'));
+        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
     });
   });
 

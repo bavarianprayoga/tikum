@@ -11,18 +11,16 @@ export class NotificationSettingRepository {
   async list(db: Executor, userId: string): Promise<NotificationSetting[]> {
     const rows = await db
       .selectFrom('notification_settings')
-      .select(['channel', 'type', 'is_enabled'])
+      .select(['type', 'is_enabled'])
       .where('user_id', '=', userId)
       .execute();
-    return DEFAULT_NOTIFICATION_SETTINGS.map(({ channel, type }) => ({
-      channel,
+    return DEFAULT_NOTIFICATION_SETTINGS.map(({ type }) => ({
       type,
-      isEnabled: rows.find((r) => r.channel === channel && r.type === type)!
-        .is_enabled,
+      isEnabled: rows.find((r) => r.type === type)!.is_enabled,
     }));
   }
 
-  /** Inserts or updates the given pairs; other pairs keep their value. */
+  /** Inserts or updates the given types; other types keep their value. */
   async upsert(
     db: Executor,
     userId: string,
@@ -34,14 +32,13 @@ export class NotificationSettingRepository {
       .values(
         settings.map((s) => ({
           user_id: userId,
-          channel: s.channel,
           type: s.type,
           is_enabled: s.isEnabled,
         })),
       )
       .onConflict((oc) =>
         oc
-          .columns(['user_id', 'channel', 'type'])
+          .columns(['user_id', 'type'])
           .doUpdateSet({ is_enabled: (eb) => eb.ref('excluded.is_enabled') }),
       )
       .execute();

@@ -61,7 +61,7 @@ Data shown or entered on screens uses the 3.3.4 table and column names and these
 | `chat_rooms.type` / `request_status` | `session`, `direct`, `group` / `pending`, `accepted`, `declined` |
 | `friendships.status` | `pending`, `accepted` |
 | `profiles.theme` / `message_permission` | `dark`, `light`, `system` / `everyone`, `friends`, `nobody` |
-| `notification_settings.channel` / `type` | `push`, `email` / `session_updates`, `reminders`, `messages`, `invitations`, `recommendations` |
+| `notification_settings.type` | `session_updates`, `reminders`, `messages`, `invitations`, `recommendations` |
 
 Screen data maps to the API operations in 3.3.4 Tabel 3.37 (e.g. Home ↔ `GET /home`, session detail ↔ `GET /sessions/{id}`).
 

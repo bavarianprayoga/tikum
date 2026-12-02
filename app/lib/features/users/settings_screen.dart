@@ -28,9 +28,9 @@ String _messagePermissionLabel(String value) => switch (value) {
   _ => 'Everyone',
 };
 
-/// Settings ('/settings', Figma 2e / 2i): account, push and email
-/// notification toggles (PUT /me/notification-settings), display (text
-/// size, theme), privacy & safety, about, log out and delete account.
+/// Settings ('/settings', Figma 2e / 2i): account, push notification
+/// toggles (PUT /me/notification-settings), display (text size, theme),
+/// privacy & safety, about, log out and delete account.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -54,43 +54,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   // ------------------------------------------------------------ toggles
 
-  bool _enabled(
-    List<NotificationSetting> settings,
-    String channel,
-    String type,
-  ) =>
-      _pending['$channel/$type'] ??
-      isNotificationEnabled(settings, channel, type);
+  bool _enabled(List<NotificationSetting> settings, String type) =>
+      _pending[type] ?? isNotificationEnabled(settings, type);
 
-  Future<void> _setToggle(String channel, String type, bool value) async {
-    final key = '$channel/$type';
-    setState(() => _pending[key] = value);
+  Future<void> _setToggle(String type, bool value) async {
+    setState(() => _pending[type] = value);
     try {
       await _actions.updateSettings([
-        NotificationSetting(channel: channel, type: type, isEnabled: value),
+        NotificationSetting(type: type, isEnabled: value),
       ]);
     } on TikumApiException catch (e) {
       if (mounted) showTikumToast(context, e.message);
     }
-    if (mounted) setState(() => _pending.remove(key));
+    if (mounted) setState(() => _pending.remove(type));
   }
 
   Widget _toggle(
     List<NotificationSetting> settings,
-    String channel,
     String type,
     TikumIcons icon,
     String label, [
     String? description,
   ]) {
     return TikumSettingsRow(
-      key: ValueKey('setting-$channel-$type'),
+      key: ValueKey('setting-$type'),
       icon: icon,
       label: label,
       description: description,
       trailing: TikumSettingsTrailing.toggle,
-      toggleValue: _enabled(settings, channel, type),
-      onChanged: (v) => _setToggle(channel, type, v),
+      toggleValue: _enabled(settings, type),
+      onChanged: (v) => _setToggle(type, v),
     );
   }
 
@@ -303,7 +296,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 _toggle(
                   settings,
-                  'push',
                   'session_updates',
                   TikumIcons.ticket,
                   'Session updates',
@@ -311,60 +303,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 _toggle(
                   settings,
-                  'push',
                   'reminders',
                   TikumIcons.clock,
                   'Reminders',
                   'Before the confirmation deadline and before start',
                 ),
+                _toggle(settings, 'messages', TikumIcons.chat, 'Messages'),
                 _toggle(
                   settings,
-                  'push',
-                  'messages',
-                  TikumIcons.chat,
-                  'Messages',
-                ),
-                _toggle(
-                  settings,
-                  'push',
                   'invitations',
                   TikumIcons.userPlus,
                   'Invitations & friend requests',
                 ),
                 _toggle(
                   settings,
-                  'push',
                   'recommendations',
                   TikumIcons.star,
                   'Recommendations',
                   'New sessions matching your interests',
-                ),
-              ],
-            ),
-            _gap(),
-            TikumSettingsSection(
-              label: 'Email notifications',
-              children: [
-                _toggle(
-                  settings,
-                  'email',
-                  'session_updates',
-                  TikumIcons.ticket,
-                  'Session updates',
-                ),
-                _toggle(
-                  settings,
-                  'email',
-                  'reminders',
-                  TikumIcons.clock,
-                  'Reminders',
-                ),
-                _toggle(
-                  settings,
-                  'email',
-                  'invitations',
-                  TikumIcons.userPlus,
-                  'Invitations & friend requests',
                 ),
               ],
             ),

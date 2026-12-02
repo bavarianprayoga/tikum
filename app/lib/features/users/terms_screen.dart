@@ -61,10 +61,7 @@ const List<(String, String)> _privacy = [
     'Your location is used only to show distances. When location is off, '
         'your home area is used instead.',
   ),
-  (
-    'Notifications',
-    'You choose which push and email notifications you get in Settings.',
-  ),
+  ('Notifications', 'You choose which push notifications you get in Settings.'),
   (
     'Deleting your account',
     'Deleting your account removes your profile, friends and messages and '

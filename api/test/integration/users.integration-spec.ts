@@ -270,22 +270,22 @@ describe('users repositories', () => {
       ).resolves.toEqual([{ user_id: raka }]);
     }));
 
-  it('NotificationSettingRepository updates the listed pairs and keeps the rest', () =>
+  it('NotificationSettingRepository updates the listed types and keeps the rest', () =>
     rolledBack(async (trx) => {
       const repository = new NotificationSettingRepository();
       const alvin = await createUser(trx, 'alvin');
       await repository.upsert(trx, alvin, DEFAULT_NOTIFICATION_SETTINGS);
 
       await repository.upsert(trx, alvin, [
-        { channel: 'email', type: 'reminders', isEnabled: true },
-        { channel: 'push', type: 'messages', isEnabled: false },
+        { type: 'recommendations', isEnabled: true },
+        { type: 'messages', isEnabled: false },
       ]);
 
       await expect(repository.list(trx, alvin)).resolves.toEqual(
         DEFAULT_NOTIFICATION_SETTINGS.map((s) =>
-          s.channel === 'email' && s.type === 'reminders'
+          s.type === 'recommendations'
             ? { ...s, isEnabled: true }
-            : s.channel === 'push' && s.type === 'messages'
+            : s.type === 'messages'
               ? { ...s, isEnabled: false }
               : s,
         ),

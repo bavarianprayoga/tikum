@@ -1,6 +1,6 @@
 # Notifications
 
-The in-app notification feed (Fungsi 9, design decision 2). Which events create notifications, and how push and email are delivered, is in [backend/notifications.md](../notifications.md). Response object: [Notification](objects.md#notification).
+The in-app notification feed (Fungsi 9, design decision 2). Which events create notifications, and how push is delivered, is in [backend/notifications.md](../notifications.md). Response object: [Notification](objects.md#notification).
 
 **Implementation status.** Every endpoint on this page is implemented in `api/src/notifications/` ([architecture.md § Module layout](../architecture.md#module-layout)). The feed shows every row the session and participation endpoints and the session jobs create ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)); friend and System notifications appear once something creates them.
 

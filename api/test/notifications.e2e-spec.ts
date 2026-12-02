@@ -725,9 +725,7 @@ describe('Notifications (e2e)', () => {
       await device(host);
       await as(host)
         .put('/v1/me/notification-settings', {
-          items: [
-            { channel: 'push', type: 'session_updates', is_enabled: false },
-          ],
+          items: [{ type: 'session_updates', is_enabled: false }],
         })
         .expect(200);
       const session = await create(host);

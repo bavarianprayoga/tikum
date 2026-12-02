@@ -112,7 +112,6 @@ export class MeController {
       await this.users.updateNotificationSettings(
         user.id,
         body.items.map((item) => ({
-          channel: item.channel,
           type: item.type,
           isEnabled: item.is_enabled,
         })),

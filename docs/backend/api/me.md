@@ -124,46 +124,43 @@ Removes a token. Added: sign-out has to stop pushes to that device. The app call
 
 ## Notification settings
 
-Table `notification_settings`: one row per channel and type the user can toggle. Not every pair exists. Email is limited to the types where it makes sense (design decision 2.3), and chat messages never go by email.
+Table `notification_settings`: one row per type the user can toggle. Each toggle controls push for that type ([notifications.md](../notifications.md#channels)); Tikum sends no email notifications.
 
-| `type` | `push` | `email` | Default (push / email) |
-| --- | --- | --- | --- |
-| `session_updates` | ✓ | ✓ | on / on |
-| `reminders` | ✓ | ✓ | on / off |
-| `invitations` (session invitations and friend requests) | ✓ | ✓ | on / on |
-| `messages` | ✓ | — | on / — |
-| `recommendations` | ✓ | — | off / — |
+| `type` | Default |
+| --- | --- |
+| `session_updates` | on |
+| `reminders` | on |
+| `invitations` (session invitations and friend requests) | on |
+| `messages` | on |
+| `recommendations` | off |
 
-The defaults are a proposal (design decision 18, "which toggles are on by default"). Email delivery as a whole is TBD ([notifications.md](../notifications.md#email)).
+The defaults are a proposal (design decision 18, "which toggles are on by default").
 
 ### `GET /me/notification-settings`
 
 ```json
 {
   "items": [
-    { "channel": "push", "type": "session_updates", "is_enabled": true },
-    { "channel": "email", "type": "session_updates", "is_enabled": true },
-    { "channel": "push", "type": "reminders", "is_enabled": true },
-    { "channel": "email", "type": "reminders", "is_enabled": false },
-    { "channel": "push", "type": "invitations", "is_enabled": true },
-    { "channel": "email", "type": "invitations", "is_enabled": true },
-    { "channel": "push", "type": "messages", "is_enabled": true },
-    { "channel": "push", "type": "recommendations", "is_enabled": false }
+    { "type": "session_updates", "is_enabled": true },
+    { "type": "reminders", "is_enabled": true },
+    { "type": "invitations", "is_enabled": true },
+    { "type": "messages", "is_enabled": true },
+    { "type": "recommendations", "is_enabled": false }
   ]
 }
 ```
 
-Always returns all 8 supported pairs.
+Always returns all 5 types.
 
 ### `PUT /me/notification-settings`
 
-Sets the listed pairs. Pairs that aren't listed keep their value, so one toggle sends one item.
+Sets the listed types. Types that aren't listed keep their value, so one toggle sends one item.
 
 ```json
-{ "items": [{ "channel": "email", "type": "reminders", "is_enabled": true }] }
+{ "items": [{ "type": "reminders", "is_enabled": false }] }
 ```
 
-**Responses:** `200` with the full list as in `GET`. `400 CHANNEL_NOT_SUPPORTED` for an unsupported pair (e.g. `email` + `messages`); nothing is saved then. `400 VALIDATION_FAILED` for an unknown `channel` or `type`, or a pair listed twice.
+**Responses:** `200` with the full list as in `GET`. `400 VALIDATION_FAILED` for an unknown `type` or key (`channel` included), or a type listed twice.
 
 ## `GET /me/sessions`
 
