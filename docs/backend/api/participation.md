@@ -102,7 +102,7 @@ Manage participants for the host, and the participant list for everyone else. UC
 
 `participations.requested_at` is set each time the status becomes `pending`, so a request made again after leaving goes to the end ([database.md § participations](../database.md#participations)).
 
-`attendance` counts as `attended_count` / `attendance_recorded_count` of [Me](objects.md#me): the user's participations in sessions they don't host, `attended = true` / `attended is not null`.
+`attendance` counts as `attended_count` / `attendance_recorded_count` of [Me](objects.md#me): the user's participations in sessions they don't host, `attended = true` / `attended is not null`. `mutual_friends_count` counts as on [Profile](objects.md#profile): users with an accepted friendship with both the caller and the participant, `0` on the caller's own entry.
 
 **Responses:** `200`. `404 NOT_FOUND`.
 

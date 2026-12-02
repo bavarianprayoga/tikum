@@ -3,7 +3,12 @@ import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import { hasUnread, listedIn } from '../../chats/data/chat.query.js';
 import type { Database, Executor } from '../../database/executor.js';
-import { blockedEitherWay } from '../../sessions/data/session.query.js';
+import {
+  attendedCount,
+  blockedEitherWay,
+  hostedCount,
+  recordedCount,
+} from '../../sessions/data/session.query.js';
 
 /**
  * The interests and the computed counts that [Me](docs/backend/api/objects.md#me)
@@ -21,30 +26,11 @@ export function profileRecord(
         .whereRef('ui.user_id', '=', 'p.id')
         .orderBy('c.id'),
     ).as('interests'),
-    // Finished sessions hosted.
-    eb
-      .selectFrom('sessions as s')
-      .select(sql<number>`count(*)::int`.as('n'))
-      .whereRef('s.host_id', '=', 'p.id')
-      .where('s.status', '=', 'finished')
-      .as('hosted_count'),
-    // Participations in other people's sessions: attended / recorded.
-    eb
-      .selectFrom('participations as pa')
-      .innerJoin('sessions as s', 's.id', 'pa.session_id')
-      .select(sql<number>`count(*)::int`.as('n'))
-      .whereRef('pa.user_id', '=', 'p.id')
-      .whereRef('s.host_id', '<>', 'p.id')
-      .where('pa.attended', '=', true)
-      .as('attended_count'),
-    eb
-      .selectFrom('participations as pa')
-      .innerJoin('sessions as s', 's.id', 'pa.session_id')
-      .select(sql<number>`count(*)::int`.as('n'))
-      .whereRef('pa.user_id', '=', 'p.id')
-      .whereRef('s.host_id', '<>', 'p.id')
-      .where('pa.attended', 'is not', null)
-      .as('attendance_recorded_count'),
+    // Finished sessions hosted; participations in other people's sessions:
+    // attended / recorded.
+    hostedCount('p.id').as('hosted_count'),
+    attendedCount('p.id').as('attended_count'),
+    recordedCount('p.id').as('attendance_recorded_count'),
     eb
       .selectFrom('friendships as f')
       .select(sql<number>`count(*)::int`.as('n'))

@@ -22,6 +22,15 @@ runtime:
     - expression: res.body.requests[0].user.id
       operator: eq
       value: "{{guestId}}"
+    - expression: res.body.requests[0].attendance.attended_count
+      operator: isNumber
+    - expression: res.body.requests[0].attendance.recorded_count
+      operator: isNumber
+    - expression: res.body.requests[0].mutual_friends_count
+      operator: isNumber
+    - expression: res.body.joined[0].mutual_friends_count
+      operator: eq
+      value: "0"
     - expression: res.body.joined_count
       operator: eq
       value: "1"
@@ -34,7 +43,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  The participant list, and Manage participants for the host: [`GET /sessions/{id}/participants`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#get-sessionsidparticipants), entries [Participant](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#participant). Run **Join session** first. As the host, `requests` holds the guest's pending request with their attendance record.
+  The participant list, and Manage participants for the host: [`GET /sessions/{id}/participants`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#get-sessionsidparticipants), entries [Participant](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#participant). Run **Join session** first. As the host, `requests` holds the guest's pending request with their attendance record and the friends they share with the host (`mutual_friends_count`); the host's own entry reads `0`.
 
   | Status | `code` | When |
   | --- | --- | --- |

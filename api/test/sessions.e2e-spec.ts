@@ -1928,6 +1928,7 @@ describe('Sessions (e2e)', () => {
             attended: null,
             is_host: true,
             attendance: { attended_count: 0, recorded_count: 0 },
+            mutual_friends_count: 0,
           },
           expect.objectContaining({
             user: expect.objectContaining({ id: guest.id }),
@@ -1967,6 +1968,100 @@ describe('Sessions (e2e)', () => {
         await as(guest)
           .get(`/v1/sessions/${draft.id}/participants`)
           .expect(404);
+      });
+      it('gives the session host their record and each participant the mutual friends they share with the caller', async () => {
+        const host = await onboarded();
+        const other = await onboarded();
+        const requester = await onboarded();
+        const [shared1, shared2, hostOnly] = await Promise.all([
+          onboarded(),
+          onboarded(),
+          onboarded(),
+        ]);
+        for (const friend of [shared1, shared2, hostOnly])
+          await befriend(host, friend);
+        await befriend(requester, shared1);
+        await befriend(shared2, requester);
+
+        // Hosted: 2 finished, 1 cancelled, and the open session below.
+        for (const values of [
+          { status: 'finished' },
+          { status: 'finished' },
+          { status: 'cancelled', cancel_reason: 'Rain' },
+        ])
+          await setSession((await create(host)).id, values);
+        // As a participant elsewhere: attended 1 of 2 recorded; unrecorded
+        // and the host's own marks don't count.
+        for (const attended of [true, false, null]) {
+          const elsewhere = await create(other);
+          await participate(elsewhere.id, host, 'joined');
+          await db
+            .updateTable('participations')
+            .set({ attended })
+            .where('session_id', '=', elsewhere.id)
+            .where('user_id', '=', host.id)
+            .execute();
+        }
+        const session = await create(host);
+        await db
+          .updateTable('participations')
+          .set({ attended: true })
+          .where('session_id', '=', session.id)
+          .where('user_id', '=', host.id)
+          .execute();
+        const record = {
+          attendance: { attended_count: 1, recorded_count: 2 },
+          hosted_count: 2,
+        };
+
+        const { body: seen } = await as(requester)
+          .get(`/v1/sessions/${session.id}`)
+          .expect(200);
+        expect(seen.host).toEqual({
+          id: host.id,
+          username: expect.any(String),
+          name: 'Test',
+          photo_path: null,
+          photo_url: null,
+          is_friend: false,
+          ...record,
+        });
+        // Mutations return the same Session.
+        const { body: joined } = await join(requester, session.id).expect(200);
+        expect(joined.host).toMatchObject(record);
+
+        const { body } = await as(host)
+          .get(`/v1/sessions/${session.id}/participants`)
+          .expect(200);
+        expect(body.joined).toEqual([
+          expect.objectContaining({
+            user: expect.objectContaining({ id: host.id }),
+            mutual_friends_count: 0,
+          }),
+        ]);
+        expect(body.requests).toEqual([
+          expect.objectContaining({
+            user: expect.objectContaining({ id: requester.id }),
+            mutual_friends_count: 2,
+          }),
+        ]);
+
+        // Other people in a session stay plain ProfileSummary.
+        await as(host)
+          .post(`/v1/sessions/${session.id}/invitations`, {
+            user_ids: [shared1.id],
+          })
+          .expect(201);
+        const { body: invited } = await as(shared1)
+          .get(`/v1/sessions/${session.id}`)
+          .expect(200);
+        expect(invited.host).toMatchObject(record);
+        expect(invited.my_invitation.invited_by).not.toHaveProperty(
+          'hosted_count',
+        );
+        expect(invited.participants_preview[0]).not.toHaveProperty(
+          'attendance',
+        );
       });
     });
 

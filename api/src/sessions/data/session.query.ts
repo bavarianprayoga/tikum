@@ -60,6 +60,39 @@ export function blockedEitherWay(userRef: string, viewerId: string) {
   )`;
 }
 
+/** Finished sessions hosted by the profile `userRef` names: `hosted_count` of [Me](docs/backend/api/objects.md#me). */
+export function hostedCount(userRef: string) {
+  const user = sql.ref(userRef);
+  return sql<number>`(
+    select count(*)::int from sessions hs
+    where hs.host_id = ${user} and hs.status = 'finished'
+  )`;
+}
+
+/**
+ * The attendance record of the profile `userRef` names, as `attended_count`
+ * / `attendance_recorded_count` of [Me](docs/backend/api/objects.md#me):
+ * participations in other people's sessions with `attended = true`.
+ */
+export function attendedCount(userRef: string) {
+  const user = sql.ref(userRef);
+  return sql<number>`(
+    select count(*)::int from participations ap
+    join sessions hs on hs.id = ap.session_id
+    where ap.user_id = ${user} and hs.host_id <> ap.user_id and ap.attended
+  )`;
+}
+
+/** As `attendedCount`, with `attended is not null`: the participations whose attendance was recorded. */
+export function recordedCount(userRef: string) {
+  const user = sql.ref(userRef);
+  return sql<number>`(
+    select count(*)::int from participations ap
+    join sessions hs on hs.id = ap.session_id
+    where ap.user_id = ${user} and hs.host_id <> ap.user_id and ap.attended is not null
+  )`;
+}
+
 /** Builds expressions over `sessions as s`. */
 export type SessionExpressions = ExpressionBuilder<
   Database & { s: Database['sessions'] },
@@ -325,7 +358,16 @@ export class SessionQuery {
               ])
               .whereRef('a.id', '=', 's.area_id'),
           ).as('area'),
-          jsonObjectFrom(profile().whereRef('profiles.id', '=', 's.host_id'))
+          // The host's ProfileSummary plus their record (objects.md § Session `host`).
+          jsonObjectFrom(
+            profile()
+              .select([
+                attendedCount('profiles.id').as('attended_count'),
+                recordedCount('profiles.id').as('recorded_count'),
+                hostedCount('profiles.id').as('hosted_count'),
+              ])
+              .whereRef('profiles.id', '=', 's.host_id'),
+          )
             .$notNull()
             .as('host'),
           sql<boolean>`s.host_id = ${userId}::uuid`.as('is_host'),
