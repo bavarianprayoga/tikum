@@ -7,25 +7,99 @@ import 'sample_backend.dart';
 const String connectionErrorMessage =
     "Couldn't reach Tikum. Check your connection and try again.";
 
-/// Error returned by the Tikum API (HTTP status + message). [statusCode] 0
-/// means the request got no answer ([connectionErrorMessage]).
+/// One invalid field of a `400 VALIDATION_FAILED` answer (conventions.md §
+/// Errors): `path` names the field, e.g. `['address']`.
+class ApiIssue {
+  const ApiIssue({required this.path, required this.code, this.message});
+
+  final List<String> path;
+  final String code;
+  final String? message;
+
+  @override
+  String toString() => 'ApiIssue(${path.join('.')}: $code)';
+}
+
+/// Error returned by the Tikum API (HTTP status, message, and the API's
+/// stable `code`). [statusCode] 0 means the request got no answer
+/// ([connectionErrorMessage]).
+///
+/// The sample backend sets `statusCode` and `message` only. Answers from the
+/// API also carry `code`, which the UI picks its copy by; `message` is never
+/// shown for those (docs/frontend/architecture.md § API client).
 class TikumApiException implements Exception {
-  const TikumApiException(this.statusCode, this.message);
+  const TikumApiException(
+    this.statusCode,
+    this.message, {
+    this.code,
+    this.issues = const [],
+  });
 
   final int statusCode;
   final String message;
 
+  /// `VALIDATION_FAILED`, `NOT_FOUND`, `PROFILE_REQUIRED`, …; `null` from the
+  /// sample backend.
+  final String? code;
+
+  /// The invalid fields of a `VALIDATION_FAILED` answer.
+  final List<ApiIssue> issues;
+
+  /// App-side code for a request to the API that got no answer.
+  static const networkUnavailable = 'NETWORK_UNAVAILABLE';
+
   @override
-  String toString() => 'TikumApiException($statusCode): $message';
+  String toString() =>
+      'TikumApiException($statusCode${code == null ? '' : ' $code'}): $message';
 }
 
-/// The single entry point for all data. Its shape matches the future HTTP
-/// client; in milestones 2 and 3 it is answered by an in-memory
+/// Sends one request to the API: `ApiClient`, or a fake in tests.
+abstract interface class ApiTransport {
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  });
+}
+
+/// The routes answered by the API instead of the sample backend, as
+/// `METHOD /path` with `:name` for a path parameter. Screens move here one
+/// route at a time once their models match the API contract, so the others
+/// keep working on sample data (api-handoff § Order of work).
+const Set<String> liveRoutes = {};
+
+/// Whether `method path` matches one of `routes`.
+bool matchesRoute(Set<String> routes, String method, String path) {
+  final segments = Uri.parse(path).pathSegments;
+  for (final route in routes) {
+    final space = route.indexOf(' ');
+    if (route.substring(0, space) != method) continue;
+    final pattern = Uri.parse(route.substring(space + 1)).pathSegments;
+    if (pattern.length != segments.length) continue;
+    var matches = true;
+    for (var i = 0; i < pattern.length && matches; i++) {
+      matches = pattern[i].startsWith(':') || pattern[i] == segments[i];
+    }
+    if (matches) return true;
+  }
+  return false;
+}
+
+/// The single entry point for all data. Requests for [routes] go to [live]
+/// (the API) when it's set; everything else is answered by the in-memory
 /// [SampleBackend].
 class TikumApi {
-  TikumApi({SampleBackend? backend}) : _backend = backend ?? SampleBackend();
+  TikumApi({SampleBackend? backend, this.live, Set<String>? routes})
+    : _backend = backend ?? SampleBackend(),
+      routes = routes ?? liveRoutes;
 
   final SampleBackend _backend;
+
+  /// The API, or `null` to answer everything from sample data.
+  final ApiTransport? live;
+
+  final Set<String> routes;
 
   Future<Object?> get(String path, {Map<String, String>? query}) =>
       _send('GET', path, query: query);
@@ -50,21 +124,33 @@ class TikumApi {
     Object? body,
   }) async {
     try {
+      final api = live;
+      if (api != null && matchesRoute(routes, method, path)) {
+        return await api.request(method, path, query: query, body: body);
+      }
       return await _backend.handle(method, path, query: query, body: body);
     } on TikumApiException {
       rethrow;
     } on Exception {
-      throw const TikumApiException(0, connectionErrorMessage);
+      throw const TikumApiException(
+        0,
+        connectionErrorMessage,
+        code: TikumApiException.networkUnavailable,
+      );
     }
   }
 }
+
+/// The API when the app runs against it (`Env.live`; main.dart overrides
+/// this), `null` on sample data.
+final apiTransportProvider = Provider<ApiTransport?>((ref) => null);
 
 /// One client per signed-in user. Watching the sign-in state also rebuilds
 /// every provider that reads the API, so signing out never leaves the last
 /// user's data cached.
 final apiProvider = Provider<TikumApi>((ref) {
   ref.watch(authProvider.select((auth) => auth.signedIn));
-  return TikumApi();
+  return TikumApi(live: ref.watch(apiTransportProvider));
 });
 
 /// Retry policy for [ProviderScope.retry]. Riverpod's default retries every

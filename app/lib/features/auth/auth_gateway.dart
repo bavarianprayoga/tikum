@@ -1,0 +1,116 @@
+import 'dart:async';
+
+import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
+
+import '../../core/api/api_client.dart';
+
+/// Why Supabase Auth refused, as the auth screens word it.
+enum AuthFailure implements Exception {
+  invalidCredentials,
+  emailTaken,
+  weakPassword,
+  emailNotConfirmed,
+  network,
+  unknown,
+}
+
+/// Sign-in through Supabase Auth (docs/frontend/architecture.md §
+/// Authentication). The sample mode has no gateway.
+abstract interface class AuthGateway {
+  /// Whether a stored session was restored at startup.
+  bool get hasSession;
+
+  /// Fires when the session ends without [signOut] here: the refresh token
+  /// expired or was revoked.
+  Stream<void> get sessionEnded;
+
+  /// Throws [AuthFailure].
+  Future<void> signIn(String email, String password);
+
+  /// Creates the account with the name and username in `user_metadata`, for
+  /// onboarding to pre-fill. Returns whether a session started: `false` when
+  /// the project asks to confirm the email first. Throws [AuthFailure].
+  Future<bool> signUp({
+    required String name,
+    required String username,
+    required String email,
+    required String password,
+  });
+
+  Future<void> signOut();
+}
+
+/// [AuthGateway] and the API client's [AuthTokens] on `supabase_flutter`,
+/// which stores and refreshes the session.
+class SupabaseAuthGateway implements AuthGateway, AuthTokens {
+  SupabaseAuthGateway(this._auth);
+
+  final supabase.GoTrueClient _auth;
+
+  @override
+  bool get hasSession => _auth.currentSession != null;
+
+  @override
+  Stream<void> get sessionEnded => _auth.onAuthStateChange
+      .where((state) => state.event == supabase.AuthChangeEvent.signedOut)
+      .map((_) {});
+
+  @override
+  String? get accessToken => _auth.currentSession?.accessToken;
+
+  @override
+  Future<void> signIn(String email, String password) =>
+      _mapped(() => _auth.signInWithPassword(email: email, password: password));
+
+  @override
+  Future<bool> signUp({
+    required String name,
+    required String username,
+    required String email,
+    required String password,
+  }) async {
+    final response = await _mapped(
+      () => _auth.signUp(
+        email: email,
+        password: password,
+        data: {'name': name, 'username': username},
+      ),
+    );
+    return response.session != null;
+  }
+
+  @override
+  Future<bool> refresh() async {
+    try {
+      return (await _auth.refreshSession()).session != null;
+    } on supabase.AuthException {
+      return false;
+    }
+  }
+
+  /// Ends the session here even when the server can't be told.
+  @override
+  Future<void> signOut() async {
+    try {
+      await _auth.signOut();
+    } on supabase.AuthException {
+      await _auth.signOut(scope: supabase.SignOutScope.local);
+    }
+  }
+
+  Future<T> _mapped<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on supabase.AuthRetryableFetchException {
+      throw AuthFailure.network;
+    } on supabase.AuthException catch (error) {
+      throw switch (error.code) {
+        'invalid_credentials' => AuthFailure.invalidCredentials,
+        'email_exists' || 'user_already_exists' => AuthFailure.emailTaken,
+        'weak_password' => AuthFailure.weakPassword,
+        'email_not_confirmed' => AuthFailure.emailNotConfirmed,
+        _ => AuthFailure.unknown,
+      };
+    }
+  }
+}
