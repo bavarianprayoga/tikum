@@ -142,26 +142,44 @@ export class SessionsService {
   cancel(userId: string, id: string, reason: string): Promise<SessionView> {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.lockAsHost(trx, userId, id);
-      session.cancel(reason, new Date());
-      await this.sessions.update(trx, session);
-      // Read as they expire: they're notified with the joined participants.
-      const requesters = await this.sessions.close(trx, session, {
-        event: 'cancelled',
-        senderId: userId,
-      });
-      const joined = await this.sessions.participantIds(trx, id, 'joined');
-      await this.notifications.notify(
-        trx,
-        {
-          type: 'session_cancelled',
-          by: 'host',
-          session: session.toNotice(),
-          actorId: userId,
-        },
-        [...joined, ...requesters],
-      );
+      await this.cancelLocked(trx, session, reason, new Date());
       return this.find(trx, { userId, origin: null }, id);
     });
+  }
+
+  /**
+   * Cancels a session the transaction has locked, as its host: `POST
+   * /sessions/{id}/cancel`, and `DELETE /me` with `account_deleted`
+   * (me.md).
+   */
+  async cancelLocked(
+    trx: Executor,
+    session: Session,
+    reason: string,
+    now: Date,
+  ): Promise<void> {
+    session.cancel(reason, now);
+    await this.sessions.update(trx, session);
+    // Read as they expire: they're notified with the joined participants.
+    const requesters = await this.sessions.close(trx, session, {
+      event: 'cancelled',
+      senderId: session.hostId,
+    });
+    const joined = await this.sessions.participantIds(
+      trx,
+      session.id,
+      'joined',
+    );
+    await this.notifications.notify(
+      trx,
+      {
+        type: 'session_cancelled',
+        by: 'host',
+        session: session.toNotice(),
+        actorId: session.hostId,
+      },
+      [...joined, ...requesters],
+    );
   }
 
   /**

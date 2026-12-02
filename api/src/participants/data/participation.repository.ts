@@ -54,6 +54,29 @@ export class ParticipationRepository {
     );
   }
 
+  /**
+   * The `open` or `confirmed` sessions not yet started where the user is
+   * `joined` (as host too) or `pending`, by id: the order `DELETE /me` locks
+   * them in (me.md).
+   */
+  async upcomingSessionIds(
+    db: Executor,
+    userId: string,
+    now: Date,
+  ): Promise<string[]> {
+    const rows = await db
+      .selectFrom('participations as p')
+      .innerJoin('sessions as s', 's.id', 'p.session_id')
+      .select('s.id')
+      .where('p.user_id', '=', userId)
+      .where('p.status', 'in', ['joined', 'pending'])
+      .where('s.status', 'in', ['open', 'confirmed'])
+      .where('s.start_time', '>', now)
+      .orderBy('s.id')
+      .execute();
+    return rows.map((r) => r.id);
+  }
+
   /** Inserts the row, or updates the one row per session and user (rejoining). */
   async save(db: Executor, participation: Participation): Promise<void> {
     const { sessionId, userId, status, joinedAt, requestedAt, attended } =

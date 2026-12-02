@@ -224,7 +224,7 @@ Tables, columns and checks not in thesis §3.3.4. Each one is needed by a rule i
 | `reports.details` | "Details (optional)" in the report sheet. |
 | `reports.hide_session` | "Hide this session" in the session report sheet (design decision 10). |
 
-Also the reserved value `cancel_reason = 'under_minimum'` for system cancellations (no column).
+Also the reserved values of `cancel_reason` (no column): `under_minimum` for system cancellations, and `account_deleted` for the sessions a host's account deletion cancels ([me.md § DELETE /me](api/me.md#delete-me)).
 
 ## Row level security
 

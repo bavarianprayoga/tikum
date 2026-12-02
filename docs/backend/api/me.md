@@ -91,16 +91,19 @@ Partial update. Every field is optional.
 
 Deletes the account. Added: Delete account is in Figma (PRD open question).
 
-**Status: proposed, semantics to confirm before implementing.** Proposed behaviour, one transaction:
+**Effects**, one transaction. The `profiles` row is locked first. Then each upcoming session the caller is in (`open` or `confirmed`, `start_time` after now, the caller `joined`, as host too, or `pending`) is locked in id order, so two deletions can't deadlock, and the session's status is checked again under the lock:
 
-1. Upcoming `open` or `confirmed` sessions the caller hosts are cancelled with `cancel_reason = account_deleted`, and their participants are notified.
-2. The caller's `pending` and `joined` participations in upcoming sessions become `left`. Pending invitations become `expired`.
-3. Friendships, blocks, device tokens, notification settings, interests and notifications are deleted.
-4. The caller's messages stay, so other people's chat history remains readable. `sender` is rendered as a deleted user.
-5. The `profiles` row is anonymised (`username` → `deleted-<short id>`, `name` → `Deleted user`, `photo_path` → `null`, `deleted_at` → `now()`), not deleted, because messages and past sessions reference it. The username check accepts `deleted-…` only with `deleted_at` set ([database.md](../database.md#profiles)).
-6. After commit: `auth.admin.deleteUser(sub, true)` and deletion of the caller's avatar. The second argument soft-deletes the Auth user: the `auth.users` row stays, so the `profiles` foreign key (`on delete cascade`) doesn't remove the anonymised profile, and the user can no longer sign in or refresh ([Supabase: deleteUser](https://supabase.com/docs/reference/javascript/auth-admin-deleteuser)).
+1. Sessions the caller hosts are cancelled with `cancel_reason = account_deleted`, exactly as [`POST /sessions/{id}/cancel`](sessions.md#post-sessionsidcancel) does: the session chat is archived with a `cancelled` system message from the caller, pending participations and invitations expire, and joined participants and the former pending requesters get `session_cancelled` ("The host cancelled {name}."). Scheduled jobs find the session cancelled and do nothing.
+2. In the other sessions, a `joined` participation becomes `left` with the effects of [leave](participation.md#post-sessionsidleave), but whatever the confirmation deadline: the `chat_members` row is deleted, a `left_session` system message is inserted, the host gets `participant_left`, and on `split_total` the remaining joined participants get `price_changed` if their share rose. A `pending` participation becomes `left` too (not deleted, unlike a withdrawn request), and nobody is notified. The caller's pending invitations, to any session, become `expired`.
+3. Friendships (either side), blocks (either direction), device tokens, notification settings, interests and the caller's own notifications are deleted.
+4. The caller's messages stay, so other people's chat history remains readable. `sender` is the anonymised profile, so it reads as `Deleted user` with no photo. Chat memberships other than those of step 2 stay, including the host's membership of the archived chats of step 1.
+5. The `profiles` row is anonymised, not deleted, because messages and past sessions reference it: `username` → `deleted-` followed by the first 12 hex digits of the id, `name` → `Deleted user`, `photo_path` → `null`, `deleted_at` → `now()`. The username check accepts `deleted-…` only with `deleted_at` set ([database.md](../database.md#profiles)). Other columns are left as they are.
 
-**Responses:** `204`.
+The caller's drafts, past sessions and their participations aren't touched: nobody else sees a draft, and the history refers to the anonymised profile.
+
+After the commit: `auth.admin.deleteUser(sub, true)`, then deletion of the caller's avatar. The second argument soft-deletes the Auth user: the `auth.users` row stays, so the `profiles` foreign key (`on delete cascade`) doesn't remove the anonymised profile, and the user can no longer sign in or refresh ([Supabase: deleteUser](https://supabase.com/docs/reference/javascript/auth-admin-deleteuser)). Either failure is logged and the response is still `204`: the profile is already deleted, so `ProfileGuard` answers `401 UNAUTHENTICATED` to every token the user still holds or could still obtain, and a failed avatar removal is left to `storage-orphans` ([storage.md](../storage.md#retention-and-cleanup)).
+
+**Responses:** `204`. `401 UNAUTHENTICATED` once the account is deleted, also on a repeated `DELETE /me`.
 
 ## `PUT /me/device-token`
 

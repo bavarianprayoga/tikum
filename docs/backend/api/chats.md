@@ -134,9 +134,9 @@ Centred event lines in a chat ("Bima joined the session", "Bima added Sari to th
 | `group_created` | [`POST /chats`](#post-chats) with `type: group` | The new group | Creator | — | Bima created the group |
 | `member_added` | [`POST /chats/{id}/members`](#post-chatsidmembers), one per added user | The group | The member who added | The added user | Bima added Sari to the group |
 | `joined_session` | Joining a session: [`POST /sessions/{id}/join`](participation.md#post-sessionsidjoin) (direct join or valid invitation), approval in [`PATCH /sessions/{id}/participants/{user_id}`](participation.md#patch-sessionsidparticipantsuser_id), acceptance in [`PATCH /invitations/{id}`](participation.md#patch-invitationsid) | The session chat | The new participant | — | Bima joined the session |
-| `left_session` | [`POST /sessions/{id}/leave`](participation.md#post-sessionsidleave) by a `joined` participant | The session chat | The participant who left | — | Bima left the session |
+| `left_session` | [`POST /sessions/{id}/leave`](participation.md#post-sessionsidleave) by a `joined` participant, and [`DELETE /me`](me.md#delete-me) for the deleted user's joined sessions | The session chat | The participant who left | — | Bima left the session |
 | `rescheduled` | [`POST /sessions/{id}/reschedule`](sessions.md#post-sessionsidreschedule) | The old session's chat (archived in the same transaction) | Host | — | Lina rescheduled the session to Sun 16 Nov (date from the session's `rescheduled_to`) |
-| `cancelled` | [`POST /sessions/{id}/cancel`](sessions.md#post-sessionsidcancel) | The session chat (archived in the same transaction) | Host | — | Lina cancelled the session |
+| `cancelled` | [`POST /sessions/{id}/cancel`](sessions.md#post-sessionsidcancel), and [`DELETE /me`](me.md#delete-me) for the sessions the deleted user hosts (`cancel_reason = 'account_deleted'`) | The session chat (archived in the same transaction) | Host | — | Lina cancelled the session |
 
 System cancellations by the deadline and start jobs (`cancel_reason = 'under_minimum'`) insert no system message: they have no actor, and `sender_id` is not null. The archived chat's header states the cancellation.
 

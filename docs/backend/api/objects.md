@@ -230,7 +230,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `reserved_slots` | integer | Spots for people outside the app. `0 ≤ reserved_slots ≤ max − joined_count`. |
 | `privacy` | `open` \| `request` \| `friend_only` | |
 | `auto_cancel` | boolean | |
-| `cancel_reason` | string? | Host's reason, or the reserved value `under_minimum` for system cancellations. |
+| `cancel_reason` | string? | Host's reason, or a reserved value: `under_minimum` for system cancellations, `account_deleted` when the host deleted their account ([me.md](me.md#delete-me)). |
 | `rescheduled_from_id` | uuid? | The session this one replaced. |
 | `updated_at` | timestamp | Last change. Drafts are listed by it. *Proposed column.* |
 

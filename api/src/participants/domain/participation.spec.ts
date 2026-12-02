@@ -170,4 +170,25 @@ describe('Participation', () => {
     for (const status of ['left', 'rejected', 'expired'] as const)
       expect(stored(status).leave(session(), NOW)).toEqual({ change: null });
   });
+
+  it('leaves for a deleted account after the deadline too, a pending request included', () => {
+    const late = session({ joinedCount: 6, confirmationDeadline: at(-1) });
+    const joined = stored('joined');
+    expect(joined.leaveDeletedAccount(late)).toEqual({
+      change: 'left',
+      priceRose: true,
+    });
+    expect(joined.status).toBe('left');
+    expect(late.toState().joinedCount).toBe(5);
+
+    const pending = stored('pending');
+    expect(pending.leaveDeletedAccount(late)).toEqual({ change: 'withdrawn' });
+    expect(pending.status).toBe('left');
+    expect(late.toState().joinedCount).toBe(5);
+
+    for (const status of ['left', 'rejected', 'expired'] as const)
+      expect(stored(status).leaveDeletedAccount(late)).toEqual({
+        change: null,
+      });
+  });
 });

@@ -7,6 +7,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import type { SessionView } from '../sessions/data/session.query.js';
 import { SessionRepository } from '../sessions/data/session.repository.js';
 import {
+  ACCOUNT_DELETED,
   AttendanceWindowClosed,
   type Session,
 } from '../sessions/domain/session.js';
@@ -113,26 +114,79 @@ export class ParticipantsService {
         await this.participations.delete(trx, participation!);
       if (outcome?.change === 'left') {
         await this.participations.save(trx, participation!);
-        await this.participations.removeFromChat(trx, id, userId);
-        const notice = { session: session.toNotice(), actorId: userId };
-        await this.notifications.notify(
-          trx,
-          { ...notice, type: 'participant_left' },
-          [session.hostId],
-        );
-        if (outcome.priceRose)
-          await this.notifications.notify(
-            trx,
-            {
-              ...notice,
-              type: 'price_changed',
-              fee: session.feePerPerson!.current,
-            },
-            await this.sessions.participantIds(trx, id, 'joined'),
-          );
+        await this.recordLeave(trx, session, userId, outcome.priceRose);
       }
       return this.sessionsService.find(trx, viewer(userId), id);
     });
+  }
+
+  /**
+   * `DELETE /me` steps 1 and 2 (me.md), in the caller's transaction. Each
+   * upcoming `open` or `confirmed` session the user is in is locked in id
+   * order, so concurrent deletions can't deadlock. One they host is
+   * cancelled with `account_deleted`; in the others a `joined`
+   * participation leaves with a leave's effects, whatever the deadline, and
+   * a `pending` one becomes `left` silently. Then their pending
+   * invitations expire.
+   */
+  async withdrawAccount(
+    trx: Executor,
+    userId: string,
+    now: Date,
+  ): Promise<void> {
+    const ids = await this.participations.upcomingSessionIds(trx, userId, now);
+    for (const id of ids) {
+      const session = (await this.sessions.findForUpdate(trx, id))!;
+      // It may have started, been cancelled or rescheduled before the lock.
+      if (!session.isBeforeStart(now)) continue;
+      if (session.hostId === userId) {
+        await this.sessionsService.cancelLocked(
+          trx,
+          session,
+          ACCOUNT_DELETED,
+          now,
+        );
+        continue;
+      }
+      const participation = await this.participations.find(trx, id, userId);
+      const outcome = participation?.leaveDeletedAccount(session);
+      if (!outcome || outcome.change === null) continue;
+      await this.participations.save(trx, participation!);
+      if (outcome.change === 'left')
+        await this.recordLeave(trx, session, userId, outcome.priceRose);
+    }
+    await this.invitations.expirePendingOf(trx, userId);
+  }
+
+  /**
+   * A joined participant left (participation.md § POST
+   * /sessions/{id}/leave): out of the session chat with a `left_session`
+   * message, `participant_left` to the host, and `price_changed` to those
+   * still joined when the share rose.
+   */
+  private async recordLeave(
+    trx: Executor,
+    session: Session,
+    userId: string,
+    priceRose: boolean,
+  ): Promise<void> {
+    await this.participations.removeFromChat(trx, session.id, userId);
+    const notice = { session: session.toNotice(), actorId: userId };
+    await this.notifications.notify(
+      trx,
+      { ...notice, type: 'participant_left' },
+      [session.hostId],
+    );
+    if (priceRose)
+      await this.notifications.notify(
+        trx,
+        {
+          ...notice,
+          type: 'price_changed',
+          fee: session.feePerPerson!.current,
+        },
+        await this.sessions.participantIds(trx, session.id, 'joined'),
+      );
   }
 
   /** `GET /sessions/{id}/participants`: `requests` and `invited` for the host only. */

@@ -223,8 +223,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (dialogContext) => TikumDialog(
         title: 'Delete your account?',
         body:
-            'Your profile, friends and messages will be removed and sessions '
-            "you host cancelled. This can't be undone.",
+            'Your profile and friends will be removed. '
+            'Sessions you host will be cancelled. '
+            'Your messages will stay. '
+            "This can't be undone.",
         cancelLabel: 'Keep',
         confirmLabel: 'Delete account',
         onConfirm: () async {

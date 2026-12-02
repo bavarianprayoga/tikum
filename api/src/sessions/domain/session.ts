@@ -109,6 +109,9 @@ const ATTENDANCE_WINDOW_MS = 48 * HOUR_MS;
 /** `cancel_reason` of a system cancellation (database.md § Proposed additions). */
 export const UNDER_MINIMUM = 'under_minimum';
 
+/** `cancel_reason` of a session cancelled because its host deleted their account (me.md § DELETE /me). */
+export const ACCOUNT_DELETED = 'account_deleted';
+
 /** `session-reminder` kinds and how long before their instant they're due (jobs.md § session-reminder). */
 export const REMINDER_KINDS = ['deadline_3h', 'start_24h', 'start_1h'] as const;
 export type ReminderKind = (typeof REMINDER_KINDS)[number];
@@ -518,6 +521,16 @@ export class Session {
     if (this.state.status !== 'open' && this.state.status !== 'confirmed')
       throw new SessionNotJoinable();
     if (now >= this.state.confirmationDeadline!) throw new DeadlinePassed();
+    return this.releaseSpot();
+  }
+
+  /**
+   * A joined participant's spot freed without the leave rules: their
+   * account was deleted (me.md § DELETE /me), which also ends a
+   * participation after the deadline. Returns whether
+   * `fee_per_person.current` rose.
+   */
+  releaseSpot(): boolean {
     const before = this.feePerPerson!.current;
     this.state.joinedCount -= 1;
     return this.feePerPerson!.current > before;

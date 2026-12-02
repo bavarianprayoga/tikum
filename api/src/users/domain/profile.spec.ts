@@ -54,6 +54,20 @@ describe('Profile', () => {
   it('returns no photo to delete when the patch leaves the photo alone', () => {
     expect(withPhoto(OLD).update({ theme: 'light' })).toBeNull();
   });
+
+  it('anonymises on delete with a username only a deleted profile may hold', () => {
+    const profile = withPhoto(OLD);
+    expect(profile.delete()).toBe(OLD);
+    expect(profile.toState()).toMatchObject({
+      username: 'deleted-0c7f1a2b3c4d',
+      name: 'Deleted user',
+      photoPath: null,
+    });
+    expect(profile.toState().username).not.toMatch(
+      /^[a-z0-9][a-z0-9._]{2,29}$/,
+    );
+    expect(withPhoto(null).delete()).toBeNull();
+  });
 });
 
 describe('acceptsMessagesFrom', () => {
