@@ -1,0 +1,59 @@
+info:
+  name: Delete my account
+  type: http
+  seq: 9
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/me"
+  auth:
+    type: bearer
+    token: "{{deletedUserToken}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // A throwaway user, so the signed-in .env user is never deleted:
+        // local Auth signs up without email confirmation
+        // (auth.email.enable_confirmations = false in supabase/config.jsonc).
+        const suffix = Date.now().toString(36);
+        const signUp = await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{supabaseUrl}}/auth/v1/signup"),
+          headers: {
+            apikey: bru.interpolate("{{supabasePublishableKey}}"),
+            "Content-Type": "application/json",
+          },
+          data: { email: "deleted-" + suffix + "@example.com", password: "deleted-" + suffix + "-pw" },
+        });
+        bru.setVar("deletedUserToken", signUp.data.access_token);
+        await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{baseUrl}}/me"),
+          headers: {
+            Authorization: "Bearer " + signUp.data.access_token,
+            "Content-Type": "application/json",
+          },
+          data: { username: "leaver_" + suffix, name: "Leaver" },
+        });
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Deletes the caller's account: [`DELETE /me`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#delete-me). Deleting the signed-in `.env` user would break every later request and the next run, so the pre-request script signs up a throwaway user through Supabase Auth (`POST {supabaseUrl}/auth/v1/signup` with the publishable key; local Auth has email confirmation off), creates their profile (`POST /me`, name "Leaver"), and the request runs as that user (`deletedUserToken`). Each run leaves one more soft-deleted user in local Auth and one more anonymised profile.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Deleted |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project, or the account is already deleted |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |

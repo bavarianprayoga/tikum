@@ -18,5 +18,7 @@ import { ParticipantsService } from './participants.service.js';
   imports: [SessionsModule, FriendsModule, NotificationsModule, UploadsModule],
   controllers: [ParticipantsController, InvitationsController],
   providers: [ParticipantsService, ParticipationRepository, ParticipantQuery],
+  // Account deletion leaves the user's sessions through the service (me.md § DELETE /me).
+  exports: [ParticipantsService],
 })
 export class ParticipantsModule {}

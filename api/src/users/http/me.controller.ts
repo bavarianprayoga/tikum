@@ -76,6 +76,12 @@ export class MeController {
     return presentMe(me, user, this.uploads);
   }
 
+  @Delete()
+  @HttpCode(204)
+  async delete(@CurrentUser() user: AuthUser): Promise<void> {
+    await this.users.deleteAccount(user.id);
+  }
+
   @Put('device-token')
   @HttpCode(204)
   async registerDeviceToken(

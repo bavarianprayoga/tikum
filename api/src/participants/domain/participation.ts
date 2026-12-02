@@ -129,6 +129,27 @@ export class Participation {
     }
   }
 
+  /**
+   * `DELETE /me` (me.md): in an upcoming `open` or `confirmed` session, a
+   * `joined` participation becomes `left` whatever the deadline, with the
+   * outcome `leave` has, and a `pending` request becomes `left` too
+   * (`withdrawn`, which notifies nobody). Any other status changes nothing.
+   */
+  leaveDeletedAccount(session: Session): LeaveOutcome {
+    switch (this.state.status) {
+      case 'joined': {
+        const priceRose = session.releaseSpot();
+        this.state.status = 'left';
+        return { change: 'left', priceRose };
+      }
+      case 'pending':
+        this.state.status = 'left';
+        return { change: 'withdrawn' };
+      default:
+        return { change: null };
+    }
+  }
+
   /** `PUT /sessions/{id}/attendance`: `null` clears the mark. */
   markAttended(attended: boolean | null): void {
     this.state.attended = attended;

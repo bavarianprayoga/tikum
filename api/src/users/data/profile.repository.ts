@@ -110,6 +110,45 @@ export class ProfileRepository {
     }
   }
 
+  /**
+   * `DELETE /me` step 3 and 5 (me.md): deletes the user's friendships,
+   * blocks either way, device tokens, notification settings, interests and
+   * notifications, and writes the anonymised row with `deleted_at`.
+   */
+  async delete(db: Executor, profile: Profile): Promise<void> {
+    const state = profile.toState();
+    await db
+      .deleteFrom('friendships')
+      .where((eb) =>
+        eb.or([
+          eb('requester_id', '=', state.id),
+          eb('addressee_id', '=', state.id),
+        ]),
+      )
+      .execute();
+    await db
+      .deleteFrom('blocks')
+      .where((eb) =>
+        eb.or([
+          eb('blocker_id', '=', state.id),
+          eb('blocked_id', '=', state.id),
+        ]),
+      )
+      .execute();
+    for (const table of [
+      'device_tokens',
+      'notification_settings',
+      'user_interests',
+      'notifications',
+    ] as const)
+      await db.deleteFrom(table).where('user_id', '=', state.id).execute();
+    await db
+      .updateTable('profiles')
+      .set({ ...toRow(state), deleted_at: sql`now()` })
+      .where('id', '=', state.id)
+      .execute();
+  }
+
   private async insertInterests(
     db: Executor,
     state: Readonly<ProfileState>,

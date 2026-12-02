@@ -123,4 +123,14 @@ export class InvitationRepository {
       .execute();
     return rows.length > 0;
   }
+
+  /** The user's `pending` invitations expire: their account was deleted (me.md § DELETE /me). */
+  async expirePendingOf(db: Executor, userId: string): Promise<void> {
+    await db
+      .updateTable('invitations')
+      .set({ status: 'expired' })
+      .where('user_id', '=', userId)
+      .where('status', '=', 'pending')
+      .execute();
+  }
 }

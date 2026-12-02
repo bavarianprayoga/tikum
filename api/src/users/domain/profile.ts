@@ -127,4 +127,19 @@ export class Profile {
       ? previousPhoto
       : null;
   }
+
+  /**
+   * Anonymises the profile for `DELETE /me` (me.md): the row stays, because
+   * messages and past sessions reference it. The username's short id is the
+   * first 12 hex digits of the user id. Returns the photo to delete from
+   * Storage after the commit, or `null`.
+   */
+  delete(): string | null {
+    const photo = this.state.photoPath;
+    this.state.username = `deleted-${this.state.id.replaceAll('-', '').slice(0, 12)}`;
+    this.state.name = 'Deleted user';
+    this.state.photoPath = null;
+    this.state.interestIds = [];
+    return photo;
+  }
 }

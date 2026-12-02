@@ -119,7 +119,7 @@ Blocked users, for Settings. Added.
 | --- | --- |
 | `cursor`, `limit` | [Cursor pagination](conventions.md#collections-and-pagination). Newest first: the block's `created_at` descending, then its id, with a keyset cursor on both. |
 
-A blocked user whose account was deleted stays listed while the block exists.
+A deleted account's blocks are deleted with it, both ways ([me.md § DELETE /me](me.md#delete-me)), so it never appears here.
 
 **Responses:** `200 { "items": [{ "user": ProfileSummary, "created_at": timestamp }], "next_cursor": … }`.
 

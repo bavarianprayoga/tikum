@@ -34,13 +34,13 @@ Settings types are the Settings toggles (design decision 2.3). Tabs are the Noti
 | --- | --- | --- | --- | --- | --- | --- |
 | `join_request` | sessions | `session_updates` | Host | Someone requests to join a `request` session | yes | While the request is `pending` and before the deadline |
 | `participant_joined` | sessions | `session_updates` | Host | Someone joins directly or accepts an invitation | no | — |
-| `participant_left` | sessions | `session_updates` | Host | A participant leaves | no | — |
+| `participant_left` | sessions | `session_updates` | Host | A participant leaves, also by deleting their account | no | — |
 | `request_approved` | sessions | `session_updates` | Requester | The host approves | yes | — |
 | `request_rejected` | sessions | `session_updates` | Requester | The host rejects | yes | — |
 | `request_expired` | sessions | `session_updates` | Requester | Still pending at the deadline | yes | — |
 | `session_updated` | sessions | `session_updates` | Joined participants and pending requesters; at confirmation, the host too, unless the host's edit confirmed it | A regular edit that changes a field; the session is confirmed | yes | — |
 | `price_changed` | sessions | `session_updates` | Remaining joined participants, the host included | Someone leaves a `split_total` session and `fee_per_person.current` rises (design decision 9) | yes | — |
-| `session_cancelled` | sessions | `session_updates` | Joined participants and pending requesters; on a system cancellation, the host too | The host cancels; auto-cancel at the deadline; cancellation at start | yes | — |
+| `session_cancelled` | sessions | `session_updates` | Joined participants and pending requesters; on a system cancellation, the host too | The host cancels or deletes their account; auto-cancel at the deadline; cancellation at start | yes | — |
 | `under_minimum` | sessions | `session_updates` | Host | Deadline passed below the minimum, `auto_cancel` off (design decision 6) | yes | Until the host reschedules or cancels, or the session starts |
 | `invitation` | sessions | `invitations` | Invitee | The host invites a friend; a reschedule invites old participants | yes | While the invitation is `pending` and valid |
 | `session_reminder` | sessions | `reminders` | Host and joined participants | [Reminder jobs](jobs.md#session-reminder) | yes | — |
@@ -74,7 +74,7 @@ The implemented templates (`{when}` is "Sun 15 Nov at 19:00", `{time}` the time 
 | --- | --- | --- |
 | `session_updated` | Regular edit | The host updated {name}. |
 | `session_updated` | Confirmed | {name} is confirmed for {when}. |
-| `session_cancelled` | By the host | The host cancelled {name}. |
+| `session_cancelled` | By the host, `account_deleted` included | The host cancelled {name}. |
 | `session_cancelled` | `under_minimum` (deadline or start) | {name} was cancelled because it didn't reach {min} participants. |
 | `request_expired` | | Your request to join {name} expired. |
 | `under_minimum` | | {name} has {filled} of {min} minimum participants. Reschedule or cancel it. |
