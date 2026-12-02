@@ -110,10 +110,10 @@ pnpm --filter api start:dev       # watch mode on PORT (default 3000)
 pnpm --filter api start:debug     # watch mode with the Node inspector attached
 ```
 
-To call the API by hand, open `api/bruno` in Bruno and copy `api/bruno/.env.example` to `api/bruno/.env` (gitignored). It holds the local publishable key and the email and password of an existing local user. Run **Supabase Auth → Sign in** first. It stores the access token for the session, and the API requests send it as a Bearer token. The same collection runs headless with the [Bruno CLI](https://docs.usebruno.com/bru-cli/overview), which reads the same `.env`:
+To call the API by hand, open `api/bruno` in Bruno and copy `api/bruno/.env.example` to `api/bruno/.env` (gitignored). It holds the local publishable key and the email and password of an existing local user for the `dev` environment, the development API. The `local` (`http://localhost:8080`) and `remote` (Tailscale Funnel) environments call the compose container ([API image](#api-image-deployment)) and read the hosted project's values from the same file. Run **Supabase Auth → Sign in** first. It stores the access token for the session, and the API requests send it as a Bearer token. The same collection runs headless with the [Bruno CLI](https://docs.usebruno.com/bru-cli/overview), which reads the same `.env`:
 
 ```bash
-cd api/bruno && pnpm dlx @usebruno/cli run --env local   # signs in, then runs every request
+cd api/bruno && pnpm dlx @usebruno/cli run --env dev   # signs in, then runs every request
 ```
 
 ### App

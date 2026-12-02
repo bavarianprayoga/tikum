@@ -1,0 +1,12 @@
+name: remote
+variables:
+  - name: baseUrl
+    value: https://masjidlt7.twin-pythagorean.ts.net:10000/v1
+  - name: supabaseUrl
+    value: "{{process.env.HOSTED_SUPABASE_URL}}"
+  - name: supabasePublishableKey
+    value: "{{process.env.HOSTED_SUPABASE_PUBLISHABLE_KEY}}"
+  - name: authEmail
+    value: "{{process.env.HOSTED_AUTH_EMAIL}}"
+  - name: authPassword
+    value: "{{process.env.HOSTED_AUTH_PASSWORD}}"
