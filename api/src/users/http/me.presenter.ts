@@ -19,7 +19,6 @@ export function presentMe(me: MeView, user: AuthUser, uploads: UploadsService) {
       city: me.home_district.city,
       city_label: me.home_district.city_label,
     },
-    language: me.language,
     text_size: me.text_size,
     theme: me.theme,
     message_permission: me.message_permission,

@@ -211,7 +211,6 @@ describe('Account (e2e)', () => {
         photo_path: null,
         photo_url: null,
         home_district: DISTRICT,
-        language: 'en',
         text_size: 'default',
         theme: 'dark',
         message_permission: 'everyone',
@@ -309,7 +308,6 @@ describe('Account (e2e)', () => {
         name: 'After',
         home_district: null,
         theme: 'system',
-        language: 'en',
         interests: [{ id: 4, name: 'Food & Drinks', slug: 'food_drinks' }],
       });
 
@@ -317,6 +315,14 @@ describe('Account (e2e)', () => {
         .patch('/v1/me', { interest_category_ids: [] })
         .expect(200)
         .expect(({ body }) => expect(body.interests).toEqual([]));
+    });
+
+    it('answers 400 VALIDATION_FAILED for an unknown key such as language', async () => {
+      const caller = await onboarded();
+      await as(caller)
+        .patch('/v1/me', { language: 'en' })
+        .expect(400)
+        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
     });
 
     it('answers 400 INVALID_FILE_PATH for another user’s avatar or a missing object', async () => {

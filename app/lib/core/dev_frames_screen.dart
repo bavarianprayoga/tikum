@@ -343,7 +343,6 @@ const _groups = <(String, List<_Frame>)>[
         hint: 'Scroll down',
       ),
       _Frame.push('2j Add friends', '/friends/add'),
-      _Frame.push('2k Language sheet', '/settings', hint: 'Tap "Language"'),
       _Frame.push('2k Text size sheet', '/settings', hint: 'Tap "Text size"'),
       _Frame.push('2k Theme sheet', '/settings', hint: 'Tap "Theme"'),
     ],

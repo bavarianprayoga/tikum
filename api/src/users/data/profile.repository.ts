@@ -55,7 +55,6 @@ export class ProfileRepository {
         'p.name',
         'p.photo_path',
         'p.home_district_code',
-        'p.language',
         'p.text_size',
         'p.theme',
         'p.message_permission',
@@ -74,7 +73,6 @@ export class ProfileRepository {
       name: row.name,
       photoPath: row.photo_path,
       homeDistrictCode: row.home_district_code,
-      language: row.language as ProfileState['language'],
       textSize: row.text_size as ProfileState['textSize'],
       theme: row.theme as ProfileState['theme'],
       messagePermission:
@@ -136,7 +134,6 @@ function toRow(state: Readonly<ProfileState>) {
     name: state.name,
     photo_path: state.photoPath,
     home_district_code: state.homeDistrictCode,
-    language: state.language,
     text_size: state.textSize,
     theme: state.theme,
     message_permission: state.messagePermission,

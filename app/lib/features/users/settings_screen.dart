@@ -15,11 +15,7 @@ import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/rows.dart';
 import '../auth/auth_state.dart';
 
-const String languageComingLaterMessage = 'Bahasa Indonesia is coming later';
 const String lightThemeComingLaterMessage = 'Light theme is coming later';
-
-String _languageLabel(String code) =>
-    code == 'id' ? 'Bahasa Indonesia' : 'English';
 
 /// The app is dark only for now: "system" follows the device, shown as
 /// "Same as device"; everything else is Dark.
@@ -33,8 +29,8 @@ String _messagePermissionLabel(String value) => switch (value) {
 };
 
 /// Settings ('/settings', Figma 2e / 2i): account, push and email
-/// notification toggles (PUT /me/notification-settings), display (language,
-/// text size, theme), privacy & safety, about, log out and delete account.
+/// notification toggles (PUT /me/notification-settings), display (text
+/// size, theme), privacy & safety, about, log out and delete account.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -154,19 +150,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final id = picked == null ? null : int.tryParse(picked);
     if (id == null || id == me.homeArea?.id || !mounted) return;
     await _run(() => _actions.updateProfile(homeAreaId: id));
-  }
-
-  Future<void> _pickLanguage(Me me) async {
-    final picked = await _choose(
-      title: 'Language',
-      subtitle: 'Changes the language of the whole app.',
-      options: const [('en', 'English'), ('id', 'Bahasa Indonesia')],
-      current: me.language,
-    );
-    if (picked == null || !mounted) return;
-    if (picked == 'id') {
-      showTikumToast(context, languageComingLaterMessage);
-    }
   }
 
   Future<void> _pickTextSize(Me me) async {
@@ -389,12 +372,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             TikumSettingsSection(
               label: 'Display',
               children: [
-                TikumSettingsRow(
-                  icon: TikumIcons.discover,
-                  label: 'Language',
-                  value: _languageLabel(me.language),
-                  onTap: () => _pickLanguage(me),
-                ),
                 TikumSettingsRow(
                   icon: TikumIcons.fileText,
                   label: 'Text size',

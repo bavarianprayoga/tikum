@@ -3,7 +3,6 @@ import type { Executor } from '../../database/executor.js';
 import { JobScheduler } from '../../jobs/job-scheduler.js';
 import { blockedEitherWay } from '../../sessions/data/session.query.js';
 import type { NotificationType as SettingsType } from '../../users/domain/notification-setting.js';
-import type { Language } from '../../users/domain/profile.js';
 import {
   TAB_TYPES,
   type NotificationType,
@@ -16,28 +15,23 @@ import type {
 import type { DeliveredNotification } from '../domain/push.js';
 
 /**
- * `notifications` rows, the recipients' languages they're rendered in, read
- * marks, and what push delivery reads and deletes (`device_tokens`).
+ * `notifications` rows, the recipients' display names, read marks, and what
+ * push delivery reads and deletes (`device_tokens`).
  */
 @Injectable()
 export class NotificationRepository {
   constructor(private readonly scheduler: JobScheduler) {}
 
-  /** The users' languages and display names. */
+  /** The users and their display names. */
   async recipients(
     db: Executor,
     userIds: readonly string[],
   ): Promise<(Recipient & { name: string })[]> {
-    const rows = await db
+    return db
       .selectFrom('profiles')
-      .select(['id', 'language', 'name'])
+      .select(['id', 'name'])
       .where('id', 'in', userIds)
       .execute();
-    return rows.map((r) => ({
-      id: r.id,
-      language: r.language as Language,
-      name: r.name,
-    }));
   }
 
   /**

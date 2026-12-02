@@ -274,7 +274,7 @@ With `signing_keys_path` set, CLI 3.4 writes the key into that file instead of p
 
 | Effect | When | How |
 | --- | --- | --- |
-| Notification rows | Same transaction as the change | `NotificationFactory` builds rows from the domain event and the recipients' languages; the repository inserts them with `trx`. |
+| Notification rows | Same transaction as the change | `NotificationFactory` builds rows from the domain event and the recipients; the repository inserts them with `trx`. |
 | Push and email | After commit, asynchronously | A `notification-delivery` / `chat-message-push` job is enqueued in the same transaction ([jobs.md](jobs.md#delivery-jobs)). FCM is never called inside a request. |
 | Scheduled work | Same transaction as the change | `JobScheduler.upsert(…, { db: fromKysely(trx) })` ([jobs.md](jobs.md#scheduling-inside-a-transaction)). |
 | Storage deletes | After commit | Called after `execute()` resolves. A failure is logged and left to `storage-orphans` ([storage.md](storage.md#retention-and-cleanup)). |

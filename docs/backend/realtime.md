@@ -70,7 +70,7 @@ await supabase.removeChannel(channel);
 | --- | --- |
 | `INSERT`, `sender_id` = me | Already shown from the `POST` response (matched by the client-generated `id`). Ignore. |
 | `INSERT`, plain text, sender known | Insert into the list from the payload. |
-| `INSERT`, `kind = system`, sender and `subject_id` known | Insert the event line from `event`, rendered in the reader's language ([chats.md § System messages](api/chats.md#system-messages)). |
+| `INSERT`, `kind = system`, sender and `subject_id` known | Insert the event line from `event` ([chats.md § System messages](api/chats.md#system-messages)). |
 | `INSERT` with attachments, or unknown sender or subject | `GET /v1/chats/{room}/messages?after={last_known_id}` and merge by `id`. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. |
 | `UPDATE` with `unsent_at` set | Replace the bubble with "Message unsent". `content` is `null` in the payload. |
 

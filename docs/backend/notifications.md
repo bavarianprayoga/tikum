@@ -16,12 +16,12 @@ Chat messages never create notification rows and never go by email ([Chat messag
 
 In the same transaction as the change that causes it:
 
-1. Insert the `notifications` row with `content` rendered in the recipient's `profiles.language` (`en` or `id`) from a template for the type.
+1. Insert the `notifications` row with `content` rendered from a template for the type.
 2. Enqueue `notification-delivery` with `{ notification_id }` in the same transaction ([jobs.md](jobs.md#notification-delivery)).
 
 A rolled-back change therefore creates neither the row nor the push, and a retried request that changes nothing creates neither again ([conventions.md § Idempotency](api/conventions.md#idempotency-and-retries)).
 
-In the code, `NotificationsService.notify(trx, notice, userIds)` drops the actor, reads the recipients' languages and the actor's display name in one query, renders the rows with `NotificationFactory` (`src/notifications/domain/notification-factory.ts`) and inserts them through `NotificationRepository.insert`, the only insert path.
+In the code, `NotificationsService.notify(trx, notice, userIds)` drops the actor, reads the recipients and the actor's display name in one query, renders the rows with `NotificationFactory` (`src/notifications/domain/notification-factory.ts`) and inserts them through `NotificationRepository.insert`, the only insert path.
 
 **Implementation status.** Step 1 is implemented for the types the session and participation endpoints and the session jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum`, `session_reminder`, `join_request`, `participant_joined`, `participant_left`, `request_approved`, `request_rejected`, `price_changed` and `invitation` (friend and reschedule invitations), and for `friend_request` and `friend_accepted`, which the friendship endpoints create ([api/social.md](api/social.md#post-friends)) without a session (`session_id` is `null`). Step 2 is implemented in `NotificationRepository.insert`, so every caller gets it: the insert returns the new ids and `JobScheduler.deliverNotifications` queues one `notification-delivery` job per row on the same transaction. The feed endpoints ([api/notifications.md](api/notifications.md)) are implemented in `NotificationsController`, with `NotificationQuery` (`src/notifications/data/notification.query.ts`) computing `needs_action` and `refs` in SQL on every read.
 
@@ -60,56 +60,56 @@ The `recommendations` settings type has no notification type yet. The toggle exi
 
 ### Content templates
 
-`content` is a complete sentence in the recipient's language, written when the row is created. It isn't re-rendered when the user changes language later. Examples (en / id):
+`content` is a complete English sentence, written when the row is created. Examples:
 
-| `type` | `en` | `id` |
+| `type` | Example |
+| --- | --- |
+| `join_request` | Kevin asked to join Padel for Beginners. |
+| `request_approved` | Your request to join Padel for Beginners was approved. |
+| `price_changed` | Padel for Beginners now costs Rp62.5k per person. |
+| `under_minimum` | Morning Run 5K has 3 of 4 minimum participants. Reschedule or cancel it. |
+
+The implemented templates (`{when}` is "Sun 15 Nov at 19:00", `{time}` the time alone; the counts include reserved spots; `{actor}` is the actor's `profiles.name`, `{fee}` the rupiah format below):
+
+| `type` | Case | Template |
 | --- | --- | --- |
-| `join_request` | Kevin asked to join Padel for Beginners. | Kevin ingin bergabung ke Padel for Beginners. |
-| `request_approved` | Your request to join Padel for Beginners was approved. | Permintaanmu untuk bergabung ke Padel for Beginners disetujui. |
-| `price_changed` | Padel for Beginners now costs Rp62.5k per person. | Padel for Beginners sekarang Rp62,5 rb per orang. |
-| `under_minimum` | Morning Run 5K has 3 of 4 minimum participants. Reschedule or cancel it. | Morning Run 5K baru 3 dari minimal 4 peserta. Jadwalkan ulang atau batalkan. |
-
-The implemented templates (`{when}` is "Sun 15 Nov at 19:00" / "Min, 15 Nov pukul 19.00", `{time}` the time alone; the counts include reserved spots; `{actor}` is the actor's `profiles.name`, `{fee}` the rupiah format below):
-
-| `type` | Case | `en` | `id` |
-| --- | --- | --- | --- |
-| `session_updated` | Regular edit | The host updated {name}. | Host memperbarui {name}. |
-| `session_updated` | Confirmed | {name} is confirmed for {when}. | {name} sudah dikonfirmasi untuk {when}. |
-| `session_cancelled` | By the host | The host cancelled {name}. | Host membatalkan {name}. |
-| `session_cancelled` | `under_minimum` (deadline or start) | {name} was cancelled because it didn't reach {min} participants. | {name} dibatalkan karena tidak mencapai minimal {min} peserta. |
-| `request_expired` | | Your request to join {name} expired. | Permintaanmu untuk bergabung ke {name} kedaluwarsa. |
-| `under_minimum` | | {name} has {filled} of {min} minimum participants. Reschedule or cancel it. | {name} baru {filled} dari minimal {min} peserta. Jadwalkan ulang atau batalkan. |
-| `session_reminder` | `deadline_3h`, host | {name} has {filled} of {min} minimum participants. The deadline is {when}. | {name} sudah {filled} dari minimal {min} peserta. Batas konfirmasinya {when}. |
-| `session_reminder` | `deadline_3h`, participant | You can leave {name} until {when}. | Kamu masih bisa keluar dari {name} sampai {when}. |
-| `session_reminder` | `start_24h` | {name} starts {when}. | {name} dimulai {when}. |
-| `session_reminder` | `start_1h` | {name} starts at {time} at {place}. | {name} dimulai pukul {time} di {place}. |
-| `join_request` | | {actor} asked to join {name}. | {actor} ingin bergabung ke {name}. |
-| `participant_joined` | Direct join, accepted invitation | {actor} joined {name}. | {actor} bergabung ke {name}. |
-| `participant_left` | | {actor} left {name}. | {actor} keluar dari {name}. |
-| `request_approved` | | Your request to join {name} was approved. | Permintaanmu untuk bergabung ke {name} disetujui. |
-| `request_rejected` | | Your request to join {name} was declined. | Permintaanmu untuk bergabung ke {name} ditolak. |
-| `price_changed` | | {name} now costs {fee} per person. | {name} sekarang {fee} per orang. |
-| `invitation` | `source = friend` | {actor} invited you to {name}. | {actor} mengundangmu ke {name}. |
-| `invitation` | `source = reschedule`, start time changed | {actor} rescheduled {old name} to {when}. | {actor} menjadwalkan ulang {old name} ke {when}. |
-| `invitation` | `source = reschedule`, start time unchanged | {actor} replaced {old name} with a new session. | {actor} mengganti {old name} dengan sesi baru. |
-| `friend_request` | | {actor} sent you a friend request. | {actor} ingin berteman denganmu. |
-| `friend_accepted` | `PATCH /friends/{id}`, or a request back to the requester | {actor} accepted your friend request. | {actor} menerima permintaan pertemananmu. |
+| `session_updated` | Regular edit | The host updated {name}. |
+| `session_updated` | Confirmed | {name} is confirmed for {when}. |
+| `session_cancelled` | By the host | The host cancelled {name}. |
+| `session_cancelled` | `under_minimum` (deadline or start) | {name} was cancelled because it didn't reach {min} participants. |
+| `request_expired` | | Your request to join {name} expired. |
+| `under_minimum` | | {name} has {filled} of {min} minimum participants. Reschedule or cancel it. |
+| `session_reminder` | `deadline_3h`, host | {name} has {filled} of {min} minimum participants. The deadline is {when}. |
+| `session_reminder` | `deadline_3h`, participant | You can leave {name} until {when}. |
+| `session_reminder` | `start_24h` | {name} starts {when}. |
+| `session_reminder` | `start_1h` | {name} starts at {time} at {place}. |
+| `join_request` | | {actor} asked to join {name}. |
+| `participant_joined` | Direct join, accepted invitation | {actor} joined {name}. |
+| `participant_left` | | {actor} left {name}. |
+| `request_approved` | | Your request to join {name} was approved. |
+| `request_rejected` | | Your request to join {name} was declined. |
+| `price_changed` | | {name} now costs {fee} per person. |
+| `invitation` | `source = friend` | {actor} invited you to {name}. |
+| `invitation` | `source = reschedule`, start time changed | {actor} rescheduled {old name} to {when}. |
+| `invitation` | `source = reschedule`, start time unchanged | {actor} replaced {old name} with a new session. |
+| `friend_request` | | {actor} sent you a friend request. |
+| `friend_accepted` | `PATCH /friends/{id}`, or a request back to the requester | {actor} accepted your friend request. |
 
 A reschedule invitation names the old session, which the invitee joined, and `{when}` is the new session's start; "rescheduled" is used only when the start moved (design decision 6.2). Its `session_id` is the new session.
 
 `{fee}` is the new `fee_per_person.current` in rupiah, written short. `actor_id` of `price_changed` is the participant who left.
 
-| Amount | Rule | `en` | `id` |
-| --- | --- | --- | --- |
-| below 1,000 | As is | Rp500 | Rp500 |
-| 1,000 to 999,900 | Thousands with at most one decimal, rounded up to the next 100 | Rp62.5k (62,500), Rp41.7k (41,667), Rp50k | Rp62,5 rb, Rp41,7 rb, Rp50 rb |
-| from 999,901 | Millions with at most one decimal, rounded up to the next 100,000 | Rp1M (999,901), Rp1.3M (1,250,000) | Rp1 jt, Rp1,3 jt |
+| Amount | Rule | Example |
+| --- | --- | --- |
+| below 1,000 | As is | Rp500 |
+| 1,000 to 999,900 | Thousands with at most one decimal, rounded up to the next 100 | Rp62.5k (62,500), Rp41.7k (41,667), Rp50k |
+| from 999,901 | Millions with at most one decimal, rounded up to the next 100,000 | Rp1M (999,901), Rp1.3M (1,250,000) |
 
-Rounding up follows the shares themselves, which are rounded up to the next rupiah ([conventions.md § Money and numbers](api/conventions.md#money-and-numbers)): the text never shows less than a participant pays. A trailing `.0` is dropped. The numbers use `Intl.NumberFormat` (`en-GB` and `id-ID`, `maximumFractionDigits: 1`), so `id` has a decimal comma, and `rb` (*ribu*) and `jt` (*juta*) are the usual Indonesian abbreviations, written after a space as in the example above.
+Rounding up follows the shares themselves, which are rounded up to the next rupiah ([conventions.md § Money and numbers](api/conventions.md#money-and-numbers)): the text never shows less than a participant pays. A trailing `.0` is dropped. The numbers use `Intl.NumberFormat` (`en-GB`, `maximumFractionDigits: 1`).
 
 Dates carry no "today" or "tomorrow": the text isn't re-rendered, and a feed read days later would be wrong.
 
-Times in `content` are formatted in Asia/Jakarta with `Intl.DateTimeFormat` (`en-GB` and `id-ID`, `timeZone: 'Asia/Jakarta'`) ([conventions.md § Time](api/conventions.md#time)). Final copy follows the UI wording in Figma and the helper-text rules, not this table.
+Times in `content` are formatted in Asia/Jakarta with `Intl.DateTimeFormat` (`en-GB`, `timeZone: 'Asia/Jakarta'`) ([conventions.md § Time](api/conventions.md#time)). Final copy follows the UI wording in Figma and the helper-text rules, not this table.
 
 ## Push (FCM)
 

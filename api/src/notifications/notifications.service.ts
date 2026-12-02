@@ -50,9 +50,8 @@ export class NotificationsService implements OnApplicationBootstrap {
   }
 
   /**
-   * One row per recipient in their language. The actor is never notified;
-   * their name is read with the recipients' languages, for the templates
-   * that name them.
+   * One row per recipient. The actor is never notified; their name is read
+   * with the recipients, for the templates that name them.
    */
   async notify(
     db: Executor,

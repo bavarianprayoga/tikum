@@ -89,7 +89,6 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
   "photo_path": null,
   "photo_url": null,
   "home_district": { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
-  "language": "en",
   "text_size": "default",
   "theme": "dark",
   "message_permission": "everyone",
@@ -109,7 +108,6 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
 | --- | --- | --- |
 | `email` | string | *Computed.* From the token's `email` claim (stored in `auth.users`, not `profiles`). |
 | `home_district` | District? | From `home_district_code` (*proposed column*). Its centre is the origin for distances when location is off. |
-| `language` | `en` \| `id` | |
 | `text_size` | `small` \| `default` \| `large` \| `extra_large` | |
 | `theme` | `dark` \| `light` \| `system` | |
 | `message_permission` | `everyone` \| `friends` \| `nobody` | Who may start a direct message with this user. |
@@ -466,7 +464,7 @@ Table `notifications`.
 | --- | --- | --- |
 | `type` | string | See the catalogue in [notifications.md](../notifications.md#types). |
 | `tab` | `sessions` \| `friends` \| `system` | *Computed* from `type` (design decision 2), as in the [types table](../notifications.md#types). |
-| `content` | string | Rendered in the recipient's `language` when created. Also used as the push body. |
+| `content` | string | Rendered when created. Also used as the push body. |
 | `session` | SessionSummary? | From `session_id`. |
 | `actor` | ProfileSummary? | The user who caused it. From `actor_id` (*proposed column*). |
 | `needs_action` | boolean | *Computed* on every read. The notification still asks for an answer: a pending valid invitation, a pending friend request, a pending join request before the deadline, or an under-minimum session the host hasn't rescheduled or cancelled and that hasn't started. The exact rules are in [notifications.md § GET /notifications](notifications.md#get-notifications). |

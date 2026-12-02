@@ -73,7 +73,6 @@ export class MeQuery {
         'p.username',
         'p.name',
         'p.photo_path',
-        'p.language',
         'p.text_size',
         'p.theme',
         'p.message_permission',

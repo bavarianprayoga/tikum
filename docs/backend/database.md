@@ -36,7 +36,6 @@ Columns are as in the thesis. Below are the constraints and indexes each table a
 | `name` | text | not null, `check (char_length(name) between 1 and 50)` |
 | `photo_path` | text | null |
 | ⊕ `home_district_code` | text | FK → `districts(code) on delete set null`. Replaces the thesis's `home_area_id`. |
-| `language` | text | not null default `'en'`, check in (`en`, `id`) |
 | `text_size` | text | not null default `'default'`, check in (`small`, `default`, `large`, `extra_large`) |
 | `theme` | text | not null default `'dark'`, check in (`dark`, `light`, `system`) |
 | `message_permission` | text | not null default `'everyone'`, check in (`everyone`, `friends`, `nobody`) |
@@ -160,7 +159,7 @@ System messages are the centred event lines in a chat ("Bima joined the session"
 | ⊕ `event` | text | check in (`group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`); `check ((kind = 'system') = (event is not null))` |
 | ⊕ `subject_id` | uuid | FK → `profiles`, null. The second person (who was added). `check ((event is not distinct from 'member_added') = (subject_id is not null))` |
 
-`check (kind = 'text' or content is null)`: a system message carries no text, the app renders the line in the reader's language. `sender_id` is the actor.
+`check (kind = 'text' or content is null)`: a system message carries no text, the app renders the line from `event`, `sender_id` and `subject_id`. `sender_id` is the actor.
 
 Index: (`chat_room_id`, `sent_at` desc, `id` desc) for history pages and last-message lookups.
 

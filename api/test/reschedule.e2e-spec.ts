@@ -69,13 +69,10 @@ const formatOf = (locale: string) => ({
   }),
 });
 const EN = formatOf('en-GB');
-const ID = formatOf('id-ID');
-/** `{when}` of the notification templates: "Sun 15 Nov at 19:00" / "Min, 15 Nov pukul 19.00". */
-const when = (iso: string, language: 'en' | 'id') => {
+/** `{when}` of the notification templates: "Sun 15 Nov at 19:00". */
+const when = (iso: string) => {
   const instant = new Date(iso);
-  return language === 'en'
-    ? `${EN.date.format(instant)} at ${EN.time.format(instant)}`
-    : `${ID.date.format(instant)} pukul ${ID.time.format(instant)}`;
+  return `${EN.date.format(instant)} at ${EN.time.format(instant)}`;
 };
 
 describe('Reschedule (e2e)', () => {
@@ -104,21 +101,12 @@ describe('Reschedule (e2e)', () => {
     };
   }
 
-  async function onboarded(
-    name = 'Test',
-    language: 'en' | 'id' = 'en',
-  ): Promise<TestUser> {
+  async function onboarded(name = 'Test'): Promise<TestUser> {
     const caller = await signUp();
     users.push(caller);
     await as(caller)
       .post('/v1/me', { username: `r${caller.id.slice(0, 8)}`, name })
       .expect(201);
-    if (language !== 'en')
-      await db
-        .updateTable('profiles')
-        .set({ language })
-        .where('id', '=', caller.id)
-        .execute();
     return caller;
   }
 
@@ -391,13 +379,13 @@ describe('Reschedule (e2e)', () => {
 
   it('reschedules under the minimum with new times, closing the old session and inviting its participants', async () => {
     const host = await onboarded('Lina');
-    const joinedEn = await onboarded();
-    const joinedId = await onboarded('Test', 'id');
+    const joined = await onboarded();
+    const alsoJoined = await onboarded();
     const left = await onboarded();
     const blockedByHost = await onboarded();
     const blocker = await onboarded();
     const old = await create(host, { min_participants: 8 });
-    for (const user of [joinedEn, joinedId, blockedByHost, blocker])
+    for (const user of [joined, alsoJoined, blockedByHost, blocker])
       await participate(old.id, user, 'joined');
     await participate(old.id, left, 'left');
     await block(host, blockedByHost);
@@ -486,22 +474,18 @@ describe('Reschedule (e2e)', () => {
 
     // The joined participants other than the host, without either block.
     await expect(invitationsOf(replacement.id)).resolves.toEqual(
-      byId([joinedEn, joinedId]).map((user_id) => ({
+      byId([joined, alsoJoined]).map((user_id) => ({
         user_id,
         source: 'reschedule',
         status: 'pending',
       })),
     );
-    const content = {
-      [joinedEn.id]: `Lina rescheduled Badminton Doubles to ${when(next.start_time, 'en')}.`,
-      [joinedId.id]: `Lina menjadwalkan ulang Badminton Doubles ke ${when(next.start_time, 'id')}.`,
-    };
     await expect(notificationsOf(replacement.id)).resolves.toEqual(
-      byId([joinedEn, joinedId]).map((user_id) => ({
+      byId([joined, alsoJoined]).map((user_id) => ({
         user_id,
         actor_id: host.id,
         type: 'invitation',
-        content: content[user_id],
+        content: `Lina rescheduled Badminton Doubles to ${when(next.start_time)}.`,
       })),
     );
     for (const hidden of [blocker, blockedByHost])
@@ -541,7 +525,7 @@ describe('Reschedule (e2e)', () => {
     await expect(underMinimum()).resolves.toBe(false);
 
     // The invitee acts on the notification and joins the new session.
-    const { body: feed } = await as(joinedEn)
+    const { body: feed } = await as(joined)
       .get('/v1/notifications', { tab: 'sessions' })
       .expect(200);
     const invitation = (
@@ -556,7 +540,7 @@ describe('Reschedule (e2e)', () => {
       needs_action: true,
       session: { id: replacement.id },
     });
-    const { body: invited } = await as(joinedEn)
+    const { body: invited } = await as(joined)
       .get(`/v1/sessions/${replacement.id}`)
       .expect(200);
     expect(invited.my_invitation).toMatchObject({
@@ -565,7 +549,7 @@ describe('Reschedule (e2e)', () => {
       status: 'pending',
       invited_by: null,
     });
-    const { body: accepted } = await as(joinedEn)
+    const { body: accepted } = await as(joined)
       .patch(`/v1/invitations/${invitation.refs.invitation_id}`, {
         status: 'accepted',
       })
@@ -575,14 +559,12 @@ describe('Reschedule (e2e)', () => {
       joined_count: 2,
       my_invitation: null,
     });
-    await expect(membersOf(newRoom.id)).resolves.toEqual(
-      byId([host, joinedEn]),
-    );
+    await expect(membersOf(newRoom.id)).resolves.toEqual(byId([host, joined]));
   });
 
   it('replaces the session for an important edit, expiring pending requests and invitations without inviting them', async () => {
     const host = await onboarded('Lina');
-    const joined = await onboarded('Test', 'id');
+    const joined = await onboarded();
     const requester = await onboarded();
     const invitee = await onboarded();
     const left = await onboarded();
@@ -646,7 +628,7 @@ describe('Reschedule (e2e)', () => {
         user_id: joined.id,
         actor_id: host.id,
         type: 'invitation',
-        content: 'Lina mengganti Badminton Doubles dengan sesi baru.',
+        content: 'Lina replaced Badminton Doubles with a new session.',
       },
     ]);
     await expect(participationsOf(replacement.id)).resolves.toEqual([
