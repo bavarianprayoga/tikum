@@ -1,5 +1,7 @@
 import {
   chatMessages,
+  clipBody,
+  MAX_BODY_BYTES,
   notificationMessages,
   pushSettingsType,
   sendOutcome,
@@ -156,6 +158,40 @@ describe('chatMessages', () => {
     expect(
       titleAndBody({ roomType: 'direct', roomName: null, opensRequest: true }),
     ).toEqual(['Kevin', 'Kevin wants to send you a message']);
+  });
+
+  it('clips a long text so the message stays under FCM’s 4096-byte payload', () => {
+    // 4000 characters, the most `content` holds, of 3 bytes each.
+    const [m] = chatMessages(message({ content: 'あ'.repeat(4000) }), [
+      'token-a',
+    ]);
+    expect(m.body.startsWith('Kevin: あ')).toBe(true);
+    expect(m.body.endsWith('…')).toBe(true);
+    expect(Buffer.byteLength(m.body)).toBeLessThanOrEqual(MAX_BODY_BYTES);
+    expect(Buffer.byteLength(JSON.stringify(m))).toBeLessThan(4096);
+  });
+});
+
+describe('clipBody', () => {
+  it('keeps a body within the limit as is', () => {
+    expect(clipBody('Parking is behind the hall.')).toBe(
+      'Parking is behind the hall.',
+    );
+    const exact = 'a'.repeat(MAX_BODY_BYTES);
+    expect(clipBody(exact)).toBe(exact);
+  });
+
+  it('cuts between graphemes, never inside an emoji', () => {
+    // 👨‍👩‍👧 is one grapheme of 18 bytes.
+    const family = '👨‍👩‍👧';
+    const clipped = clipBody(family.repeat(100));
+    expect(Buffer.byteLength(clipped)).toBeLessThanOrEqual(MAX_BODY_BYTES);
+    expect(
+      clipped
+        .slice(0, -1)
+        .split(family)
+        .every((s) => s === ''),
+    ).toBe(true);
   });
 });
 

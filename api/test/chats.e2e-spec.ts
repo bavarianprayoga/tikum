@@ -1309,6 +1309,27 @@ describe('Chats (e2e)', () => {
     const tokensPushed = (messageId: string) =>
       new Set(pushedFor(messageId).map((m) => m.token));
 
+    /**
+     * Waits until the app's worker is done with the message's push job (not
+     * `created` or `active`), so a push it began before an unsend can't land
+     * after a later count of `sendEach` calls.
+     */
+    async function pushJobSettled(messageId: string): Promise<void> {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const { rows } = await sql<{ state: string }>`
+          select state from pgboss.job
+          where name = 'chat-message-push' and data->>'message_id' = ${messageId}
+        `.execute(db);
+        if (
+          rows.length > 0 &&
+          rows.every((r) => r.state !== 'created' && r.state !== 'active')
+        )
+          return;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      throw new Error(`chat-message-push for ${messageId} didn't settle`);
+    }
+
     it('queues chat-message-push with a new text message only, not for a retry or system lines', async () => {
       const kevin = await onboarded('Kevin');
       const friend = await onboarded();
@@ -1384,7 +1405,9 @@ describe('Chats (e2e)', () => {
       await as(kevin)
         .delete(`/v1/chats/${crew.id}/messages/${unsent.id}`)
         .expect(204);
-      // Only this call: the worker may have pushed it before the unsend.
+      // Only this call: the worker may have pushed it before the unsend, and
+      // a push it began then may land after the unsend returns.
+      await pushJobSettled(unsent.id);
       const before = push.sendEach.mock.calls.length;
       await chats.pushMessage({ message_id: unsent.id });
       expect(

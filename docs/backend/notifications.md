@@ -178,7 +178,7 @@ Design decision 2: the Inbox is the only place for messages. A message therefore
 | Recipient of a pending message request | One push for the first message ("Kevin wants to send you a message"), none for further messages in the same request |
 | Sender of a pending message request | Never learns the request was read (design decision 2.2), and gets no push about it |
 
-Format: title is the room name (session name, group name, or the sender's name for direct messages), body is "Kevin: Parking is behind the hall." in groups and session chats, or the text alone in direct messages. Media without a caption reads "Photo", "Video" or "3 items" (design decision 16). `data` = `{ type: "message", chat_room_id, message_id }`. `tag` = `chat:{chat_room_id}`, so a room has one entry in the tray. `channelId` = `messages`.
+Format: title is the room name (session name, group name, or the sender's name for direct messages), body is "Kevin: Parking is behind the hall." in groups and session chats, or the text alone in direct messages. Media without a caption reads "Photo", "Video" or "3 items" (design decision 16). A body over 1,000 bytes is cut between characters and ends with "…": FCM rejects a message over 4,096 bytes, and `content` holds up to 4,000 characters. `data` = `{ type: "message", chat_room_id, message_id }`. `tag` = `chat:{chat_room_id}`, so a room has one entry in the tray. `channelId` = `messages`.
 
 Push is skipped for members who have the room open, as far as the API can know: when `chat_members.last_read_at ≥ sent_at` by the time the job runs (the app marks the room read while it's on screen).
 
