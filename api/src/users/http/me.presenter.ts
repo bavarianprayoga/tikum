@@ -40,7 +40,6 @@ export function presentNotificationSettings(
 ) {
   return {
     items: settings.map((s) => ({
-      channel: s.channel,
       type: s.type,
       is_enabled: s.isEnabled,
     })),

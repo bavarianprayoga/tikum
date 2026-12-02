@@ -892,8 +892,7 @@ final socialActionsProvider = Provider<SocialActions>(
 
 // ---------------------------------------------------------------- settings
 
-/// GET /me/notification-settings: one row per channel (push, email) and
-/// type.
+/// GET /me/notification-settings: one push toggle per type.
 final notificationSettingsProvider = FutureProvider<List<NotificationSetting>>((
   ref,
 ) async {

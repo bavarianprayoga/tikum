@@ -1385,20 +1385,14 @@ void main() {
       final settings = asJsonList(await api.get('/me/notification-settings'))
           .map(NotificationSetting.fromJson)
           .toList();
-      expect(settings.length, 9);
-      expect(
-        settings
-            .where((s) => !s.isEnabled)
-            .map((s) => '${s.channel}.${s.type}'),
-        ['email.recommendations'],
-      );
+      expect(settings.length, 5);
+      expect(settings.where((s) => !s.isEnabled), isEmpty);
       final updated = asJsonList(
         await api.put(
           '/me/notification-settings',
           body: {
             'settings': [
               const NotificationSetting(
-                channel: 'push',
                 type: 'messages',
                 isEnabled: false,
               ).toJson(),
@@ -1406,8 +1400,8 @@ void main() {
           },
         ),
       ).map(NotificationSetting.fromJson).toList();
-      expect(isNotificationEnabled(updated, 'push', 'messages'), isFalse);
-      expect(isNotificationEnabled(updated, 'push', 'reminders'), isTrue);
+      expect(isNotificationEnabled(updated, 'messages'), isFalse);
+      expect(isNotificationEnabled(updated, 'reminders'), isTrue);
     });
 
     test('blocked users, unblock and undo', () async {

@@ -195,7 +195,6 @@ export class MessageRepository {
       .innerJoin('notification_settings as ns', (join) =>
         join
           .onRef('ns.user_id', '=', 'cm.user_id')
-          .on('ns.channel', '=', 'push')
           .on('ns.type', '=', 'messages')
           .on('ns.is_enabled', '=', true),
       )

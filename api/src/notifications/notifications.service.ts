@@ -76,7 +76,6 @@ export class NotificationsService implements OnApplicationBootstrap {
    * `notification-delivery` (notifications.md § Delivery): push to the
    * recipient's devices, unless the notification is gone, its type isn't
    * pushed, or the recipient's `push` toggle for its settings type is off.
-   * Email isn't sent until a provider is chosen (§ Email).
    */
   async deliver(data: NotificationDeliveryData): Promise<void> {
     const notification = await this.notifications.findForDelivery(

@@ -15,7 +15,7 @@ runtime:
       value: "200"
     - expression: res.body.items.length
       operator: eq
-      value: "8"
+      value: "5"
 
 settings:
   encodeUrl: true
@@ -25,10 +25,10 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  The 8 supported channel/type pairs: [`GET /me/notification-settings`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#get-menotification-settings).
+  The 5 push settings, one per type: [`GET /me/notification-settings`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#get-menotification-settings).
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 200 | | `{ items: [{ channel, type, is_enabled }] }` |
+  | 200 | | `{ items: [{ type, is_enabled }] }` |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |

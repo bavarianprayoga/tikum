@@ -197,7 +197,7 @@ Index: (`reporter_id`, `session_id`) where `hide_session` (feed exclusion).
 
 ### `notification_settings`
 
-PK (`user_id`, `channel`, `type`). `channel` check in (`push`, `email`). `type` check in (`session_updates`, `reminders`, `messages`, `invitations`, `recommendations`). `check (channel = 'push' or type in ('session_updates', 'reminders', 'invitations'))`: no email for messages or recommendations (design decision 2.3). `is_enabled` boolean not null.
+PK (`user_id`, `type`). `type` check in (`session_updates`, `reminders`, `messages`, `invitations`, `recommendations`). `is_enabled` boolean not null: the push toggle for that type ([notifications.md](notifications.md#channels)).
 
 ## Proposed additions
 

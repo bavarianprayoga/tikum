@@ -123,7 +123,6 @@ export interface Notifications {
 }
 
 export interface NotificationSettings {
-  channel: string;
   is_enabled: boolean;
   type: string;
   user_id: string;

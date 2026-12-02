@@ -1372,7 +1372,7 @@ describe('Chats (e2e)', () => {
       await block(blocker, kevin);
       await as(off)
         .put('/v1/me/notification-settings', {
-          items: [{ channel: 'push', type: 'messages', is_enabled: false }],
+          items: [{ type: 'messages', is_enabled: false }],
         })
         .expect(200);
 

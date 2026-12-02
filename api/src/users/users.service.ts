@@ -14,7 +14,6 @@ import {
   type UserSearchView,
 } from './data/user.query.js';
 import {
-  checkSupported,
   DEFAULT_NOTIFICATION_SETTINGS,
   type NotificationSetting,
 } from './domain/notification-setting.js';
@@ -90,12 +89,11 @@ export class UsersService {
     return this.notificationSettings.list(this.db, userId);
   }
 
-  /** Sets the listed pairs; `400 CHANNEL_NOT_SUPPORTED` for a pair that doesn't exist. */
+  /** Sets the listed types; the others keep their value. */
   async updateNotificationSettings(
     userId: string,
     settings: NotificationSetting[],
   ): Promise<NotificationSetting[]> {
-    checkSupported(settings);
     await this.notificationSettings.upsert(this.db, userId, settings);
     return this.notificationSettings.list(this.db, userId);
   }

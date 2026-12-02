@@ -1,16 +1,15 @@
 # Notifications
 
-What creates a notification, who receives it, and how push and email are delivered. Thesis: Fungsi 9 (notifikasi), Tabel 3.27 (`notifications`), Tabel 3.37 (jobs); design decisions 2 and 2.3. The feed endpoints are in [api/notifications.md](api/notifications.md).
+What creates a notification, who receives it, and how push is delivered. Thesis: Fungsi 9 (notifikasi), Tabel 3.27 (`notifications`), Tabel 3.37 (jobs); design decisions 2 and 2.3. The feed endpoints are in [api/notifications.md](api/notifications.md).
 
 ## Channels
 
 | Channel | What it carries | Controlled by |
 | --- | --- | --- |
 | In-app feed | Every notification, always (design decision 2.3) | Nothing. Rows are always created. |
-| Push (FCM) | Notifications and chat messages | `notification_settings` (`push`, settings type) |
-| Email | Notifications of the email-capable settings types | `notification_settings` (`email`, settings type). Provider TBD ([Email](#email)). |
+| Push (FCM) | Notifications and chat messages | `notification_settings` (settings type) |
 
-Chat messages never create notification rows and never go by email ([Chat messages](#chat-messages)).
+Tikum sends no email notifications. Chat messages never create notification rows ([Chat messages](#chat-messages)).
 
 ## How a notification is created
 
@@ -169,7 +168,7 @@ A message with a `notification` block is shown by Android when the app is in the
 
 ## Chat messages
 
-Design decision 2: the Inbox is the only place for messages. A message therefore creates no notification row and no email, only push, through `chat-message-push` ([jobs.md](jobs.md#chat-message-push)).
+Design decision 2: the Inbox is the only place for messages. A message therefore creates no notification row, only push, through `chat-message-push` ([jobs.md](jobs.md#chat-message-push)).
 
 | Recipient | Push |
 | --- | --- |
@@ -181,18 +180,6 @@ Design decision 2: the Inbox is the only place for messages. A message therefore
 Format: title is the room name (session name, group name, or the sender's name for direct messages), body is "Kevin: Parking is behind the hall." in groups and session chats, or the text alone in direct messages. Media without a caption reads "Photo", "Video" or "3 items" (design decision 16). A body over 1,000 bytes is cut between characters and ends with "…": FCM rejects a message over 4,096 bytes, and `content` holds up to 4,000 characters. `data` = `{ type: "message", chat_room_id, message_id }`. `tag` = `chat:{chat_room_id}`, so a room has one entry in the tray. `channelId` = `messages`.
 
 Push is skipped for members who have the room open, as far as the API can know: when `chat_members.last_read_at ≥ sent_at` by the time the job runs (the app marks the room read while it's on screen).
-
-## Email
-
-Design decision 2.3: email covers Session updates, Reminders, and Invitations & friend requests. Messages and Recommendations are push only. The `notification_settings` check constraint enforces that no email row exists for the other two ([database.md](database.md#notification_settings)).
-
-Undecided:
-
-- **Provider.** Supabase Auth's SMTP setting only sends Auth emails (confirmation, password reset, magic links). Notification email needs its own transactional provider, called from `notification-delivery` through an `EmailSender` port.
-- **Defaults** of the email toggles, and the **unsubscribe link** in each email (design decision 18). One-click unsubscribe ([RFC 8058](https://www.rfc-editor.org/rfc/rfc8058)) is expected by Gmail and Yahoo for bulk senders.
-- **Which types within a settings type** are emailed. Sending every `session_updated` by email would be noisy. A reasonable cut is `session_cancelled`, `invitation`, `friend_request`, the `start_24h` reminder, and confirmation.
-
-Until a provider is chosen, the email settings are stored and returned, and nothing is sent.
 
 ## References
 

@@ -50,7 +50,6 @@ export const notificationSettingsSchema = z.strictObject({
   items: z
     .array(
       z.strictObject({
-        channel: z.enum(['push', 'email']),
         type: z.enum([
           'session_updates',
           'reminders',
@@ -62,10 +61,8 @@ export const notificationSettingsSchema = z.strictObject({
       }),
     )
     .refine(
-      (items) =>
-        new Set(items.map((i) => `${i.channel}:${i.type}`)).size ===
-        items.length,
-      { message: 'items must list each channel and type at most once' },
+      (items) => new Set(items.map((i) => i.type)).size === items.length,
+      { message: 'items must list each type at most once' },
     ),
 });
 
