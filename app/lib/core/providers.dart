@@ -430,7 +430,7 @@ class HostActions {
   Future<Session> cancel(String id, String reason) async {
     final json = await _api.post(
       '/sessions/$id/cancel',
-      body: {'cancel_reason': reason},
+      body: {'reason': reason},
     );
     _refresh(id);
     return Session.fromJson(asJson(json));

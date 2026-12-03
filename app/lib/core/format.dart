@@ -253,10 +253,20 @@ String hostedByLabel(Session s) =>
 /// "Attended 18 of 18 · hosted 6" (null when the counts were not sent).
 String? hostStatsLabel(Session s) {
   final h = s.host;
-  if (h.attendedCount == null || h.joinedCount == null) return null;
+  if (h.attendedCount == null || h.recordedCount == null) return null;
   final hosted = h.hostedCount == null ? '' : ' · hosted ${h.hostedCount}';
-  return 'Attended ${h.attendedCount} of ${h.joinedCount}$hosted';
+  return 'Attended ${h.attendedCount} of ${h.recordedCount}$hosted';
 }
+
+/// `cancel_reason` in words: the reserved values `under_minimum` (system
+/// cancellation) and `account_deleted` (objects.md § Session), else the
+/// host's own text. Null when there is none.
+String? cancelReasonLabel(Session s) => switch (s.cancelReason) {
+  null || '' => null,
+  'under_minimum' => 'Under minimum',
+  'account_deleted' => 'The host deleted their account',
+  final reason => reason,
+};
 
 /// Avatar initials: "Alvin Wijaya" -> "AW"; one word -> first letter plus the
 /// next consonant, as in the Figma avatars ("Raka" -> "RK", "Lina" -> "LN").

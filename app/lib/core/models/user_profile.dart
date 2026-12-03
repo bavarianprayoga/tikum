@@ -72,7 +72,7 @@ class UserProfile {
 
   /// "18 of 18".
   String get attendedLabel =>
-      '${user.attendedCount ?? 0} of ${user.joinedCount ?? 0}';
+      '${user.attendedCount ?? 0} of ${user.recordedCount ?? 0}';
 
   /// "@raka · 2 mutual friends", or "@dita.w" without mutual friends.
   String get handleLine {
