@@ -52,7 +52,7 @@ describe('Profile', () => {
   );
 
   it('returns no photo to delete when the patch leaves the photo alone', () => {
-    expect(withPhoto(OLD).update({ theme: 'light' })).toBeNull();
+    expect(withPhoto(OLD).update({ messagePermission: 'friends' })).toBeNull();
   });
 
   it('anonymises on delete with a username only a deleted profile may hold', () => {

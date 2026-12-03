@@ -36,8 +36,6 @@ Columns are as in the thesis. Below are the constraints and indexes each table a
 | `name` | text | not null, `check (char_length(name) between 1 and 50)` |
 | `photo_path` | text | null |
 | `home_district_code` | text | FK → `districts(code) on delete set null` |
-| `text_size` | text | not null default `'default'`, check in (`small`, `default`, `large`, `extra_large`) |
-| `theme` | text | not null default `'dark'`, check in (`dark`, `light`, `system`) |
 | `message_permission` | text | not null default `'everyone'`, check in (`everyone`, `friends`, `nobody`) |
 | `created_at` | timestamptz | not null default now() |
 | `deleted_at` | timestamptz | null. Set when the account is deleted. |

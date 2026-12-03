@@ -34,8 +34,6 @@ export const updateMeSchema = z.strictObject({
   name: name.optional(),
   photo_path: z.string().trim().min(1).nullable().optional(),
   home_district_code: districtCode.nullable().optional(),
-  text_size: z.enum(['small', 'default', 'large', 'extra_large']).optional(),
-  theme: z.enum(['dark', 'light', 'system']).optional(),
   message_permission: z.enum(['everyone', 'friends', 'nobody']).optional(),
   interest_category_ids: interestCategoryIds.optional(),
 });

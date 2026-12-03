@@ -12,8 +12,6 @@ http:
       {
         "name": "John Jawir",
         "username": "johnjaw",
-        "text_size": "default",
-        "theme": "system",
         "message_permission": "friends",
         "home_district_code": "36.74.03",
         "interest_category_ids": [1, 2, 4]
@@ -27,7 +25,7 @@ runtime:
       value: "200"
     - expression: res.body.username
       operator: eq
-      value: "'alvinw'"
+      value: "'johnjaw'"
 
 settings:
   encodeUrl: true

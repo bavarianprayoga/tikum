@@ -312,8 +312,6 @@ describe('Account (e2e)', () => {
         photo_path: null,
         photo_url: null,
         home_district: DISTRICT,
-        text_size: 'default',
-        theme: 'dark',
         message_permission: 'everyone',
         interests: [
           { id: 1, name: 'Sports', slug: 'sports' },
@@ -400,7 +398,7 @@ describe('Account (e2e)', () => {
         .patch('/v1/me', {
           name: 'After',
           home_district_code: null,
-          theme: 'system',
+          message_permission: 'friends',
           interest_category_ids: [4],
         })
         .expect(200);
@@ -408,7 +406,7 @@ describe('Account (e2e)', () => {
         username: `p${caller.id.slice(0, 8)}`,
         name: 'After',
         home_district: null,
-        theme: 'system',
+        message_permission: 'friends',
         interests: [{ id: 4, name: 'Food & Drinks', slug: 'food_drinks' }],
       });
 
