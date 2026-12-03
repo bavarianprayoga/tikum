@@ -67,9 +67,8 @@ List<String> _darkPaints(WidgetTester tester) {
 
 /// WCAG 2 relative luminance of an opaque colour.
 double _luminance(Color c) {
-  double channel(double v) => v <= 0.04045
-      ? v / 12.92
-      : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+  double channel(double v) =>
+      v <= 0.04045 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
   return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
 }
 
@@ -132,7 +131,27 @@ void main() {
           greaterThanOrEqualTo(4.5),
         );
       });
+
+      test(
+        '$name: the on switch (success) stands out from every background',
+        () {
+          for (final bg in [
+            palette.canvas,
+            palette.surface,
+            palette.surfaceMuted,
+          ]) {
+            expect(_contrast(TikumColors.success, bg), greaterThanOrEqualTo(3));
+          }
+        },
+      );
     }
+
+    test('the switch thumb (onColor) stands out on success', () {
+      expect(
+        _contrast(TikumColors.onColor, TikumColors.success),
+        greaterThanOrEqualTo(3),
+      );
+    });
 
     test('light: accent and alert are readable on surface', () {
       const palette = TikumPalette.light;
