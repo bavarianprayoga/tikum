@@ -590,7 +590,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   }
 
   Widget _buildForm() {
-    final muted11 = TikumText.body11.copyWith(color: TikumColors.inkMuted);
+    final muted11 = TikumText.body11.copyWith(color: context.colors.inkMuted);
     final location = _location;
     final cover = _cover;
     final split = _feeIndex == 2 ? _splitRange() : null;
@@ -604,17 +604,17 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         children: [
           Text(
             'Fields marked * are required',
-            style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body12.copyWith(color: context.colors.inkMuted),
           ),
           SessionPickerField(
             label: 'Cover photo (optional)',
             value: cover == null ? null : 'Change photo',
             hint: 'Add a photo',
             leading: cover == null
-                ? const TikumIcon(
+                ? TikumIcon(
                     TikumIcons.image,
                     size: 18,
-                    color: TikumColors.inkMuted,
+                    color: context.colors.inkMuted,
                   )
                 : ClipRRect(
                     borderRadius: BorderRadius.circular(6),
@@ -623,10 +623,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                       width: 28,
                       height: 28,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const SizedBox(
+                      errorBuilder: (_, _, _) => SizedBox(
                         width: 28,
                         height: 28,
-                        child: ColoredBox(color: TikumColors.surfaceMuted),
+                        child: ColoredBox(color: context.colors.surfaceMuted),
                       ),
                     ),
                   ),
@@ -868,7 +868,7 @@ class _CoverTile extends StatelessWidget {
                 path,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) =>
-                    const ColoredBox(color: TikumColors.surfaceMuted),
+                    ColoredBox(color: context.colors.surfaceMuted),
               ),
               if (selected)
                 DecoratedBox(
@@ -876,11 +876,16 @@ class _CoverTile extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: TikumColors.accent, width: 3),
                   ),
+                  // On the photo, so it keeps the light check in both modes.
                   child: const Align(
                     alignment: Alignment.topRight,
                     child: Padding(
                       padding: EdgeInsets.all(4),
-                      child: TikumIcon(TikumIcons.check, size: 16),
+                      child: TikumIcon(
+                        TikumIcons.check,
+                        size: 16,
+                        color: TikumColors.onColor,
+                      ),
                     ),
                   ),
                 ),
@@ -908,7 +913,7 @@ class _LeaveDialog extends StatelessWidget {
         child: SizedBox(
           width: width,
           child: Material(
-            color: TikumColors.surface,
+            color: context.colors.surface,
             borderRadius: BorderRadius.circular(20),
             clipBehavior: Clip.antiAlias,
             child: Padding(
@@ -925,7 +930,7 @@ class _LeaveDialog extends StatelessWidget {
                   Text(
                     'Save it as a draft to finish later.',
                     style: TikumText.body14.copyWith(
-                      color: TikumColors.inkMuted,
+                      color: context.colors.inkMuted,
                     ),
                   ),
                   const SizedBox(height: 12),

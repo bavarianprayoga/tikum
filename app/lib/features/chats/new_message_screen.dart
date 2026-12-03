@@ -116,7 +116,7 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
             onTap: _newGroup,
             child: const TikumUserRow(
               initials: '+',
-              avatarColor: TikumColors.surfaceMuted,
+              avatarIsSelf: true,
               name: 'New group chat',
               subtitle: 'Chat with several friends at once',
             ),
@@ -270,16 +270,16 @@ class _CheckCircle extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: checked ? TikumColors.ink : TikumColors.surface,
+        color: checked ? context.colors.ink : context.colors.surface,
         border: checked
             ? null
-            : Border.all(color: TikumColors.border, width: 1.5),
+            : Border.all(color: context.colors.border, width: 1.5),
       ),
       child: checked
-          ? const TikumIcon(
+          ? TikumIcon(
               TikumIcons.check,
               size: 16,
-              color: TikumColors.onInk,
+              color: context.colors.onInk,
             )
           : null,
     );

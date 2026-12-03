@@ -453,7 +453,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       children: [
         Text(
           label,
-          style: TikumText.body12Medium.copyWith(color: TikumColors.inkMuted),
+          style: TikumText.body12Medium.copyWith(
+            color: context.colors.inkMuted,
+          ),
         ),
         const SizedBox(width: 6),
         const TikumTag(_newTag, style: TikumTagStyle.accent),
@@ -464,7 +466,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
   @override
   Widget build(BuildContext context) {
     final e = _errors;
-    final muted11 = TikumText.body11.copyWith(color: TikumColors.inkMuted);
+    final muted11 = TikumText.body11.copyWith(color: context.colors.inkMuted);
     final minText = _min.text.trim();
     final minForText = minText.isEmpty ? '${_o.minParticipants}' : minText;
 
@@ -670,7 +672,7 @@ class _NewSessionDialog extends StatelessWidget {
           child: SizedBox(
             width: width,
             child: Material(
-              color: TikumColors.surface,
+              color: context.colors.surface,
               borderRadius: BorderRadius.circular(20),
               clipBehavior: Clip.antiAlias,
               child: Padding(
@@ -687,7 +689,7 @@ class _NewSessionDialog extends StatelessWidget {
                     Text(
                       body,
                       style: TikumText.body14.copyWith(
-                        color: TikumColors.inkMuted,
+                        color: context.colors.inkMuted,
                       ),
                     ),
                     const SizedBox(height: 12),

@@ -41,21 +41,22 @@ class TikumButton extends StatelessWidget {
     final Color fill;
     final Color labelColor;
     final bool outlined;
+    final colors = context.colors;
     switch (variant) {
       case TikumButtonVariant.primary:
-        fill = TikumColors.ink;
-        labelColor = TikumColors.onInk;
+        fill = colors.ink;
+        labelColor = colors.onInk;
         outlined = false;
       case TikumButtonVariant.secondary:
-        fill = TikumColors.surface;
-        labelColor = TikumColors.ink;
+        fill = colors.surface;
+        labelColor = colors.ink;
         outlined = true;
       case TikumButtonVariant.destructive:
         fill = TikumColors.alert;
         labelColor = TikumColors.onColor;
         outlined = false;
       case TikumButtonVariant.secondaryDestructive:
-        fill = TikumColors.surface;
+        fill = colors.surface;
         labelColor = TikumColors.alert;
         outlined = true;
     }
@@ -89,7 +90,7 @@ class TikumButton extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(radius),
         side: outlined
-            ? const BorderSide(color: TikumColors.border)
+            ? BorderSide(color: colors.border)
             : BorderSide.none,
       ),
       child: InkWell(
@@ -145,7 +146,7 @@ class TikumTextButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = tone == TikumTone.alert
         ? TikumColors.alert
-        : TikumColors.inkMuted;
+        : context.colors.inkMuted;
     final enabled = onPressed != null;
 
     final content = Material(
@@ -203,7 +204,7 @@ class TikumIconButton extends StatelessWidget {
     final enabled = onPressed != null;
 
     final visual = Material(
-      color: TikumColors.surface,
+      color: context.colors.surface,
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

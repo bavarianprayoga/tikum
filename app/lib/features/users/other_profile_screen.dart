@@ -202,7 +202,9 @@ class _ProfileBody extends ConsumerWidget {
               Text(
                 p.handleLine,
                 textAlign: TextAlign.center,
-                style: TikumText.body14.copyWith(color: TikumColors.inkMuted),
+                style: TikumText.body14.copyWith(
+                  color: context.colors.inkMuted,
+                ),
               ),
             ],
           ),

@@ -59,7 +59,7 @@ class _CategoryTileBody extends StatelessWidget {
               activities,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
             ),
           ],
         ),
@@ -82,7 +82,7 @@ class _CategoryTileBody extends StatelessWidget {
                 fit: BoxFit.cover,
                 excludeFromSemantics: true,
                 errorBuilder: (context, error, stackTrace) =>
-                    const ColoredBox(color: TikumColors.surfaceMuted),
+                    ColoredBox(color: context.colors.surfaceMuted),
               ),
               Positioned(
                 left: 0,
@@ -127,7 +127,7 @@ class TikumCategoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: TikumColors.surface,
+      color: context.colors.surface,
       borderRadius: _tileRadius,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -166,6 +166,7 @@ class TikumInterestRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final check = Positioned(
       top: 8,
       left: 12,
@@ -175,17 +176,13 @@ class TikumInterestRow extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: selected ? TikumColors.ink : TikumColors.surface,
+          color: selected ? colors.ink : colors.surface,
           border: selected
               ? null
-              : Border.all(color: TikumColors.border, width: 1.5),
+              : Border.all(color: colors.border, width: 1.5),
         ),
         child: selected
-            ? const TikumIcon(
-                TikumIcons.check,
-                size: 16,
-                color: TikumColors.onInk,
-              )
+            ? TikumIcon(TikumIcons.check, size: 16, color: colors.onInk)
             : null,
       ),
     );
@@ -194,12 +191,12 @@ class TikumInterestRow extends StatelessWidget {
       button: true,
       selected: selected,
       child: Material(
-        color: TikumColors.surface,
+        color: colors.surface,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: _tileRadius,
           side: selected
-              ? const BorderSide(color: TikumColors.ink, width: 2)
+              ? BorderSide(color: colors.ink, width: 2)
               : BorderSide.none,
         ),
         child: InkWell(
@@ -245,7 +242,9 @@ class TikumDateHeader extends StatelessWidget {
                 date!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+                style: TikumText.body13.copyWith(
+                  color: context.colors.inkMuted,
+                ),
               ),
             ),
           ],
@@ -262,6 +261,7 @@ class TikumUserRow extends StatelessWidget {
     super.key,
     required this.initials,
     this.avatarColor,
+    this.avatarIsSelf = false,
     required this.name,
     this.subtitle,
     this.trailing,
@@ -269,6 +269,10 @@ class TikumUserRow extends StatelessWidget {
 
   final String initials;
   final Color? avatarColor;
+
+  /// Surface muted avatar with Ink text (TikumAvatar.isSelf), e.g. the "+"
+  /// of "New group chat".
+  final bool avatarIsSelf;
   final String name;
   final String? subtitle;
   final Widget? trailing;
@@ -278,13 +282,18 @@ class TikumUserRow extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 65),
       padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: TikumColors.border)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.colors.border)),
       ),
       child: Row(
         children: [
           ExcludeSemantics(
-            child: TikumAvatar(initials, size: 44, color: avatarColor),
+            child: TikumAvatar(
+              initials,
+              size: 44,
+              color: avatarColor,
+              isSelf: avatarIsSelf,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -304,7 +313,7 @@ class TikumUserRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TikumText.body12.copyWith(
-                      color: TikumColors.inkMuted,
+                      color: context.colors.inkMuted,
                     ),
                   ),
               ],
@@ -331,22 +340,23 @@ class TikumApproveButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         _CircleAction(
           label: 'Decline',
           icon: TikumIcons.x,
-          fill: TikumColors.surface,
-          iconColor: TikumColors.ink,
+          fill: colors.surface,
+          iconColor: colors.ink,
           outlined: true,
           onTap: onReject,
         ),
         _CircleAction(
           label: 'Approve',
           icon: TikumIcons.check,
-          fill: TikumColors.ink,
-          iconColor: TikumColors.onInk,
+          fill: colors.ink,
+          iconColor: colors.onInk,
           outlined: false,
           onTap: onApprove,
         ),
@@ -396,7 +406,7 @@ class _CircleAction extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 shape: CircleBorder(
                   side: outlined
-                      ? const BorderSide(color: TikumColors.border)
+                      ? BorderSide(color: context.colors.border)
                       : BorderSide.none,
                 ),
                 child: InkWell(
@@ -439,7 +449,9 @@ class TikumStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labelStyle = TikumText.body12.copyWith(color: TikumColors.inkMuted);
+    final labelStyle = TikumText.body12.copyWith(
+      color: context.colors.inkMuted,
+    );
     if (!card) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -455,8 +467,8 @@ class TikumStat extends StatelessWidget {
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      decoration: const BoxDecoration(
-        color: TikumColors.surfaceMuted,
+      decoration: BoxDecoration(
+        color: context.colors.surfaceMuted,
         borderRadius: _cardRadius12,
       ),
       child: Column(
@@ -527,6 +539,7 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider> {
   Widget build(BuildContext context) {
     final enabled = widget.onChanged != null;
     final value = _value;
+    final colors = context.colors;
 
     return Semantics(
       slider: true,
@@ -581,15 +594,17 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider> {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  const Positioned(
+                  Positioned(
                     left: _thumb / 2,
                     right: _thumb / 2,
                     top: trackTop,
                     height: _track,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: TikumColors.borderStrong,
-                        borderRadius: BorderRadius.all(Radius.circular(2)),
+                        color: colors.borderStrong,
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(2),
+                        ),
                       ),
                     ),
                   ),
@@ -598,10 +613,12 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider> {
                     width: x - _thumb / 2,
                     top: trackTop,
                     height: _track,
-                    child: const DecoratedBox(
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: TikumColors.ink,
-                        borderRadius: BorderRadius.all(Radius.circular(2)),
+                        color: colors.ink,
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(2),
+                        ),
                       ),
                     ),
                   ),
@@ -610,9 +627,9 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider> {
                     top: thumbTop,
                     width: _thumb,
                     height: _thumb,
-                    child: const DecoratedBox(
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: TikumColors.ink,
+                        color: colors.ink,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -628,14 +645,16 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider> {
                             horizontal: 10,
                             vertical: 5,
                           ),
-                          decoration: const BoxDecoration(
-                            color: TikumColors.ink,
-                            borderRadius: BorderRadius.all(Radius.circular(12)),
+                          decoration: BoxDecoration(
+                            color: colors.ink,
+                            borderRadius: const BorderRadius.all(
+                              Radius.circular(12),
+                            ),
                           ),
                           child: Text(
                             '$value km',
                             style: TikumText.body13Medium.copyWith(
-                              color: TikumColors.onInk,
+                              color: colors.onInk,
                             ),
                           ),
                         ),
@@ -680,8 +699,8 @@ class TikumRadioRow extends StatelessWidget {
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: TikumColors.border)),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: context.colors.border)),
             ),
             child: Row(
               children: [
@@ -690,10 +709,10 @@ class TikumRadioRow extends StatelessWidget {
                   height: 20,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: TikumColors.surface,
+                    color: context.colors.surface,
                     border: selected
-                        ? Border.all(color: TikumColors.ink, width: 6)
-                        : Border.all(color: TikumColors.border, width: 1.5),
+                        ? Border.all(color: context.colors.ink, width: 6)
+                        : Border.all(color: context.colors.border, width: 1.5),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -734,9 +753,9 @@ class TikumNavCard extends StatelessWidget {
     final count = badgeCount;
     return Material(
       type: MaterialType.transparency,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: _cardRadius12,
-        side: BorderSide(color: TikumColors.border),
+        side: BorderSide(color: context.colors.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -765,7 +784,7 @@ class TikumNavCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TikumText.body12.copyWith(
-                          color: TikumColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       ),
                   ],
@@ -780,10 +799,10 @@ class TikumNavCard extends StatelessWidget {
                 ),
               ],
               const SizedBox(width: 12),
-              const TikumIcon(
+              TikumIcon(
                 TikumIcons.chevronRight,
                 size: 18,
-                color: TikumColors.inkMuted,
+                color: context.colors.inkMuted,
               ),
             ],
           ),

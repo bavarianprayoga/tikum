@@ -6,7 +6,6 @@
     "photo_path": null,
     "home_area_id": 1,
     "text_size": "default",
-    "theme": "system",
     "message_permission": "everyone",
     "created_at": "2025-09-01T10:00:00+07:00",
     "attended_count": 24,

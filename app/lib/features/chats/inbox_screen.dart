@@ -129,7 +129,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         groupColors: (
           others.isEmpty ? TikumColors.accent : avatarColorFor(others[0].id),
           others.length < 2
-              ? TikumColors.inkSubtle
+              ? context.colors.inkSubtle
               : avatarColorFor(others[1].id),
         ),
         onTap: () => _open(c),
@@ -224,7 +224,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     return [
       Text(
         "Senders won't know you've read their message until you reply.",
-        style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+        style: TikumText.body13.copyWith(color: context.colors.inkMuted),
       ),
       const SizedBox(height: 12),
       if (shown.isEmpty)

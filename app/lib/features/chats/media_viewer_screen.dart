@@ -1,4 +1,4 @@
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -121,9 +121,9 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
                         fit: BoxFit.contain,
                         excludeFromSemantics: true,
                         errorBuilder: (context, error, stackTrace) =>
-                            const ColoredBox(
-                              color: TikumColors.surfaceMuted,
-                              child: SizedBox(width: 240, height: 180),
+                            ColoredBox(
+                              color: context.colors.surfaceMuted,
+                              child: const SizedBox(width: 240, height: 180),
                             ),
                       ),
                     ),
@@ -156,18 +156,29 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     }
 
     final shown = message;
-    return Scaffold(
-      backgroundColor: _black,
-      appBar: TikumChatHeader(
-        media: true,
-        title: message == null
-            ? ''
-            : (message.isMine ? 'You' : message.sender.name),
-        subtitle: message == null ? null : chatMediaTimeLabel(message.sentAt),
-        onDownload: shown == null ? null : () => _save(shown),
-        onMore: shown == null ? null : () => _openMore(shown),
+    // Black viewer in both modes: its caption, header and empty state use
+    // the dark theme, and the status bar keeps light icons. Sheets and
+    // toasts open from the outer context, so they follow the app theme.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Theme(
+        data: tikumTheme(Brightness.dark),
+        child: Scaffold(
+          backgroundColor: _black,
+          appBar: TikumChatHeader(
+            media: true,
+            title: message == null
+                ? ''
+                : (message.isMine ? 'You' : message.sender.name),
+            subtitle: message == null
+                ? null
+                : chatMediaTimeLabel(message.sentAt),
+            onDownload: shown == null ? null : () => _save(shown),
+            onMore: shown == null ? null : () => _openMore(shown),
+          ),
+          body: body,
+        ),
       ),
-      body: body,
     );
   }
 }

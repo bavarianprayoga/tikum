@@ -24,20 +24,20 @@ const _slugs = [
   'others',
 ];
 
-const _colourSwatches = <(String, Color)>[
-  ('canvas', TikumColors.canvas),
-  ('surface', TikumColors.surface),
-  ('surfaceMuted', TikumColors.surfaceMuted),
-  ('ink', TikumColors.ink),
-  ('inkMuted', TikumColors.inkMuted),
-  ('inkSubtle', TikumColors.inkSubtle),
-  ('onInk', TikumColors.onInk),
+List<(String, Color)> _colourSwatches(TikumPalette p) => [
+  ('canvas', p.canvas),
+  ('surface', p.surface),
+  ('surfaceMuted', p.surfaceMuted),
+  ('ink', p.ink),
+  ('inkMuted', p.inkMuted),
+  ('inkSubtle', p.inkSubtle),
+  ('onInk', p.onInk),
   ('onColor', TikumColors.onColor),
-  ('border', TikumColors.border),
-  ('borderStrong', TikumColors.borderStrong),
+  ('border', p.border),
+  ('borderStrong', p.borderStrong),
   ('accent', TikumColors.accent),
   ('alert', TikumColors.alert),
-  ('alertSubtle', TikumColors.alertSubtle),
+  ('alertSubtle', p.alertSubtle),
   ('scrim', TikumColors.scrim),
 ];
 
@@ -169,7 +169,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
   Widget _caption(String text) {
     return Text(
       text,
-      style: TikumText.mono11.copyWith(color: TikumColors.inkMuted),
+      style: TikumText.mono11.copyWith(color: context.colors.inkMuted),
     );
   }
 
@@ -190,7 +190,9 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
   /// bar shows at its design height.
   Widget _frame(Widget child) {
     return Container(
-      decoration: BoxDecoration(border: Border.all(color: TikumColors.border)),
+      decoration: BoxDecoration(
+        border: Border.all(color: context.colors.border),
+      ),
       child: MediaQuery.removePadding(
         context: context,
         removeTop: true,
@@ -202,7 +204,8 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
 
   List<Widget> _coloursSection() {
     return _section('Colours', [
-      for (final (name, color) in _colourSwatches) _Swatch(name, color),
+      for (final (name, color) in _colourSwatches(context.colors))
+        _Swatch(name, color),
       for (final slug in _slugs)
         _Swatch('category($slug)', TikumColors.category(slug)),
     ]);
@@ -606,7 +609,10 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     final games = TikumColors.category('games');
     return _section('Session widgets', [
       _caption('perforation (horizontal, vertical)'),
-      const ColoredBox(color: TikumColors.canvas, child: TikumPerforation()),
+      ColoredBox(
+        color: context.colors.canvas,
+        child: const TikumPerforation(),
+      ),
       const SizedBox(
         height: 60,
         child: Row(children: [TikumPerforation(vertical: true)]),
@@ -880,11 +886,11 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         children: [
           Text(
             'Under 1 km',
-            style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body13.copyWith(color: context.colors.inkMuted),
           ),
           Text(
             'Over 20 km',
-            style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body13.copyWith(color: context.colors.inkMuted),
           ),
         ],
       ),
@@ -1162,7 +1168,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           avatar: TikumGroupAvatar(
             colors: (automotive, sports),
             size: 36,
-            ringColor: TikumColors.canvas,
+            ringColor: context.colors.canvas,
           ),
           onBack: () {},
           onMore: () => _toast('More tapped'),
@@ -1565,14 +1571,14 @@ class _Swatch extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: TikumColors.borderStrong),
+            border: Border.all(color: context.colors.borderStrong),
           ),
         ),
         const SizedBox(width: 12),
         Expanded(child: Text(name, style: TikumText.body13Medium)),
         Text(
           _hex(color),
-          style: TikumText.mono11.copyWith(color: TikumColors.inkMuted),
+          style: TikumText.mono11.copyWith(color: context.colors.inkMuted),
         ),
       ],
     );

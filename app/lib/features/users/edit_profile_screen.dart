@@ -269,7 +269,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
                   Text(
                     'Interests',
                     style: TikumText.body13Medium.copyWith(
-                      color: TikumColors.inkMuted,
+                      color: context.colors.inkMuted,
                     ),
                   ),
                   Wrap(

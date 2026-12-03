@@ -187,7 +187,7 @@ class _InviteLinkBox extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: TikumColors.surfaceMuted,
+        color: context.colors.surfaceMuted,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -206,7 +206,9 @@ class _InviteLinkBox extends StatelessWidget {
                 const Text('Invite link', style: TikumText.body14Medium),
                 Text(
                   '$link\n$note',
-                  style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+                  style: TikumText.body12.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
                 ),
               ],
             ),

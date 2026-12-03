@@ -48,16 +48,21 @@ class TikumPerforation extends StatelessWidget {
   const TikumPerforation({
     super.key,
     this.vertical = false,
-    this.notchColor = TikumColors.canvas,
-    this.color = TikumColors.surface,
+    this.notchColor,
+    this.color,
   });
 
   final bool vertical;
-  final Color notchColor;
-  final Color color;
+
+  /// Defaults to the palette's canvas.
+  final Color? notchColor;
+
+  /// Defaults to the palette's surface.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return ExcludeSemantics(
       child: SizedBox(
         width: vertical ? 14 : double.infinity,
@@ -65,8 +70,9 @@ class TikumPerforation extends StatelessWidget {
         child: CustomPaint(
           painter: _PerforationPainter(
             vertical: vertical,
-            fill: color,
-            notch: notchColor,
+            fill: color ?? colors.surface,
+            notch: notchColor ?? colors.canvas,
+            lineColor: colors.ink,
           ),
         ),
       ),
@@ -79,11 +85,13 @@ class _PerforationPainter extends CustomPainter {
     required this.vertical,
     required this.fill,
     required this.notch,
+    required this.lineColor,
   });
 
   final bool vertical;
   final Color fill;
   final Color notch;
+  final Color lineColor;
 
   static const double _inset = 14;
   static const double _dash = 4;
@@ -94,7 +102,7 @@ class _PerforationPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = fill);
     final line = Paint()
-      ..color = TikumColors.ink
+      ..color = lineColor
       ..strokeWidth = 1.5
       ..style = PaintingStyle.stroke;
     final notchPaint = Paint()..color = notch;
@@ -129,7 +137,8 @@ class _PerforationPainter extends CustomPainter {
   bool shouldRepaint(_PerforationPainter oldDelegate) =>
       oldDelegate.vertical != vertical ||
       oldDelegate.fill != fill ||
-      oldDelegate.notch != notch;
+      oldDelegate.notch != notch ||
+      oldDelegate.lineColor != lineColor;
 }
 
 // ---------------------------------------------------------------------------
@@ -165,7 +174,7 @@ class TikumSlotMeter extends StatelessWidget {
         : math.max(0, math.min((filled * 10 / max).round(), 10));
     final holeSize = small ? 8.0 : 10.0;
     final stroke = small ? 1.0 : 1.2;
-    final muted = TikumText.mono11.copyWith(color: TikumColors.inkMuted);
+    final muted = TikumText.mono11.copyWith(color: context.colors.inkMuted);
 
     final semantic = StringBuffer('$filled of $max spots taken');
     if (minLabel != null) semantic.write(', $minLabel');
@@ -227,8 +236,8 @@ class _Hole extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: filled ? TikumColors.ink : TikumColors.surface,
-        border: Border.all(color: TikumColors.ink, width: stroke),
+        color: filled ? context.colors.ink : context.colors.surface,
+        border: Border.all(color: context.colors.ink, width: stroke),
       ),
     );
   }
@@ -252,7 +261,7 @@ class _Photo extends StatelessWidget {
       fit: BoxFit.cover,
       excludeFromSemantics: true,
       errorBuilder: (context, error, stackTrace) =>
-          const ColoredBox(color: TikumColors.surfaceMuted),
+          ColoredBox(color: context.colors.surfaceMuted),
     );
     if (!grayscale) return image;
     return ColorFiltered(colorFilter: _grayscale, child: image);
@@ -375,7 +384,7 @@ class _TicketShell extends StatelessWidget {
         ],
       ),
       child: Material(
-        color: TikumColors.surface,
+        color: context.colors.surface,
         borderRadius: _cardRadius,
         clipBehavior: Clip.antiAlias,
         child: onTap == null
@@ -392,14 +401,16 @@ class _IconText extends StatelessWidget {
     required this.icon,
     required this.text,
     required this.style,
-    this.iconColor = TikumColors.inkMuted,
+    this.iconColor,
     this.iconOpacity = 1,
   });
 
   final TikumIcons icon;
   final String text;
   final TextStyle style;
-  final Color iconColor;
+
+  /// Defaults to the palette's inkMuted.
+  final Color? iconColor;
   final double iconOpacity;
 
   @override
@@ -408,7 +419,11 @@ class _IconText extends StatelessWidget {
       children: [
         Opacity(
           opacity: iconOpacity,
-          child: TikumIcon(icon, size: 14, color: iconColor),
+          child: TikumIcon(
+            icon,
+            size: 14,
+            color: iconColor ?? context.colors.inkMuted,
+          ),
         ),
         const SizedBox(width: 6),
         Expanded(
@@ -463,8 +478,8 @@ class TikumSessionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted13 = TikumText.body13.copyWith(color: TikumColors.inkMuted);
-    final muted12 = TikumText.body12.copyWith(color: TikumColors.inkMuted);
+    final muted13 = TikumText.body13.copyWith(color: context.colors.inkMuted);
+    final muted12 = TikumText.body12.copyWith(color: context.colors.inkMuted);
 
     final card = _TicketShell(
       onTap: onTap,
@@ -498,12 +513,12 @@ class TikumSessionCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 2),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
                       child: TikumIcon(
                         TikumIcons.pin,
                         size: 14,
-                        color: TikumColors.inkMuted,
+                        color: context.colors.inkMuted,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -532,7 +547,7 @@ class TikumSessionCard extends StatelessWidget {
                   icon: TikumIcons.coins,
                   text: feeLabel,
                   style: TikumText.body13Medium,
-                  iconColor: TikumColors.ink,
+                  iconColor: context.colors.ink,
                   iconOpacity: 0.7,
                 ),
                 Padding(
@@ -593,7 +608,9 @@ class TikumInfoRow extends StatelessWidget {
               if (detail != null)
                 Text(
                   detail!,
-                  style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+                  style: TikumText.body13.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
                 ),
             ],
           ),
@@ -710,7 +727,7 @@ class TikumSessionTicket extends StatelessWidget {
                       Text(
                         slotCaption,
                         style: TikumText.mono11.copyWith(
-                          color: TikumColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       ),
                     ],
@@ -743,9 +760,9 @@ class TikumFeeSummary extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
-      decoration: const BoxDecoration(
-        color: TikumColors.surfaceMuted,
-        borderRadius: BorderRadius.all(Radius.circular(12)),
+      decoration: BoxDecoration(
+        color: context.colors.surfaceMuted,
+        borderRadius: const BorderRadius.all(Radius.circular(12)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -753,7 +770,9 @@ class TikumFeeSummary extends StatelessWidget {
         children: [
           Text(
             label,
-            style: TikumText.body12Medium.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body12Medium.copyWith(
+              color: context.colors.inkMuted,
+            ),
           ),
           Text(
             amount,
@@ -762,7 +781,7 @@ class TikumFeeSummary extends StatelessWidget {
           if (detail != null)
             Text(
               detail!,
-              style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
             ),
         ],
       ),
@@ -813,8 +832,8 @@ class TikumParticipantsStrip extends StatelessWidget {
                         width: _ringed,
                         height: _ringed,
                         padding: const EdgeInsets.all(2),
-                        decoration: const BoxDecoration(
-                          color: TikumColors.canvas,
+                        decoration: BoxDecoration(
+                          color: context.colors.canvas,
                           shape: BoxShape.circle,
                         ),
                         child: items[i],
@@ -829,7 +848,7 @@ class TikumParticipantsStrip extends StatelessWidget {
         Expanded(
           child: Text(
             caption,
-            style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body13.copyWith(color: context.colors.inkMuted),
           ),
         ),
       ],
@@ -948,7 +967,7 @@ class TikumSessionListRow extends StatelessWidget {
     );
   }
 
-  Widget _meta() {
+  Widget _meta(BuildContext context) {
     final showMeter = status != TikumListStatus.rescheduled;
     final showFee = feeLabel != null && !_desaturated;
     final noteStyle = switch (status) {
@@ -956,9 +975,9 @@ class TikumSessionListRow extends StatelessWidget {
         color: TikumColors.alert,
       ),
       TikumListStatus.rescheduled => TikumText.body12.copyWith(
-        color: TikumColors.inkMuted,
+        color: context.colors.inkMuted,
       ),
-      _ => TikumText.body12Medium.copyWith(color: TikumColors.inkMuted),
+      _ => TikumText.body12Medium.copyWith(color: context.colors.inkMuted),
     };
 
     final children = <Widget>[];
@@ -1046,7 +1065,9 @@ class TikumSessionListRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TikumText.title16.copyWith(
-                      color: _inactive ? TikumColors.inkMuted : TikumColors.ink,
+                      color: _inactive
+                          ? context.colors.inkMuted
+                          : context.colors.ink,
                     ),
                   ),
                 ),
@@ -1060,9 +1081,9 @@ class TikumSessionListRow extends StatelessWidget {
               locationLine,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
             ),
-            _meta(),
+            _meta(context),
           ],
         ),
       ),
@@ -1089,7 +1110,7 @@ class TikumSessionListRow extends StatelessWidget {
     );
 
     return Material(
-      color: TikumColors.surface,
+      color: context.colors.surface,
       borderRadius: _cardRadius,
       clipBehavior: Clip.antiAlias,
       child: onTap == null
@@ -1154,6 +1175,7 @@ class TikumHeroTicket extends StatelessWidget {
             maxLines: 1,
             style: TikumText.body13SemiBold.copyWith(
               fontWeight: FontWeight.w700,
+              color: TikumColors.onColor,
             ),
           ),
         ),
@@ -1215,7 +1237,7 @@ class TikumHeroTicket extends StatelessWidget {
                         icon: TikumIcons.coins,
                         text: feeLabel,
                         style: TikumText.body13Medium,
-                        iconColor: TikumColors.ink,
+                        iconColor: context.colors.ink,
                         iconOpacity: 0.7,
                       ),
                       Padding(
@@ -1227,7 +1249,7 @@ class TikumHeroTicket extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TikumText.body12.copyWith(
-                          color: TikumColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       ),
                     ],

@@ -1,20 +1,130 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// The neutral colours that change between dark and light mode. Read them
+/// with [TikumPaletteOf.colors] (`context.colors.ink`).
+@immutable
+class TikumPalette extends ThemeExtension<TikumPalette> {
+  const TikumPalette({
+    required this.canvas,
+    required this.surface,
+    required this.surfaceMuted,
+    required this.ink,
+    required this.inkMuted,
+    required this.inkSubtle,
+    required this.onInk,
+    required this.border,
+    required this.borderStrong,
+    required this.alertSubtle,
+    required this.accentOnInk,
+  });
+
+  /// Dark mode (the default).
+  static const dark = TikumPalette(
+    canvas: Color(0xFF0A0200),
+    surface: Color(0xFF1F1F1F),
+    surfaceMuted: Color(0xFF2C2B29),
+    ink: Color(0xFFF3EFE0),
+    inkMuted: Color(0xFFB3B1A6),
+    inkSubtle: Color(0xFF7E7D76),
+    onInk: Color(0xFF1F1F1F),
+    border: Color(0xFF353432),
+    borderStrong: Color(0xFF55534E),
+    alertSubtle: Color(0xFF3A1D20),
+    accentOnInk: Color(0xFF613DC1),
+  );
+
+  /// Light mode.
+  static const light = TikumPalette(
+    canvas: Color(0xFFF7F5EF),
+    surface: Color(0xFFFFFFFF),
+    surfaceMuted: Color(0xFFEFECE3),
+    ink: Color(0xFF1F1F1F),
+    inkMuted: Color(0xFF5E5C56),
+    inkSubtle: Color(0xFF85837B),
+    onInk: Color(0xFFF3EFE0),
+    border: Color(0xFFE2DFD5),
+    borderStrong: Color(0xFFBDB9AD),
+    alertSubtle: Color(0xFFFBE4E6),
+    accentOnInk: Color(0xFFB7A3F0),
+  );
+
+  final Color canvas;
+  final Color surface;
+  final Color surfaceMuted;
+  final Color ink;
+  final Color inkMuted;
+  final Color inkSubtle;
+
+  /// Text and icons on an [ink] background.
+  final Color onInk;
+  final Color border;
+  final Color borderStrong;
+  final Color alertSubtle;
+
+  /// Accent text (e.g. the toast action) on an [ink] fill: the accent in
+  /// dark mode (cream fill), a light purple in light mode (dark fill).
+  final Color accentOnInk;
+
+  @override
+  TikumPalette copyWith({
+    Color? canvas,
+    Color? surface,
+    Color? surfaceMuted,
+    Color? ink,
+    Color? inkMuted,
+    Color? inkSubtle,
+    Color? onInk,
+    Color? border,
+    Color? borderStrong,
+    Color? alertSubtle,
+    Color? accentOnInk,
+  }) => TikumPalette(
+    canvas: canvas ?? this.canvas,
+    surface: surface ?? this.surface,
+    surfaceMuted: surfaceMuted ?? this.surfaceMuted,
+    ink: ink ?? this.ink,
+    inkMuted: inkMuted ?? this.inkMuted,
+    inkSubtle: inkSubtle ?? this.inkSubtle,
+    onInk: onInk ?? this.onInk,
+    border: border ?? this.border,
+    borderStrong: borderStrong ?? this.borderStrong,
+    alertSubtle: alertSubtle ?? this.alertSubtle,
+    accentOnInk: accentOnInk ?? this.accentOnInk,
+  );
+
+  @override
+  TikumPalette lerp(covariant TikumPalette? other, double t) {
+    if (other == null) return this;
+    return TikumPalette(
+      canvas: Color.lerp(canvas, other.canvas, t)!,
+      surface: Color.lerp(surface, other.surface, t)!,
+      surfaceMuted: Color.lerp(surfaceMuted, other.surfaceMuted, t)!,
+      ink: Color.lerp(ink, other.ink, t)!,
+      inkMuted: Color.lerp(inkMuted, other.inkMuted, t)!,
+      inkSubtle: Color.lerp(inkSubtle, other.inkSubtle, t)!,
+      onInk: Color.lerp(onInk, other.onInk, t)!,
+      border: Color.lerp(border, other.border, t)!,
+      borderStrong: Color.lerp(borderStrong, other.borderStrong, t)!,
+      alertSubtle: Color.lerp(alertSubtle, other.alertSubtle, t)!,
+      accentOnInk: Color.lerp(accentOnInk, other.accentOnInk, t)!,
+    );
+  }
+}
+
+extension TikumPaletteOf on BuildContext {
+  /// The current mode's [TikumPalette] (from [tikumTheme]).
+  TikumPalette get colors => Theme.of(this).extension<TikumPalette>()!;
+}
+
+/// Colours that are the same in dark and light mode: accent, alert, the
+/// text on them, the scrim and the category colours. The neutral colours
+/// live in [TikumPalette] (`context.colors`).
 abstract final class TikumColors {
-  static const canvas = Color(0xFF0A0200);
-  static const surface = Color(0xFF1F1F1F);
-  static const surfaceMuted = Color(0xFF2C2B29);
-  static const ink = Color(0xFFF3EFE0);
-  static const inkMuted = Color(0xFFB3B1A6);
-  static const inkSubtle = Color(0xFF7E7D76);
-  static const onInk = Color(0xFF1F1F1F);
+  /// Text and icons on an accent, alert or category fill.
   static const onColor = Color(0xFFF3EFE0);
-  static const border = Color(0xFF353432);
-  static const borderStrong = Color(0xFF55534E);
   static const accent = Color(0xFF613DC1);
   static const alert = Color(0xFFD7263D);
-  static const alertSubtle = Color(0xFF3A1D20);
   static const scrim = Color(0x99000000); // black 60%
 
   static const _sports = Color(0xFF6D9E88);
@@ -52,181 +162,168 @@ abstract final class TikumFonts {
   static const mono = 'Roboto Mono';
 }
 
-/// Text styles. Colour defaults to TikumColors.ink; callers use copyWith(color: ...).
+/// Text styles without a colour: text takes it from the theme (the palette's
+/// ink). Callers set others with copyWith(color: context.colors.inkMuted).
 abstract final class TikumText {
   static const title24 = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 24,
     fontWeight: FontWeight.w600,
-    color: TikumColors.ink,
   );
   static const title20 = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 20,
     fontWeight: FontWeight.w600,
-    color: TikumColors.ink,
   );
   static const title18Bold = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 18,
     fontWeight: FontWeight.w700,
-    color: TikumColors.ink,
   );
   static const title18 = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 18,
     fontWeight: FontWeight.w600,
-    color: TikumColors.ink,
   );
   static const title16Bold = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 16,
     fontWeight: FontWeight.w700,
-    color: TikumColors.ink,
   );
   static const title16 = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 16,
     fontWeight: FontWeight.w600,
-    color: TikumColors.ink,
   );
   static const body15 = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 15,
     fontWeight: FontWeight.w400,
-    color: TikumColors.ink,
   );
   static const body15Medium = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 15,
     fontWeight: FontWeight.w500,
-    color: TikumColors.ink,
   );
   static const body15SemiBold = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 15,
     fontWeight: FontWeight.w600,
-    color: TikumColors.ink,
   );
   static const body14 = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 14,
     fontWeight: FontWeight.w400,
-    color: TikumColors.ink,
   );
   static const body14Medium = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 14,
     fontWeight: FontWeight.w500,
-    color: TikumColors.ink,
   );
   static const body14SemiBold = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 14,
     fontWeight: FontWeight.w600,
-    color: TikumColors.ink,
   );
   static const body13 = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 13,
     fontWeight: FontWeight.w400,
-    color: TikumColors.ink,
   );
   static const body13Medium = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 13,
     fontWeight: FontWeight.w500,
-    color: TikumColors.ink,
   );
   static const body13SemiBold = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 13,
     fontWeight: FontWeight.w600,
-    color: TikumColors.ink,
   );
   static const body12 = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 12,
     fontWeight: FontWeight.w400,
-    color: TikumColors.ink,
   );
   static const body12Medium = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 12,
     fontWeight: FontWeight.w500,
-    color: TikumColors.ink,
   );
   static const body12SemiBold = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 12,
     fontWeight: FontWeight.w600,
-    color: TikumColors.ink,
   );
   static const body11 = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 11,
     fontWeight: FontWeight.w400,
-    color: TikumColors.ink,
   );
   static const body11Bold = TextStyle(
     fontFamily: TikumFonts.sans,
     fontSize: 11,
     fontWeight: FontWeight.w700,
     height: 14 / 11,
-    color: TikumColors.ink,
   );
   static const tag12 = TextStyle(
     fontFamily: TikumFonts.condensed,
     fontSize: 12,
     fontWeight: FontWeight.w700,
     letterSpacing: 0.72,
-    color: TikumColors.ink,
   );
   static const tag11 = TextStyle(
     fontFamily: TikumFonts.condensed,
     fontSize: 11,
     fontWeight: FontWeight.w700,
     letterSpacing: 0.66,
-    color: TikumColors.ink,
   );
   static const mono12 = TextStyle(
     fontFamily: TikumFonts.mono,
     fontSize: 12,
     fontWeight: FontWeight.w400,
-    color: TikumColors.ink,
   );
   static const mono11 = TextStyle(
     fontFamily: TikumFonts.mono,
     fontSize: 11,
     fontWeight: FontWeight.w400,
-    color: TikumColors.ink,
   );
 }
 
-/// Dark app theme used by MaterialApp.
-ThemeData tikumTheme() {
-  const scheme = ColorScheme.dark(
-    primary: TikumColors.accent,
-    onPrimary: TikumColors.onColor,
-    secondary: TikumColors.accent,
-    onSecondary: TikumColors.onColor,
-    surface: TikumColors.surface,
-    onSurface: TikumColors.ink,
-    error: TikumColors.alert,
-    onError: TikumColors.onColor,
-  );
-  final base = ThemeData(
-    brightness: Brightness.dark,
-    fontFamily: TikumFonts.sans,
-  );
+/// App theme for [brightness] (dark by default).
+ThemeData tikumTheme([Brightness brightness = Brightness.dark]) {
+  final isDark = brightness == Brightness.dark;
+  final palette = isDark ? TikumPalette.dark : TikumPalette.light;
+  final scheme = isDark
+      ? ColorScheme.dark(
+          primary: TikumColors.accent,
+          onPrimary: TikumColors.onColor,
+          secondary: TikumColors.accent,
+          onSecondary: TikumColors.onColor,
+          surface: palette.surface,
+          onSurface: palette.ink,
+          error: TikumColors.alert,
+          onError: TikumColors.onColor,
+        )
+      : ColorScheme.light(
+          primary: TikumColors.accent,
+          onPrimary: TikumColors.onColor,
+          secondary: TikumColors.accent,
+          onSecondary: TikumColors.onColor,
+          surface: palette.surface,
+          onSurface: palette.ink,
+          error: TikumColors.alert,
+          onError: TikumColors.onColor,
+        );
+  final base = ThemeData(brightness: brightness, fontFamily: TikumFonts.sans);
   return ThemeData(
-    brightness: Brightness.dark,
+    brightness: brightness,
     fontFamily: TikumFonts.sans,
-    scaffoldBackgroundColor: TikumColors.canvas,
+    scaffoldBackgroundColor: palette.canvas,
     colorScheme: scheme,
     textTheme: base.textTheme.apply(
-      bodyColor: TikumColors.ink,
-      displayColor: TikumColors.ink,
+      bodyColor: palette.ink,
+      displayColor: palette.ink,
       fontFamily: TikumFonts.sans,
     ),
     textSelectionTheme: const TextSelectionThemeData(
@@ -234,13 +331,16 @@ ThemeData tikumTheme() {
       selectionHandleColor: TikumColors.accent,
       selectionColor: Color(0x66613DC1),
     ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: TikumColors.canvas,
-      foregroundColor: TikumColors.ink,
+    appBarTheme: AppBarTheme(
+      backgroundColor: palette.canvas,
+      foregroundColor: palette.ink,
       elevation: 0,
       scrolledUnderElevation: 0,
-      systemOverlayStyle: SystemUiOverlayStyle.light,
+      systemOverlayStyle: isDark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
     ),
-    dividerTheme: const DividerThemeData(color: TikumColors.border),
+    dividerTheme: DividerThemeData(color: palette.border),
+    extensions: [palette],
   );
 }

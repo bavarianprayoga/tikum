@@ -62,10 +62,10 @@ class TikumOrDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const line = Expanded(
+    final line = Expanded(
       child: SizedBox(
         height: 1,
-        child: ColoredBox(color: TikumColors.borderStrong),
+        child: ColoredBox(color: context.colors.borderStrong),
       ),
     );
     return Row(
@@ -74,7 +74,7 @@ class TikumOrDivider extends StatelessWidget {
         const SizedBox(width: 12),
         Text(
           label,
-          style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+          style: TikumText.body13.copyWith(color: context.colors.inkMuted),
         ),
         const SizedBox(width: 12),
         line,
@@ -106,7 +106,7 @@ class TikumAuthFooter extends StatelessWidget {
         Flexible(
           child: Text(
             prompt,
-            style: TikumText.body14.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body14.copyWith(color: context.colors.inkMuted),
           ),
         ),
         const SizedBox(width: 4),
@@ -161,11 +161,11 @@ class TikumGoogleButton extends StatelessWidget {
       child: Opacity(
         opacity: enabled ? 1 : 0.4,
         child: Material(
-          color: TikumColors.surface,
+          color: context.colors.surface,
           clipBehavior: Clip.antiAlias,
-          shape: const RoundedRectangleBorder(
+          shape: RoundedRectangleBorder(
             borderRadius: _radius,
-            side: BorderSide(color: TikumColors.border),
+            side: BorderSide(color: context.colors.border),
           ),
           child: InkWell(
             borderRadius: _radius,

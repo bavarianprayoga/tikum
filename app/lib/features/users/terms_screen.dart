@@ -180,7 +180,7 @@ class _Section extends StatelessWidget {
         Text(
           body,
           style: TikumText.body14.copyWith(
-            color: TikumColors.inkMuted,
+            color: context.colors.inkMuted,
             height: 1.55,
           ),
         ),

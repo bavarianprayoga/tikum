@@ -107,7 +107,7 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
 
   Widget _feedbackCard() {
     return Material(
-      color: TikumColors.surface,
+      color: context.colors.surface,
       borderRadius: const BorderRadius.all(Radius.circular(14)),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -130,7 +130,9 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
                 ),
                 Text(
                   'We read every message.',
-                  style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+                  style: TikumText.body13.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
                 ),
               ],
             ),
@@ -194,7 +196,9 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
               child: Text(
                 'Tikum 1.0.0 · sample build',
                 textAlign: TextAlign.center,
-                style: TikumText.mono11.copyWith(color: TikumColors.inkSubtle),
+                style: TikumText.mono11.copyWith(
+                  color: context.colors.inkSubtle,
+                ),
               ),
             ),
           ),
@@ -250,10 +254,10 @@ class _QuestionRow extends StatelessWidget {
                     turns: open ? 0.25 : 0,
                     duration: _duration,
                     curve: Curves.easeOut,
-                    child: const TikumIcon(
+                    child: TikumIcon(
                       TikumIcons.chevronRight,
                       size: 18,
-                      color: TikumColors.inkMuted,
+                      color: context.colors.inkMuted,
                     ),
                   ),
                 ],
@@ -265,8 +269,8 @@ class _QuestionRow extends StatelessWidget {
     );
 
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: TikumColors.border)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.colors.border)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -283,7 +287,7 @@ class _QuestionRow extends StatelessWidget {
                     child: Text(
                       answer,
                       style: TikumText.body14.copyWith(
-                        color: TikumColors.inkMuted,
+                        color: context.colors.inkMuted,
                         height: 1.5,
                       ),
                     ),

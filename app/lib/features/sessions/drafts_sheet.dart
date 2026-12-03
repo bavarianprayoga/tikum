@@ -89,7 +89,9 @@ class _CreateEntrySheet extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(
             'Drafts',
-            style: TikumText.body12Medium.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body12Medium.copyWith(
+              color: context.colors.inkMuted,
+            ),
           ),
           ConstrainedBox(
             constraints: BoxConstraints(

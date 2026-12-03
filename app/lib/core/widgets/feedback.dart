@@ -59,7 +59,7 @@ class TikumDialog extends StatelessWidget {
             child: SizedBox(
               width: width,
               child: Material(
-                color: TikumColors.surface,
+                color: context.colors.surface,
                 borderRadius: BorderRadius.circular(20),
                 clipBehavior: Clip.antiAlias,
                 child: Padding(
@@ -74,7 +74,7 @@ class TikumDialog extends StatelessWidget {
                         Text(
                           body!,
                           style: TikumText.body14.copyWith(
-                            color: TikumColors.inkMuted,
+                            color: context.colors.inkMuted,
                           ),
                         ),
                       ],
@@ -156,7 +156,7 @@ class TikumSheet extends StatelessWidget {
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Material(
-      color: TikumColors.surface,
+      color: context.colors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -172,7 +172,7 @@ class TikumSheet extends StatelessWidget {
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: TikumColors.border,
+                  color: context.colors.border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -184,7 +184,9 @@ class TikumSheet extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   subtitle!,
-                  style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+                  style: TikumText.body13.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
                 ),
               ],
             ],
@@ -237,7 +239,9 @@ class TikumSheetActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = tone == TikumTone.alert ? TikumColors.alert : TikumColors.ink;
+    final color = tone == TikumTone.alert
+        ? TikumColors.alert
+        : context.colors.ink;
     return Semantics(
       button: true,
       enabled: onTap != null,
@@ -276,14 +280,16 @@ void showTikumToast(
   VoidCallback? onAction,
 }) {
   final messenger = ScaffoldMessenger.of(context);
+  final colors = context.colors;
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
+      // SnackBar content does not inherit the page text colour.
       content: Text(
         message,
-        style: TikumText.body14Medium.copyWith(color: TikumColors.onInk),
+        style: TikumText.body14Medium.copyWith(color: colors.onInk),
       ),
-      backgroundColor: TikumColors.ink,
+      backgroundColor: colors.ink,
       behavior: SnackBarBehavior.floating,
       elevation: 6,
       margin: const EdgeInsets.fromLTRB(24, 0, 24, 16),
@@ -293,7 +299,7 @@ void showTikumToast(
           ? null
           : SnackBarAction(
               label: actionLabel,
-              textColor: TikumColors.accent,
+              textColor: colors.accentOnInk,
               onPressed: onAction ?? () {},
             ),
     ),
@@ -332,7 +338,9 @@ class TikumEmptyState extends StatelessWidget {
               Text(
                 body!,
                 textAlign: TextAlign.center,
-                style: TikumText.body14.copyWith(color: TikumColors.inkMuted),
+                style: TikumText.body14.copyWith(
+                  color: context.colors.inkMuted,
+                ),
               ),
             ],
             if (action != null) ...[const SizedBox(height: 16), action!],
@@ -373,8 +381,8 @@ class TikumNotice extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: tone == TikumTone.alert
-            ? TikumColors.alertSubtle
-            : TikumColors.surfaceMuted,
+            ? context.colors.alertSubtle
+            : context.colors.surfaceMuted,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -397,7 +405,7 @@ class TikumNotice extends StatelessWidget {
                       Text(
                         body!,
                         style: TikumText.body12.copyWith(
-                          color: TikumColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       ),
                     ],
@@ -470,7 +478,7 @@ class TikumCallout extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: TikumColors.surfaceMuted,
+        color: context.colors.surfaceMuted,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
@@ -482,7 +490,7 @@ class TikumCallout extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               body!,
-              style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
             ),
           ],
         ],
@@ -514,9 +522,9 @@ class TikumActionBar extends StatelessWidget {
     final bottom = inset + 12 > 28 ? inset + 12 : 28.0;
 
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: TikumColors.surface,
-        border: Border(top: BorderSide(color: TikumColors.border)),
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        border: Border(top: BorderSide(color: context.colors.border)),
       ),
       child: Padding(
         padding: EdgeInsets.fromLTRB(16, 12, 16, bottom),

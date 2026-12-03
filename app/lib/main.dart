@@ -1,15 +1,42 @@
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart'
+    show SharedPreferencesWithCache, SharedPreferencesWithCacheOptions;
 
 import 'core/api/tikum_api.dart' show tikumRetry;
-import 'core/providers.dart' show textScaleProvider;
+import 'core/providers.dart'
+    show displayPrefsProvider, textScaleProvider, themeModeFor, themeProvider;
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'features/auth/auth_state.dart';
 
-void main() =>
-    runApp(const ProviderScope(retry: tikumRetry, child: TikumApp()));
+/// Opens the device settings store (the theme) before the first frame, so
+/// the app starts in the saved theme. A broken store is skipped: the app
+/// starts in the default theme and the choice isn't saved.
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  SharedPreferencesWithCache? prefs;
+  try {
+    prefs = await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(
+        allowList: {'theme'},
+      ),
+    );
+  } on Object catch (_) {
+    // No device store: displayPrefsProvider stays null.
+  }
+  runApp(
+    ProviderScope(
+      retry: tikumRetry,
+      overrides: [
+        if (prefs != null) displayPrefsProvider.overrideWithValue(prefs),
+      ],
+      child: const TikumApp(),
+    ),
+  );
+}
 
 class TikumApp extends ConsumerStatefulWidget {
   const TikumApp({super.key});
@@ -44,11 +71,18 @@ class _TikumAppState extends ConsumerState<TikumApp> {
   Widget build(BuildContext context) {
     return MaterialApp.router(
       title: 'Tikum',
-      theme: tikumTheme(),
+      theme: tikumTheme(Brightness.light),
+      darkTheme: tikumTheme(),
+      themeMode: themeModeFor(ref.watch(themeProvider)),
       routerConfig: _router,
       debugShowCheckedModeBanner: false,
-      builder: (context, child) =>
-          TikumTextScale(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        // No AppBar sets the status bar icons, so they follow the theme here.
+        value: Theme.of(context).brightness == Brightness.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        child: TikumTextScale(child: child ?? const SizedBox.shrink()),
+      ),
     );
   }
 }

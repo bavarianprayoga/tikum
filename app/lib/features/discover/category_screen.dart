@@ -94,7 +94,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   Widget build(BuildContext context) {
     final name = _categoryName();
     final result = ref.watch(sessionSearchProvider(_query));
-    final muted = TikumText.body13.copyWith(color: TikumColors.inkMuted);
+    final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
