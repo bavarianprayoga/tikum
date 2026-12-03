@@ -366,8 +366,8 @@ String? mutualFriendsLabel(int count) {
 /// "Blocked on 2 Nov".
 String blockedOnLabel(DateTime time) => 'Blocked on ${shortDateLabel(time)}';
 
-/// Text scale for `profiles.text_size`: small 0.9, default 1.0, large 1.15,
-/// extra_large 1.3.
+/// Text scale for a text size (Settings > Text size): small 0.9, default
+/// 1.0, large 1.15, extra_large 1.3.
 double textScaleFor(String textSize) => switch (textSize) {
   'small' => 0.9,
   'large' => 1.15,
@@ -375,7 +375,7 @@ double textScaleFor(String textSize) => switch (textSize) {
   _ => 1.0,
 };
 
-/// Settings value for `profiles.text_size`: "Small", "Default", "Large",
+/// Settings value for a text size: "Small", "Default", "Large",
 /// "Extra large".
 String textSizeLabel(String textSize) => switch (textSize) {
   'small' => 'Small',
