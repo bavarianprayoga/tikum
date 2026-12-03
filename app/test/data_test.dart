@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/format.dart';
 import 'package:tikum/core/models/models.dart';
 import 'package:tikum/core/providers.dart';
+import 'package:tikum/features/sessions/my_sessions_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -60,6 +61,50 @@ void main() {
       expect(greeting('Alvin'), 'Good evening, Alvin');
       expect(hostedByLabel(s), 'Hosted by Raka');
       expect(hostStatsLabel(s), 'Attended 18 of 18 · hosted 6');
+    });
+
+    test('host record parses the API shapes (objects.md)', () {
+      // Session.host and Participant nest the record; Profile sends it flat.
+      final host = ProfileSummary.fromJson({
+        'id': 'u-raka',
+        'name': 'Raka Pratama',
+        'username': 'raka',
+        'photo_path': null,
+        'is_friend': true,
+        'attendance': {'attended_count': 18, 'recorded_count': 18},
+        'hosted_count': 6,
+      });
+      expect(
+        [host.attendedCount, host.recordedCount, host.hostedCount],
+        [18, 18, 6],
+      );
+      final profile = ProfileSummary.fromJson({
+        'id': 'u-lina',
+        'name': 'Lina',
+        'username': 'lina',
+        'attended_count': 12,
+        'attendance_recorded_count': 13,
+        'hosted_count': 4,
+      });
+      expect([profile.attendedCount, profile.recordedCount], [12, 13]);
+      expect(ProfileSummary.fromJson(host.toJson()).recordedCount, 18);
+    });
+
+    test('cancel reason maps the reserved values', () async {
+      final json = asJson(await api.get('/sessions/s20'));
+      Session withReason(String? reason) =>
+          Session.fromJson({...json, 'cancel_reason': reason});
+      expect(cancelReasonLabel(withReason('under_minimum')), 'Under minimum');
+      expect(
+        listNoteOf(withReason('under_minimum')),
+        'Cancelled · under minimum',
+      );
+      expect(
+        cancelReasonLabel(withReason('account_deleted')),
+        'The host deleted their account',
+      );
+      expect(cancelReasonLabel(withReason('Court flooded.')), 'Court flooded.');
+      expect(listNoteOf(withReason(null)), 'Cancelled');
     });
   });
 
@@ -447,7 +492,7 @@ void main() {
 
     test('cancel needs a reason', () async {
       await expectLater(
-        api.post('/sessions/s17/cancel', body: {'cancel_reason': '  '}),
+        api.post('/sessions/s17/cancel', body: {'reason': '  '}),
         apiError(422),
       );
       await expectLater(api.post('/sessions/s17/cancel'), apiError(422));
@@ -455,7 +500,7 @@ void main() {
         asJson(
           await api.post(
             '/sessions/s17/cancel',
-            body: {'cancel_reason': 'Not enough people could join this week'},
+            body: {'reason': 'Not enough people could join this week'},
           ),
         ),
       );
@@ -1177,7 +1222,7 @@ void main() {
       expect((await tab('sessions')).needsAction.length, 3);
       await api.post(
         '/sessions/s17/cancel',
-        body: {'cancel_reason': 'Not enough people'},
+        body: {'reason': 'Not enough people'},
       );
       expect(
         (await tab('sessions')).needsAction.map((a) => a.session.id).toList(),

@@ -65,7 +65,7 @@ class HostSessionView extends ConsumerWidget {
 
   List<Widget> _notices(BuildContext context, Session s) {
     if (s.isCancelled) {
-      final reason = s.cancelReason;
+      final reason = cancelReasonLabel(s);
       return [
         TikumNotice(
           title: 'This session was cancelled',

@@ -11,20 +11,28 @@ class ProfileSummary {
     this.photoPath,
     this.isFriend = false,
     this.attendedCount,
-    this.joinedCount,
+    this.recordedCount,
     this.hostedCount,
   });
 
-  factory ProfileSummary.fromJson(Json json) => ProfileSummary(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    username: json['username'] as String,
-    photoPath: json['photo_path'] as String?,
-    isFriend: json['is_friend'] as bool? ?? false,
-    attendedCount: intOrNull(json['attended_count']),
-    joinedCount: intOrNull(json['joined_count']),
-    hostedCount: intOrNull(json['hosted_count']),
-  );
+  /// The attendance record comes nested on the Session `host` and on
+  /// Participant (`attendance {attended_count, recorded_count}`) and flat on
+  /// Profile (`attended_count`, `attendance_recorded_count`), objects.md.
+  factory ProfileSummary.fromJson(Json json) {
+    final record = json['attendance'] as Json? ?? json;
+    return ProfileSummary(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      username: json['username'] as String,
+      photoPath: json['photo_path'] as String?,
+      isFriend: json['is_friend'] as bool? ?? false,
+      attendedCount: intOrNull(record['attended_count']),
+      recordedCount: intOrNull(
+        record['recorded_count'] ?? record['attendance_recorded_count'],
+      ),
+      hostedCount: intOrNull(json['hosted_count']),
+    );
+  }
 
   final String id;
   final String name;
@@ -35,8 +43,9 @@ class ProfileSummary {
   /// Sessions this person attended (counted from `participations.attended`).
   final int? attendedCount;
 
-  /// Sessions this person joined.
-  final int? joinedCount;
+  /// Sessions where this person's attendance was recorded: the "of 18" in
+  /// "Attended 18 of 18".
+  final int? recordedCount;
 
   /// Sessions this person hosted.
   final int? hostedCount;
@@ -53,8 +62,10 @@ class ProfileSummary {
     'username': username,
     'photo_path': photoPath,
     'is_friend': isFriend,
-    'attended_count': attendedCount,
-    'joined_count': joinedCount,
+    'attendance': {
+      'attended_count': attendedCount,
+      'recorded_count': recordedCount,
+    },
     'hosted_count': hostedCount,
   };
 

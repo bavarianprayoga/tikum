@@ -479,8 +479,10 @@ class SampleBackend {
       'username': p['username'],
       'photo_path': p['photo_path'],
       'is_friend': _isFriend(id),
-      'attended_count': p['attended_count'],
-      'joined_count': p['joined_count'],
+      'attendance': {
+        'attended_count': p['attended_count'],
+        'recorded_count': p['joined_count'],
+      },
       'hosted_count': p['hosted_count'],
     };
   }
@@ -1417,11 +1419,11 @@ class SampleBackend {
     return _sessionJson(row);
   }
 
-  /// POST /sessions/{id}/cancel {cancel_reason} (reason required).
+  /// POST /sessions/{id}/cancel {reason} (required).
   _Row _cancel(String id, _Row body) {
     final row = _hostRow(id);
     _checkActive(row);
-    final raw = body['cancel_reason'];
+    final raw = body['reason'];
     final reason = raw is String ? raw.trim() : '';
     if (reason.isEmpty) {
       throw const TikumApiException(422, 'Add a reason for the participants.');

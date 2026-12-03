@@ -36,10 +36,10 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
   String _subtitle(ParticipantEntry e) {
     if (_cameOf(e)) return e.subtitle;
     final attended = e.user.attendedCount;
-    final joined = e.user.joinedCount;
-    if (attended == null || joined == null) return e.subtitle;
-    return 'Attended $attended of $joined · will become $attended of '
-        '${joined + 1}';
+    final recorded = e.user.recordedCount;
+    if (attended == null || recorded == null) return e.subtitle;
+    return 'Attended $attended of $recorded · will become $attended of '
+        '${recorded + 1}';
   }
 
   Future<void> _save(List<ParticipantEntry> people) async {
