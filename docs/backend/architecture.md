@@ -18,7 +18,6 @@ flowchart LR
     API["Tikum API (NestJS)"]
     FCM["Firebase Cloud Messaging"]
     Google["Google Places / Geocoding"]
-    OpenCage["OpenCage (temporary)"]
 
     App -- "sign-in, token refresh" --> Auth
     App -- "HTTPS /v1, Bearer JWT" --> API
@@ -29,7 +28,6 @@ flowchart LR
     API -- "signed URLs, existence checks, deletes" --> Storage
     API -- "push" --> FCM
     API -- "autocomplete, details, reverse geocode" --> Google
-    API -. "reverse geocode, REVERSE_GEOCODER=opencage" .-> OpenCage
     DB -- "WAL" --> RT
     FCM --> App
 ```
@@ -293,8 +291,6 @@ Node loads `api/.env` (`nest start --env-file .env`; the end-to-end Vitest confi
 | `SUPABASE_URL` | yes | JWKS, issuer and Storage. |
 | `SUPABASE_SECRET_KEY` | yes | Storage and Auth admin operations (account deletion). Server only. |
 | `GOOGLE_MAPS_API_KEY` | yes | Places API (New) and Geocoding, restricted to those APIs and the server's IP ([reference-data.md](api/reference-data.md)). CI sets a placeholder: no test calls Google. |
-| `REVERSE_GEOCODER` | no | `google` (default) or `opencage`: which adapter implements `ReverseGeocoder` (`GET /places/reverse-geocode`). Temporary: `opencage` until billing is enabled on the Google project ([reference-data.md](api/reference-data.md#get-placesreverse-geocode)). |
-| `OPENCAGE_API_KEY` | when `REVERSE_GEOCODER=opencage` | OpenCage Geocoding API key. Server only. Enforced by a `refine` in the schema. |
 | `FIREBASE_SERVICE_ACCOUNT` | yes | Service account JSON (the file's contents, not a path), for `firebase-admin`. Matches the `*firebase-adminsdk*.json` ignore rule if kept as a file locally. Parsed on the first push, so any non-empty value starts the API; delivery jobs then fail and retry ([notifications.md § Delivery](notifications.md#delivery)). CI sets a placeholder: no test calls Firebase. |
 | `NODE_ENV` | no | `production` disables `/v1/docs`. The Docker image sets it. |
 

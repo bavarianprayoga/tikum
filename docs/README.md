@@ -58,7 +58,6 @@ Contract and design documentation for the Tikum API and the Android app. The the
 | Addition | Where | Reason |
 | --- | --- | --- |
 | `GET /health` | [conventions.md](backend/api/conventions.md#health-check) | Liveness probe for hosting. |
-| OpenCage reverse geocoding, `REVERSE_GEOCODER` (temporary) | [reference-data.md](backend/api/reference-data.md#get-placesreverse-geocode) | Tabel 3.4 names the Google Geocoding API, which needs a billing account the team doesn't have yet. OpenCage stands in for `GET /places/reverse-geocode` until then; the switch back to Google is a configuration change. |
 | `security definer` function `private.is_chat_member` for the `messages` policy | [database.md](backend/database.md#row-level-security) | The documented subquery policy returned no rows: `chat_members` has RLS with no policy. |
 
 ## Differences from the sample backend in PRs #4–#9

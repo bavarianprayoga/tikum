@@ -8,8 +8,7 @@ export interface ReverseGeocodedAddress {
 
 /**
  * Port to reverse geocoding for a dropped pin (docs/backend/api/reference-data.md
- * § GET /places/reverse-geocode). The adapter is chosen by `REVERSE_GEOCODER`.
- * Throws `UpstreamUnavailable` when the provider fails or times out.
+ * § GET /places/reverse-geocode). Throws `UpstreamUnavailable` when the provider fails or times out.
  */
 export abstract class ReverseGeocoder {
   /** The address at `location`, or `null` where there is none (e.g. at sea). */

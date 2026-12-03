@@ -3,7 +3,7 @@ info:
   type: http
   seq: 6
   tags:
-    - geocoder
+    - google
 
 http:
   method: GET
@@ -36,7 +36,7 @@ settings:
 docs: |
   Address and area for a dropped pin: [`GET /places/reverse-geocode`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-placesreverse-geocode). The point is in Pondok Aren. A point without an address (e.g. at sea) answers `200` with `address: null` and `area: null`; `area` is matched among `nearby_areas` only.
 
-  Calls the geocoder set by `REVERSE_GEOCODER` in `api/.env`: `opencage` (current, needs `OPENCAGE_API_KEY`; free trial 1 request/s, 2,500/day) or `google` (needs a `GOOGLE_MAPS_API_KEY` on a project with billing). Tagged `geocoder`, not `google`, so `--exclude-tags=google` still runs it.
+  Calls the Google Geocoding API. Needs a real `GOOGLE_MAPS_API_KEY` in `api/.env`. Tagged `google`.
 
   | Status | `code` | When |
   | --- | --- | --- |
