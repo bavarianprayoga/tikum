@@ -117,14 +117,17 @@ extension TikumPaletteOf on BuildContext {
   TikumPalette get colors => Theme.of(this).extension<TikumPalette>()!;
 }
 
-/// Colours that are the same in dark and light mode: accent, alert, the
-/// text on them, the scrim and the category colours. The neutral colours
+/// Colours that are the same in dark and light mode: accent, alert,
+/// success, the text on them, the scrim and the category colours. The neutral colours
 /// live in [TikumPalette] (`context.colors`).
 abstract final class TikumColors {
-  /// Text and icons on an accent, alert or category fill.
+  /// Text and icons on an accent, alert, success or category fill.
   static const onColor = Color(0xFFF3EFE0);
   static const accent = Color(0xFF613DC1);
   static const alert = Color(0xFFD7263D);
+
+  /// Switch on.
+  static const success = Color(0xFF2F855A);
   static const scrim = Color(0x99000000); // black 60%
 
   static const _sports = Color(0xFF6D9E88);

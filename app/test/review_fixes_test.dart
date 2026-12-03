@@ -159,7 +159,7 @@ void main() {
     late double seen;
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [textScaleProvider.overrideWith(_Large.new)],
+        overrides: [textScaleProvider.overrideWithValue(1.15)],
         child: MediaQuery(
           data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
           child: TikumTextScale(
@@ -175,10 +175,4 @@ void main() {
     );
     expect(seen, closeTo(10 * 1.5 * 1.15, 0.001));
   });
-}
-
-/// Settings > Text size = Large.
-class _Large extends TextScaleNotifier {
-  @override
-  double build() => 1.15;
 }

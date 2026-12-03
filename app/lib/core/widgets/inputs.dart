@@ -419,10 +419,10 @@ class TikumToggle extends StatelessWidget {
             child: AnimatedContainer(
               duration: duration,
               decoration: BoxDecoration(
-                color: value ? colors.ink : colors.border,
+                color: value ? TikumColors.success : colors.border,
                 borderRadius: BorderRadius.circular(13),
                 border: Border.all(
-                  color: value ? colors.ink : colors.borderStrong,
+                  color: value ? TikumColors.success : colors.borderStrong,
                   width: 2,
                 ),
               ),
@@ -438,7 +438,7 @@ class TikumToggle extends StatelessWidget {
               width: 20,
               height: 20,
               decoration: BoxDecoration(
-                color: value ? colors.surface : colors.inkSubtle,
+                color: value ? TikumColors.onColor : colors.inkSubtle,
                 shape: BoxShape.circle,
               ),
             ),

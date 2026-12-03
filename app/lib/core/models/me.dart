@@ -13,7 +13,6 @@ class Me {
     this.email,
     this.photoPath,
     this.homeArea,
-    this.textSize = 'default',
     this.messagePermission = 'everyone',
     this.interests = const [],
     this.unreadNotifications = 0,
@@ -32,7 +31,6 @@ class Me {
     homeArea: json['home_area'] == null
         ? null
         : Area.fromJson(asJson(json['home_area'])),
-    textSize: json['text_size'] as String? ?? 'default',
     messagePermission: json['message_permission'] as String? ?? 'everyone',
     interests: asJsonList(json['interests']).map(Category.fromJson).toList(),
     unreadNotifications: intOrNull(json['unread_notifications']) ?? 0,
@@ -50,9 +48,6 @@ class Me {
   final String? email;
   final String? photoPath;
   final Area? homeArea;
-
-  /// `small`, `default`, `large` or `extra_large`.
-  final String textSize;
 
   /// `everyone`, `friends` or `nobody`.
   final String messagePermission;
@@ -78,7 +73,6 @@ class Me {
     'email': email,
     'photo_path': photoPath,
     'home_area': homeArea?.toJson(),
-    'text_size': textSize,
     'message_permission': messagePermission,
     'interests': interests.map((c) => c.toJson()).toList(),
     'unread_notifications': unreadNotifications,
