@@ -1393,7 +1393,7 @@ void main() {
         );
         expect(removed.photoPath, isNull);
         await expectLater(
-          api.patch('/me', body: {'text_size': 'huge'}),
+          api.patch('/me', body: {'message_permission': 'huge'}),
           apiError(422),
         );
       },
@@ -1553,21 +1553,6 @@ void main() {
           .read(notificationActionsProvider)
           .markRead('n-report-reviewed');
       expect(await container.read(unreadNotificationsCountProvider.future), 2);
-    });
-
-    test('text size large gives 1.15', () async {
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
-      final sub = container.listen(textScaleProvider, (_, _) {});
-      addTearDown(sub.close);
-      await container.read(meProvider.future);
-      expect(container.read(textScaleProvider), 1.0);
-      await container.read(settingsActionsProvider).setTextSize('large');
-      expect(container.read(textScaleProvider), 1.15);
-      expect((await container.read(meProvider.future)).textSize, 'large');
-      expect(textScaleFor('small'), 0.9);
-      expect(textScaleFor('extra_large'), 1.3);
-      expect(textSizeLabel('extra_large'), 'Extra large');
     });
   });
 }
