@@ -1,0 +1,172 @@
+import 'package:dio/dio.dart';
+
+import 'tikum_api.dart';
+
+/// The session the API client signs requests with (Supabase Auth in the app,
+/// a fake in tests).
+abstract interface class AuthTokens {
+  /// The current access token, or `null` when signed out.
+  String? get accessToken;
+
+  /// Refreshes the session; `false` when that failed.
+  Future<bool> refresh();
+
+  /// Ends the session after the API rejected a refreshed token.
+  Future<void> signOut();
+}
+
+/// What the app says for each API error `code` (conventions.md § Error
+/// codes). The API's own `message` is English for logs and never shown.
+/// Codes only a client bug causes (`BAD_REQUEST`, `MESSAGE_ID_CONFLICT`),
+/// `INTERNAL_ERROR` and any code added later get [genericErrorMessage].
+const Map<String, String> apiErrorCopy = {
+  'VALIDATION_FAILED': 'Some details need fixing. Check them and try again.',
+  'LOCATION_REQUIRED':
+      'Turn on location or set your home area to sort by distance.',
+  'AREA_NOT_NEAR_PIN': "Pick an area near the session's location.",
+  'INVALID_FILE_PATH': "That file couldn't be used. Upload it again.",
+  'UNAUTHENTICATED': 'Your login has expired. Log in again.',
+  'PROFILE_REQUIRED': 'Finish setting up your profile first.',
+  'PROFILE_NOT_FOUND': 'Finish setting up your profile first.',
+  'NOT_HOST': 'Only the host can do this.',
+  'NOT_FRIEND_OF_HOST': "Only the host's friends can join this session.",
+  'NOT_FRIENDS': 'You can only do this with your friends.',
+  'MESSAGE_NOT_ALLOWED': "You can't message this person.",
+  'MESSAGE_REQUEST_DECLINED': 'This person declined your message request.',
+  'NOT_FOUND': "This isn't available anymore.",
+  'PROFILE_EXISTS': 'Your profile is already set up.',
+  'USERNAME_TAKEN': 'This username is taken. Try another one.',
+  'SESSION_NOT_JOINABLE': 'This session is not taking place.',
+  'SESSION_FULL': 'This session is full.',
+  'DEADLINE_PASSED': 'The confirmation deadline has passed.',
+  'REQUEST_REJECTED': 'The host declined your request to join.',
+  'REQUEST_NOT_PENDING': 'This request was already answered.',
+  'HOST_CANNOT_LEAVE': 'The host cannot leave. Cancel the session instead.',
+  'SESSION_NOT_EDITABLE': "This session can't be edited anymore.",
+  'IMPORTANT_CHANGE': 'These changes need a new session.',
+  'SESSION_NOT_CANCELLABLE': "This session can't be cancelled anymore.",
+  'SESSION_NOT_RESCHEDULABLE': "This session can't be rescheduled.",
+  'NOT_A_DRAFT': 'Only drafts can be deleted. Cancel the session instead.',
+  'INVITATION_EXPIRED': 'This invitation has expired.',
+  'INVALID_TRANSITION': 'This was already updated. Refresh and try again.',
+  'ATTENDANCE_WINDOW_CLOSED':
+      'Attendance can be marked from the start until 48 hours after the end.',
+  'CHAT_ARCHIVED': 'This chat is archived and read-only.',
+  'ALREADY_FRIENDS': "You're already friends.",
+  'UPSTREAM_UNAVAILABLE': "Maps aren't responding. Try again in a moment.",
+};
+
+/// The Tikum API over HTTP (docs/frontend/architecture.md § API client).
+///
+/// - Base URL `${apiUrl}/v1`, bearer token from [AuthTokens] on every request.
+/// - `401`: refresh the session once and repeat the request; a second `401`
+///   signs out.
+/// - `403 PROFILE_REQUIRED`: [onProfileRequired], so the router can send the
+///   user to onboarding.
+/// - Every error becomes a [TikumApiException] with the API's `code` and, for
+///   `VALIDATION_FAILED`, its `issues`.
+class ApiClient implements ApiTransport {
+  ApiClient({
+    required String apiUrl,
+    required this.tokens,
+    this.onProfileRequired,
+    Dio? dio,
+  }) : _dio = dio ?? Dio() {
+    _dio.options
+      ..baseUrl = '$apiUrl/v1'
+      ..connectTimeout = const Duration(seconds: 10)
+      ..receiveTimeout = const Duration(seconds: 20)
+      ..contentType = Headers.jsonContentType
+      ..responseType = ResponseType.json;
+  }
+
+  final AuthTokens tokens;
+  final void Function()? onProfileRequired;
+  final Dio _dio;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    try {
+      return await _send(method, path, query, body);
+    } on DioException catch (error) {
+      if (error.response?.statusCode != 401) throw _toApiException(error);
+    }
+    // 401: the token expired between refreshes. Once more with a new one.
+    if (await tokens.refresh()) {
+      try {
+        return await _send(method, path, query, body);
+      } on DioException catch (error) {
+        if (error.response?.statusCode != 401) throw _toApiException(error);
+        await tokens.signOut();
+        throw _toApiException(error);
+      }
+    }
+    await tokens.signOut();
+    throw TikumApiException(
+      401,
+      apiErrorCopy['UNAUTHENTICATED']!,
+      code: 'UNAUTHENTICATED',
+      detail: 'The session could not be refreshed',
+    );
+  }
+
+  Future<Object?> _send(
+    String method,
+    String path,
+    Map<String, String>? query,
+    Object? body,
+  ) async {
+    final token = tokens.accessToken;
+    final response = await _dio.request<Object?>(
+      path,
+      queryParameters: query,
+      data: body,
+      options: Options(
+        method: method,
+        headers: {if (token != null) 'Authorization': 'Bearer $token'},
+      ),
+    );
+    return response.data;
+  }
+
+  /// The API's error body (conventions.md § Errors), or a network error.
+  TikumApiException _toApiException(DioException error) {
+    final response = error.response;
+    if (response == null) {
+      return const TikumApiException(
+        0,
+        connectionErrorMessage,
+        code: TikumApiException.networkUnavailable,
+      );
+    }
+    final body = response.data;
+    final json = body is Map<String, dynamic> ? body : const {};
+    final code = json['code'] as String?;
+    if (response.statusCode == 403 && code == 'PROFILE_REQUIRED') {
+      onProfileRequired?.call();
+    }
+    return TikumApiException(
+      response.statusCode ?? 0,
+      apiErrorCopy[code] ?? genericErrorMessage,
+      code: code,
+      detail: json['message'] as String? ?? 'HTTP ${response.statusCode}',
+      issues: [
+        for (final issue in json['issues'] as List<Object?>? ?? const [])
+          if (issue is Map<String, dynamic>)
+            ApiIssue(
+              path: [
+                for (final part in issue['path'] as List<Object?>? ?? const [])
+                  '$part',
+              ],
+              code: issue['code'] as String? ?? 'invalid',
+              message: issue['message'] as String?,
+            ),
+      ],
+    );
+  }
+}

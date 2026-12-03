@@ -40,10 +40,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     if (mounted) setState(() => _error = error);
   }, onError: _showError);
 
-  Future<void> _signInWithGoogle() => submit(
-    () => ref.read(authProvider.notifier).signInWithGoogle(),
-    onError: _showError,
-  );
+  Future<void> _signInWithGoogle() => submit(() async {
+    final error = await ref.read(authProvider.notifier).signInWithGoogle();
+    if (error != null && mounted) _showError(error);
+  }, onError: _showError);
 
   void _showError(String message) => setState(() => _error = message);
 

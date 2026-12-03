@@ -4,17 +4,25 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart'
     show SharedPreferencesWithCache, SharedPreferencesWithCacheOptions;
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
-import 'core/api/tikum_api.dart' show tikumRetry;
+import 'core/api/api_client.dart';
+import 'core/api/tikum_api.dart' show apiTransportProvider, tikumRetry;
+import 'core/config.dart';
 import 'core/providers.dart'
     show displayPrefsProvider, textScaleProvider, themeModeFor, themeProvider;
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'features/auth/auth_gateway.dart';
 import 'features/auth/auth_state.dart';
 
 /// Opens the device settings store (the theme) before the first frame, so
 /// the app starts in the saved theme. A broken store is skipped: the app
 /// starts in the default theme and the choice isn't saved.
+///
+/// Sample data only, unless `env.json` sets the API and Supabase
+/// (core/config.dart): then sign-in goes through Supabase Auth and the
+/// routes in `liveRoutes` to the API.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SharedPreferencesWithCache? prefs;
@@ -27,11 +35,33 @@ Future<void> main() async {
   } on Object catch (_) {
     // No device store: displayPrefsProvider stays null.
   }
+  SupabaseAuthGateway? gateway;
+  if (Env.live) {
+    await Supabase.initialize(
+      url: Env.supabaseUrl,
+      publishableKey: Env.supabasePublishableKey,
+    );
+    gateway = SupabaseAuthGateway(Supabase.instance.client.auth);
+  }
   runApp(
     ProviderScope(
       retry: tikumRetry,
       overrides: [
         if (prefs != null) displayPrefsProvider.overrideWithValue(prefs),
+        if (gateway case final gateway?) ...[
+          authProvider.overrideWith(
+            () =>
+                AuthNotifier(AuthState(signedIn: gateway.hasSession), gateway),
+          ),
+          apiTransportProvider.overrideWith(
+            (ref) => ApiClient(
+              apiUrl: Env.apiUrl,
+              tokens: gateway,
+              onProfileRequired: () =>
+                  ref.read(authProvider.notifier).requireOnboarding(),
+            ),
+          ),
+        ],
       ],
       child: const TikumApp(),
     ),

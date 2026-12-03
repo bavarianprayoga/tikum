@@ -7,6 +7,10 @@ import type { AppConfigService } from './config/env.js';
 export function setupApp(app: INestApplication): void {
   app.setGlobalPrefix('v1');
   app.enableShutdownHooks();
+  // Any origin, so the app's web build (`flutter run -d chrome`) can call the
+  // API. Safe because the API reads a bearer token, never cookies: a page on
+  // another origin can't act as the user without their token.
+  app.enableCors();
 
   // OpenAPI at /v1/docs (JSON at /v1/docs-json), generated from the zod
   // schemas of the parameter decorators. Guards don't cover these routes, so

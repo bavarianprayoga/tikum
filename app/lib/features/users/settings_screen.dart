@@ -198,9 +198,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   // ------------------------------------------------------------ account
 
-  void _signOut() {
-    ref.read(authProvider.notifier).signOut();
-    context.go('/login');
+  Future<void> _signOut() async {
+    await ref.read(authProvider.notifier).signOut();
+    if (mounted) context.go('/login');
   }
 
   void _confirmLogOut() {

@@ -48,13 +48,16 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           _password.text,
           _confirm.text,
         );
-    if (mounted) setState(() => _errors = errors);
+    if (!mounted) return;
+    setState(() => _errors = errors);
+    final form = errors.form;
+    if (form != null) _showError(form);
   }, onError: _showError);
 
-  Future<void> _signInWithGoogle() => submit(
-    () => ref.read(authProvider.notifier).signInWithGoogle(),
-    onError: _showError,
-  );
+  Future<void> _signInWithGoogle() => submit(() async {
+    final error = await ref.read(authProvider.notifier).signInWithGoogle();
+    if (error != null && mounted) _showError(error);
+  }, onError: _showError);
 
   void _showError(String message) => showTikumToast(context, message);
 

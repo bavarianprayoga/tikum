@@ -10,13 +10,13 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/main.dart';
 
-/// A [TikumApi] whose sample backend reads the fixtures straight from disk
-/// (the test runs in app/), so loading finishes inside the fake-async zone.
-TikumApi fileBackedApi() => TikumApi(
-  backend: SampleBackend(
-    loadAsset: (key) async => File(key).readAsStringSync(),
-  ),
-);
+/// A [SampleBackend] that reads the fixtures straight from disk (the test
+/// runs in app/), so loading finishes inside the fake-async zone.
+SampleBackend fileBackedBackend() =>
+    SampleBackend(loadAsset: (key) async => File(key).readAsStringSync());
+
+/// A [TikumApi] on [fileBackedBackend].
+TikumApi fileBackedApi() => TikumApi(backend: fileBackedBackend());
 
 /// Pumps the app in the 412x917 Figma frame. [signedIn] overrides
 /// [authProvider] so the app opens on Home instead of Login. [prefs] is the

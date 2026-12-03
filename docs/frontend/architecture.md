@@ -82,7 +82,7 @@ final auth = Supabase.instance.client.auth;
 | Token | `Authorization: Bearer ${auth.currentSession!.accessToken}` on every request. `supabase_flutter` refreshes it before expiry. |
 | `401 UNAUTHENTICATED` | `auth.refreshSession()` once and repeat the request. A second `401` signs the user out. |
 | `403 PROFILE_REQUIRED` | Go to onboarding. |
-| Errors | Parse the body into `ApiException(statusCode, code, message, issues)`. The UI picks copy by `code`. `message` is never shown ([conventions.md § Errors](../backend/api/conventions.md#errors)). `VALIDATION_FAILED` maps `issues[].path` to form fields. |
+| Errors | Parse the body into `TikumApiException(statusCode, message, code, detail, issues)`. `message` is the app's copy for `code` (`apiErrorCopy` in `core/api/api_client.dart`), so screens show `e.message` as they do on sample data. The API's own `message` is kept as `detail` for logs and never shown ([conventions.md § Errors](../backend/api/conventions.md#errors)). `VALIDATION_FAILED` maps `issues[].path` to form fields. |
 | Lists | Collection responses are `{ items, next_cursor }`. Infinite lists request `cursor=next_cursor` until it's `null` ([pagination](../backend/api/conventions.md#collections-and-pagination)). |
 | Retries | Only idempotent requests are retried automatically: `GET`, the state transitions listed as idempotent, and `POST /chats/{id}/messages` with the same `id`. `POST /sessions` isn't; the Create button stays disabled while it's in flight ([conventions.md § Idempotency](../backend/api/conventions.md#idempotency-and-retries)). |
 

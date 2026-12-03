@@ -32,6 +32,7 @@ Authorization: Bearer <access_token>
 - Missing, malformed, expired or wrongly signed tokens return `401 UNAUTHENTICATED`. The app refreshes the session once and retries; a second `401` signs the user out.
 - A valid token whose user has no `profiles` row yet (sign-up finished, onboarding not) gets `404 PROFILE_NOT_FOUND` from `GET /me` and `403 PROFILE_REQUIRED` from every endpoint except `POST /me`, `GET /categories` and `GET /areas/districts` (onboarding lists the categories and the districts before the profile exists).
 - A valid token whose profile has `deleted_at` set gets `401 UNAUTHENTICATED` from every endpoint, `POST /me` and `GET /me` included ([architecture.md § Authentication](../architecture.md#authentication)).
+- CORS allows any origin, for the app's web build. The token travels in a header, never a cookie, so another site can't call the API as the user.
 
 Spec: [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) (bearer tokens), [Supabase: JWTs](https://supabase.com/docs/guides/auth/jwts), [Supabase: JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys).
 
