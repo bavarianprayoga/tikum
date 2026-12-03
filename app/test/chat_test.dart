@@ -65,6 +65,17 @@ void main() {
 
     await tester.tap(find.text('Board Game Night'));
     await tester.pumpAndSettle();
+    // Messages are built as they scroll in: scroll up to an older one.
+    await tester.scrollUntilVisible(
+      find.text('Splendor please 🙏'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('Splendor please 🙏'), findsOneWidget);
     expect(find.text('Archived chat · read-only'), findsNothing);
 

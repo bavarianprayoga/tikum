@@ -74,7 +74,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         hasTime,
       ),
       (km == null ? 'Any distance' : 'Within $km km', km != null),
-      (sampleAreaName(q.areaId) ?? 'Area', q.areaId != null),
+      (
+        areaNameIn(ref.watch(areasNearProvider(null)).value, q.areaId) ??
+            'Area',
+        q.areaId != null,
+      ),
       (
         hasFee
             ? '${formatRupiahShort(q.minFee ?? 0)}–'

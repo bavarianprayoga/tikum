@@ -4,6 +4,24 @@ import '../theme.dart';
 import 'buttons.dart';
 import 'icon.dart';
 
+/// Runs [action] unless an earlier call is still running, so a double tap
+/// on Join, Approve or Add friend sends one request. Returns false when the
+/// tap was ignored.
+// ponytail: one app-wide flag (one action at a time); key it per button if
+// two actions ever need to run together.
+bool _actionRunning = false;
+
+Future<bool> runOnce(Future<void> Function() action) async {
+  if (_actionRunning) return false;
+  _actionRunning = true;
+  try {
+    await action();
+    return true;
+  } finally {
+    _actionRunning = false;
+  }
+}
+
 /// Centred confirm dialog. child = optional summary box or TikumTextField shown
 /// above the buttons.
 class TikumDialog extends StatelessWidget {

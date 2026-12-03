@@ -26,9 +26,14 @@ class TikumTextField extends StatefulWidget {
     this.keyboardType,
     this.obscureText = false,
     this.textInputAction,
+    this.semanticLabel,
   });
 
   final String? label;
+
+  /// Screen-reader name of the field when its visible label is drawn
+  /// outside it (e.g. TikumPasswordField); defaults to [label].
+  final String? semanticLabel;
   final String? hint;
   final String? errorText;
   final String? helperText;
@@ -125,6 +130,14 @@ class _TikumTextFieldState extends State<TikumTextField> {
     if (widget.readOnly) {
       field = IgnorePointer(child: field);
     }
+    // The visible label is a separate Text: give the field its name so a
+    // screen reader says "Email, edit box", not just "edit box".
+    // (A tappable read-only field is labelled as a button below instead.)
+    final name = widget.semanticLabel ?? widget.label;
+    final isButton = widget.readOnly && widget.onTap != null;
+    if (name != null && !isButton) {
+      field = Semantics(label: name, child: field);
+    }
 
     Widget box = AnimatedContainer(
       duration: const Duration(milliseconds: 120),
@@ -172,10 +185,13 @@ class _TikumTextFieldState extends State<TikumTextField> {
             children: [
               if (widget.label != null)
                 Flexible(
-                  child: Text(
-                    widget.label!,
-                    style: TikumText.body12Medium.copyWith(
-                      color: TikumColors.inkMuted,
+                  // Read with the field itself, not twice.
+                  child: ExcludeSemantics(
+                    child: Text(
+                      widget.label!,
+                      style: TikumText.body12Medium.copyWith(
+                        color: TikumColors.inkMuted,
+                      ),
                     ),
                   ),
                 ),
@@ -189,10 +205,14 @@ class _TikumTextFieldState extends State<TikumTextField> {
         box,
         if (hasError || widget.helperText != null) ...[
           const SizedBox(height: 5),
-          Text(
-            hasError ? widget.errorText! : widget.helperText!,
-            style: TikumText.body11.copyWith(
-              color: hasError ? TikumColors.alert : TikumColors.inkMuted,
+          // A new error is announced as soon as it appears.
+          Semantics(
+            liveRegion: hasError,
+            child: Text(
+              hasError ? widget.errorText! : widget.helperText!,
+              style: TikumText.body11.copyWith(
+                color: hasError ? TikumColors.alert : TikumColors.inkMuted,
+              ),
             ),
           ),
         ],

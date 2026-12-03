@@ -15,7 +15,19 @@ export 'api/sample_backend.dart'
         usernameTakenError,
         weakPasswordError,
         wrongCurrentPasswordError;
-export 'api/tikum_api.dart' show TikumApi, TikumApiException, apiProvider;
+export 'api/tikum_api.dart'
+    show
+        TikumApi,
+        TikumApiException,
+        apiProvider,
+        connectionErrorMessage,
+        tikumRetry;
+
+/// Ticks every minute so time-based states (ongoing, past the confirmation
+/// deadline, ended) move on while a screen stays open. Watch it in build.
+final minuteTickProvider = StreamProvider.autoDispose<int>(
+  (ref) => Stream.periodic(const Duration(minutes: 1), (i) => i),
+);
 
 // ---------------------------------------------------------------- me
 
@@ -927,6 +939,10 @@ class SettingsActions {
   final Ref _ref;
 
   TikumApi get _api => _ref.read(apiProvider);
+
+  /// POST /feedback {topic, message} from Help & feedback.
+  Future<void> sendFeedback(String topic, String message) =>
+      _api.post('/feedback', body: {'topic': topic, 'message': message});
 
   /// PATCH /me with the given fields only. [photoPath]: pass an asset path,
   /// or null to remove the photo; omit to keep it.

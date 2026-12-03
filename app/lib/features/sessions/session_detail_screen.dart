@@ -28,6 +28,8 @@ class SessionDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Re-checks ongoing / past-deadline states every minute.
+    ref.watch(minuteTickProvider);
     final async = ref.watch(sessionProvider(sessionId));
     final session = async.value;
 
@@ -105,8 +107,6 @@ bool _invitedByReschedule(Session s) =>
     s.myInvitation != null &&
     s.myInvitation!.isFromReschedule &&
     s.rescheduledFrom != null;
-
-String _inviteLink(Session s) => 'https://tikum.app/s/${s.id}';
 
 /// The invitation's valid-until moment (= the confirmation deadline).
 DateTime _validUntil(Session s) =>
@@ -271,7 +271,7 @@ Future<void> _run(
   String message, {
   String? actionLabel,
   VoidCallback? onAction,
-}) async {
+}) => runOnce(() async {
   try {
     await action();
     if (!context.mounted) return;
@@ -285,7 +285,7 @@ Future<void> _run(
     if (!context.mounted) return;
     showTikumToast(context, e.message);
   }
-}
+});
 
 void _toast(BuildContext context, String message) =>
     showTikumToast(context, message);
@@ -417,7 +417,7 @@ Future<void> _addToCalendar(BuildContext context, Session s) async {
     title: s.name,
     description:
         'Tikum session hosted by ${s.host.firstName}.\n'
-        '${_inviteLink(s)}',
+        '${inviteLink(s)}',
     location: '${s.placeName}, ${s.address}',
     startDate: s.startTime,
     endDate: s.endTime,
@@ -432,7 +432,7 @@ Future<void> _addToCalendar(BuildContext context, Session s) async {
 Future<void> _shareInvite(BuildContext context, Session s) async {
   final text =
       '${s.name} · ${dayTimeLabel(s.startTime)} · ${s.placeName} '
-      '${_inviteLink(s)}';
+      '${inviteLink(s)}';
   try {
     await SharePlus.instance.share(ShareParams(text: text));
   } catch (_) {
@@ -441,7 +441,7 @@ Future<void> _shareInvite(BuildContext context, Session s) async {
 }
 
 Future<void> _copyInvite(BuildContext context, Session s) async {
-  await Clipboard.setData(ClipboardData(text: _inviteLink(s)));
+  await Clipboard.setData(ClipboardData(text: inviteLink(s)));
   if (context.mounted) _toast(context, 'Invite link copied');
 }
 

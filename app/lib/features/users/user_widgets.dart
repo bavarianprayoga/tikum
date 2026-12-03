@@ -19,21 +19,24 @@ Future<bool> runWithToast(
   String? actionLabel,
   VoidCallback? onAction,
 }) async {
-  try {
-    await action();
-    if (context.mounted && message != null) {
-      showTikumToast(
-        context,
-        message,
-        actionLabel: actionLabel,
-        onAction: onAction,
-      );
+  var ok = false;
+  await runOnce(() async {
+    try {
+      await action();
+      ok = true;
+      if (context.mounted && message != null) {
+        showTikumToast(
+          context,
+          message,
+          actionLabel: actionLabel,
+          onAction: onAction,
+        );
+      }
+    } on TikumApiException catch (e) {
+      if (context.mounted) showTikumToast(context, e.message);
     }
-    return true;
-  } on TikumApiException catch (e) {
-    if (context.mounted) showTikumToast(context, e.message);
-    return false;
-  }
+  });
+  return ok;
 }
 
 /// Opens a person's profile ('/user/:id').

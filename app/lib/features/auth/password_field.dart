@@ -40,14 +40,18 @@ class _TikumPasswordFieldState extends State<TikumPasswordField> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          widget.label,
-          style: TikumText.body12Medium.copyWith(color: TikumColors.inkMuted),
+        // Read with the field (semanticLabel), not twice.
+        ExcludeSemantics(
+          child: Text(
+            widget.label,
+            style: TikumText.body12Medium.copyWith(color: TikumColors.inkMuted),
+          ),
         ),
         const SizedBox(height: 5),
         Stack(
           children: [
             TikumTextField(
+              semanticLabel: widget.label,
               hint: widget.hint,
               controller: widget.controller,
               errorText: widget.errorText,

@@ -268,7 +268,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  void _confirmBlock(ChatRoom room, String name) {
+  void _confirmBlock(ChatRoom room, String userId, String name) {
     showTikumDialog<void>(
       context,
       builder: (dialogContext) => TikumDialog(
@@ -277,8 +277,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         confirmLabel: 'Block',
         onConfirm: () async {
           Navigator.of(dialogContext).pop();
-          // Sample mode has no blocks table yet: a pending request from
-          // them is removed, and the toast confirms the block.
+          try {
+            await ref.read(socialActionsProvider).block(userId);
+          } on TikumApiException catch (e) {
+            if (mounted) showTikumToast(context, e.message);
+            return;
+          }
+          // Their pending request goes with the block.
           if (room.isRequest) {
             try {
               await ref
@@ -350,7 +355,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 tone: TikumTone.alert,
                 onTap: () {
                   close();
-                  _confirmBlock(room, name);
+                  _confirmBlock(room, other.id, name);
                 },
               ),
             ],
@@ -455,34 +460,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Widget _messages(ChatRoom room, List<ChatMessage> messages) {
-    final children = <Widget>[];
-    for (var i = 0; i < messages.length; i++) {
-      final m = messages[i];
-      if (i == 0 || !isSameJakartaDay(messages[i - 1].sentAt, m.sentAt)) {
-        children.add(TikumChatDay(chatDayLabel(m.sentAt)));
-      }
-      children.add(_message(room, m));
-    }
-    if (children.isEmpty) {
-      children.add(
-        const TikumEmptyState(
+    if (messages.isEmpty) {
+      return const SingleChildScrollView(
+        reverse: true,
+        padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: TikumEmptyState(
           icon: TikumIcons.chat,
           title: 'No messages yet',
           body: 'Say hi to start the conversation.',
         ),
       );
     }
-    // Reversed, so the newest message sits above the composer and new
-    // messages stay in view.
-    return SingleChildScrollView(
+    // Newest first, each day's label after its first message: the list is
+    // reversed, so the newest message sits above the composer, new messages
+    // stay in view and the labels land above their day. Rows are built only
+    // as they scroll in.
+    final rows = <Object>[];
+    for (var i = messages.length - 1; i >= 0; i--) {
+      final m = messages[i];
+      rows.add(m);
+      if (i == 0 || !isSameJakartaDay(messages[i - 1].sentAt, m.sentAt)) {
+        rows.add(chatDayLabel(m.sentAt));
+      }
+    }
+    return ListView.separated(
       controller: _scroll,
       reverse: true,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: children,
-      ),
+      itemCount: rows.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      itemBuilder: (context, index) => switch (rows[index]) {
+        final ChatMessage m => _message(room, m),
+        final String day => TikumChatDay(day),
+        _ => const SizedBox.shrink(),
+      },
     );
   }
 

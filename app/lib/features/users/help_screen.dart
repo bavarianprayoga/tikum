@@ -1,4 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../core/providers.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -58,15 +61,16 @@ const int _minFeedbackLength = 10;
 
 /// Help & feedback ('/settings/help'). Not in Figma: built from the existing
 /// system. Common questions (one open at a time) and a feedback card.
-class HelpScreen extends StatefulWidget {
+class HelpScreen extends ConsumerStatefulWidget {
   const HelpScreen({super.key});
 
   @override
-  State<HelpScreen> createState() => _HelpScreenState();
+  ConsumerState<HelpScreen> createState() => _HelpScreenState();
 }
 
-class _HelpScreenState extends State<HelpScreen> {
+class _HelpScreenState extends ConsumerState<HelpScreen> {
   final TextEditingController _message = TextEditingController();
+  bool _sending = false;
 
   /// Index of the open question, null = all closed.
   int? _open;
@@ -82,12 +86,23 @@ class _HelpScreenState extends State<HelpScreen> {
 
   bool get _canSend => _message.text.trim().length >= _minFeedbackLength;
 
-  void _send() {
-    if (!_canSend) return;
+  /// POST /feedback; the text stays until it is really sent.
+  Future<void> _send() async {
+    if (!_canSend || _sending) return;
     FocusScope.of(context).unfocus();
-    _message.clear();
-    setState(() {});
-    showTikumToast(context, feedbackSentMessage);
+    setState(() => _sending = true);
+    try {
+      await ref
+          .read(settingsActionsProvider)
+          .sendFeedback(_topics[_topic], _message.text.trim());
+      if (!mounted) return;
+      _message.clear();
+      showTikumToast(context, feedbackSentMessage);
+    } on TikumApiException catch (e) {
+      if (mounted) showTikumToast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   Widget _feedbackCard() {
@@ -142,7 +157,7 @@ class _HelpScreenState extends State<HelpScreen> {
                 ),
                 TikumButton(
                   label: 'Send feedback',
-                  onPressed: _canSend ? _send : null,
+                  onPressed: _canSend && !_sending ? _send : null,
                 ),
               ],
             ),

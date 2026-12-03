@@ -1,18 +1,19 @@
-/// Sample clock for milestone 2.
-///
-/// The sample data is written around one fixed moment: Friday 14 November
-/// 2025, 19:30 in Asia/Jakarta (the Figma calendar shows "Today, Fri 14 Nov").
-/// Every "now" in the data layer and the screens must come from [tikumNow].
+/// The app clock. Every "now" in the data layer and the screens must come
+/// from [tikumNow].
 library;
 
-/// 2025-11-14 19:30 Asia/Jakarta (UTC+7) = 12:30 UTC.
-final DateTime _sampleNow = DateTime.utc(2025, 11, 14, 12, 30);
+/// Where "now" comes from: the device clock. The sample backend pins it to
+/// the moment its data is written around (see `sampleNow`); the real API
+/// leaves it alone.
+DateTime Function() tikumClock = _deviceNow;
+
+DateTime _deviceNow() => DateTime.now().toUtc();
 
 /// Tests may set this to move the clock. Leave null in the app.
 DateTime? debugTikumNowOverride;
 
 /// The current moment (UTC [DateTime]).
-DateTime tikumNow() => debugTikumNowOverride ?? _sampleNow;
+DateTime tikumNow() => debugTikumNowOverride ?? tikumClock();
 
 /// Asia/Jakarta has no daylight saving time: always UTC+7.
 const Duration jakartaOffset = Duration(hours: 7);

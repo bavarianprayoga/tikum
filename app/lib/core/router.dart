@@ -41,6 +41,40 @@ import 'widgets/bars.dart';
 
 const _authRoutes = {'/login', '/signup', '/reset-password'};
 
+/// Where the sign-in state sends [uri] (null = stay). A link opened while
+/// signed out (or while the session is restored) goes to Login with
+/// `?from=`, and signing in continues there instead of Home.
+String? authRedirect(AuthState auth, Uri uri) {
+  final path = uri.path;
+  final onAuthPage = path == '/splash' || _authRoutes.contains(path);
+  final from = onAuthPage
+      ? _inAppLink(uri.queryParameters['from'])
+      : (path == '/home' || path == '/onboarding' ? null : uri.toString());
+  if (auth.initializing) {
+    return path == '/splash' ? null : _withFrom('/splash', from);
+  }
+  if (!auth.signedIn) {
+    return _authRoutes.contains(path) ? null : _withFrom('/login', from);
+  }
+  if (auth.needsOnboarding) {
+    return path == '/onboarding' ? null : '/onboarding';
+  }
+  return onAuthPage ? from ?? '/home' : null;
+}
+
+String _withFrom(String path, String? from) =>
+    from == null ? path : '$path?from=${Uri.encodeComponent(from)}';
+
+/// [from] when it is a path inside the app (never another host, never an
+/// auth page), else null.
+String? _inAppLink(String? from) {
+  if (from == null || !from.startsWith('/') || from.startsWith('//')) {
+    return null;
+  }
+  final path = Uri.parse(from).path;
+  return path == '/splash' || _authRoutes.contains(path) ? null : from;
+}
+
 const _categoryPrefix = '/discover/category/';
 
 /// Builds a new router. A function (not a global) so every test gets a fresh
@@ -52,15 +86,7 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
     refreshListenable: auth,
     redirect: (context, state) {
       final current = auth?.value;
-      if (current == null) return null;
-      final location = state.matchedLocation;
-      final onAuthRoute = _authRoutes.contains(location);
-      if (!current.signedIn) return onAuthRoute ? null : '/login';
-      if (current.needsOnboarding) {
-        return location == '/onboarding' ? null : '/onboarding';
-      }
-      if (onAuthRoute) return '/home';
-      return null;
+      return current == null ? null : authRedirect(current, state.uri);
     },
     routes: [
       StatefulShellRoute.indexedStack(
@@ -123,6 +149,7 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
           ),
         ],
       ),
+      GoRoute(path: '/splash', builder: (context, state) => const Scaffold()),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/signup',

@@ -2,12 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/api/tikum_api.dart' show tikumRetry;
 import 'core/providers.dart' show textScaleProvider;
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'features/auth/auth_state.dart';
 
-void main() => runApp(const ProviderScope(child: TikumApp()));
+void main() =>
+    runApp(const ProviderScope(retry: tikumRetry, child: TikumApp()));
 
 class TikumApp extends ConsumerStatefulWidget {
   const TikumApp({super.key});
@@ -52,7 +54,8 @@ class _TikumAppState extends ConsumerState<TikumApp> {
 }
 
 /// Applies the app-wide text size ([textScaleProvider], Settings > Text
-/// size) to everything below it.
+/// size) to everything below it, on top of the phone's own font size
+/// setting (so 1.5x on the phone and "Large" in the app gives 1.5 x 1.15).
 class TikumTextScale extends ConsumerWidget {
   const TikumTextScale({super.key, required this.child});
 
@@ -61,9 +64,10 @@ class TikumTextScale extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scale = ref.watch(textScaleProvider);
+    final system = MediaQuery.textScalerOf(context).scale(14) / 14;
     return MediaQuery(
       data: MediaQuery.of(context)
-          .copyWith(textScaler: TextScaler.linear(scale)),
+          .copyWith(textScaler: TextScaler.linear(system * scale)),
       child: child,
     );
   }

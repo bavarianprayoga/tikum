@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart';
 import '../../core/format.dart';
+import '../../core/models/models.dart' show Area;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
@@ -11,27 +12,11 @@ import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
 
-/// The sample areas (assets/sample/areas.json): (id, name).
-const List<(int, String)> sampleAreas = [
-  (1, 'Pondok Aren'),
-  (2, 'Kebayoran Baru'),
-  (3, 'Kebayoran Lama'),
-  (4, 'Mampang Prapatan'),
-  (5, 'Tanah Abang'),
-  (6, 'Kelapa Dua'),
-  (7, 'Cisauk'),
-  (8, 'Serpong Utara'),
-  (9, 'Serpong'),
-  (10, 'Tebet'),
-  (11, 'Ciputat'),
-  (12, 'Cilandak'),
-];
-
-/// Area name by id, or null.
-String? sampleAreaName(int? id) {
-  if (id == null) return null;
-  for (final (areaId, name) in sampleAreas) {
-    if (areaId == id) return name;
+/// Name of area [id] in [areas] (from [areasNearProvider]), or null when
+/// the id is unknown or the areas are not loaded yet.
+String? areaNameIn(List<Area>? areas, int? id) {
+  for (final area in areas ?? const <Area>[]) {
+    if (area.id == id) return area.name;
   }
   return null;
 }
@@ -107,7 +92,9 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   void _syncFields() {
     _start.text = _query.startTime ?? '00:00';
     _end.text = _query.endTime ?? '23:59';
-    _area.text = sampleAreaName(_query.areaId) ?? 'Any area';
+    _area.text =
+        areaNameIn(ref.read(areasNearProvider(null)).value, _query.areaId) ??
+        'Any area';
     _minFee.text = formatRupiahShort(_query.minFee ?? _feeFloor);
     _maxFee.text = formatRupiahShort(_query.maxFee ?? _feeCeiling);
   }
@@ -205,11 +192,22 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   }
 
   Future<void> _pickArea() async {
+    final List<Area> areas;
+    try {
+      areas = await ref.read(areasNearProvider(null).future);
+    } on TikumApiException catch (e) {
+      if (mounted) showTikumToast(context, e.message);
+      return;
+    }
+    if (!mounted) return;
     final picked = await showTikumSheet<int>(
       context,
       builder: (context) => _OptionsSheet(
         title: 'Area',
-        options: [(0, 'Any area'), ...sampleAreas],
+        options: [
+          (0, 'Any area'),
+          for (final area in areas) (area.id, area.name),
+        ],
         selected: _query.areaId ?? 0,
       ),
     );
@@ -433,6 +431,8 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
 
   @override
   Widget build(BuildContext context) {
+    // The area name shows once the areas have loaded.
+    ref.listen(areasNearProvider(null), (previous, next) => _syncFields());
     final result = ref.watch(sessionSearchProvider(_query));
     final count = result.hasValue ? result.requireValue.total : _lastCount;
     _lastCount = count;

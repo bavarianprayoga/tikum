@@ -1,5 +1,7 @@
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/format.dart';
 import '../../core/models/models.dart' show ChatMessage;
@@ -42,19 +44,42 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     super.dispose();
   }
 
-  void _save() => showTikumToast(context, 'Saved to your gallery');
+  /// Opens the share sheet with the shown photo or video, where saving it
+  /// to the device is one tap away.
+  // ponytail: no gallery plugin; add one when a direct save is wanted.
+  Future<void> _save(ChatMessage message) async {
+    final items = message.attachments;
+    if (items.isEmpty) return;
+    final page = _pages.hasClients ? _pages.page?.round() : null;
+    final item = items[(page ?? widget.index).clamp(0, items.length - 1)];
+    try {
+      final data = await rootBundle.load(item.filePath);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              data.buffer.asUint8List(),
+              name: item.filePath.split('/').last,
+            ),
+          ],
+        ),
+      );
+    } on Exception {
+      if (mounted) showTikumToast(context, "Couldn't open this file.");
+    }
+  }
 
-  void _openMore() {
+  void _openMore(ChatMessage message) {
     showTikumSheet<void>(
       context,
       builder: (sheetContext) => TikumSheet(
         children: [
           TikumSheetActionRow(
             icon: TikumIcons.download,
-            label: 'Save to gallery',
+            label: 'Save or share',
             onTap: () {
               Navigator.of(sheetContext).pop();
-              _save();
+              _save(message);
             },
           ),
         ],
@@ -130,6 +155,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
       );
     }
 
+    final shown = message;
     return Scaffold(
       backgroundColor: _black,
       appBar: TikumChatHeader(
@@ -138,8 +164,8 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
             ? ''
             : (message.isMine ? 'You' : message.sender.name),
         subtitle: message == null ? null : chatMediaTimeLabel(message.sentAt),
-        onDownload: message == null ? null : _save,
-        onMore: message == null ? null : _openMore,
+        onDownload: shown == null ? null : () => _save(shown),
+        onMore: shown == null ? null : () => _openMore(shown),
       ),
       body: body,
     );
