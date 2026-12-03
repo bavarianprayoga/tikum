@@ -89,8 +89,6 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
   "photo_path": null,
   "photo_url": null,
   "home_district": { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
-  "text_size": "default",
-  "theme": "dark",
   "message_permission": "everyone",
   "interests": [{ "id": 1, "name": "Sports", "slug": "sports" }],
   "created_at": "2026-11-01T03:12:44.120Z",
@@ -108,8 +106,6 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
 | --- | --- | --- |
 | `email` | string | *Computed.* From the token's `email` claim (stored in `auth.users`, not `profiles`). |
 | `home_district` | District? | From `home_district_code`. Its centre is the origin for distances when location is off. |
-| `text_size` | `small` \| `default` \| `large` \| `extra_large` | |
-| `theme` | `dark` \| `light` \| `system` | |
 | `message_permission` | `everyone` \| `friends` \| `nobody` | Who may start a direct message with this user. |
 | `interests` | Category[] | From `user_interests`. Empty when skipped at onboarding. |
 | `hosted_count` | integer | *Computed.* Finished sessions hosted. |

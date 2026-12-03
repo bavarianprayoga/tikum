@@ -180,7 +180,7 @@ Data: [social.md](../backend/api/social.md).
 | Account | Email, Change password |
 | Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). Its centre is the origin for distance when location is off, and for popular sessions nearby. |
 | Push notifications | Session updates, Reminders, Messages, Invitations & friend requests, Recommendations ([me.md § Notification settings](../backend/api/me.md#notification-settings)) |
-| Display | Text size, Theme |
+| Display | Text size, Theme. Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark. |
 | Privacy & safety | Who can message me, Blocked users (Unblock) |
 | About | Help & feedback, Terms & privacy policy |
 | | Log out, Delete account ([me.md § DELETE /me](../backend/api/me.md#delete-me)) |

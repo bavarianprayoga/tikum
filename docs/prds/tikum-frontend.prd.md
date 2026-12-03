@@ -60,7 +60,7 @@ Data shown or entered on screens uses the 3.3.4 table and column names and these
 | `invitations.source` / `status` | `reschedule`, `friend` / `pending`, `accepted`, `declined`, `expired` |
 | `chat_rooms.type` / `request_status` | `session`, `direct`, `group` / `pending`, `accepted`, `declined` |
 | `friendships.status` | `pending`, `accepted` |
-| `profiles.theme` / `message_permission` | `dark`, `light`, `system` / `everyone`, `friends`, `nobody` |
+| `profiles.message_permission` | `everyone`, `friends`, `nobody` |
 | `notification_settings.type` | `session_updates`, `reminders`, `messages`, `invitations`, `recommendations` |
 
 Screen data maps to the API operations in 3.3.4 Tabel 3.38 (e.g. Home ↔ `GET /home`, session detail ↔ `GET /sessions/{id}`).

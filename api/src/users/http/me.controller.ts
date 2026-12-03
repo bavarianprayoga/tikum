@@ -68,8 +68,6 @@ export class MeController {
       name: body.name,
       photoPath: body.photo_path,
       homeDistrictCode: body.home_district_code,
-      textSize: body.text_size,
-      theme: body.theme,
       messagePermission: body.message_permission,
       interestIds: body.interest_category_ids,
     });

@@ -146,8 +146,6 @@ export interface Profiles {
   message_permission: Generated<string>;
   name: string;
   photo_path: string | null;
-  text_size: Generated<string>;
-  theme: Generated<string>;
   username: string;
 }
 

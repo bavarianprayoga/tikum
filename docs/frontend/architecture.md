@@ -41,6 +41,7 @@ Firebase is configured with `flutterfire configure`, which writes `android/app/g
 | Push | [`firebase_messaging`](https://pub.dev/packages/firebase_messaging), [`flutter_local_notifications`](https://pub.dev/packages/flutter_local_notifications) | FCM token and messages; notification channels and foreground display. |
 | Media | [`image_picker`](https://pub.dev/packages/image_picker) | Uses the Android Photo Picker, so no storage permission. Compression and video thumbnails need a further package, to be chosen with the chat media [open item](../README.md#open-items). |
 | Calendar, share | `add_2_calendar`, `share_plus` | Calendar insert intent, which works with any calendar app and needs no calendar permission. |
+| Display settings | [`shared_preferences`](https://pub.dev/packages/shared_preferences) | `SharedPreferencesWithCache` with the keys `text_size` and `theme`, opened in `main()` before the first frame so both apply from the start. The older `SharedPreferences` API is "a legacy API that will be deprecated in the future" ([usage](https://pub.dev/packages/shared_preferences#sharedpreferences-vs-sharedpreferencesasync-vs-sharedpreferenceswithcache)). |
 | Client ids | [`uuid`](https://pub.dev/packages/uuid) | v4 ids for messages ([chats.md](../backend/api/chats.md#post-chatsidmessages)). |
 
 ## Authentication

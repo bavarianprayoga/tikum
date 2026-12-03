@@ -1,7 +1,5 @@
 import { DomainError } from '../../common/domain-error.js';
 
-export type TextSize = 'small' | 'default' | 'large' | 'extra_large';
-export type Theme = 'dark' | 'light' | 'system';
 export type MessagePermission = 'everyone' | 'friends' | 'nobody';
 
 export interface ProfileState {
@@ -10,8 +8,6 @@ export interface ProfileState {
   name: string;
   photoPath: string | null;
   homeDistrictCode: string | null;
-  textSize: TextSize;
-  theme: Theme;
   messagePermission: MessagePermission;
   interestIds: number[];
 }
@@ -93,8 +89,6 @@ export class Profile {
       name: fields.name,
       photoPath: null,
       homeDistrictCode: fields.homeDistrictCode,
-      textSize: 'default',
-      theme: 'dark',
       messagePermission: 'everyone',
       interestIds: fields.interestIds,
     });
