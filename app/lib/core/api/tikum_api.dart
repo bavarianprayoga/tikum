@@ -7,6 +7,9 @@ import 'sample_backend.dart';
 const String connectionErrorMessage =
     "Couldn't reach Tikum. Check your connection and try again.";
 
+/// Shown for an API error the app has no copy for.
+const String genericErrorMessage = 'Something went wrong. Try again.';
+
 /// One invalid field of a `400 VALIDATION_FAILED` answer (conventions.md §
 /// Errors): `path` names the field, e.g. `['address']`.
 class ApiIssue {
@@ -20,23 +23,27 @@ class ApiIssue {
   String toString() => 'ApiIssue(${path.join('.')}: $code)';
 }
 
-/// Error returned by the Tikum API (HTTP status, message, and the API's
-/// stable `code`). [statusCode] 0 means the request got no answer
-/// ([connectionErrorMessage]).
+/// Error returned by the Tikum API. [statusCode] 0 means the request got no
+/// answer ([connectionErrorMessage]).
 ///
-/// The sample backend sets `statusCode` and `message` only. Answers from the
-/// API also carry `code`, which the UI picks its copy by; `message` is never
-/// shown for those (docs/frontend/architecture.md § API client).
+/// [message] is what the screens show: the sample backend's text, or for an
+/// answer from the API the app's copy for its [code] (`apiErrorCopy` in
+/// api_client.dart). The API's own English `message` is kept in [detail] for
+/// logs and never shown (docs/backend/api/conventions.md § Errors).
 class TikumApiException implements Exception {
   const TikumApiException(
     this.statusCode,
     this.message, {
     this.code,
+    this.detail,
     this.issues = const [],
   });
 
   final int statusCode;
   final String message;
+
+  /// The API's own `message`, for logs; `null` from the sample backend.
+  final String? detail;
 
   /// `VALIDATION_FAILED`, `NOT_FOUND`, `PROFILE_REQUIRED`, …; `null` from the
   /// sample backend.
@@ -50,7 +57,8 @@ class TikumApiException implements Exception {
 
   @override
   String toString() =>
-      'TikumApiException($statusCode${code == null ? '' : ' $code'}): $message';
+      'TikumApiException($statusCode${code == null ? '' : ' $code'}): '
+      '${detail ?? message}';
 }
 
 /// Sends one request to the API: `ApiClient`, or a fake in tests.

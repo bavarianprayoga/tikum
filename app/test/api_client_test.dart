@@ -180,6 +180,8 @@ void main() {
     final error = await failure(client.request('POST', '/sessions'));
     expect(error.statusCode, 400);
     expect(error.code, 'VALIDATION_FAILED');
+    expect(error.message, apiErrorCopy['VALIDATION_FAILED']);
+    expect(error.detail, 'Invalid request');
     expect(error.issues.map((i) => i.path), [
       ['address'],
       ['participants', '0'],
@@ -187,6 +189,17 @@ void main() {
     expect(error.issues.map((i) => i.code), ['too_small', 'invalid_type']);
     expect(tokens.refreshes, 0);
   });
+
+  test(
+    'a code without copy shows the generic copy, never the API message',
+    () async {
+      adapter.reply(500, {'code': 'INTERNAL_ERROR', 'message': 'db exploded'});
+
+      final error = await failure(client.request('GET', '/me'));
+      expect(error.message, genericErrorMessage);
+      expect(error.detail, 'db exploded');
+    },
+  );
 
   test('403 PROFILE_REQUIRED asks for onboarding', () async {
     adapter.reply(403, {'code': 'PROFILE_REQUIRED', 'message': 'no profile'});

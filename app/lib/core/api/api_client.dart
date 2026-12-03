@@ -15,6 +15,47 @@ abstract interface class AuthTokens {
   Future<void> signOut();
 }
 
+/// What the app says for each API error `code` (conventions.md § Error
+/// codes). The API's own `message` is English for logs and never shown.
+/// Codes only a client bug causes (`BAD_REQUEST`, `MESSAGE_ID_CONFLICT`),
+/// `INTERNAL_ERROR` and any code added later get [genericErrorMessage].
+const Map<String, String> apiErrorCopy = {
+  'VALIDATION_FAILED': 'Some details need fixing. Check them and try again.',
+  'LOCATION_REQUIRED':
+      'Turn on location or set your home area to sort by distance.',
+  'AREA_NOT_NEAR_PIN': "Pick an area near the session's location.",
+  'INVALID_FILE_PATH': "That file couldn't be used. Upload it again.",
+  'UNAUTHENTICATED': 'Your login has expired. Log in again.',
+  'PROFILE_REQUIRED': 'Finish setting up your profile first.',
+  'PROFILE_NOT_FOUND': 'Finish setting up your profile first.',
+  'NOT_HOST': 'Only the host can do this.',
+  'NOT_FRIEND_OF_HOST': "Only the host's friends can join this session.",
+  'NOT_FRIENDS': 'You can only do this with your friends.',
+  'MESSAGE_NOT_ALLOWED': "You can't message this person.",
+  'MESSAGE_REQUEST_DECLINED': 'This person declined your message request.',
+  'NOT_FOUND': "This isn't available anymore.",
+  'PROFILE_EXISTS': 'Your profile is already set up.',
+  'USERNAME_TAKEN': 'This username is taken. Try another one.',
+  'SESSION_NOT_JOINABLE': 'This session is not taking place.',
+  'SESSION_FULL': 'This session is full.',
+  'DEADLINE_PASSED': 'The confirmation deadline has passed.',
+  'REQUEST_REJECTED': 'The host declined your request to join.',
+  'REQUEST_NOT_PENDING': 'This request was already answered.',
+  'HOST_CANNOT_LEAVE': 'The host cannot leave. Cancel the session instead.',
+  'SESSION_NOT_EDITABLE': "This session can't be edited anymore.",
+  'IMPORTANT_CHANGE': 'These changes need a new session.',
+  'SESSION_NOT_CANCELLABLE': "This session can't be cancelled anymore.",
+  'SESSION_NOT_RESCHEDULABLE': "This session can't be rescheduled.",
+  'NOT_A_DRAFT': 'Only drafts can be deleted. Cancel the session instead.',
+  'INVITATION_EXPIRED': 'This invitation has expired.',
+  'INVALID_TRANSITION': 'This was already updated. Refresh and try again.',
+  'ATTENDANCE_WINDOW_CLOSED':
+      'Attendance can be marked from the start until 48 hours after the end.',
+  'CHAT_ARCHIVED': 'This chat is archived and read-only.',
+  'ALREADY_FRIENDS': "You're already friends.",
+  'UPSTREAM_UNAVAILABLE': "Maps aren't responding. Try again in a moment.",
+};
+
 /// The Tikum API over HTTP (docs/frontend/architecture.md § API client).
 ///
 /// - Base URL `${apiUrl}/v1`, bearer token from [AuthTokens] on every request.
@@ -66,10 +107,11 @@ class ApiClient implements ApiTransport {
       }
     }
     await tokens.signOut();
-    throw const TikumApiException(
+    throw TikumApiException(
       401,
-      'The session could not be refreshed',
+      apiErrorCopy['UNAUTHENTICATED']!,
       code: 'UNAUTHENTICATED',
+      detail: 'The session could not be refreshed',
     );
   }
 
@@ -110,8 +152,9 @@ class ApiClient implements ApiTransport {
     }
     return TikumApiException(
       response.statusCode ?? 0,
-      json['message'] as String? ?? 'HTTP ${response.statusCode}',
+      apiErrorCopy[code] ?? genericErrorMessage,
       code: code,
+      detail: json['message'] as String? ?? 'HTTP ${response.statusCode}',
       issues: [
         for (final issue in json['issues'] as List<Object?>? ?? const [])
           if (issue is Map<String, dynamic>)

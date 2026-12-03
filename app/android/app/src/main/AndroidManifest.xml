@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Supabase Auth and the Tikum API. The debug and profile manifests add
+         it too; a release build only gets it from here. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="tikum"
         android:name="${applicationName}"
