@@ -175,13 +175,6 @@ describe('Sessions (e2e)', () => {
       .execute();
   }
 
-  const speaks = (user: TestUser, language: 'en' | 'id') =>
-    db
-      .updateTable('profiles')
-      .set({ language })
-      .where('id', '=', user.id)
-      .execute();
-
   const notificationsOf = (sessionId: string) =>
     db
       .selectFrom('notifications')
@@ -198,6 +191,24 @@ describe('Sessions (e2e)', () => {
     `
       .execute(db)
       .then((result) => result.rows);
+
+  /** The `notification-delivery` jobs of the session's notifications, by notification id. */
+  const deliveryJobs = (sessionId: string) =>
+    sql<{ notification_id: string }>`
+      select j.data->>'notification_id' as notification_id from pgboss.job j
+      join notifications n on n.id::text = j.data->>'notification_id'
+      where j.name = 'notification-delivery' and n.session_id = ${sessionId}
+    `
+      .execute(db)
+      .then((result) => result.rows.map((r) => r.notification_id).sort());
+
+  const notificationIds = (sessionId: string) =>
+    db
+      .selectFrom('notifications')
+      .select('id')
+      .where('session_id', '=', sessionId)
+      .execute()
+      .then((rows) => rows.map((r) => r.id).sort());
 
   const statusOf = (sessionId: string) =>
     db
@@ -945,11 +956,10 @@ describe('Sessions (e2e)', () => {
       );
     });
 
-    it('notifies joined participants and pending requesters of an edit in their language, not the host, and not for an edit that changes nothing', async () => {
+    it('notifies joined participants and pending requesters of an edit, not the host, and not for an edit that changes nothing', async () => {
       const host = await onboarded();
       const joined = await onboarded();
       const requester = await onboarded();
-      await speaks(joined, 'id');
       const session = await create(host);
       await participate(session.id, joined, 'joined');
       await participate(session.id, requester, 'pending');
@@ -962,7 +972,7 @@ describe('Sessions (e2e)', () => {
           user_id: joined.id,
           actor_id: host.id,
           type: 'session_updated',
-          content: 'Host memperbarui Doubles Night.',
+          content: 'The host updated Doubles Night.',
         },
         {
           user_id: requester.id,
@@ -972,6 +982,9 @@ describe('Sessions (e2e)', () => {
         },
       ]);
       await expect(notificationsOf(session.id)).resolves.toEqual(expected);
+      const delivered = await deliveryJobs(session.id);
+      expect(delivered).toHaveLength(2);
+      expect(delivered).toEqual(await notificationIds(session.id));
 
       await as(host)
         .patch(`/v1/sessions/${session.id}`, {
@@ -980,6 +993,7 @@ describe('Sessions (e2e)', () => {
         })
         .expect(200);
       await expect(notificationsOf(session.id)).resolves.toEqual(expected);
+      await expect(deliveryJobs(session.id)).resolves.toEqual(delivered);
     });
 
     /** A published session with a joined participant and a requester, its deadline 1 minute ago. */
@@ -1007,7 +1021,6 @@ describe('Sessions (e2e)', () => {
       const { host, joined, requester, session, data } = await pastDeadline({
         min_participants: 2,
       });
-      await speaks(requester, 'id');
       await jobs.confirmationDeadline(data);
 
       await expect(statusOf(session.id)).resolves.toEqual({
@@ -1027,8 +1040,7 @@ describe('Sessions (e2e)', () => {
           user_id: requester.id,
           actor_id: null,
           type: 'request_expired',
-          content:
-            'Permintaanmu untuk bergabung ke Badminton Doubles kedaluwarsa.',
+          content: 'Your request to join Badminton Doubles expired.',
         },
         ...byUser(
           [host, joined].map((u) => ({
@@ -1042,8 +1054,13 @@ describe('Sessions (e2e)', () => {
         ),
       ]);
 
+      const delivered = await deliveryJobs(session.id);
+      expect(delivered).toHaveLength(3);
+      expect(delivered).toEqual(await notificationIds(session.id));
+
       await jobs.confirmationDeadline(data);
       await expect(notificationsOf(session.id)).resolves.toEqual(rows);
+      await expect(deliveryJobs(session.id)).resolves.toEqual(delivered);
     });
 
     it('only expires requests when an edit confirmed the session before the deadline job ran', async () => {
@@ -1219,7 +1236,6 @@ describe('Sessions (e2e)', () => {
     it('reminds the host and joined participants once, and drops a reminder more than 15 minutes late', async () => {
       const host = await onboarded();
       const joined = await onboarded();
-      await speaks(joined, 'id');
       const session = await create(host);
       await participate(session.id, joined, 'joined');
       // start_24h became due a minute ago.
@@ -1260,11 +1276,47 @@ describe('Sessions (e2e)', () => {
             actor_id: null,
             type: 'session_reminder',
             content: expect.stringMatching(
-              /^Badminton Doubles dimulai \w{3}, \d{1,2} \w{3} pukul \d{2}\.\d{2}\.$/,
+              /^Badminton Doubles starts \w{3} \d{1,2} \w{3} at \d{2}:\d{2}\.$/,
             ),
           },
         ]),
       );
+    });
+
+    it('sends two reminder kinds due at the same instant', async () => {
+      const host = await onboarded();
+      const joined = await onboarded();
+      const session = await create(host);
+      await participate(session.id, joined, 'joined');
+      // A deadline 21 hours before the start: deadline_3h and start_24h
+      // both became due a minute ago.
+      const start = new Date(Date.now() + 24 * HOUR - 60_000);
+      await db
+        .updateTable('sessions')
+        .set({
+          start_time: start,
+          end_time: new Date(start.getTime() + 2 * HOUR),
+          confirmation_deadline: new Date(start.getTime() - 21 * HOUR),
+        })
+        .where('id', '=', session.id)
+        .execute();
+      const expected_at = new Date(start.getTime() - 24 * HOUR).toISOString();
+
+      for (const kind of ['deadline_3h', 'start_24h'] as const)
+        await jobs.reminder(
+          { session_id: session.id, expected_at, kind },
+          new Date(),
+        );
+      const rows = await notificationsOf(session.id);
+      expect(rows.map((r) => r.user_id).sort()).toEqual(
+        [host.id, host.id, joined.id, joined.id].sort(),
+      );
+      for (const user of [host, joined])
+        expect(
+          new Set(
+            rows.filter((r) => r.user_id === user.id).map((r) => r.content),
+          ).size,
+        ).toBe(2);
     });
   });
 
@@ -1437,7 +1489,6 @@ describe('Sessions (e2e)', () => {
         const host = await onboarded();
         const guest = await onboarded();
         await named(guest, 'Kevin');
-        await speaks(host, 'id');
         const session = await create(host, { privacy: 'open' });
         const room = session.chat_room_id as string;
 
@@ -1465,7 +1516,7 @@ describe('Sessions (e2e)', () => {
             user_id: host.id,
             actor_id: guest.id,
             type: 'participant_joined',
-            content: 'Kevin bergabung ke Badminton Doubles.',
+            content: 'Kevin joined Badminton Doubles.',
           },
         ];
         await expect(notificationsOf(session.id)).resolves.toEqual(joined);
@@ -1712,7 +1763,6 @@ describe('Sessions (e2e)', () => {
         const goes = await onboarded();
         await named(goes, 'Bima');
         await named(stays, 'Sari');
-        await speaks(stays, 'id');
         // 125000 split with a minimum of 2: 41667 each for 3, 62500 for 2.
         const session = await create(host, {
           privacy: 'open',
@@ -1761,7 +1811,7 @@ describe('Sessions (e2e)', () => {
               user_id: stays.id,
               actor_id: goes.id,
               type: 'price_changed',
-              content: 'Badminton Doubles sekarang Rp62,5 rb per orang.',
+              content: 'Badminton Doubles now costs Rp62.5k per person.',
             },
           ]),
         ]);
@@ -1878,6 +1928,7 @@ describe('Sessions (e2e)', () => {
             attended: null,
             is_host: true,
             attendance: { attended_count: 0, recorded_count: 0 },
+            mutual_friends_count: 0,
           },
           expect.objectContaining({
             user: expect.objectContaining({ id: guest.id }),
@@ -1918,6 +1969,100 @@ describe('Sessions (e2e)', () => {
           .get(`/v1/sessions/${draft.id}/participants`)
           .expect(404);
       });
+      it('gives the session host their record and each participant the mutual friends they share with the caller', async () => {
+        const host = await onboarded();
+        const other = await onboarded();
+        const requester = await onboarded();
+        const [shared1, shared2, hostOnly] = await Promise.all([
+          onboarded(),
+          onboarded(),
+          onboarded(),
+        ]);
+        for (const friend of [shared1, shared2, hostOnly])
+          await befriend(host, friend);
+        await befriend(requester, shared1);
+        await befriend(shared2, requester);
+
+        // Hosted: 2 finished, 1 cancelled, and the open session below.
+        for (const values of [
+          { status: 'finished' },
+          { status: 'finished' },
+          { status: 'cancelled', cancel_reason: 'Rain' },
+        ])
+          await setSession((await create(host)).id, values);
+        // As a participant elsewhere: attended 1 of 2 recorded; unrecorded
+        // and the host's own marks don't count.
+        for (const attended of [true, false, null]) {
+          const elsewhere = await create(other);
+          await participate(elsewhere.id, host, 'joined');
+          await db
+            .updateTable('participations')
+            .set({ attended })
+            .where('session_id', '=', elsewhere.id)
+            .where('user_id', '=', host.id)
+            .execute();
+        }
+        const session = await create(host);
+        await db
+          .updateTable('participations')
+          .set({ attended: true })
+          .where('session_id', '=', session.id)
+          .where('user_id', '=', host.id)
+          .execute();
+        const record = {
+          attendance: { attended_count: 1, recorded_count: 2 },
+          hosted_count: 2,
+        };
+
+        const { body: seen } = await as(requester)
+          .get(`/v1/sessions/${session.id}`)
+          .expect(200);
+        expect(seen.host).toEqual({
+          id: host.id,
+          username: expect.any(String),
+          name: 'Test',
+          photo_path: null,
+          photo_url: null,
+          is_friend: false,
+          ...record,
+        });
+        // Mutations return the same Session.
+        const { body: joined } = await join(requester, session.id).expect(200);
+        expect(joined.host).toMatchObject(record);
+
+        const { body } = await as(host)
+          .get(`/v1/sessions/${session.id}/participants`)
+          .expect(200);
+        expect(body.joined).toEqual([
+          expect.objectContaining({
+            user: expect.objectContaining({ id: host.id }),
+            mutual_friends_count: 0,
+          }),
+        ]);
+        expect(body.requests).toEqual([
+          expect.objectContaining({
+            user: expect.objectContaining({ id: requester.id }),
+            mutual_friends_count: 2,
+          }),
+        ]);
+
+        // Other people in a session stay plain ProfileSummary.
+        await as(host)
+          .post(`/v1/sessions/${session.id}/invitations`, {
+            user_ids: [shared1.id],
+          })
+          .expect(201);
+        const { body: invited } = await as(shared1)
+          .get(`/v1/sessions/${session.id}`)
+          .expect(200);
+        expect(invited.host).toMatchObject(record);
+        expect(invited.my_invitation.invited_by).not.toHaveProperty(
+          'hosted_count',
+        );
+        expect(invited.participants_preview[0]).not.toHaveProperty(
+          'attendance',
+        );
+      });
     });
 
     describe('PATCH /sessions/{id}/participants/{user_id}', () => {
@@ -1925,7 +2070,6 @@ describe('Sessions (e2e)', () => {
         const host = await onboarded();
         const first = await onboarded();
         const second = await onboarded();
-        await speaks(first, 'id');
         const session = await create(host, {
           min_participants: 2,
           max_participants: 2,
@@ -1977,8 +2121,7 @@ describe('Sessions (e2e)', () => {
             user_id: first.id,
             actor_id: host.id,
             type: 'request_approved',
-            content:
-              'Permintaanmu untuk bergabung ke Badminton Doubles disetujui.',
+            content: 'Your request to join Badminton Doubles was approved.',
           },
           {
             user_id: second.id,
@@ -2077,7 +2220,6 @@ describe('Sessions (e2e)', () => {
         );
         for (const friend of [fresh, joined, invited, requester])
           await befriend(host, friend);
-        await speaks(fresh, 'id');
         const session = await create(host);
         await participate(session.id, joined, 'joined');
         await participate(session.id, requester, 'pending');
@@ -2127,7 +2269,7 @@ describe('Sessions (e2e)', () => {
           user_id: fresh.id,
           actor_id: host.id,
           type: 'invitation',
-          content: 'Tika mengundangmu ke Badminton Doubles.',
+          content: 'Tika invited you to Badminton Doubles.',
         });
         await expect(ofType(session.id, 'invitation')).resolves.toHaveLength(2);
         await invite([fresh.id]).expect(201, { items: [] });

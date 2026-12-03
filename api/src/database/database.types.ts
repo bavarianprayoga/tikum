@@ -94,6 +94,7 @@ export interface MessageAttachments {
   id: Generated<string>;
   media_type: string;
   message_id: string;
+  position: number;
   thumbnail_path: string | null;
   width: number | null;
 }
@@ -122,7 +123,6 @@ export interface Notifications {
 }
 
 export interface NotificationSettings {
-  channel: string;
   is_enabled: boolean;
   type: string;
   user_id: string;
@@ -143,12 +143,9 @@ export interface Profiles {
   deleted_at: Timestamp | null;
   home_district_code: string | null;
   id: string;
-  language: Generated<string>;
   message_permission: Generated<string>;
   name: string;
   photo_path: string | null;
-  text_size: Generated<string>;
-  theme: Generated<string>;
   username: string;
 }
 
@@ -163,6 +160,12 @@ export interface Reports {
   session_id: string | null;
   status: Generated<string>;
   user_id: string | null;
+}
+
+export interface SessionReminders {
+  expected_at: Timestamp;
+  kind: string;
+  session_id: string;
 }
 
 export interface Sessions {
@@ -218,6 +221,7 @@ export interface DB {
   participations: Participations;
   profiles: Profiles;
   reports: Reports;
+  session_reminders: SessionReminders;
   sessions: Sessions;
   user_interests: UserInterests;
 }

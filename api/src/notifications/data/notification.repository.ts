@@ -1,62 +1,111 @@
 import { Injectable } from '@nestjs/common';
 import type { Executor } from '../../database/executor.js';
+import { JobScheduler } from '../../jobs/job-scheduler.js';
 import { blockedEitherWay } from '../../sessions/data/session.query.js';
-import type { Language } from '../../users/domain/profile.js';
-import { TAB_TYPES, type Tab } from '../domain/notification.js';
+import type { NotificationType as SettingsType } from '../../users/domain/notification-setting.js';
+import {
+  TAB_TYPES,
+  type NotificationType,
+  type Tab,
+} from '../domain/notification.js';
 import type {
   NewNotification,
-  NoticeEvent,
   Recipient,
 } from '../domain/notification-factory.js';
+import type { DeliveredNotification } from '../domain/push.js';
 
-/** `notifications` rows, the recipients' languages they're rendered in, and read marks. */
+/**
+ * `notifications` rows, the recipients' display names, read marks, and what
+ * push delivery reads and deletes (`device_tokens`).
+ */
 @Injectable()
 export class NotificationRepository {
-  /** The users' languages and display names. */
+  constructor(private readonly scheduler: JobScheduler) {}
+
+  /** The users and their display names. */
   async recipients(
     db: Executor,
     userIds: readonly string[],
   ): Promise<(Recipient & { name: string })[]> {
-    const rows = await db
+    return db
       .selectFrom('profiles')
-      .select(['id', 'language', 'name'])
+      .select(['id', 'name'])
       .where('id', 'in', userIds)
       .execute();
-    return rows.map((r) => ({
-      id: r.id,
-      language: r.language as Language,
-      name: r.name,
-    }));
   }
 
   /**
-   * The one insert path for notifications. Slice 10 enqueues
-   * `notification-delivery` here, in the same transaction
+   * The one insert path for notifications, with a `notification-delivery`
+   * job per row in the same transaction
    * (docs/backend/notifications.md § How a notification is created).
    */
   async insert(db: Executor, rows: readonly NewNotification[]): Promise<void> {
-    await db
+    const inserted = await db
       .insertInto('notifications')
       .values([...rows])
+      .returning('id')
       .execute();
+    await this.scheduler.deliverNotifications(
+      db,
+      inserted.map((r) => r.id),
+    );
   }
 
-  /** Whether a notification of `type` about the session was created at or after `since`. */
-  async existsSince(
+  /** The notification with its recipient and session name, or `null` when it's gone. */
+  async findForDelivery(
     db: Executor,
-    sessionId: string,
-    type: NoticeEvent['type'],
-    since: Date,
-  ): Promise<boolean> {
+    id: string,
+  ): Promise<(DeliveredNotification & { userId: string }) | null> {
     const row = await db
-      .selectFrom('notifications')
-      .select('id')
-      .where('session_id', '=', sessionId)
-      .where('type', '=', type)
-      .where('sent_at', '>=', since)
-      .limit(1)
+      .selectFrom('notifications as n')
+      .leftJoin('sessions as s', 's.id', 'n.session_id')
+      .select([
+        'n.id',
+        'n.user_id',
+        'n.type',
+        'n.content',
+        'n.session_id',
+        's.name as session_name',
+      ])
+      .where('n.id', '=', id)
       .executeTakeFirst();
-    return row !== undefined;
+    if (!row) return null;
+    return {
+      id: row.id,
+      userId: row.user_id,
+      type: row.type as NotificationType,
+      content: row.content,
+      // A notified session is published, and published sessions have a name.
+      session:
+        row.session_id === null
+          ? null
+          : { id: row.session_id, name: row.session_name! },
+    };
+  }
+
+  /** The user's device tokens when their `push` toggle of `settingsType` is on. */
+  async pushTokens(
+    db: Executor,
+    userId: string,
+    settingsType: SettingsType,
+  ): Promise<string[]> {
+    const rows = await db
+      .selectFrom('device_tokens as t')
+      .innerJoin('notification_settings as ns', (join) =>
+        join
+          .onRef('ns.user_id', '=', 't.user_id')
+          .on('ns.type', '=', settingsType)
+          .on('ns.is_enabled', '=', true),
+      )
+      .select('t.token')
+      .where('t.user_id', '=', userId)
+      .execute();
+    return rows.map((r) => r.token);
+  }
+
+  /** Deletes tokens FCM no longer accepts, whoever holds them. */
+  async deleteTokens(db: Executor, tokens: readonly string[]): Promise<void> {
+    await db.deleteFrom('device_tokens').where('token', 'in', tokens).execute();
   }
 
   /**

@@ -212,6 +212,58 @@ describe('SessionQuery', () => {
       });
     }));
 
+  it('gives the host their hosted count and attendance record outside their own sessions', () =>
+    rolledBack(async (trx) => {
+      const area = await fixtureArea(trx);
+      const [host, other, viewer] = await Promise.all(
+        ['host', 'other', 'viewer'].map((u) => createUser(trx, u)),
+      );
+      const id = await insertSession(trx, host, area);
+      // Hosted: 2 finished; open, cancelled and draft sessions don't count.
+      for (const overrides of [
+        { status: 'finished' },
+        { status: 'finished' },
+        { status: 'cancelled', cancel_reason: 'Rain' },
+        { status: 'draft' },
+      ])
+        await insertSession(trx, host, area, overrides);
+      // Marks on the host's own sessions don't count: 3 of 4 recorded elsewhere.
+      await trx
+        .insertInto('participations')
+        .values({
+          session_id: id,
+          user_id: host,
+          status: 'joined',
+          joined_at: '2026-11-01T00:00:00Z',
+          attended: true,
+        })
+        .execute();
+      for (const attended of [true, true, false, null, true]) {
+        const elsewhere = await insertSession(trx, other, area, {
+          status: 'finished',
+        });
+        await trx
+          .insertInto('participations')
+          .values({
+            session_id: elsewhere,
+            user_id: host,
+            status: 'joined',
+            joined_at: '2026-11-01T00:00:00Z',
+            attended,
+          })
+          .execute();
+      }
+
+      await expect(query.find(trx, id, as(viewer))).resolves.toMatchObject({
+        host: {
+          id: host,
+          hosted_count: 2,
+          attended_count: 3,
+          recorded_count: 4,
+        },
+      });
+    }));
+
   it('returns the latest invitation while it is pending or declined and the session joinable', () =>
     rolledBack(async (trx) => {
       const area = await fixtureArea(trx);
@@ -631,6 +683,57 @@ describe('ParticipantQuery', () => {
       ]);
     }));
 
+  it('counts the friends each participant shares with the caller, 0 on the caller’s own entry', () =>
+    rolledBack(async (trx) => {
+      const area = await fixtureArea(trx);
+      const [host, requester, shared1, shared2, hostOnly, requesterOnly] =
+        await Promise.all(
+          [
+            'host',
+            'requester',
+            'shared1',
+            'shared2',
+            'hostonly',
+            'requesteronly',
+          ].map((u) => createUser(trx, u)),
+        );
+      const id = await insertSession(trx, host, area);
+      await join(trx, id, host, 'joined');
+      await join(trx, id, requester, 'pending');
+      for (const friend of [shared1, shared2, hostOnly])
+        await befriend(trx, host, friend);
+      await befriend(trx, requester, shared1);
+      await befriend(trx, shared2, requester);
+      await befriend(trx, requester, requesterOnly);
+      // A pending friendship isn't a mutual friend.
+      const pending = await createUser(trx, 'pending');
+      await befriend(trx, host, pending);
+      await trx
+        .insertInto('friendships')
+        .values({
+          requester_id: requester,
+          addressee_id: pending,
+          status: 'pending',
+        })
+        .execute();
+
+      await expect(
+        participants.participants(trx, id, host, { status: 'pending' }),
+      ).resolves.toMatchObject([
+        { user: { id: requester }, mutual_friends_count: 2 },
+      ]);
+      await expect(
+        participants.participants(trx, id, host, { status: 'joined' }),
+      ).resolves.toMatchObject([
+        { user: { id: host }, mutual_friends_count: 0 },
+      ]);
+      await expect(
+        participants.participants(trx, id, requester, { status: 'joined' }),
+      ).resolves.toMatchObject([
+        { user: { id: host }, mutual_friends_count: 2 },
+      ]);
+    }));
+
   it('lists pending invitations oldest first with the invited user', () =>
     rolledBack(async (trx) => {
       const area = await fixtureArea(trx);
@@ -774,4 +877,25 @@ describe('PgBossJobScheduler', () => {
         }),
       ]);
     }));
+
+  it('schedules storage-orphans daily at 03:00 Jakarta time with its retry policy', async () => {
+    const { rows: queues } = await sql`
+      select retry_limit, retry_delay, retry_backoff, expire_seconds
+      from pgboss.queue where name = 'storage-orphans'
+    `.execute(db);
+    expect(queues).toEqual([
+      {
+        retry_limit: 1,
+        retry_delay: 600,
+        retry_backoff: false,
+        expire_seconds: 1800,
+      },
+    ]);
+    const { rows: schedules } = await sql`
+      select cron, timezone from pgboss.schedule where name = 'storage-orphans'
+    `.execute(db);
+    expect(schedules).toEqual([
+      { cron: '0 3 * * *', timezone: 'Asia/Jakarta' },
+    ]);
+  });
 });

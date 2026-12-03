@@ -8,6 +8,10 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
 import type { Database } from '../src/database/executor.js';
+import {
+  PlaceNotFound,
+  PlacesProvider,
+} from '../src/reference/domain/places-provider.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
@@ -18,6 +22,8 @@ const DISTRICT = {
   city: 'Kota Uji',
   city_label: 'Test City',
 };
+const HOUR = 60 * 60 * 1000;
+const PIN = { lat: -6.2722, lng: 106.7183 };
 const storage = new StorageClient(`${SUPABASE_URL}/storage/v1`, {
   apikey: SECRET_KEY,
 });
@@ -48,7 +54,16 @@ async function signUp(): Promise<TestUser> {
 describe('Account (e2e)', () => {
   let app: INestApplication<App>;
   let db: Kysely<Database>;
+  let nearArea: number;
   const users: TestUser[] = [];
+  // POST /sessions asks Google for the pin's area; no test calls Google.
+  const places = {
+    autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
+    details: vi.fn<PlacesProvider['details']>(),
+    locate: vi
+      .fn<PlacesProvider['locate']>()
+      .mockRejectedValue(new PlaceNotFound()),
+  };
 
   async function user(): Promise<TestUser> {
     const created = await signUp();
@@ -79,6 +94,31 @@ describe('Account (e2e)', () => {
     return caller;
   }
 
+  /** A published session starting in 3 days, `open` unless `privacy` says otherwise. */
+  async function publish(host: TestUser, privacy = 'open'): Promise<string> {
+    const start = new Date(Date.now() + 72 * HOUR);
+    start.setUTCMinutes(0, 0, 0);
+    const { body } = await as(host)
+      .post('/v1/sessions', {
+        status: 'open',
+        name: 'Badminton Doubles',
+        category_id: 1,
+        start_time: start.toISOString(),
+        end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
+        place_name: 'GOR Bintaro',
+        address: 'Jl. Bintaro Utama 3A',
+        location: PIN,
+        area_id: nearArea,
+        fee_type: 'free',
+        min_participants: 2,
+        max_participants: 10,
+        privacy,
+        auto_cancel: false,
+      })
+      .expect(201);
+    return body.id as string;
+  }
+
   async function uploadAvatar(caller: TestUser): Promise<string> {
     const { body } = await as(caller)
       .post('/v1/uploads', { purpose: 'avatar', content_type: 'image/png' })
@@ -100,11 +140,20 @@ describe('Account (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(PlacesProvider)
+      .useValue(places)
+      .compile();
     app = moduleFixture.createNestApplication();
     setupApp(app);
     await app.init();
     db = app.get(Kysely);
+    nearArea = await db
+      .selectFrom('areas')
+      .select('id')
+      .where('code', '=', '36.74.03.1004')
+      .executeTakeFirstOrThrow()
+      .then((a) => a.id);
     await db
       .insertInto('districts')
       .values({
@@ -126,6 +175,58 @@ describe('Account (e2e)', () => {
       ),
     }));
     if (avatars.length) await storage.from('avatars').remove(avatars);
+    const sessions = (
+      await db
+        .selectFrom('sessions')
+        .select('id')
+        .where('host_id', 'in', ids)
+        .execute()
+    ).map((s) => s.id);
+    await db
+      .deleteFrom('notifications')
+      .where((eb) =>
+        eb.or([
+          eb('user_id', 'in', ids),
+          eb('actor_id', 'in', ids),
+          ...(sessions.length ? [eb('session_id', 'in', sessions)] : []),
+        ]),
+      )
+      .execute();
+    if (sessions.length) {
+      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
+        db,
+      );
+      const rooms = db
+        .selectFrom('chat_rooms')
+        .select('id')
+        .where('session_id', 'in', sessions);
+      await db
+        .deleteFrom('messages')
+        .where('chat_room_id', 'in', rooms)
+        .execute();
+      await db
+        .deleteFrom('chat_rooms')
+        .where('session_id', 'in', sessions)
+        .execute();
+      for (const table of ['participations', 'invitations'] as const)
+        await db
+          .deleteFrom(table)
+          .where('session_id', 'in', sessions)
+          .execute();
+      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
+    }
+    await db
+      .deleteFrom('friendships')
+      .where((eb) =>
+        eb.or([eb('requester_id', 'in', ids), eb('addressee_id', 'in', ids)]),
+      )
+      .execute();
+    await db
+      .deleteFrom('blocks')
+      .where((eb) =>
+        eb.or([eb('blocker_id', 'in', ids), eb('blocked_id', 'in', ids)]),
+      )
+      .execute();
     // notification_settings restricts the cascade from auth.users → profiles.
     await db
       .deleteFrom('notification_settings')
@@ -211,9 +312,6 @@ describe('Account (e2e)', () => {
         photo_path: null,
         photo_url: null,
         home_district: DISTRICT,
-        language: 'en',
-        text_size: 'default',
-        theme: 'dark',
         message_permission: 'everyone',
         interests: [
           { id: 1, name: 'Sports', slug: 'sports' },
@@ -300,7 +398,7 @@ describe('Account (e2e)', () => {
         .patch('/v1/me', {
           name: 'After',
           home_district_code: null,
-          theme: 'system',
+          message_permission: 'friends',
           interest_category_ids: [4],
         })
         .expect(200);
@@ -308,8 +406,7 @@ describe('Account (e2e)', () => {
         username: `p${caller.id.slice(0, 8)}`,
         name: 'After',
         home_district: null,
-        theme: 'system',
-        language: 'en',
+        message_permission: 'friends',
         interests: [{ id: 4, name: 'Food & Drinks', slug: 'food_drinks' }],
       });
 
@@ -317,6 +414,14 @@ describe('Account (e2e)', () => {
         .patch('/v1/me', { interest_category_ids: [] })
         .expect(200)
         .expect(({ body }) => expect(body.interests).toEqual([]));
+    });
+
+    it('answers 400 VALIDATION_FAILED for an unknown key such as language', async () => {
+      const caller = await onboarded();
+      await as(caller)
+        .patch('/v1/me', { language: 'en' })
+        .expect(400)
+        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
     });
 
     it('answers 400 INVALID_FILE_PATH for another user’s avatar or a missing object', async () => {
@@ -371,7 +476,7 @@ describe('Account (e2e)', () => {
   });
 
   describe('POST /uploads', () => {
-    it('answers 400 VALIDATION_FAILED for purposes and types not implemented', async () => {
+    it('answers 400 VALIDATION_FAILED for unsupported types and missing extra fields', async () => {
       const caller = await onboarded();
       await as(caller)
         .post('/v1/uploads', { purpose: 'avatar', content_type: 'video/mp4' })
@@ -386,17 +491,14 @@ describe('Account (e2e)', () => {
   });
 
   describe('notification settings', () => {
-    it('lists the 8 defaults, updates one pair and rejects unsupported pairs', async () => {
+    it('lists the 5 defaults, updates one type and rejects a channel', async () => {
       const caller = await onboarded();
       const defaults = [
-        { channel: 'push', type: 'session_updates', is_enabled: true },
-        { channel: 'email', type: 'session_updates', is_enabled: true },
-        { channel: 'push', type: 'reminders', is_enabled: true },
-        { channel: 'email', type: 'reminders', is_enabled: false },
-        { channel: 'push', type: 'invitations', is_enabled: true },
-        { channel: 'email', type: 'invitations', is_enabled: true },
-        { channel: 'push', type: 'messages', is_enabled: true },
-        { channel: 'push', type: 'recommendations', is_enabled: false },
+        { type: 'session_updates', is_enabled: true },
+        { type: 'reminders', is_enabled: true },
+        { type: 'invitations', is_enabled: true },
+        { type: 'messages', is_enabled: true },
+        { type: 'recommendations', is_enabled: false },
       ];
       await as(caller)
         .get('/v1/me/notification-settings')
@@ -404,22 +506,20 @@ describe('Account (e2e)', () => {
 
       await as(caller)
         .put('/v1/me/notification-settings', {
-          items: [{ channel: 'email', type: 'reminders', is_enabled: true }],
+          items: [{ type: 'recommendations', is_enabled: true }],
         })
         .expect(200, {
           items: defaults.map((s) =>
-            s.channel === 'email' && s.type === 'reminders'
-              ? { ...s, is_enabled: true }
-              : s,
+            s.type === 'recommendations' ? { ...s, is_enabled: true } : s,
           ),
         });
 
       await as(caller)
         .put('/v1/me/notification-settings', {
-          items: [{ channel: 'email', type: 'messages', is_enabled: true }],
+          items: [{ channel: 'push', type: 'messages', is_enabled: false }],
         })
         .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('CHANNEL_NOT_SUPPORTED'));
+        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
     });
   });
 
@@ -449,6 +549,210 @@ describe('Account (e2e)', () => {
         .expect(204);
       await expect(holder()).resolves.toEqual([]);
       await as(second).delete('/v1/me/device-token/unknown').expect(204);
+    });
+  });
+
+  describe('DELETE /me', () => {
+    it('cancels hosted sessions, leaves the others, deletes the social rows and anonymises the profile', async () => {
+      const caller = await onboarded();
+      const guest = await onboarded();
+      const otherHost = await onboarded();
+      const friend = await onboarded();
+      const blocked = await onboarded();
+      const username = `u${caller.id.slice(0, 8)}`;
+
+      const photo = await uploadAvatar(caller);
+      await as(caller)
+        .patch('/v1/me', { photo_path: photo, interest_category_ids: [1] })
+        .expect(200);
+      await as(caller)
+        .put('/v1/me/device-token', { token: `token-${caller.id}` })
+        .expect(204);
+      await db
+        .insertInto('friendships')
+        .values({
+          requester_id: friend.id,
+          addressee_id: caller.id,
+          status: 'accepted',
+        })
+        .execute();
+      await db
+        .insertInto('blocks')
+        .values({ blocker_id: caller.id, blocked_id: blocked.id })
+        .execute();
+
+      const hosted = await publish(caller);
+      await as(guest).post(`/v1/sessions/${hosted}/join`).expect(200);
+      const joined = await publish(otherHost);
+      await as(caller).post(`/v1/sessions/${joined}/join`).expect(200);
+      const requested = await publish(otherHost, 'request');
+      await as(caller).post(`/v1/sessions/${requested}/join`).expect(200);
+      const invitedTo = await publish(otherHost);
+      await db
+        .insertInto('invitations')
+        .values({
+          session_id: invitedTo,
+          user_id: caller.id,
+          source: 'friend',
+          status: 'pending',
+        })
+        .execute();
+
+      await as(caller).delete('/v1/me').expect(204);
+
+      // The hosted session is cancelled as the host would, with the reserved reason.
+      const cancelled = await as(guest)
+        .get(`/v1/sessions/${hosted}`)
+        .expect(200);
+      expect(cancelled.body).toMatchObject({
+        status: 'cancelled',
+        cancel_reason: 'account_deleted',
+      });
+      const hostedRoom = await db
+        .selectFrom('chat_rooms')
+        .select(['id', 'is_archived'])
+        .where('session_id', '=', hosted)
+        .executeTakeFirstOrThrow();
+      expect(hostedRoom.is_archived).toBe(true);
+      const notices = await db
+        .selectFrom('notifications')
+        .select(['user_id', 'type', 'content'])
+        .where('session_id', 'in', [hosted, joined])
+        .where('type', 'in', ['participant_left', 'session_cancelled'])
+        .orderBy('type')
+        .execute();
+      expect(notices).toEqual([
+        {
+          user_id: otherHost.id,
+          type: 'participant_left',
+          content: 'Test left Badminton Doubles.',
+        },
+        {
+          user_id: guest.id,
+          type: 'session_cancelled',
+          content: 'The host cancelled Badminton Doubles.',
+        },
+      ]);
+
+      // Joined and pending participations are left, the invitation expired.
+      const participations = await db
+        .selectFrom('participations')
+        .select(['session_id', 'status'])
+        .where('user_id', '=', caller.id)
+        .where('session_id', '<>', hosted)
+        .execute();
+      expect(participations).toEqual(
+        expect.arrayContaining([
+          { session_id: joined, status: 'left' },
+          { session_id: requested, status: 'left' },
+        ]),
+      );
+      expect(participations).toHaveLength(2);
+      const invitation = await db
+        .selectFrom('invitations')
+        .select('status')
+        .where('session_id', '=', invitedTo)
+        .executeTakeFirstOrThrow();
+      expect(invitation.status).toBe('expired');
+
+      // The messages stay, sent by a deleted user.
+      const joinedRoom = await db
+        .selectFrom('chat_rooms')
+        .select('id')
+        .where('session_id', '=', joined)
+        .executeTakeFirstOrThrow();
+      const { body: messages } = await as(otherHost)
+        .get(`/v1/chats/${joinedRoom.id}/messages`)
+        .expect(200);
+      expect(
+        messages.items.filter(
+          (m: { sender: { id: string } }) => m.sender.id === caller.id,
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          event: 'left_session',
+          sender: expect.objectContaining({
+            name: 'Deleted user',
+            photo_url: null,
+          }),
+        }),
+        expect.objectContaining({ event: 'joined_session' }),
+      ]);
+      const members = await db
+        .selectFrom('chat_members')
+        .select('chat_room_id')
+        .where('user_id', '=', caller.id)
+        .execute();
+      expect(members).toEqual([{ chat_room_id: hostedRoom.id }]);
+
+      for (const table of [
+        'device_tokens',
+        'notification_settings',
+        'user_interests',
+        'notifications',
+      ] as const) {
+        const rows = await db
+          .selectFrom(table)
+          .select('user_id')
+          .where('user_id', '=', caller.id)
+          .execute();
+        expect(rows).toEqual([]);
+      }
+      const social = await db
+        .selectFrom('friendships')
+        .select('id')
+        .where((eb) =>
+          eb.or([
+            eb('requester_id', '=', caller.id),
+            eb('addressee_id', '=', caller.id),
+          ]),
+        )
+        .unionAll(
+          db
+            .selectFrom('blocks')
+            .select('id')
+            .where((eb) =>
+              eb.or([
+                eb('blocker_id', '=', caller.id),
+                eb('blocked_id', '=', caller.id),
+              ]),
+            ),
+        )
+        .execute();
+      expect(social).toEqual([]);
+
+      const profile = await db
+        .selectFrom('profiles')
+        .select(['username', 'name', 'photo_path', 'deleted_at'])
+        .where('id', '=', caller.id)
+        .executeTakeFirstOrThrow();
+      expect(profile).toEqual({
+        username: `deleted-${caller.id.replaceAll('-', '').slice(0, 12)}`,
+        name: 'Deleted user',
+        photo_path: null,
+        deleted_at: expect.any(Date),
+      });
+
+      // After the commit: the Auth user is soft-deleted and the avatar removed.
+      const { rows: auth } = await sql<{
+        deleted_at: Date | null;
+      }>`select deleted_at from auth.users where id = ${caller.id}`.execute(db);
+      expect(auth[0].deleted_at).toEqual(expect.any(Date));
+      const { data: exists } = await storage.from('avatars').exists(photo);
+      expect(exists).toBe(false);
+
+      // The remaining token stops working, and search no longer finds the user.
+      await as(caller)
+        .get('/v1/me')
+        .expect(401)
+        .expect(({ body }) => expect(body.code).toBe('UNAUTHENTICATED'));
+      await as(caller).delete('/v1/me').expect(401);
+      for (const q of [username, 'Deleted user']) {
+        const { body } = await as(friend)
+          .get(`/v1/users?q=${encodeURIComponent(q)}`)
+          .expect(200);
+        expect(body.items).toEqual([]);
+      }
     });
   });
 });

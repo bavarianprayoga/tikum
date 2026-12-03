@@ -1,6 +1,6 @@
 # Reference data and places
 
-Categories, areas and the Google Places proxy behind the location picker. All endpoints here are additions to Tabel 3.36. Thesis Tabel 3.4 commits to Places API (Autocomplete, Place Details) and the Geocoding API but lists no operation for them. The flow and matching rules come from the [Notion location resolver](https://app.notion.com/p/415351f1b7de81a396bfd9b3e4c9b3e6).
+Categories, areas and the Google Places proxy behind the location picker. Thesis Tabel 3.4 commits to Places API (Autocomplete, Place Details) and the Geocoding API, and Tabel 3.38 lists the endpoints below. The screens that call them are in [app-structure.md § Location picker](../../frontend/app-structure.md#location-picker).
 
 The Google API key is a server secret (`GOOGLE_MAPS_API_KEY`). The app only holds the Maps SDK key, which is restricted to the app's package name and signing certificate.
 
@@ -24,13 +24,40 @@ The Google API key is a server secret (`GOOGLE_MAPS_API_KEY`). The app only hold
 
 Seeded data ([database.md § Seed data](../database.md#seed-data)). The response is cacheable: `Cache-Control: private, max-age=86400`.
 
+### Category rules
+
+Seven flat categories, without subcategories. Each one has a stable `slug` apart from its display `name`, so a label can change without touching data. Its helper text lists example activities, shown in onboarding and on the category cards in Discover:
+
+| Category | Helper text |
+| --- | --- |
+| Sports | Badminton, Futsal, Running, Hiking. |
+| Games | Video Games, Board Games, Chess. |
+| Automotive | Morning ride, Touring, Car Meetups. |
+| Food & Drinks | Coffee, Dining, Food Hunting. |
+| Entertainment | Concerts, Karaoke, Movies, Parties. |
+| Creative & Learning | Photography, Workshops, Study Groups. |
+| Others | Anything that doesn't fit above |
+
+- A category says only what people will be doing. Vibe or purpose (casual, competitive, meeting people), location or event (Car Free Day), skill level, indoor or outdoor, and price aren't categories. A specific activity (padel within Sports) is found through search.
+- Labels are English nouns ("Running", not "Go Running"). Helper text uses descriptive terms over local ones ("Morning ride", not "Sunmori") and lists examples without "etc.".
+- An activity goes where users would look for it first, with these boundaries:
+
+| Case | Rule | Result |
+| --- | --- | --- |
+| Sports or Automotive | Human-powered → Sports; motorised → Automotive | Cycling, skateboarding, hiking → Sports; Sunmori, car meetups → Automotive |
+| Food & Drinks or Entertainment | The main plan is eating or drinking → Food & Drinks; watching, singing or attending a show → Entertainment | Karaoke → Entertainment |
+| Sports or Games | Played at a table or on a screen → Games | Chess → Games |
+| Grey areas (e-bike) | Gathering for the exercise → Sports; for the vehicle → Automotive | Decided case by case with this rule |
+
+- Others requires an activity (`custom_category`, [Session](objects.md#session)). Activities that keep recurring in Others are candidates for a new category, e.g. a Travel & Trips category, defined by going somewhere, if camping and beach trips grow.
+
 Needs a token but no profile: onboarding shows the interest picker before `POST /me`, so this endpoint never answers `403 PROFILE_REQUIRED`.
 
 **Responses:** `200`. `401 UNAUTHENTICATED`.
 
 ## `GET /areas/districts`
 
-Kecamatan list for the Area filter (design decision 11), which matches sessions by kecamatan, and for the Home area picker. Reads table `districts` (*proposed table*, [database.md](../database.md#districts)); items are [District](objects.md#district) objects.
+Kecamatan list for the Area filter, which matches sessions by kecamatan, and for the Home area picker. Reads table `districts` ([database.md](../database.md#districts)); items are [District](objects.md#district) objects.
 
 | Param | Notes |
 | --- | --- |
@@ -53,7 +80,7 @@ Needs a token but no profile: `POST /me` takes `home_district_code`, so onboardi
 
 ## `GET /areas/nearby`
 
-The areas nearest a point, ordered by distance to their centre. Used by "Change area" in the location picker. The host may only pick one of these 6 (location resolver §5.5).
+The areas nearest a point, ordered by distance to their centre. Used by "Change area" in the location picker. The host may only pick one of these 6, never an area searched country-wide, so a venue can't be saved in an area far from its pin ([sessions.md § The area rule](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)).
 
 | Param | Notes |
 | --- | --- |
@@ -93,7 +120,7 @@ Upstream: Autocomplete (New), `POST https://places.googleapis.com/v1/places:auto
 }
 ```
 
-The app shows "powered by Google" under the results (location resolver §9).
+The app shows "powered by Google" under the results, and the Google logo on maps ([Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies)).
 
 **Errors:** `400 VALIDATION_FAILED` (`q` under 3 characters, `session_token` not a UUID, only one of `lat`/`lng`, a coordinate out of range), `403 PROFILE_REQUIRED`, `502 UPSTREAM_UNAVAILABLE`.
 
@@ -122,7 +149,7 @@ Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{pla
 }
 ```
 
-**Area matching** (location resolver §5), implemented in `AreaMatcher`. Which areas the kelurahan is matched against depends on the endpoint:
+**Area matching**, implemented in `AreaMatcher`. Which areas the kelurahan is matched against depends on the endpoint:
 
 | Endpoint | Candidates | Rule | Why |
 | --- | --- | --- | --- |
@@ -130,8 +157,8 @@ Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{pla
 | [`GET /places/reverse-geocode`](#get-placesreverse-geocode) | `nearby_areas`, the 6 areas nearest the pin | Steps 1, 2, 4, 5 (step 3 skipped) | For a dropped pin the host can only save one of those 6 (`AREA_NOT_NEAR_PIN`, [sessions.md § Validation](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)), and OpenStreetMap-based addresses (OpenCage) name the city without a type (`Tangerang Selatan`), which step 3 can't match. Applies to both geocoders. |
 
 1. Read levels 2 (city or regency), 3 (kecamatan) and 4 (kelurahan). From Google: `addressComponents` whose `types` contains `administrative_area_level_N`; the name is `longText`, or `long_name` from Geocoding. From OpenCage: see [the mapping](#get-placesreverse-geocode). Ignore RT, RW and street numbers.
-2. Normalise names: lowercase; strip a leading `Kecamatan`, `Kec.`, `Kota Administrasi`, `Kota Adm.`, `Kota`, `Kabupaten`, `Kab.`; strip spaces and punctuation. ⊕ `Kota Administrasi` is the unabbreviated `Kota Adm.` (Kemendagri's spelling for the Jakarta cities).
-3. Match the city by name and type (`kota` or `kabupaten`, *proposed column* `districts.city_type`). Without the type, Kota Tangerang and Kabupaten Tangerang look the same. The type comes from the level-2 prefix (`Kota`, `Kota Adm.`, `Kota Administrasi` → `kota`; `Kabupaten`, `Kab.` → `kabupaten`); a level-2 name without one of these prefixes can't be typed and matches nothing.
+2. Normalise names: lowercase; strip a leading `Kecamatan`, `Kec.`, `Kota Administrasi`, `Kota Adm.`, `Kota`, `Kabupaten`, `Kab.`; strip spaces and punctuation. `Kota Administrasi` is the unabbreviated `Kota Adm.` (Kemendagri's spelling for the Jakarta cities).
+3. Match the city by name and type (`kota` or `kabupaten`, `districts.city_type`). Without the type, Kota Tangerang and Kabupaten Tangerang look the same. The type comes from the level-2 prefix (`Kota`, `Kota Adm.`, `Kota Administrasi` → `kota`; `Kabupaten`, `Kab.` → `kabupaten`); a level-2 name without one of these prefixes can't be typed and matches nothing.
 4. Match the kelurahan within that city (or among `nearby_areas` for a dropped pin). If two share a name, use the kecamatan to choose; if the kecamatan doesn't single one out, there is no match.
 5. No match, or no level 4: `area` is `null` and the host must pick one of `nearby_areas` before saving.
 
@@ -139,7 +166,7 @@ A place's `area` can lie outside `nearby_areas`. The host can still save it: `PO
 
 Data access: the API lists the distinct (`city`, `city_type`) pairs of `districts`, picks the city in TypeScript, then loads that city's areas (`areas.city` joined to `districts.city_type`, served by the btree on `areas (city, name)`) and matches them in TypeScript. The normalisation exists once, in `AreaMatcher`, not again in SQL. `nearby_areas` are always the 6 areas nearest `location`, the same query as [`GET /areas/nearby`](#get-areasnearby).
 
-`name` and `address` pre-fill editable fields. Google content other than `place_id` isn't cached server-side (Places policies, location resolver §9). Sessions store what the host confirmed.
+`name` and `address` pre-fill editable fields. Google content other than `place_id` isn't cached server-side: the [Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies) allow storing `place_id` indefinitely and coordinates for up to 30 days, and other content not at all. Sessions store what the host confirmed. Tikum runs for testing only; a real launch would have to check how host-edited names and addresses count, and re-fetch details by `place_id` where needed.
 
 **Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`, `404 NOT_FOUND` (Google answers HTTP 404 `NOT_FOUND` for an obsolete place id, [Place IDs](https://developers.google.com/maps/documentation/places/web-service/place-id), and HTTP 400 `INVALID_ARGUMENT` "The provided Place ID: … is not valid" for an id it never issued, observed 29 Nov 2026; an invalid key is also a 400, so the API logs that body as a warning), `502 UPSTREAM_UNAVAILABLE` (timeout, network error, any other non-2xx answer).
 
@@ -200,6 +227,6 @@ No address at the point (e.g. a pin at sea) isn't an upstream failure: the answe
 | Picking a suggestion | Place Details (New) | Place Details Pro (`displayName`) | 5,000 |
 | Dragging the pin | Geocoding (reverse) | Geocoding | 10,000 |
 
-Reverse geocoding currently runs on OpenCage (`REVERSE_GEOCODER=opencage`, [above](#get-placesreverse-geocode)), so the Geocoding row costs nothing until the switch back. Figures from the location resolver page. Check [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/pricing) before launch. The API sets a 3 s timeout on each upstream call (`AbortSignal.timeout`), and doesn't retry.
+Reverse geocoding currently runs on OpenCage (`REVERSE_GEOCODER=opencage`, [above](#get-placesreverse-geocode)), so the Geocoding row costs nothing until the switch back. The free amounts apply per billing tier, and Google requires a billing account even when usage stays inside them. Check [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/pricing) before launch. The API sets a 3 s timeout on each upstream call (`AbortSignal.timeout`), and doesn't retry.
 
 On a failure the API logs the upstream HTTP status and the first 500 characters of the response body as text, on one line: Places API (New) answers with a `google.rpc.Status` body, `{"error": {"code", "message", "status"}}` ([AIP-193](https://google.aip.dev/193)), and Google's front end with an HTML page on some 5xx. For Geocoding, which answers HTTP 200 with an error `status`, it logs `status` and `error_message`. The response body is read under the same 3 s timeout as the request. It never logs the key or a request URL.

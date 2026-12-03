@@ -30,8 +30,8 @@ function toFriendship(row: {
 
 /**
  * Data Mapper for `Friendship` (`friendships`, one row per pair regardless
- * of direction through the unique (least, greatest) index, design decision
- * 13), and the accepted-friendship reads other modules check against.
+ * of direction through the unique (least, greatest) index, database.md
+ * § friendships), and the accepted-friendship reads other modules check against.
  */
 @Injectable()
 export class FriendshipRepository {
@@ -159,7 +159,7 @@ export class FriendshipRepository {
       .execute();
   }
 
-  /** Declined, cancelled and removed friendships leave no row (design decision 13). */
+  /** Declined, cancelled and removed friendships leave no row (social.md § DELETE /friends/{id}). */
   async delete(db: Executor, friendship: Friendship): Promise<void> {
     await db
       .deleteFrom('friendships')

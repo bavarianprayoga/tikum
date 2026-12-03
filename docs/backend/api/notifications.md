@@ -1,6 +1,6 @@
 # Notifications
 
-The in-app notification feed (Fungsi 9, design decision 2). Which events create notifications, and how push and email are delivered, is in [backend/notifications.md](../notifications.md). Response object: [Notification](objects.md#notification).
+The in-app notification feed (Fungsi 9, [app-structure.md § Navigation](../../frontend/app-structure.md#navigation)). Which events create notifications, and how push is delivered, is in [backend/notifications.md](../notifications.md). Response object: [Notification](objects.md#notification).
 
 **Implementation status.** Every endpoint on this page is implemented in `api/src/notifications/` ([architecture.md § Module layout](../architecture.md#module-layout)). The feed shows every row the session and participation endpoints and the session jobs create ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)); friend and System notifications appear once something creates them.
 
@@ -10,7 +10,7 @@ Chat messages aren't notifications. They live in the Inbox, and only produce pus
 
 | Param | Values | Notes |
 | --- | --- | --- |
-| `tab` | `sessions` (default) \| `friends` \| `system` | Design decision 2. |
+| `tab` | `sessions` (default) \| `friends` \| `system` | The Notifications screen tabs. |
 | `needs_action` | `true` \| `false` | Optional. `true` returns the "Needs your action" group, `false` the rest. Omit for both. Any other value is `400 VALIDATION_FAILED`. |
 | `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). Newest first: `sent_at` descending, then `id` descending, with a keyset cursor on both. |
 
@@ -52,7 +52,7 @@ Recipient only (`404 NOT_FOUND` otherwise, also when the actor is blocked either
 
 ## `POST /notifications/read`
 
-Marks every unread notification in a tab as read, except those hidden by a block. Added: opening a tab otherwise needs one `PATCH` per item.
+Marks every unread notification in a tab as read, except those hidden by a block, so opening a tab doesn't need one `PATCH` per item.
 
 ```json
 { "tab": "sessions" }

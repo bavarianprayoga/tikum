@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { paginate } from '../common/pagination.js';
 import type { Database } from '../database/executor.js';
+import { ParticipantsService } from '../participants/participants.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { DeviceTokenRepository } from './data/device-token.repository.js';
 import { MeQuery, type MeView } from './data/me.query.js';
@@ -13,8 +14,8 @@ import {
   type UserSearchCursor,
   type UserSearchView,
 } from './data/user.query.js';
+import { AuthAdmin } from './domain/auth-admin.js';
 import {
-  checkSupported,
   DEFAULT_NOTIFICATION_SETTINGS,
   type NotificationSetting,
 } from './domain/notification-setting.js';
@@ -29,6 +30,8 @@ import {
 /** Account use cases (docs/backend/api/me.md) and other users' profiles (social.md). */
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     private readonly db: Kysely<Database>,
     private readonly profiles: ProfileRepository,
@@ -37,6 +40,8 @@ export class UsersService {
     private readonly deviceTokens: DeviceTokenRepository,
     private readonly notificationSettings: NotificationSettingRepository,
     private readonly uploads: UploadsService,
+    private readonly participants: ParticipantsService,
+    private readonly authAdmin: AuthAdmin,
   ) {}
 
   /** `POST /me`: the profile, its interests and the default notification settings. */
@@ -78,6 +83,32 @@ export class UsersService {
     return me;
   }
 
+  /**
+   * `DELETE /me`: the profile row is locked first, then the user's upcoming
+   * sessions in id order (session → participations → chat room). After the
+   * commit the Auth user is soft-deleted and the avatar removed; a failure
+   * of either is logged, because the profile is already deleted and
+   * `ProfileGuard` rejects the user's tokens.
+   */
+  async deleteAccount(userId: string): Promise<void> {
+    const photo = await this.db.transaction().execute(async (trx) => {
+      const profile = await this.profiles.findForUpdate(trx, userId);
+      await this.participants.withdrawAccount(trx, userId, new Date());
+      const photo = profile.delete();
+      await this.profiles.delete(trx, profile);
+      return photo;
+    });
+
+    try {
+      await this.authAdmin.softDeleteUser(userId);
+    } catch (error) {
+      this.logger.error(
+        `Soft-deleting Auth user ${userId} failed: ${String(error)}`,
+      );
+    }
+    if (photo) await this.uploads.removeAvatar(photo);
+  }
+
   registerDeviceToken(userId: string, token: string): Promise<void> {
     return this.deviceTokens.upsert(this.db, userId, token);
   }
@@ -90,12 +121,11 @@ export class UsersService {
     return this.notificationSettings.list(this.db, userId);
   }
 
-  /** Sets the listed pairs; `400 CHANNEL_NOT_SUPPORTED` for a pair that doesn't exist. */
+  /** Sets the listed types; the others keep their value. */
   async updateNotificationSettings(
     userId: string,
     settings: NotificationSetting[],
   ): Promise<NotificationSetting[]> {
-    checkSupported(settings);
     await this.notificationSettings.upsert(this.db, userId, settings);
     return this.notificationSettings.list(this.db, userId);
   }

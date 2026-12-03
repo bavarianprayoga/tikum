@@ -8,7 +8,7 @@ const TARGET = '1b4f7d3e-8c2a-4a1f-9e6d-3c0b5f8a2d44';
 const file = (
   type: ReportTargetType,
   reason: string,
-  authorId: string | null,
+  authorId: string,
   id = TARGET,
 ) =>
   Report.file(
@@ -34,7 +34,7 @@ const issuesOf = (fn: () => unknown) => {
 
 describe('Report.file', () => {
   it("accepts each target's own reason codes", () => {
-    expect(() => file('session', 'wrong_category', null)).not.toThrow();
+    expect(() => file('session', 'wrong_category', OTHER)).not.toThrow();
     expect(() =>
       file('user', 'asked_for_more_than_listed_fee', TARGET),
     ).not.toThrow();
@@ -42,7 +42,7 @@ describe('Report.file', () => {
   });
 
   it("refuses another target's reason code on reason", () => {
-    expect(issuesOf(() => file('session', 'spam_or_scam', null))).toEqual([
+    expect(issuesOf(() => file('session', 'spam_or_scam', OTHER))).toEqual([
       expect.objectContaining({ path: ['reason'] }),
     ]);
     expect(issuesOf(() => file('user', 'wrong_category', TARGET))).toEqual([
@@ -53,12 +53,15 @@ describe('Report.file', () => {
     ).toEqual([expect.objectContaining({ path: ['reason'] })]);
   });
 
-  it('refuses reporting oneself or one’s own message, on the target field', () => {
+  it('refuses reporting oneself, one’s own message or a session one hosts, on the target field', () => {
     expect(
       issuesOf(() => file('user', 'something_else', REPORTER, REPORTER)),
     ).toEqual([expect.objectContaining({ path: ['user_id'] })]);
     expect(issuesOf(() => file('message', 'something_else', REPORTER))).toEqual(
       [expect.objectContaining({ path: ['message_id'] })],
+    );
+    expect(issuesOf(() => file('session', 'something_else', REPORTER))).toEqual(
+      [expect.objectContaining({ path: ['session_id'] })],
     );
   });
 });

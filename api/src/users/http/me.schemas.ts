@@ -34,9 +34,6 @@ export const updateMeSchema = z.strictObject({
   name: name.optional(),
   photo_path: z.string().trim().min(1).nullable().optional(),
   home_district_code: districtCode.nullable().optional(),
-  language: z.enum(['en', 'id']).optional(),
-  text_size: z.enum(['small', 'default', 'large', 'extra_large']).optional(),
-  theme: z.enum(['dark', 'light', 'system']).optional(),
   message_permission: z.enum(['everyone', 'friends', 'nobody']).optional(),
   interest_category_ids: interestCategoryIds.optional(),
 });
@@ -51,7 +48,6 @@ export const notificationSettingsSchema = z.strictObject({
   items: z
     .array(
       z.strictObject({
-        channel: z.enum(['push', 'email']),
         type: z.enum([
           'session_updates',
           'reminders',
@@ -63,10 +59,8 @@ export const notificationSettingsSchema = z.strictObject({
       }),
     )
     .refine(
-      (items) =>
-        new Set(items.map((i) => `${i.channel}:${i.type}`)).size ===
-        items.length,
-      { message: 'items must list each channel and type at most once' },
+      (items) => new Set(items.map((i) => i.type)).size === items.length,
+      { message: 'items must list each type at most once' },
     ),
 });
 

@@ -84,7 +84,10 @@ export class ReportRepository {
     return row !== undefined;
   }
 
-  /** The sender of a message in a room the reporter is a member of, else `undefined`. */
+  /**
+   * The sender of a message in a room the reporter is a member of, else
+   * `undefined`. System lines and unsent messages carry nothing to report.
+   */
   async messageSender(
     db: Executor,
     reporterId: string,
@@ -96,6 +99,8 @@ export class ReportRepository {
       .select('msg.sender_id')
       .where('msg.id', '=', messageId)
       .where('m.user_id', '=', reporterId)
+      .where('msg.kind', '=', 'text')
+      .where('msg.unsent_at', 'is', null)
       .executeTakeFirst();
     return row?.sender_id;
   }

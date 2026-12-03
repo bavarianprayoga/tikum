@@ -1,0 +1,100 @@
+info:
+  name: Start direct chat
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/chats"
+  body:
+    type: json
+    data: |-
+      { "type": "direct", "user_id": "{{chatGuestId}}" }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // A throwaway guest: local Auth signs up without email confirmation
+        // (auth.email.enable_confirmations = false in supabase/config.jsonc).
+        const suffix = Date.now().toString(36);
+        const signUp = await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{supabaseUrl}}/auth/v1/signup"),
+          headers: {
+            apikey: bru.interpolate("{{supabasePublishableKey}}"),
+            "Content-Type": "application/json",
+          },
+          data: { email: "chat-" + suffix + "@example.com", password: "chat-" + suffix + "-pw" },
+        });
+        const guestToken = signUp.data.access_token;
+        bru.setVar("chatGuestToken", guestToken);
+        bru.setVar("chatGuestId", signUp.data.user.id);
+        await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{baseUrl}}/me"),
+          headers: { Authorization: "Bearer " + guestToken, "Content-Type": "application/json" },
+          data: { username: "chat_" + suffix, name: "Kevin" },
+        });
+        // The guest becomes the signed-in user's friend, so the chat is no
+        // message request and the guest can join a group.
+        const me = await bru.sendRequest({
+          method: "GET",
+          url: bru.interpolate("{{baseUrl}}/me"),
+          headers: { Authorization: "Bearer " + bru.getVar("accessToken") },
+        });
+        const request = await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{baseUrl}}/friends"),
+          headers: { Authorization: "Bearer " + guestToken, "Content-Type": "application/json" },
+          data: { user_id: me.data.id },
+        });
+        await bru.sendRequest({
+          method: "PATCH",
+          url: bru.interpolate("{{baseUrl}}/friends/" + request.data.id),
+          headers: {
+            Authorization: "Bearer " + bru.getVar("accessToken"),
+            "Content-Type": "application/json",
+          },
+          data: { status: "accepted" },
+        });
+    - type: after-response
+      code: |-
+        bru.setVar("chatRoomId", res.body.id);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.type
+      operator: eq
+      value: "'direct'"
+    - expression: res.body.other_user.id
+      operator: eq
+      value: "{{chatGuestId}}"
+    - expression: res.body.other_user.is_friend
+      operator: eq
+      value: "true"
+    - expression: res.body.request_status
+      operator: isNull
+    - expression: res.body.last_message
+      operator: isNull
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Starts a direct chat: [`POST /chats`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chats), response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom). Run **Account → Create my profile** first. The pre-request script signs up a throwaway guest through Supabase Auth (`POST {supabaseUrl}/auth/v1/signup` with the publishable key), creates the guest's profile (`POST /me`, name "Kevin"), and makes the guest the signed-in user's friend (`POST /friends` as the guest, `PATCH /friends/{id}` as the signed-in user). Between friends the room is a plain chat (`request_status: null`); with a non-friend whose `message_permission` is `everyone` it's a message request (`pending`). The runtime variables `chatGuestToken`, `chatGuestId` and `chatRoomId` serve the rest of the folder. Each run leaves one more guest in local Auth.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | A new room |
+  | 200 | | The pair's existing direct room |
+  | 400 | `VALIDATION_FAILED` | Bad body, or `user_id` is the caller |
+  | 403 | `MESSAGE_NOT_ALLOWED` | The user's `message_permission` refuses the caller, or a block either way |
+  | 403 | `NOT_FRIENDS` | Group: some `member_ids` aren't the caller's friends; adds `user_ids` |
+  | 404 | `NOT_FOUND` | No such user, or a deleted one |

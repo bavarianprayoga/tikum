@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
-import { isFriend } from '../../sessions/data/session.query.js';
+import {
+  attendedCount,
+  isFriend,
+  recordedCount,
+} from '../../sessions/data/session.query.js';
+import { mutualFriendsCount } from '../../users/data/user.query.js';
 
 /** Which participations to read: a group of `GET /sessions/{id}/participants`, or given users. */
 export type ParticipantFilter =
@@ -50,16 +55,9 @@ export class ParticipantQuery {
         sql<boolean>`p.user_id = s.host_id`.as('is_host'),
         // The overall record, as `attended_count` / `attendance_recorded_count`
         // of Me: participations in other people's sessions.
-        sql<number>`(
-          select count(*)::int from participations ap
-          join sessions hs on hs.id = ap.session_id
-          where ap.user_id = p.user_id and hs.host_id <> ap.user_id and ap.attended
-        )`.as('attended_count'),
-        sql<number>`(
-          select count(*)::int from participations ap
-          join sessions hs on hs.id = ap.session_id
-          where ap.user_id = p.user_id and hs.host_id <> ap.user_id and ap.attended is not null
-        )`.as('recorded_count'),
+        attendedCount('p.user_id').as('attended_count'),
+        recordedCount('p.user_id').as('recorded_count'),
+        mutualFriendsCount('p.user_id', viewerId).as('mutual_friends_count'),
       ])
       .where('p.session_id', '=', sessionId);
     if ('userIds' in filter)

@@ -1,6 +1,8 @@
 # Realtime
 
-New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.34, UC-08 step 6). Nothing else is realtime in v1. Lists (Inbox, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
+New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.36, UC-08 step 6). Nothing else is realtime in v1. Lists (Inbox, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
+
+Push (FCM) covers closed apps only and can't carry chat on its own: it stores nothing, Android may delay or reorder deliveries, and a message is limited to 4 KB ([FCM: message options](https://firebase.google.com/docs/cloud-messaging/concept-options)). The database is the source of truth for messages, and a tapped push opens the chat, which loads from the API.
 
 ## How it works
 
@@ -70,7 +72,7 @@ await supabase.removeChannel(channel);
 | --- | --- |
 | `INSERT`, `sender_id` = me | Already shown from the `POST` response (matched by the client-generated `id`). Ignore. |
 | `INSERT`, plain text, sender known | Insert into the list from the payload. |
-| `INSERT`, `kind = system`, sender and `subject_id` known | Insert the event line from `event`, rendered in the reader's language ([chats.md § System messages](api/chats.md#system-messages)). |
+| `INSERT`, `kind = system`, sender and `subject_id` known | Insert the event line from `event` ([chats.md § System messages](api/chats.md#system-messages)). |
 | `INSERT` with attachments, or unknown sender or subject | `GET /v1/chats/{room}/messages?after={last_known_id}` and merge by `id`. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. |
 | `UPDATE` with `unsent_at` set | Replace the bubble with "Message unsent". `content` is `null` in the payload. |
 

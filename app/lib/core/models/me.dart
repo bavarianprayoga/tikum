@@ -13,7 +13,6 @@ class Me {
     this.email,
     this.photoPath,
     this.homeArea,
-    this.language = 'en',
     this.textSize = 'default',
     this.messagePermission = 'everyone',
     this.interests = const [],
@@ -33,7 +32,6 @@ class Me {
     homeArea: json['home_area'] == null
         ? null
         : Area.fromJson(asJson(json['home_area'])),
-    language: json['language'] as String? ?? 'en',
     textSize: json['text_size'] as String? ?? 'default',
     messagePermission: json['message_permission'] as String? ?? 'everyone',
     interests: asJsonList(json['interests']).map(Category.fromJson).toList(),
@@ -52,9 +50,6 @@ class Me {
   final String? email;
   final String? photoPath;
   final Area? homeArea;
-
-  /// `en` or `id`.
-  final String language;
 
   /// `small`, `default`, `large` or `extra_large`.
   final String textSize;
@@ -83,7 +78,6 @@ class Me {
     'email': email,
     'photo_path': photoPath,
     'home_area': homeArea?.toJson(),
-    'language': language,
     'text_size': textSize,
     'message_permission': messagePermission,
     'interests': interests.map((c) => c.toJson()).toList(),

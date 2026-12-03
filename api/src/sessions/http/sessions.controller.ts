@@ -18,12 +18,14 @@ import {
   cancelSessionSchema,
   createSessionSchema,
   getSessionQuerySchema,
+  rescheduleSessionSchema,
   searchSessionsQuerySchema,
   sessionIdParamSchema,
   updateSessionSchema,
   type CancelSessionBody,
   type CreateSessionBody,
   type GetSessionQuery,
+  type RescheduleSessionBody,
   type SearchSessionsQuery,
   type UpdateSessionBody,
 } from './session.schemas.js';
@@ -154,6 +156,16 @@ export class SessionsController {
     @Body({ schema: cancelSessionSchema }) body: CancelSessionBody,
   ) {
     const session = await this.sessions.cancel(user.id, id, body.reason);
+    return presentSession(session, this.uploads);
+  }
+
+  @Post(':id/reschedule')
+  async reschedule(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Body({ schema: rescheduleSessionSchema }) body: RescheduleSessionBody,
+  ) {
+    const session = await this.sessions.reschedule(user.id, id, toPatch(body));
     return presentSession(session, this.uploads);
   }
 }

@@ -17,5 +17,6 @@ export function presentParticipant(
       attended_count: participant.attended_count,
       recorded_count: participant.recorded_count,
     },
+    mutual_friends_count: participant.mutual_friends_count,
   };
 }

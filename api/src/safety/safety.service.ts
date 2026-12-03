@@ -29,8 +29,8 @@ export interface ReportRequest {
 }
 
 /**
- * Blocks and reports: docs/backend/api/social.md (Fungsi 8, design
- * decision 10). Blocking is silent: nobody is notified of a block or of
+ * Blocks and reports: docs/backend/api/social.md (Fungsi 8). Blocking is
+ * silent: nobody is notified of a block or of
  * what it removes.
  */
 @Injectable()
@@ -129,22 +129,23 @@ export class SafetyService {
 
   /**
    * `404 NOT_FOUND` unless the caller may see the target; else the target's
-   * user (the user, the message's sender), or `null` for a session.
-   * Sessions follow sessions.md § Visibility.
+   * user: the user, the message's sender, or the session's host. Sessions
+   * follow sessions.md § Visibility.
    */
   private async visibleAuthor(
     trx: Executor,
     callerId: string,
     target: ReportTarget,
-  ): Promise<string | null> {
+  ): Promise<string> {
     switch (target.type) {
-      case 'session':
-        await this.sessions.find(
+      case 'session': {
+        const session = await this.sessions.find(
           trx,
           { userId: callerId, origin: null },
           target.id,
         );
-        return null;
+        return session.host.id;
+      }
       case 'user':
         if (!(await this.reports.userVisible(trx, callerId, target.id)))
           throw new ReportTargetNotFound('user');

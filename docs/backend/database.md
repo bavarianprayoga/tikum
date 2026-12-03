@@ -1,6 +1,6 @@
 # Database
 
-PostgreSQL 17 with PostGIS, provided by Supabase. The schema is derived from the class diagram (thesis Gambar 3.21) using Tegarden et al.'s class-to-table mapping, and documented in thesis §3.3.4a (Tabel 3.17–3.34, ERD Gambar 3.44). This page adds the physical details the thesis leaves out: constraints, indexes, RLS, and the workflow.
+PostgreSQL 17 with PostGIS, provided by Supabase. The schema is derived from the class diagram (thesis Gambar 3.21) using Tegarden et al.'s class-to-table mapping, and documented in thesis §3.3.4a (Tabel 3.17–3.36, ERD Gambar 3.44). This page adds the physical details the thesis leaves out: constraints, indexes, RLS, and the workflow.
 
 ## Ownership
 
@@ -18,14 +18,14 @@ PostgreSQL 17 with PostGIS, provided by Supabase. The schema is derived from the
 | Enumerations | `text` with a `check (col in (…))` constraint, not Postgres enum types: adding a value is a one-line migration and needs no `ALTER TYPE` outside a transaction. |
 | Booleans | `not null` with a default. |
 | Location | `geography(Point, 4326)`. Lat/lng are converted at the repository boundary. |
-| Foreign keys | Explicit `on delete`. `cascade` only for pure children (`message_attachments` → `messages`, `chat_members` → `chat_rooms`, `user_interests` and `device_tokens` → `profiles`). Everything else is `restrict` or `set null`. |
+| Foreign keys | Explicit `on delete`. `cascade` only for pure children (`message_attachments` → `messages`, `chat_members` → `chat_rooms`, `user_interests` and `device_tokens` → `profiles`, `session_reminders` → `sessions`). Everything else is `restrict` or `set null`. |
 | RLS | Enabled on every table in the migration that creates it ([Row level security](#row-level-security)). |
 
 Extensions: `postgis` and `pg_trgm` (keyword search), both created `with schema extensions` as Supabase recommends, so migrations write `extensions.geography` and `extensions.gin_trgm_ops`. `gen_random_uuid()` is built in from Postgres 13 and needs no extension ([Supabase: Postgres extensions](https://supabase.com/docs/guides/database/extensions)).
 
 ## Tables
 
-Columns are as in the thesis. Below are the constraints and indexes each table adds, plus columns proposed in [Proposed additions](#proposed-additions) (marked ⊕).
+Columns are as in the thesis. Below are the constraints and indexes each table adds.
 
 ### `profiles`
 
@@ -35,13 +35,10 @@ Columns are as in the thesis. Below are the constraints and indexes each table a
 | `username` | text | not null, `check (deleted_at is not null or username ~ '^[a-z0-9][a-z0-9._]{2,29}$')`, unique index on `lower(username)` |
 | `name` | text | not null, `check (char_length(name) between 1 and 50)` |
 | `photo_path` | text | null |
-| ⊕ `home_district_code` | text | FK → `districts(code) on delete set null`. Replaces the thesis's `home_area_id`. |
-| `language` | text | not null default `'en'`, check in (`en`, `id`) |
-| `text_size` | text | not null default `'default'`, check in (`small`, `default`, `large`, `extra_large`) |
-| `theme` | text | not null default `'dark'`, check in (`dark`, `light`, `system`) |
+| `home_district_code` | text | FK → `districts(code) on delete set null` |
 | `message_permission` | text | not null default `'everyone'`, check in (`everyone`, `friends`, `nobody`) |
 | `created_at` | timestamptz | not null default now() |
-| ⊕ `deleted_at` | timestamptz | null. Set when the account is deleted. |
+| `deleted_at` | timestamptz | null. Set when the account is deleted. |
 
 Email and password live in `auth.users`, managed by Supabase Auth (thesis note before Tabel 3.18). The cascade only fires on a hard delete of the Auth user. Account deletion soft-deletes it instead, so the anonymised profile stays referenced by messages and past sessions ([me.md](api/me.md#delete-me)). The anonymised username `deleted-<short id>` contains `-`, which the pattern excludes, so it's only valid with `deleted_at` set and no live user can register it.
 
@@ -55,7 +52,7 @@ PK (`user_id`, `category_id`). `user_id` FK → `profiles on delete cascade`, `c
 
 ### `districts`
 
-⊕ Proposed table. One row per kecamatan. The Home area (design decision 11, location resolver §8) and the Area filter work at this level.
+One row per kecamatan. The Home area and the Area filter work at this level.
 
 | Column | Type | Constraints |
 | --- | --- | --- |
@@ -73,8 +70,8 @@ PK (`user_id`, `category_id`). `user_id` FK → `profiles on delete cascade`, `c
 | Column | Type | Constraints |
 | --- | --- | --- |
 | `id` | integer | identity PK |
-| ⊕ `code` | text | not null unique, Kemendagri kode wilayah `NN.NN.NN.NNNN`, `check (code ~ '^\d{2}\.\d{2}\.\d{2}\.\d{4}$')` |
-| ⊕ `district_code` | text | not null, FK → `districts(code) on delete restrict`, `check (left(code, 8) = district_code)` |
+| `code` | text | not null unique, Kemendagri kode wilayah `NN.NN.NN.NNNN`, `check (code ~ '^\d{2}\.\d{2}\.\d{2}\.\d{4}$')` |
+| `district_code` | text | not null, FK → `districts(code) on delete restrict`, `check (left(code, 8) = district_code)` |
 | `name` | text | not null (kelurahan) |
 | `district` | text | not null (kecamatan) |
 | `city` | text | not null |
@@ -82,7 +79,7 @@ PK (`user_id`, `category_id`). `user_id` FK → `profiles on delete cascade`, `c
 
 Indexes: GiST on `center` (nearest-area KNN), btree on `district_code` (district filter and the foreign key), btree on (`city`, `name`) (matching).
 
-`district` and `city` are denormalised (they follow from `district_code`), as the thesis justifies for `city` after Tabel 3.34. The import writes them from the same Kemendagri rows as `districts`.
+`district` and `city` are denormalised (they follow from `district_code`), as the thesis justifies after Tabel 3.36. The import writes them from the same Kemendagri rows as `districts`.
 
 ### `sessions`
 
@@ -98,7 +95,7 @@ Indexes: GiST on `center` (nearest-area KNN), btree on `district_code` (district
 | `cover_photo_path` | text | |
 | `start_time`, `end_time` | timestamptz | `check (end_time > start_time)` |
 | `place_name`, `address` | text | |
-| ⊕ `place_id` | text | Google place id |
+| `place_id` | text | Google place id |
 | `location` | geography(Point, 4326) | |
 | `location_note` | text | `check (char_length(location_note) <= 200)` |
 | `fee_type` | text | check in (`free`, `per_person`, `split_total`) |
@@ -109,10 +106,10 @@ Indexes: GiST on `center` (nearest-area KNN), btree on `district_code` (district
 | `auto_cancel` | boolean | not null default false |
 | `confirmation_deadline` | timestamptz | `check (confirmation_deadline <= start_time - interval '1 hour')` |
 | `status` | text | not null, check in (`draft`, `open`, `confirmed`, `cancelled`, `rescheduled`, `finished`) |
-| `cancel_reason` | text | `check ((status = 'cancelled') = (cancel_reason is not null))` |
+| `cancel_reason` | text | `check ((status = 'cancelled') = (cancel_reason is not null))`. The host's text, or a reserved value: `under_minimum` for a system cancellation ([jobs.md § session-confirmation-deadline](jobs.md#session-confirmation-deadline)), `account_deleted` for the sessions a host's account deletion cancels ([me.md § DELETE /me](api/me.md#delete-me)). |
 | `rescheduled_from_id` | uuid | unique, FK → `sessions(id)` |
 | `created_at` | timestamptz | not null default now() |
-| ⊕ `updated_at` | timestamptz | not null default now(), set by the API on every update |
+| `updated_at` | timestamptz | not null default now(), set by the API on every update |
 
 A check constraint makes every non-draft row complete: `status = 'draft' or (name, category_id, area_id, start_time, end_time, confirmation_deadline, place_name, address, location, fee_type, min_participants, max_participants, privacy) are all not null`.
 
@@ -122,7 +119,7 @@ Indexes: (`status`, `start_time`) for feeds and search, GiST on `location`, (`ho
 
 ### `participations`
 
-`id` uuid PK. `session_id` FK → `sessions`, `user_id` FK → `profiles`, both not null, **unique (`session_id`, `user_id`)**. `status` check in (`pending`, `joined`, `left`, `rejected`, `expired`). `joined_at` timestamptz, `check ((status = 'joined') <= (joined_at is not null))`. ⊕ `requested_at` timestamptz, when the status last became `pending`, ⊕ `check ((status = 'pending') <= (requested_at is not null))`. `attended` boolean null.
+`id` uuid PK. `session_id` FK → `sessions`, `user_id` FK → `profiles`, both not null, **unique (`session_id`, `user_id`)**. `status` check in (`pending`, `joined`, `left`, `rejected`, `expired`). `joined_at` timestamptz, `check ((status = 'joined') <= (joined_at is not null))`. `requested_at` timestamptz, when the status last became `pending`, `check ((status = 'pending') <= (requested_at is not null))`. `attended` boolean null.
 
 Indexes: (`session_id`, `status`) for counts, (`user_id`, `status`) for the Sessions tab and attendance records.
 
@@ -132,9 +129,13 @@ Indexes: (`session_id`, `status`) for counts, (`user_id`, `status`) for the Sess
 
 Indexes: **unique (`session_id`, `user_id`) where `status = 'pending'`** (one open invitation per person and session), (`user_id`, `status`).
 
+### `session_reminders`
+
+One row per `session-reminder` job that sent its notifications, inserted in the same transaction, so a retry sends nothing ([jobs.md § Idempotency](jobs.md#idempotency)). PK (`session_id`, `kind`, `expected_at`). `session_id` FK on delete cascade. `kind` check in (`deadline_3h`, `start_24h`, `start_1h`). `expected_at` timestamptz not null: the instant the job was scheduled for, so a reminder moved by a deadline edit is a new row.
+
 ### `chat_rooms`
 
-`id` uuid PK. `type` check in (`session`, `direct`, `group`). `session_id` unique FK → `sessions`, with `check ((type = 'session') = (session_id is not null))`. `name` text, ⊕ `check ((type = 'group') = (name is not null))` and ⊕ `check (char_length(name) between 1 and 50)`: every group has a name, no other room has one. `request_status` check in (`pending`, `accepted`, `declined`), `check (type = 'direct' or request_status is null)`. `is_archived` boolean not null default false. ⊕ `created_by` uuid not null, FK → `profiles`: the user who started the room (the host for a session chat). `created_at`.
+`id` uuid PK. `type` check in (`session`, `direct`, `group`). `session_id` unique FK → `sessions`, with `check ((type = 'session') = (session_id is not null))`. `name` text, `check ((type = 'group') = (name is not null))` and `check (char_length(name) between 1 and 50)`: every group has a name, no other room has one. `request_status` check in (`pending`, `accepted`, `declined`), `check (type = 'direct' or request_status is null)`. `is_archived` boolean not null default false. `created_by` uuid not null, FK → `profiles`: the user who started the room (the host for a session chat). `created_at`.
 
 A direct room per pair of users is unique, but no column carries the pair. The API serialises creation with `pg_advisory_xact_lock(hashtextextended(least(a,b)::text || greatest(a,b)::text, 0))` and looks up an existing room inside the lock. The same key is the API's pair lock (`lockPair`, [architecture.md § Persistence](architecture.md#persistence)), which friend requests and blocks take too, so every pair-level operation on two users is serialised on one lock.
 
@@ -146,37 +147,37 @@ Index: (`user_id`) for the Inbox. The PK serves the RLS policy's lookup.
 
 ### `messages`
 
-`id` uuid PK, **client-generated** for text messages (no default is relied upon). `chat_room_id`, `sender_id` not null FKs. `content` text, `check (char_length(content) <= 4000)`. `sent_at` not null default now(). `unsent_at` null, `check (unsent_at is null or content is null)`.
+`id` uuid PK, **client-generated** for text messages (no default is relied upon). `chat_room_id`, `sender_id` not null FKs. `content` text, `check (char_length(content) <= 4000)`. `sent_at` not null default clock_timestamp(): the time of the insert, which the API makes under the room's row lock, so within a room `sent_at` follows commit order ([chats.md § GET /chats/{id}/messages](api/chats.md#get-chatsidmessages)). `unsent_at` null, `check (unsent_at is null or content is null)`.
 
 System messages are the centred event lines in a chat ("Bima joined the session", [chats.md § System messages](api/chats.md#system-messages)):
 
 | Column | Type | Constraints |
 | --- | --- | --- |
-| ⊕ `kind` | text | not null default `'text'`, check in (`text`, `system`) |
-| ⊕ `event` | text | check in (`group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`); `check ((kind = 'system') = (event is not null))` |
-| ⊕ `subject_id` | uuid | FK → `profiles`, null. The second person (who was added). `check ((event is not distinct from 'member_added') = (subject_id is not null))` |
+| `kind` | text | not null default `'text'`, check in (`text`, `system`) |
+| `event` | text | check in (`group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`); `check ((kind = 'system') = (event is not null))` |
+| `subject_id` | uuid | FK → `profiles`, null. The second person (who was added). `check ((event is not distinct from 'member_added') = (subject_id is not null))` |
 
-`check (kind = 'text' or content is null)`: a system message carries no text, the app renders the line in the reader's language. `sender_id` is the actor.
+`check (kind = 'text' or content is null)`: a system message carries no text, the app renders the line from `event`, `sender_id` and `subject_id`. `sender_id` is the actor.
 
 Index: (`chat_room_id`, `sent_at` desc, `id` desc) for history pages and last-message lookups.
 
 ### `message_attachments`
 
-`id` uuid PK. `message_id` FK on delete cascade. `file_path` text not null unique. `media_type` check in (`photo`, `video`). ⊕ `thumbnail_path` text, `check ((media_type = 'video') = (thumbnail_path is not null))`. ⊕ `duration_seconds` integer `check (media_type = 'photo' or duration_seconds between 1 and 60)`. ⊕ `width`, `height` integer, positive.
+`id` uuid PK. `message_id` FK on delete cascade. `file_path` text not null unique. `media_type` check in (`photo`, `video`). `thumbnail_path` text, `check ((media_type = 'video') = (thumbnail_path is not null))`. `duration_seconds` integer `check (media_type = 'photo' or duration_seconds between 1 and 60)`. `width`, `height` integer, positive. `position` smallint not null, `check (position >= 0)`, **unique (`message_id`, `position`)**: the attachment's index in the array the sender posted.
 
 Index: (`message_id`) for the cascade and the attachment lookup.
 
-At most 10 per message (Tabel 3.28 note), checked in the API inside the sending transaction.
+At most 10 per message (Tabel 3.30 note), checked in the API inside the sending transaction.
 
 ### `notifications`
 
-`id` uuid PK. `user_id` not null FK. `session_id` FK → `sessions` null. ⊕ `actor_id` FK → `profiles` null. `type` text not null (catalogue in [notifications.md](notifications.md#types), enforced by a check). `content` text not null. `is_read` boolean not null default false. `sent_at` not null default now().
+`id` uuid PK. `user_id` not null FK. `session_id` FK → `sessions` null. `actor_id` FK → `profiles` null. `type` text not null (catalogue in [notifications.md](notifications.md#types), enforced by a check). `content` text not null. `is_read` boolean not null default false. `sent_at` not null default now().
 
 Indexes: (`user_id`, `sent_at` desc), partial (`user_id`) where `not is_read` for unread counts.
 
 ### `reports`
 
-`id` uuid PK. `reporter_id` not null FK. `message_id`, `session_id`, `user_id` null FKs with **`check (num_nonnulls(message_id, session_id, user_id) = 1)`** (Tabel 3.30 note). `reason` text not null. ⊕ `details` text `check (char_length(details) <= 500)`. ⊕ `hide_session` boolean not null default false, `check (session_id is not null or not hide_session)`. `status` check in (`pending`, `reviewed`), default `pending`. `created_at`.
+`id` uuid PK. `reporter_id` not null FK. `message_id`, `session_id`, `user_id` null FKs with **`check (num_nonnulls(message_id, session_id, user_id) = 1)`** (Tabel 3.32 note). `reason` text not null. `details` text `check (char_length(details) <= 500)`. `hide_session` boolean not null default false, `check (session_id is not null or not hide_session)`. `status` check in (`pending`, `reviewed`), default `pending`. `created_at`.
 
 Index: (`reporter_id`, `session_id`) where `hide_session` (feed exclusion).
 
@@ -186,7 +187,7 @@ Index: (`reporter_id`, `session_id`) where `hide_session` (feed exclusion).
 
 ### `friendships`
 
-`id` uuid PK. `requester_id`, `addressee_id` not null FKs, `check (requester_id <> addressee_id)`. `status` check in (`pending`, `accepted`). `created_at`. **Unique index on (`least(requester_id, addressee_id)`, `greatest(requester_id, addressee_id)`)**: one row per pair regardless of direction (design decision 13). Indexes on (`addressee_id`, `status`), (`requester_id`, `status`).
+`id` uuid PK. `requester_id`, `addressee_id` not null FKs, `check (requester_id <> addressee_id)`. `status` check in (`pending`, `accepted`). `created_at`. **Unique index on (`least(requester_id, addressee_id)`, `greatest(requester_id, addressee_id)`)**: one row per pair regardless of direction. Declining, cancelling and unfriending delete the row ([social.md § DELETE /friends/{id}](api/social.md#delete-friendsid)). Indexes on (`addressee_id`, `status`), (`requester_id`, `status`).
 
 ### `device_tokens`
 
@@ -194,36 +195,11 @@ Index: (`reporter_id`, `session_id`) where `hide_session` (feed exclusion).
 
 ### `notification_settings`
 
-PK (`user_id`, `channel`, `type`). `channel` check in (`push`, `email`). `type` check in (`session_updates`, `reminders`, `messages`, `invitations`, `recommendations`). `check (channel = 'push' or type in ('session_updates', 'reminders', 'invitations'))`: no email for messages or recommendations (design decision 2.3). `is_enabled` boolean not null.
-
-## Proposed additions
-
-Tables, columns and checks not in thesis §3.3.4. Each one is needed by a rule in the design decisions, the location resolver or the app's screens. Update Tabel 3.18–3.34 or drop the feature.
-
-| Column | Needed for |
-| --- | --- |
-| `sessions.place_id` | The Google place, for the Maps link and re-fetching details. Google allows storing it indefinitely (location resolver §6, §9). |
-| `sessions.updated_at` | Drafts listed newest-edited first with "last edited" (design decision 5.8). |
-| `areas.code` | Idempotent imports from the Kemendagri dataset, and the kecamatan code that the area filter uses (names repeat across cities). |
-| `districts` (table), `areas.district_code` | The Home area is a kecamatan (design decision 11, location resolver §8) and the Area filter matches per kecamatan. A table gives the kecamatan a key, a centre for distances from home, and one place for the city's type and label. Replaces the expression index on `left(areas.code, 8)`. |
-| `districts.city_type` | Telling Kota Tangerang from Kabupaten Tangerang when matching Google addresses (location resolver §5.2). |
-| `districts.city_label` | The English city label the app shows (`South Jakarta`, `Tangerang Regency`), stored once instead of mapped in the app. |
-| `profiles.home_district_code` | Replaces `home_area_id`: the home area is a kecamatan, not a kelurahan. |
-| `profiles.deleted_at` | Account deletion ([me.md § DELETE /me](api/me.md#delete-me)): keeps the anonymised profile apart from live ones, lets the username check accept `deleted-<short id>`, and lets `ProfileGuard` reject the deleted user's remaining tokens. |
-| `participations.requested_at` | The host's join requests, oldest first ([participation.md § GET /sessions/{id}/participants](api/participation.md#get-sessionsidparticipants)). |
-| `chat_rooms.created_by` | Who started the room. `is_incoming_request` and the Requests filter compare it with the caller. |
-| `chat_rooms` name checks | Every group needs a name (`POST /chats` requires 1–50 characters); the thesis's check only forbade names on other types. |
-| `messages.kind`, `event`, `subject_id` | System messages in chat ("Bima joined the session", "Bima added Sari to the group"), shown by the app's chat screens. |
-| `message_attachments.thumbnail_path`, `duration_seconds`, `width`, `height` | Poster frame and length in the video bubble, the 60-second limit, layout before media loads (design decisions 13 and 16). |
-| `notifications.actor_id` | Avatar on friend and invitation notifications, and finding the friendship or request to act on. |
-| `reports.details` | "Details (optional)" in the report sheet. |
-| `reports.hide_session` | "Hide this session" in the session report sheet (design decision 10). |
-
-Also the reserved value `cancel_reason = 'under_minimum'` for system cancellations (no column).
+PK (`user_id`, `type`). `type` check in (`session_updates`, `reminders`, `messages`, `invitations`, `recommendations`). `is_enabled` boolean not null: the push toggle for that type ([notifications.md](notifications.md#channels)).
 
 ## Row level security
 
-RLS is enabled on every table with no policies, so the `anon` and `authenticated` roles (PostgREST and the app's keys) can't read or write anything. The single exception is `messages`, which members read through Realtime (thesis §3.3.4a, after Tabel 3.34). The migration that creates the chat tables also adds `messages` to the `supabase_realtime` publication ([realtime.md § Database setup](realtime.md#database-setup)):
+RLS is enabled on every table with no policies, so the `anon` and `authenticated` roles (PostgREST and the app's keys) can't read or write anything. The single exception is `messages`, which members read through Realtime (thesis §3.3.4a, after Tabel 3.36). The migration that creates the chat tables also adds `messages` to the `supabase_realtime` publication ([realtime.md § Database setup](realtime.md#database-setup)):
 
 ```sql
 create schema private;
@@ -258,7 +234,7 @@ create policy "members read messages"
 
 | Element | Why |
 | --- | --- |
-| ⊕ `security definer` function | A subquery in a policy runs with the rights of the role executing the query (`authenticated`), and RLS applies to it. `chat_members` has RLS with no policy, so a plain `exists (select … from chat_members …)` in the policy sees no rows and every member reads 0 messages. The function runs as its owner (`postgres`), which bypasses RLS on `chat_members` ([Supabase: RLS § Use security definer functions](https://supabase.com/docs/guides/database/postgres/row-level-security#use-security-definer-functions), [PostgreSQL: CREATE POLICY](https://www.postgresql.org/docs/current/sql-createpolicy.html)). |
+| `security definer` function | A subquery in a policy runs with the rights of the role executing the query (`authenticated`), and RLS applies to it. `chat_members` has RLS with no policy, so a plain `exists (select … from chat_members …)` in the policy sees no rows and every member reads 0 messages. The function runs as its owner (`postgres`), which bypasses RLS on `chat_members` ([Supabase: RLS § Use security definer functions](https://supabase.com/docs/guides/database/postgres/row-level-security#use-security-definer-functions), [PostgreSQL: CREATE POLICY](https://www.postgresql.org/docs/current/sql-createpolicy.html)). |
 | Schema `private` | Not in `api.schemas` (`supabase/config.jsonc` exposes `public` and `graphql_public`), so the Data API can't call the function as an RPC. |
 | `set search_path = ''` | Fully qualified names only; a caller's `search_path` can't substitute another `chat_members` ([PostgreSQL: writing security definer functions safely](https://www.postgresql.org/docs/current/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY)). |
 | `stable` | The result doesn't change within a statement. |
@@ -327,6 +303,6 @@ The API holds two pools of up to 10 connections each: Kysely's `pg.Pool` and pg-
 
 | Data | Source |
 | --- | --- |
-| `categories` | The 7 categories of design decision 1.1, ids 1–7 in this order: `sports`, `games`, `automotive`, `food_drinks`, `entertainment`, `creative_learning`, `others`. Inserted by the migration `insert_categories`, not by `seed.sql`. |
-| `districts`, `areas` | Development subset in `seed.sql`: 10 kecamatan and their 73 kelurahan/desa. Jakarta Selatan: Mampang Prapatan, Kebayoran Lama, Cilandak, Kebayoran Baru. Kota Tangerang Selatan: Serpong, Serpong Utara, Pondok Aren. Kabupaten Tangerang: Cisauk, Kelapa Dua. Kota Tangerang: Ciledug. Codes and names: [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) `db/wilayah.sql` (Kepmendagri No 300.2.2-2430 Tahun 2025, MIT). Centre points: `lat`/`lng` of [cahyadsn/wilayah_boundaries](https://github.com/cahyadsn/wilayah_boundaries) `db/kec/` and `db/kel/` (MIT). The commit SHAs and the licence notice are in the file header. Generated once from those files, never by executing their SQL. The full import for DKI Jakarta, Banten and Jawa Barat (location resolver §4) is still to do, and has to reach the hosted project through a migration. |
+| `categories` | The 7 categories of [reference-data.md § Category rules](api/reference-data.md#category-rules), ids 1–7 in this order: `sports`, `games`, `automotive`, `food_drinks`, `entertainment`, `creative_learning`, `others`. Inserted by the migration `insert_categories`, not by `seed.sql`. |
+| `districts`, `areas` | Development subset in `seed.sql`: 10 kecamatan and their 73 kelurahan/desa. Jakarta Selatan: Mampang Prapatan, Kebayoran Lama, Cilandak, Kebayoran Baru. Kota Tangerang Selatan: Serpong, Serpong Utara, Pondok Aren. Kabupaten Tangerang: Cisauk, Kelapa Dua. Kota Tangerang: Ciledug. Codes and names: [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) `db/wilayah.sql` (Kepmendagri No 300.2.2-2430 Tahun 2025, MIT). Centre points: `lat`/`lng` of [cahyadsn/wilayah_boundaries](https://github.com/cahyadsn/wilayah_boundaries) `db/kec/` and `db/kel/` (MIT). The commit SHAs and the licence notice are in the file header. Generated once from those files, never by executing their SQL. The full import covers the whole provinces of DKI Jakarta, Banten and Jawa Barat, not only South Jakarta and South Tangerang, because venues near the edge lie outside them (BSD Green Office Park is in Cisauk, Kabupaten Tangerang); where Tikum is promoted isn't a database limit. It is still to do, and has to reach the hosted project through a migration. |
 | Sample users and sessions | Local only. Users are created through the Auth admin API by a script, because `auth.users` rows need hashed passwords. |

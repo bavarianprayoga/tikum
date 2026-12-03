@@ -1,8 +1,8 @@
 # People, friends and safety
 
-User search, profiles, friendships, blocks and reports. Thesis: Fungsi 8 (pelaporan, blokir), Fungsi 12 (Pertemanan); design decisions 10 and 17.
+User search, profiles, friendships, blocks and reports. Thesis: Fungsi 8 (pelaporan, blokir), Fungsi 12 (Pertemanan). Screens: [app-structure.md § Profile and friends](../../frontend/app-structure.md#profile-and-friends).
 
-**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users` and `GET /users/{id}` in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). Blocks and reports (`/blocks`, `/reports`) are implemented in `api/src/safety/`,, and the notification feed hides blocked actors (below). Home and session search leave out sessions hidden with `hide_session` ([sessions.md](sessions.md#get-home)). Friend notifications are created as rows only, like the session ones ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)).
+**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users` and `GET /users/{id}` in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). Blocks and reports (`/blocks`, `/reports`) are implemented in `api/src/safety/`, and the notification feed hides blocked actors (below). Home and session search leave out sessions hidden with `hide_session` ([sessions.md](sessions.md#get-home)). Friend notifications are created as rows only, like the session ones ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)).
 
 ## Blocks apply everywhere
 
@@ -10,7 +10,7 @@ If either user blocked the other:
 
 - each one's profile answers `404 NOT_FOUND` to the other, except that the blocker can still open the blocked user's profile (`is_blocked: true`) to unblock them,
 - they are excluded from each other's user search, suggestions, Home and session search,
-- direct messages between them are refused (`403 MESSAGE_NOT_ALLOWED`),
+- direct messages between them are refused (`403 MESSAGE_NOT_ALLOWED`): starting a direct chat, and sending in their direct room. Existing rooms stay listed and readable for both ([chats.md § Message requests](chats.md#message-requests)),
 - friend requests between them are refused (`404 NOT_FOUND`),
 - notifications whose actor is the other user are left out of the caller's feed ([notifications.md § GET /notifications](notifications.md#get-notifications)): its items, `unread_counts`, Me's `unread_notification_count`, `PATCH /notifications/{id}` (`404 NOT_FOUND`) and `POST /notifications/read` (which leaves them unread). The rows are kept, so unblocking brings them back.
 
@@ -18,7 +18,7 @@ Existing shared sessions are unaffected: both stay participants, and the session
 
 ## `GET /users`
 
-Search by name or username for Add friends. Added: design decision 17.
+Search by name or username for Add friends.
 
 | Param | Notes |
 | --- | --- |
@@ -31,7 +31,7 @@ Username prefix matches come first, by `username`, then the other name matches, 
 
 ## `GET /users/suggestions`
 
-"People from your sessions": users who were `joined` in the same sessions as the caller (as host or participant), who aren't friends, have no pending request with the caller in either direction, and aren't blocked either way. Added: design decision 17.
+"People from your sessions": users who were `joined` in the same sessions as the caller (as host or participant), who aren't friends, have no pending request with the caller in either direction, and aren't blocked either way. People a user did a session with are the most likely new friends, and listing them saves asking for usernames.
 
 | Param | Notes |
 | --- | --- |
@@ -53,7 +53,7 @@ Only `joined` participations count, on both sides, in sessions of any status but
 
 ## `GET /users/{id}`
 
-Another user's profile with their attendance record (Fungsi 12, Tabel 3.36 "beserta catatan kehadirannya"). `GET /users/{caller id}` returns the same shape for the caller.
+Another user's profile with their attendance record (Fungsi 12, Tabel 3.38 "beserta catatan kehadirannya"). `GET /users/{caller id}` returns the same shape for the caller.
 
 **Responses:** `200` [Profile](objects.md#profile). `404 NOT_FOUND` when there's no such user, the account is deleted, or the user blocked the caller. A user the caller blocked reads with `is_blocked: true` and an empty `hosting_soon` (the block hides their sessions). For the caller's own id, `friendship` is `null`, `is_blocked` `false` and `mutual_friends_count` `0`.
 
@@ -73,7 +73,7 @@ Another user's profile with their attendance record (Fungsi 12, Tabel 3.36 "bese
 
 ## `POST /friends`
 
-Sends a friend request (design decision 17).
+Sends a friend request. Friendship is mutual, because it unlocks `friend_only` sessions, invitations and direct messages without a request.
 
 ```json
 { "user_id": "…" }
@@ -105,7 +105,7 @@ Accepts a request. Only the addressee may do this (`404 NOT_FOUND` for anyone el
 
 ## `DELETE /friends/{id}`
 
-Declines (addressee), cancels (requester) or unfriends (either). The row is deleted (design decision 13). Nobody is notified (design decision 17).
+Declines (addressee), cancels (requester) or unfriends (either). The row is deleted. Nobody is notified.
 
 Unfriending doesn't change existing sessions or chats. Future direct messages follow `message_permission`, and the user loses access to the other's `friend_only` sessions they haven't joined.
 
@@ -113,13 +113,13 @@ Unfriending doesn't change existing sessions or chats. Future direct messages fo
 
 ## `GET /blocks`
 
-Blocked users, for Settings. Added.
+Blocked users, for Settings.
 
 | Param | Notes |
 | --- | --- |
 | `cursor`, `limit` | [Cursor pagination](conventions.md#collections-and-pagination). Newest first: the block's `created_at` descending, then its id, with a keyset cursor on both. |
 
-A blocked user whose account was deleted stays listed while the block exists.
+A deleted account's blocks are deleted with it, both ways ([me.md § DELETE /me](me.md#delete-me)), so it never appears here.
 
 **Responses:** `200 { "items": [{ "user": ProfileSummary, "created_at": timestamp }], "next_cursor": … }`.
 
@@ -151,7 +151,7 @@ Deletes the caller's block of the user. The other user's block of the caller, if
 
 ## `POST /reports`
 
-Reports a message, a session or a user (Fungsi 8, design decision 10). Exactly one target, enforced by the table's check constraint (thesis note under Tabel 3.30).
+Reports a message, a session or a user (Fungsi 8). Exactly one target, enforced by the table's check constraint (thesis note under Tabel 3.32).
 
 ```json
 {
@@ -164,10 +164,10 @@ Reports a message, a session or a user (Fungsi 8, design decision 10). Exactly o
 
 | Field | Rules |
 | --- | --- |
-| `message_id` \| `session_id` \| `user_id` | Exactly one. The target must be visible to the caller (below). A message must not be sent by the caller, and a user must not be the caller. |
+| `message_id` \| `session_id` \| `user_id` | Exactly one. The target must be visible to the caller (below). A message must not be sent by the caller, a session must not be hosted by the caller (drafts included), and a user must not be the caller: `400 VALIDATION_FAILED` on the target field. |
 | `reason` | One of the codes below for the target type. |
-| `details` | Optional, ≤ 500 characters ("Details (optional)"). *Proposed column.* |
-| `hide_session` | Session reports only, default `false`. Hides the session from the caller's Home and search, whatever the report's `status` (v1 reviews no report). The session can still be opened by id. *Proposed column.* |
+| `details` | Optional, ≤ 500 characters ("Details (optional)"). |
+| `hide_session` | Session reports only, default `false`. Hides the session from the caller's Home and search, whatever the report's `status` (v1 reviews no report). The session can still be opened by id. |
 | `block_user` | User reports only, default `false`. Also blocks the user ("Also block …"), in the same transaction as [`POST /blocks`](#post-blocks). |
 
 | Target | `reason` codes (labels from the report sheet) |
@@ -180,7 +180,7 @@ Reports a message, a session or a user (Fungsi 8, design decision 10). Exactly o
 | --- | --- |
 | Session | [sessions.md § Visibility](sessions.md#visibility): not someone else's draft, and no block either way with the host. |
 | User | As on [`GET /users/{id}`](#get-usersid): a profile that isn't deleted and whose user hasn't blocked the caller. A user the caller blocked can be reported. |
-| Message | In a room where the caller has a `chat_members` row. |
+| Message | A `text` message that isn't unsent, in a room where the caller has a `chat_members` row. A system line or an unsent message answers `404` like an invisible one: neither carries content to report. |
 
 The target is looked up first, so a target the caller can't see answers `404` before `reason` is checked against it.
 

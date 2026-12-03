@@ -17,10 +17,10 @@ export function escapeLike(q: string): string {
   return q.replace(/[\\%_]/g, '\\$&');
 }
 
-/** Accepted friends of the profile `userRef` names who are also the viewer's friends (objects.md § Profile). */
+/** Accepted friends of the profile `userRef` names who are also the viewer's friends (objects.md § Profile). `0` for the viewer themself. */
 export function mutualFriendsCount(userRef: string, viewerId: string) {
   const user = sql.ref(userRef);
-  return sql<number>`(
+  return sql<number>`case when ${user} = ${viewerId}::uuid then 0 else (
     select count(*)::int from (
       select case when f.requester_id = ${user} then f.addressee_id else f.requester_id end as friend_id
       from friendships f
@@ -28,7 +28,7 @@ export function mutualFriendsCount(userRef: string, viewerId: string) {
         and (f.requester_id = ${user} or f.addressee_id = ${user})
     ) m
     where ${isFriend('m.friend_id', viewerId)}
-  )`;
+  ) end`;
 }
 
 /**
@@ -101,9 +101,7 @@ export class UserQuery {
         'p.created_at',
         isFriend('p.id', viewerId).as('is_friend'),
         ...profileRecord(eb),
-        sql<number>`case when p.id = ${viewerId}::uuid then 0 else ${mutualFriendsCount('p.id', viewerId)} end`.as(
-          'mutual_friends_count',
-        ),
+        mutualFriendsCount('p.id', viewerId).as('mutual_friends_count'),
         sql<boolean>`exists (
           select 1 from blocks b
           where b.blocker_id = ${viewerId}::uuid and b.blocked_id = p.id

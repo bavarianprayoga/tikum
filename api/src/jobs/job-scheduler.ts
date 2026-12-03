@@ -10,6 +10,27 @@ export const SESSION_QUEUES = [
 
 export type SessionQueue = (typeof SESSION_QUEUES)[number];
 
+/** The delivery queues (jobs.md § Delivery jobs), whose jobs run immediately. */
+export const DELIVERY_QUEUES = [
+  'notification-delivery',
+  'chat-message-push',
+] as const;
+
+export type DeliveryQueue = (typeof DELIVERY_QUEUES)[number];
+
+/** The maintenance queue (jobs.md § Maintenance jobs), run by a cron schedule. */
+export type MaintenanceQueue = 'storage-orphans';
+
+/** `notification-delivery`'s data. */
+export interface NotificationDeliveryData {
+  notification_id: string;
+}
+
+/** `chat-message-push`'s data. */
+export interface ChatMessagePushData {
+  message_id: string;
+}
+
 /** A session job's data: `expected_at` is the instant the job was scheduled for (jobs.md § Idempotency). */
 export interface SessionJobData {
   session_id: string;
@@ -19,8 +40,8 @@ export interface SessionJobData {
 /**
  * Port to the job queue (docs/backend/architecture.md § Layers). Every call
  * runs in `db`'s transaction, so the job commits or rolls back with the
- * change that needs it, and creates the job for its key or moves the queued
- * one to `at` (jobs.md § Scheduling inside a transaction).
+ * change that needs it (jobs.md § Scheduling inside a transaction). The
+ * session calls create the job for its key or move the queued one to `at`.
  */
 export abstract class JobScheduler {
   /** The deadline, start or end job, keyed by the session. */
@@ -38,4 +59,13 @@ export abstract class JobScheduler {
     kind: string,
     at: Date,
   ): Promise<void>;
+
+  /** A `notification-delivery` job per notification, due now. */
+  abstract deliverNotifications(
+    db: Executor,
+    notificationIds: readonly string[],
+  ): Promise<void>;
+
+  /** A `chat-message-push` job for the message, due now. */
+  abstract pushMessage(db: Executor, messageId: string): Promise<void>;
 }

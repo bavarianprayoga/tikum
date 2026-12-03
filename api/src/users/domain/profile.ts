@@ -1,8 +1,5 @@
 import { DomainError } from '../../common/domain-error.js';
 
-export type Language = 'en' | 'id';
-export type TextSize = 'small' | 'default' | 'large' | 'extra_large';
-export type Theme = 'dark' | 'light' | 'system';
 export type MessagePermission = 'everyone' | 'friends' | 'nobody';
 
 export interface ProfileState {
@@ -11,9 +8,6 @@ export interface ProfileState {
   name: string;
   photoPath: string | null;
   homeDistrictCode: string | null;
-  language: Language;
-  textSize: TextSize;
-  theme: Theme;
   messagePermission: MessagePermission;
   interestIds: number[];
 }
@@ -51,6 +45,34 @@ export class UsernameTaken extends DomainError {
   }
 }
 
+/** How the sender of a new direct chat relates to its recipient. */
+export interface MessageSender {
+  isFriend: boolean;
+  /** A block in either direction. */
+  blocked: boolean;
+}
+
+/**
+ * Whether a user with `permission` accepts a new direct chat from `sender`
+ * (chats.md § Message requests): `everyone` from anyone, `friends` from
+ * friends only, `nobody` from no one. A block either way always refuses.
+ * Non-friends whom `everyone` accepts start a message request.
+ */
+export function acceptsMessagesFrom(
+  permission: MessagePermission,
+  sender: MessageSender,
+): boolean {
+  if (sender.blocked) return false;
+  switch (permission) {
+    case 'everyone':
+      return true;
+    case 'friends':
+      return sender.isFriend;
+    case 'nobody':
+      return false;
+  }
+}
+
 /** Pengguna in the class diagram (docs/backend/architecture.md § Domain model). */
 export class Profile {
   private constructor(private readonly state: ProfileState) {}
@@ -67,9 +89,6 @@ export class Profile {
       name: fields.name,
       photoPath: null,
       homeDistrictCode: fields.homeDistrictCode,
-      language: 'en',
-      textSize: 'default',
-      theme: 'dark',
       messagePermission: 'everyone',
       interestIds: fields.interestIds,
     });
@@ -101,5 +120,20 @@ export class Profile {
     return previousPhoto !== null && previousPhoto !== this.state.photoPath
       ? previousPhoto
       : null;
+  }
+
+  /**
+   * Anonymises the profile for `DELETE /me` (me.md): the row stays, because
+   * messages and past sessions reference it. The username's short id is the
+   * first 12 hex digits of the user id. Returns the photo to delete from
+   * Storage after the commit, or `null`.
+   */
+  delete(): string | null {
+    const photo = this.state.photoPath;
+    this.state.username = `deleted-${this.state.id.replaceAll('-', '').slice(0, 12)}`;
+    this.state.name = 'Deleted user';
+    this.state.photoPath = null;
+    this.state.interestIds = [];
+    return photo;
   }
 }

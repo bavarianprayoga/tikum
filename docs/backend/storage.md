@@ -1,6 +1,6 @@
 # Storage
 
-Supabase Storage holds profile photos, session covers and chat media (thesis §3.3.4b, Tabel 3.35). The database stores object paths in `profiles.photo_path`, `sessions.cover_photo_path`, `message_attachments.file_path` and `message_attachments.thumbnail_path`.
+Supabase Storage holds profile photos, session covers and chat media (thesis §3.3.4b, Tabel 3.37). The database stores object paths in `profiles.photo_path`, `sessions.cover_photo_path`, `message_attachments.file_path` and `message_attachments.thumbnail_path`.
 
 ## Buckets
 
@@ -10,9 +10,9 @@ Supabase Storage holds profile photos, session covers and chat media (thesis §3
 | `session-covers` | Session cover photos | `{session_id}/{uuid}.{ext}` | yes | 10 MB | `image/jpeg`, `image/png`, `image/webp` |
 | `chat-media` | Chat photos and videos | `{chat_room_id}/{message_id}/{uuid}.{ext}` | no | 50 MB | `image/jpeg`, `image/png`, `image/webp`, `video/mp4` |
 
-Thesis Tabel 3.35 gives "Seluruh pengguna" read access to avatars and covers. Public buckets implement that without an API round trip per image. The object names are random UUIDs, so they can't be enumerated. Chat media is private and only reachable through signed URLs.
+Thesis Tabel 3.37 gives "Seluruh pengguna" read access to avatars and covers. Public buckets implement that without an API round trip per image. The object names are random UUIDs, so they can't be enumerated. Chat media is private and only reachable through signed URLs.
 
-50 MB is the Supabase free plan's per-file ceiling (Notion tech stack §6). The app compresses photos and caps videos at 60 seconds before upload, so real files are far smaller. Compression settings and retention are open items (design decision 18).
+50 MB is the Supabase free plan's per-file ceiling ([architecture.md § Hosting](architecture.md#hosting)). The app compresses photos and caps videos at 60 seconds before upload, so real files are far smaller. Compression settings and retention are [open items](../README.md#open-items).
 
 Buckets are created by a migration, so local and hosted stay identical:
 
@@ -28,8 +28,8 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 ## Access control
 
 - `storage.objects` has RLS enabled and Tikum adds **no policies**. The app can't list, read private objects, write or delete with its own key.
-- Writes happen only through signed upload URLs issued by the API ([uploads.md](api/uploads.md)). The signed token authorises exactly one path, without a policy ([Supabase: storage access control](https://supabase.com/docs/guides/storage/security/access-control)).
-- The API uses `SUPABASE_SECRET_KEY` (server-only) for `createSignedUploadUrl`, `createSignedUrls`, `exists` and `remove`, through [`@supabase/storage-js`](https://supabase.com/docs/reference/javascript/storage-from-upload) with the key in the `apikey` header ([Supabase: API keys](https://supabase.com/docs/guides/api/api-keys)). The adapter (`SupabaseObjectStorage`) implements the `ObjectStorage` port in `src/uploads/`.
+- The app writes only through signed upload URLs issued by the API ([uploads.md](api/uploads.md)); the API itself writes only the cover copy of a reschedule ([§ Retention](#retention-and-cleanup)). The signed token authorises exactly one path, without a policy ([Supabase: storage access control](https://supabase.com/docs/guides/storage/security/access-control)).
+- The API uses `SUPABASE_SECRET_KEY` (server-only) for `createSignedUploadUrl`, `createSignedUrls`, `exists`, `copy` and `remove`, through [`@supabase/storage-js`](https://supabase.com/docs/reference/javascript/storage-from-upload) with the key in the `apikey` header ([Supabase: API keys](https://supabase.com/docs/guides/api/api-keys)). The adapter (`SupabaseObjectStorage`) implements the `ObjectStorage` port in `src/uploads/`.
 
 ## Upload flow
 
@@ -54,8 +54,10 @@ Image transformations (resized thumbnails) are a paid Supabase feature and aren'
 | --- | --- |
 | Avatar or cover replaced or removed | Old object deleted after the database commit. |
 | Draft deleted | Its cover deleted after commit. |
+| Account deleted | The avatar deleted after commit ([me.md § DELETE /me](api/me.md#delete-me)). |
+| Session rescheduled | The old cover is copied to the new session's folder under the same object name (`{old_id}/{name}` → `{new_id}/{name}`) before the transaction, so each session owns its object and a later cover change on one never deletes the other's. A copy left unreferenced by a failed transaction goes to `storage-orphans`. |
 | Message unsent | Its attachment objects deleted after commit. |
 | Upload never referenced (app crashed, user cancelled) | `storage-orphans` job, daily: deletes objects older than 24 h whose path isn't referenced by any row ([jobs.md](jobs.md#storage-orphans)). |
-| Chat media of old sessions | Open item (design decision 18: how long photos and videos are kept). The 1 GB free-plan storage fills quickly with real use. |
+| Chat media of old sessions | [Open item](../README.md#open-items): how long photos and videos are kept. The 1 GB free-plan storage fills quickly with real use. |
 
 Deleting from the database and from Storage can't be one transaction. The database change commits first, then the object is removed. A failed removal leaves an orphan for the cleanup job, never a row pointing at a missing file.

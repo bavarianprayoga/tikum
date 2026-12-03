@@ -1,0 +1,266 @@
+import { Injectable } from '@nestjs/common';
+import { jsonArrayFrom } from 'kysely/helpers/postgres';
+import type { Executor } from '../../database/executor.js';
+import type { PushedChatMessage } from '../../notifications/domain/push.js';
+import {
+  Message,
+  MessageAttachment,
+  type MediaType,
+  type MessageKind,
+} from '../domain/message.js';
+
+function toMessage(row: {
+  id: string;
+  chat_room_id: string;
+  sender_id: string;
+  kind: string;
+  content: string | null;
+  unsent_at: Date | null;
+  attachments: {
+    file_path: string;
+    media_type: string;
+    thumbnail_path: string | null;
+    duration_seconds: number | null;
+    width: number | null;
+    height: number | null;
+  }[];
+}): Message {
+  return Message.fromPersistence({
+    id: row.id,
+    chatRoomId: row.chat_room_id,
+    senderId: row.sender_id,
+    kind: row.kind as MessageKind,
+    content: row.content,
+    unsentAt: row.unsent_at,
+    attachments: row.attachments.map((a) =>
+      MessageAttachment.fromPersistence({
+        filePath: a.file_path,
+        mediaType: a.media_type as MediaType,
+        thumbnailPath: a.thumbnail_path,
+        durationSeconds: a.duration_seconds,
+        width: a.width,
+        height: a.height,
+      }),
+    ),
+  });
+}
+
+/** Data Mapper for `Message` (`messages`) and its `MessageAttachment`s (`message_attachments`). */
+@Injectable()
+export class MessageRepository {
+  /** The message with this id in any room: client ids are unique across rooms. */
+  async find(db: Executor, id: string): Promise<Message | null> {
+    const row = await this.select(db).where('id', '=', id).executeTakeFirst();
+    return row ? toMessage(row) : null;
+  }
+
+  /** The message with this id in the room, or `null`. */
+  async findInRoom(
+    db: Executor,
+    roomId: string,
+    id: string,
+  ): Promise<Message | null> {
+    const row = await this.select(db)
+      .where('id', '=', id)
+      .where('chat_room_id', '=', roomId)
+      .executeTakeFirst();
+    return row ? toMessage(row) : null;
+  }
+
+  /**
+   * Inserts a text message, `sent_at` taken at the insert (callers hold
+   * the room lock), and its attachments with their index as `position`,
+   * and returns its `sent_at`, or `null` when the id is taken. A concurrent
+   * insert of the same id makes this wait for its commit and then do
+   * nothing.
+   */
+  async insert(db: Executor, message: Message): Promise<Date | null> {
+    const { id, chatRoomId, senderId, content, attachments } =
+      message.toState();
+    const row = await db
+      .insertInto('messages')
+      .values({
+        id,
+        chat_room_id: chatRoomId,
+        sender_id: senderId,
+        kind: 'text',
+        content,
+      })
+      .onConflict((oc) => oc.column('id').doNothing())
+      .returning('sent_at')
+      .executeTakeFirst();
+    if (!row) return null;
+    if (attachments.length)
+      await db
+        .insertInto('message_attachments')
+        .values(
+          attachments.map((attachment, position) => {
+            const a = attachment.toState();
+            return {
+              message_id: id,
+              position,
+              file_path: a.filePath,
+              media_type: a.mediaType,
+              thumbnail_path: a.thumbnailPath,
+              duration_seconds: a.durationSeconds,
+              width: a.width,
+              height: a.height,
+            };
+          }),
+        )
+        .execute();
+    return row.sent_at;
+  }
+
+  /**
+   * A text message for `chat-message-push`, `null` when it's gone or
+   * unsent (jobs.md § Idempotency). `pendingRequest` is the room's request
+   * state now; `first` says no earlier text message is in the room.
+   */
+  async findForPush(
+    db: Executor,
+    id: string,
+  ): Promise<
+    | (Omit<PushedChatMessage, 'opensRequest'> & {
+        pendingRequest: boolean;
+        first: boolean;
+      })
+    | null
+  > {
+    const row = await db
+      .selectFrom('messages as m')
+      .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
+      .innerJoin('profiles as p', 'p.id', 'm.sender_id')
+      .leftJoin('sessions as s', 's.id', 'r.session_id')
+      .select((eb) => [
+        'm.id',
+        'm.chat_room_id',
+        'm.content',
+        'r.type',
+        'r.name as group_name',
+        'r.request_status',
+        's.name as session_name',
+        'p.name as sender_name',
+        jsonArrayFrom(
+          eb
+            .selectFrom('message_attachments as a')
+            .select('a.media_type')
+            .whereRef('a.message_id', '=', 'm.id')
+            .orderBy('a.position'),
+        ).as('attachments'),
+        eb
+          .not(
+            eb.exists(
+              eb
+                .selectFrom('messages as e')
+                .select('e.id')
+                .whereRef('e.chat_room_id', '=', 'm.chat_room_id')
+                .where('e.kind', '=', 'text')
+                .whereRef('e.sent_at', '<', 'm.sent_at'),
+            ),
+          )
+          .$castTo<boolean>()
+          .as('first'),
+      ])
+      .where('m.id', '=', id)
+      .where('m.unsent_at', 'is', null)
+      .executeTakeFirst();
+    if (!row) return null;
+    const roomType = row.type as PushedChatMessage['roomType'];
+    return {
+      id: row.id,
+      roomId: row.chat_room_id,
+      roomType,
+      // A session chat's session is published, so it has a name.
+      roomName: roomType === 'session' ? row.session_name : row.group_name,
+      senderName: row.sender_name,
+      content: row.content,
+      mediaTypes: row.attachments.map((a) => a.media_type as MediaType),
+      pendingRequest: row.request_status === 'pending',
+      first: row.first,
+    };
+  }
+
+  /**
+   * The device tokens of the message's recipients (notifications.md § Chat
+   * messages): the room's members other than the sender who have `messages`
+   * push on, haven't muted the room or blocked the sender, and haven't read
+   * the room up to the message (`last_read_at < sent_at`).
+   */
+  async pushTokens(db: Executor, id: string): Promise<string[]> {
+    const rows = await db
+      .selectFrom('messages as m')
+      .innerJoin('chat_members as cm', 'cm.chat_room_id', 'm.chat_room_id')
+      .innerJoin('device_tokens as t', 't.user_id', 'cm.user_id')
+      .innerJoin('notification_settings as ns', (join) =>
+        join
+          .onRef('ns.user_id', '=', 'cm.user_id')
+          .on('ns.type', '=', 'messages')
+          .on('ns.is_enabled', '=', true),
+      )
+      .select('t.token')
+      .where('m.id', '=', id)
+      .whereRef('cm.user_id', '<>', 'm.sender_id')
+      .where('cm.is_muted', '=', false)
+      .where((eb) =>
+        eb.or([
+          eb('cm.last_read_at', 'is', null),
+          eb('cm.last_read_at', '<', eb.ref('m.sent_at')),
+        ]),
+      )
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('blocks as b')
+              .select('b.id')
+              .whereRef('b.blocker_id', '=', 'cm.user_id')
+              .whereRef('b.blocked_id', '=', 'm.sender_id'),
+          ),
+        ),
+      )
+      .execute();
+    return rows.map((r) => r.token);
+  }
+
+  /** Unsending: the message keeps its row without `content`, and its attachments go. */
+  async unsend(db: Executor, message: Message): Promise<void> {
+    const { id, content, unsentAt } = message.toState();
+    await db
+      .updateTable('messages')
+      .set({ content, unsent_at: unsentAt })
+      .where('id', '=', id)
+      .execute();
+    await db
+      .deleteFrom('message_attachments')
+      .where('message_id', '=', id)
+      .execute();
+  }
+
+  private select(db: Executor) {
+    return db
+      .selectFrom('messages')
+      .select((eb) => [
+        'id',
+        'chat_room_id',
+        'sender_id',
+        'kind',
+        'content',
+        'unsent_at',
+        jsonArrayFrom(
+          eb
+            .selectFrom('message_attachments as a')
+            .select([
+              'a.file_path',
+              'a.media_type',
+              'a.thumbnail_path',
+              'a.duration_seconds',
+              'a.width',
+              'a.height',
+            ])
+            .whereRef('a.message_id', '=', 'messages.id')
+            .orderBy('a.position'),
+        ).as('attachments'),
+      ]);
+  }
+}

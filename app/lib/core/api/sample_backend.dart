@@ -150,7 +150,7 @@ const List<String> _sessionColumns = [
 /// In-memory stand-in for the Tikum API (milestones 2 and 3).
 ///
 /// Loads the thesis-shaped fixtures in `assets/sample/` once, answers the
-/// routes of Tabel 3.37 that the app needs, computes the derived fields
+/// routes of Tabel 3.38 that the app needs, computes the derived fields
 /// (joined_count, my_participation_status, friends_going, is_friend, ...)
 /// from the rows, and applies join / leave / invitation and host mutations
 /// (create, edit, reschedule, cancel, approve, attendance, invite, drafts)
@@ -479,8 +479,10 @@ class SampleBackend {
       'username': p['username'],
       'photo_path': p['photo_path'],
       'is_friend': _isFriend(id),
-      'attended_count': p['attended_count'],
-      'joined_count': p['joined_count'],
+      'attendance': {
+        'attended_count': p['attended_count'],
+        'recorded_count': p['joined_count'],
+      },
       'hosted_count': p['hosted_count'],
     };
   }
@@ -569,7 +571,6 @@ class SampleBackend {
       'email': _email,
       'photo_path': _me['photo_path'],
       'home_area': areaId == null ? null : _areaJson(_areaById(areaId)),
-      'language': _me['language'],
       'text_size': _me['text_size'],
       'message_permission': _me['message_permission'],
       'interests': [
@@ -587,13 +588,12 @@ class SampleBackend {
   // ------------------------------------------------------------ routes
 
   static const Map<String, List<String>> _profileChoices = {
-    'language': ['en', 'id'],
     'text_size': ['small', 'default', 'large', 'extra_large'],
     'message_permission': ['everyone', 'friends', 'nobody'],
   };
 
   /// PATCH /me {name, username, photo_path, interest_slugs, home_area_id,
-  /// language, text_size, message_permission}. Everything is checked
+  /// text_size, message_permission}. Everything is checked
   /// before anything is saved; a username that someone else has is a 422
   /// with [usernameTakenError].
   _Row _patchMe(_Row body) {
@@ -1417,11 +1417,11 @@ class SampleBackend {
     return _sessionJson(row);
   }
 
-  /// POST /sessions/{id}/cancel {cancel_reason} (reason required).
+  /// POST /sessions/{id}/cancel {reason} (required).
   _Row _cancel(String id, _Row body) {
     final row = _hostRow(id);
     _checkActive(row);
-    final raw = body['cancel_reason'];
+    final raw = body['reason'];
     final reason = raw is String ? raw.trim() : '';
     if (reason.isEmpty) {
       throw const TikumApiException(422, 'Add a reason for the participants.');

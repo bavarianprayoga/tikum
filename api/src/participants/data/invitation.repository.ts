@@ -39,10 +39,11 @@ export class InvitationRepository {
       .execute();
   }
 
-  /** Friend invitations (`source = friend`, `pending`) for `userIds`, as created. */
-  insertFriendInvitations(
+  /** `pending` invitations of `source` for `userIds`, as created. */
+  insertInvitations(
     db: Executor,
     sessionId: string,
+    source: InvitationState['source'],
     userIds: readonly string[],
   ) {
     return db
@@ -51,7 +52,7 @@ export class InvitationRepository {
         userIds.map((user_id) => ({
           session_id: sessionId,
           user_id,
-          source: 'friend',
+          source,
           status: 'pending',
         })),
       )
@@ -121,5 +122,15 @@ export class InvitationRepository {
       .returning('id')
       .execute();
     return rows.length > 0;
+  }
+
+  /** The user's `pending` invitations expire: their account was deleted (me.md § DELETE /me). */
+  async expirePendingOf(db: Executor, userId: string): Promise<void> {
+    await db
+      .updateTable('invitations')
+      .set({ status: 'expired' })
+      .where('user_id', '=', userId)
+      .where('status', '=', 'pending')
+      .execute();
   }
 }

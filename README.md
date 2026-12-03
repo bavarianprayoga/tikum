@@ -19,7 +19,8 @@ Android app for finding participants and organising shared activities.
 │   ├── migrations/      SQL migrations: the single source of truth for the database schema
 │   └── seed.sql         Reference and sample data, applied by `supabase db reset`
 ├── docs/                Engineering documentation: API contract, data model, architecture
-├── .github/workflows/   CI (API lint/test/build; database types, integration and e2e tests; Flutter analyze/test)
+├── .github/workflows/   CI (API lint/test/build; the Docker image; database types, integration and e2e tests; Flutter analyze/test)
+├── compose.yaml         The deployed API: api/Dockerfile, configured by api/.env.production
 ├── package.json         pnpm workspace root (pins pnpm and the Supabase CLI)
 └── pnpm-workspace.yaml
 ```
@@ -90,6 +91,7 @@ The emulator reaches the host machine at `10.0.2.2`. A physical device needs the
 | `GOOGLE_MAPS_API_KEY` | Google Maps Platform server key for Places API (New) and the Geocoding API ([reference-data.md](docs/backend/api/reference-data.md)). Server-side only. Any non-empty value starts the API; `/places/*` then answers `502 UPSTREAM_UNAVAILABLE`. |
 | `REVERSE_GEOCODER` | `google` (default) or `opencage`: the upstream of `GET /places/reverse-geocode` ([reference-data.md](docs/backend/api/reference-data.md#get-placesreverse-geocode)). Temporary: `opencage` until billing is enabled on the Google project. |
 | `OPENCAGE_API_KEY` | OpenCage Geocoding API key. Required when `REVERSE_GEOCODER=opencage`. Server-side only. |
+| `FIREBASE_SERVICE_ACCOUNT` | The Firebase Admin SDK service account JSON, as the variable's value (not a file path), for push ([notifications.md § Push](docs/backend/notifications.md#push-fcm)). Server-side only. Any non-empty value starts the API; push delivery jobs then fail and retry. |
 
 `app/env.json` is compiled into the app with `--dart-define-from-file`, so it must only contain values that are safe to publish.
 
@@ -108,10 +110,10 @@ pnpm --filter api start:dev       # watch mode on PORT (default 3000)
 pnpm --filter api start:debug     # watch mode with the Node inspector attached
 ```
 
-To call the API by hand, open `api/bruno` in Bruno and copy `api/bruno/.env.example` to `api/bruno/.env` (gitignored). It holds the local publishable key and the email and password of an existing local user. Run **Supabase Auth → Sign in** first. It stores the access token for the session, and the API requests send it as a Bearer token. The same collection runs headless with the [Bruno CLI](https://docs.usebruno.com/bru-cli/overview), which reads the same `.env`:
+To call the API by hand, open `api/bruno` in Bruno and copy `api/bruno/.env.example` to `api/bruno/.env` (gitignored). It holds the local publishable key and the email and password of an existing local user for the `dev` environment, the development API. The `local` (`http://localhost:8080`) and `remote` (Tailscale Funnel) environments call the compose container ([API image](#api-image-deployment)) and read the hosted project's values from the same file. Run **Supabase Auth → Sign in** first. It stores the access token for the session, and the API requests send it as a Bearer token. The same collection runs headless with the [Bruno CLI](https://docs.usebruno.com/bru-cli/overview), which reads the same `.env`:
 
 ```bash
-cd api/bruno && pnpm dlx @usebruno/cli run --env local   # signs in, then runs every request
+cd api/bruno && pnpm dlx @usebruno/cli run --env dev   # signs in, then runs every request
 ```
 
 ### App
@@ -156,6 +158,19 @@ pnpm --filter api build           # compiles to api/dist
 pnpm --filter api start:prod      # node dist/main; configuration comes from the environment
 ```
 
+### API image (deployment)
+
+The API runs on the project's server as a Docker container against the hosted Supabase project. `api/Dockerfile` builds from the repository root, where the workspace lockfile is: a build stage compiles `dist/` and `pnpm deploy --prod` copies the production dependencies, and the runtime stage runs `node dist/main.js` as the unprivileged `node` user with `NODE_ENV=production` (`/v1/docs` off). The base is `node:24-trixie-slim`: Node.js supports glibc on arm64 and x64 as tier 1, and musl (Alpine) only on x64, as tier 2 ([Node.js: platform list](https://github.com/nodejs/node/blob/v24.x/BUILDING.md#platform-list)). Node is PID 1, so `docker stop` reaches the shutdown hooks, which stop pg-boss before the database pool closes. The image's health check calls `GET /v1/health`, which also checks the database.
+
+`compose.yaml` reads `api/.env.production` (gitignored): the variables of `api/.env.example` with the hosted values. `DATABASE_URL` is the Session pooler string ([database.md § Connections](docs/backend/database.md#connections)). It publishes the API on host port `API_PORT` (default `8080`), so `3000` stays free for the development API and the Bruno collection. Migrations aren't part of the image; they reach the hosted project with `supabase db push` ([database.md](docs/backend/database.md#migrations-workflow)).
+
+```bash
+docker compose up -d --build      # build the image and start or replace the container
+docker compose ps                 # state and health
+docker compose logs -f api        # logs (rotated: 3 files of 10 MB)
+docker compose down               # stop and remove the container
+```
+
 ### App
 
 `env.json` for a distributable build must point at the deployed API and Supabase project.
@@ -173,12 +188,8 @@ Release builds are currently signed with the debug keystore (`app/android/app/bu
 
 | Resource | Contents |
 | --- | --- |
-| [docs/](docs/README.md) | API contract, database, storage, realtime, jobs, notifications, backend and app architecture |
+| [docs/](docs/README.md) | API contract, product rules, database, storage, realtime, jobs, notifications, backend and app architecture, open items |
+| [docs/frontend/app-structure.md](docs/frontend/app-structure.md) | Screens and navigation |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Branching, reviews, commits, migrations, secrets |
-| [Notion: Tikum](https://app.notion.com/p/087351f1b7de826ba9288145ef96db81) | Project hub |
-| [Notion: Tech stack](https://app.notion.com/p/417351f1b7de81d18494f93c91706acb) | Components and how they connect |
-| [Notion: App structure](https://app.notion.com/p/415351f1b7de801e8997caeadb15d829) | Screens and navigation |
-| [Notion: Design decisions](https://app.notion.com/p/415351f1b7de8044a4b2f09fa40f0178) | Product rules and their rationale |
-| [Notion: Location resolver](https://app.notion.com/p/415351f1b7de81a396bfd9b3e4c9b3e6) | Venue search, area matching and display rules |
 | [Thesis proposal (Google Docs)](https://docs.google.com/document/d/1X2S1lRzOGmt1qdVoK19C7KvodCsgn83g2SmdZjiSM00/edit?tab=t.69n0gs1no1n4) | Requirements, use cases, UML, data design (§3.3.4) |
 | [Figma: Tikum Mockup 8 Golden Rules](https://www.figma.com/design/F8buiiPa6ZqeIUYt66Yz2d/?node-id=644-16270) | UI design |

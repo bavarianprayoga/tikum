@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
+import type { NotificationDeliveryData } from '../jobs/job-scheduler.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import {
   NotificationQuery,
   type NotificationCursor,
@@ -13,27 +15,43 @@ import { NotificationNotFound, type Tab } from './domain/notification.js';
 import {
   NotificationFactory,
   type Notice,
-  type NoticeEvent,
 } from './domain/notification-factory.js';
+import {
+  notificationMessages,
+  pushSettingsType,
+  PushSender,
+  sendOutcome,
+  type PushMessage,
+} from './domain/push.js';
 
 /**
  * Creates notifications in the caller's transaction
- * (docs/backend/notifications.md § How a notification is created), and
- * serves the feed (docs/backend/api/notifications.md, Fungsi 9).
+ * (docs/backend/notifications.md § How a notification is created), delivers
+ * them by push (`notification-delivery`, docs/backend/jobs.md), sends the
+ * chats' pushes, and serves the feed (docs/backend/api/notifications.md,
+ * Fungsi 9).
  */
 @Injectable()
-export class NotificationsService {
+export class NotificationsService implements OnApplicationBootstrap {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly notifications: NotificationRepository,
     private readonly query: NotificationQuery,
     private readonly factory: NotificationFactory,
+    private readonly sender: PushSender,
+    private readonly jobs: JobsService,
   ) {}
 
+  async onApplicationBootstrap(): Promise<void> {
+    await this.jobs.work<NotificationDeliveryData>(
+      'notification-delivery',
+      (data) => this.deliver(data),
+    );
+  }
+
   /**
-   * One row per recipient in their language. The actor is never notified;
-   * their name is read with the recipients' languages, for the templates
-   * that name them.
+   * One row per recipient. The actor is never notified; their name is read
+   * with the recipients, for the templates that name them.
    */
   async notify(
     db: Executor,
@@ -54,14 +72,41 @@ export class NotificationsService {
     );
   }
 
-  /** Whether a notification of `type` about the session was created at or after `since`. */
-  sentSince(
-    db: Executor,
-    sessionId: string,
-    type: NoticeEvent['type'],
-    since: Date,
-  ): Promise<boolean> {
-    return this.notifications.existsSince(db, sessionId, type, since);
+  /**
+   * `notification-delivery` (notifications.md § Delivery): push to the
+   * recipient's devices, unless the notification is gone, its type isn't
+   * pushed, or the recipient's `push` toggle for its settings type is off.
+   */
+  async deliver(data: NotificationDeliveryData): Promise<void> {
+    const notification = await this.notifications.findForDelivery(
+      this.db,
+      data.notification_id,
+    );
+    if (!notification) return;
+    const settingsType = pushSettingsType(notification.type);
+    if (settingsType === null) return;
+    const tokens = await this.notifications.pushTokens(
+      this.db,
+      notification.userId,
+      settingsType,
+    );
+    await this.push(notificationMessages(notification, tokens));
+  }
+
+  /**
+   * Sends the messages, deletes the tokens FCM no longer accepts, and then
+   * throws on a transient FCM error, so pg-boss retries the job
+   * (notifications.md § Delivery).
+   */
+  async push(messages: readonly PushMessage[]): Promise<void> {
+    if (messages.length === 0) return;
+    const { unregistered, transient } = sendOutcome(
+      messages,
+      await this.sender.sendEach(messages),
+    );
+    if (unregistered.length)
+      await this.notifications.deleteTokens(this.db, unregistered);
+    if (transient !== null) throw new Error(`FCM answered ${transient}`);
   }
 
   /** `GET /notifications`: one page of a tab, and the unread counts of every tab. */

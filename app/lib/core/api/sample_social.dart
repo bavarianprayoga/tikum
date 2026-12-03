@@ -45,7 +45,6 @@ const Map<String, String> _systemTitles = {
 const Set<String> _actionTypes = {'under_minimum', 'invitation'};
 
 const List<String> _notificationTabs = ['sessions', 'friends', 'system'];
-const List<String> _settingChannels = ['push', 'email'];
 const List<String> _settingTypes = [
   'session_updates',
   'reminders',
@@ -592,63 +591,47 @@ class _SocialStore {
 
   // ------------------------------------------------------------ settings
 
-  _Row? _setting(String channel, String type) => settings
-      .where(
-        (s) =>
-            s['user_id'] == _me && s['channel'] == channel && s['type'] == type,
-      )
+  _Row? _setting(String type) => settings
+      .where((s) => s['user_id'] == _me && s['type'] == type)
       .firstOrNull;
 
-  /// GET /me/notification-settings: {channel, type, is_enabled} rows.
+  /// GET /me/notification-settings: {type, is_enabled} rows.
   List<_Row> settingsJson() => [
-    for (final channel in _settingChannels)
-      for (final type in _settingTypes)
-        if (_setting(channel, type) case final s?)
-          {
-            'channel': channel,
-            'type': type,
-            'is_enabled': s['is_enabled'] == true,
-          },
+    for (final type in _settingTypes)
+      if (_setting(type) case final s?)
+        {'type': type, 'is_enabled': s['is_enabled'] == true},
   ];
 
-  /// PUT /me/notification-settings {settings: [{channel, type, is_enabled}]}.
+  /// PUT /me/notification-settings {settings: [{type, is_enabled}]}.
   /// Rows not sent keep their value.
   List<_Row> putSettings(_Row body) {
     final list = body['settings'];
     if (list is! List) {
       throw const TikumApiException(
         422,
-        'settings must be a list of {channel, type, is_enabled}.',
+        'settings must be a list of {type, is_enabled}.',
       );
     }
-    final updates = <(String, String, bool)>[];
+    final updates = <(String, bool)>[];
     for (final item in list) {
       if (item is! Map) {
         throw const TikumApiException(422, 'Invalid notification setting.');
       }
-      final channel = item['channel'];
       final type = item['type'];
       final enabled = item['is_enabled'];
-      if (channel is! String ||
-          !_settingChannels.contains(channel) ||
-          type is! String ||
+      if (type is! String ||
           !_settingTypes.contains(type) ||
           enabled is! bool) {
         throw const TikumApiException(422, 'Invalid notification setting.');
       }
-      updates.add((channel, type, enabled));
+      updates.add((type, enabled));
     }
-    for (final (channel, type, enabled) in updates) {
-      final row = _setting(channel, type);
+    for (final (type, enabled) in updates) {
+      final row = _setting(type);
       if (row != null) {
         row['is_enabled'] = enabled;
       } else {
-        settings.add({
-          'user_id': _me,
-          'channel': channel,
-          'type': type,
-          'is_enabled': enabled,
-        });
+        settings.add({'user_id': _me, 'type': type, 'is_enabled': enabled});
       }
     }
     return settingsJson();

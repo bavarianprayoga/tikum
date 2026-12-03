@@ -586,7 +586,7 @@ class _SessionDetailBody extends ConsumerWidget {
           ),
         ];
       case _View.cancelled:
-        final reason = s.cancelReason;
+        final reason = cancelReasonLabel(s);
         return [
           TikumNotice(
             title: 'This session was cancelled',

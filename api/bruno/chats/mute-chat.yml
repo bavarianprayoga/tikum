@@ -1,0 +1,42 @@
+info:
+  name: Mute chat
+  type: http
+  seq: 7
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/chats/{{chatRoomId}}"
+  body:
+    type: json
+    data: |-
+      { "is_muted": true }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.id
+      operator: eq
+      value: "{{chatRoomId}}"
+    - expression: res.body.is_muted
+      operator: eq
+      value: "true"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Mutes the room for the caller: [`PATCH /chats/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#patch-chatsid), response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom). Run **Start direct chat** first. The same request takes `request_status` (`accepted` or `declined`, by the recipient of a pending request) and `name` (groups), in any combination.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The room as changed |
+  | 400 | `VALIDATION_FAILED` | A field that doesn't apply: `name` outside groups, `request_status` on a room that was never a request or by its sender |
+  | 404 | `NOT_FOUND` | Not a member of the room |
+  | 409 | `REQUEST_NOT_PENDING` | The request was already accepted or declined |

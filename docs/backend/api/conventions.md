@@ -81,6 +81,7 @@ Spec: [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339), [IANA time zone databa
 ## Money and numbers
 
 - Money is an integer number of rupiah (`fee_amount: 500000`). No decimals, no currency field. Formatting (`Rp500k`) is the app's job.
+- Tikum handles no payment. It shows the fee, and the host collects it outside the app, which keeps payment providers, refunds and payouts out of v1. A host who asks for more than the listed fee can be reported (`asked_for_more_than_listed_fee`, [social.md § POST /reports](social.md#post-reports)).
 - Per-person shares of a `split_total` fee are rounded up to the next rupiah, so the shares never add up to less than the total.
 - Distances are kilometres as a number with one decimal place (`distance_km: 3.2`), straight-line (PostGIS geography distance).
 - Coordinates are WGS 84 decimal degrees: `{ "lat": -6.2722, "lng": 106.7183 }`.
@@ -152,7 +153,6 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 400 | `VALIDATION_FAILED` | Body, query or path failed validation. Adds `issues`. |
 | 400 | `BAD_REQUEST` | The body isn't valid JSON. A client bug, so the app has no copy for it. |
 | 400 | `LOCATION_REQUIRED` | A distance filter or sort was requested, but there's neither `lat`/`lng` nor a home district. |
-| 400 | `CHANNEL_NOT_SUPPORTED` | Notification setting for a channel/type pair that doesn't exist (e.g. email for messages). |
 | 400 | `AREA_NOT_NEAR_PIN` | `area_id` is neither one of the 6 areas nearest to the session's pin nor, with the pin on the picked place, the place's matched area ([sessions.md § Validation](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)). Checked after the other rules, so `VALIDATION_FAILED` wins when both apply. |
 | 400 | `INVALID_FILE_PATH` | A storage path is outside the caller's allowed prefix, or the object doesn't exist. |
 | 401 | `UNAUTHENTICATED` | Token missing, malformed, expired or not signed by the project. |
@@ -170,7 +170,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 409 | `SESSION_FULL` | No free spots: `joined_count + reserved_slots >= max_participants`. |
 | 409 | `DEADLINE_PASSED` | The confirmation deadline has passed (join, leave, approve, invite). |
 | 409 | `REQUEST_REJECTED` | The host rejected the caller's earlier request for this session. |
-| 409 | `REQUEST_NOT_PENDING` | The join or friend request is no longer pending. |
+| 409 | `REQUEST_NOT_PENDING` | The join, friend or message request is no longer pending. |
 | 409 | `HOST_CANNOT_LEAVE` | Hosts cancel their session instead of leaving it. |
 | 409 | `SESSION_NOT_EDITABLE` | Edit after start, or on a cancelled, rescheduled or finished session. |
 | 409 | `IMPORTANT_CHANGE` | The edit contains changes that need a new session (UC-06 S-3). Adds `important_fields: string[]`. Nothing was saved. |

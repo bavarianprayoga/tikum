@@ -68,13 +68,16 @@ export class MeController {
       name: body.name,
       photoPath: body.photo_path,
       homeDistrictCode: body.home_district_code,
-      language: body.language,
-      textSize: body.text_size,
-      theme: body.theme,
       messagePermission: body.message_permission,
       interestIds: body.interest_category_ids,
     });
     return presentMe(me, user, this.uploads);
+  }
+
+  @Delete()
+  @HttpCode(204)
+  async delete(@CurrentUser() user: AuthUser): Promise<void> {
+    await this.users.deleteAccount(user.id);
   }
 
   @Put('device-token')
@@ -113,7 +116,6 @@ export class MeController {
       await this.users.updateNotificationSettings(
         user.id,
         body.items.map((item) => ({
-          channel: item.channel,
           type: item.type,
           isEnabled: item.is_enabled,
         })),

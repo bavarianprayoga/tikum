@@ -1,0 +1,99 @@
+info:
+  name: Send message
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{chatMessageId}}",
+        "content": "Parking is behind the hall.",
+        "attachments": [
+          { "file_path": "{{chatPhotoPath}}", "media_type": "photo", "width": 1600, "height": 1200 }
+        ]
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const { v4: uuidv4 } = require("uuid");
+        const messageId = uuidv4();
+        bru.setVar("chatMessageId", messageId);
+        // A photo uploaded into the message's folder before the message
+        // exists, as the app does (uploads.md).
+        const upload = await bru.sendRequest({
+          method: "POST",
+          url: bru.interpolate("{{baseUrl}}/uploads"),
+          headers: {
+            Authorization: "Bearer " + bru.getVar("accessToken"),
+            "Content-Type": "application/json",
+          },
+          data: {
+            purpose: "chat_media",
+            content_type: "image/jpeg",
+            chat_room_id: bru.getVar("chatRoomId"),
+            message_id: messageId,
+          },
+        });
+        await bru.sendRequest({
+          method: "PUT",
+          url: upload.data.signed_url,
+          headers: { "Content-Type": "image/jpeg" },
+          data: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+        });
+        bru.setVar("chatPhotoPath", upload.data.path);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.id
+      operator: eq
+      value: "{{chatMessageId}}"
+    - expression: res.body.chat_room_id
+      operator: eq
+      value: "{{chatRoomId}}"
+    - expression: res.body.kind
+      operator: eq
+      value: "'text'"
+    - expression: res.body.content
+      operator: eq
+      value: "'Parking is behind the hall.'"
+    - expression: res.body.attachments.length
+      operator: eq
+      value: "1"
+    - expression: res.body.attachments[0].file_path
+      operator: eq
+      value: "{{chatPhotoPath}}"
+    - expression: res.body.attachments[0].url
+      operator: contains
+      value: "/storage/v1/object/sign/chat-media/{{chatPhotoPath}}?token="
+    - expression: res.body.attachments[0].url_expires_at
+      operator: isString
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Sends a text message with a photo: [`POST /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chatsidmessages), response object [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Start direct chat** first. The pre-request script generates the client message id (`chatMessageId`), gets a `chat_media` upload URL for it from `POST /uploads` and uploads a photo there (`chatPhotoPath`); sending the same id, content and attachments again answers `200` with the stored message. Attachment `url`s are signed for 1 hour (`url_expires_at`).
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | The new message; the sender's `last_read_at` moves to it |
+  | 200 | | A retry: the caller's identical message with this `id` in this room |
+  | 400 | `VALIDATION_FAILED` | `id` isn't a UUID v4, `content` over 4000 characters or empty without attachments, over 10 attachments, a video without `thumbnail_path` or `duration_seconds` 1–60, a photo with either, a repeated `file_path`, or an unknown field |
+  | 400 | `INVALID_FILE_PATH` | A `file_path` or `thumbnail_path` that isn't an uploaded file under `{chat_room_id}/{id}/` in `chat-media` (thumbnails: JPEG) |
+  | 403 | `MESSAGE_NOT_ALLOWED` | Direct room and a block either way |
+  | 403 | `MESSAGE_REQUEST_DECLINED` | The recipient declined this message request |
+  | 404 | `NOT_FOUND` | Not a member of the room |
+  | 409 | `CHAT_ARCHIVED` | The session chat is archived |
+  | 409 | `MESSAGE_ID_CONFLICT` | The `id` belongs to another message |

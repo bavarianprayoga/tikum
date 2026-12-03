@@ -1,6 +1,6 @@
 # Jobs
 
-Work that happens at a point in time or outside the request, run by [pg-boss](https://pgboss.io/) inside the API process. pg-boss stores queues and jobs in the same Postgres database (schema `pgboss`), so a job can be created in the same transaction as the change that needs it (thesis Tabel 3.37 and §3.3.4c).
+Work that happens at a point in time or outside the request, run by [pg-boss](https://pgboss.io/) inside the API process. pg-boss stores queues and jobs in the same Postgres database (schema `pgboss`), so a job can be created in the same transaction as the change that needs it (thesis Tabel 3.39 and §3.3.4c).
 
 ## Why pg-boss
 
@@ -15,7 +15,7 @@ Work that happens at a point in time or outside the request, run by [pg-boss](ht
 
 Version: pg-boss 12.38.2 (`^12.38.2` in `api/package.json`, the newest release at least 14 days old when it was added). pg-boss creates and migrates its own schema on `start()`; it's not part of `supabase/migrations`, so `supabase db reset` drops it and the next start recreates it.
 
-**Implementation status.** The four session queues and their handlers are implemented. `notification-delivery`, `chat-message-push` and `storage-orphans` aren't created yet: notification rows are inserted without a delivery job until push lands ([notifications.md](notifications.md#how-a-notification-is-created)).
+**Implementation status.** All seven queues and their handlers are implemented: the four session queues, `notification-delivery`, `chat-message-push` and `storage-orphans`.
 
 ## Setup
 
@@ -30,12 +30,15 @@ for (const name of QUEUES) {
   await boss.createQueue(name, QUEUE_OPTIONS[name]);
 }
 await boss.work('session-confirmation-deadline', { batchSize: 1 }, ([job]) => handlers.deadline(job));
+await boss.work('notification-delivery', { batchSize: 1, localConcurrency: 5, pollingIntervalSeconds: 0.5 }, ([job]) => handlers.deliver(job));
 // … one work() per queue
 ```
 
-`JobsModule` owns the `PgBoss` instance. `JobsService.onModuleInit` starts it and creates the queues. `beforeApplicationShutdown` calls `stop({ graceful: true })`, which waits up to 30 s for running handlers. It runs before `onApplicationShutdown`, where `DatabaseModule` ends the Kysely pool the handlers write with ([NestJS: lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events)). Application services schedule jobs through the `JobScheduler` port (`src/jobs/job-scheduler.ts`, adapter `PgBossJobScheduler`), so domain code doesn't import pg-boss.
+Every worker takes one job per fetch, so each job retries on its own. A worker polls every 2 s by default, which would deliver one push per queue every 2 s. The two delivery queues therefore run 5 workers per process, each polling every 0.5 s, pg-boss's minimum ([pg-boss: workers](https://pgboss.io/api/workers)). A handler's error is logged as a warning with the queue and job id, then rethrown: pg-boss records failures in `pgboss.job.output` but doesn't log them.
 
-The handlers live in the module that owns the data they change, not in `jobs/`. `SessionJobsService` (`src/sessions/session-jobs.service.ts`) registers its four workers with `JobsService.work()` from `onApplicationBootstrap`, which Nest calls after every module's `onModuleInit`, so pg-boss has started by then. `SessionsModule` imports `JobsModule` both to schedule and to register workers, and `JobsModule` imports no feature module, so the graph stays acyclic ([architecture.md § Module layout](architecture.md#module-layout)).
+`JobsModule` owns the `PgBoss` instance. `JobsService.onModuleInit` starts it, creates the queues and registers the `storage-orphans` cron schedule; `schedule()` keeps one schedule per queue name, so each start rewrites the same row. `beforeApplicationShutdown` calls `stop({ graceful: true })`, which waits up to 30 s for running handlers. It runs before `onApplicationShutdown`, where `DatabaseModule` ends the Kysely pool the handlers write with ([NestJS: lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events)). Application services schedule jobs through the `JobScheduler` port (`src/jobs/job-scheduler.ts`, adapter `PgBossJobScheduler`), so domain code doesn't import pg-boss.
+
+The handlers live in the module that owns the data they change, not in `jobs/`. `SessionJobsService` (`src/sessions/session-jobs.service.ts`) registers its four workers with `JobsService.work()` from `onApplicationBootstrap`, which Nest calls after every module's `onModuleInit`, so pg-boss has started by then. `SessionsModule` imports `JobsModule` both to schedule and to register workers, and `JobsModule` imports no feature module, so the graph stays acyclic ([architecture.md § Module layout](architecture.md#module-layout)). The delivery workers are registered the same way, by `NotificationsService` (`notification-delivery`) and `ChatsService` (`chat-message-push`), and so is `storage-orphans`, by `UploadsService`.
 
 ### Scheduling inside a transaction
 
@@ -65,9 +68,9 @@ await boss.upsert('session-confirmation-deadline', { session_id, expected_at: de
 | --- | --- | --- | --- |
 | [`session-confirmation-deadline`](#session-confirmation-deadline) | Publishing a session; deadline edit | `confirmation_deadline` | Expire pending requests; confirm, auto-cancel or alert the host |
 | [`session-start`](#session-start) | Publishing. Never moved: a new start time is an important edit and creates a new session | `start_time` | Cancel sessions still under the minimum |
-| [`session-end`](#session-end) | Publishing | `end_time` | `confirmed` → `finished` *(added)* |
+| [`session-end`](#session-end) | Publishing | `end_time` | `confirmed` → `finished` |
 | [`session-reminder`](#session-reminder) | Publishing; deadline edit | deadline − 3 h, start − 24 h, start − 1 h | Reminder notifications |
-| [`notification-delivery`](#notification-delivery) | Every notification insert | Immediately | Push (FCM) and email for one notification |
+| [`notification-delivery`](#notification-delivery) | Every notification insert | Immediately | Push (FCM) for one notification |
 | [`chat-message-push`](#chat-message-push) | Every text message insert (not system messages) | Immediately | Push to room members who don't have it muted |
 | [`storage-orphans`](#storage-orphans) | `boss.schedule` (cron) | Daily, 03:00 Asia/Jakarta | Remove unreferenced uploads |
 
@@ -92,7 +95,7 @@ Every handler can run more than once (retry after a timeout, or a duplicate from
 3. Checks the status the transition starts from. A cancelled, rescheduled or already-confirmed session ends the job as a no-op, except that the deadline job still expires the pending requests of a session an edit confirmed first ([§ session-confirmation-deadline](#session-confirmation-deadline)).
 4. Writes the transition and its notifications, and commits.
 
-The checks and transitions are `Session` operations (`resolveDeadline`, `cancelAtStart`, `finish`, `isReminderDue`), so the handlers don't write status SQL. A transition makes a second run a no-op by step 3. A reminder changes no state, so it checks the feed instead: a `session_reminder` for the session created at or after the job's `expected_at` means the job already committed once, and a retry sends nothing. Two reminder kinds due within the same run would trip this check too, which needs a deadline within 15 minutes of `start_time − 21 h` (`deadline_3h` and `start_24h` coincide); the second one is then not sent.
+The checks and transitions are `Session` operations (`resolveDeadline`, `cancelAtStart`, `finish`, `isReminderDue`), so the handlers don't write status SQL. A transition makes a second run a no-op by step 3. A reminder changes no state, so it records itself instead: a [`session_reminders`](database.md#session_reminders) row for the session, `kind` and `expected_at`, inserted in the transaction that creates its notifications. A retry after that commit finds the row and sends nothing, and two kinds due at the same instant have a row each.
 
 Delivery jobs check the notification or message row, and skip it when it's gone or unsent.
 
@@ -100,7 +103,7 @@ Delivery jobs check the notification or message row, and skip it when it's gone 
 
 ### `session-confirmation-deadline`
 
-Tabel 3.37 ("Pemeriksaan jumlah peserta minimum" and "Kedaluwarsa permintaan bergabung"), design decisions 6, 6.1 and 9. Tabel 3.37 lists the two as separate jobs at the same instant. They run as one job here, request expiry first, in one transaction, so the minimum check counts the final participants (design decision 6.1). At `confirmation_deadline`, for a session in `open`:
+Tabel 3.39 ("Pemeriksaan tenggat konfirmasi"). Request expiry runs first, in the same transaction, so the minimum check counts the final participants: the deadline is when the count becomes final. At `confirmation_deadline`, for a session in `open`:
 
 1. Pending participations become `expired`. Each requester gets `request_expired`.
 2. Pending invitations become `expired` (no notification).
@@ -110,7 +113,7 @@ Tabel 3.37 ("Pemeriksaan jumlah peserta minimum" and "Kedaluwarsa permintaan ber
 | --- | --- | --- |
 | `filled ≥ min_participants` | `status = confirmed` | Joined participants and host: `session_updated` ("… is confirmed") |
 | below minimum, `auto_cancel = true` | `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message ([chats.md § System messages](api/chats.md#system-messages)) | Joined participants and host: `session_cancelled` |
-| below minimum, `auto_cancel = false` | stays `open` | Host: `under_minimum` (needs action: reschedule or cancel, design decision 6) |
+| below minimum, `auto_cancel = false` | stays `open` | Host: `under_minimum` (needs action: reschedule or cancel; with no action by the start, [`session-start`](#session-start) cancels) |
 
 After the deadline nobody can join or leave ([participation.md](api/participation.md)), so `filled` can only change through the host's regular edits (more `reserved_slots`, a lower `min_participants`). A regular edit on an `open` session after its deadline that brings `filled` to the minimum confirms the session in the same transaction. The joined participants then get the confirmation `session_updated` instead of the edit's, and the host, who made the edit, gets none. If that edit lands before the deadline job runs (the job is retrying, or the edit came within the polling interval), the job finds the session `confirmed` and runs steps 1 and 2 only, so the pending requests still expire.
 
@@ -120,11 +123,11 @@ At `start_time`, for a session still in `open`: it's under the minimum (otherwis
 
 ### `session-end`
 
-*Added.* At `end_time`, `confirmed` → `finished`. No notification. The attendance window (`end_time` + 48 h, design decision 13) is computed from `end_time` and needs no job. The session chat stays writable after the session ends (design decision 13).
+Tabel 3.39 ("Penyelesaian sesi"). At `end_time`, `confirmed` → `finished`. No notification. The attendance window (`end_time` + 48 h, [participation.md § PUT /sessions/{id}/attendance](api/participation.md#put-sessionsidattendance)) is computed from `end_time` and needs no job. The session chat stays writable after the session ends.
 
 ### `session-reminder`
 
-Tabel 3.37 lists reminders. Recipients and instants are design decision 2.3, still marked "proposed, to confirm" in its open items. Data: `{ session_id, expected_at, kind }`.
+Tabel 3.39 ("Pengingat"): three hours before the confirmation deadline, and 24 hours and one hour before the start. The deadline reminder comes while participants can still leave and the host can still invite or approve; the start reminders reduce no-shows. Data: `{ session_id, expected_at, kind }`.
 
 | `kind` | When | Recipients | Condition at run time |
 | --- | --- | --- | --- |
@@ -134,23 +137,25 @@ Tabel 3.37 lists reminders. Recipients and instants are design decision 2.3, sti
 
 "Under the minimum after its deadline" is `open`, `now ≥ confirmation_deadline` and `joined_count + reserved_slots < min_participants`. With the default deadline (`start_time − 1 h`), `start_1h` and the deadline job are due at the same instant and may run in either order, so the condition doesn't depend on the deadline job having run.
 
-Type `session_reminder`, settings type `reminders`. Instants already in the past when the session is published aren't scheduled, and neither is a deadline reminder whose new instant has passed when the deadline is edited (design decision 18: no deadline reminder when the deadline is less than 3 hours away). Recipients are read when the job runs, so someone who joins after the reminder was due doesn't get it. A reminder that runs more than 15 minutes late (the API was down) is dropped instead of delivered out of context.
+Type `session_reminder`, settings type `reminders`. Instants already in the past when the session is published aren't scheduled, and neither is a deadline reminder whose new instant has passed when the deadline is edited: a deadline less than 3 hours away gets no deadline reminder. Recipients are read when the job runs, so someone who joins after the reminder was due doesn't get it. A reminder that runs more than 15 minutes late (the API was down) is dropped instead of delivered out of context.
 
 ## Delivery jobs
 
 ### `notification-delivery`
 
-Created in the same transaction as the `notifications` row, data `{ notification_id }`. Sends push and, when enabled, email according to the recipient's settings. Details: [notifications.md § Push](notifications.md#push-fcm).
+Created in the same transaction as the `notifications` row, data `{ notification_id }`. Sends push according to the recipient's settings. Details: [notifications.md § Push](notifications.md#push-fcm).
 
 ### `chat-message-push`
 
-Created in the same transaction as the message, data `{ message_id }`. Pushes to every member except the sender who isn't muted, hasn't blocked the sender, and has `messages` push enabled. A pending message request pushes the recipient once per request, not per message. Details: [notifications.md § Chat messages](notifications.md#chat-messages).
+Created in the same transaction as the message, data `{ message_id }`, by `POST /chats/{id}/messages` for a new message (not for a retried `id`). Pushes to every member except the sender who isn't muted, hasn't blocked the sender, and has `messages` push enabled. A pending message request pushes the recipient once per request, not per message. Details: [notifications.md § Chat messages](notifications.md#chat-messages).
 
 ## Maintenance jobs
 
 ### `storage-orphans`
 
 Daily. Lists objects older than 24 hours in each bucket and removes those whose path isn't referenced by `profiles.photo_path`, `sessions.cover_photo_path`, `message_attachments.file_path` or `message_attachments.thumbnail_path` ([storage.md § Retention](storage.md#retention-and-cleanup)).
+
+Each bucket is checked against its own columns: `avatars` against `profiles.photo_path`, `session-covers` against `sessions.cover_photo_path`, `chat-media` against both `message_attachments` columns. The candidates are read in one query per bucket from `storage.objects` (`created_at`), which the API's `postgres` role can read; Storage's `list()` works one folder at a time. They're removed through Storage, never as rows, in requests of at most 1,000 paths, Storage's per-request limit. A failed removal fails the run, and the retry lists what is left.
 
 ## Time zone
 

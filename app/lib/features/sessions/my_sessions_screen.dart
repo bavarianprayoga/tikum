@@ -37,10 +37,8 @@ TikumListStatus listStatusOf(Session s) {
 /// "Cancelled · under minimum" / "Rescheduled to Sun 16 Nov".
 String? listNoteOf(Session s) {
   if (s.isCancelled) {
-    final reason = s.cancelReason;
-    return reason == null || reason.isEmpty
-        ? 'Cancelled'
-        : 'Cancelled · ${reason.toLowerCase()}';
+    final reason = cancelReasonLabel(s);
+    return reason == null ? 'Cancelled' : 'Cancelled · ${reason.toLowerCase()}';
   }
   if (s.isRescheduled) {
     final to = s.rescheduledTo;

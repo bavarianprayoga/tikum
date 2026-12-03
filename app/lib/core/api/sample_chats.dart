@@ -1,6 +1,6 @@
 part of 'sample_backend.dart';
 
-/// Most attachments one message may carry (thesis, after Tabel 3.29).
+/// Most attachments one message may carry (thesis, after Tabel 3.30).
 const int maxAttachmentsPerMessage = 10;
 
 /// Error text when a message has more than [maxAttachmentsPerMessage]

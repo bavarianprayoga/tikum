@@ -1,5 +1,3 @@
-import type { Language } from '../../users/domain/profile.js';
-
 /** A published session's details, as the session templates render them. */
 export interface NoticeSession {
   id: string;
@@ -29,7 +27,13 @@ export type SessionEvent =
   | { type: 'request_approved' }
   | { type: 'request_rejected' }
   | { type: 'price_changed'; fee: number }
-  | { type: 'invitation' };
+  | { type: 'invitation'; source: 'friend' }
+  | {
+      type: 'invitation';
+      source: 'reschedule';
+      /** The session the invitee had joined, which `session` replaces. */
+      replaced: { name: string; startTime: Date };
+    };
 
 /** A friend request and its acceptance (social.md § POST /friends): no session. */
 export type FriendEvent =
@@ -50,7 +54,6 @@ export type Notice =
 
 export interface Recipient {
   id: string;
-  language: Language;
 }
 
 /** A `notifications` row to insert. */
@@ -63,162 +66,100 @@ export interface NewNotification {
 }
 
 const TIME_ZONE = 'Asia/Jakarta';
-const DATE = {
-  en: new Intl.DateTimeFormat('en-GB', {
-    timeZone: TIME_ZONE,
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  }),
-  id: new Intl.DateTimeFormat('id-ID', {
-    timeZone: TIME_ZONE,
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  }),
-};
-const TIME = {
-  en: new Intl.DateTimeFormat('en-GB', {
-    timeZone: TIME_ZONE,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }),
-  id: new Intl.DateTimeFormat('id-ID', {
-    timeZone: TIME_ZONE,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }),
-};
+const DATE = new Intl.DateTimeFormat('en-GB', {
+  timeZone: TIME_ZONE,
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+});
+const TIME = new Intl.DateTimeFormat('en-GB', {
+  timeZone: TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
 
-const NUMBER = {
-  en: new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }),
-  id: new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }),
-};
+const NUMBER = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
 
 /**
  * A rupiah amount the short way (notifications.md § Content templates):
- * "Rp500", "Rp62.5k" / "Rp62,5 rb", "Rp1.2M" / "Rp1,2 jt". Thousands and
- * millions keep one decimal, rounded up, so the text never shows less than
- * the share (conventions.md § Money).
+ * "Rp500", "Rp62.5k", "Rp1.2M". Thousands and millions keep one decimal,
+ * rounded up, so the text never shows less than the share (conventions.md §
+ * Money).
  */
-function rupiah(amount: number, language: Language): string {
-  const format = NUMBER[language];
-  if (amount < 1000) return `Rp${format.format(amount)}`;
+function rupiah(amount: number): string {
+  if (amount < 1000) return `Rp${NUMBER.format(amount)}`;
   const hundreds = Math.ceil(amount / 100);
-  if (hundreds < 10_000) {
-    const thousands = format.format(hundreds / 10);
-    return language === 'en' ? `Rp${thousands}k` : `Rp${thousands} rb`;
-  }
-  const millions = format.format(Math.ceil(amount / 100_000) / 10);
-  return language === 'en' ? `Rp${millions}M` : `Rp${millions} jt`;
+  if (hundreds < 10_000) return `Rp${NUMBER.format(hundreds / 10)}k`;
+  return `Rp${NUMBER.format(Math.ceil(amount / 100_000) / 10)}M`;
 }
 
-/** "Sun 15 Nov at 19:00" / "Min, 15 Nov pukul 19.00", in Asia/Jakarta (conventions.md § Time). */
-function when(instant: Date, language: Language): string {
-  const date = DATE[language].format(instant);
-  const time = TIME[language].format(instant);
-  return language === 'en' ? `${date} at ${time}` : `${date} pukul ${time}`;
+/** "Sun 15 Nov at 19:00", in Asia/Jakarta (conventions.md § Time). */
+function at(instant: Date): string {
+  return `${DATE.format(instant)} at ${TIME.format(instant)}`;
 }
 
 /**
- * Renders `content` in the recipient's language (docs/backend/notifications.md
- * § Content templates). The text is written once and isn't re-rendered when
- * the recipient changes language.
+ * Renders `content` (docs/backend/notifications.md § Content templates). The
+ * text is written once, when the row is created.
  */
 function render(
   notice: Notice,
   recipient: Recipient,
   actorName: string | null,
 ): string {
-  const en = recipient.language === 'en';
   if (notice.type === 'friend_request')
-    return en
-      ? `${actorName} sent you a friend request.`
-      : `${actorName} ingin berteman denganmu.`;
+    return `${actorName} sent you a friend request.`;
   if (notice.type === 'friend_accepted')
-    return en
-      ? `${actorName} accepted your friend request.`
-      : `${actorName} menerima permintaan pertemananmu.`;
+    return `${actorName} accepted your friend request.`;
   const { session: s } = notice;
-  const at = (instant: Date) => when(instant, recipient.language);
   switch (notice.type) {
     case 'session_updated':
-      if (notice.change === 'edited')
-        return en
-          ? `The host updated ${s.name}.`
-          : `Host memperbarui ${s.name}.`;
-      return en
-        ? `${s.name} is confirmed for ${at(s.startTime)}.`
-        : `${s.name} sudah dikonfirmasi untuk ${at(s.startTime)}.`;
+      if (notice.change === 'edited') return `The host updated ${s.name}.`;
+      return `${s.name} is confirmed for ${at(s.startTime)}.`;
     case 'session_cancelled':
-      if (notice.by === 'host')
-        return en
-          ? `The host cancelled ${s.name}.`
-          : `Host membatalkan ${s.name}.`;
-      return en
-        ? `${s.name} was cancelled because it didn't reach ${s.minParticipants} participants.`
-        : `${s.name} dibatalkan karena tidak mencapai minimal ${s.minParticipants} peserta.`;
+      if (notice.by === 'host') return `The host cancelled ${s.name}.`;
+      return `${s.name} was cancelled because it didn't reach ${s.minParticipants} participants.`;
     case 'request_expired':
-      return en
-        ? `Your request to join ${s.name} expired.`
-        : `Permintaanmu untuk bergabung ke ${s.name} kedaluwarsa.`;
+      return `Your request to join ${s.name} expired.`;
     case 'under_minimum':
-      return en
-        ? `${s.name} has ${s.filled} of ${s.minParticipants} minimum participants. Reschedule or cancel it.`
-        : `${s.name} baru ${s.filled} dari minimal ${s.minParticipants} peserta. Jadwalkan ulang atau batalkan.`;
+      return `${s.name} has ${s.filled} of ${s.minParticipants} minimum participants. Reschedule or cancel it.`;
     case 'session_reminder':
       switch (notice.kind) {
         case 'deadline_3h':
           if (recipient.id === s.hostId)
-            return en
-              ? `${s.name} has ${s.filled} of ${s.minParticipants} minimum participants. The deadline is ${at(s.confirmationDeadline)}.`
-              : `${s.name} sudah ${s.filled} dari minimal ${s.minParticipants} peserta. Batas konfirmasinya ${at(s.confirmationDeadline)}.`;
-          return en
-            ? `You can leave ${s.name} until ${at(s.confirmationDeadline)}.`
-            : `Kamu masih bisa keluar dari ${s.name} sampai ${at(s.confirmationDeadline)}.`;
+            return `${s.name} has ${s.filled} of ${s.minParticipants} minimum participants. The deadline is ${at(s.confirmationDeadline)}.`;
+          return `You can leave ${s.name} until ${at(s.confirmationDeadline)}.`;
         case 'start_24h':
-          return en
-            ? `${s.name} starts ${at(s.startTime)}.`
-            : `${s.name} dimulai ${at(s.startTime)}.`;
+          return `${s.name} starts ${at(s.startTime)}.`;
         case 'start_1h': {
-          const time = TIME[recipient.language].format(s.startTime);
-          return en
-            ? `${s.name} starts at ${time} at ${s.placeName}.`
-            : `${s.name} dimulai pukul ${time} di ${s.placeName}.`;
+          const time = TIME.format(s.startTime);
+          return `${s.name} starts at ${time} at ${s.placeName}.`;
         }
       }
     case 'join_request':
-      return en
-        ? `${actorName} asked to join ${s.name}.`
-        : `${actorName} ingin bergabung ke ${s.name}.`;
+      return `${actorName} asked to join ${s.name}.`;
     case 'participant_joined':
-      return en
-        ? `${actorName} joined ${s.name}.`
-        : `${actorName} bergabung ke ${s.name}.`;
+      return `${actorName} joined ${s.name}.`;
     case 'participant_left':
-      return en
-        ? `${actorName} left ${s.name}.`
-        : `${actorName} keluar dari ${s.name}.`;
+      return `${actorName} left ${s.name}.`;
     case 'request_approved':
-      return en
-        ? `Your request to join ${s.name} was approved.`
-        : `Permintaanmu untuk bergabung ke ${s.name} disetujui.`;
+      return `Your request to join ${s.name} was approved.`;
     case 'request_rejected':
-      return en
-        ? `Your request to join ${s.name} was declined.`
-        : `Permintaanmu untuk bergabung ke ${s.name} ditolak.`;
+      return `Your request to join ${s.name} was declined.`;
     case 'price_changed': {
-      const fee = rupiah(notice.fee, recipient.language);
-      return en
-        ? `${s.name} now costs ${fee} per person.`
-        : `${s.name} sekarang ${fee} per orang.`;
+      const fee = rupiah(notice.fee);
+      return `${s.name} now costs ${fee} per person.`;
     }
-    case 'invitation':
-      return en
-        ? `${actorName} invited you to ${s.name}.`
-        : `${actorName} mengundangmu ke ${s.name}.`;
+    case 'invitation': {
+      if (notice.source === 'friend')
+        return `${actorName} invited you to ${s.name}.`;
+      // "Rescheduled" only when the start moved (app-structure.md § Rescheduled or replaced).
+      const { replaced } = notice;
+      if (replaced.startTime.getTime() !== s.startTime.getTime())
+        return `${actorName} rescheduled ${replaced.name} to ${at(s.startTime)}.`;
+      return `${actorName} replaced ${replaced.name} with a new session.`;
+    }
   }
 }
 

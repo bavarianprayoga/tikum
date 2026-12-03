@@ -445,7 +445,7 @@ class HostActions {
   Future<Session> cancel(String id, String reason) async {
     final json = await _api.post(
       '/sessions/$id/cancel',
-      body: {'cancel_reason': reason},
+      body: {'reason': reason},
     );
     _refresh(id);
     return Session.fromJson(asJson(json));
@@ -907,8 +907,7 @@ final socialActionsProvider = Provider<SocialActions>(
 
 // ---------------------------------------------------------------- settings
 
-/// GET /me/notification-settings: one row per channel (push, email) and
-/// type.
+/// GET /me/notification-settings: one push toggle per type.
 final notificationSettingsProvider = FutureProvider<List<NotificationSetting>>((
   ref,
 ) async {
@@ -996,7 +995,6 @@ class SettingsActions {
     Object? photoPath = _unset,
     List<String>? interestSlugs,
     int? homeAreaId,
-    String? language,
     String? textSize,
     String? messagePermission,
   }) => _patchMe({
@@ -1005,7 +1003,6 @@ class SettingsActions {
     if (!identical(photoPath, _unset)) 'photo_path': photoPath as String?,
     'interest_slugs': ?interestSlugs,
     'home_area_id': ?homeAreaId,
-    'language': ?language,
     'text_size': ?textSize,
     'message_permission': ?messagePermission,
   });

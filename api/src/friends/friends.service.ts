@@ -17,8 +17,8 @@ import { FriendshipRepository } from './data/friendship.repository.js';
 import { FriendshipNotFound } from './domain/friendship.js';
 
 /**
- * Friendship use cases: docs/backend/api/social.md (Fungsi 12, design
- * decision 17). Notifications are written in the same transaction as the
+ * Friendship use cases: docs/backend/api/social.md (Fungsi 12).
+ * Notifications are written in the same transaction as the
  * change that causes them, and only when the state changed
  * (conventions.md § Idempotency and retries).
  */

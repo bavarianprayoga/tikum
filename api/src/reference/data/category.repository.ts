@@ -9,7 +9,7 @@ export interface CategoryRow {
 
 @Injectable()
 export class CategoryRepository {
-  /** Every category in id order, which is the order of design decision 1.1. */
+  /** Every category in id order, which is the order of reference-data.md § Category rules. */
   list(db: Executor): Promise<CategoryRow[]> {
     return db
       .selectFrom('categories')

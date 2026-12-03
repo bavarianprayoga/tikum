@@ -86,7 +86,8 @@ export class Participation {
   /**
    * An accepted invitation joins directly from any status but `joined`,
    * also on `request` sessions and after a rejection: the host chose the
-   * person (design decision 8.3). `false` when already joined.
+   * person (participation.md § PATCH /invitations/{id}). `false` when
+   * already joined.
    */
   acceptInvitation(now: Date): boolean {
     if (this.state.status === 'joined') return false;
@@ -123,6 +124,27 @@ export class Participation {
         return { change: 'left', priceRose };
       }
       case 'pending':
+        return { change: 'withdrawn' };
+      default:
+        return { change: null };
+    }
+  }
+
+  /**
+   * `DELETE /me` (me.md): in an upcoming `open` or `confirmed` session, a
+   * `joined` participation becomes `left` whatever the deadline, with the
+   * outcome `leave` has, and a `pending` request becomes `left` too
+   * (`withdrawn`, which notifies nobody). Any other status changes nothing.
+   */
+  leaveDeletedAccount(session: Session): LeaveOutcome {
+    switch (this.state.status) {
+      case 'joined': {
+        const priceRose = session.releaseSpot();
+        this.state.status = 'left';
+        return { change: 'left', priceRose };
+      }
+      case 'pending':
+        this.state.status = 'left';
         return { change: 'withdrawn' };
       default:
         return { change: null };

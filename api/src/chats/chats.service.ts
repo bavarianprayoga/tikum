@@ -1,0 +1,457 @@
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { Kysely } from 'kysely';
+import { ValidationFailed } from '../common/domain-error.js';
+import { paginate } from '../common/pagination.js';
+import type { Database, Executor } from '../database/executor.js';
+import { lockPair } from '../database/pair-lock.js';
+import { FriendshipRepository } from '../friends/data/friendship.repository.js';
+import {
+  JobScheduler,
+  type ChatMessagePushData,
+} from '../jobs/job-scheduler.js';
+import { JobsService } from '../jobs/jobs.service.js';
+import { chatMessages } from '../notifications/domain/push.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { NotFriends } from '../participants/domain/invitation.js';
+import type { ChatMediaContentType } from '../uploads/domain/upload.js';
+import {
+  UploadsService,
+  type SignedUrls,
+  type Upload,
+} from '../uploads/uploads.service.js';
+import { UserNotFound } from '../users/domain/profile.js';
+import {
+  ChatRoomRepository,
+  type Membership,
+} from './data/chat-room.repository.js';
+import {
+  ChatQuery,
+  type ChatRoomDetailView,
+  type ChatRoomView,
+  type ChatsCursor,
+  type ChatsFilter,
+  type MessageView,
+} from './data/chat.query.js';
+import { MessageRepository } from './data/message.repository.js';
+import {
+  ChatNotFound,
+  ChatRoom,
+  MessageNotAllowed,
+} from './domain/chat-room.js';
+import {
+  Message,
+  MessageNotFound,
+  type MessageAttachmentState,
+} from './domain/message.js';
+
+export type NewChat =
+  | { type: 'direct'; userId: string }
+  | { type: 'group'; name: string; memberIds: string[] };
+
+export interface ChatPatch {
+  requestStatus?: 'accepted' | 'declined';
+  isMuted?: boolean;
+  name?: string;
+}
+
+/**
+ * Chats: docs/backend/api/chats.md (UC-08, Fungsi 8). Every `/chats/{id}` operation answers `404 NOT_FOUND` unless the
+ * caller is a member. The room row is the last lock taken (conventions.md
+ * § Concurrency); creating a direct room takes the pair lock first. Also the
+ * handler of `chat-message-push` (jobs.md), with the messages it reads.
+ */
+@Injectable()
+export class ChatsService implements OnApplicationBootstrap {
+  constructor(
+    private readonly db: Kysely<Database>,
+    private readonly rooms: ChatRoomRepository,
+    private readonly messages: MessageRepository,
+    private readonly query: ChatQuery,
+    private readonly friendships: FriendshipRepository,
+    private readonly uploads: UploadsService,
+    private readonly scheduler: JobScheduler,
+    private readonly jobs: JobsService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await this.jobs.work<ChatMessagePushData>('chat-message-push', (data) =>
+      this.pushMessage(data),
+    );
+  }
+
+  /** `GET /chats`: one page of the list. */
+  async list(
+    viewerId: string,
+    filter: ChatsFilter,
+    page: { cursor: ChatsCursor | undefined; limit: number },
+  ): Promise<{ items: ChatRoomView[]; nextCursor: string | null }> {
+    const rows = await this.query.list(this.db, viewerId, filter, page);
+    return paginate(rows, page.limit, (row): ChatsCursor => [
+      filter,
+      row.sort_key,
+      row.id,
+    ]);
+  }
+
+  /** `GET /chats/{id}`. Archived rooms stay readable. */
+  async find(viewerId: string, id: string): Promise<ChatRoomDetailView> {
+    return this.view(this.db, viewerId, id);
+  }
+
+  /**
+   * `POST /chats`. `created` is `false` for the existing direct room of the
+   * pair (`200`).
+   */
+  create(
+    callerId: string,
+    chat: NewChat,
+  ): Promise<{ room: ChatRoomDetailView; created: boolean }> {
+    return chat.type === 'direct'
+      ? this.createDirect(callerId, chat.userId)
+      : this.createGroup(callerId, chat.name, chat.memberIds);
+  }
+
+  /** `PATCH /chats/{id}`: request decision, mute and group name, under the room lock. */
+  update(
+    callerId: string,
+    id: string,
+    patch: ChatPatch,
+  ): Promise<ChatRoomDetailView> {
+    return this.db.transaction().execute(async (trx) => {
+      const { room, member } = await this.lock(trx, id, callerId);
+      if (patch.requestStatus !== undefined)
+        room.decide(callerId, patch.requestStatus);
+      if (patch.name !== undefined) room.rename(patch.name);
+      if (patch.isMuted !== undefined) member.mute(patch.isMuted);
+      await this.rooms.update(trx, room);
+      await this.rooms.updateMember(trx, member);
+      return this.view(trx, callerId, id);
+    });
+  }
+
+  /**
+   * `POST /chats/{id}/members`: friends of the caller join a group, one
+   * `member_added` message each. Existing members are skipped; the total
+   * is checked under the room lock.
+   */
+  addMembers(
+    callerId: string,
+    id: string,
+    userIds: string[],
+  ): Promise<ChatRoomDetailView> {
+    return this.db.transaction().execute(async (trx) => {
+      const { room } = await this.lock(trx, id, callerId);
+      if (userIds.includes(callerId))
+        throw new ValidationFailed([
+          {
+            path: ['user_ids'],
+            code: 'custom',
+            message: 'user_ids must not include yourself',
+          },
+        ]);
+      const members = new Set(await this.rooms.memberIds(trx, id));
+      const added = userIds.filter((userId) => !members.has(userId));
+      room.checkAddMembers(members.size, added.length);
+      await this.checkFriends(trx, callerId, userIds);
+      await this.rooms.addMembers(trx, id, callerId, added);
+      return this.view(trx, callerId, id);
+    });
+  }
+
+  /**
+   * `POST /uploads` with `chat_media` (uploads.md): the caller may send to
+   * the room, checked as in sending, under the room's row lock.
+   */
+  async createMediaUpload(
+    userId: string,
+    roomId: string,
+    messageId: string,
+    contentType: ChatMediaContentType,
+  ): Promise<Upload> {
+    await this.db.transaction().execute(async (trx) => {
+      const { room } = await this.lock(trx, roomId, userId);
+      room.checkSend({
+        blocked:
+          room.type === 'direct' &&
+          (await this.rooms.blockedWithOthers(trx, roomId, userId)),
+      });
+    });
+    return this.uploads.createChatMediaUpload(roomId, messageId, contentType);
+  }
+
+  /**
+   * `GET /chats/{id}/messages`: one page before or after a message of the
+   * room, else the latest. `next_cursor` is the last item's id. `media`
+   * signs the page's attachments.
+   */
+  async listMessages(
+    viewerId: string,
+    roomId: string,
+    page: { before?: string; after?: string; limit: number },
+  ): Promise<{
+    items: MessageView[];
+    nextCursor: string | null;
+    media: SignedUrls;
+  }> {
+    if (!(await this.rooms.isMember(this.db, roomId, viewerId)))
+      throw new ChatNotFound();
+    const cursor = page.before ?? page.after;
+    if (
+      cursor !== undefined &&
+      !(await this.messages.findInRoom(this.db, roomId, cursor))
+    )
+      throw new ValidationFailed([
+        {
+          path: [page.before ? 'before' : 'after'],
+          code: 'custom',
+          message: 'The cursor is not a message of this chat',
+        },
+      ]);
+    const rows = await this.query.messages(this.db, viewerId, roomId, page);
+    const items = rows.slice(0, page.limit);
+    return {
+      items,
+      nextCursor: rows.length > page.limit ? items[page.limit - 1].id : null,
+      media: await this.sign(items),
+    };
+  }
+
+  /**
+   * `POST /chats/{id}/messages` (UC-08 steps 4–6), with the checks in the
+   * order of chats.md: membership, the room's state under its row lock, then
+   * the `id`. An `id` already stored as the caller's identical message in
+   * this room is a retry (`200`); any other use of it is `409
+   * MESSAGE_ID_CONFLICT`. Concurrent sends to the room wait on its lock, so
+   * an identical one finds the stored row. A new message queues its
+   * `chat-message-push` in the transaction. The attachments' files are
+   * checked in Storage before the transaction, which never waits on HTTP,
+   * and signed after the commit.
+   */
+  async send(
+    callerId: string,
+    roomId: string,
+    fields: {
+      id: string;
+      content: string | null;
+      attachments: MessageAttachmentState[];
+    },
+  ): Promise<{ message: MessageView; created: boolean; media: SignedUrls }> {
+    const message = Message.text({
+      id: fields.id,
+      chatRoomId: roomId,
+      senderId: callerId,
+      content: fields.content,
+      attachments: fields.attachments,
+    });
+    await this.uploads.checkChatMedia(
+      roomId,
+      message.id,
+      fields.attachments.map((a) => a.filePath),
+      fields.attachments.flatMap((a) =>
+        a.thumbnailPath === null ? [] : [a.thumbnailPath],
+      ),
+    );
+    const sent = await this.db.transaction().execute(async (trx) => {
+      const { room, member } = await this.lock(trx, roomId, callerId);
+      room.checkSend({
+        blocked:
+          room.type === 'direct' &&
+          (await this.rooms.blockedWithOthers(trx, roomId, callerId)),
+      });
+      const stored = await this.messages.find(trx, message.id);
+      if (stored) return this.retried(trx, callerId, stored, message);
+      const sentAt = await this.messages.insert(trx, message);
+      if (sentAt === null)
+        return this.retried(
+          trx,
+          callerId,
+          (await this.messages.find(trx, message.id))!,
+          message,
+        );
+      member.markReadAt(sentAt);
+      await this.rooms.updateMember(trx, member);
+      if (room.acceptOnReply(callerId)) await this.rooms.update(trx, room);
+      await this.scheduler.pushMessage(trx, message.id);
+      return {
+        message: await this.query.message(trx, callerId, message.id),
+        created: true,
+      };
+    });
+    return { ...sent, media: await this.sign([sent.message]) };
+  }
+
+  /**
+   * `DELETE /chats/{id}/messages/{message_id}`: the sender's own text
+   * message, not in an archived room. Repeating it changes nothing. The
+   * attachments' Storage objects are deleted after the commit; a failure
+   * leaves orphans (storage.md § Retention and cleanup).
+   */
+  async unsend(
+    callerId: string,
+    roomId: string,
+    messageId: string,
+  ): Promise<void> {
+    const removed = await this.db.transaction().execute(async (trx) => {
+      const { room } = await this.lock(trx, roomId, callerId);
+      const message = await this.messages.findInRoom(trx, roomId, messageId);
+      if (!message) throw new MessageNotFound();
+      const paths = message.mediaPaths;
+      const changed = message.unsend(callerId, new Date());
+      room.checkWritable();
+      if (changed) await this.messages.unsend(trx, message);
+      return paths;
+    });
+    if (removed.length) await this.uploads.removeChatMedia(removed);
+  }
+
+  /**
+   * `chat-message-push` (notifications.md § Chat messages): a message that
+   * is gone or unsent sends nothing, and a pending message request pushes
+   * its first message only, as "Kevin wants to send you a message".
+   */
+  async pushMessage(data: ChatMessagePushData): Promise<void> {
+    const message = await this.messages.findForPush(this.db, data.message_id);
+    if (!message) return;
+    if (message.pendingRequest && !message.first) return;
+    const tokens = await this.messages.pushTokens(this.db, message.id);
+    await this.notifications.push(
+      chatMessages(
+        { ...message, opensRequest: message.pendingRequest },
+        tokens,
+      ),
+    );
+  }
+
+  /** `POST /chats/{id}/read`. Archived rooms too. */
+  async markRead(callerId: string, roomId: string): Promise<void> {
+    if (!(await this.rooms.markRead(this.db, roomId, callerId)))
+      throw new ChatNotFound();
+  }
+
+  /**
+   * A direct chat (chats.md § POST /chats): under the pair lock, a block
+   * either way refuses it, the pair's existing room is returned whatever
+   * `message_permission` says now, and otherwise the recipient's
+   * `message_permission` decides between a chat and a message request.
+   */
+  private createDirect(
+    callerId: string,
+    userId: string,
+  ): Promise<{ room: ChatRoomDetailView; created: boolean }> {
+    if (userId === callerId)
+      throw new ValidationFailed([
+        {
+          path: ['user_id'],
+          code: 'custom',
+          message: "You can't start a chat with yourself",
+        },
+      ]);
+    return this.db.transaction().execute(async (trx) => {
+      await lockPair(trx, callerId, userId);
+      const recipient = await this.rooms.directRecipient(trx, callerId, userId);
+      if (!recipient) throw new UserNotFound();
+      if (recipient.blocked) throw new MessageNotAllowed();
+      const existing = await this.rooms.findDirect(trx, callerId, userId);
+      if (existing)
+        return {
+          room: await this.view(trx, callerId, existing),
+          created: false,
+        };
+      const requestStatus = ChatRoom.openDirect({
+        messagePermission: recipient.message_permission,
+        isFriend: recipient.is_friend,
+        blocked: recipient.blocked,
+      });
+      const id = await this.rooms.insertDirect(
+        trx,
+        callerId,
+        userId,
+        requestStatus,
+      );
+      return { room: await this.view(trx, callerId, id), created: true };
+    });
+  }
+
+  /** A group chat of the caller and their friends (chats.md § POST /chats). */
+  private createGroup(
+    callerId: string,
+    name: string,
+    memberIds: string[],
+  ): Promise<{ room: ChatRoomDetailView; created: boolean }> {
+    if (memberIds.includes(callerId))
+      throw new ValidationFailed([
+        {
+          path: ['member_ids'],
+          code: 'custom',
+          message: 'member_ids must not include yourself',
+        },
+      ]);
+    return this.db.transaction().execute(async (trx) => {
+      await this.checkFriends(trx, callerId, memberIds);
+      const id = await this.rooms.insertGroup(trx, callerId, name, memberIds);
+      return { room: await this.view(trx, callerId, id), created: true };
+    });
+  }
+
+  /** `403 NOT_FRIENDS` naming the ids that aren't accepted friends of the caller. */
+  private async checkFriends(
+    db: Executor,
+    callerId: string,
+    userIds: readonly string[],
+  ): Promise<void> {
+    const friends = new Set(
+      await this.friendships.friendsAmong(db, callerId, userIds),
+    );
+    const others = userIds.filter((id) => !friends.has(id));
+    if (others.length) throw new NotFriends(others);
+  }
+
+  /** The room under its row lock, with the caller's membership; `404` for a non-member. */
+  private async lock(
+    trx: Executor,
+    roomId: string,
+    userId: string,
+  ): Promise<Membership> {
+    const membership = await this.rooms.findForUpdate(trx, roomId, userId);
+    if (!membership) throw new ChatNotFound();
+    return membership;
+  }
+
+  /** The stored message for a retried send, or `409 MESSAGE_ID_CONFLICT`. */
+  private async retried(
+    trx: Executor,
+    callerId: string,
+    stored: Message,
+    sent: Message,
+  ): Promise<{ message: MessageView; created: boolean }> {
+    stored.checkRetry(sent);
+    return {
+      message: await this.query.message(trx, callerId, stored.id),
+      created: false,
+    };
+  }
+
+  /** Signed URLs for every attachment file and thumbnail of `messages`, in one call. */
+  private sign(messages: MessageView[]): Promise<SignedUrls> {
+    return this.uploads.signChatMedia(
+      messages.flatMap((m) =>
+        m.attachments.flatMap((a) =>
+          a.thumbnail_path === null
+            ? [a.file_path]
+            : [a.file_path, a.thumbnail_path],
+        ),
+      ),
+    );
+  }
+
+  private async view(
+    db: Executor,
+    viewerId: string,
+    id: string,
+  ): Promise<ChatRoomDetailView> {
+    const view = await this.query.find(db, viewerId, id);
+    if (!view) throw new ChatNotFound();
+    return view;
+  }
+}

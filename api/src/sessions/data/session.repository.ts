@@ -8,9 +8,11 @@ import {
   Session,
   type FeeType,
   type Privacy,
+  type ReminderKind,
   type SessionState,
   type SessionStatus,
 } from '../domain/session.js';
+import { blockedEitherWay } from './session.query.js';
 
 function point(location: LatLng | null) {
   return location === null
@@ -155,11 +157,20 @@ export class SessionRepository {
     });
   }
 
-  async insert(db: Executor, session: Session): Promise<void> {
+  /** `rescheduledFromId`: the session a reschedule replaces with this one. */
+  async insert(
+    db: Executor,
+    session: Session,
+    rescheduledFromId: string | null = null,
+  ): Promise<void> {
     try {
       await db
         .insertInto('sessions')
-        .values({ id: session.id, ...toRow(session.toState()) })
+        .values({
+          id: session.id,
+          ...toRow(session.toState()),
+          rescheduled_from_id: rescheduledFromId,
+        })
         .execute();
     } catch (error) {
       throw toDomainError(error);
@@ -215,6 +226,26 @@ export class SessionRepository {
       .execute();
   }
 
+  /**
+   * Records that the `kind` reminder due at `expectedAt` is sent; `false`
+   * when it already was, by a run of the same job that committed (jobs.md §
+   * Idempotency).
+   */
+  async recordReminder(
+    db: Executor,
+    sessionId: string,
+    kind: ReminderKind,
+    expectedAt: Date,
+  ): Promise<boolean> {
+    const row = await db
+      .insertInto('session_reminders')
+      .values({ session_id: sessionId, kind, expected_at: expectedAt })
+      .onConflict((oc) => oc.doNothing())
+      .returning('session_id')
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   /** User ids of the session's participations in `status` (`joined` includes the host). */
   async participantIds(
     db: Executor,
@@ -253,17 +284,36 @@ export class SessionRepository {
   }
 
   /**
-   * Cancelling (sessions.md § POST /sessions/{id}/cancel, effects 2, 3 and
-   * 5): pending requests and invitations expire, then the session chat is
-   * archived. A host's cancellation (`actorId` the host) adds a `cancelled`
-   * system message sent by them. A system cancellation (`actorId` `null`)
-   * adds none: it has no sender (chats.md § System messages). Returns the
+   * Joined participants other than the host who aren't blocked either way
+   * with the host: those a reschedule invites to the replacement, which is
+   * hidden across a block (sessions.md § POST /sessions/{id}/reschedule).
+   */
+  async rescheduleInvitees(db: Executor, session: Session): Promise<string[]> {
+    const rows = await db
+      .selectFrom('participations')
+      .select('user_id')
+      .where('session_id', '=', session.id)
+      .where('status', '=', 'joined')
+      .where('user_id', '<>', session.hostId)
+      .where((eb) => eb.not(blockedEitherWay('user_id', session.hostId)))
+      .execute();
+    return rows.map((r) => r.user_id);
+  }
+
+  /**
+   * Closing a cancelled or rescheduled session (sessions.md § POST
+   * /sessions/{id}/cancel, effects 2, 3 and 5; § POST
+   * /sessions/{id}/reschedule, effect 4): pending requests and invitations
+   * expire, then the session chat is archived. The host's cancellation or
+   * reschedule adds the `cancelled` or `rescheduled` system message, sent by
+   * the host (`message`). A system cancellation (`message` `null`) adds
+   * none: it has no sender (chats.md § System messages). Returns the
    * requesters whose participation expired.
    */
-  async closeForCancel(
+  async close(
     db: Executor,
     session: Session,
-    actorId: string | null,
+    message: { event: 'cancelled' | 'rescheduled'; senderId: string } | null,
   ): Promise<string[]> {
     const requesters = await this.expirePending(db, session.id);
     const room = await db
@@ -272,14 +322,14 @@ export class SessionRepository {
       .where('session_id', '=', session.id)
       .returning('id')
       .executeTakeFirstOrThrow();
-    if (actorId !== null)
+    if (message !== null)
       await db
         .insertInto('messages')
         .values({
           chat_room_id: room.id,
-          sender_id: actorId,
+          sender_id: message.senderId,
           kind: 'system',
-          event: 'cancelled',
+          event: message.event,
         })
         .execute();
     return requesters;

@@ -60,11 +60,12 @@ export class Report {
 
   /**
    * Files a report (social.md § POST /reports): `reason` is one of the
-   * target type's codes, and nobody reports themselves or their own
-   * message (`hide_session` only on a session is checked with the body). `authorId` is the target's
-   * user: the user, the message's sender, or `null` for a session.
+   * target type's codes, and nobody reports themselves, their own message
+   * or a session they host (`hide_session` only on a session is checked
+   * with the body). `authorId` is the target's user: the user, the
+   * message's sender, or the session's host.
    */
-  static file(state: ReportState, authorId: string | null): Report {
+  static file(state: ReportState, authorId: string): Report {
     const { target } = state;
     const issues: ValidationIssue[] = [];
     if (!REPORT_REASONS[target.type].includes(state.reason))
@@ -77,10 +78,11 @@ export class Report {
       issues.push({
         path: [`${target.type}_id`],
         code: 'custom',
-        message:
-          target.type === 'user'
-            ? "You can't report yourself"
-            : "You can't report your own message",
+        message: {
+          user: "You can't report yourself",
+          message: "You can't report your own message",
+          session: "You can't report a session you host",
+        }[target.type],
       });
     if (issues.length) throw new ValidationFailed(issues);
     return new Report({ ...state });

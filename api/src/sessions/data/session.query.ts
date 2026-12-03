@@ -21,7 +21,6 @@ const COMPARED_COLUMNS = [
   'description',
   'category_id',
   'custom_category',
-  'cover_photo_path',
   'start_time',
   'end_time',
   'confirmation_deadline',
@@ -58,6 +57,39 @@ export function blockedEitherWay(userRef: string, viewerId: string) {
     select 1 from blocks b
     where (b.blocker_id = ${user} and b.blocked_id = ${viewerId}::uuid)
        or (b.blocker_id = ${viewerId}::uuid and b.blocked_id = ${user})
+  )`;
+}
+
+/** Finished sessions hosted by the profile `userRef` names: `hosted_count` of [Me](docs/backend/api/objects.md#me). */
+export function hostedCount(userRef: string) {
+  const user = sql.ref(userRef);
+  return sql<number>`(
+    select count(*)::int from sessions hs
+    where hs.host_id = ${user} and hs.status = 'finished'
+  )`;
+}
+
+/**
+ * The attendance record of the profile `userRef` names, as `attended_count`
+ * / `attendance_recorded_count` of [Me](docs/backend/api/objects.md#me):
+ * participations in other people's sessions with `attended = true`.
+ */
+export function attendedCount(userRef: string) {
+  const user = sql.ref(userRef);
+  return sql<number>`(
+    select count(*)::int from participations ap
+    join sessions hs on hs.id = ap.session_id
+    where ap.user_id = ${user} and hs.host_id <> ap.user_id and ap.attended
+  )`;
+}
+
+/** As `attendedCount`, with `attended is not null`: the participations whose attendance was recorded. */
+export function recordedCount(userRef: string) {
+  const user = sql.ref(userRef);
+  return sql<number>`(
+    select count(*)::int from participations ap
+    join sessions hs on hs.id = ap.session_id
+    where ap.user_id = ${user} and hs.host_id <> ap.user_id and ap.attended is not null
   )`;
 }
 
@@ -150,7 +182,7 @@ export function sessionSummary(
   ] as const;
 }
 
-/** A draft whose start has passed reads without its times (design decision 5.8). */
+/** A draft whose start has passed reads without its times (me.md § GET /me/sessions). */
 function draftTime(
   column: 'start_time' | 'end_time' | 'confirmation_deadline',
 ) {
@@ -326,7 +358,16 @@ export class SessionQuery {
               ])
               .whereRef('a.id', '=', 's.area_id'),
           ).as('area'),
-          jsonObjectFrom(profile().whereRef('profiles.id', '=', 's.host_id'))
+          // The host's ProfileSummary plus their record (objects.md § Session `host`).
+          jsonObjectFrom(
+            profile()
+              .select([
+                attendedCount('profiles.id').as('attended_count'),
+                recordedCount('profiles.id').as('recorded_count'),
+                hostedCount('profiles.id').as('hosted_count'),
+              ])
+              .whereRef('profiles.id', '=', 's.host_id'),
+          )
             .$notNull()
             .as('host'),
           sql<boolean>`s.host_id = ${userId}::uuid`.as('is_host'),
@@ -337,7 +378,7 @@ export class SessionQuery {
             .where('p.status', '=', 'joined')
             .as('joined_count'),
           // Ended, cancelled and rescheduled sessions have no distance
-          // (location resolver §7).
+          // (objects.md § Session).
           sql<number | null>`case
           when s.status in ('finished', 'cancelled', 'rescheduled') then null
           else round((extensions.st_distance(s.location, ${origin}) / 1000)::numeric, 1)::float8
