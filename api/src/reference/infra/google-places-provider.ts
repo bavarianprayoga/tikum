@@ -29,7 +29,9 @@ export const DETAILS_FIELD_MASK =
 /**
  * `locate` fields: both bill as Place Details Essentials, where `displayName`
  * and `googleMapsUri` make `DETAILS_FIELD_MASK` Place Details Pro
- * (Place Details (New) § Field masks).
+ * (Place Details (New) § Field masks), or Place Details Enterprise +
+ * Atmosphere when it ends an autocomplete session (Autocomplete (New) and
+ * session pricing).
  */
 export const LOCATION_FIELD_MASK = 'addressComponents,location';
 
@@ -100,8 +102,8 @@ function placeLocation(place: LocationResponse): PlaceLocation {
 }
 
 /**
- * `PlacesProvider` on Places API (New) and the `google` `ReverseGeocoder` on
- * the Geocoding API, in Indonesian
+ * `PlacesProvider` on Places API (New) and `ReverseGeocoder` on the
+ * Geocoding API, in Indonesian
  * (`id`), because area matching compares Indonesian names. The key travels
  * in `X-Goog-Api-Key` for Places and in the `key` query parameter for
  * Geocoding, so request URLs are never logged.

@@ -345,8 +345,8 @@ describe('Reference (e2e)', () => {
   });
 
   describe('GET /places/reverse-geocode', () => {
-    /** OpenCage-shaped: no `Kota` prefix, no kecamatan prefix. */
-    function osm(kelurahan: string | null) {
+    /** No `Kota` prefix, no kecamatan prefix: the city can't be typed. */
+    function untyped(kelurahan: string | null) {
       return {
         address: `Jalan Uji 1, ${kelurahan}, Ujisari, Ujimulya`,
         areas: { city: 'Ujimulya', district: 'Ujisari', kelurahan },
@@ -354,7 +354,7 @@ describe('Reference (e2e)', () => {
     }
 
     it('is not captured by /places/{place_id} and matches a kelurahan among the 6 nearest without a typed city', async () => {
-      geocoder.reverseGeocode.mockResolvedValueOnce(osm('Suka Maju'));
+      geocoder.reverseGeocode.mockResolvedValueOnce(untyped('Suka Maju'));
       const { body } = await as(await onboarded())
         .get('/v1/places/reverse-geocode?lat=0&lng=90.01')
         .expect(200);

@@ -60,7 +60,7 @@ Spec: [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) (bearer tokens), [Supab
 | `201 Created` | A new resource was created; the body is the resource |
 | `204 No Content` | Success without a body (deletes, read markers) |
 | `400` / `401` / `403` / `404` / `409` | See [Errors](#errors) |
-| `502 Bad Gateway` | An upstream API (Google Places, Geocoding, OpenCage) failed |
+| `502 Bad Gateway` | An upstream API (Google Places, Geocoding) failed |
 | `500 Internal Server Error` | Bug; logged with a request id |
 
 ## Identifiers
@@ -184,7 +184,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 409 | `CHAT_ARCHIVED` | Archived chats are read-only. |
 | 409 | `MESSAGE_ID_CONFLICT` | A client message id was reused for a different message. |
 | 409 | `ALREADY_FRIENDS` | Friend request to an existing friend. |
-| 502 | `UPSTREAM_UNAVAILABLE` | Google Places, Geocoding or OpenCage failed or timed out. |
+| 502 | `UPSTREAM_UNAVAILABLE` | Google Places or Geocoding failed or timed out. |
 | 500 | `INTERNAL_ERROR` | Unexpected error. |
 
 `403` vs `404`: when revealing that a resource exists would leak something (another host's draft, a user who blocked the caller), the API answers `404 NOT_FOUND`. `403` is only used when the caller can already see the resource.

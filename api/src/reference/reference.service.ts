@@ -81,8 +81,7 @@ export class ReferenceService {
   /**
    * `address: null` where the geocoder has no address (e.g. a pin at sea).
    * The area is matched among the 6 nearest areas, the only ones the host can
-   * save (`AREA_NOT_NEAR_PIN`); OpenStreetMap-based addresses have no typed
-   * city for `findCity` (reference-data.md § Area matching).
+   * save (`AREA_NOT_NEAR_PIN`, reference-data.md § Area matching).
    */
   async reverseGeocode(
     location: LatLng,

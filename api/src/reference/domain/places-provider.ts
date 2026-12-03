@@ -36,7 +36,7 @@ export class UpstreamUnavailable extends DomainError {
     super(
       502,
       'UPSTREAM_UNAVAILABLE',
-      'Google Places, Geocoding or OpenCage failed or timed out',
+      'Google Places or Geocoding failed or timed out',
     );
   }
 }
