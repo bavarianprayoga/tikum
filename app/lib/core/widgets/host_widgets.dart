@@ -59,7 +59,7 @@ class TikumToggleRow extends StatelessWidget {
                       Text(
                         description!,
                         style: TikumText.body11.copyWith(
-                          color: TikumColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       ),
                   ],
@@ -110,8 +110,8 @@ class TikumPlaceRow extends StatelessWidget {
                     width: 36,
                     height: 36,
                     alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: TikumColors.surfaceMuted,
+                    decoration: BoxDecoration(
+                      color: context.colors.surfaceMuted,
                       shape: BoxShape.circle,
                     ),
                     child: TikumIcon(icon, size: 18),
@@ -135,7 +135,7 @@ class TikumPlaceRow extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TikumText.body13.copyWith(
-                              color: TikumColors.inkMuted,
+                              color: context.colors.inkMuted,
                             ),
                           ),
                       ],
@@ -201,7 +201,7 @@ class TikumAreaRow extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TikumText.body13.copyWith(
-                              color: TikumColors.inkMuted,
+                              color: context.colors.inkMuted,
                             ),
                           ),
                       ],
@@ -262,7 +262,7 @@ class TikumDraftRow extends StatelessWidget {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: swatchColor ?? TikumColors.surfaceMuted,
+                            color: swatchColor ?? context.colors.surfaceMuted,
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
@@ -284,7 +284,7 @@ class TikumDraftRow extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TikumText.body13.copyWith(
-                                    color: TikumColors.inkMuted,
+                                    color: context.colors.inkMuted,
                                   ),
                                 ),
                             ],
@@ -330,6 +330,10 @@ class TikumDraftRow extends StatelessWidget {
 
 const _mapAsset = 'assets/images/map.svg';
 
+/// The map illustration is dark in both modes, so the text and the pin
+/// drawn on it keep the dark palette.
+const _onMap = TikumPalette.dark;
+
 /// "Google" attribution, PJS Bold 12 Ink muted.
 class _GoogleLabel extends StatelessWidget {
   const _GoogleLabel();
@@ -341,7 +345,7 @@ class _GoogleLabel extends StatelessWidget {
         'Google',
         style: TikumText.body12SemiBold.copyWith(
           fontWeight: FontWeight.w700,
-          color: TikumColors.inkMuted,
+          color: _onMap.inkMuted,
         ),
       ),
     );
@@ -375,7 +379,7 @@ class TikumMapView extends StatelessWidget {
     ('GROGOL SELATAN', 0.08, 0.70, true),
   ];
 
-  static final _labelColor = TikumColors.inkMuted.withValues(alpha: 0.8);
+  static final _labelColor = _onMap.inkMuted.withValues(alpha: 0.8);
   static final _streetStyle = TikumText.body12Medium.copyWith(
     fontSize: 10,
     color: _labelColor,
@@ -486,12 +490,12 @@ class _MapPinPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = TikumColors.ink
+        ..color = _onMap.ink
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..strokeJoin = StrokeJoin.round,
     );
-    canvas.drawCircle(head, 6, Paint()..color = TikumColors.ink);
+    canvas.drawCircle(head, 6, Paint()..color = _onMap.ink);
 
     canvas.restore();
   }
@@ -589,7 +593,10 @@ class _TikumMapSearchBarState extends State<TikumMapSearchBar> {
     final readOnly = widget.onTap != null;
     final focused = !readOnly && _focus.hasFocus;
     final showClear = !readOnly && _controller.text.isNotEmpty;
-    final textStyle = TikumText.body15.copyWith(height: 20 / 15);
+    final textStyle = TikumText.body15.copyWith(
+      height: 20 / 15,
+      color: context.colors.ink,
+    );
 
     Widget field = TextField(
       controller: _controller,
@@ -603,7 +610,7 @@ class _TikumMapSearchBarState extends State<TikumMapSearchBar> {
       cursorColor: TikumColors.accent,
       decoration: InputDecoration.collapsed(
         hintText: widget.hint,
-        hintStyle: textStyle.copyWith(color: TikumColors.inkMuted),
+        hintStyle: textStyle.copyWith(color: context.colors.inkMuted),
       ),
     );
     if (readOnly) {
@@ -617,10 +624,10 @@ class _TikumMapSearchBarState extends State<TikumMapSearchBar> {
       height: 42,
       padding: EdgeInsets.only(left: 13, right: showClear ? 4 : 13),
       decoration: BoxDecoration(
-        color: focused ? TikumColors.surfaceMuted : TikumColors.surface,
+        color: focused ? context.colors.surfaceMuted : context.colors.surface,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: focused ? TikumColors.ink : const Color(0x00000000),
+          color: focused ? context.colors.ink : const Color(0x00000000),
         ),
       ),
       child: Row(
@@ -706,10 +713,10 @@ class TikumVenueSheetBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).padding.bottom;
-    final muted13 = TikumText.body13.copyWith(color: TikumColors.inkMuted);
+    final muted13 = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     return Material(
-      color: TikumColors.surface,
+      color: context.colors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -726,7 +733,7 @@ class TikumVenueSheetBody extends StatelessWidget {
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: TikumColors.border,
+                  color: context.colors.border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -748,7 +755,7 @@ class TikumVenueSheetBody extends StatelessWidget {
                 Text(
                   'Area',
                   style: TikumText.body12Medium.copyWith(
-                    color: TikumColors.inkMuted,
+                    color: context.colors.inkMuted,
                   ),
                 ),
                 Row(
@@ -830,7 +837,7 @@ class TikumMapPreview extends StatelessWidget {
                 button: true,
                 enabled: onMovePin != null,
                 child: Material(
-                  color: TikumColors.surface,
+                  color: context.colors.surface,
                   borderRadius: BorderRadius.circular(16),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
@@ -877,15 +884,15 @@ class TikumAttendanceToggle extends StatelessWidget {
       height: 48,
       child: Stack(
         children: [
-          const Positioned(
+          Positioned(
             left: 0,
             right: 0,
             top: 6.5,
             bottom: 6.5,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: TikumColors.surfaceMuted,
-                borderRadius: BorderRadius.all(Radius.circular(10)),
+                color: context.colors.surfaceMuted,
+                borderRadius: const BorderRadius.all(Radius.circular(10)),
               ),
             ),
           ),
@@ -897,8 +904,8 @@ class TikumAttendanceToggle extends StatelessWidget {
                 _AttendanceSegment(
                   label: 'Came',
                   selected: cameSelected,
-                  selectedFill: TikumColors.ink,
-                  selectedText: TikumColors.onInk,
+                  selectedFill: context.colors.ink,
+                  selectedText: context.colors.onInk,
                   onTap: handler == null ? null : () => handler(true),
                 ),
                 _AttendanceSegment(
@@ -954,7 +961,7 @@ class _AttendanceSegment extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 70),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
-                color: selected ? selectedFill : TikumColors.surfaceMuted,
+                color: selected ? selectedFill : context.colors.surfaceMuted,
                 borderRadius: BorderRadius.circular(8),
               ),
               // Factors of 1 keep the box hugging the text (35px bar) while
@@ -967,7 +974,7 @@ class _AttendanceSegment extends StatelessWidget {
                   maxLines: 1,
                   style: TikumText.body12Medium.copyWith(
                     height: 15 / 12,
-                    color: selected ? selectedText : TikumColors.ink,
+                    color: selected ? selectedText : context.colors.ink,
                   ),
                 ),
               ),
@@ -989,7 +996,7 @@ class TikumBulletBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final bulletStyle = TikumText.body14SemiBold.copyWith(
       fontWeight: FontWeight.w700,
-      color: TikumColors.inkMuted,
+      color: context.colors.inkMuted,
       height: 18 / 14,
     );
     final textStyle = TikumText.body13.copyWith(height: 18 / 13);
@@ -998,7 +1005,7 @@ class TikumBulletBox extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: TikumColors.surfaceMuted,
+        color: context.colors.surfaceMuted,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(

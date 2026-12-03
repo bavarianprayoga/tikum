@@ -347,7 +347,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: keyboard),
       child: Material(
-        color: TikumColors.surface,
+        color: context.colors.surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
@@ -364,7 +364,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: TikumColors.border,
+                    color: context.colors.border,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -378,7 +378,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                     'This creates a new session and invites existing '
                     'participants.',
                     style: TikumText.body13.copyWith(
-                      color: TikumColors.inkMuted,
+                      color: context.colors.inkMuted,
                     ),
                   ),
                 ],

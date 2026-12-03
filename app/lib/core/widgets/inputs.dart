@@ -88,25 +88,29 @@ class _TikumTextFieldState extends State<TikumTextField> {
       borderColor = TikumColors.alert;
       borderWidth = 1;
     } else if (focused) {
-      borderColor = TikumColors.ink;
+      borderColor = context.colors.ink;
       borderWidth = 1.5;
     } else {
-      borderColor = TikumColors.border;
+      borderColor = context.colors.border;
       borderWidth = 1;
     }
 
     final hasLabel = widget.label != null || widget.tagLabel != null;
+    final colors = context.colors;
 
     Widget icon(TikumIcons value) {
       return SizedBox(
         height: 20,
         child: Center(
-          child: TikumIcon(value, size: 18, color: TikumColors.inkMuted),
+          child: TikumIcon(value, size: 18, color: colors.inkMuted),
         ),
       );
     }
 
-    final textStyle = TikumText.body14.copyWith(height: 20 / 14);
+    final textStyle = TikumText.body14.copyWith(
+      height: 20 / 14,
+      color: colors.ink,
+    );
 
     Widget field = TextField(
       controller: widget.controller,
@@ -124,7 +128,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
       cursorColor: TikumColors.accent,
       decoration: InputDecoration.collapsed(
         hintText: widget.hint,
-        hintStyle: textStyle.copyWith(color: TikumColors.inkMuted),
+        hintStyle: textStyle.copyWith(color: colors.inkMuted),
       ),
     );
     if (widget.readOnly) {
@@ -190,7 +194,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
                     child: Text(
                       widget.label!,
                       style: TikumText.body12Medium.copyWith(
-                        color: TikumColors.inkMuted,
+                        color: colors.inkMuted,
                       ),
                     ),
                   ),
@@ -211,7 +215,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
             child: Text(
               hasError ? widget.errorText! : widget.helperText!,
               style: TikumText.body11.copyWith(
-                color: hasError ? TikumColors.alert : TikumColors.inkMuted,
+                color: hasError ? TikumColors.alert : colors.inkMuted,
               ),
             ),
           ),
@@ -332,13 +336,16 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
   @override
   Widget build(BuildContext context) {
     final hasText = _controller.text.isNotEmpty;
-    final textStyle = TikumText.body15.copyWith(height: 20 / 15);
+    final textStyle = TikumText.body15.copyWith(
+      height: 20 / 15,
+      color: context.colors.ink,
+    );
 
     return Container(
       height: 42,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: TikumColors.surfaceMuted,
+        color: context.colors.surfaceMuted,
         borderRadius: BorderRadius.circular(22),
       ),
       child: Row(
@@ -357,7 +364,7 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
               cursorColor: TikumColors.accent,
               decoration: InputDecoration.collapsed(
                 hintText: widget.hint,
-                hintStyle: textStyle.copyWith(color: TikumColors.inkMuted),
+                hintStyle: textStyle.copyWith(color: context.colors.inkMuted),
               ),
             ),
           ),
@@ -400,6 +407,7 @@ class TikumToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final handler = onChanged;
+    final colors = context.colors;
     const duration = Duration(milliseconds: 150);
 
     final track = SizedBox(
@@ -411,10 +419,10 @@ class TikumToggle extends StatelessWidget {
             child: AnimatedContainer(
               duration: duration,
               decoration: BoxDecoration(
-                color: value ? TikumColors.ink : TikumColors.border,
+                color: value ? colors.ink : colors.border,
                 borderRadius: BorderRadius.circular(13),
                 border: Border.all(
-                  color: value ? TikumColors.ink : TikumColors.borderStrong,
+                  color: value ? colors.ink : colors.borderStrong,
                   width: 2,
                 ),
               ),
@@ -430,7 +438,7 @@ class TikumToggle extends StatelessWidget {
               width: 20,
               height: 20,
               decoration: BoxDecoration(
-                color: value ? TikumColors.surface : TikumColors.inkSubtle,
+                color: value ? colors.surface : colors.inkSubtle,
                 shape: BoxShape.circle,
               ),
             ),
@@ -488,10 +496,11 @@ class TikumChip extends StatelessWidget {
     final Color stroke;
     final Color labelColor;
     final TextStyle baseStyle;
+    final colors = context.colors;
     if (!selected) {
-      fill = TikumColors.surface;
-      stroke = TikumColors.border;
-      labelColor = TikumColors.ink;
+      fill = colors.surface;
+      stroke = colors.border;
+      labelColor = colors.ink;
       baseStyle = TikumText.body13Medium;
     } else if (style == TikumChipStyle.category) {
       fill = TikumColors.category(categorySlug ?? 'others');
@@ -499,9 +508,9 @@ class TikumChip extends StatelessWidget {
       labelColor = TikumColors.onColor;
       baseStyle = TikumText.body13SemiBold;
     } else {
-      fill = TikumColors.ink;
-      stroke = TikumColors.ink;
-      labelColor = TikumColors.onInk;
+      fill = colors.ink;
+      stroke = colors.ink;
+      labelColor = colors.onInk;
       baseStyle = TikumText.body13Medium;
     }
 
@@ -576,9 +585,9 @@ class TikumSegmentedControl extends StatelessWidget {
     for (var i = 0; i < segments.length; i++) {
       if (i > 0) {
         children.add(
-          const SizedBox(
+          SizedBox(
             width: 1,
-            child: ColoredBox(color: TikumColors.borderStrong),
+            child: ColoredBox(color: context.colors.borderStrong),
           ),
         );
       }
@@ -599,9 +608,9 @@ class TikumSegmentedControl extends StatelessWidget {
       height: 38,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: TikumColors.surface,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: TikumColors.borderStrong),
+        border: Border.all(color: context.colors.borderStrong),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -626,7 +635,7 @@ class _Segment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active ? TikumColors.onColor : TikumColors.ink;
+    final color = active ? TikumColors.onColor : context.colors.ink;
     final style = (active ? TikumText.body13SemiBold : TikumText.body13Medium)
         .copyWith(color: color, height: 16 / 13);
 
@@ -634,7 +643,7 @@ class _Segment extends StatelessWidget {
       button: true,
       selected: active,
       child: Material(
-        color: active ? TikumColors.accent : TikumColors.surface,
+        color: active ? TikumColors.accent : context.colors.surface,
         child: InkWell(
           onTap: onTap,
           child: Center(
@@ -685,13 +694,13 @@ class _CountPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: onAccent ? TikumColors.ink : TikumColors.accent,
+        color: onAccent ? context.colors.ink : TikumColors.accent,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         '$count',
         style: TikumText.body11Bold.copyWith(
-          color: onAccent ? TikumColors.onInk : TikumColors.ink,
+          color: onAccent ? context.colors.onInk : TikumColors.onColor,
         ),
       ),
     );

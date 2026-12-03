@@ -16,15 +16,17 @@ import '../../core/widgets/rows.dart';
 import '../auth/auth_state.dart';
 
 const String languageComingLaterMessage = 'Bahasa Indonesia is coming later';
-const String lightThemeComingLaterMessage = 'Light theme is coming later';
 
 String _languageLabel(String code) =>
     code == 'id' ? 'Bahasa Indonesia' : 'English';
 
-/// The app is dark only for now: "system" follows the device, shown as
-/// "Same as device"; everything else is Dark.
-String _themeLabel(String theme) =>
-    theme == 'system' ? 'Same as device' : 'Dark';
+/// "system" follows the device, shown as "Same as device"; anything other
+/// than light is Dark.
+String _themeLabel(String theme) => switch (theme) {
+  'light' => 'Light',
+  'system' => 'Same as device',
+  _ => 'Dark',
+};
 
 String _messagePermissionLabel(String value) => switch (value) {
   'friends' => 'Friends',
@@ -129,7 +131,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Text(
             'To change your email, contact support at support@tikum.app. '
             'We confirm the change with both addresses.',
-            style: TikumText.body14.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body14.copyWith(
+              color: sheetContext.colors.inkMuted,
+            ),
           ),
           const SizedBox(height: 8),
           TikumButton(
@@ -185,7 +189,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await _run(() => _actions.setTextSize(picked));
   }
 
-  Future<void> _pickTheme(Me me) async {
+  /// Kept on the device ([themeProvider]), not on the account.
+  Future<void> _pickTheme() async {
+    final current = ref.read(themeProvider);
     final picked = await _choose(
       title: 'Theme',
       subtitle: 'Light is easier to read in bright places.',
@@ -194,15 +200,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ('light', 'Light'),
         ('system', 'Same as device'),
       ],
-      current: me.theme == 'light' ? 'dark' : me.theme,
+      current: current,
     );
-    if (picked == null || !mounted) return;
-    if (picked == 'light') {
-      showTikumToast(context, lightThemeComingLaterMessage);
-      return;
-    }
-    if (picked == me.theme) return;
-    await _run(() => _actions.updateProfile(theme: picked));
+    if (picked == null || picked == current || !mounted) return;
+    await ref.read(themeProvider.notifier).set(picked);
   }
 
   Future<void> _pickMessagePermission(Me me) async {
@@ -274,6 +275,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final me = ref.watch(meProvider).value;
     final settings = ref.watch(notificationSettingsProvider).value ?? const [];
     final blocked = ref.watch(blockedUsersProvider).value;
+    final theme = ref.watch(themeProvider);
 
     if (me == null) {
       return const Scaffold(
@@ -404,8 +406,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 TikumSettingsRow(
                   icon: TikumIcons.eye,
                   label: 'Theme',
-                  value: _themeLabel(me.theme),
-                  onTap: () => _pickTheme(me),
+                  value: _themeLabel(theme),
+                  onTap: _pickTheme,
                 ),
               ],
             ),
@@ -497,7 +499,7 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: media.size.height * 0.85),
       child: Material(
-        color: TikumColors.surface,
+        color: context.colors.surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
@@ -513,7 +515,7 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: TikumColors.border,
+                    color: context.colors.border,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -524,7 +526,9 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
                 const SizedBox(height: 4),
                 Text(
                   widget.subtitle!,
-                  style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+                  style: TikumText.body13.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
                 ),
               ],
               const SizedBox(height: 8),

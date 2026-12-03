@@ -47,7 +47,7 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: TikumColors.canvas,
+      color: context.colors.canvas,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
@@ -101,10 +101,10 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                           child: Container(
                             padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
                             decoration: BoxDecoration(
-                              color: TikumColors.surface,
+                              color: context.colors.surface,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: TikumColors.borderStrong,
+                                color: context.colors.borderStrong,
                               ),
                             ),
                             child: Row(
@@ -168,8 +168,8 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                           width: 32,
                           height: 32,
                           alignment: Alignment.center,
-                          decoration: const BoxDecoration(
-                            color: TikumColors.surfaceMuted,
+                          decoration: BoxDecoration(
+                            color: context.colors.surfaceMuted,
                             shape: BoxShape.circle,
                           ),
                           child: Text(
@@ -311,7 +311,7 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TikumText.body12.copyWith(
-                              color: TikumColors.inkMuted,
+                              color: context.colors.inkMuted,
                             ),
                           ),
                         ],
@@ -355,7 +355,7 @@ class TikumTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: TikumColors.surface,
+      color: context.colors.surface,
       child: SafeArea(
         top: false,
         // Height comes from the tabs (12 + 32 + 4 + label + 16 = 80 in Figma),
@@ -370,7 +370,7 @@ class TikumTabBar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (var i = 0; i < _tabs.length; i++)
-                        Expanded(child: _buildTab(i)),
+                        Expanded(child: _buildTab(context, i)),
                     ],
                   ),
                 ),
@@ -396,10 +396,10 @@ class TikumTabBar extends StatelessWidget {
     );
   }
 
-  Widget _buildTab(int index) {
+  Widget _buildTab(BuildContext context, int index) {
     final (icon, label) = _tabs[index];
     final active = index == currentIndex;
-    final iconColor = active ? TikumColors.accent : TikumColors.inkSubtle;
+    final iconColor = active ? TikumColors.accent : context.colors.inkSubtle;
 
     final Widget iconBox;
     if (icon == TikumIcons.create) {
@@ -411,7 +411,11 @@ class TikumTabBar extends StatelessWidget {
           color: TikumColors.accent,
           borderRadius: BorderRadius.circular(24),
         ),
-        child: const TikumIcon(TikumIcons.create, size: 22),
+        child: const TikumIcon(
+          TikumIcons.create,
+          size: 22,
+          color: TikumColors.onColor,
+        ),
       );
     } else {
       iconBox = SizedBox(
@@ -456,7 +460,7 @@ class TikumTabBar extends StatelessWidget {
                         .copyWith(
                           color: active
                               ? TikumColors.accent
-                              : TikumColors.inkMuted,
+                              : context.colors.inkMuted,
                         ),
               ),
             ],

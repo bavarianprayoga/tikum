@@ -1332,7 +1332,6 @@ void main() {
                 'name': 'Alvin W',
                 'username': '@Alvin.W',
                 'home_area_id': 2,
-                'theme': 'dark',
                 'message_permission': 'friends',
                 'photo_path': 'assets/images/sessions/board-game-night.jpg',
               },
@@ -1342,7 +1341,6 @@ void main() {
         expect(me.name, 'Alvin W');
         expect(me.username, 'alvin.w');
         expect(me.homeArea?.name, 'Kebayoran Baru');
-        expect(me.theme, 'dark');
         expect(me.messagePermission, 'friends');
         expect(me.photoPath, 'assets/images/sessions/board-game-night.jpg');
         final removed = Me.fromJson(

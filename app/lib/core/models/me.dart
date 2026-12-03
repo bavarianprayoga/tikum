@@ -15,7 +15,6 @@ class Me {
     this.homeArea,
     this.language = 'en',
     this.textSize = 'default',
-    this.theme = 'system',
     this.messagePermission = 'everyone',
     this.interests = const [],
     this.unreadNotifications = 0,
@@ -36,7 +35,6 @@ class Me {
         : Area.fromJson(asJson(json['home_area'])),
     language: json['language'] as String? ?? 'en',
     textSize: json['text_size'] as String? ?? 'default',
-    theme: json['theme'] as String? ?? 'system',
     messagePermission: json['message_permission'] as String? ?? 'everyone',
     interests: asJsonList(json['interests']).map(Category.fromJson).toList(),
     unreadNotifications: intOrNull(json['unread_notifications']) ?? 0,
@@ -60,9 +58,6 @@ class Me {
 
   /// `small`, `default`, `large` or `extra_large`.
   final String textSize;
-
-  /// `dark`, `light` or `system`.
-  final String theme;
 
   /// `everyone`, `friends` or `nobody`.
   final String messagePermission;
@@ -90,7 +85,6 @@ class Me {
     'home_area': homeArea?.toJson(),
     'language': language,
     'text_size': textSize,
-    'theme': theme,
     'message_permission': messagePermission,
     'interests': interests.map((c) => c.toJson()).toList(),
     'unread_notifications': unreadNotifications,

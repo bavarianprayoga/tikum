@@ -147,7 +147,7 @@ class _SearchResults extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final result = ref.watch(sessionSearchProvider(query));
-    final muted = TikumText.body13.copyWith(color: TikumColors.inkMuted);
+    final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     return result.when(
       loading: () => const BrowseLoading(),

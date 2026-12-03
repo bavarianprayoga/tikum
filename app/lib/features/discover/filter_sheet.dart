@@ -135,14 +135,14 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
           colorScheme: Theme.of(context).colorScheme.copyWith(
-            brightness: Brightness.dark,
+            brightness: Theme.of(context).brightness,
             primary: TikumColors.accent,
             onPrimary: TikumColors.onColor,
-            surface: TikumColors.surface,
-            onSurface: TikumColors.ink,
+            surface: context.colors.surface,
+            onSurface: context.colors.ink,
           ),
-          datePickerTheme: const DatePickerThemeData(
-            backgroundColor: TikumColors.surface,
+          datePickerTheme: DatePickerThemeData(
+            backgroundColor: context.colors.surface,
           ),
         ),
         child: child!,
@@ -338,7 +338,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
 
   Widget _distanceSection() {
     final km = _query.maxDistanceKm?.round();
-    final muted = TikumText.body13.copyWith(color: TikumColors.inkMuted);
+    final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -446,7 +446,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: media.size.height * 0.9),
       child: Material(
-        color: TikumColors.surface,
+        color: context.colors.surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
@@ -466,7 +466,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: TikumColors.borderStrong,
+                        color: context.colors.borderStrong,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),

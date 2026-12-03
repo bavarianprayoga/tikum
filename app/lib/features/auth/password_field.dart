@@ -44,7 +44,9 @@ class _TikumPasswordFieldState extends State<TikumPasswordField> {
         ExcludeSemantics(
           child: Text(
             widget.label,
-            style: TikumText.body12Medium.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body12Medium.copyWith(
+              color: context.colors.inkMuted,
+            ),
           ),
         ),
         const SizedBox(height: 5),

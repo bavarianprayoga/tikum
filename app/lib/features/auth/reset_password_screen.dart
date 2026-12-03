@@ -68,7 +68,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
         Text(
           "Enter the email you signed up with. We'll send you a link to set a "
           'new password.',
-          style: TikumText.body14.copyWith(color: TikumColors.inkMuted),
+          style: TikumText.body14.copyWith(color: context.colors.inkMuted),
         ),
         TikumTextField(
           label: 'Email',

@@ -20,7 +20,7 @@ class _CardShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: TikumColors.surface,
+      color: context.colors.surface,
       borderRadius: _cardRadius,
       clipBehavior: Clip.antiAlias,
       child: onTap == null
@@ -80,7 +80,7 @@ class _TitleRow extends StatelessWidget {
         Text(
           time,
           maxLines: 1,
-          style: TikumText.mono11.copyWith(color: TikumColors.inkMuted),
+          style: TikumText.mono11.copyWith(color: context.colors.inkMuted),
         ),
         if (unread) ...[const SizedBox(width: 6), const _UnreadDot()],
       ],
@@ -181,18 +181,15 @@ class TikumNotificationCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   static const _titleStyle = TikumText.title16;
-  static final _messageStyle = TikumText.body14.copyWith(
-    color: TikumColors.inkMuted,
-  );
 
-  Widget _message() => Text(
+  Widget _message(BuildContext context) => Text(
     message,
     maxLines: 2,
     overflow: TextOverflow.ellipsis,
-    style: _messageStyle,
+    style: TikumText.body14.copyWith(color: context.colors.inkMuted),
   );
 
-  Widget _session() {
+  Widget _session(BuildContext context) {
     final dayStyle = TikumText.tag12.copyWith(
       fontSize: 24,
       letterSpacing: 0,
@@ -238,7 +235,7 @@ class TikumNotificationCard extends StatelessWidget {
                     unread: unread,
                     titleStyle: _titleStyle,
                   ),
-                  _message(),
+                  _message(context),
                 ],
               ),
             ),
@@ -248,7 +245,7 @@ class TikumNotificationCard extends StatelessWidget {
     );
   }
 
-  Widget _leading() {
+  Widget _leading(BuildContext context) {
     if (_kind == _NotificationKind.friend) {
       return TikumAvatar(initials!, size: 44, color: avatarColor);
     }
@@ -256,15 +253,15 @@ class TikumNotificationCard extends StatelessWidget {
       width: 44,
       height: 44,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        color: TikumColors.surfaceMuted,
+      decoration: BoxDecoration(
+        color: context.colors.surfaceMuted,
         shape: BoxShape.circle,
       ),
       child: TikumIcon(icon!, size: 16),
     );
   }
 
-  Widget _iconOrAvatar() {
+  Widget _iconOrAvatar(BuildContext context) {
     final decline = onDecline;
     final accept = onAccept;
     final hasActions =
@@ -276,7 +273,7 @@ class TikumNotificationCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _leading(),
+          _leading(context),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -290,14 +287,14 @@ class TikumNotificationCard extends StatelessWidget {
                   unread: unread,
                   titleStyle: _titleStyle,
                 ),
-                _message(),
+                _message(context),
                 if (detail != null)
                   Text(
                     detail!,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TikumText.body12.copyWith(
-                      color: TikumColors.inkMuted,
+                      color: context.colors.inkMuted,
                     ),
                   ),
                 if (hasActions)
@@ -337,8 +334,8 @@ class TikumNotificationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final body = _kind == _NotificationKind.session
-        ? _session()
-        : _iconOrAvatar();
+        ? _session(context)
+        : _iconOrAvatar(context);
     return Semantics(
       container: true,
       button: onTap != null,
@@ -496,12 +493,12 @@ class TikumActionCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 1),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
                       child: TikumIcon(
                         TikumIcons.clock,
                         size: 14,
-                        color: TikumColors.inkMuted,
+                        color: context.colors.inkMuted,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -509,7 +506,7 @@ class TikumActionCard extends StatelessWidget {
                       child: Text(
                         note!,
                         style: TikumText.body12.copyWith(
-                          color: TikumColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       ),
                     ),
@@ -594,7 +591,9 @@ class TikumSettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = tone == TikumTone.alert ? TikumColors.alert : TikumColors.ink;
+    final color = tone == TikumTone.alert
+        ? TikumColors.alert
+        : context.colors.ink;
     final isToggle = trailing == TikumSettingsTrailing.toggle;
     final handler = onChanged;
     final VoidCallback? tap = isToggle
@@ -613,15 +612,17 @@ class TikumSettingsRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.right,
-                style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+                style: TikumText.body13.copyWith(
+                  color: context.colors.inkMuted,
+                ),
               ),
             ),
             const SizedBox(width: 4),
           ],
-          const TikumIcon(
+          TikumIcon(
             TikumIcons.chevronRight,
             size: 18,
-            color: TikumColors.inkMuted,
+            color: context.colors.inkMuted,
           ),
         ],
       ),
@@ -637,8 +638,8 @@ class TikumSettingsRow extends StatelessWidget {
       child: InkWell(
         onTap: tap,
         child: DecoratedBox(
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: TikumColors.border)),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: context.colors.border)),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
@@ -662,7 +663,7 @@ class TikumSettingsRow extends StatelessWidget {
                           Text(
                             description!,
                             style: TikumText.body11.copyWith(
-                              color: TikumColors.inkMuted,
+                              color: context.colors.inkMuted,
                             ),
                           ),
                       ],
@@ -725,7 +726,9 @@ class TikumSettingsSection extends StatelessWidget {
           header: true,
           child: Text(
             label,
-            style: TikumText.body12Medium.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body12Medium.copyWith(
+              color: context.colors.inkMuted,
+            ),
           ),
         ),
         const SizedBox(height: 4),
@@ -786,7 +789,7 @@ class TikumProfilePass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: TikumColors.surface,
+      color: context.colors.surface,
       borderRadius: _cardRadius,
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -820,7 +823,7 @@ class TikumProfilePass extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TikumText.body14.copyWith(
-                              color: TikumColors.inkMuted,
+                              color: context.colors.inkMuted,
                             ),
                           ),
                         ],
@@ -832,7 +835,7 @@ class TikumProfilePass extends StatelessWidget {
                   button: true,
                   enabled: onEditProfile != null,
                   child: Material(
-                    color: TikumColors.surfaceMuted,
+                    color: context.colors.surfaceMuted,
                     borderRadius: BorderRadius.circular(24),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(

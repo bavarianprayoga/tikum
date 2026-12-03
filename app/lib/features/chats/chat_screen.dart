@@ -154,7 +154,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: Text(
               'Up to $maxAttachmentsPerMessage items · videos up to 1 minute',
-              style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+              style: TikumText.body12.copyWith(
+                color: sheetContext.colors.inkMuted,
+              ),
             ),
           ),
         ],
@@ -382,11 +384,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       final others = room.othersThan(meId);
       return TikumGroupAvatar(
         size: 36,
-        ringColor: TikumColors.canvas,
+        ringColor: context.colors.canvas,
         colors: (
           others.isEmpty ? TikumColors.accent : avatarColorFor(others[0].id),
           others.length < 2
-              ? TikumColors.inkSubtle
+              ? context.colors.inkSubtle
               : avatarColorFor(others[1].id),
         ),
       );
@@ -590,7 +592,7 @@ class _SampleMediaPickerSheetState extends State<SampleMediaPickerSheet> {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: media.size.height * 0.85),
       child: Material(
-        color: TikumColors.surface,
+        color: context.colors.surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
@@ -606,7 +608,7 @@ class _SampleMediaPickerSheetState extends State<SampleMediaPickerSheet> {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: TikumColors.border,
+                    color: context.colors.border,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -616,7 +618,9 @@ class _SampleMediaPickerSheetState extends State<SampleMediaPickerSheet> {
               const SizedBox(height: 4),
               Text(
                 'Up to $maxAttachmentsPerMessage items · videos up to 1 minute',
-                style: TikumText.body13.copyWith(color: TikumColors.inkMuted),
+                style: TikumText.body13.copyWith(
+                  color: context.colors.inkMuted,
+                ),
               ),
               const SizedBox(height: 12),
               Flexible(

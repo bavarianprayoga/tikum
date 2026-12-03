@@ -468,8 +468,8 @@ class _FrameRow extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: TikumColors.border)),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: context.colors.border)),
           ),
           child: Row(
             children: [
@@ -483,17 +483,17 @@ class _FrameRow extends StatelessWidget {
                       Text(
                         subtitle,
                         style: TikumText.body12.copyWith(
-                          color: TikumColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       ),
                   ],
                 ),
               ),
               if (navigable)
-                const TikumIcon(
+                TikumIcon(
                   TikumIcons.chevronRight,
                   size: 18,
-                  color: TikumColors.inkMuted,
+                  color: context.colors.inkMuted,
                 ),
             ],
           ),

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
@@ -15,11 +16,10 @@ const _black50 = Color(0x80000000);
 const _black55 = Color(0x8C000000);
 const _black60 = Color(0x99000000);
 
-final _mono11Muted = TikumText.mono11.copyWith(color: TikumColors.inkMuted);
-final _meta10 = TikumText.body11.copyWith(
-  fontSize: 10,
-  color: TikumColors.inkMuted,
-);
+TextStyle _mono11Muted(BuildContext context) =>
+    TikumText.mono11.copyWith(color: context.colors.inkMuted);
+TextStyle _meta10(BuildContext context) =>
+    TikumText.body11.copyWith(fontSize: 10, color: context.colors.inkMuted);
 
 /// One photo or video in a message or in the composer tray.
 class TikumMediaItem {
@@ -160,17 +160,20 @@ class TikumGroupAvatar extends StatelessWidget {
     super.key,
     required this.colors,
     this.size = 44,
-    this.ringColor = TikumColors.surface,
+    this.ringColor,
   });
 
   /// (back, front) circle colours.
   final (Color, Color) colors;
   final double size;
-  final Color ringColor;
+
+  /// Defaults to the palette's surface.
+  final Color? ringColor;
 
   @override
   Widget build(BuildContext context) {
     final circle = size * 30 / 44;
+    final ring = ringColor ?? context.colors.surface;
     final (back, front) = colors;
     return ExcludeSemantics(
       child: SizedBox(
@@ -195,7 +198,7 @@ class TikumGroupAvatar extends StatelessWidget {
                 height: circle + 4,
                 padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(
-                  color: ringColor,
+                  color: ring,
                   shape: BoxShape.circle,
                 ),
                 child: DecoratedBox(
@@ -236,7 +239,7 @@ class TikumChatRow extends StatelessWidget {
     this.day = '',
     this.month = '',
     this.categoryColor = TikumColors.accent,
-    this.groupColors = const (TikumColors.accent, TikumColors.inkSubtle),
+    this.groupColors,
     this.onTap,
   });
 
@@ -247,12 +250,14 @@ class TikumChatRow extends StatelessWidget {
   final Color? avatarColor;
   final String day, month;
   final Color categoryColor;
-  final (Color, Color) groupColors;
+
+  /// Defaults to (accent, the palette's inkSubtle).
+  final (Color, Color)? groupColors;
   final VoidCallback? onTap;
 
   static const _radius = BorderRadius.all(Radius.circular(14));
 
-  Widget _texts() {
+  Widget _texts(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -270,7 +275,7 @@ class TikumChatRow extends StatelessWidget {
             ),
             if (time.isNotEmpty) ...[
               const SizedBox(width: 8),
-              Text(time, maxLines: 1, style: _mono11Muted),
+              Text(time, maxLines: 1, style: _mono11Muted(context)),
             ],
           ],
         ),
@@ -281,7 +286,9 @@ class TikumChatRow extends StatelessWidget {
                 preview,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TikumText.body14.copyWith(color: TikumColors.inkMuted),
+                style: TikumText.body14.copyWith(
+                  color: context.colors.inkMuted,
+                ),
               ),
             ),
             if (unreadCount > 0) ...[
@@ -343,7 +350,7 @@ class TikumChatRow extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(76, 10, 12, 10),
-            child: _texts(),
+            child: _texts(context),
           ),
         ],
       );
@@ -355,9 +362,13 @@ class TikumChatRow extends StatelessWidget {
             if (type == TikumChatRowType.dm)
               TikumAvatar(initials, size: 44, color: avatarColor)
             else
-              TikumGroupAvatar(colors: groupColors),
+              TikumGroupAvatar(
+                colors:
+                    groupColors ??
+                    (TikumColors.accent, context.colors.inkSubtle),
+              ),
             const SizedBox(width: 12),
-            Expanded(child: _texts()),
+            Expanded(child: _texts(context)),
           ],
         ),
       );
@@ -373,7 +384,7 @@ class TikumChatRow extends StatelessWidget {
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
-        color: TikumColors.surface,
+        color: context.colors.surface,
         borderRadius: _radius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -428,7 +439,7 @@ class TikumMediaThumb extends StatelessWidget {
               fit: BoxFit.cover,
               excludeFromSemantics: true,
               errorBuilder: (context, error, stackTrace) =>
-                  const ColoredBox(color: TikumColors.surfaceMuted),
+                  ColoredBox(color: context.colors.surfaceMuted),
             ),
             if (isVideo && showPlayIcon)
               const Center(
@@ -592,10 +603,11 @@ class TikumChatBubble extends StatelessWidget {
     );
   }
 
-  Widget _bubble(double maxWidth) {
-    final fill = isMe ? TikumColors.ink : TikumColors.surfaceMuted;
+  Widget _bubble(BuildContext context, double maxWidth) {
+    final colors = context.colors;
+    final fill = isMe ? colors.ink : colors.surfaceMuted;
     final textStyle = TikumText.body14.copyWith(
-      color: isMe ? TikumColors.onInk : TikumColors.ink,
+      color: isMe ? colors.onInk : colors.ink,
     );
 
     final Widget inner;
@@ -646,7 +658,8 @@ class TikumChatBubble extends StatelessWidget {
             : 412.0;
         final available = isMe ? width : width - 36;
         final maxBubble = math.max(0.0, math.min(width * 0.7, available));
-        final bubble = _bubble(maxBubble);
+        final bubble = _bubble(context, maxBubble);
+        final meta = _meta10(context);
 
         if (isMe) {
           return Align(
@@ -660,10 +673,10 @@ class TikumChatBubble extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(time, style: _meta10),
+                    Text(time, style: meta),
                     if (status != null) ...[
                       const SizedBox(width: 4),
-                      Text(status!, style: _meta10),
+                      Text(status!, style: meta),
                     ],
                   ],
                 ),
@@ -689,14 +702,14 @@ class TikumChatBubble extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TikumText.body11.copyWith(
                         fontWeight: FontWeight.w500,
-                        color: TikumColors.inkMuted,
+                        color: context.colors.inkMuted,
                       ),
                     ),
                     const SizedBox(height: 3),
                   ],
                   bubble,
                   const SizedBox(height: 3),
-                  Text(time, style: _meta10),
+                  Text(time, style: meta),
                 ],
               ),
             ),
@@ -718,7 +731,11 @@ class TikumChatDay extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Center(
-        child: Text(label, textAlign: TextAlign.center, style: _mono11Muted),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: _mono11Muted(context),
+        ),
       ),
     );
   }
@@ -736,13 +753,13 @@ class TikumSystemMessage extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: TikumColors.surfaceMuted,
+          color: context.colors.surfaceMuted,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Text(
           text,
           textAlign: TextAlign.center,
-          style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+          style: TikumText.body12.copyWith(color: context.colors.inkMuted),
         ),
       ),
     );
@@ -780,13 +797,28 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The media variant sits over black in both modes (light status bar
+    // icons).
+    if (media) {
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Theme(
+          data: tikumTheme(Brightness.dark),
+          child: Builder(builder: _header),
+        ),
+      );
+    }
+    return _header(context);
+  }
+
+  Widget _header(BuildContext context) {
     return Material(
-      color: media ? _black : TikumColors.canvas,
+      color: media ? _black : context.colors.canvas,
       child: DecoratedBox(
         decoration: BoxDecoration(
           border: media
               ? null
-              : const Border(bottom: BorderSide(color: TikumColors.border)),
+              : Border(bottom: BorderSide(color: context.colors.border)),
         ),
         child: SafeArea(
           bottom: false,
@@ -827,7 +859,7 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TikumText.body12.copyWith(
-                              color: TikumColors.inkMuted,
+                              color: context.colors.inkMuted,
                             ),
                           ),
                       ],
@@ -875,25 +907,24 @@ class TikumPinnedSession extends StatelessWidget {
   final String title, detail;
   final VoidCallback? onView;
 
-  static const _shape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(12)),
-    side: BorderSide(color: TikumColors.border),
-  );
-
   @override
   Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(12)),
+      side: BorderSide(color: context.colors.border),
+    );
     return Semantics(
       button: onView != null,
       label: '$title, $timeLabel. $detail. View session',
       onTap: onView,
       excludeSemantics: true,
       child: Material(
-        color: TikumColors.surface,
-        shape: _shape,
+        color: context.colors.surface,
+        shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onView,
-          customBorder: _shape,
+          customBorder: shape,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
             child: Row(
@@ -934,7 +965,7 @@ class TikumPinnedSession extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TikumText.body13.copyWith(
-                          color: TikumColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       ),
                     ],
@@ -991,16 +1022,16 @@ class TikumComposer extends StatelessWidget {
     borderSide: BorderSide.none,
   );
 
-  Widget _readOnlyLine() {
+  Widget _readOnlyLine(BuildContext context) {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 42),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const TikumIcon(
+          TikumIcon(
             TikumIcons.lock,
             size: 16,
-            color: TikumColors.inkMuted,
+            color: context.colors.inkMuted,
           ),
           const SizedBox(width: 8),
           Flexible(
@@ -1008,7 +1039,7 @@ class TikumComposer extends StatelessWidget {
               readOnlyLabel,
               textAlign: TextAlign.center,
               style: TikumText.body13Medium.copyWith(
-                color: TikumColors.inkMuted,
+                color: context.colors.inkMuted,
               ),
             ),
           ),
@@ -1036,7 +1067,8 @@ class TikumComposer extends StatelessWidget {
     );
   }
 
-  Widget _editor() {
+  Widget _editor(BuildContext context) {
+    final colors = context.colors;
     final hint = attachments.isEmpty ? 'Message' : 'Add a caption';
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1050,8 +1082,8 @@ class TikumComposer extends StatelessWidget {
               label: 'Attach photos or videos',
               icon: TikumIcons.image,
               iconSize: 20,
-              fill: TikumColors.surfaceMuted,
-              iconColor: TikumColors.ink,
+              fill: colors.surfaceMuted,
+              iconColor: colors.ink,
               onTap: onAttach,
             ),
             const SizedBox(width: 5),
@@ -1065,16 +1097,16 @@ class TikumComposer extends StatelessWidget {
                   maxLines: 5,
                   keyboardType: TextInputType.multiline,
                   textCapitalization: TextCapitalization.sentences,
-                  style: TikumText.body14,
+                  style: TikumText.body14.copyWith(color: colors.ink),
                   cursorColor: TikumColors.accent,
                   decoration: InputDecoration(
                     isDense: true,
                     hintText: hint,
                     hintStyle: TikumText.body14.copyWith(
-                      color: TikumColors.inkMuted,
+                      color: colors.inkMuted,
                     ),
                     filled: true,
-                    fillColor: TikumColors.surfaceMuted,
+                    fillColor: colors.surfaceMuted,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 12,
@@ -1099,8 +1131,8 @@ class TikumComposer extends StatelessWidget {
                   label: 'Send',
                   icon: TikumIcons.send,
                   iconSize: 18,
-                  fill: TikumColors.ink,
-                  iconColor: TikumColors.onInk,
+                  fill: colors.ink,
+                  iconColor: colors.onInk,
                   onTap: canSend ? onSend : null,
                 );
               },
@@ -1117,10 +1149,10 @@ class TikumComposer extends StatelessWidget {
     final bottom = inset + 12 > 28 ? inset + 12 : 28.0;
 
     return Material(
-      color: TikumColors.surface,
+      color: context.colors.surface,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: TikumColors.border)),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: context.colors.border)),
         ),
         // The 48px tap boxes add 3px around the 42px circles, so the editor
         // padding is 3px smaller than the Figma 10,16,28,16.
@@ -1128,7 +1160,7 @@ class TikumComposer extends StatelessWidget {
           padding: readOnly
               ? EdgeInsets.fromLTRB(16, 10, 16, bottom)
               : EdgeInsets.fromLTRB(13, 7, 13, bottom - 3),
-          child: readOnly ? _readOnlyLine() : _editor(),
+          child: readOnly ? _readOnlyLine(context) : _editor(context),
         ),
       ),
     );
@@ -1225,25 +1257,24 @@ class _AddMoreTile extends StatelessWidget {
 
   final VoidCallback onTap;
 
-  static const _shape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(10)),
-    side: BorderSide(color: TikumColors.borderStrong),
-  );
-
   @override
   Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(10)),
+      side: BorderSide(color: context.colors.borderStrong),
+    );
     return Semantics(
       button: true,
       label: 'Add more',
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
-        color: TikumColors.surface,
-        shape: _shape,
+        color: context.colors.surface,
+        shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          customBorder: _shape,
+          customBorder: shape,
           child: const SizedBox(
             width: 64,
             height: 64,
@@ -1290,10 +1321,10 @@ class TikumRequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted13 = TikumText.body13.copyWith(color: TikumColors.inkMuted);
+    final muted13 = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     return Material(
-      color: TikumColors.surface,
+      color: context.colors.surface,
       borderRadius: BorderRadius.circular(14),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -1327,7 +1358,7 @@ class TikumRequestCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(time, maxLines: 1, style: _mono11Muted),
+                    Text(time, maxLines: 1, style: _mono11Muted(context)),
                   ],
                 ),
                 Container(
@@ -1335,8 +1366,8 @@ class TikumRequestCard extends StatelessWidget {
                     horizontal: 12,
                     vertical: 10,
                   ),
-                  decoration: const BoxDecoration(
-                    color: TikumColors.surfaceMuted,
+                  decoration: BoxDecoration(
+                    color: context.colors.surfaceMuted,
                     borderRadius: _messageRadius,
                   ),
                   child: Text(message, style: TikumText.body14),
@@ -1344,17 +1375,17 @@ class TikumRequestCard extends StatelessWidget {
                 if (contextLine != null)
                   Row(
                     children: [
-                      const TikumIcon(
+                      TikumIcon(
                         TikumIcons.ticket,
                         size: 14,
-                        color: TikumColors.inkMuted,
+                        color: context.colors.inkMuted,
                       ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           contextLine!,
                           style: TikumText.body12.copyWith(
-                            color: TikumColors.inkMuted,
+                            color: context.colors.inkMuted,
                           ),
                         ),
                       ),

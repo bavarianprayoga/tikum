@@ -1,4 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:shared_preferences/shared_preferences.dart'
+    show SharedPreferencesWithCache;
 
 import 'api/tikum_api.dart';
 import 'clock.dart' show jakartaIso;
@@ -930,6 +933,47 @@ final textScaleProvider = NotifierProvider<TextScaleNotifier, double>(
   TextScaleNotifier.new,
 );
 
+/// The device's own settings store (`theme`). Overridden in `main()` with
+/// the device store; null in tests, so defaults apply and nothing is saved.
+final displayPrefsProvider = Provider<SharedPreferencesWithCache?>(
+  (ref) => null,
+);
+
+const _themes = {'dark', 'light', 'system'};
+
+/// MaterialApp's themeMode for a stored theme: `light`, `system` (follows
+/// the device), anything else dark.
+ThemeMode themeModeFor(String? theme) => switch (theme) {
+  'light' => ThemeMode.light,
+  'system' => ThemeMode.system,
+  _ => ThemeMode.dark,
+};
+
+/// The app theme (`dark`, `light` or `system`), kept on the device in
+/// [displayPrefsProvider] under `theme`. Dark when nothing (or something
+/// invalid) is stored.
+class ThemeNotifier extends Notifier<String> {
+  @override
+  String build() {
+    final stored = ref.watch(displayPrefsProvider)?.getString('theme');
+    return stored != null && _themes.contains(stored) ? stored : 'dark';
+  }
+
+  /// Applies [theme] at once, then saves it on the device.
+  Future<void> set(String theme) async {
+    state = theme;
+    try {
+      await ref.read(displayPrefsProvider)?.setString('theme', theme);
+    } on Object catch (_) {
+      // The theme still applies for this session; it just isn't saved.
+    }
+  }
+}
+
+final themeProvider = NotifierProvider<ThemeNotifier, String>(
+  ThemeNotifier.new,
+);
+
 /// Profile, settings and account actions. Errors are thrown as
 /// [TikumApiException] (422 with [usernameTakenError], [weakPasswordError]
 /// or [wrongCurrentPasswordError]).
@@ -954,7 +998,6 @@ class SettingsActions {
     int? homeAreaId,
     String? language,
     String? textSize,
-    String? theme,
     String? messagePermission,
   }) => _patchMe({
     'name': ?name,
@@ -964,7 +1007,6 @@ class SettingsActions {
     'home_area_id': ?homeAreaId,
     'language': ?language,
     'text_size': ?textSize,
-    'theme': ?theme,
     'message_permission': ?messagePermission,
   });
 

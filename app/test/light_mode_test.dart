@@ -1,0 +1,344 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/bars.dart';
+import 'package:tikum/features/users/profile_screen.dart';
+import 'package:tikum/features/users/settings_screen.dart';
+
+import 'test_app.dart';
+
+/// Colours only the dark palette has (canvas, surfaceMuted, border).
+const _darkOnly = {0xFF0A0200, 0xFF2C2B29, 0xFF353432};
+
+/// Every on-stage ColoredBox, Container, DecoratedBox and Material that
+/// paints a dark-only colour (fill, border or shape side).
+List<String> _darkPaints(WidgetTester tester) {
+  final hits = <String>[];
+  void check(Widget w, Color? c, String what) {
+    if (c != null && _darkOnly.contains(c.toARGB32())) {
+      hits.add(
+        '${w.runtimeType} $what '
+        '#${c.toARGB32().toRadixString(16).toUpperCase()}',
+      );
+    }
+  }
+
+  void checkDecoration(Widget w, Decoration? d) {
+    if (d is! BoxDecoration) return;
+    check(w, d.color, 'fill');
+    final border = d.border;
+    if (border is Border) {
+      final sides = [border.top, border.right, border.bottom, border.left];
+      for (final side in sides) {
+        if (side.style != BorderStyle.none) check(w, side.color, 'border');
+      }
+    }
+  }
+
+  for (final w in tester.widgetList<ColoredBox>(find.byType(ColoredBox))) {
+    check(w, w.color, 'fill');
+  }
+  for (final w in tester.widgetList<Container>(find.byType(Container))) {
+    check(w, w.color, 'fill');
+    checkDecoration(w, w.decoration);
+  }
+  for (final w in tester.widgetList<DecoratedBox>(find.byType(DecoratedBox))) {
+    checkDecoration(w, w.decoration);
+  }
+  for (final w in tester.widgetList<Material>(find.byType(Material))) {
+    check(w, w.color, 'fill');
+    final shape = w.shape;
+    if (shape is OutlinedBorder && shape.side.style != BorderStyle.none) {
+      check(w, shape.side.color, 'border');
+    }
+  }
+  return hits;
+}
+
+/// WCAG 2 relative luminance of an opaque colour.
+double _luminance(Color c) {
+  double channel(double v) => v <= 0.04045
+      ? v / 12.92
+      : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+  return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+}
+
+/// WCAG 2 contrast ratio between two opaque colours (1 to 21).
+double _contrast(Color a, Color b) {
+  final la = _luminance(a);
+  final lb = _luminance(b);
+  final hi = math.max(la, lb);
+  final lo = math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+Future<SharedPreferencesWithCache> _prefs() =>
+    SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(
+        allowList: {'theme'},
+      ),
+    );
+
+/// A device store whose writes fail (e.g. a full or broken disk).
+final class _FailingSavePrefs extends InMemorySharedPreferencesAsync {
+  _FailingSavePrefs() : super.empty();
+
+  @override
+  Future<bool> setString(
+    String key,
+    String value,
+    SharedPreferencesOptions options,
+  ) async => throw StateError('disk full');
+}
+
+ProviderContainer _container(SharedPreferencesWithCache? prefs) {
+  final container = ProviderContainer(
+    overrides: [displayPrefsProvider.overrideWithValue(prefs)],
+  );
+  addTearDown(container.dispose);
+  return container;
+}
+
+void main() {
+  group('themeModeFor', () {
+    test('maps the stored value to a ThemeMode, dark by default', () {
+      expect(themeModeFor('light'), ThemeMode.light);
+      expect(themeModeFor('system'), ThemeMode.system);
+      expect(themeModeFor('dark'), ThemeMode.dark);
+      expect(themeModeFor(null), ThemeMode.dark);
+      expect(themeModeFor('blue'), ThemeMode.dark);
+    });
+  });
+
+  group('contrast', () {
+    for (final (name, palette) in [
+      ('dark', TikumPalette.dark),
+      ('light', TikumPalette.light),
+    ]) {
+      test('$name: ink and inkMuted are readable on every background', () {
+        final backgrounds = {
+          'canvas': palette.canvas,
+          'surface': palette.surface,
+          'surfaceMuted': palette.surfaceMuted,
+        };
+        for (final MapEntry(key: bgName, value: bg) in backgrounds.entries) {
+          expect(
+            _contrast(palette.ink, bg),
+            greaterThanOrEqualTo(4.5),
+            reason: 'ink on $bgName',
+          );
+          expect(
+            _contrast(palette.inkMuted, bg),
+            greaterThanOrEqualTo(4.5),
+            reason: 'inkMuted on $bgName',
+          );
+        }
+      });
+
+      test('$name: the toast action (accentOnInk) is readable on ink', () {
+        expect(
+          _contrast(palette.accentOnInk, palette.ink),
+          greaterThanOrEqualTo(4.5),
+        );
+      });
+    }
+
+    test('light: accent and alert are readable on surface', () {
+      const palette = TikumPalette.light;
+      expect(
+        _contrast(TikumColors.accent, palette.surface),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(TikumColors.alert, palette.surface),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+  });
+
+  group('tikumTheme', () {
+    test('is dark by default and carries the dark palette', () {
+      final theme = tikumTheme();
+      expect(theme.brightness, Brightness.dark);
+      expect(theme.extension<TikumPalette>(), TikumPalette.dark);
+      expect(theme.scaffoldBackgroundColor, TikumPalette.dark.canvas);
+    });
+
+    test('light carries the light palette', () {
+      final theme = tikumTheme(Brightness.light);
+      expect(theme.brightness, Brightness.light);
+      expect(theme.extension<TikumPalette>(), TikumPalette.light);
+      expect(theme.scaffoldBackgroundColor, TikumPalette.light.canvas);
+      expect(theme.appBarTheme.systemOverlayStyle, SystemUiOverlayStyle.dark);
+    });
+  });
+
+  group('theme preference', () {
+    setUp(() {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+    });
+
+    test('defaults to dark', () async {
+      final prefs = await _prefs();
+      expect(_container(prefs).read(themeProvider), 'dark');
+    });
+
+    test('a chosen theme is saved on the device', () async {
+      final prefs = await _prefs();
+      final first = _container(prefs);
+      await first.read(themeProvider.notifier).set('light');
+      expect(first.read(themeProvider), 'light');
+
+      expect(_container(prefs).read(themeProvider), 'light');
+    });
+
+    test('an invalid stored value reads as dark', () async {
+      final prefs = await _prefs();
+      await prefs.setString('theme', 'blue');
+      expect(_container(prefs).read(themeProvider), 'dark');
+    });
+
+    test('without a device store the choice still applies', () async {
+      final container = _container(null);
+      expect(container.read(themeProvider), 'dark');
+      await container.read(themeProvider.notifier).set('system');
+      expect(container.read(themeProvider), 'system');
+    });
+
+    test('a failed save does not throw and the choice still applies', () async {
+      SharedPreferencesAsyncPlatform.instance = _FailingSavePrefs();
+      final container = _container(await _prefs());
+      await container.read(themeProvider.notifier).set('light');
+      expect(container.read(themeProvider), 'light');
+    });
+  });
+
+  group('status bar icons follow the theme', () {
+    Finder overlay(SystemUiOverlayStyle style) => find.byWidgetPredicate(
+      (w) => w is AnnotatedRegion<SystemUiOverlayStyle> && w.value == style,
+    );
+
+    testWidgets('dark icons in light mode', (tester) async {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      final prefs = (await tester.runAsync(() async {
+        final p = await _prefs();
+        await p.setString('theme', 'light');
+        return p;
+      }))!;
+
+      await pumpTikumApp(tester, prefs: prefs);
+
+      expect(overlay(SystemUiOverlayStyle.dark), findsWidgets);
+    });
+
+    testWidgets('light icons in dark mode (the default)', (tester) async {
+      await pumpTikumApp(tester);
+
+      expect(overlay(SystemUiOverlayStyle.light), findsWidgets);
+    });
+  });
+
+  testWidgets('Settings > Theme switches the app to Light and back', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/settings');
+    await tester.pumpAndSettle();
+
+    Future<void> choose(String label) async {
+      await tester.ensureVisible(find.text('Theme'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Theme'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('Dark'), findsOneWidget);
+
+    await choose('Light');
+
+    expect(
+      Theme.of(tester.element(find.byType(Scaffold).last)).brightness,
+      Brightness.light,
+    );
+    expect(find.text('Light theme is coming later'), findsNothing);
+    expect(find.text('Light'), findsOneWidget);
+
+    await choose('Same as device');
+
+    expect(find.text('Same as device'), findsOneWidget);
+  });
+
+  testWidgets('light mode: the main screens paint no dark-only colour', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final prefs = (await tester.runAsync(() async {
+      final p = await _prefs();
+      await p.setString('theme', 'light');
+      return p;
+    }))!;
+
+    await pumpTikumApp(tester, prefs: prefs);
+
+    expect(
+      Theme.of(tester.element(find.byType(Scaffold).first)).brightness,
+      Brightness.light,
+    );
+
+    void expectLight(String screen) {
+      expect(_darkPaints(tester), isEmpty, reason: screen);
+    }
+
+    Future<void> openTab(String label) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TikumTabBar),
+          matching: find.text(label),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('Happening now'), findsOneWidget);
+    expectLight('Home');
+
+    await openTab('Discover');
+    expect(find.text('Browse categories'), findsOneWidget);
+    expectLight('Discover');
+
+    await openTab('Sessions');
+    expectLight('My sessions');
+
+    await openTab('Inbox');
+    expect(find.text('Search chats'), findsOneWidget);
+    expectLight('Chats');
+
+    await openTab('Home');
+    await tester.tap(find.bySemanticsLabel('Profile').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileScreen), findsOneWidget);
+    expectLight('Profile');
+
+    GoRouter.of(tester.element(find.byType(Scaffold).last)).push('/settings');
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expectLight('Settings');
+  });
+}

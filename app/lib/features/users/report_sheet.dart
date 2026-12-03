@@ -177,7 +177,7 @@ class _ReportSheetState extends State<ReportSheet> {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: media.size.height * 0.9),
         child: Material(
-          color: TikumColors.surface,
+          color: context.colors.surface,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
@@ -194,7 +194,7 @@ class _ReportSheetState extends State<ReportSheet> {
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: TikumColors.border,
+                      color: context.colors.border,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -207,7 +207,7 @@ class _ReportSheetState extends State<ReportSheet> {
                     Text(
                       _subtitle,
                       style: TikumText.body13.copyWith(
-                        color: TikumColors.inkMuted,
+                        color: context.colors.inkMuted,
                       ),
                     ),
                   ],

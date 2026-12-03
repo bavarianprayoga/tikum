@@ -30,13 +30,14 @@ class TikumTag extends StatelessWidget {
 
     final Color? fill;
     final Color textColor;
+    final colors = context.colors;
     switch (style) {
       case TikumTagStyle.strong:
-        fill = TikumColors.ink;
-        textColor = TikumColors.onInk;
+        fill = colors.ink;
+        textColor = colors.onInk;
       case TikumTagStyle.neutral:
-        fill = TikumColors.surfaceMuted;
-        textColor = TikumColors.ink;
+        fill = colors.surfaceMuted;
+        textColor = colors.ink;
       case TikumTagStyle.category:
         fill = TikumColors.category(categorySlug ?? 'others');
         textColor = TikumColors.onColor;
@@ -48,7 +49,7 @@ class TikumTag extends StatelessWidget {
         textColor = TikumColors.onColor;
       case TikumTagStyle.outline:
         fill = null;
-        textColor = TikumColors.inkMuted;
+        textColor = colors.inkMuted;
     }
 
     final textStyle = (isSmall ? TikumText.tag11 : TikumText.tag12).copyWith(
@@ -59,7 +60,7 @@ class TikumTag extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(isOutline ? 4 : 6),
-        border: isOutline ? Border.all(color: TikumColors.borderStrong) : null,
+        border: isOutline ? Border.all(color: colors.borderStrong) : null,
       ),
       child: Padding(
         padding: isSmall
@@ -86,7 +87,7 @@ class TikumBadge extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 20, minHeight: 18),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: isAccent ? TikumColors.accent : TikumColors.ink,
+          color: isAccent ? TikumColors.accent : context.colors.ink,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Padding(
@@ -95,7 +96,7 @@ class TikumBadge extends StatelessWidget {
             '$count',
             textAlign: TextAlign.center,
             style: TikumText.body11Bold.copyWith(
-              color: isAccent ? TikumColors.ink : TikumColors.onInk,
+              color: isAccent ? TikumColors.onColor : context.colors.onInk,
             ),
           ),
         ),
@@ -138,9 +139,9 @@ class TikumAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fill = isSelf
-        ? TikumColors.surfaceMuted
+        ? context.colors.surfaceMuted
         : (color ?? TikumColors.accent);
-    final textColor = isSelf ? TikumColors.ink : TikumColors.onColor;
+    final textColor = isSelf ? context.colors.ink : TikumColors.onColor;
     return Container(
       width: size,
       height: size,
@@ -168,7 +169,7 @@ class TikumDivider extends StatelessWidget {
     return SizedBox(
       width: vertical ? 1 : double.infinity,
       height: vertical ? 32 : 1,
-      child: const ColoredBox(color: TikumColors.border),
+      child: ColoredBox(color: context.colors.border),
     );
   }
 }
@@ -190,7 +191,7 @@ class TikumSectionHeader extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             subtitle!,
-            style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body12.copyWith(color: context.colors.inkMuted),
           ),
         ],
       ],
@@ -217,7 +218,9 @@ class TikumSectionTitle extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 count!,
-                style: TikumText.mono12.copyWith(color: TikumColors.inkMuted),
+                style: TikumText.mono12.copyWith(
+                  color: context.colors.inkMuted,
+                ),
               ),
             ],
           ],
@@ -226,7 +229,7 @@ class TikumSectionTitle extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             subtitle!,
-            style: TikumText.body12.copyWith(color: TikumColors.inkMuted),
+            style: TikumText.body12.copyWith(color: context.colors.inkMuted),
           ),
         ],
       ],

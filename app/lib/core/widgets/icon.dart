@@ -76,13 +76,15 @@ class TikumIcon extends StatelessWidget {
     this.icon, {
     super.key,
     this.size = 24,
-    this.color = TikumColors.ink,
+    this.color,
     this.semanticLabel,
   });
 
   final TikumIcons icon;
   final double size;
-  final Color color;
+
+  /// Defaults to the palette's ink.
+  final Color? color;
   final String? semanticLabel;
 
   @override
@@ -91,7 +93,10 @@ class TikumIcon extends StatelessWidget {
       'assets/icons/${icon.asset}.svg',
       width: size,
       height: size,
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+      colorFilter: ColorFilter.mode(
+        color ?? context.colors.ink,
+        BlendMode.srcIn,
+      ),
     );
     final label = semanticLabel;
     if (label == null) {

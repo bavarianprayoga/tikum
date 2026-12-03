@@ -52,13 +52,14 @@ Future<PickedLocation?> _currentLocation(WidgetRef ref) async {
   return places.isEmpty ? null : PickedLocation.fromPlace(places.first);
 }
 
-/// "Google" attribution, PJS Bold 12 Ink muted.
+/// "Google" attribution, PJS Bold 12 Ink muted. It sits on the map, which
+/// is dark in both modes, so it keeps the dark palette.
 Widget _googleLabel() => ExcludeSemantics(
   child: Text(
     'Google',
     style: TikumText.body12SemiBold.copyWith(
       fontWeight: FontWeight.w700,
-      color: TikumColors.inkMuted,
+      color: TikumPalette.dark.inkMuted,
     ),
   ),
 );
@@ -343,7 +344,7 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
                       child: Text(
                         'No places found',
                         style: TikumText.body13.copyWith(
-                          color: TikumColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       ),
                     ),
@@ -353,7 +354,7 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
                       child: Text(
                         'powered by Google',
                         style: TikumText.body12.copyWith(
-                          color: TikumColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       ),
                     ),

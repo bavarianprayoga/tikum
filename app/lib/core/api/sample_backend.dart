@@ -571,7 +571,6 @@ class SampleBackend {
       'home_area': areaId == null ? null : _areaJson(_areaById(areaId)),
       'language': _me['language'],
       'text_size': _me['text_size'],
-      'theme': _me['theme'],
       'message_permission': _me['message_permission'],
       'interests': [
         for (final c in _categories)
@@ -590,12 +589,11 @@ class SampleBackend {
   static const Map<String, List<String>> _profileChoices = {
     'language': ['en', 'id'],
     'text_size': ['small', 'default', 'large', 'extra_large'],
-    'theme': ['dark', 'light', 'system'],
     'message_permission': ['everyone', 'friends', 'nobody'],
   };
 
   /// PATCH /me {name, username, photo_path, interest_slugs, home_area_id,
-  /// language, text_size, theme, message_permission}. Everything is checked
+  /// language, text_size, message_permission}. Everything is checked
   /// before anything is saved; a username that someone else has is a 422
   /// with [usernameTakenError].
   _Row _patchMe(_Row body) {

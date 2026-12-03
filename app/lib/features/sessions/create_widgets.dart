@@ -35,6 +35,7 @@ class SessionPickerField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasError = errorText != null;
+    final colors = context.colors;
     final textStyle = TikumText.body14.copyWith(height: 20 / 14);
     final shown = value ?? hint ?? '';
 
@@ -44,7 +45,7 @@ class SessionPickerField extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: hasError ? TikumColors.alert : TikumColors.border,
+          color: hasError ? TikumColors.alert : colors.border,
         ),
       ),
       child: Row(
@@ -60,7 +61,7 @@ class SessionPickerField extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: value == null
-                      ? textStyle.copyWith(color: TikumColors.inkMuted)
+                      ? textStyle.copyWith(color: colors.inkMuted)
                       : textStyle,
                 ),
                 if (subValue != null)
@@ -69,17 +70,17 @@ class SessionPickerField extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TikumText.body12.copyWith(
-                      color: TikumColors.inkMuted,
+                      color: colors.inkMuted,
                     ),
                   ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          const TikumIcon(
+          TikumIcon(
             TikumIcons.chevronRight,
             size: 18,
-            color: TikumColors.inkMuted,
+            color: colors.inkMuted,
           ),
         ],
       ),
@@ -91,7 +92,7 @@ class SessionPickerField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TikumText.body12Medium.copyWith(color: TikumColors.inkMuted),
+          style: TikumText.body12Medium.copyWith(color: colors.inkMuted),
         ),
         const SizedBox(height: 5),
         Semantics(
@@ -112,7 +113,7 @@ class SessionPickerField extends StatelessWidget {
           Text(
             hasError ? errorText! : helperText!,
             style: TikumText.body11.copyWith(
-              color: hasError ? TikumColors.alert : TikumColors.inkMuted,
+              color: hasError ? TikumColors.alert : colors.inkMuted,
             ),
           ),
         ],
@@ -131,7 +132,7 @@ class SessionFormLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: TikumText.body12Medium.copyWith(color: TikumColors.inkMuted),
+      style: TikumText.body12Medium.copyWith(color: context.colors.inkMuted),
     );
   }
 }

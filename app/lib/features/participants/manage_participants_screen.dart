@@ -189,7 +189,7 @@ class _ParticipantsBody extends ConsumerWidget {
           if (reserved > 0)
             TikumUserRow(
               initials: 'R',
-              avatarColor: TikumColors.surfaceMuted,
+              avatarIsSelf: true,
               name: reserved == 1
                   ? '1 reserved spot'
                   : '$reserved reserved spots',
