@@ -24,6 +24,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   void _leave() {
     ref.read(authProvider.notifier).finishOnboarding();
+    _close();
+  }
+
+  void _close() {
     if (!mounted) return;
     if (context.canPop()) {
       context.pop();
@@ -34,6 +38,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Future<void> _continue() async {
     setState(() => _saving = true);
+    // Read before the await: the screen may be gone when the save answers.
+    final auth = ref.read(authProvider.notifier);
     try {
       await ref.read(meProvider.notifier).setInterests(_selected.toList());
     } on TikumApiException catch (e) {
@@ -43,7 +49,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       }
       return;
     }
-    _leave();
+    auth.finishOnboarding();
+    _close();
   }
 
   void _toggle(String slug) {

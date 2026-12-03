@@ -2,6 +2,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/format.dart' show inviteLink;
 import '../../core/models/models.dart' show FriendEntry, Session;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -15,11 +16,6 @@ import '../../core/widgets/rows.dart';
 import 'participant_avatars.dart';
 
 /// "board-game-night" for "Board Game Night".
-String _slug(String name) => name
-    .toLowerCase()
-    .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-    .replaceAll(RegExp(r'^-+|-+$'), '');
-
 /// Invite friends (Figma 11c): search, the invite link and friends who are
 /// not in the session, each with Invite -> Invited.
 class InviteFriendsScreen extends ConsumerStatefulWidget {
@@ -181,7 +177,7 @@ class _InviteLinkBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final link = 'tikum.app/s/${_slug(session.name)}';
+    final link = inviteLink(session);
     final note = switch (session.privacy) {
       'request' => 'People who open it still need your approval.',
       'friend_only' => 'Only your friends can join with it.',

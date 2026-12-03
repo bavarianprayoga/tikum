@@ -5,6 +5,10 @@ library;
 import 'clock.dart';
 import 'models/session.dart';
 
+/// The invite link of [session]; the id keeps it unique and stable when
+/// the session is renamed.
+String inviteLink(Session session) => 'https://tikum.app/s/${session.id}';
+
 const List<String> _weekdays = [
   'Mon',
   'Tue',

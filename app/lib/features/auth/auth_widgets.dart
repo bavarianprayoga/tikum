@@ -1,7 +1,30 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/tikum_api.dart' show connectionErrorMessage;
 import '../../core/theme.dart';
 import '../../core/widgets/icon.dart';
+
+/// One auth request at a time: [submitting] is true while it runs (pass
+/// `submitting ? null : handler` to the buttons), and a failure that is not
+/// an answer from the server reaches [onError] as [connectionErrorMessage].
+mixin SubmitOnce<T extends StatefulWidget> on State<T> {
+  bool submitting = false;
+
+  Future<void> submit(
+    Future<void> Function() action, {
+    required void Function(String message) onError,
+  }) async {
+    if (submitting) return;
+    setState(() => submitting = true);
+    try {
+      await action();
+    } on Exception {
+      if (mounted) onError(connectionErrorMessage);
+    } finally {
+      if (mounted) setState(() => submitting = false);
+    }
+  }
+}
 
 /// Flag mark (32px) + "Tikum" PJS Bold 32, gap 8.
 class TikumLogo extends StatelessWidget {

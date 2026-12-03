@@ -19,7 +19,8 @@ class LoginScreen extends ConsumerStatefulWidget {
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen>
+    with SubmitOnce<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   String? _error;
@@ -31,13 +32,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  void _logIn() {
-    final error = ref
+  Future<void> _logIn() => submit(() async {
+    final error = await ref
         .read(authProvider.notifier)
         .signIn(_email.text.trim(), _password.text);
-    // On success the router redirects to Home.
-    setState(() => _error = error);
-  }
+    // On success the router redirects to Home (or the link that was opened).
+    if (mounted) setState(() => _error = error);
+  }, onError: _showError);
+
+  Future<void> _signInWithGoogle() => submit(
+    () => ref.read(authProvider.notifier).signInWithGoogle(),
+    onError: _showError,
+  );
+
+  void _showError(String message) => setState(() => _error = message);
 
   Future<void> _forgotPassword() async {
     final sent = await context.push<bool>('/reset-password');
@@ -87,11 +95,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             onPressed: _forgotPassword,
           ),
         ),
-        TikumButton(label: 'Log in', onPressed: _logIn),
+        TikumButton(label: 'Log in', onPressed: submitting ? null : _logIn),
         const TikumOrDivider(),
-        TikumGoogleButton(
-          onPressed: () => ref.read(authProvider.notifier).signInWithGoogle(),
-        ),
+        TikumGoogleButton(onPressed: submitting ? null : _signInWithGoogle),
       ],
     );
   }

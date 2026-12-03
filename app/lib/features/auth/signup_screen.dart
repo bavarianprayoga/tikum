@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
+import '../../core/widgets/feedback.dart';
 import '../../core/widgets/inputs.dart';
 import 'auth_frame.dart';
 import 'auth_state.dart';
@@ -18,7 +19,8 @@ class SignupScreen extends ConsumerStatefulWidget {
   ConsumerState<SignupScreen> createState() => _SignupScreenState();
 }
 
-class _SignupScreenState extends ConsumerState<SignupScreen> {
+class _SignupScreenState extends ConsumerState<SignupScreen>
+    with SubmitOnce<SignupScreen> {
   final _name = TextEditingController();
   final _username = TextEditingController();
   final _email = TextEditingController();
@@ -36,8 +38,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     super.dispose();
   }
 
-  void _signUp() {
-    final errors = ref
+  Future<void> _signUp() => submit(() async {
+    final errors = await ref
         .read(authProvider.notifier)
         .signUp(
           _name.text.trim(),
@@ -46,8 +48,15 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           _password.text,
           _confirm.text,
         );
-    setState(() => _errors = errors);
-  }
+    if (mounted) setState(() => _errors = errors);
+  }, onError: _showError);
+
+  Future<void> _signInWithGoogle() => submit(
+    () => ref.read(authProvider.notifier).signInWithGoogle(),
+    onError: _showError,
+  );
+
+  void _showError(String message) => showTikumToast(context, message);
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +76,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           label: 'Name',
           hint: 'Your full name',
           controller: _name,
+          errorText: _errors.name,
           textInputAction: TextInputAction.next,
         ),
         TikumTextField(
@@ -80,6 +90,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           label: 'Email',
           hint: 'you@example.com',
           controller: _email,
+          errorText: _errors.email,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
         ),
@@ -98,11 +109,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           errorText: _errors.confirm,
           textInputAction: TextInputAction.done,
         ),
-        TikumButton(label: 'Sign up', onPressed: _signUp),
+        TikumButton(label: 'Sign up', onPressed: submitting ? null : _signUp),
         const TikumOrDivider(),
-        TikumGoogleButton(
-          onPressed: () => ref.read(authProvider.notifier).signInWithGoogle(),
-        ),
+        TikumGoogleButton(onPressed: submitting ? null : _signInWithGoogle),
       ],
     );
   }

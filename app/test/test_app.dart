@@ -25,6 +25,7 @@ Future<void> pumpTikumApp(WidgetTester tester, {bool signedIn = true}) async {
 
   await tester.pumpWidget(
     ProviderScope(
+      retry: tikumRetry,
       overrides: [
         apiProvider.overrideWithValue(fileBackedApi()),
         if (signedIn)

@@ -73,19 +73,19 @@ class _ParticipantsBody extends ConsumerWidget {
     BuildContext context,
     HostActions actions,
     ParticipantEntry entry,
-  ) async {
+  ) => runOnce(() async {
     try {
       await actions.respondToRequest(session.id, entry.id, true);
     } on TikumApiException catch (e) {
       if (context.mounted) showTikumToast(context, e.message);
     }
-  }
+  });
 
   Future<void> _reject(
     BuildContext context,
     HostActions actions,
     ParticipantEntry entry,
-  ) async {
+  ) => runOnce(() async {
     try {
       await actions.respondToRequest(session.id, entry.id, false);
       if (!context.mounted) return;
@@ -102,7 +102,7 @@ class _ParticipantsBody extends ConsumerWidget {
     } on TikumApiException catch (e) {
       if (context.mounted) showTikumToast(context, e.message);
     }
-  }
+  });
 
   String _requestsSubtitle() {
     final spots = participants.spotsLeft;

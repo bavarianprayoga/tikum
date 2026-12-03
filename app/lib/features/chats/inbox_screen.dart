@@ -73,11 +73,19 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         confirmLabel: 'Block',
         onConfirm: () async {
           Navigator.of(dialogContext).pop();
-          // Sample mode has no blocks table yet: the request is removed.
+          final userId = c.request?.sender.id ?? c.otherUser?.id;
+          if (userId == null) return;
+          try {
+            await ref.read(socialActionsProvider).block(userId);
+          } on TikumApiException catch (e) {
+            if (mounted) showTikumToast(context, e.message);
+            return;
+          }
+          // Their pending request goes with the block.
           try {
             await ref.read(chatActionsProvider).respondToRequest(c.id, false);
           } on TikumApiException catch (_) {
-            // Already answered; the toast still confirms the block.
+            // Already answered.
           }
           if (mounted) showTikumToast(context, '$name blocked');
         },

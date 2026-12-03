@@ -164,7 +164,16 @@ const List<String> _sessionColumns = [
 /// for the location picker.
 class SampleBackend {
   SampleBackend({Future<String> Function(String key)? loadAsset})
-    : _loadAsset = loadAsset ?? rootBundle.loadString;
+    : _loadAsset = loadAsset ?? rootBundle.loadString {
+    // ponytail: global pin; it goes away with this class when the real API
+    // client replaces it, and the app falls back to the device clock.
+    tikumClock = () => sampleNow;
+  }
+
+  /// The sample data is written around one fixed moment: Friday 14 November
+  /// 2025, 19:30 Asia/Jakarta = 12:30 UTC (the Figma calendar shows "Today,
+  /// Fri 14 Nov").
+  static final DateTime sampleNow = DateTime.utc(2025, 11, 14, 12, 30);
 
   final Future<String> Function(String key) _loadAsset;
   Future<void>? _loading;
@@ -332,6 +341,8 @@ class SampleBackend {
         return _social.unblock(userId);
       case ('POST', ['reports']):
         return _social.createReport(data);
+      case ('POST', ['feedback']):
+        return {'ok': true}; // Sample: accepted, not stored.
       case ('GET', ['places']):
         return _places(params);
       case ('GET', ['areas']):
