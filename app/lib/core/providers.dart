@@ -915,27 +915,48 @@ final notificationSettingsProvider = FutureProvider<List<NotificationSetting>>((
   return asJsonList(json).map(NotificationSetting.fromJson).toList();
 });
 
-/// The app-wide text scale from `me.text_size`: small 0.9, default 1.0,
-/// large 1.15, extra_large 1.3. Apply it with MediaQuery's textScaler.
-class TextScaleNotifier extends Notifier<double> {
-  @override
-  double build() {
-    final textSize = ref.watch(meProvider.select((me) => me.value?.textSize));
-    return textScaleFor(textSize ?? 'default');
-  }
+/// The keys kept in [displayPrefsProvider] (its allowList; reading any
+/// other key throws).
+const displayPrefsKeys = {'theme', 'text_size'};
 
-  /// Shows [textSize] at once, before PATCH /me answers.
-  void preview(String textSize) => state = textScaleFor(textSize);
-}
-
-final textScaleProvider = NotifierProvider<TextScaleNotifier, double>(
-  TextScaleNotifier.new,
-);
-
-/// The device's own settings store (`theme`). Overridden in `main()` with
-/// the device store; null in tests, so defaults apply and nothing is saved.
+/// The device's own settings store ([displayPrefsKeys]). Overridden in
+/// `main()` with the device store; null in tests, so defaults apply and
+/// nothing is saved.
 final displayPrefsProvider = Provider<SharedPreferencesWithCache?>(
   (ref) => null,
+);
+
+const _textSizes = {'small', 'default', 'large', 'extra_large'};
+
+/// The app text size (`small`, `default`, `large` or `extra_large`), kept
+/// on the device in [displayPrefsProvider] under `text_size`. Default when
+/// nothing (or something invalid) is stored.
+class TextSizeNotifier extends Notifier<String> {
+  @override
+  String build() {
+    final stored = ref.watch(displayPrefsProvider)?.getString('text_size');
+    return stored != null && _textSizes.contains(stored) ? stored : 'default';
+  }
+
+  /// Applies [textSize] at once, then saves it on the device.
+  Future<void> set(String textSize) async {
+    state = textSize;
+    try {
+      await ref.read(displayPrefsProvider)?.setString('text_size', textSize);
+    } on Object catch (_) {
+      // The size still applies for this session; it just isn't saved.
+    }
+  }
+}
+
+final textSizeProvider = NotifierProvider<TextSizeNotifier, String>(
+  TextSizeNotifier.new,
+);
+
+/// The app-wide text scale for [textSizeProvider]: small 0.9, default 1.0,
+/// large 1.15, extra_large 1.3. Apply it with MediaQuery's textScaler.
+final textScaleProvider = Provider<double>(
+  (ref) => textScaleFor(ref.watch(textSizeProvider)),
 );
 
 const _themes = {'dark', 'light', 'system'};
@@ -995,7 +1016,6 @@ class SettingsActions {
     Object? photoPath = _unset,
     List<String>? interestSlugs,
     int? homeAreaId,
-    String? textSize,
     String? messagePermission,
   }) => _patchMe({
     'name': ?name,
@@ -1003,7 +1023,6 @@ class SettingsActions {
     if (!identical(photoPath, _unset)) 'photo_path': photoPath as String?,
     'interest_slugs': ?interestSlugs,
     'home_area_id': ?homeAreaId,
-    'text_size': ?textSize,
     'message_permission': ?messagePermission,
   });
 
@@ -1029,17 +1048,6 @@ class SettingsActions {
   /// DELETE /me (sample: returns ok; the caller signs out).
   Future<void> deleteAccount() async {
     await _api.delete('/me');
-  }
-
-  /// PATCH /me {text_size}; [textScaleProvider] follows at once.
-  Future<Me> setTextSize(String textSize) async {
-    _ref.read(textScaleProvider.notifier).preview(textSize);
-    try {
-      return await _patchMe({'text_size': textSize});
-    } catch (_) {
-      _ref.invalidate(textScaleProvider);
-      rethrow;
-    }
   }
 
   Future<Me> _patchMe(Map<String, Object?> body) async {

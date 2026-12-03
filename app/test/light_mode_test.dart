@@ -5,7 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart'
+    show SharedPreferencesWithCache;
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:tikum/core/providers.dart';
@@ -79,25 +80,6 @@ double _contrast(Color a, Color b) {
   final hi = math.max(la, lb);
   final lo = math.min(la, lb);
   return (hi + 0.05) / (lo + 0.05);
-}
-
-Future<SharedPreferencesWithCache> _prefs() =>
-    SharedPreferencesWithCache.create(
-      cacheOptions: const SharedPreferencesWithCacheOptions(
-        allowList: {'theme'},
-      ),
-    );
-
-/// A device store whose writes fail (e.g. a full or broken disk).
-final class _FailingSavePrefs extends InMemorySharedPreferencesAsync {
-  _FailingSavePrefs() : super.empty();
-
-  @override
-  Future<bool> setString(
-    String key,
-    String value,
-    SharedPreferencesOptions options,
-  ) async => throw StateError('disk full');
 }
 
 ProviderContainer _container(SharedPreferencesWithCache? prefs) {
@@ -189,12 +171,12 @@ void main() {
     });
 
     test('defaults to dark', () async {
-      final prefs = await _prefs();
+      final prefs = await devicePrefs();
       expect(_container(prefs).read(themeProvider), 'dark');
     });
 
     test('a chosen theme is saved on the device', () async {
-      final prefs = await _prefs();
+      final prefs = await devicePrefs();
       final first = _container(prefs);
       await first.read(themeProvider.notifier).set('light');
       expect(first.read(themeProvider), 'light');
@@ -203,7 +185,7 @@ void main() {
     });
 
     test('an invalid stored value reads as dark', () async {
-      final prefs = await _prefs();
+      final prefs = await devicePrefs();
       await prefs.setString('theme', 'blue');
       expect(_container(prefs).read(themeProvider), 'dark');
     });
@@ -216,8 +198,8 @@ void main() {
     });
 
     test('a failed save does not throw and the choice still applies', () async {
-      SharedPreferencesAsyncPlatform.instance = _FailingSavePrefs();
-      final container = _container(await _prefs());
+      SharedPreferencesAsyncPlatform.instance = FailingSavePrefs();
+      final container = _container(await devicePrefs());
       await container.read(themeProvider.notifier).set('light');
       expect(container.read(themeProvider), 'light');
     });
@@ -232,7 +214,7 @@ void main() {
       SharedPreferencesAsyncPlatform.instance =
           InMemorySharedPreferencesAsync.empty();
       final prefs = (await tester.runAsync(() async {
-        final p = await _prefs();
+        final p = await devicePrefs();
         await p.setString('theme', 'light');
         return p;
       }))!;
@@ -290,7 +272,7 @@ void main() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     final prefs = (await tester.runAsync(() async {
-      final p = await _prefs();
+      final p = await devicePrefs();
       await p.setString('theme', 'light');
       return p;
     }))!;

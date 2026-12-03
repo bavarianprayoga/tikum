@@ -7,21 +7,26 @@ import 'package:shared_preferences/shared_preferences.dart'
 
 import 'core/api/tikum_api.dart' show tikumRetry;
 import 'core/providers.dart'
-    show displayPrefsProvider, textScaleProvider, themeModeFor, themeProvider;
+    show
+        displayPrefsKeys,
+        displayPrefsProvider,
+        textScaleProvider,
+        themeModeFor,
+        themeProvider;
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'features/auth/auth_state.dart';
 
-/// Opens the device settings store (the theme) before the first frame, so
-/// the app starts in the saved theme. A broken store is skipped: the app
-/// starts in the default theme and the choice isn't saved.
+/// Opens the device settings store (theme and text size) before the first
+/// frame, so the app starts with the saved choices. A broken store is
+/// skipped: the app starts with the defaults and choices aren't saved.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SharedPreferencesWithCache? prefs;
   try {
     prefs = await SharedPreferencesWithCache.create(
       cacheOptions: const SharedPreferencesWithCacheOptions(
-        allowList: {'theme'},
+        allowList: displayPrefsKeys,
       ),
     );
   } on Object catch (_) {

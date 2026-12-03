@@ -148,7 +148,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await _run(() => _actions.updateProfile(homeAreaId: id));
   }
 
-  Future<void> _pickTextSize(Me me) async {
+  /// Kept on the device ([textSizeProvider]), not on the account.
+  Future<void> _pickTextSize() async {
+    final current = ref.read(textSizeProvider);
     final picked = await _choose(
       title: 'Text size',
       subtitle: 'Makes all text in the app smaller or larger.',
@@ -158,10 +160,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ('large', 'Large'),
         ('extra_large', 'Extra large'),
       ],
-      current: me.textSize,
+      current: current,
     );
-    if (picked == null || picked == me.textSize || !mounted) return;
-    await _run(() => _actions.setTextSize(picked));
+    if (picked == null || picked == current || !mounted) return;
+    await ref.read(textSizeProvider.notifier).set(picked);
   }
 
   /// Kept on the device ([themeProvider]), not on the account.
@@ -253,6 +255,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settings = ref.watch(notificationSettingsProvider).value ?? const [];
     final blocked = ref.watch(blockedUsersProvider).value;
     final theme = ref.watch(themeProvider);
+    final textSize = ref.watch(textSizeProvider);
 
     if (me == null) {
       return const Scaffold(
@@ -334,8 +337,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 TikumSettingsRow(
                   icon: TikumIcons.fileText,
                   label: 'Text size',
-                  value: textSizeLabel(me.textSize),
-                  onTap: () => _pickTextSize(me),
+                  value: textSizeLabel(textSize),
+                  onTap: _pickTextSize,
                 ),
                 TikumSettingsRow(
                   icon: TikumIcons.eye,
