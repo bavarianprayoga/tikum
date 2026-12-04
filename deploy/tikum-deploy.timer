@@ -1,0 +1,10 @@
+# User unit: see README.md § API image (deployment).
+[Unit]
+Description=Check for a new Tikum API release every two minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target

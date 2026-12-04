@@ -1,0 +1,7 @@
+# User unit: see README.md § API image (deployment). Logs: journalctl --user -u tikum-deploy
+[Unit]
+Description=Deploy the newest green commit of the Tikum API
+
+[Service]
+Type=oneshot
+ExecStart=%h/tikum-deploy/deploy/deploy.sh
