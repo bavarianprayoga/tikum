@@ -268,8 +268,10 @@ pnpm exec supabase db reset                        # rebuild local DB from all m
 ```
 
 - One concern per migration. Applied migrations are never edited; fixes are new migrations.
-- Destructive changes (drop or rename a column) go in two steps across releases: add and backfill, deploy code that stops using the old column, then drop.
-- Hosted project: after merge, from an up-to-date `main`: `pnpm exec supabase link --project-ref <ref>` once, then `pnpm exec supabase db push` ([Supabase: database migrations](https://supabase.com/docs/guides/deployment/database-migrations), [CLI reference](https://supabase.com/docs/reference/cli/introduction)).
+- Every migration has to work with the API already running. The deploy applies migrations before it replaces the container, and a failed health check brings the previous image back without reverting them.
+- Destructive changes (drop or rename a column or table) therefore take two pull requests: the first stops the API using the old column (for a rename, it adds and backfills the new one), the second drops it.
+- A new `NOT NULL` column needs a default, or the running API's inserts fail until the new image starts.
+- Hosted project: the server's deploy applies merged migrations with `supabase db push --remote=<DATABASE_URL>` once CI passes on `main`, right before it starts the new API image ([README § API image (deployment)](../../README.md#api-image-deployment); [Supabase: database migrations](https://supabase.com/docs/guides/deployment/database-migrations), [CLI reference](https://supabase.com/docs/reference/cli/introduction)). The "Deploy to production" option of Supabase's GitHub integration stays off: it applies migrations on every push to `main` without waiting for CI.
 
 ## Type generation
 

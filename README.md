@@ -19,8 +19,9 @@ Android app for finding participants and organising shared activities.
 │   ├── migrations/      SQL migrations: the single source of truth for the database schema
 │   └── seed.sql         Reference and sample data, applied by `supabase db reset`
 ├── docs/                Engineering documentation: API contract, data model, architecture
-├── .github/workflows/   CI (API lint/test/build; the Docker image; database types, integration and e2e tests; Flutter analyze/test)
+├── .github/workflows/   CI (API lint/test/build; the Docker image, pushed to GHCR from main; database types, integration and e2e tests; Flutter analyze/test)
 ├── compose.yaml         The deployed API: api/Dockerfile, configured by api/.env.production
+├── deploy/              Continuous deployment on the server: deploy.sh and its systemd timer
 ├── package.json         pnpm workspace root (pins pnpm and the Supabase CLI)
 └── pnpm-workspace.yaml
 ```
@@ -160,14 +161,39 @@ pnpm --filter api start:prod      # node dist/main; configuration comes from the
 
 The API runs on the project's server as a Docker container against the hosted Supabase project. `api/Dockerfile` builds from the repository root, where the workspace lockfile is: a build stage compiles `dist/` and `pnpm deploy --prod` copies the production dependencies, and the runtime stage runs `node dist/main.js` as the unprivileged `node` user with `NODE_ENV=production` (`/v1/docs` off). The base is `node:24-trixie-slim`: Node.js supports glibc on arm64 and x64 as tier 1, and musl (Alpine) only on x64, as tier 2 ([Node.js: platform list](https://github.com/nodejs/node/blob/v24.x/BUILDING.md#platform-list)). Node is PID 1, so `docker stop` reaches the shutdown hooks, which stop pg-boss before the database pool closes. The image's health check calls `GET /v1/health`, which also checks the database.
 
-`compose.yaml` reads `api/.env.production` (gitignored): the variables of `api/.env.example` with the hosted values. `DATABASE_URL` is the Session pooler string ([database.md § Connections](docs/backend/database.md#connections)). It publishes the API on host port `API_PORT` (default `8080`), so `3000` stays free for the development API and the Bruno collection. Migrations aren't part of the image; they reach the hosted project with `supabase db push` ([database.md](docs/backend/database.md#migrations-workflow)).
+`compose.yaml` reads `api/.env.production` (gitignored): the variables of `api/.env.example` with the hosted values. `DATABASE_URL` is the Session pooler string ([database.md § Connections](docs/backend/database.md#connections)). It publishes the API on host port `API_PORT` (default `8080`), so `3000` stays free for the development API and the Bruno collection. Migrations aren't part of the image; the deploy applies them with `supabase db push` ([database.md](docs/backend/database.md#migrations-workflow)).
+
+Deployment is continuous and pull-based:
+
+1. On a push to `main`, the `docker` CI job builds the image on an arm64 runner, labels it with the commit (`org.opencontainers.image.revision`) and pushes it to `ghcr.io/bavarianprayoga/tikum-api:<commit>`. The `org.opencontainers.image.source` label links the package to this repository ([GitHub: labelling container images](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#labelling-container-images)).
+2. On the server, the user systemd timer `tikum-deploy.timer` runs [`deploy/deploy.sh`](deploy/deploy.sh) every two minutes from a dedicated clone, `~/tikum-deploy`. The script reads the newest commit on `main` whose CI run succeeded. When the container doesn't run that commit yet, it checks the clone out at the commit, pulls its image, applies its migrations to the hosted project (`supabase db push --remote=<DATABASE_URL>`, from the clone's `api/.env.production`), and replaces the container with `docker compose up --wait`, which returns once the health check passes ([Docker: compose up](https://docs.docker.com/reference/cli/docker/compose/up/)). The health check probes every 2 s during its start period ([Dockerfile: HEALTHCHECK](https://docs.docker.com/reference/dockerfile/#healthcheck)).
+3. When the health check fails, the script starts the previous image again. The migrations stay applied, so each migration has to work with the API already running ([database.md § Migrations workflow](docs/backend/database.md#migrations-workflow)). A commit whose migrations or health check failed is listed in `~/.local/state/tikum-deploy/failed` and skipped; the next green commit on `main` replaces it.
+
+The server pulls, so GitHub holds no credentials for it, and only code merged to `main` that passed CI runs there. A self-hosted Actions runner would run any branch's workflow on the server, and GitHub advises against them on public repositories ([GitHub: secure use reference](https://docs.github.com/en/actions/reference/security/secure-use)).
+
+Setup on the server, once. It needs Docker with Compose v2, git, curl, jq, flock, and Node.js with pnpm through nvm (`~/.nvm/nvm.sh`). The GHCR package has to be public, or the server logged in to `ghcr.io`.
 
 ```bash
-docker compose up -d --build      # build the image and start or replace the container
-docker compose ps                 # state and health
-docker compose logs -f api        # logs (rotated: 3 files of 10 MB)
-docker compose down               # stop and remove the container
+git clone https://github.com/bavarianprayoga/tikum.git ~/tikum-deploy
+cp api/.env.production ~/tikum-deploy/api/.env.production   # the production configuration lives in the clone
+mkdir -p ~/.config/systemd/user
+ln -s ~/tikum-deploy/deploy/tikum-deploy.service ~/tikum-deploy/deploy/tikum-deploy.timer ~/.config/systemd/user/
+loginctl enable-linger "$USER"                              # user timers run without a login session
+systemctl --user daemon-reload
+systemctl --user enable --now tikum-deploy.timer
 ```
+
+Operations, from `~/tikum-deploy`:
+
+```bash
+journalctl --user -u tikum-deploy -f       # deploy log
+systemctl --user list-timers               # next run
+systemctl --user stop tikum-deploy.timer   # pause deploys; start it again to resume
+docker compose ps                          # state and health
+docker compose logs -f api                 # API logs (rotated: 3 files of 10 MB)
+```
+
+`docker compose up -d --build` builds a working tree as `ghcr.io/bavarianprayoga/tikum-api:local` and replaces the container. Stop the timer first, or the next run puts the newest green commit back within two minutes.
 
 ### App
 

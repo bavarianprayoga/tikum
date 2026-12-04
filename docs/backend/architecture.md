@@ -296,7 +296,7 @@ Node loads `api/.env` (`nest start --env-file .env`; the end-to-end Vitest confi
 
 ## Hosting
 
-The API runs as a Docker container on the team's arm64 Linux server, against the hosted Supabase project ([Decision record](#decision-record), row 12). The project is on the Supabase free plan ([Supabase: pricing](https://supabase.com/pricing)):
+The API runs as a Docker container on the team's arm64 Linux server, against the hosted Supabase project ([Decision record](#decision-record), row 12). The server deploys continuously: every two minutes it checks for a newer commit on `main` whose CI passed, applies that commit's migrations, then starts the image CI built for it ([README § API image (deployment)](../../README.md#api-image-deployment)). The project is on the Supabase free plan ([Supabase: pricing](https://supabase.com/pricing)):
 
 | Limit | Value | Consequence |
 | --- | --- | --- |
@@ -319,9 +319,10 @@ CI (`.github/workflows/ci.yml`):
 
 | Job | Steps |
 | --- | --- |
-| `api` | Lint, unit tests, build |
+| `api` | Lint, unit tests, build, Prettier check (`format:check`) |
+| `docker` | Builds the deployed image (`api/Dockerfile`) on an arm64 runner, like the server. On a push to `main`, pushes it to GHCR tagged with the commit, for the deploy ([README § API image (deployment)](../../README.md#api-image-deployment)) |
 | `db` | Generates a throwaway ES256 signing key, `supabase start` without the services the tests don't use (Realtime, imgproxy, PostgREST, Studio, …; Storage runs for the upload tests), writes `api/.env` from `supabase status -o env`, regenerates the database types and fails on a diff, runs integration and end-to-end tests. The CLI comes from the workspace's `supabase` dev dependency, so [supabase/setup-cli](https://github.com/supabase/setup-cli) isn't needed ([Supabase: managing environments](https://supabase.com/docs/guides/deployment/managing-environments)). |
-| `app` | `flutter analyze`, `flutter test` |
+| `app` | `flutter analyze`, `flutter test`, `dart format` check, on the pinned Flutter version (3.50.1) |
 
 ## OpenAPI
 

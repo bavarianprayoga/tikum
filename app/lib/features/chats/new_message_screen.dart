@@ -276,11 +276,7 @@ class _CheckCircle extends StatelessWidget {
             : Border.all(color: context.colors.border, width: 1.5),
       ),
       child: checked
-          ? TikumIcon(
-              TikumIcons.check,
-              size: 16,
-              color: context.colors.onInk,
-            )
+          ? TikumIcon(TikumIcons.check, size: 16, color: context.colors.onInk)
           : null,
     );
   }
