@@ -28,6 +28,16 @@ What this means for testing:
 
 If you can't tell which side is wrong, report it anyway. The developers can find out from the API logs.
 
+### Current state: screens run on sample data
+
+The API is finished, but the app's screens aren't connected to it yet. Every request goes through `TikumApi` (`app/lib/core/api/tikum_api.dart`), which sends a route to the real API only when it's listed in `liveRoutes`. That list is still empty, so Home, Discover, sessions, chats, friends and notifications are answered by an in-memory sample backend (`app/lib/core/api/sample_*.dart`). Only sign-in and sign-up are real (Supabase Auth), and only when `app/env.json` is set up. Without `env.json`, any valid email with a password of 8 or more characters signs in.
+
+Until screens move into `liveRoutes`:
+
+- Test layouts, wording, navigation, validation and the screen rules in [app-structure.md](frontend/app-structure.md) against the sample data.
+- Data lives on one device and resets when the app restarts. Two-person flows (host and joiner, friend requests, live chat across phones) can't be tested end to end yet. Note them as "blocked: sample data", not as bugs.
+- The "is it the app or the API" split above applies once a route is live. Each route the developers wire up gets added to `liveRoutes`, so check that list before a test round to see what's real.
+
 ## Get the app running
 
 There are two ways. Ask the team which one to use.
@@ -49,8 +59,8 @@ There are two ways. Ask the team which one to use.
 
 The local database starts with places (kecamatan and kelurahan) and categories, but **no users and no sessions**. Create them through the app:
 
-1. Sign up three accounts, e.g. `host@test.local`, `joiner@test.local`, `friend@test.local` (any email works locally; passwords need at least 6 characters).
-2. Use two devices, or one emulator and log out and in between accounts. Many flows need two people: a host and a participant, or two friends.
+1. Sign up three accounts, e.g. `host@test.local`, `joiner@test.local`, `friend@test.local` (any email works locally; use passwords of 8 or more characters so they also work on sample data).
+2. Use two devices, or one emulator and log out and in between accounts. Many flows need two people: a host and a participant, or two friends. While screens run on sample data, the second account only sees its own device's sample data ([Current state](#current-state-screens-run-on-sample-data)).
 3. Write down which account did what. Every bug report needs it.
 
 ### Debug tools
