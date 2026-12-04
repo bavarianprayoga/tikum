@@ -28,15 +28,18 @@ What this means for testing:
 
 If you can't tell which side is wrong, report it anyway. The developers can find out from the API logs.
 
-### Current state: screens run on sample data
+### Live API or sample data
 
-The API is finished, but the app's screens aren't connected to it yet. Every request goes through `TikumApi` (`app/lib/core/api/tikum_api.dart`), which sends a route to the real API only when it's listed in `liveRoutes`. That list is still empty, so Home, Discover, sessions, chats, friends and notifications are answered by an in-memory sample backend (`app/lib/core/api/sample_*.dart`). Only sign-in and sign-up are real (Supabase Auth), and only when `app/env.json` is set up. Without `env.json`, any valid email with a password of 8 or more characters signs in.
+Every request goes through `TikumApi` (`app/lib/core/api/tikum_api.dart`). Which backend answers depends on `app/env.json`:
 
-Until screens move into `liveRoutes`:
+- **Live.** With `API_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` all set, sign-in uses Supabase Auth and every documented route (the `liveRoutes` list) goes to the real API. Test builds from option A below run this way. Test in this mode: data is shared between devices, so two-person flows (host and joiner, friend requests, chat across phones) work end to end.
+- **Sample.** With any of the three missing, the app runs on an in-memory sample backend (`app/lib/core/api/sample_*.dart`) that answers in the same shapes. Data lives on one device and resets when the app restarts, and any valid email with a strong password signs in. It's only for checking layouts and wording without a backend, so don't report missing two-person behaviour there as a bug.
 
-- Test layouts, wording, navigation, validation and the screen rules in [app-structure.md](frontend/app-structure.md) against the sample data.
-- Data lives on one device and resets when the app restarts. Two-person flows (host and joiner, friend requests, live chat across phones) can't be tested end to end yet. Note them as "blocked: sample data", not as bugs.
-- The "is it the app or the API" split above applies once a route is live. Each route the developers wire up gets added to `liveRoutes`, so check that list before a test round to see what's real.
+Known gaps in live mode. Note these as "known gap", not as bugs:
+
+- Password reset and Google sign-in show an "isn't available yet" message.
+- Chat sends photos, not videos yet.
+- Rejecting a request, unblocking, unfriending and declining a message request have no Undo, because the API can't reverse them. Unsending a message still has Undo.
 
 ## Get the app running
 
@@ -51,16 +54,17 @@ There are two ways. Ask the team which one to use.
 | The app can't reach the API on the emulator | The emulator reaches your computer at `10.0.2.2`, not `localhost` ([README § Local setup](../README.md#local-setup)). |
 | The app can't reach the API on a real phone | Use your computer's LAN IP in `app/env.json`, or run `adb reverse tcp:3000 tcp:3000` and `adb reverse tcp:54321 tcp:54321`. |
 | Location search shows nothing | Place search needs a real `GOOGLE_MAPS_API_KEY` in `api/.env`. Without one, `/places/*` fails on purpose. Ask for the key or note it as "not testable". |
-| No push notifications | Push needs `FIREBASE_SERVICE_ACCOUNT`. Without it, check the in-app Notifications screen instead. |
-| Sign-up email never arrives | Local email confirmation is off, so you're signed in straight away. Password reset emails land in the mail testing UI at `http://127.0.0.1:54324`. |
+| The location picker shows a drawing instead of a map | The map needs `MAPS_API_KEY`: in `app/env.json` for web, in `app/android/local.properties` for Android. Without it the drawing is expected. |
+| No push notifications | Push works on Android only, and the API needs `FIREBASE_SERVICE_ACCOUNT`. Allow notifications when Android 13+ asks. Without it, check the in-app Notifications screen instead. |
+| Sign-up email never arrives | Local email confirmation is off, so you're signed in straight away. |
 | You want a clean start | `pnpm exec supabase db reset` wipes the local database and reapplies the migrations and seed data. |
 
 ### Test accounts
 
 The local database starts with places (kecamatan and kelurahan) and categories, but **no users and no sessions**. Create them through the app:
 
-1. Sign up three accounts, e.g. `host@test.local`, `joiner@test.local`, `friend@test.local` (any email works locally; use passwords of 8 or more characters so they also work on sample data).
-2. Use two devices, or one emulator and log out and in between accounts. Many flows need two people: a host and a participant, or two friends. While screens run on sample data, the second account only sees its own device's sample data ([Current state](#current-state-screens-run-on-sample-data)).
+1. Sign up three accounts, e.g. `host@test.local`, `joiner@test.local`, `friend@test.local` (any email works locally; passwords need at least 8 characters with a letter and a number).
+2. Use two devices, or one emulator and log out and in between accounts. Many flows need two people: a host and a participant, or two friends. This only works in live mode ([Live API or sample data](#live-api-or-sample-data)).
 3. Write down which account did what. Every bug report needs it.
 
 ### Debug tools
@@ -123,9 +127,9 @@ Work through the areas in order: later areas need the sessions and friends creat
 ### 1. Sign-in and onboarding
 
 - [ ] Sign up with name, username, email and password. Choose interests appears next, and Skip works.
-- [ ] A wrong password, an unknown email, a taken username and a password under 6 characters each show a clear message, not a crash.
+- [ ] A wrong password, an unknown email, a taken username and a weak password (under 8 characters, or without a letter and a number) each show a clear message, not a crash.
 - [ ] Log out (Settings), log back in: you land on Home with your data.
-- [ ] Reset password: the email arrives (mail UI locally), the link works, the new password logs in.
+- [ ] Reset password shows "Password reset isn't available yet" (known gap) instead of failing silently.
 - [ ] Turn off Wi-Fi and data, then try to log in: a connection error appears, and the button works again afterwards.
 
 ### 2. Home and Discover
@@ -170,9 +174,9 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 ### 7. Chat and Inbox
 
-- [ ] Session chat: messages arrive live on the other device without refreshing.
+- [ ] Session chat: with the chat open on both devices, messages arrive on the other one without refreshing.
 - [ ] A message from a non-friend lands in Requests with Accept, Delete and Block.
-- [ ] Photos and videos: up to 10 items per message, videos up to 1 minute, a caption under the media, and the full-screen viewer with Save ([app-structure § Chat](frontend/app-structure.md#chat)).
+- [ ] Photos (videos are a known gap): up to 10 items per message, a caption under the media, and the full-screen viewer with Save ([app-structure § Chat](frontend/app-structure.md#chat)).
 - [ ] New group chat with several friends. Members can add their own friends.
 - [ ] A cancelled or rescheduled session's chat moves to Archived and is read-only.
 
