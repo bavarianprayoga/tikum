@@ -86,7 +86,7 @@ class _ProfileBody extends ConsumerWidget {
             onEditProfile: onEdit,
             stats: [
               (
-                '${me.attendedCount ?? 0} of ${me.joinedCount ?? 0}',
+                '${me.attendedCount ?? 0} of ${me.attendanceRecordedCount ?? 0}',
                 'attended',
               ),
               ('${me.hostedCount ?? 0}', 'hosted'),

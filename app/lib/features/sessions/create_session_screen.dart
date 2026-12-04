@@ -6,7 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/clock.dart';
 import '../../core/format.dart'
     show dayTimeLabel, formatRupiahShort, shortDateLabel;
-import '../../core/models/models.dart' as models show Category, Session;
+import '../../core/api/media_uploader.dart';
+import '../../core/models/models.dart'
+    as models
+    show Category, Session, geoPointToJson;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -78,6 +81,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   models.Category? _category;
   String? _cover;
+
+  /// Live: a device photo for the cover, uploaded once the session has an
+  /// id (the object path contains it, uploads.md) and attached with PATCH.
+  PickedImage? _coverImage;
   late DateTime _start;
   late DateTime _end;
   PickedLocation? _location;
@@ -164,22 +171,28 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         address: s.address,
         area: s.area,
         locationNote: s.locationNote,
+        placeId: s.placeId,
+        location: s.location,
       );
     }
 
-    var duration = s.endTime.difference(s.startTime);
-    if (duration <= Duration.zero) duration = const Duration(hours: 2);
-    var start = s.startTime;
-    if (hostAgain) {
-      // Same weekday and time, the first week that is still ahead.
-      final now = tikumNow();
-      while (!start.isAfter(now)) {
-        start = start.add(const Duration(days: 7));
+    // A draft without times (none chosen, or its start has passed) keeps
+    // the default times.
+    if (s.hasTime) {
+      var duration = s.endTime.difference(s.startTime);
+      if (duration <= Duration.zero) duration = const Duration(hours: 2);
+      var start = s.startTime;
+      if (hostAgain) {
+        // Same weekday and time, the first week that is still ahead.
+        final now = tikumNow();
+        while (!start.isAfter(now)) {
+          start = start.add(const Duration(days: 7));
+        }
+        _subtitle = 'From ${s.name}, ${shortDateLabel(s.startTime)}';
       }
-      _subtitle = 'From ${s.name}, ${shortDateLabel(s.startTime)}';
+      _start = start;
+      _end = start.add(duration);
     }
-    _start = start;
-    _end = start.add(duration);
 
     final feeIndex = _feeTypes.indexOf(s.feeType);
     _feeIndex = feeIndex < 0 ? 0 : feeIndex;
@@ -192,7 +205,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final privacyIndex = _privacies.indexOf(s.privacy);
     _privacyIndex = privacyIndex < 0 ? 0 : privacyIndex;
     _autoCancel = s.autoCancel;
-    final hours = s.startTime.difference(s.confirmationDeadline).inHours;
+    final hours = s.hasTime
+        ? s.startTime.difference(s.confirmationDeadline).inHours
+        : 1;
     _deadlineHours = _deadlineOptions.contains(hours) ? hours : 1;
   }
 
@@ -221,6 +236,11 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       'place_name': location?.placeName,
       'address': location == null ? null : _blank(location.address),
       'location_note': location?.locationNote,
+      'place_id': location?.placeId,
+      'location': switch (location?.location) {
+        final l? => models.geoPointToJson(l),
+        null => null,
+      },
       'fee_type': _feeTypes[_feeIndex],
       'fee_amount': _fee() ?? 0,
       'min_participants': int.tryParse(_min.text.trim()),
@@ -298,9 +318,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
     setState(() => _busy = true);
     try {
-      final session = await ref
+      var session = await ref
           .read(hostActionsProvider)
           .create(_body(), draftId: widget.draftId);
+      session = await _attachCover(session);
       if (!mounted) return;
       context.go('/session/${session.id}');
       showTikumToast(
@@ -338,9 +359,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     } else if (choice == _LeaveChoice.save) {
       setState(() => _busy = true);
       try {
-        await ref
+        final draft = await ref
             .read(hostActionsProvider)
             .saveDraft(_body(), draftId: widget.draftId);
+        await _attachCover(draft);
       } on TikumApiException catch (e) {
         if (!mounted) return;
         setState(() => _busy = false);
@@ -445,7 +467,65 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     });
   }
 
+  /// Uploads [_coverImage] for [session] (purpose session_cover) and sets
+  /// it with PATCH /sessions/{id}; the session as it is without one.
+  Future<models.Session> _attachCover(models.Session session) async {
+    final image = _coverImage;
+    final uploader = ref.read(mediaUploaderProvider);
+    if (image == null || uploader == null) return session;
+    final path = await uploader.upload(
+      image,
+      purpose: 'session_cover',
+      fields: {'session_id': session.id},
+    );
+    _coverImage = null;
+    return ref.read(hostActionsProvider).update(session.id, {
+      'cover_photo_path': path,
+    });
+  }
+
+  /// Live: a cover from the device (or none).
+  Future<void> _pickDeviceCover(MediaUploader uploader) async {
+    final hasCover = _cover != null || _coverImage != null;
+    final remove = await showTikumSheet<bool>(
+      context,
+      builder: (sheetContext) => TikumSheet(
+        title: 'Cover photo',
+        children: [
+          TikumSheetActionRow(
+            icon: TikumIcons.image,
+            label: 'Choose from device',
+            onTap: () => Navigator.of(sheetContext).pop(false),
+          ),
+          if (hasCover)
+            TikumSheetActionRow(
+              icon: TikumIcons.trash,
+              label: 'Remove photo',
+              tone: TikumTone.alert,
+              onTap: () => Navigator.of(sheetContext).pop(true),
+            ),
+        ],
+      ),
+    );
+    if (remove == null || !mounted) return;
+    if (remove) {
+      setState(() {
+        _cover = null;
+        _coverImage = null;
+      });
+      return;
+    }
+    final image = await uploader.pickImage();
+    if (image == null || !mounted) return;
+    setState(() {
+      _coverImage = image;
+      _cover = null;
+    });
+  }
+
   Future<void> _pickCover() async {
+    final uploader = ref.read(mediaUploaderProvider);
+    if (uploader != null) return _pickDeviceCover(uploader);
     final categories = ref.read(categoriesProvider).value ?? const [];
     final images = [..._sessionImages, for (final c in categories) c.imagePath];
     // '' = remove the photo.
@@ -608,9 +688,19 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
           ),
           SessionPickerField(
             label: 'Cover photo (optional)',
-            value: cover == null ? null : 'Change photo',
+            value: cover == null && _coverImage == null ? null : 'Change photo',
             hint: 'Add a photo',
-            leading: cover == null
+            leading: _coverImage != null
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: Image.memory(
+                      _coverImage!.bytes,
+                      width: 28,
+                      height: 28,
+                      fit: BoxFit.cover,
+                    ),
+                  )
+                : cover == null
                 ? TikumIcon(
                     TikumIcons.image,
                     size: 18,

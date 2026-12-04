@@ -61,8 +61,9 @@ const Map<String, String> apiErrorCopy = {
 /// - Base URL `${apiUrl}/v1`, bearer token from [AuthTokens] on every request.
 /// - `401`: refresh the session once and repeat the request; a second `401`
 ///   signs out.
-/// - `403 PROFILE_REQUIRED`: [onProfileRequired], so the router can send the
-///   user to onboarding.
+/// - `403 PROFILE_REQUIRED` and `404 PROFILE_NOT_FOUND` (GET /me before
+///   onboarding): [onProfileRequired], so the router can send the user to
+///   onboarding.
 /// - Every error becomes a [TikumApiException] with the API's `code` and, for
 ///   `VALIDATION_FAILED`, its `issues`.
 class ApiClient implements ApiTransport {
@@ -147,7 +148,9 @@ class ApiClient implements ApiTransport {
     final body = response.data;
     final json = body is Map<String, dynamic> ? body : const {};
     final code = json['code'] as String?;
-    if (response.statusCode == 403 && code == 'PROFILE_REQUIRED') {
+    // No profile yet: onboarding creates it with POST /me (me.md).
+    if ((response.statusCode == 403 && code == 'PROFILE_REQUIRED') ||
+        (response.statusCode == 404 && code == 'PROFILE_NOT_FOUND')) {
       onProfileRequired?.call();
     }
     return TikumApiException(

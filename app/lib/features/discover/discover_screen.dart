@@ -151,10 +151,10 @@ class _SearchResults extends ConsumerWidget {
 
     return result.when(
       loading: () => const BrowseLoading(),
-      error: (error, _) => const TikumEmptyState(
+      error: (error, _) => TikumEmptyState(
         icon: TikumIcons.alert,
         title: "Couldn't search",
-        body: 'Try again in a moment.',
+        body: searchErrorBody(error),
       ),
       data: (data) {
         final noun = data.total == 1 ? 'session' : 'sessions';

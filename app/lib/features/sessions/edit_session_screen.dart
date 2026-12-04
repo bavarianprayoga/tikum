@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/clock.dart' show tikumNow;
 import '../../core/format.dart';
 import '../../core/models/category.dart' as cat;
-import '../../core/models/models.dart' show Area, Place, Session;
+import '../../core/models/models.dart'
+    show Area, GeoPoint, Session, geoPointToJson;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -17,6 +18,7 @@ import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
 import 'host_pickers.dart';
+import 'location_screens.dart' show PickedLocation;
 
 const String _newTag = 'NEW SESSION';
 const List<String> _feeTypes = ['free', 'per_person', 'split_total'];
@@ -101,6 +103,8 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
   late String _placeName = _o.placeName;
   late String _address = _o.address;
   late Area _area = _o.area;
+  late String? _placeId = _o.placeId;
+  late GeoPoint? _location = _o.location;
   late String _feeType = _o.feeType;
   late String _privacy = _o.privacy;
 
@@ -145,6 +149,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       m['place_name'] = _placeName;
       m['address'] = _address;
       m['area_id'] = _area.id;
+      // The area rule checks the area against the pin (sessions.md).
+      m['place_id'] = _placeId;
+      if (_location case final l?) m['location'] = geoPointToJson(l);
     }
     if (!_start.isAtSameMomentAs(o.startTime)) m['start_time'] = _start;
     if (!_end.isAtSameMomentAs(o.endTime)) m['end_time'] = _end;
@@ -404,45 +411,25 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     setState(() => _category = picked);
   }
 
+  /// The location flow of Create (6e-6h), starting at the current venue.
   Future<void> _pickLocation() async {
-    final List<Place> places;
-    try {
-      places = await ref.read(placesProvider('').future);
-    } catch (_) {
-      return;
-    }
-    if (!mounted) return;
-    final picked = await showTikumSheet<Place>(
-      context,
-      builder: (sheetContext) => TikumSheet(
-        title: 'Location',
-        subtitle: 'Pick a venue',
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.5,
-            ),
-            child: ListView(
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              children: [
-                for (final p in places)
-                  TikumPlaceRow(
-                    title: p.name,
-                    subtitle: p.subtitle,
-                    onTap: () => Navigator.of(sheetContext).pop(p),
-                  ),
-              ],
-            ),
-          ),
-        ],
+    final picked = await context.push<PickedLocation>(
+      '/create/location',
+      extra: PickedLocation(
+        placeName: _placeName,
+        address: _address,
+        area: _area,
+        placeId: _placeId,
+        location: _location,
       ),
     );
     if (picked == null || !mounted) return;
     setState(() {
-      _placeName = picked.name;
+      _placeName = picked.placeName;
       _address = picked.address;
       _area = picked.area;
+      _placeId = picked.placeId;
+      _location = picked.location;
     });
   }
 

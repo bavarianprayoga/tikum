@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 import 'icon.dart';
+import 'image.dart';
 import 'labels.dart';
 
 /// Photo title colour (pure white on a darkened photo).
@@ -256,13 +257,7 @@ class _Photo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget image = Image.asset(
-      path,
-      fit: BoxFit.cover,
-      excludeFromSemantics: true,
-      errorBuilder: (context, error, stackTrace) =>
-          ColoredBox(color: context.colors.surfaceMuted),
-    );
+    final Widget image = tikumImage(path, fit: BoxFit.cover);
     if (!grayscale) return image;
     return ColorFiltered(colorFilter: _grayscale, child: image);
   }

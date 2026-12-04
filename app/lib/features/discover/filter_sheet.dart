@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart';
 import '../../core/format.dart';
-import '../../core/models/models.dart' show Area;
+import '../../core/models/models.dart' show District;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
@@ -12,17 +12,32 @@ import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
 
-/// Name of area [id] in [areas] (from [areasNearProvider]), or null when
-/// the id is unknown or the areas are not loaded yet.
-String? areaNameIn(List<Area>? areas, int? id) {
-  for (final area in areas ?? const <Area>[]) {
-    if (area.id == id) return area.name;
+/// Name of the district [code] in [districts] (from [districtsProvider]),
+/// or null when the code is unknown or the districts are not loaded yet.
+String? districtNameIn(List<District>? districts, String? code) {
+  for (final district in districts ?? const <District>[]) {
+    if (district.code == code) return district.name;
   }
   return null;
 }
 
 /// Default distance after Reset (km).
 const int defaultDistanceKm = 8;
+
+/// The distance a fresh search starts with: [defaultDistanceKm] when the
+/// API has an origin (the caller's home district), else none, as GET
+/// /sessions answers `400 LOCATION_REQUIRED` without one.
+double? defaultDistanceFor(WidgetRef ref) =>
+    ref.read(meProvider).value?.homeDistrict == null
+    ? null
+    : defaultDistanceKm.toDouble();
+
+/// The empty-state body for a failed search: the API's reason when the
+/// user can fix it (no location), else "Try again in a moment."
+String searchErrorBody(Object error) =>
+    error is TikumApiException && error.code == 'LOCATION_REQUIRED'
+    ? error.message
+    : 'Try again in a moment.';
 
 /// The slider's right end: "Over 20 km" = no distance limit.
 const int _anyDistanceKm = 20;
@@ -90,13 +105,16 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   }
 
   void _syncFields() {
-    _start.text = _query.startTime ?? '00:00';
-    _end.text = _query.endTime ?? '23:59';
+    _start.text = _query.timeFrom ?? '00:00';
+    _end.text = _query.timeTo ?? '23:59';
     _area.text =
-        areaNameIn(ref.read(areasNearProvider(null)).value, _query.areaId) ??
+        districtNameIn(
+          ref.read(districtsProvider).value,
+          _query.districtCode,
+        ) ??
         'Any area';
-    _minFee.text = formatRupiahShort(_query.minFee ?? _feeFloor);
-    _maxFee.text = formatRupiahShort(_query.maxFee ?? _feeCeiling);
+    _minFee.text = formatRupiahShort(_query.feeMin ?? _feeFloor);
+    _maxFee.text = formatRupiahShort(_query.feeMax ?? _feeCeiling);
   }
 
   void _update(SessionQuery next) {
@@ -110,8 +128,8 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     _update(
       SessionQuery(
         q: widget.initial.q,
-        categorySlug: widget.showCategory ? null : widget.initial.categorySlug,
-        maxDistanceKm: defaultDistanceKm.toDouble(),
+        categoryId: widget.showCategory ? null : widget.initial.categoryId,
+        maxDistanceKm: defaultDistanceFor(ref),
       ),
     );
   }
@@ -172,8 +190,8 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
 
   Future<void> _pickTime({required bool start}) async {
     final current = start
-        ? (_query.startTime ?? '00:00')
-        : (_query.endTime ?? '23:59');
+        ? (_query.timeFrom ?? '00:00')
+        : (_query.timeTo ?? '23:59');
     final picked = await showTimePicker(
       context: context,
       initialTime: _parseTime(current),
@@ -186,40 +204,47 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     final value = _formatTime(picked);
     _update(
       start
-          ? _query.copyWith(startTime: value == '00:00' ? null : value)
-          : _query.copyWith(endTime: value == '23:59' ? null : value),
+          ? _query.copyWith(timeFrom: value == '00:00' ? null : value)
+          : _query.copyWith(timeTo: value == '23:59' ? null : value),
     );
   }
 
   Future<void> _pickArea() async {
-    final List<Area> areas;
+    final List<District> districts;
     try {
-      areas = await ref.read(areasNearProvider(null).future);
+      districts = await ref.read(districtsProvider.future);
     } on TikumApiException catch (e) {
       if (mounted) showTikumToast(context, e.message);
       return;
     }
     if (!mounted) return;
+    // Option values are list positions + 1; 0 is "Any area".
+    final selected = districts.indexWhere((d) => d.code == _query.districtCode);
     final picked = await showTikumSheet<int>(
       context,
       builder: (context) => _OptionsSheet(
         title: 'Area',
         options: [
           (0, 'Any area'),
-          for (final area in areas) (area.id, area.name),
+          for (final (i, district) in districts.indexed)
+            (i + 1, district.name),
         ],
-        selected: _query.areaId ?? 0,
+        selected: selected + 1,
       ),
     );
     if (picked == null || !mounted) return;
-    _update(_query.copyWith(areaId: picked == 0 ? null : picked));
+    _update(
+      _query.copyWith(
+        districtCode: picked == 0 ? null : districts[picked - 1].code,
+      ),
+    );
   }
 
   Future<void> _pickFee({required bool min}) async {
     final options = min ? _minFeeOptions : _maxFeeOptions;
     final current = min
-        ? (_query.minFee ?? _feeFloor)
-        : (_query.maxFee ?? _feeCeiling);
+        ? (_query.feeMin ?? _feeFloor)
+        : (_query.feeMax ?? _feeCeiling);
     final picked = await showTikumSheet<int>(
       context,
       builder: (context) => _OptionsSheet(
@@ -230,15 +255,15 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     );
     if (picked == null || !mounted) return;
     if (min) {
-      var next = _query.copyWith(minFee: picked == _feeFloor ? null : picked);
-      if (next.maxFee != null && next.maxFee! < picked) {
-        next = next.copyWith(maxFee: null);
+      var next = _query.copyWith(feeMin: picked == _feeFloor ? null : picked);
+      if (next.feeMax != null && next.feeMax! < picked) {
+        next = next.copyWith(feeMax: null);
       }
       _update(next);
     } else {
-      var next = _query.copyWith(maxFee: picked == _feeCeiling ? null : picked);
-      if (next.minFee != null && next.minFee! > picked) {
-        next = next.copyWith(minFee: null);
+      var next = _query.copyWith(feeMax: picked == _feeCeiling ? null : picked);
+      if (next.feeMin != null && next.feeMin! > picked) {
+        next = next.copyWith(feeMin: null);
       }
       _update(next);
     }
@@ -268,14 +293,14 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
         children: [
           TikumChip(
             label: 'Any category',
-            selected: _query.categorySlug == null,
-            onTap: () => _update(_query.copyWith(categorySlug: null)),
+            selected: _query.categoryId == null,
+            onTap: () => _update(_query.copyWith(categoryId: null)),
           ),
           for (final c in list)
             TikumChip(
               label: c.name,
-              selected: _query.categorySlug == c.slug,
-              onTap: () => _update(_query.copyWith(categorySlug: c.slug)),
+              selected: _query.categoryId == c.id,
+              onTap: () => _update(_query.copyWith(categoryId: c.id)),
             ),
         ],
       ),
@@ -431,8 +456,8 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
 
   @override
   Widget build(BuildContext context) {
-    // The area name shows once the areas have loaded.
-    ref.listen(areasNearProvider(null), (previous, next) => _syncFields());
+    // The area name shows once the districts have loaded.
+    ref.listen(districtsProvider, (previous, next) => _syncFields());
     final result = ref.watch(sessionSearchProvider(_query));
     final count = result.hasValue ? result.requireValue.total : _lastCount;
     _lastCount = count;

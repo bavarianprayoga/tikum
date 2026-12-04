@@ -1,0 +1,185 @@
+import 'dart:async';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../features/auth/auth_state.dart' show authProvider;
+import '../providers.dart' show meProvider;
+import 'tikum_api.dart';
+
+/// Whether this build can receive push: Android only for now. Web push
+/// needs a VAPID key and `firebase-messaging-sw.js`, which the repo doesn't
+/// have yet.
+bool get pushSupported =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+/// A push that arrived while the app is open, or was tapped: the
+/// `notification` block and the string `data` map (notifications.md § Push).
+class PushMessage {
+  const PushMessage({this.title, this.body, this.data = const {}});
+
+  final String? title;
+  final String? body;
+  final Map<String, Object?> data;
+}
+
+/// Where a tapped push opens (architecture.md § Push notifications, Taps):
+/// `message` -> its chat, `friend_request`/`friend_accepted` -> the
+/// Friends tab of Notifications, anything else with a `session_id` -> that
+/// session. Null when the data names nothing to open.
+String? pushRoute(Map<String, Object?> data) {
+  String? value(String key) {
+    final v = data[key];
+    return v is String && v.isNotEmpty ? v : null;
+  }
+
+  final type = value('type');
+  if (type == 'message') {
+    final room = value('chat_room_id');
+    return room == null ? null : '/chat/$room';
+  }
+  if (type == 'friend_request' || type == 'friend_accepted') {
+    return '/notifications?tab=friends';
+  }
+  final session = value('session_id');
+  return session == null ? null : '/session/$session';
+}
+
+/// Push notifications (architecture.md § Push notifications): permission,
+/// the device token (me.md § PUT/DELETE /me/device-token), foreground
+/// messages and taps.
+abstract interface class PushService {
+  /// Once the user has a profile: asks for permission, registers the token
+  /// and listens. [open] goes to an in-app location (a tapped push);
+  /// [show] gets a push that arrived in the foreground. Calling it again
+  /// while started does nothing.
+  Future<void> start({
+    required void Function(String location) open,
+    required void Function(PushMessage message) show,
+  });
+
+  /// Before sign-out: unregisters the token and stops listening. Never
+  /// throws, so it can't block signing out.
+  Future<void> stop();
+}
+
+/// Set when the app runs against the API on Android (main.dart); null on
+/// sample data, on web and in tests.
+final pushServiceProvider = Provider<PushService?>((ref) => null);
+
+/// [PushService] on `firebase_messaging`. Background and killed-app
+/// notifications are shown by Android from the `notification` block.
+class FcmPushService implements PushService {
+  FcmPushService(this._ref);
+
+  final Ref _ref;
+  final _subscriptions = <StreamSubscription<Object?>>[];
+  bool _started = false;
+  bool _initialHandled = false;
+  String? _token;
+
+  FirebaseMessaging get _messaging => FirebaseMessaging.instance;
+
+  // getToken / onTokenRefresh are deprecated in favour of register() /
+  // onRegistered, which yield a Firebase Installation ID for FCM's direct
+  // send. The API sends to the registration token with the Admin SDK
+  // (me.md § PUT /me/device-token), so the token calls stay until the API
+  // moves too.
+
+  @override
+  Future<void> start({
+    required void Function(String location) open,
+    required void Function(PushMessage message) show,
+  }) async {
+    if (_started) return;
+    _started = true;
+    try {
+      // No profile yet (PROFILE_REQUIRED): onboarding first, then start
+      // runs again.
+      await _ref.read(meProvider.future);
+    } on Object catch (_) {
+      _started = false;
+      return;
+    }
+    if (!_started) return;
+
+    void openMessage(RemoteMessage message) {
+      final route = pushRoute(message.data);
+      if (route != null) open(route);
+    }
+
+    _subscriptions.addAll([
+      // ignore: deprecated_member_use
+      _messaging.onTokenRefresh.listen(_register),
+      FirebaseMessaging.onMessage.listen(
+        (message) => show(
+          PushMessage(
+            title: message.notification?.title,
+            body: message.notification?.body,
+            data: message.data,
+          ),
+        ),
+      ),
+      FirebaseMessaging.onMessageOpenedApp.listen(openMessage),
+    ]);
+    try {
+      await _messaging.requestPermission();
+      // ignore: deprecated_member_use
+      final token = await _messaging.getToken();
+      if (token != null) await _register(token);
+    } on Object catch (_) {
+      // No permission or no Play services: the app works without push.
+    }
+    if (!_initialHandled) {
+      _initialHandled = true;
+      try {
+        final initial = await _messaging.getInitialMessage();
+        if (initial != null && _started) openMessage(initial);
+      } on Object catch (_) {
+        // Opened without a tapped push.
+      }
+    }
+  }
+
+  /// PUT /me/device-token {token}.
+  Future<void> _register(String token) async {
+    _token = token;
+    try {
+      await _ref
+          .read(apiProvider)
+          .put('/me/device-token', body: {'token': token});
+    } on Object catch (_) {
+      // Retried on the next start.
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    if (!_started) return;
+    _started = false;
+    final subscriptions = [..._subscriptions];
+    _subscriptions.clear();
+    try {
+      for (final subscription in subscriptions) {
+        await subscription.cancel();
+      }
+      // Already signed out (the session ended): nothing to send it with.
+      if (!_ref.read(authProvider).signedIn) {
+        _token = null;
+        return;
+      }
+      // ignore: deprecated_member_use
+      final token = _token ?? await _messaging.getToken();
+      _token = null;
+      if (token == null) return;
+      await _ref
+          .read(apiProvider)
+          .delete('/me/device-token/${Uri.encodeComponent(token)}')
+          .timeout(const Duration(seconds: 5));
+    } on Object catch (_) {
+      // Signing out goes on; the API drops the token once FCM rejects it.
+    }
+  }
+}

@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/models/models.dart' show FriendRequest;
+import '../../core/models/models.dart' show Friendship;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -35,24 +35,17 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     return name.toLowerCase().contains(q) || username.toLowerCase().contains(q);
   }
 
-  void _decline(FriendRequest r) {
-    final social = ref.read(socialActionsProvider);
-    Map<String, Object?>? row;
+  /// DELETE /friends/{id}. The API can't bring a declined request back, so
+  /// there is no Undo.
+  void _decline(Friendship r) {
     runWithToast(
       context,
-      () async => row = await social.declineOrRemoveFriend(r.id),
+      () => ref.read(socialActionsProvider).declineOrRemoveFriend(r.id),
       message: 'Friend request declined',
-      actionLabel: 'Undo',
-      onAction: () {
-        final deleted = row;
-        if (deleted != null) {
-          social.restoreFriendship(deleted).catchError((Object _) {});
-        }
-      },
     );
   }
 
-  void _accept(FriendRequest r) {
+  void _accept(Friendship r) {
     runWithToast(
       context,
       () => ref.read(socialActionsProvider).acceptFriend(r.id),
@@ -87,7 +80,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
               initials: r.user.initials,
               avatarColor: avatarColorFor(r.user.id),
               name: r.user.name,
-              subtitle: r.subtitle,
+              subtitle: '@${r.user.username}',
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 8,
@@ -143,19 +136,20 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         );
       }
       for (final f in shown) {
+        final user = f.user;
         children.add(
           TappableRow(
-            key: ValueKey('friend-${f.id}'),
-            onTap: () => openUserProfile(context, f.id),
+            key: ValueKey('friend-${user.id}'),
+            onTap: () => openUserProfile(context, user.id),
             child: TikumUserRow(
-              initials: f.user.initials,
-              avatarColor: avatarColorFor(f.id),
-              name: f.user.name,
+              initials: user.initials,
+              avatarColor: avatarColorFor(user.id),
+              name: user.name,
               subtitle: f.nextSessionLabel,
               trailing: TikumIconButton(
                 icon: TikumIcons.chat,
-                semanticLabel: 'Message ${f.user.firstName}',
-                onPressed: () => openDirectChat(context, ref, f.id),
+                semanticLabel: 'Message ${user.firstName}',
+                onPressed: () => openDirectChat(context, ref, user.id),
               ),
             ),
           ),

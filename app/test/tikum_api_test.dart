@@ -39,6 +39,19 @@ void main() {
     test('ignores the query string', () {
       expect(matchesRoute(routes, 'GET', '/me?fields=all'), isTrue);
     });
+
+    test('liveRoutes has both device-token routes', () {
+      expect(matchesRoute(liveRoutes, 'PUT', '/me/device-token'), isTrue);
+      expect(
+        matchesRoute(
+          liveRoutes,
+          'DELETE',
+          '/me/device-token/${Uri.encodeComponent('abc:APA91b-x_y')}',
+        ),
+        isTrue,
+      );
+      expect(matchesRoute(liveRoutes, 'DELETE', '/me/device-token'), isFalse);
+    });
   });
 
   group('TikumApi', () {
@@ -54,7 +67,7 @@ void main() {
 
         expect(await api.get('/me'), {'from': 'api'});
         final categories = await api.get('/categories');
-        expect(categories, isA<List<Object?>>());
+        expect(categories, isA<Map<String, Object?>>());
         expect(transport.calls, ['GET /me']);
       },
     );
@@ -66,8 +79,14 @@ void main() {
           backend: fileBackedBackend(),
           routes: {'GET /categories'},
         );
-        expect(await api.get('/categories'), isA<List<Object?>>());
+        expect(await api.get('/categories'), isA<Map<String, Object?>>());
       },
     );
+
+    test('sample data answers the device-token routes with 204', () async {
+      final api = TikumApi(backend: fileBackedBackend());
+      expect(await api.put('/me/device-token', body: {'token': 't1'}), isNull);
+      expect(await api.delete('/me/device-token/t1'), isNull);
+    });
   });
 }

@@ -89,16 +89,7 @@ class _ParticipantsBody extends ConsumerWidget {
     try {
       await actions.respondToRequest(session.id, entry.id, false);
       if (!context.mounted) return;
-      showTikumToast(
-        context,
-        'Request from ${entry.user.firstName} declined',
-        actionLabel: 'Undo',
-        onAction: () {
-          actions
-              .restoreRequest(session.id, entry.id)
-              .catchError((Object _) => participants);
-        },
-      );
+      showTikumToast(context, 'Request from ${entry.user.firstName} declined');
     } on TikumApiException catch (e) {
       if (context.mounted) showTikumToast(context, e.message);
     }

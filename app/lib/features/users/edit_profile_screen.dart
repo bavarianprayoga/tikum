@@ -1,15 +1,19 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart' show initialsOf;
 import '../../core/models/models.dart' show Me;
+import '../../core/api/media_uploader.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/image.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 
@@ -64,6 +68,10 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     text: '@${widget.me.username}',
   );
   late String? _photoPath = widget.me.photoPath;
+
+  /// A photo picked on the device (live), shown until saved.
+  Uint8List? _photoBytes;
+  bool _uploading = false;
   late final List<String> _initialInterests = [
     for (final c in widget.me.interests) c.slug,
   ];
@@ -107,6 +115,8 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   }
 
   Future<void> _changePhoto() async {
+    final uploader = ref.read(mediaUploaderProvider);
+    if (uploader != null) return _changeDevicePhoto(uploader);
     final choice = await showTikumSheet<String>(
       context,
       builder: (sheetContext) => TikumSheet(
@@ -132,6 +142,55 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     setState(() => _photoPath = choice.isEmpty ? null : choice);
   }
 
+  /// Live: a device photo uploaded to `avatars` (POST /uploads, purpose
+  /// avatar); Save sends its path as photo_path.
+  Future<void> _changeDevicePhoto(MediaUploader uploader) async {
+    final remove = await showTikumSheet<bool>(
+      context,
+      builder: (sheetContext) => TikumSheet(
+        title: 'Change photo',
+        children: [
+          TikumSheetActionRow(
+            icon: TikumIcons.image,
+            label: 'Choose from device',
+            onTap: () => Navigator.of(sheetContext).pop(false),
+          ),
+          if (_photoPath != null)
+            TikumSheetActionRow(
+              icon: TikumIcons.trash,
+              label: 'Remove photo',
+              tone: TikumTone.alert,
+              onTap: () => Navigator.of(sheetContext).pop(true),
+            ),
+        ],
+      ),
+    );
+    if (remove == null || !mounted) return;
+    if (remove) {
+      setState(() {
+        _photoPath = null;
+        _photoBytes = null;
+      });
+      return;
+    }
+    final image = await uploader.pickImage();
+    if (image == null || !mounted) return;
+    setState(() => _uploading = true);
+    try {
+      final path = await uploader.upload(image, purpose: 'avatar');
+      if (!mounted) return;
+      setState(() {
+        _photoPath = path;
+        _photoBytes = image.bytes;
+        _uploading = false;
+      });
+    } on TikumApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _uploading = false);
+      showTikumToast(context, e.message);
+    }
+  }
+
   Future<void> _save() async {
     final name = _name.text.trim();
     final handle = _handle.toLowerCase();
@@ -141,6 +200,12 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     });
     if (_nameError != null || _usernameError != null) return;
     setState(() => _saving = true);
+    // Interests are picked by slug; PATCH /me takes category ids.
+    final categories = ref.read(categoriesProvider).value ?? const [];
+    final ids = <String, int>{
+      for (final c in widget.me.interests) c.slug: c.id,
+      for (final c in categories) c.slug: c.id,
+    };
     try {
       await ref
           .read(settingsActionsProvider)
@@ -148,7 +213,9 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
             name: name,
             username: handle,
             photoPath: _photoPath,
-            interestSlugs: List.of(_interests),
+            interestCategoryIds: [
+              for (final slug in _interests) ?ids[slug],
+            ],
           );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -156,7 +223,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        if (e.message == usernameTakenError) {
+        if (e.code == 'USERNAME_TAKEN' || e.message == usernameTakenError) {
           _usernameError = e.message;
         } else {
           showTikumToast(context, e.message);
@@ -180,7 +247,16 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   }
 
   Widget _photo() {
-    final path = _photoPath;
+    final bytes = _photoBytes;
+    if (bytes != null && _photoPath != null) {
+      return ClipOval(
+        child: Image.memory(bytes, width: 88, height: 88, fit: BoxFit.cover),
+      );
+    }
+    // The saved photo shows from its URL; a newly picked one from its asset.
+    final path = _photoPath == widget.me.photoPath
+        ? widget.me.photoUrl
+        : _photoPath;
     if (path == null) {
       return TikumAvatar(
         initialsOf(_name.text.trim().isEmpty ? widget.me.name : _name.text),
@@ -189,12 +265,11 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       );
     }
     return ClipOval(
-      child: Image.asset(
+      child: tikumImage(
         path,
         width: 88,
         height: 88,
         fit: BoxFit.cover,
-        excludeFromSemantics: true,
         errorBuilder: (context, error, stackTrace) =>
             TikumAvatar(widget.me.initials, size: 88, isSelf: true),
       ),
@@ -293,7 +368,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
         ),
         bottomNavigationBar: TikumActionBar(
           primaryLabel: 'Save changes',
-          onPrimary: _saving ? null : _save,
+          onPrimary: _saving || _uploading ? null : _save,
         ),
       ),
     );

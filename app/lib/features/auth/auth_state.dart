@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/push.dart' show pushServiceProvider;
 import '../../core/api/tikum_api.dart' show connectionErrorMessage;
 import 'auth_gateway.dart';
 
@@ -14,7 +15,9 @@ class AuthState {
 
   final bool signedIn;
 
-  /// True right after sign up, until the interests screen is finished.
+  /// True when the account has no profile yet (right after sign up, or the
+  /// API answered PROFILE_REQUIRED / PROFILE_NOT_FOUND), until onboarding
+  /// creates it.
   final bool needsOnboarding;
 
   /// True while a saved session is restored at launch (real auth). The
@@ -70,12 +73,32 @@ class SignUpErrors {
       form == null;
 }
 
+/// Errors returned by [AuthNotifier.changePassword]: [current] and [next]
+/// for those fields, [form] for the rest (shown as a toast). All null =
+/// success.
+class PasswordChangeErrors {
+  const PasswordChangeErrors({this.current, this.next, this.form});
+
+  final String? current;
+  final String? next;
+  final String? form;
+
+  bool get isEmpty => current == null && next == null && form == null;
+}
+
+/// At least 8 characters with a letter and a number (the sign-up rule).
+bool isStrongPassword(String password) =>
+    password.length >= 8 &&
+    RegExp('[A-Za-z]').hasMatch(password) &&
+    RegExp('[0-9]').hasMatch(password);
+
 const String wrongLoginMessage =
     'Wrong email or password. Try again or reset your password.';
 const String usernameTakenMessage = 'This username is taken. Try another one.';
 const String weakPasswordMessage =
     'Too short: use at least 8 characters, with a letter and a number.';
 const String passwordMismatchMessage = "Passwords don't match.";
+const String wrongCurrentPasswordMessage = "That's not your current password";
 const String invalidEmailMessage = 'Enter a valid email address.';
 const String nameRequiredMessage = 'Enter your name.';
 const String usernameRequiredMessage = 'Choose a username.';
@@ -90,6 +113,11 @@ const String googleUnavailableMessage =
     "Google sign-in isn't available yet. Use your email and password.";
 const String resetUnavailableMessage =
     "Password reset isn't available yet. Ask the Tikum team for help.";
+
+/// The sample profile (assets/sample/me.json) that onboarding creates with
+/// `POST /me` on sample data.
+const String sampleProfileName = 'Alvin Wijaya';
+const String sampleProfileUsername = 'alvin';
 
 /// A plausible email (name@domain.tld); the auth server has the final say.
 bool isValidEmail(String email) =>
@@ -153,10 +181,7 @@ class AuthNotifier extends Notifier<AuthState> {
     String confirm,
   ) async {
     final handle = username.trim().replaceFirst('@', '').toLowerCase();
-    final strong =
-        password.length >= 8 &&
-        RegExp('[A-Za-z]').hasMatch(password) &&
-        RegExp('[0-9]').hasMatch(password);
+    final strong = isStrongPassword(password);
     final gateway = _gateway;
     final local = SignUpErrors(
       name: name.trim().isEmpty ? nameRequiredMessage : null,
@@ -217,17 +242,84 @@ class AuthNotifier extends Notifier<AuthState> {
     return null;
   }
 
+  /// Unregisters the push token first (me.md § DELETE /me/device-token); a
+  /// failure there doesn't stop the sign-out.
   Future<void> signOut() async {
+    final push = ref.read(pushServiceProvider);
+    if (push != null) {
+      try {
+        await push.stop();
+      } on Object catch (_) {
+        // Sign out anyway.
+      }
+    }
     await _gateway?.signOut();
     state = const AuthState();
+  }
+
+  /// Changes the password: in Supabase Auth after checking [current]
+  /// (architecture.md § Authentication; the API has no password route). On
+  /// sample data any current password of 8+ characters is accepted and
+  /// nothing is stored. Returns the errors; all null on success.
+  Future<PasswordChangeErrors> changePassword(
+    String current,
+    String next,
+  ) async {
+    final gateway = _gateway;
+    if (gateway == null) {
+      if (current.length < 8) {
+        return const PasswordChangeErrors(current: wrongCurrentPasswordMessage);
+      }
+      if (!isStrongPassword(next)) {
+        return const PasswordChangeErrors(next: weakPasswordMessage);
+      }
+      return const PasswordChangeErrors();
+    }
+    if (current.isEmpty) {
+      return const PasswordChangeErrors(current: wrongCurrentPasswordMessage);
+    }
+    if (!isStrongPassword(next)) {
+      return const PasswordChangeErrors(next: weakPasswordMessage);
+    }
+    try {
+      await gateway.changePassword(currentPassword: current, newPassword: next);
+    } on AuthFailure catch (failure) {
+      return switch (failure) {
+        AuthFailure.invalidCredentials => const PasswordChangeErrors(
+          current: wrongCurrentPasswordMessage,
+        ),
+        AuthFailure.weakPassword => const PasswordChangeErrors(
+          next: weakPasswordMessage,
+        ),
+        AuthFailure.network => const PasswordChangeErrors(
+          form: connectionErrorMessage,
+        ),
+        _ => const PasswordChangeErrors(form: authFailedMessage),
+      };
+    }
+    return const PasswordChangeErrors();
   }
 
   void finishOnboarding() {
     state = state.copyWith(needsOnboarding: false);
   }
 
-  /// The API answered `403 PROFILE_REQUIRED`: the account has no profile yet
-  /// (architecture.md § API client).
+  /// The name and username for `POST /me` at the end of onboarding: what
+  /// sign-up stored in `user_metadata` against the API, the sample
+  /// profile's on sample data.
+  ({String name, String username}) get onboardingProfile {
+    final gateway = _gateway;
+    if (gateway == null) {
+      return (name: sampleProfileName, username: sampleProfileUsername);
+    }
+    return (
+      name: gateway.metadataName ?? '',
+      username: gateway.metadataUsername ?? '',
+    );
+  }
+
+  /// The API answered `403 PROFILE_REQUIRED` or `404 PROFILE_NOT_FOUND`:
+  /// the account has no profile yet (architecture.md § API client).
   void requireOnboarding() {
     if (state.signedIn) state = state.copyWith(needsOnboarding: true);
   }

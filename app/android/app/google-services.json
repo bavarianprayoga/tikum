@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1001785739928",
+    "project_id": "tikum-5dfc4",
+    "storage_bucket": "tikum-5dfc4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1001785739928:android:1a3ffe140fd5049f2b5eed",
+        "android_client_info": {
+          "package_name": "com.tikum.tikum"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSx-EmX8fda08VwlGF-8fs1BtvsnLSGeY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

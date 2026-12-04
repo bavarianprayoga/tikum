@@ -1,21 +1,22 @@
 {
-  "profile": {
-    "id": "u-alvin",
-    "username": "alvin",
-    "name": "Alvin Wijaya",
-    "photo_path": null,
-    "home_area_id": 1,
-    "message_permission": "everyone",
-    "created_at": "2025-09-01T10:00:00+07:00",
-    "attended_count": 24,
-    "joined_count": 24,
-    "hosted_count": 3,
-    "friends_count": 38
-  },
+  "id": "u-alvin",
+  "username": "alvin",
+  "name": "Alvin Wijaya",
   "email": "alvin@mail.com",
-  "user_interests": [
-    {"user_id": "u-alvin", "category_id": 1},
-    {"user_id": "u-alvin", "category_id": 2}
+  "photo_path": null,
+  "photo_url": null,
+  "home_district": {"code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang"},
+  "message_permission": "everyone",
+  "interests": [
+    {"id": 1, "name": "Sports", "slug": "sports"},
+    {"id": 2, "name": "Games", "slug": "games"}
   ],
-  "unread_notifications": 3
+  "created_at": "2025-09-01T10:00:00+07:00",
+  "hosted_count": 3,
+  "attended_count": 24,
+  "attendance_recorded_count": 24,
+  "friends_count": 38,
+  "unread_notification_count": 3,
+  "unread_chat_count": 5,
+  "message_request_count": 2
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart'
     show SharedPreferencesWithCache;
 
@@ -15,9 +16,7 @@ export 'api/sample_backend.dart'
         pastTimeMessage,
         reportTargetError,
         tooManyAttachmentsMessage,
-        usernameTakenError,
-        weakPasswordError,
-        wrongCurrentPasswordError;
+        usernameTakenError;
 export 'api/tikum_api.dart'
     show
         TikumApi,
@@ -41,13 +40,38 @@ class MeNotifier extends AsyncNotifier<Me> {
     return Me.fromJson(asJson(json));
   }
 
-  /// PATCH /me {interest_slugs}; refreshes Home (recommended vs popular).
-  Future<void> setInterests(List<String> slugs) async {
+  /// PATCH /me {interest_category_ids}; refreshes Home (recommended vs
+  /// popular).
+  Future<void> setInterests(List<int> categoryIds) async {
     final json = await ref
         .read(apiProvider)
-        .patch('/me', body: {'interest_slugs': slugs});
+        .patch('/me', body: {'interest_category_ids': categoryIds});
     state = AsyncData(Me.fromJson(asJson(json)));
     ref.invalidate(homeFeedProvider);
+  }
+
+  /// POST /me: creates the profile at the end of onboarding (me.md §
+  /// POST /me). Throws [TikumApiException] (`409 USERNAME_TAKEN`).
+  Future<Me> create({
+    required String username,
+    required String name,
+    List<int> interestCategoryIds = const [],
+  }) async {
+    final json = await ref
+        .read(apiProvider)
+        .post(
+          '/me',
+          body: createProfileBody(
+            username: username,
+            name: name,
+            interestCategoryIds: interestCategoryIds,
+          ),
+        );
+    final me = Me.fromJson(asJson(json));
+    ref.invalidate(homeFeedProvider);
+    // GET /me now answers: reload it (last, as it rebuilds this notifier).
+    ref.invalidateSelf();
+    return me;
   }
 
   /// PATCH /me with any profile fields (see [SettingsActions.updateProfile]);
@@ -63,11 +87,30 @@ class MeNotifier extends AsyncNotifier<Me> {
 
 final meProvider = AsyncNotifierProvider<MeNotifier, Me>(MeNotifier.new);
 
+/// The POST /me body: `{username, name, interest_category_ids}`.
+Map<String, Object?> createProfileBody({
+  required String username,
+  required String name,
+  List<int> interestCategoryIds = const [],
+}) => {
+  'username': username,
+  'name': name,
+  'interest_category_ids': interestCategoryIds,
+};
+
 // ---------------------------------------------------------------- lists
 
+/// GET /categories: `{items: Category[]}`.
 final categoriesProvider = FutureProvider<List<Category>>((ref) async {
   final json = await ref.watch(apiProvider).get('/categories');
-  return asJsonList(json).map(Category.fromJson).toList();
+  return asItems(json).map(Category.fromJson).toList();
+});
+
+/// GET /areas/districts: `{items: District[]}`, by name then city. For the
+/// Discover Area filter and the Home area picker.
+final districtsProvider = FutureProvider<List<District>>((ref) async {
+  final json = await ref.watch(apiProvider).get('/areas/districts');
+  return asItems(json).map(District.fromJson).toList();
 });
 
 final homeFeedProvider = FutureProvider<HomeFeed>((ref) async {
@@ -77,101 +120,108 @@ final homeFeedProvider = FutureProvider<HomeFeed>((ref) async {
 
 const Object _unset = Object();
 
-/// Filters for GET /sessions. Immutable; usable as a family argument.
+/// Filters for GET /sessions (sessions.md § GET /sessions). Immutable;
+/// usable as a family argument.
 class SessionQuery {
   const SessionQuery({
     this.q,
-    this.categorySlug,
+    this.categoryId,
     this.date,
-    this.startTime,
-    this.endTime,
+    this.timeFrom,
+    this.timeTo,
     this.maxDistanceKm,
-    this.areaId,
-    this.minFee,
-    this.maxFee,
+    this.districtCode,
+    this.feeMin,
+    this.feeMax,
     this.hasSlots = false,
   });
 
   /// Keyword.
   final String? q;
-  final String? categorySlug;
+
+  /// `categories.id`.
+  final int? categoryId;
 
   /// Day to show (only the Asia/Jakarta calendar date is used).
   final DateTime? date;
 
   /// "HH:mm" (Asia/Jakarta); sessions starting at or after it.
-  final String? startTime;
+  final String? timeFrom;
 
-  /// "HH:mm" (Asia/Jakarta); sessions starting at or before it.
-  final String? endTime;
+  /// "HH:mm" (Asia/Jakarta); sessions ending at or before it, on their
+  /// start date.
+  final String? timeTo;
   final double? maxDistanceKm;
-  final int? areaId;
 
-  /// Rupiah per person.
-  final int? minFee;
-  final int? maxFee;
+  /// Kecamatan code ([District.code]).
+  final String? districtCode;
+
+  /// Rupiah per person: the session's `fee_per_person` range overlaps
+  /// [feeMin]..[feeMax].
+  final int? feeMin;
+  final int? feeMax;
 
   /// Only sessions with open slots.
   final bool hasSlots;
 
-  /// Number of filters set besides [q] and [categorySlug].
+  /// Number of filters set besides [q] and [categoryId].
   int get activeFilterCount =>
       [
         date,
-        startTime,
-        endTime,
+        timeFrom,
+        timeTo,
         maxDistanceKm,
-        areaId,
-        minFee,
-        maxFee,
+        districtCode,
+        feeMin,
+        feeMax,
       ].where((v) => v != null).length +
       (hasSlots ? 1 : 0);
 
   /// Pass a value to set it, or null to clear it; omit to keep it.
   SessionQuery copyWith({
     Object? q = _unset,
-    Object? categorySlug = _unset,
+    Object? categoryId = _unset,
     Object? date = _unset,
-    Object? startTime = _unset,
-    Object? endTime = _unset,
+    Object? timeFrom = _unset,
+    Object? timeTo = _unset,
     Object? maxDistanceKm = _unset,
-    Object? areaId = _unset,
-    Object? minFee = _unset,
-    Object? maxFee = _unset,
+    Object? districtCode = _unset,
+    Object? feeMin = _unset,
+    Object? feeMax = _unset,
     bool? hasSlots,
   }) => SessionQuery(
     q: identical(q, _unset) ? this.q : q as String?,
-    categorySlug: identical(categorySlug, _unset)
-        ? this.categorySlug
-        : categorySlug as String?,
+    categoryId: identical(categoryId, _unset)
+        ? this.categoryId
+        : categoryId as int?,
     date: identical(date, _unset) ? this.date : date as DateTime?,
-    startTime: identical(startTime, _unset)
-        ? this.startTime
-        : startTime as String?,
-    endTime: identical(endTime, _unset) ? this.endTime : endTime as String?,
+    timeFrom: identical(timeFrom, _unset) ? this.timeFrom : timeFrom as String?,
+    timeTo: identical(timeTo, _unset) ? this.timeTo : timeTo as String?,
     maxDistanceKm: identical(maxDistanceKm, _unset)
         ? this.maxDistanceKm
         : (maxDistanceKm as num?)?.toDouble(),
-    areaId: identical(areaId, _unset) ? this.areaId : areaId as int?,
-    minFee: identical(minFee, _unset) ? this.minFee : minFee as int?,
-    maxFee: identical(maxFee, _unset) ? this.maxFee : maxFee as int?,
+    districtCode: identical(districtCode, _unset)
+        ? this.districtCode
+        : districtCode as String?,
+    feeMin: identical(feeMin, _unset) ? this.feeMin : feeMin as int?,
+    feeMax: identical(feeMax, _unset) ? this.feeMax : feeMax as int?,
     hasSlots: hasSlots ?? this.hasSlots,
   );
 
-  /// Query parameters for GET /sessions.
+  /// Query parameters for GET /sessions, named as the API names them.
   Map<String, String> toQueryParameters() {
     String fmtKm(double v) =>
         v == v.roundToDouble() ? v.toInt().toString() : v.toString();
     return {
       if (q != null && q!.trim().isNotEmpty) 'q': q!.trim(),
-      'category': ?categorySlug,
+      if (categoryId != null) 'category_id': '$categoryId',
       if (date != null) 'date': dateParam(date!),
-      'start_time': ?startTime,
-      'end_time': ?endTime,
+      'time_from': ?timeFrom,
+      'time_to': ?timeTo,
       if (maxDistanceKm != null) 'max_distance_km': fmtKm(maxDistanceKm!),
-      if (areaId != null) 'area_id': '$areaId',
-      if (minFee != null) 'min_fee': '$minFee',
-      if (maxFee != null) 'max_fee': '$maxFee',
+      'district_code': ?districtCode,
+      if (feeMin != null) 'fee_min': '$feeMin',
+      if (feeMax != null) 'fee_max': '$feeMax',
       if (hasSlots) 'has_slots': 'true',
     };
   }
@@ -182,27 +232,27 @@ class SessionQuery {
   bool operator ==(Object other) =>
       other is SessionQuery &&
       other.q == q &&
-      other.categorySlug == categorySlug &&
+      other.categoryId == categoryId &&
       other._dateKey == _dateKey &&
-      other.startTime == startTime &&
-      other.endTime == endTime &&
+      other.timeFrom == timeFrom &&
+      other.timeTo == timeTo &&
       other.maxDistanceKm == maxDistanceKm &&
-      other.areaId == areaId &&
-      other.minFee == minFee &&
-      other.maxFee == maxFee &&
+      other.districtCode == districtCode &&
+      other.feeMin == feeMin &&
+      other.feeMax == feeMax &&
       other.hasSlots == hasSlots;
 
   @override
   int get hashCode => Object.hash(
     q,
-    categorySlug,
+    categoryId,
     _dateKey,
-    startTime,
-    endTime,
+    timeFrom,
+    timeTo,
     maxDistanceKm,
-    areaId,
-    minFee,
-    maxFee,
+    districtCode,
+    feeMin,
+    feeMax,
     hasSlots,
   );
 
@@ -210,6 +260,7 @@ class SessionQuery {
   String toString() => 'SessionQuery(${toQueryParameters()})';
 }
 
+/// GET /sessions: `{items, total}`.
 final sessionSearchProvider =
     FutureProvider.family<SessionSearchResult, SessionQuery>((
       ref,
@@ -226,12 +277,31 @@ final sessionProvider = FutureProvider.family<Session, String>((ref, id) async {
   return Session.fromJson(asJson(json));
 });
 
-/// GET /me/sessions: sessions I joined or host (also ended, cancelled and
-/// rescheduled ones), sorted by start time.
+/// GET /me/sessions with `scope=upcoming` and `scope=past`, each followed
+/// through `next_cursor`: sessions I joined, requested or host (also ended,
+/// cancelled and rescheduled ones), in one list sorted by start time.
 final mySessionsProvider = FutureProvider<List<Session>>((ref) async {
-  final json = await ref.watch(apiProvider).get('/me/sessions');
-  return asJsonList(json).map(Session.fromJson).toList();
+  final api = ref.watch(apiProvider);
+  final upcoming = await _allMySessions(api, 'upcoming');
+  final past = await _allMySessions(api, 'past');
+  return [...past, ...upcoming]
+    ..sort((a, b) => a.startTime.compareTo(b.startTime));
 });
+
+/// Every page of GET /me/sessions?scope=[scope].
+Future<List<Session>> _allMySessions(TikumApi api, String scope) async {
+  final sessions = <Session>[];
+  String? cursor;
+  do {
+    final json = await api.get(
+      '/me/sessions',
+      query: {'scope': scope, 'cursor': ?cursor},
+    );
+    sessions.addAll(asItems(json).map(Session.fromJson));
+    cursor = nextCursorOf(json);
+  } while (cursor != null);
+  return sessions;
+}
 
 // ---------------------------------------------------------------- actions
 
@@ -294,50 +364,103 @@ final sessionActionsProvider = Provider<SessionActions>(
 final participantsProvider = FutureProvider.family<SessionParticipants, String>(
   (ref, id) async {
     final json = await ref.watch(apiProvider).get('/sessions/$id/participants');
-    return SessionParticipants.fromJson(asJson(json));
+    return SessionParticipants.fromJson(asJson(json), sessionId: id);
   },
 );
 
-/// GET /me/sessions?status=draft: my drafts, last edited first.
+/// GET /me/sessions?scope=drafts: my drafts, last edited first (every page).
 final draftsProvider = FutureProvider<List<Session>>((ref) async {
-  final json = await ref
-      .watch(apiProvider)
-      .get('/me/sessions', query: const {'status': 'draft'});
-  return asJsonList(json).map(Session.fromJson).toList();
+  return _allMySessions(ref.watch(apiProvider), 'drafts');
 });
 
-/// GET /friends?session_id=: my friends who are not in the session, with
-/// their next session and whether they were invited to it.
+/// My friends for the Invite friends screen (social.md § GET /friends has no
+/// session filter): every friend from [friendsListProvider], and with a
+/// [sessionId] only those not in the session (joined, host included, or
+/// requested), each with `invited` for a pending friend invitation, both
+/// from GET /sessions/{id}/participants. An empty [sessionId] lists all
+/// friends (New message).
 final friendsProvider = FutureProvider.family<List<FriendEntry>, String>((
   ref,
   sessionId,
 ) async {
-  final json = await ref
-      .watch(apiProvider)
-      .get('/friends', query: {'session_id': sessionId});
-  return asJsonList(json).map(FriendEntry.fromJson).toList();
+  final friends = await ref.watch(friendsListProvider.future);
+  if (sessionId.isEmpty) {
+    return [for (final f in friends) FriendEntry.fromFriendship(f)];
+  }
+  final people = await ref.watch(participantsProvider(sessionId).future);
+  final inSession = {
+    for (final p in people.joined) p.id,
+    for (final p in people.requests) p.id,
+  };
+  final invited = {
+    for (final p in people.invited)
+      if (p.status == 'pending' && p.source == 'friend') p.id,
+  };
+  return [
+    for (final f in friends)
+      if (!inSession.contains(f.user.id))
+        FriendEntry.fromFriendship(f, invited: invited.contains(f.user.id)),
+  ];
 });
 
-/// GET /places?q= (sample-only; the real app searches Google Places on the
-/// device). An empty query lists every sample venue.
-final placesProvider = FutureProvider.family<List<Place>, String>((
-  ref,
-  query,
-) async {
-  final json = await ref.watch(apiProvider).get('/places', query: {'q': query});
-  return asJsonList(json).map(Place.fromJson).toList();
-});
+/// One place search (screen 6f): the text and the session token shared by
+/// its autocomplete calls and the details call that ends it
+/// (reference-data.md § GET /places/autocomplete).
+typedef PlaceSearch = ({String q, String sessionToken});
 
-/// GET /areas?near=: the areas around one area (the "Area for this pin"
-/// sheet), or all areas for null.
-final areasNearProvider = FutureProvider.family<List<Area>, int?>((
+/// GET /places/autocomplete. Under 3 characters there is no call (the API
+/// answers 400 then).
+final placeSuggestionsProvider =
+    FutureProvider.family<List<PlaceSuggestion>, PlaceSearch>((
+      ref,
+      search,
+    ) async {
+      final q = search.q.trim();
+      if (q.length < 3) return const [];
+      final json = await ref
+          .watch(apiProvider)
+          .get(
+            '/places/autocomplete',
+            query: {'q': q, 'session_token': search.sessionToken},
+          );
+      return asItems(json).map(PlaceSuggestion.fromJson).toList();
+    });
+
+/// GET /places/{place_id}: details and area match for a picked suggestion;
+/// [sessionToken] ends the search's billing session.
+Future<PlaceDetails> fetchPlaceDetails(
+  TikumApi api,
+  String placeId, {
+  String? sessionToken,
+}) async {
+  final json = await api.get(
+    '/places/$placeId',
+    query: {'session_token': ?sessionToken},
+  );
+  return PlaceDetails.fromJson(asJson(json));
+}
+
+/// GET /places/reverse-geocode: address and area for a dropped pin.
+final pinLookupProvider = FutureProvider.family<PinLookup, GeoPoint>((
   ref,
-  near,
+  point,
 ) async {
   final json = await ref
       .watch(apiProvider)
-      .get('/areas', query: near == null ? null : {'near': '$near'});
-  return asJsonList(json).map(Area.fromJson).toList();
+      .get('/places/reverse-geocode', query: geoPointQuery(point));
+  return PinLookup.fromJson(asJson(json));
+});
+
+/// GET /areas/nearby: the 6 areas nearest a pin, nearest first (the "Area
+/// for this pin" sheet; a session's area must be one of them).
+final areasNearbyProvider = FutureProvider.family<List<Area>, GeoPoint>((
+  ref,
+  point,
+) async {
+  final json = await ref
+      .watch(apiProvider)
+      .get('/areas/nearby', query: geoPointQuery(point));
+  return asItems(json).map(Area.fromJson).toList();
 });
 
 /// Host actions: create, drafts, edit, reschedule, cancel, requests,
@@ -361,39 +484,52 @@ class HostActions {
 
   /// POST /sessions (status open). With [draftId], publishes that draft
   /// instead (PATCH /sessions/{draftId}).
-  Future<Session> create(Map<String, Object?> body, {String? draftId}) async {
-    final payload = _encode({...body, 'status': 'open'});
-    final json = draftId == null
-        ? await _api.post('/sessions', body: payload)
-        : await _api.patch('/sessions/$draftId', body: payload);
+  Future<Session> create(Map<String, Object?> body, {String? draftId}) =>
+      _save({...body, 'status': 'open'}, draftId);
+
+  /// POST /sessions with status draft, or updates the draft [draftId]. A
+  /// PATCH takes `status` only as "open" (publishing), so it isn't sent.
+  Future<Session> saveDraft(Map<String, Object?> body, {String? draftId}) =>
+      _save({...body, if (draftId == null) 'status': 'draft'}, draftId);
+
+  /// POST /sessions takes no `cover_photo_path` (the cover's path contains
+  /// the session id, sessions.md): a new session gets it with a PATCH right
+  /// after; a draft takes it in its PATCH.
+  Future<Session> _save(Map<String, Object?> body, String? draftId) async {
+    final Object? json;
+    if (draftId != null) {
+      json = await _api.patch('/sessions/$draftId', body: _encode(body));
+    } else {
+      final cover = body['cover_photo_path'];
+      var created = asJson(
+        await _api.post(
+          '/sessions',
+          body: _encode({...body}..remove('cover_photo_path')),
+        ),
+      );
+      if (cover != null) {
+        created = asJson(
+          await _api.patch(
+            '/sessions/${created['id']}',
+            body: {'cover_photo_path': cover},
+          ),
+        );
+      }
+      json = created;
+    }
     final session = Session.fromJson(asJson(json));
     _refresh(session.id);
     return session;
   }
 
-  /// POST /sessions with status draft, or updates the draft [draftId].
-  Future<Session> saveDraft(
-    Map<String, Object?> body, {
-    String? draftId,
-  }) async {
-    final payload = _encode({...body, 'status': 'draft'});
-    final json = draftId == null
-        ? await _api.post('/sessions', body: payload)
-        : await _api.patch('/sessions/$draftId', body: payload);
-    final session = Session.fromJson(asJson(json));
-    _refresh(session.id);
-    return session;
-  }
-
-  /// DELETE /sessions/{id} (drafts only). Returns the body that
-  /// [restoreDraft] needs for Undo.
-  Future<Map<String, Object?>> deleteDraft(String id) async {
-    final json = await _api.delete('/sessions/$id');
+  /// DELETE /sessions/{id} (drafts only; 204).
+  Future<void> deleteDraft(String id) async {
+    await _api.delete('/sessions/$id');
     _refresh(id);
-    return Map<String, Object?>.from(asJson(json));
   }
 
-  /// Undo of [deleteDraft]: POST the same body again (a new id).
+  /// Undo of [deleteDraft]: POST the draft's [Session.toBody] again (a new
+  /// id).
   Future<Session> restoreDraft(Map<String, Object?> body) async {
     final json = await _api.post(
       '/sessions',
@@ -452,49 +588,48 @@ class HostActions {
   }
 
   /// PATCH /sessions/{id}/participants/{user_id} {status: joined|rejected}.
-  /// Approving fails with 409 when the session is full.
-  Future<SessionParticipants> respondToRequest(
+  /// Approving fails with 409 when the session is full. The answer (one
+  /// Participant) isn't used: the participants list reloads. A rejection
+  /// can't be undone (participation.md).
+  Future<void> respondToRequest(
     String sessionId,
     String userId,
     bool approve,
-  ) => _setRequestStatus(sessionId, userId, approve ? 'joined' : 'rejected');
-
-  /// Undo of a rejection: the request is pending again.
-  Future<SessionParticipants> restoreRequest(String sessionId, String userId) =>
-      _setRequestStatus(sessionId, userId, 'pending');
-
-  Future<SessionParticipants> _setRequestStatus(
-    String sessionId,
-    String userId,
-    String status,
   ) async {
-    final json = await _api.patch(
+    await _api.patch(
       '/sessions/$sessionId/participants/$userId',
-      body: {'status': status},
+      body: {'status': approve ? 'joined' : 'rejected'},
     );
     _refresh(sessionId);
-    return SessionParticipants.fromJson(asJson(json));
   }
 
-  /// PUT /sessions/{id}/attendance {attended: {user_id: bool}}; allowed
-  /// until 48 hours after the end.
-  Future<SessionParticipants> saveAttendance(
+  /// PUT /sessions/{id}/attendance {attendance: [{user_id, attended}]}
+  /// (participation.md); allowed from the start until 48 hours after the
+  /// end. The answer lists the updated entries; the list reloads.
+  Future<void> saveAttendance(
     String sessionId,
-    Map<String, bool> attended,
+    Map<String, bool?> attended,
   ) async {
-    final json = await _api.put(
+    await _api.put(
       '/sessions/$sessionId/attendance',
-      body: {'attended': attended},
+      body: {
+        'attendance': [
+          for (final e in attended.entries)
+            {'user_id': e.key, 'attended': e.value},
+        ],
+      },
     );
     _refresh(sessionId);
-    return SessionParticipants.fromJson(asJson(json));
   }
 
-  /// POST /sessions/{id}/invitations {user_id} (source friend).
+  /// POST /sessions/{id}/invitations {user_ids} (source friend); people
+  /// already in the session or invited are skipped.
   Future<void> invite(String sessionId, String userId) async {
     await _api.post(
       '/sessions/$sessionId/invitations',
-      body: {'user_id': userId},
+      body: {
+        'user_ids': [userId],
+      },
     );
     _refresh(sessionId);
   }
@@ -523,48 +658,68 @@ final hostActionsProvider = Provider<HostActions>((ref) => HostActions(ref));
 
 // ---------------------------------------------------------------- chat
 
-/// GET /chats: my chats (session, direct, group) with at least one message,
-/// last message first. Archived chats are included (`isArchived`); message
-/// requests to me are not (see [chatRequestsProvider]).
+/// Every page of GET /chats?filter=[filter] (chats.md § GET /chats).
+Future<List<ChatRoom>> _chatPages(Ref ref, String filter) async {
+  final api = ref.watch(apiProvider);
+  final meId = (await ref.watch(meProvider.future)).id;
+  final items = await _allPages(api, '/chats', {'filter': filter});
+  return [for (final j in items) ChatRoom.fromJson(j, meId: meId)];
+}
+
+/// GET /chats `active` then `archived`: my chats, last message first, with
+/// the archived session chats after them. Message requests to me are in
+/// [chatRequestsProvider].
 final chatsProvider = FutureProvider<List<ChatRoom>>((ref) async {
-  final json = await ref.watch(apiProvider).get('/chats');
-  return asJsonList(json).map(ChatRoom.fromJson).toList();
+  final active = await _chatPages(ref, 'active');
+  final archived = await _chatPages(ref, 'archived');
+  return [...active, ...archived];
 });
 
-/// GET /chats?requests=true: pending message requests to me, each with
-/// [ChatRoom.request].
-final chatRequestsProvider = FutureProvider<List<ChatRoom>>((ref) async {
-  final json = await ref
-      .watch(apiProvider)
-      .get('/chats', query: const {'requests': 'true'});
-  return asJsonList(json).map(ChatRoom.fromJson).toList();
-});
+/// GET /chats?filter=requests: pending message requests to me.
+final chatRequestsProvider = FutureProvider<List<ChatRoom>>(
+  (ref) => _chatPages(ref, 'requests'),
+);
 
-/// GET /chats/{id}: one chat for the ChatHeader (also a new empty one).
+/// GET /chats/{id}: one chat with its members, for the ChatHeader and the
+/// read receipts.
 final chatProvider = FutureProvider.family<ChatRoom, String>((ref, id) async {
+  final meId = (await ref.watch(meProvider.future)).id;
   final json = await ref.watch(apiProvider).get('/chats/$id');
-  return ChatRoom.fromJson(asJson(json));
+  return ChatRoom.fromJson(asJson(json), meId: meId);
 });
 
-/// GET /chats/{id}/messages: oldest first; unsent messages are left out.
+/// GET /chats/{id}/messages, every page (`before` = next_cursor), oldest
+/// first. Unsent messages are left out. My messages get `read` once another
+/// member's `last_read_at` reaches them.
 final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
   ref,
   id,
 ) async {
-  final json = await ref.watch(apiProvider).get('/chats/$id/messages');
-  return asJsonList(json).map(ChatMessage.fromJson).toList();
-});
-
-/// The chat room id of a session (GET /chats/for-session/{session_id}).
-/// 403 when I neither host nor joined the session.
-final sessionChatIdProvider = FutureProvider.family<String, String>((
-  ref,
-  sessionId,
-) async {
-  final json = await ref
-      .watch(apiProvider)
-      .get('/chats/for-session/$sessionId');
-  return asJson(json)['id'] as String;
+  final api = ref.watch(apiProvider);
+  final meId = (await ref.watch(meProvider.future)).id;
+  final room = await ref.watch(chatProvider(id).future);
+  final items = <Json>[];
+  String? before;
+  do {
+    final json = await api.get(
+      '/chats/$id/messages',
+      query: {'before': ?before},
+    );
+    items.addAll(asItems(json));
+    before = nextCursorOf(json);
+  } while (before != null);
+  // Pages come newest first in the API's (sent_at, id) order: reversed,
+  // oldest first with ties kept.
+  final messages = [
+    for (final j in items.reversed) ChatMessage.fromJson(j, meId: meId),
+  ];
+  return [
+    for (final m in messages)
+      if (!m.isUnsent)
+        m.isMine
+            ? m.withStatus(room.readByOthers(m.sentAt, meId) ? 'read' : 'sent')
+            : m,
+  ];
 });
 
 /// For the Inbox tab dot: chats with unread messages (muted ones left out)
@@ -576,9 +731,8 @@ final unreadChatsCountProvider = FutureProvider<int>((ref) async {
 });
 
 /// Chat actions. Each call goes through [TikumApi] and then refreshes the
-/// chat providers. Errors are thrown as [TikumApiException]: 422 with
-/// [tooManyAttachmentsMessage] for more than ten attachments, 409 for an
-/// archived (read-only) chat, 403 when unsending someone else's message.
+/// chat providers. Errors are thrown as [TikumApiException] (e.g.
+/// `409 CHAT_ARCHIVED`, `403 MESSAGE_NOT_ALLOWED`).
 class ChatActions {
   ChatActions(this._ref);
 
@@ -586,22 +740,32 @@ class ChatActions {
 
   TikumApi get _api => _ref.read(apiProvider);
 
-  /// POST /chats/{id}/messages {content, attachments}. [text] is the
-  /// message or the caption.
+  /// A new message id (UUID v4). It names the message's Storage folder, so
+  /// attachments are uploaded under it before [send].
+  static String newMessageId() => const Uuid().v4();
+
+  /// POST /chats/{id}/messages {id, content, attachments}. [text] is the
+  /// message or the caption. A retry with the same [messageId] returns the
+  /// stored message instead of a duplicate.
   Future<ChatMessage> send(
     String chatId,
     String text, [
     List<NewAttachment> attachments = const [],
+    String? messageId,
   ]) async {
+    final content = text.trim();
     final json = await _api.post(
       '/chats/$chatId/messages',
       body: {
-        'content': text,
-        'attachments': [for (final a in attachments) a.toJson()],
+        'id': messageId ?? newMessageId(),
+        if (content.isNotEmpty) 'content': content,
+        if (attachments.isNotEmpty)
+          'attachments': [for (final a in attachments) a.toJson()],
       },
     );
     _refresh(chatId);
-    return ChatMessage.fromJson(asJson(json));
+    final meId = _ref.read(meProvider).value?.id;
+    return ChatMessage.fromJson(asJson(json), meId: meId);
   }
 
   /// POST /chats/{id}/read (call when the chat is opened).
@@ -610,18 +774,10 @@ class ChatActions {
     _refresh(chatId);
   }
 
-  /// DELETE /chats/{id}/messages/{message_id} (own messages only).
+  /// DELETE /chats/{id}/messages/{message_id} (own text messages; final).
+  /// The screen's Undo delays this call instead of reverting it.
   Future<void> unsend(String chatId, String messageId) async {
     await _api.delete('/chats/$chatId/messages/$messageId');
-    _refresh(chatId);
-  }
-
-  /// Undo of [unsend] (sample-only PATCH {unsent_at: null}).
-  Future<void> undoUnsend(String chatId, String messageId) async {
-    await _api.patch(
-      '/chats/$chatId/messages/$messageId',
-      body: const {'unsent_at': null},
-    );
     _refresh(chatId);
   }
 
@@ -649,14 +805,16 @@ class ChatActions {
     return id;
   }
 
+  /// POST /chats/{id}/members {user_ids}: adds friends to a group.
+  Future<void> addMembers(String chatId, List<String> userIds) async {
+    await _api.post('/chats/$chatId/members', body: {'user_ids': userIds});
+    _refresh(chatId);
+  }
+
   /// PATCH /chats/{id} {request_status: accepted|declined}. Accepting
-  /// moves the chat to the Messages list; declining is "Delete".
+  /// moves the chat to the Messages list; declining is "Delete" (final).
   Future<ChatRoom> respondToRequest(String chatId, bool accept) =>
       _patch(chatId, {'request_status': accept ? 'accepted' : 'declined'});
-
-  /// Undo of a deleted (declined) request: pending again.
-  Future<ChatRoom> restoreRequest(String chatId) =>
-      _patch(chatId, const {'request_status': 'pending'});
 
   /// PATCH /chats/{id} {is_muted}.
   Future<ChatRoom> mute(String chatId, bool muted) =>
@@ -665,7 +823,10 @@ class ChatActions {
   Future<ChatRoom> _patch(String chatId, Map<String, Object?> body) async {
     final json = await _api.patch('/chats/$chatId', body: body);
     _refresh(chatId);
-    return ChatRoom.fromJson(asJson(json));
+    return ChatRoom.fromJson(
+      asJson(json),
+      meId: _ref.read(meProvider).value?.id,
+    );
   }
 
   void _refresh(String chatId) {
@@ -680,20 +841,87 @@ final chatActionsProvider = Provider<ChatActions>((ref) => ChatActions(ref));
 
 // ---------------------------------------------------------------- notifications
 
-/// GET /notifications?tab=sessions|friends|system. The Sessions tab carries
-/// the computed "Needs your action" cards; Friends and System are split into
-/// New and Earlier. Every tab has the unread counts of all three tabs.
-final notificationsProvider = FutureProvider.family<NotificationsTab, String>((
-  ref,
-  tab,
-) async {
-  final json = await ref
-      .watch(apiProvider)
-      .get('/notifications', query: {'tab': tab});
-  return NotificationsTab.fromJson(asJson(json));
-});
+/// The GET /notifications query for one group of [tab]
+/// (notifications.md § GET /notifications).
+Map<String, String> notificationsQuery(
+  String tab, {
+  required bool needsAction,
+  String? cursor,
+}) => {'tab': tab, 'needs_action': '$needsAction', 'cursor': ?cursor};
 
-/// Unread notifications in all tabs (the bell dot).
+/// One tab of the Notifications screen, as the screen loads it with two
+/// calls: `needs_action=true` (every page) for "Needs your action", then the
+/// first page of `needs_action=false`; [loadMore] appends the next page.
+class NotificationsNotifier extends AsyncNotifier<NotificationsTab> {
+  NotificationsNotifier(this.tab);
+
+  /// `sessions`, `friends` or `system`.
+  final String tab;
+
+  bool _loadingMore = false;
+
+  @override
+  Future<NotificationsTab> build() async {
+    final api = ref.watch(apiProvider);
+    final needsAction = <TikumNotification>[];
+    String? cursor;
+    do {
+      final page = await _page(api, needsAction: true, cursor: cursor);
+      needsAction.addAll(page.items);
+      cursor = page.nextCursor;
+    } while (cursor != null);
+    final rest = await _page(api, needsAction: false);
+    return NotificationsTab(
+      tab: tab,
+      needsAction: needsAction,
+      items: rest.items,
+      nextCursor: rest.nextCursor,
+      unreadCounts: rest.unreadCounts,
+    );
+  }
+
+  Future<NotificationsPage> _page(
+    TikumApi api, {
+    required bool needsAction,
+    String? cursor,
+  }) async {
+    final json = await api.get(
+      '/notifications',
+      query: notificationsQuery(tab, needsAction: needsAction, cursor: cursor),
+    );
+    return NotificationsPage.fromJson(asJson(json));
+  }
+
+  /// Appends the next page of the other notifications, if there is one.
+  Future<void> loadMore() async {
+    final current = state.value;
+    final cursor = current?.nextCursor;
+    if (current == null || cursor == null || _loadingMore) return;
+    _loadingMore = true;
+    try {
+      final page = await _page(
+        ref.read(apiProvider),
+        needsAction: false,
+        cursor: cursor,
+      );
+      if (!ref.mounted) return;
+      state = AsyncData(current.withPage(page));
+    } finally {
+      _loadingMore = false;
+    }
+  }
+}
+
+/// GET /notifications?tab=sessions|friends|system, see
+/// [NotificationsNotifier]. Every tab has the unread counts of all three.
+final notificationsProvider =
+    AsyncNotifierProvider.family<
+      NotificationsNotifier,
+      NotificationsTab,
+      String
+    >(NotificationsNotifier.new);
+
+/// Unread notifications in all tabs (`unread_counts`).
 final unreadNotificationsCountProvider = FutureProvider<int>((ref) async {
   final tab = await ref.watch(notificationsProvider('sessions').future);
   return tab.unreadTotal;
@@ -715,12 +943,10 @@ class NotificationActions {
     return TikumNotification.fromJson(asJson(json));
   }
 
-  /// Marks every unread notification in [ids] read (e.g. a tab on opening).
-  Future<void> markAllRead(Iterable<String> ids) async {
-    final api = _ref.read(apiProvider);
-    for (final id in ids) {
-      await api.patch('/notifications/$id', body: const {'is_read': true});
-    }
+  /// POST /notifications/read {tab}: marks every unread notification in
+  /// [tab] read (when a tab is opened).
+  Future<void> markTabRead(String tab) async {
+    await _ref.read(apiProvider).post('/notifications/read', body: {'tab': tab});
     _ref.invalidate(notificationsProvider);
     _ref.invalidate(meProvider);
   }
@@ -742,31 +968,71 @@ final userProfileProvider = FutureProvider.family<UserProfile, String>((
   return UserProfile.fromJson(asJson(json));
 });
 
-/// GET /friends: my friends (oldest friendship first) with
-/// `next_session_label` ("Hosting Futsal 5v5 · Sun").
-final friendsListProvider = FutureProvider<List<FriendEntry>>((ref) async {
-  final json = await ref.watch(apiProvider).get('/friends');
-  return asJsonList(json).map(FriendEntry.fromJson).toList();
+/// Every page of the cursor-paginated GET [path] (conventions.md §
+/// Collections and pagination): [query] plus `cursor` from `next_cursor`.
+Future<List<Json>> _allPages(
+  TikumApi api,
+  String path, [
+  Map<String, String> query = const {},
+]) async {
+  final items = <Json>[];
+  String? cursor;
+  do {
+    final json = await api.get(path, query: {...query, 'cursor': ?cursor});
+    items.addAll(asItems(json));
+    cursor = nextCursorOf(json);
+  } while (cursor != null);
+  return items;
+}
+
+/// GET /friends (`status=accepted`, every page): my friends by name, each
+/// with `next_session`.
+final friendsListProvider = FutureProvider<List<Friendship>>((ref) async {
+  final items = await _allPages(ref.watch(apiProvider), '/friends');
+  return items.map(Friendship.fromJson).toList();
 });
 
-/// GET /friends?requests=true: pending friend requests to me.
-final friendRequestsProvider = FutureProvider<List<FriendRequest>>((ref) async {
-  final json = await ref
-      .watch(apiProvider)
-      .get('/friends', query: const {'requests': 'true'});
-  return asJsonList(json).map(FriendRequest.fromJson).toList();
+/// GET /friends?status=incoming (every page): friend requests to me,
+/// newest first.
+final friendRequestsProvider = FutureProvider<List<Friendship>>((ref) async {
+  final items = await _allPages(ref.watch(apiProvider), '/friends', const {
+    'status': 'incoming',
+  });
+  return items.map(Friendship.fromJson).toList();
 });
 
-/// GET /users?q=: people by name or username. Empty for a blank query.
+/// GET /friends?status=outgoing (every page): requests I sent, newest
+/// first. Add friends shows these people as "Requested".
+final outgoingFriendRequestsProvider = FutureProvider<List<Friendship>>((
+  ref,
+) async {
+  final items = await _allPages(ref.watch(apiProvider), '/friends', const {
+    'status': 'outgoing',
+  });
+  return items.map(Friendship.fromJson).toList();
+});
+
+/// The GET /users query for the search text [text]: `{q}`, or null when
+/// it is shorter than 2 characters once trimmed and without one leading
+/// `@` (the API answers `400 VALIDATION_FAILED` then; social.md §
+/// GET /users).
+Map<String, String>? userSearchQuery(String text) {
+  final q = text.trim();
+  final bare = q.startsWith('@') ? q.substring(1) : q;
+  if (bare.length < 2) return null;
+  return {'q': q};
+}
+
+/// GET /users?q= (first page): people by username prefix or name. Empty
+/// for a query shorter than 2 characters ([userSearchQuery]).
 final userSearchProvider = FutureProvider.family<List<UserListEntry>, String>((
   ref,
-  query,
+  text,
 ) async {
-  if (query.trim().isEmpty) return const <UserListEntry>[];
-  final json = await ref
-      .watch(apiProvider)
-      .get('/users', query: {'q': query.trim()});
-  return asJsonList(json).map(UserListEntry.fromJson).toList();
+  final query = userSearchQuery(text);
+  if (query == null) return const <UserListEntry>[];
+  final json = await ref.watch(apiProvider).get('/users', query: query);
+  return asItems(json).map(UserListEntry.fromJson).toList();
 });
 
 /// GET /users/suggestions: "People from your sessions".
@@ -774,19 +1040,39 @@ final friendSuggestionsProvider = FutureProvider<List<UserListEntry>>((
   ref,
 ) async {
   final json = await ref.watch(apiProvider).get('/users/suggestions');
-  return asJsonList(json).map(UserListEntry.fromJson).toList();
+  return asItems(json).map(UserListEntry.fromSuggestionJson).toList();
 });
 
-/// GET /blocks: people I blocked, last blocked first.
+/// GET /blocks (every page): people I blocked, last blocked first.
 final blockedUsersProvider = FutureProvider<List<BlockedUser>>((ref) async {
-  final json = await ref.watch(apiProvider).get('/blocks');
-  return asJsonList(json).map(BlockedUser.fromJson).toList();
+  final items = await _allPages(ref.watch(apiProvider), '/blocks');
+  return items.map(BlockedUser.fromJson).toList();
 });
 
-/// Friend requests, blocks and reports. Each call goes through [TikumApi]
-/// and then refreshes the providers that show people. Errors are thrown as
-/// [TikumApiException] (422 with [reportTargetError] for a report without
-/// exactly one target, 409 for a request to someone I blocked).
+/// The POST /reports body (social.md § POST /reports): one target,
+/// `hide_session` and `block_user` only when set.
+Map<String, Object?> reportBody({
+  required String reason,
+  String? details,
+  String? messageId,
+  String? sessionId,
+  String? userId,
+  bool blockUser = false,
+  bool hideSession = false,
+}) => {
+  'reason': reason,
+  'details': ?details,
+  'message_id': ?messageId,
+  'session_id': ?sessionId,
+  'user_id': ?userId,
+  if (hideSession) 'hide_session': true,
+  if (blockUser) 'block_user': true,
+};
+
+/// Friend requests, blocks and reports (social.md). Each call goes through
+/// [TikumApi] and then refreshes the providers that show people. Errors are
+/// thrown as [TikumApiException] (`409 ALREADY_FRIENDS`,
+/// `409 REQUEST_NOT_PENDING`, `404 NOT_FOUND`, `400 VALIDATION_FAILED`).
 class SocialActions {
   SocialActions(this._ref);
 
@@ -795,30 +1081,27 @@ class SocialActions {
   TikumApi get _api => _ref.read(apiProvider);
 
   /// POST /friends {user_id}. When they already asked me, this accepts.
-  Future<void> sendFriendRequest(String userId) async {
-    await _api.post('/friends', body: {'user_id': userId});
+  Future<Friendship> sendFriendRequest(String userId) async {
+    final json = await _api.post('/friends', body: {'user_id': userId});
     _refreshPeople();
+    return Friendship.fromJson(asJson(json));
   }
 
-  /// PATCH /friends/{id} {status: accepted}. [id] is the friendship id or
-  /// the other person's user id.
-  Future<void> acceptFriend(String id) async {
-    await _api.patch('/friends/$id', body: const {'status': 'accepted'});
+  /// PATCH /friends/{id} {status: accepted}: accepts the request
+  /// [friendshipId] sent to me.
+  Future<Friendship> acceptFriend(String friendshipId) async {
+    final json = await _api.patch(
+      '/friends/$friendshipId',
+      body: const {'status': 'accepted'},
+    );
     _refreshPeople();
+    return Friendship.fromJson(asJson(json));
   }
 
-  /// DELETE /friends/{id}: decline a request to me, cancel mine, or
-  /// unfriend. [id] is the friendship id or the other person's user id.
-  /// Returns the deleted row for [restoreFriendship] (Undo).
-  Future<Map<String, Object?>> declineOrRemoveFriend(String id) async {
-    final json = await _api.delete('/friends/$id');
-    _refreshPeople();
-    return Map<String, Object?>.from(asJson(json));
-  }
-
-  /// Undo of [declineOrRemoveFriend] (sample-only POST /friends {restore}).
-  Future<void> restoreFriendship(Map<String, Object?> row) async {
-    await _api.post('/friends', body: {'restore': row});
+  /// DELETE /friends/{id}: declines a request to me, cancels mine, or
+  /// unfriends. Nobody is notified and it can't be undone.
+  Future<void> declineOrRemoveFriend(String friendshipId) async {
+    await _api.delete('/friends/$friendshipId');
     _refreshPeople();
   }
 
@@ -829,30 +1112,18 @@ class SocialActions {
     return BlockedUser.fromJson(asJson(json));
   }
 
-  /// DELETE /blocks/{user_id}. Returns the removed block for
-  /// [restoreBlock] (Undo).
-  Future<BlockedUser> unblock(String userId) async {
-    final json = await _api.delete('/blocks/$userId');
-    _refreshPeople();
-    return BlockedUser.fromJson(asJson(json));
-  }
-
-  /// Undo of [unblock]: blocks again with the original date.
-  Future<void> restoreBlock(BlockedUser block) async {
-    await _api.post(
-      '/blocks',
-      body: {
-        'user_id': block.userId,
-        'created_at': timeToJson(block.createdAt),
-      },
-    );
+  /// DELETE /blocks/{user_id}. Nothing the block removed comes back.
+  Future<void> unblock(String userId) async {
+    await _api.delete('/blocks/$userId');
     _refreshPeople();
   }
 
-  /// POST /reports. Pass exactly one of [messageId], [sessionId] and
-  /// [userId]. [alsoBlock] blocks the reported user, the session's host or
-  /// the message's sender; [hideSession] (session reports) hides the
-  /// session from Home and search.
+  /// POST /reports with [reason] (a code of social.md § POST /reports for
+  /// the target type). Pass exactly one of [messageId], [sessionId] and
+  /// [userId]. [hideSession] (session reports) hides the session from Home
+  /// and search. [alsoBlock] blocks the reported user (`block_user`, user
+  /// reports), or for a message report the sender [blockUserId] with
+  /// POST /blocks afterwards (the API blocks only on user reports).
   Future<void> report({
     required String reason,
     String? details,
@@ -860,21 +1131,27 @@ class SocialActions {
     String? sessionId,
     String? userId,
     bool alsoBlock = false,
+    String? blockUserId,
     bool hideSession = false,
   }) async {
     await _api.post(
       '/reports',
-      body: {
-        'reason': reason,
-        'details': ?details,
-        'message_id': ?messageId,
-        'session_id': ?sessionId,
-        'user_id': ?userId,
-        'also_block': alsoBlock,
-        'hide_session': hideSession,
-      },
+      body: reportBody(
+        reason: reason,
+        details: details,
+        messageId: messageId,
+        sessionId: sessionId,
+        userId: userId,
+        blockUser: alsoBlock && userId != null,
+        hideSession: hideSession && sessionId != null,
+      ),
     );
-    if (alsoBlock) _refreshPeople();
+    final blockId = blockUserId;
+    if (alsoBlock && userId == null && blockId != null) {
+      await block(blockId);
+    } else if (alsoBlock) {
+      _refreshPeople();
+    }
     if (hideSession) {
       _ref.invalidate(homeFeedProvider);
       _ref.invalidate(sessionSearchProvider);
@@ -887,6 +1164,7 @@ class SocialActions {
     _ref.invalidate(userProfileProvider);
     _ref.invalidate(friendsListProvider);
     _ref.invalidate(friendRequestsProvider);
+    _ref.invalidate(outgoingFriendRequestsProvider);
     _ref.invalidate(friendsProvider);
     _ref.invalidate(userSearchProvider);
     _ref.invalidate(friendSuggestionsProvider);
@@ -907,13 +1185,20 @@ final socialActionsProvider = Provider<SocialActions>(
 
 // ---------------------------------------------------------------- settings
 
-/// GET /me/notification-settings: one push toggle per type.
+/// GET /me/notification-settings: `{items}`, one push toggle per type.
 final notificationSettingsProvider = FutureProvider<List<NotificationSetting>>((
   ref,
 ) async {
   final json = await ref.watch(apiProvider).get('/me/notification-settings');
-  return asJsonList(json).map(NotificationSetting.fromJson).toList();
+  return asItems(json).map(NotificationSetting.fromJson).toList();
 });
+
+/// The PUT /me/notification-settings body: `{items: [{type, is_enabled}]}`.
+Map<String, Object?> notificationSettingsBody(
+  List<NotificationSetting> settings,
+) => {
+  'items': [for (final s in settings) s.toJson()],
+};
 
 /// The keys kept in [displayPrefsProvider] (its allowList; reading any
 /// other key throws).
@@ -995,8 +1280,8 @@ final themeProvider = NotifierProvider<ThemeNotifier, String>(
 );
 
 /// Profile, settings and account actions. Errors are thrown as
-/// [TikumApiException] (422 with [usernameTakenError], [weakPasswordError]
-/// or [wrongCurrentPasswordError]).
+/// [TikumApiException] (`409 USERNAME_TAKEN` with [usernameTakenError]).
+/// The password is changed in Supabase Auth (`AuthNotifier.changePassword`).
 class SettingsActions {
   SettingsActions(this._ref);
 
@@ -1004,48 +1289,43 @@ class SettingsActions {
 
   TikumApi get _api => _ref.read(apiProvider);
 
-  /// POST /feedback {topic, message} from Help & feedback.
+  /// POST /feedback {topic, message} from Help & feedback. Sample-only:
+  /// the API has no feedback route yet.
   Future<void> sendFeedback(String topic, String message) =>
       _api.post('/feedback', body: {'topic': topic, 'message': message});
 
-  /// PATCH /me with the given fields only. [photoPath]: pass an asset path,
-  /// or null to remove the photo; omit to keep it.
+  /// PATCH /me with the given fields only (me.md § PATCH /me). [photoPath]:
+  /// pass an asset path, or null to remove the photo; omit to keep it.
   Future<Me> updateProfile({
     String? name,
     String? username,
     Object? photoPath = _unset,
-    List<String>? interestSlugs,
-    int? homeAreaId,
+    List<int>? interestCategoryIds,
+    String? homeDistrictCode,
     String? messagePermission,
   }) => _patchMe({
     'name': ?name,
     'username': ?username,
     if (!identical(photoPath, _unset)) 'photo_path': photoPath as String?,
-    'interest_slugs': ?interestSlugs,
-    'home_area_id': ?homeAreaId,
+    'interest_category_ids': ?interestCategoryIds,
+    'home_district_code': ?homeDistrictCode,
     'message_permission': ?messagePermission,
   });
 
-  /// PUT /me/notification-settings with the changed rows.
+  /// PUT /me/notification-settings {items} with the changed rows; the
+  /// answer is the full list.
   Future<List<NotificationSetting>> updateSettings(
     List<NotificationSetting> settings,
   ) async {
     final json = await _api.put(
       '/me/notification-settings',
-      body: {
-        'settings': [for (final s in settings) s.toJson()],
-      },
+      body: notificationSettingsBody(settings),
     );
     _ref.invalidate(notificationSettingsProvider);
-    return asJsonList(json).map(NotificationSetting.fromJson).toList();
+    return asItems(json).map(NotificationSetting.fromJson).toList();
   }
 
-  /// POST /me/password {current, new}.
-  Future<void> changePassword(String current, String next) async {
-    await _api.post('/me/password', body: {'current': current, 'new': next});
-  }
-
-  /// DELETE /me (sample: returns ok; the caller signs out).
+  /// DELETE /me (me.md § DELETE /me): `204`; the caller signs out after.
   Future<void> deleteAccount() async {
     await _api.delete('/me');
   }
@@ -1053,8 +1333,8 @@ class SettingsActions {
   Future<Me> _patchMe(Map<String, Object?> body) async {
     final me = await _ref.read(meProvider.notifier).patch(body);
     _ref.invalidate(userProfileProvider);
-    if (body.containsKey('interest_slugs') ||
-        body.containsKey('home_area_id')) {
+    if (body.containsKey('interest_category_ids') ||
+        body.containsKey('home_district_code')) {
       _ref.invalidate(homeFeedProvider);
       _ref.invalidate(sessionSearchProvider);
     }

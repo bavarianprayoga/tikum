@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
+import 'package:uuid/uuid.dart';
 
-import '../../core/models/models.dart' show Area, Place;
+import '../../core/config.dart';
+import '../../core/models/models.dart'
+    show Area, GeoPoint, PlaceDetails, PlaceSuggestion;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -15,22 +22,37 @@ import '../../core/widgets/labels.dart';
 import 'create_widgets.dart';
 
 /// The result of the location flow (Figma 6e-6h): the `sessions` columns
-/// place_name, address, area_id and location_note.
+/// place_name, address, area_id, location_note, place_id and location.
 class PickedLocation {
   const PickedLocation({
     required this.placeName,
     required this.address,
     required this.area,
     this.locationNote,
+    this.placeId,
+    this.location,
   });
 
-  factory PickedLocation.fromPlace(Place p) =>
-      PickedLocation(placeName: p.name, address: p.address, area: p.area);
+  /// A searched venue (GET /places/{place_id}). Without a matched area the
+  /// nearest of `nearby_areas` is preselected; the host can change it.
+  factory PickedLocation.fromDetails(PlaceDetails d) => PickedLocation(
+    placeName: d.name,
+    address: d.address,
+    area: d.area ?? d.nearbyAreas.firstOrNull ?? Area.none,
+    placeId: d.placeId,
+    location: d.location,
+  );
 
   final String placeName;
   final String address;
   final Area area;
   final String? locationNote;
+
+  /// Google place id; null for a dropped pin.
+  final String? placeId;
+
+  /// The pin; null only for a location saved before pins existed.
+  final GeoPoint? location;
 
   PickedLocation copyWith({
     String? placeName,
@@ -42,18 +64,32 @@ class PickedLocation {
     address: address ?? this.address,
     area: area ?? this.area,
     locationNote: locationNote ?? this.locationNote,
+    placeId: placeId,
+    location: location,
   );
 }
 
-/// The venue under the pin when nothing was picked yet ("current
-/// location"): the first sample place.
-Future<PickedLocation?> _currentLocation(WidgetRef ref) async {
-  final places = await ref.read(placesProvider('').future);
-  return places.isEmpty ? null : PickedLocation.fromPlace(places.first);
+/// Where the pin starts without a picked location: central Jakarta Selatan
+/// (the app has no geolocation package).
+const GeoPoint _defaultPoint = (lat: -6.2615, lng: 106.8106);
+
+LatLng _latLng(GeoPoint p) => LatLng(p.lat, p.lng);
+
+/// A dropped pin at [point] (GET /places/reverse-geocode). The venue name
+/// is typed on the details screen.
+Future<PickedLocation> _pinAt(WidgetRef ref, GeoPoint point) async {
+  final lookup = await ref.read(pinLookupProvider(point).future);
+  return PickedLocation(
+    placeName: '',
+    address: lookup.address ?? '',
+    area: lookup.area ?? lookup.nearbyAreas.firstOrNull ?? Area.none,
+    location: point,
+  );
 }
 
-/// "Google" attribution, PJS Bold 12 Ink muted. It sits on the map, which
-/// is dark in both modes, so it keeps the dark palette.
+/// "Google" attribution, PJS Bold 12 Ink muted, for the static map (the
+/// real map draws its own logo). It sits on the map, which is dark in both
+/// modes, so it keeps the dark palette.
 Widget _googleLabel() => ExcludeSemantics(
   child: Text(
     'Google',
@@ -66,24 +102,30 @@ Widget _googleLabel() => ExcludeSemantics(
 
 // ---------------------------------------------------------------- 6g
 
-/// Sheet "Area for this pin" (6g). Returns the chosen area.
-Future<Area?> showAreaSheet(BuildContext context, Area current) {
+/// Sheet "Area for this pin" (6g): the 6 areas nearest [point]
+/// (GET /areas/nearby). Returns the chosen area.
+Future<Area?> showAreaSheet(
+  BuildContext context,
+  Area current,
+  GeoPoint? point,
+) {
   return showTikumSheet<Area>(
     context,
-    builder: (_) => _AreaSheet(current: current),
+    builder: (_) => _AreaSheet(current: current, point: point),
   );
 }
 
 class _AreaSheet extends ConsumerWidget {
-  const _AreaSheet({required this.current});
+  const _AreaSheet({required this.current, required this.point});
 
   final Area current;
+  final GeoPoint? point;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final near = current.id == Area.none.id ? null : current.id;
-    final async = ref.watch(areasNearProvider(near));
-    final areas = async.value;
+    final p = point;
+    final async = p == null ? null : ref.watch(areasNearbyProvider(p));
+    final areas = async?.value;
 
     final Widget content;
     if (areas != null) {
@@ -109,7 +151,7 @@ class _AreaSheet extends ConsumerWidget {
           ),
         ),
       );
-    } else if (async.hasError) {
+    } else if (async == null || async.hasError) {
       content = const TikumEmptyState(
         icon: TikumIcons.alert,
         title: "Couldn't load the areas",
@@ -134,7 +176,9 @@ class _AreaSheet extends ConsumerWidget {
 // ---------------------------------------------------------------- 6e
 
 /// Full-screen map with the pin in the centre and the venue sheet (6e).
-/// Pops with the [PickedLocation] confirmed on the details screen.
+/// With a Maps key the map is Google Maps: the host moves the map under the
+/// pin, and the spot is looked up once the map stops. Pops with the
+/// [PickedLocation] confirmed on the details screen.
 class LocationMapScreen extends ConsumerStatefulWidget {
   const LocationMapScreen({super.key, this.initial});
 
@@ -146,18 +190,58 @@ class LocationMapScreen extends ConsumerStatefulWidget {
 
 class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
   PickedLocation? _picked;
+  GoogleMapController? _map;
+
+  /// The camera centre while the host moves the map.
+  GeoPoint? _center;
+
+  /// Set before the app moves the camera itself (a searched place), so the
+  /// stop that follows doesn't replace the place with a dropped pin.
+  bool _ignoreNextIdle = false;
 
   @override
   void initState() {
     super.initState();
     _picked = widget.initial;
+    // The first camera stop is the start position, not a move.
+    _ignoreNextIdle = true;
     if (_picked == null) _useCurrentLocation();
   }
 
+  @override
+  void dispose() {
+    _map?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _lookUp(GeoPoint point) async {
+    try {
+      final pin = await _pinAt(ref, point);
+      if (mounted) setState(() => _picked = pin);
+    } on TikumApiException catch (e) {
+      if (mounted) showTikumToast(context, e.message);
+    }
+  }
+
+  void _moveCamera(GeoPoint point) {
+    final map = _map;
+    if (map == null) return;
+    _ignoreNextIdle = true;
+    map.animateCamera(CameraUpdate.newLatLng(_latLng(point)));
+  }
+
   Future<void> _useCurrentLocation() async {
-    final current = await _currentLocation(ref);
-    if (!mounted || current == null) return;
-    setState(() => _picked = current);
+    _moveCamera(_defaultPoint);
+    await _lookUp(_defaultPoint);
+  }
+
+  void _onCameraIdle() {
+    if (_ignoreNextIdle) {
+      _ignoreNextIdle = false;
+      return;
+    }
+    final center = _center;
+    if (center != null) _lookUp(center);
   }
 
   Future<void> _openSearch() async {
@@ -166,12 +250,14 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     );
     if (!mounted || result == null) return;
     setState(() => _picked = result);
+    final location = result.location;
+    if (location != null) _moveCamera(location);
   }
 
   Future<void> _changeArea() async {
     final picked = _picked;
     if (picked == null) return;
-    final area = await showAreaSheet(context, picked.area);
+    final area = await showAreaSheet(context, picked.area, picked.location);
     if (!mounted || area == null) return;
     setState(() => _picked = picked.copyWith(area: area));
   }
@@ -187,6 +273,34 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     context.pop(result);
   }
 
+  Widget _mapView(BuildContext context) {
+    // Only while this screen is on top: on web the map is an HTML element
+    // that keeps taking clicks under the screens pushed over it (search,
+    // details). Coming back builds a new map at the picked spot.
+    final onTop = ModalRoute.of(context)?.isCurrent ?? true;
+    if (!Env.hasMaps || !onTop) {
+      _map = null; // the old map's controller goes with it
+      return const TikumMapView(showAttribution: false);
+    }
+    return GoogleMap(
+      initialCameraPosition: CameraPosition(
+        target: _latLng(_picked?.location ?? _center ?? _defaultPoint),
+        zoom: 16,
+      ),
+      onMapCreated: (c) {
+        _map = c;
+        // Its first stop is the start position, not a move.
+        _ignoreNextIdle = true;
+      },
+      onCameraMove: (p) =>
+          _center = (lat: p.target.latitude, lng: p.target.longitude),
+      onCameraIdle: _onCameraIdle,
+      myLocationButtonEnabled: false,
+      zoomControlsEnabled: false,
+      mapToolbarEnabled: false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final picked = _picked;
@@ -195,27 +309,33 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const TikumMapView(showAttribution: false),
-          Center(
-            child: Transform.translate(
-              offset: Offset(
-                0,
-                TikumMapPin.height / 2 - TikumMapPin.tipOffset.dy,
+          _mapView(context),
+          IgnorePointer(
+            child: Center(
+              child: Transform.translate(
+                offset: Offset(
+                  0,
+                  TikumMapPin.height / 2 - TikumMapPin.tipOffset.dy,
+                ),
+                child: const TikumMapPin(),
               ),
-              child: const TikumMapPin(),
             ),
           ),
           Positioned(
             left: 0,
             right: 0,
             top: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(13, 8, 16, 0),
-                child: TikumMapSearchBar(
-                  onBack: () => context.pop(),
-                  onTap: _openSearch,
+            // On web the map is an HTML element that would take the
+            // clicks meant for the widgets drawn over it.
+            child: PointerInterceptor(
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(13, 8, 16, 0),
+                  child: TikumMapSearchBar(
+                    onBack: () => context.pop(),
+                    onTap: _openSearch,
+                  ),
                 ),
               ),
             ),
@@ -224,35 +344,39 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 13, 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      _googleLabel(),
-                      const Spacer(),
-                      TikumIconButton(
-                        icon: TikumIcons.locate,
-                        semanticLabel: 'Use current location',
-                        onPressed: _useCurrentLocation,
-                      ),
-                    ],
+            child: PointerInterceptor(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 13, 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (!Env.hasMaps) _googleLabel(),
+                        const Spacer(),
+                        TikumIconButton(
+                          icon: TikumIcons.locate,
+                          semanticLabel: 'Use current location',
+                          onPressed: _useCurrentLocation,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                if (picked != null)
-                  TikumVenueSheetBody(
-                    placeName: picked.placeName,
-                    address: picked.address.isEmpty ? null : picked.address,
-                    areaName: picked.area.name,
-                    areaDetail: areaDistrictCity(picked.area),
-                    onChangeArea: _changeArea,
-                    onUse: _use,
-                  ),
-              ],
+                  if (picked != null)
+                    TikumVenueSheetBody(
+                      placeName: picked.placeName.isEmpty
+                          ? 'Dropped pin'
+                          : picked.placeName,
+                      address: picked.address.isEmpty ? null : picked.address,
+                      areaName: picked.area.name,
+                      areaDetail: areaDistrictCity(picked.area),
+                      onChangeArea: _changeArea,
+                      onUse: _use,
+                    ),
+                ],
+              ),
             ),
           ),
         ],
@@ -263,7 +387,9 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
 
 // ---------------------------------------------------------------- 6f
 
-/// Place search (6f). Pops with the chosen place as a [PickedLocation].
+/// Place search (6f): Google Places through the API, one session token per
+/// search (reference-data.md § GET /places/autocomplete). Pops with the
+/// chosen place as a [PickedLocation].
 class LocationSearchScreen extends ConsumerStatefulWidget {
   const LocationSearchScreen({super.key});
 
@@ -274,24 +400,63 @@ class LocationSearchScreen extends ConsumerStatefulWidget {
 
 class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
   final _controller = TextEditingController();
+  final String _sessionToken = const Uuid().v4();
+  Timer? _debounce;
   String _query = '';
+  bool _picking = false;
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
+  /// Searches after a short pause, not on every keystroke.
+  void _onChanged(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _query = text);
+    });
+  }
+
   Future<void> _useCurrentLocation() async {
-    final current = await _currentLocation(ref);
-    if (!mounted || current == null) return;
-    context.pop(current);
+    try {
+      final pin = await _pinAt(ref, _defaultPoint);
+      if (mounted) context.pop(pin);
+    } on TikumApiException catch (e) {
+      if (mounted) showTikumToast(context, e.message);
+    }
+  }
+
+  /// GET /places/{place_id} with the search's token, which ends the search.
+  Future<void> _pick(PlaceSuggestion s) async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      final details = await fetchPlaceDetails(
+        ref.read(apiProvider),
+        s.placeId,
+        sessionToken: _sessionToken,
+      );
+      if (mounted) context.pop(PickedLocation.fromDetails(details));
+    } on TikumApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _picking = false);
+      showTikumToast(context, e.message);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final async = ref.watch(placesProvider(_query.trim()));
-    final places = async.value;
+    final q = _query.trim();
+    final async = q.length < 3
+        ? null
+        : ref.watch(
+            placeSuggestionsProvider((q: q, sessionToken: _sessionToken)),
+          );
+    final places = async?.value;
+    final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     return Scaffold(
       body: SafeArea(
@@ -304,7 +469,7 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
                 controller: _controller,
                 autofocus: true,
                 onBack: () => context.pop(),
-                onChanged: (text) => setState(() => _query = text),
+                onChanged: _onChanged,
               ),
             ),
             Expanded(
@@ -317,12 +482,22 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
                     onTap: _useCurrentLocation,
                   ),
                   const TikumDivider(),
-                  if (places != null) ...[
+                  if (async == null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text('Type at least 3 letters', style: muted),
+                    )
+                  else if (places != null) ...[
                     for (final p in places)
                       TikumPlaceRow(
-                        title: p.name,
-                        subtitle: p.subtitle,
-                        onTap: () => context.pop(PickedLocation.fromPlace(p)),
+                        title: p.primaryText,
+                        subtitle: p.secondaryText,
+                        onTap: () => _pick(p),
+                      ),
+                    if (places.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Text('No places found', style: muted),
                       ),
                   ] else if (async.hasError)
                     const TikumEmptyState(
@@ -335,16 +510,6 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
                       child: Center(
                         child: CircularProgressIndicator(
                           color: TikumColors.accent,
-                        ),
-                      ),
-                    ),
-                  if (places != null && places.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Text(
-                        'No places found',
-                        style: TikumText.body13.copyWith(
-                          color: context.colors.inkMuted,
                         ),
                       ),
                     ),
@@ -406,7 +571,7 @@ class _LocationDetailsScreenState extends State<LocationDetailsScreen> {
   }
 
   Future<void> _changeArea() async {
-    final area = await showAreaSheet(context, _area);
+    final area = await showAreaSheet(context, _area, widget.initial.location);
     if (!mounted || area == null) return;
     setState(() => _area = area);
   }
@@ -424,6 +589,8 @@ class _LocationDetailsScreenState extends State<LocationDetailsScreen> {
         address: _address.text.trim(),
         area: _area,
         locationNote: note.isEmpty ? null : note,
+        placeId: widget.initial.placeId,
+        location: widget.initial.location,
       ),
     );
   }
@@ -438,7 +605,10 @@ class _LocationDetailsScreenState extends State<LocationDetailsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,
           children: [
-            TikumMapPreview(onMovePin: () => context.pop()),
+            TikumMapPreview(
+              center: widget.initial.location,
+              onMovePin: () => context.pop(),
+            ),
             TikumTextField(
               label: 'Venue name',
               controller: _name,

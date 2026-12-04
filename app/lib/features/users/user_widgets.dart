@@ -1,9 +1,10 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
-import '../../core/models/models.dart' show Session;
-import '../../core/providers.dart' show TikumApiException;
+import '../../core/models/models.dart' show SessionSummary;
+import '../../core/providers.dart' show TikumApiException, sessionProvider;
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
@@ -92,15 +93,18 @@ class TappableRow extends StatelessWidget {
 }
 
 /// A session someone hosts, as a TikumSessionListRow (profile "Hosting").
-/// Future days show the date ("Sat 15 Nov") under the start time.
-class HostedSessionRow extends StatelessWidget {
+/// Future days show the date ("Sat 15 Nov") under the start time. Profiles
+/// embed a SessionSummary, so the row reads the full Session (fee, spots)
+/// and shows once it has loaded.
+class HostedSessionRow extends ConsumerWidget {
   const HostedSessionRow({super.key, required this.session});
 
-  final Session session;
+  final SessionSummary session;
 
   @override
-  Widget build(BuildContext context) {
-    final s = session;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(sessionProvider(session.id)).value;
+    if (s == null) return const SizedBox.shrink();
     final status = listStatusOf(s);
     final String until;
     if (status == TikumListStatus.ended) {

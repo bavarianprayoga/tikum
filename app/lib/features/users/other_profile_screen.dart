@@ -34,7 +34,7 @@ class OtherProfileScreen extends ConsumerWidget {
 
     final async = ref.watch(userProfileProvider(userId));
     final profile = async.value;
-    if (profile != null && profile.isMe) return const ProfileScreen();
+    if (profile != null && profile.id == meId) return const ProfileScreen();
 
     final Widget body;
     if (profile != null) {
@@ -69,19 +69,13 @@ class _ProfileBody extends ConsumerWidget {
   Future<void> _unfriend(BuildContext context, WidgetRef ref) async {
     final name = profile.firstName;
     if (!await confirmUnfriend(context, name) || !context.mounted) return;
-    final social = ref.read(socialActionsProvider);
-    Map<String, Object?>? row;
+    final friendshipId = profile.friendshipId;
+    if (friendshipId == null) return;
+    // DELETE /friends/{id} can't be undone (social.md).
     await runWithToast(
       context,
-      () async => row = await social.declineOrRemoveFriend(profile.id),
+      () => ref.read(socialActionsProvider).declineOrRemoveFriend(friendshipId),
       message: 'You unfriended $name',
-      actionLabel: 'Undo',
-      onAction: () {
-        final deleted = row;
-        if (deleted != null) {
-          social.restoreFriendship(deleted).catchError((Object _) {});
-        }
-      },
     );
   }
 

@@ -207,6 +207,13 @@ String _joinNames(List<String> names) {
 String _participantsCaption(Session s) {
   final String text;
   final hostFirst = s.host.firstName;
+  // friends_going includes the host when they are a friend; the host has
+  // their own line below.
+  final friendNames = [
+    for (final p in s.friendsGoing)
+      if (p.id != s.host.id) p.firstName,
+  ];
+  final friendCount = s.friendsGoingCount - (s.host.isFriend ? 1 : 0);
   if (s.isJoined || s.isHost) {
     final names = <String>['You'];
     final hostGoing =
@@ -220,9 +227,12 @@ String _participantsCaption(Session s) {
     } else {
       text = 'Only you so far';
     }
-  } else if (s.friendsGoing.isNotEmpty) {
-    final names = _joinNames(s.friendsGoing);
-    text = s.friendsGoing.length == 1
+  } else if (friendNames.isNotEmpty) {
+    final extra = friendCount - friendNames.length;
+    final names = extra > 0
+        ? '${friendNames.join(', ')} +$extra'
+        : _joinNames(friendNames);
+    text = friendNames.length == 1 && extra <= 0
         ? '$names (friend) is going'
         : '$names (friends) are going';
   } else if (s.host.isFriend &&
@@ -461,14 +471,11 @@ class _SessionDetailBody extends ConsumerWidget {
     final v = _viewOf(s);
     final me = ref.watch(meProvider).value;
 
-    // A reschedule invitation may come from a replaced session (host changed
-    // an important detail): the old session carries the note.
-    final from = s.rescheduledFrom;
-    final watchOld =
-        _invitedByReschedule(s) &&
-        (v == _View.invited || v == _View.invitationExpired);
-    final oldSession = (from != null && watchOld)
-        ? ref.watch(sessionProvider(from.id)).value
+    // A replaced session's banner names the new values ("Dimas changed the
+    // venue to GOR Cilandak."), so it reads the replacement.
+    final to = s.rescheduledTo;
+    final replacement = (to != null && s.isReplaced)
+        ? ref.watch(sessionProvider(to.id)).value
         : null;
 
     final hideDetails = v == _View.invited && _invitedByReschedule(s);
@@ -479,7 +486,7 @@ class _SessionDetailBody extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
-          ..._topNotices(context, s, v, oldSession),
+          ..._topNotices(context, s, v, replacement),
           _ticket(s, v),
           TikumFeeSummary(
             label: feeSummaryLabel(s),
@@ -487,7 +494,12 @@ class _SessionDetailBody extends ConsumerWidget {
             detail: feeSummaryDetail(s),
           ),
           if (!hideDetails) ...[_participants(s, me?.id), _about(s)],
-          ..._bottomNotices(s, v, me?.attendedCount, me?.joinedCount),
+          ..._bottomNotices(
+            s,
+            v,
+            me?.attendedCount,
+            me?.attendanceRecordedCount,
+          ),
           if (!s.isHost)
             Align(
               alignment: Alignment.centerLeft,
@@ -514,7 +526,7 @@ class _SessionDetailBody extends ConsumerWidget {
     BuildContext context,
     Session s,
     _View v,
-    Session? oldSession,
+    Session? replacement,
   ) {
     final host = s.host.firstName;
     final from = s.rescheduledFrom;
@@ -534,8 +546,9 @@ class _SessionDetailBody extends ConsumerWidget {
       case _View.invited:
       case _View.invitationExpired:
         if (_invitedByReschedule(s)) {
-          final replaceNote = oldSession?.replaceNote;
-          final replaced = replaceNote != null;
+          // This is the new session: its replacement_changes compare it
+          // with the one it replaced.
+          final replaced = s.isReplacement;
           return [
             TikumNotice(
               tone: TikumTone.neutral,
@@ -544,7 +557,7 @@ class _SessionDetailBody extends ConsumerWidget {
                   ? '$host changed this session'
                   : '$host rescheduled this session',
               body: replaced
-                  ? replaceNote
+                  ? replacementNote(host, s.replacementChanges, s)
                   : "${dayLabel(from!.startTime)} didn't reach the minimum "
                         'of ${s.minParticipants} people.',
               linkLabel: 'View old session ›',
@@ -578,7 +591,7 @@ class _SessionDetailBody extends ConsumerWidget {
                 ? 'This session was replaced'
                 : 'This session was rescheduled',
             body: s.isReplaced
-                ? s.replaceNote
+                ? replacementNote(host, s.replacementChanges, replacement)
                 : "${dayLabel(s.startTime)} didn't reach the minimum of "
                       '${s.minParticipants} people.',
             linkLabel: to == null ? null : 'View new session',
@@ -610,7 +623,12 @@ class _SessionDetailBody extends ConsumerWidget {
     }
   }
 
-  List<Widget> _bottomNotices(Session s, _View v, int? attended, int? joined) {
+  List<Widget> _bottomNotices(
+    Session s,
+    _View v,
+    int? attended,
+    int? recorded,
+  ) {
     final host = s.host.firstName;
 
     TikumNotice neutral(TikumIcons icon, String title, String body) =>
@@ -623,8 +641,8 @@ class _SessionDetailBody extends ConsumerWidget {
 
     TikumNotice? privacyNotice() {
       if (s.isRequestPrivacy) {
-        final stats = (attended != null && joined != null)
-            ? ' ($attended of $joined)'
+        final stats = (attended != null && recorded != null)
+            ? ' ($attended of $recorded)'
             : '';
         return neutral(
           TikumIcons.shieldCheck,

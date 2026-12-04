@@ -1,5 +1,5 @@
 [
-  {"user_id": "u-andre", "context": "Joined your Coffee Cupping"},
-  {"user_id": "u-dita", "context": "Joined your Coffee Cupping"},
-  {"user_id": "u-lina", "context": "Hosts Padel for Beginners"}
+  {"user_id": "u-andre", "shared_session_count": 2, "last_shared_session_id": "s3"},
+  {"user_id": "u-dita", "shared_session_count": 1, "last_shared_session_id": "s3"},
+  {"user_id": "u-lina", "shared_session_count": 1, "last_shared_session_id": "s9"}
 ]

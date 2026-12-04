@@ -2,21 +2,17 @@ import '../format.dart';
 import 'json.dart';
 import 'profile_summary.dart';
 
-/// Row of `blocks` with the blocked person embedded (GET /blocks).
+/// A block of mine (social.md § GET /blocks, POST /blocks): `{user,
+/// created_at}`.
 class BlockedUser {
-  const BlockedUser({
-    required this.id,
-    required this.user,
-    required this.createdAt,
-  });
+  const BlockedUser({required this.user, required this.createdAt});
 
   factory BlockedUser.fromJson(Json json) => BlockedUser(
-    id: json['id'] as String,
     user: ProfileSummary.fromJson(asJson(json['user'])),
     createdAt: parseTime(json['created_at']),
   );
 
-  final String id;
+  /// The blocked person.
   final ProfileSummary user;
 
   /// When the block was made.
@@ -27,10 +23,5 @@ class BlockedUser {
   /// "Blocked on 2 Nov".
   String get blockedOnText => blockedOnLabel(createdAt);
 
-  Json toJson() => {
-    'id': id,
-    'blocked_id': user.id,
-    'user': user.toJson(),
-    'created_at': timeToJson(createdAt),
-  };
+  Json toJson() => {'user': user.toJson(), 'created_at': timeToJson(createdAt)};
 }

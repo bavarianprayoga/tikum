@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,7 +7,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/models/models.dart'
-    show ChatMessage, ChatRoom, MessageAttachment, NewAttachment;
+    show ChatMessage, ChatRoom, MessageAttachment, NewAttachment, Session;
+import '../../core/api/chat_live.dart';
+import '../../core/api/media_uploader.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
@@ -51,7 +55,7 @@ TikumMediaItem _mediaItem(String path, bool isVideo, int? seconds) =>
     );
 
 TikumMediaItem _attachmentItem(MessageAttachment a) =>
-    _mediaItem(a.filePath, a.isVideo, a.durationSeconds);
+    _mediaItem(a.imagePath, a.isVideo, a.durationSeconds);
 
 TikumMediaItem _pickedItem(NewAttachment a) =>
     _mediaItem(a.filePath, a.isVideo, a.durationSeconds);
@@ -75,20 +79,44 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final List<NewAttachment> _picked = [];
   bool _sending = false;
 
+  /// Messages unsent on screen whose DELETE waits for the Undo toast to
+  /// pass (chats.md: unsending is final, so Undo delays the request).
+  final Map<String, Timer> _unsending = {};
+
+  /// Removes the Realtime channel of this chat (null on sample data).
+  void Function()? _unwatch;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref
-          .read(chatActionsProvider)
-          .markRead(widget.chatId)
-          .catchError((Object _) {});
+      _markRead();
+      // realtime.md: a change (or a resubscribe, which replays nothing) is
+      // a signal to reload through the API; reading marks the room read.
+      _unwatch = ref.read(chatLiveProvider)?.watch(widget.chatId, () {
+        if (mounted) _markRead();
+      });
     });
   }
 
+  /// POST /chats/{id}/read, which also reloads the room and its messages.
+  void _markRead() => ref
+      .read(chatActionsProvider)
+      .markRead(widget.chatId)
+      .catchError((Object _) {});
+
   @override
   void dispose() {
+    _unwatch?.call();
+    // Leaving the chat sends the unsends still waiting.
+    for (final e in _unsending.entries) {
+      e.value.cancel();
+      ref
+          .read(chatActionsProvider)
+          .unsend(widget.chatId, e.key)
+          .catchError((Object _) {});
+    }
     _text.dispose();
     _scroll.dispose();
     super.dispose();
@@ -135,6 +163,39 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   // ------------------------------------------------------------ attachments
 
+  /// Live: a device photo sent at once with the typed caption. The message
+  /// id comes first: it's part of the upload path (chats.md, uploads.md),
+  /// and a retried send with it can't duplicate the message.
+  Future<void> _sendDevicePhoto(MediaUploader uploader) async {
+    final image = await uploader.pickImage();
+    if (image == null || !mounted) return;
+    setState(() => _sending = true);
+    final messageId = ChatActions.newMessageId();
+    try {
+      final path = await uploader.upload(
+        image,
+        purpose: 'chat_media',
+        fields: {'chat_room_id': widget.chatId, 'message_id': messageId},
+      );
+      await ref
+          .read(chatActionsProvider)
+          .send(
+            widget.chatId,
+            _text.text,
+            [NewAttachment.photo(path)],
+            messageId,
+          );
+      if (!mounted) return;
+      _text.clear();
+      setState(() => _sending = false);
+      _scrollToBottom();
+    } on TikumApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _sending = false);
+      showTikumToast(context, e.message);
+    }
+  }
+
   Future<void> _openAttachSheet() async {
     final choose = await showTikumSheet<bool>(
       context,
@@ -166,6 +227,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _openPicker() async {
+    final uploader = ref.read(mediaUploaderProvider);
+    if (uploader != null) return _sendDevicePhoto(uploader);
     final picked = await showTikumSheet<List<NewAttachment>>(
       context,
       builder: (_) => const SampleMediaPickerSheet(),
@@ -191,20 +254,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Future<void> _unsend(ChatMessage m) async {
     final actions = ref.read(chatActionsProvider);
-    try {
-      await actions.unsend(widget.chatId, m.id);
-      if (!mounted) return;
-      showTikumToast(
-        context,
-        'Message unsent',
-        actionLabel: 'Undo',
-        onAction: () {
-          actions.undoUnsend(widget.chatId, m.id).catchError((Object _) {});
-        },
-      );
-    } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, e.message);
+    void send() {
+      if (_unsending.remove(m.id) == null) return;
+      actions.unsend(widget.chatId, m.id).catchError((Object e) {
+        if (!mounted) return;
+        setState(() {});
+        if (e is TikumApiException) showTikumToast(context, e.message);
+      });
     }
+
+    setState(() => _unsending[m.id] = Timer(const Duration(seconds: 4), send));
+    showTikumToast(
+      context,
+      'Message unsent',
+      actionLabel: 'Undo',
+      onAction: () {
+        _unsending.remove(m.id)?.cancel();
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   void _openMessageSheet(ChatRoom room, ChatMessage m) {
@@ -401,8 +469,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  /// The room embeds a SessionSummary; the pinned card and the archived
+  /// notice need the full Session.
+  Session? _fullSession(ChatRoom room) {
+    final id = room.sessionId;
+    return id == null ? null : ref.watch(sessionProvider(id)).value;
+  }
+
   Widget? _pinned(ChatRoom room) {
-    final s = room.session;
+    final s = _fullSession(room);
     if (!room.isSession || room.isArchived || s == null) return null;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -418,7 +493,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Widget? _archivedNotice(ChatRoom room) {
     if (!room.isArchived) return null;
-    final s = room.session;
+    final s = _fullSession(room);
     final to = s?.rescheduledTo;
     String? body;
     if (s != null) {
@@ -505,7 +580,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final messagesAsync = ref.watch(chatMessagesProvider(widget.chatId));
     final meId = ref.watch(meProvider).value?.id ?? '';
     final room = roomAsync.value;
-    final messages = messagesAsync.value;
+    final messages = messagesAsync.value
+        ?.where((m) => !_unsending.containsKey(m.id))
+        .toList();
 
     final Widget body;
     if (room != null && messages != null) {

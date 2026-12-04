@@ -6,11 +6,14 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
 import 'auth_state.dart';
 
-/// 1c Onboarding: pick interests. Shown after sign up (redirect) and from the
-/// Home "Choose interests" banner (pushed).
+/// 1c Onboarding: pick interests. Shown after sign up and when the account
+/// has no profile yet (redirect), where Continue and Skip create the profile
+/// with POST /me, and from the Home "Choose interests" banner (pushed),
+/// where Continue saves the interests with PATCH /me.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -19,8 +22,19 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  final _selected = <String>{};
+  /// Category ids.
+  final _selected = <int>{};
   bool _saving = false;
+
+  /// Shown after `409 USERNAME_TAKEN`, pre-filled with the username tried.
+  TextEditingController? _username;
+  String? _usernameError;
+
+  @override
+  void dispose() {
+    _username?.dispose();
+    super.dispose();
+  }
 
   void _leave() {
     ref.read(authProvider.notifier).finishOnboarding();
@@ -36,26 +50,53 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
-  Future<void> _continue() async {
+  /// Skip: without a profile it is created without interests.
+  void _skip() {
+    if (ref.read(authProvider).needsOnboarding) {
+      _save(const []);
+    } else {
+      _leave();
+    }
+  }
+
+  Future<void> _save(List<int> categoryIds) async {
     setState(() => _saving = true);
     // Read before the await: the screen may be gone when the save answers.
     final auth = ref.read(authProvider.notifier);
+    final me = ref.read(meProvider.notifier);
+    final createsProfile = ref.read(authProvider).needsOnboarding;
+    final draft = auth.onboardingProfile;
+    final username = _username?.text.trim().replaceFirst('@', '');
     try {
-      await ref.read(meProvider.notifier).setInterests(_selected.toList());
-    } on TikumApiException catch (e) {
-      if (mounted) {
-        setState(() => _saving = false);
-        showTikumToast(context, e.message);
+      if (createsProfile) {
+        await me.create(
+          username: username ?? draft.username,
+          name: draft.name,
+          interestCategoryIds: categoryIds,
+        );
+      } else {
+        await me.setInterests(categoryIds);
       }
+    } on TikumApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        if (e.code == 'USERNAME_TAKEN' || e.message == usernameTakenError) {
+          _username ??= TextEditingController(text: draft.username);
+          _usernameError = e.message;
+        } else {
+          showTikumToast(context, e.message);
+        }
+      });
       return;
     }
     auth.finishOnboarding();
     _close();
   }
 
-  void _toggle(String slug) {
+  void _toggle(int categoryId) {
     setState(() {
-      if (!_selected.remove(slug)) _selected.add(slug);
+      if (!_selected.remove(categoryId)) _selected.add(categoryId);
     });
   }
 
@@ -75,7 +116,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               child: Semantics(
                 button: true,
                 child: InkWell(
-                  onTap: _saving ? null : _leave,
+                  onTap: _saving ? null : _skip,
                   borderRadius: BorderRadius.circular(8),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -116,8 +157,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           activities: c.activities ?? '',
                           imagePath: c.imagePath,
                           categoryColor: TikumColors.category(c.slug),
-                          selected: _selected.contains(c.slug),
-                          onTap: () => _toggle(c.slug),
+                          selected: _selected.contains(c.id),
+                          onTap: () => _toggle(c.id),
                         ),
                         const SizedBox(height: 10),
                       ],
@@ -140,11 +181,25 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 ],
               ),
             ),
+            if (_username case final username?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: TikumTextField(
+                  label: 'Username',
+                  controller: username,
+                  errorText: _usernameError,
+                  onChanged: (_) {
+                    if (_usernameError != null) {
+                      setState(() => _usernameError = null);
+                    }
+                  },
+                ),
+              ),
             Padding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + bottomInset),
               child: TikumButton(
                 label: 'Continue',
-                onPressed: _saving ? null : _continue,
+                onPressed: _saving ? null : () => _save(_selected.toList()),
               ),
             ),
           ],

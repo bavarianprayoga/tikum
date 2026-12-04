@@ -45,7 +45,9 @@ Future<void> _deleteDraft(
   Session draft,
 ) async {
   try {
-    final body = await actions.deleteDraft(draft.id);
+    // DELETE answers 204: Undo posts the draft again from its own fields.
+    final body = draft.toBody();
+    await actions.deleteDraft(draft.id);
     if (!context.mounted) return;
     showTikumToast(
       context,

@@ -1,33 +1,40 @@
 import 'json.dart';
 import 'session.dart';
 
-/// One horizontal list on Home.
+/// One horizontal list on Home: `{key, items}` from GET /home. Titles and
+/// subtitles are app copy keyed by [key] (sessions.md § GET /home).
 class HomeSection {
-  const HomeSection({
-    required this.key,
-    required this.title,
-    required this.sessions,
-    this.subtitle,
-  });
+  const HomeSection({required this.key, required this.sessions});
 
   factory HomeSection.fromJson(Json json) => HomeSection(
     key: json['key'] as String,
-    title: json['title'] as String,
-    subtitle: json['subtitle'] as String?,
-    sessions: asJsonList(json['sessions']).map(Session.fromJson).toList(),
+    sessions: asJsonList(json['items']).map(Session.fromJson).toList(),
   );
 
-  /// `recommended`, `popular_near_you`, `friends` or `hosts_joined`.
+  /// `recommended`, `popular_nearby`, `friends` or `hosts_joined`.
   final String key;
-  final String title;
-  final String? subtitle;
   final List<Session> sessions;
+
+  /// "Recommended for you", "Popular near you", "Friends' sessions",
+  /// "From hosts you've joined".
+  String get title => switch (key) {
+    'recommended' => 'Recommended for you',
+    'popular_nearby' => 'Popular near you',
+    'friends' => "Friends' sessions",
+    'hosts_joined' => "From hosts you've joined",
+    _ => 'Sessions',
+  };
+
+  /// "Sessions near Pondok Aren" for `popular_nearby` with the caller's
+  /// home district ([homeDistrict], its name); null otherwise.
+  String? subtitle({String? homeDistrict}) =>
+      key == 'popular_nearby' && homeDistrict != null
+      ? 'Sessions near $homeDistrict'
+      : null;
 
   Json toJson() => {
     'key': key,
-    'title': title,
-    'subtitle': subtitle,
-    'sessions': sessions.map((s) => s.toJson()).toList(),
+    'items': sessions.map((s) => s.toJson()).toList(),
   };
 }
 

@@ -3,8 +3,8 @@ import 'area.dart';
 import 'category.dart';
 import 'json.dart';
 
-/// GET /me: the signed-in user's `profiles` row with embedded home area and
-/// interests, plus the computed `unread_notifications`.
+/// GET /me (objects.md § Me): the signed-in user's `profiles` row with the
+/// embedded home district and interests, plus the computed counts.
 class Me {
   const Me({
     required this.id,
@@ -12,12 +12,13 @@ class Me {
     required this.name,
     this.email,
     this.photoPath,
-    this.homeArea,
+    this.photoUrl,
+    this.homeDistrict,
     this.messagePermission = 'everyone',
     this.interests = const [],
-    this.unreadNotifications = 0,
+    this.unreadNotificationCount = 0,
     this.attendedCount,
-    this.joinedCount,
+    this.attendanceRecordedCount,
     this.hostedCount,
     this.friendsCount,
   });
@@ -28,14 +29,15 @@ class Me {
     name: json['name'] as String,
     email: json['email'] as String?,
     photoPath: json['photo_path'] as String?,
-    homeArea: json['home_area'] == null
+    photoUrl: json['photo_url'] as String?,
+    homeDistrict: json['home_district'] == null
         ? null
-        : Area.fromJson(asJson(json['home_area'])),
+        : District.fromJson(asJson(json['home_district'])),
     messagePermission: json['message_permission'] as String? ?? 'everyone',
     interests: asJsonList(json['interests']).map(Category.fromJson).toList(),
-    unreadNotifications: intOrNull(json['unread_notifications']) ?? 0,
+    unreadNotificationCount: intOrNull(json['unread_notification_count']) ?? 0,
     attendedCount: intOrNull(json['attended_count']),
-    joinedCount: intOrNull(json['joined_count']),
+    attendanceRecordedCount: intOrNull(json['attendance_recorded_count']),
     hostedCount: intOrNull(json['hosted_count']),
     friendsCount: intOrNull(json['friends_count']),
   );
@@ -46,18 +48,24 @@ class Me {
 
   /// From Supabase Auth (`auth.users`), not from `profiles`.
   final String? email;
+
+  /// Path in the `avatars` bucket (sent back in PATCH /me).
   final String? photoPath;
-  final Area? homeArea;
+
+  /// The photo to show: a public URL, or an asset path on sample data.
+  final String? photoUrl;
+  final District? homeDistrict;
 
   /// `everyone`, `friends` or `nobody`.
   final String messagePermission;
   final List<Category> interests;
-  final int unreadNotifications;
-  final int? attendedCount;
-  final int? joinedCount;
-  final int? hostedCount;
+  final int unreadNotificationCount;
 
-  /// Number of friends (sample-only fixed `friends_count`, 38 in Figma).
+  /// "attended 12 of 13": participations (not as host) with
+  /// `attended = true` / with attendance recorded.
+  final int? attendedCount;
+  final int? attendanceRecordedCount;
+  final int? hostedCount;
   final int? friendsCount;
 
   bool get hasInterests => interests.isNotEmpty;
@@ -72,12 +80,13 @@ class Me {
     'name': name,
     'email': email,
     'photo_path': photoPath,
-    'home_area': homeArea?.toJson(),
+    'photo_url': photoUrl,
+    'home_district': homeDistrict?.toJson(),
     'message_permission': messagePermission,
     'interests': interests.map((c) => c.toJson()).toList(),
-    'unread_notifications': unreadNotifications,
+    'unread_notification_count': unreadNotificationCount,
     'attended_count': attendedCount,
-    'joined_count': joinedCount,
+    'attendance_recorded_count': attendanceRecordedCount,
     'hosted_count': hostedCount,
     'friends_count': friendsCount,
   };

@@ -37,16 +37,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   Future<void> _delete(ChatRoom c) async {
     final actions = ref.read(chatActionsProvider);
     try {
+      // Declining is final (chats.md § PATCH /chats/{id}): no Undo.
       await actions.respondToRequest(c.id, false);
       if (!mounted) return;
-      showTikumToast(
-        context,
-        'Message request deleted',
-        actionLabel: 'Undo',
-        onAction: () {
-          actions.restoreRequest(c.id).catchError((Object _) => c);
-        },
-      );
+      showTikumToast(context, 'Message request deleted');
     } on TikumApiException catch (e) {
       if (mounted) showTikumToast(context, e.message);
     }
