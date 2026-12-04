@@ -319,9 +319,10 @@ CI (`.github/workflows/ci.yml`):
 
 | Job | Steps |
 | --- | --- |
-| `api` | Lint, unit tests, build |
+| `api` | Lint, unit tests, build, Prettier check (`format:check`) |
+| `docker` | Builds the deployed image (`api/Dockerfile`) |
 | `db` | Generates a throwaway ES256 signing key, `supabase start` without the services the tests don't use (Realtime, imgproxy, PostgREST, Studio, …; Storage runs for the upload tests), writes `api/.env` from `supabase status -o env`, regenerates the database types and fails on a diff, runs integration and end-to-end tests. The CLI comes from the workspace's `supabase` dev dependency, so [supabase/setup-cli](https://github.com/supabase/setup-cli) isn't needed ([Supabase: managing environments](https://supabase.com/docs/guides/deployment/managing-environments)). |
-| `app` | `flutter analyze`, `flutter test` |
+| `app` | `flutter analyze`, `flutter test`, `dart format` check, on the pinned Flutter version (3.50.1) |
 
 ## OpenAPI
 
