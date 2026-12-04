@@ -2,7 +2,7 @@
 
 ## Branches and pull requests
 
-`main` is protected: changes land through pull requests only, with at least one approving review from someone other than the author and passing CI (`api`, `db` and `app` jobs). Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
+`main` is protected: changes land through pull requests only, with at least one approving review from someone other than the author and passing CI (`api`, `docker`, `db` and `app` jobs). Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
 
 1. Branch from an up-to-date `main`: `git switch main && git pull && git switch -c <type>/<short-name>`.
 2. Branch prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `test/`.
@@ -24,7 +24,7 @@ Stacked pull requests are fine for large features, but each one has to build, pa
 - pnpm is the only package manager. Don't commit `package-lock.json` or `yarn.lock`. Add dependencies with `pnpm --filter <package> add <dep>`.
 - Changes to the toolchain (package manager, framework major versions, linters, CI) go through their own pull request with a stated reason.
 - API: `pnpm --filter api format` (Prettier) and `pnpm --filter api lint` (oxlint) must be clean.
-- App: `dart format .` and `flutter analyze` must be clean.
+- App: Flutter 3.50.1, the version CI pins. `dart format .` and `flutter analyze` must be clean.
 
 ## Database changes
 

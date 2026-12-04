@@ -20,6 +20,7 @@ jobs:
       - run: pnpm --filter api lint
       - run: pnpm --filter api test
       - run: pnpm --filter api build
+      - run: pnpm --filter api format:check
 
   # The deployed image (compose.yaml). Built only, on x64: api/Dockerfile has
   # nothing architecture-specific, and the server builds it on arm64.
@@ -76,7 +77,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned so a new Flutter release cannot change CI results on its own.
+          flutter-version: 3.50.1
           cache: true
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - run: dart format --output=none --set-exit-if-changed .
