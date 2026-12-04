@@ -1,13 +1,15 @@
 # The API on the project's server, against the hosted Supabase project.
 # Configuration: api/.env.production (gitignored), the variables of
-# api/.env.example with the hosted values. Run from the repository root:
-#   docker compose up -d --build
+# api/.env.example with the hosted values. deploy/deploy.sh starts the image
+# CI built for a commit (API_TAG=<sha>); `docker compose up -d --build` builds
+# and starts the working tree instead (README.md § API image (deployment)).
+name: tikum
 services:
   api:
     build:
       context: .
       dockerfile: api/Dockerfile
-    image: tikum-api
+    image: ghcr.io/bavarianprayoga/tikum-api:${API_TAG:-local}
     env_file: api/.env.production
     environment:
       # The port inside the container, which the mapping below publishes.

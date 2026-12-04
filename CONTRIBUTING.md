@@ -2,7 +2,7 @@
 
 ## Branches and pull requests
 
-`main` is protected: changes land through pull requests only, with at least one approving review from someone other than the author and passing CI (`api`, `db` and `app` jobs). Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
+`main` is protected: changes land through pull requests only, with at least one approving review from someone other than the author and passing CI (`api`, `docker`, `db` and `app` jobs). Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
 
 1. Branch from an up-to-date `main`: `git switch main && git pull && git switch -c <type>/<short-name>`.
 2. Branch prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `test/`.
@@ -24,7 +24,7 @@ Stacked pull requests are fine for large features, but each one has to build, pa
 - pnpm is the only package manager. Don't commit `package-lock.json` or `yarn.lock`. Add dependencies with `pnpm --filter <package> add <dep>`.
 - Changes to the toolchain (package manager, framework major versions, linters, CI) go through their own pull request with a stated reason.
 - API: `pnpm --filter api format` (Prettier) and `pnpm --filter api lint` (oxlint) must be clean.
-- App: `dart format .` and `flutter analyze` must be clean.
+- App: Flutter 3.50.1, the version CI pins. `dart format .` and `flutter analyze` must be clean.
 
 ## Database changes
 
@@ -35,7 +35,8 @@ The schema lives only in `supabase/migrations/`. Details: [docs/backend/database
 - `pnpm exec supabase db reset` must succeed on the branch before review.
 - Regenerate the API's database types after a schema change (`pnpm --filter api db:types`, after `db reset`) and commit them with the migration. The `db` CI job fails when they don't match the migrations.
 - Applied migrations are immutable. Fix a merged migration with a new migration.
-- Only migrations merged to `main` reach the hosted project. One maintainer runs `pnpm exec supabase db push` from an up-to-date `main`.
+- A migration has to work with the API already running. Drop or rename a column or table in a later pull request than the one that stops the API using it, and give a new `NOT NULL` column a default ([database.md § Migrations workflow](docs/backend/database.md#migrations-workflow)).
+- Only migrations merged to `main` reach the hosted project: the server's deploy applies them once CI passes, before it starts the new API ([README.md § API image (deployment)](README.md#api-image-deployment)).
 
 ## Secrets
 
