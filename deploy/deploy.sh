@@ -48,6 +48,10 @@ cd "$dir"
 
 # The Supabase CLI is a dev dependency of the workspace root.
 pnpm install --frozen-lockfile --silent
+# config.jsonc points auth.signing_keys_path at this gitignored file, and the
+# CLI reads it even to push to a remote database. The hosted project has its
+# own keys, so an empty set will do, as in CI.
+[[ -f supabase/signing_keys.json ]] || echo '[]' >supabase/signing_keys.json
 database_url=$(sed -n 's/^DATABASE_URL=//p' api/.env.production)
 if ! pnpm exec supabase db push --remote="$database_url" --skip-vault --yes; then
   echo "$sha" >>"$state/failed"
@@ -55,8 +59,13 @@ if ! pnpm exec supabase db push --remote="$database_url" --skip-vault --yes; the
   exit 1
 fi
 
+# The running container's image, to roll back to. A hand-built image can be
+# gone by now (its tag moved to a newer build), and then there's none.
 previous=$(docker inspect --format '{{.Image}}' "$container" 2>/dev/null || true)
-[[ -z $previous ]] || docker tag "$previous" "$image:previous"
+if [[ -n $previous ]] && ! docker tag "$previous" "$image:previous" 2>/dev/null; then
+  echo "The running image is gone; no rollback image for this deploy" >&2
+  previous=
+fi
 
 if API_TAG=$sha docker compose up --detach --no-build --wait --wait-timeout 180 api; then
   echo "Deployed $sha"
