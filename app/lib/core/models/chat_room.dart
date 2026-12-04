@@ -152,9 +152,9 @@ class ChatRoom {
         ? null
         : ProfileSummary.fromJson(asJson(json['other_user'])),
     memberCount: intOrNull(json['member_count']) ?? 0,
-    membersPreview: asJsonList(
-      json['members_preview'],
-    ).map(ProfileSummary.fromJson).toList(),
+    membersPreview: asJsonList(json['members_preview'])
+        .map(ProfileSummary.fromJson)
+        .toList(),
     memberRows: asJsonList(json['members']).map(ChatMember.fromJson).toList(),
     requestStatus: json['request_status'] as String?,
     isIncomingRequest: json['is_incoming_request'] as bool? ?? false,
@@ -226,8 +226,7 @@ class ChatRoom {
   ];
 
   /// Session name, group name or the other person's name.
-  String get title =>
-      session?.name ?? name ?? otherUser?.name ?? 'Chat';
+  String get title => session?.name ?? name ?? otherUser?.name ?? 'Chat';
 
   /// ChatHeader subtitle: "5 participants · Fri 14 Nov, 19:00",
   /// "Thu 20 Nov · archived", "6 members", "Friend",

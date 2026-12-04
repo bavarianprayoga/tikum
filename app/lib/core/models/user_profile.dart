@@ -26,9 +26,9 @@ class UserProfile {
   factory UserProfile.fromJson(Json json) => UserProfile(
     user: ProfileSummary.fromJson(json),
     interests: asJsonList(json['interests']).map(Category.fromJson).toList(),
-    hostingSoon: asJsonList(
-      json['hosting_soon'],
-    ).map(SessionSummary.fromJson).toList(),
+    hostingSoon: asJsonList(json['hosting_soon'])
+        .map(SessionSummary.fromJson)
+        .toList(),
     friendship: json['friendship'] == null
         ? null
         : Friendship.fromJson(asJson(json['friendship'])),

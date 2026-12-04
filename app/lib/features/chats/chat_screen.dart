@@ -177,14 +177,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         purpose: 'chat_media',
         fields: {'chat_room_id': widget.chatId, 'message_id': messageId},
       );
-      await ref
-          .read(chatActionsProvider)
-          .send(
-            widget.chatId,
-            _text.text,
-            [NewAttachment.photo(path)],
-            messageId,
-          );
+      await ref.read(chatActionsProvider).send(widget.chatId, _text.text, [
+        NewAttachment.photo(path),
+      ], messageId);
       if (!mounted) return;
       _text.clear();
       setState(() => _sending = false);

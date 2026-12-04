@@ -198,10 +198,7 @@ class TikumGroupAvatar extends StatelessWidget {
                 width: circle + 4,
                 height: circle + 4,
                 padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: ring,
-                  shape: BoxShape.circle,
-                ),
+                decoration: BoxDecoration(color: ring, shape: BoxShape.circle),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: front,
@@ -1023,11 +1020,7 @@ class TikumComposer extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          TikumIcon(
-            TikumIcons.lock,
-            size: 16,
-            color: context.colors.inkMuted,
-          ),
+          TikumIcon(TikumIcons.lock, size: 16, color: context.colors.inkMuted),
           const SizedBox(width: 8),
           Flexible(
             child: Text(

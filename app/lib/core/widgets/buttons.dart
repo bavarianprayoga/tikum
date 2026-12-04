@@ -89,9 +89,7 @@ class TikumButton extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(radius),
-        side: outlined
-            ? BorderSide(color: colors.border)
-            : BorderSide.none,
+        side: outlined ? BorderSide(color: colors.border) : BorderSide.none,
       ),
       child: InkWell(
         onTap: onPressed,

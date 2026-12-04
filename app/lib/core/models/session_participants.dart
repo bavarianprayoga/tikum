@@ -107,13 +107,13 @@ class SessionParticipants {
     required String sessionId,
   }) => SessionParticipants(
     sessionId: sessionId,
-    requests: asJsonList(
-      json['requests'],
-    ).map(ParticipantEntry.fromJson).toList(),
+    requests: asJsonList(json['requests'])
+        .map(ParticipantEntry.fromJson)
+        .toList(),
     joined: asJsonList(json['joined']).map(ParticipantEntry.fromJson).toList(),
-    invited: asJsonList(
-      json['invited'],
-    ).map(ParticipantEntry.fromInvitedJson).toList(),
+    invited: asJsonList(json['invited'])
+        .map(ParticipantEntry.fromInvitedJson)
+        .toList(),
     reservedSlots: intOrNull(json['reserved_slots']) ?? 0,
     maxParticipants: intOrNull(json['max_participants']) ?? 0,
   );

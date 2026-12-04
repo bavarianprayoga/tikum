@@ -140,13 +140,13 @@ class Session {
         : FeePerPerson.fromJson(asJson(json['fee_per_person'])),
     myParticipationStatus: json['my_participation_status'] as String?,
     isHost: json['is_host'] as bool? ?? false,
-    friendsGoing: asJsonList(
-      json['friends_going'],
-    ).map(ProfileSummary.fromJson).toList(),
+    friendsGoing: asJsonList(json['friends_going'])
+        .map(ProfileSummary.fromJson)
+        .toList(),
     friendsGoingCount: intOrNull(json['friends_going_count']) ?? 0,
-    participantsPreview: asJsonList(
-      json['participants_preview'],
-    ).map(ProfileSummary.fromJson).toList(),
+    participantsPreview: asJsonList(json['participants_preview'])
+        .map(ProfileSummary.fromJson)
+        .toList(),
     myInvitation: json['my_invitation'] == null
         ? null
         : Invitation.fromJson(asJson(json['my_invitation'])),

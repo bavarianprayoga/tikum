@@ -213,9 +213,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
             name: name,
             username: handle,
             photoPath: _photoPath,
-            interestCategoryIds: [
-              for (final slug in _interests) ?ids[slug],
-            ],
+            interestCategoryIds: [for (final slug in _interests) ?ids[slug]],
           );
       if (!mounted) return;
       Navigator.of(context).pop(true);

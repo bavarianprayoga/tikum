@@ -44,9 +44,7 @@ class SessionPickerField extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: hasError ? TikumColors.alert : colors.border,
-        ),
+        border: Border.all(color: hasError ? TikumColors.alert : colors.border),
       ),
       child: Row(
         children: [
@@ -69,19 +67,13 @@ class SessionPickerField extends StatelessWidget {
                     subValue!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TikumText.body12.copyWith(
-                      color: colors.inkMuted,
-                    ),
+                    style: TikumText.body12.copyWith(color: colors.inkMuted),
                   ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          TikumIcon(
-            TikumIcons.chevronRight,
-            size: 18,
-            color: colors.inkMuted,
-          ),
+          TikumIcon(TikumIcons.chevronRight, size: 18, color: colors.inkMuted),
         ],
       ),
     );

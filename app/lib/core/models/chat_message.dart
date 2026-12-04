@@ -32,9 +32,9 @@ class ChatMessage {
       content: json['content'] as String?,
       sentAt: parseTime(json['sent_at']),
       unsentAt: parseTimeOrNull(json['unsent_at']),
-      attachments: asJsonList(
-        json['attachments'],
-      ).map(MessageAttachment.fromJson).toList(),
+      attachments: asJsonList(json['attachments'])
+          .map(MessageAttachment.fromJson)
+          .toList(),
       kind: kind,
       event: json['event'] as String?,
       subject: json['subject'] == null

@@ -95,10 +95,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       ),
       (km == null ? 'Any distance' : 'Within $km km', km != null),
       (
-        districtNameIn(
-              ref.watch(districtsProvider).value,
-              q.districtCode,
-            ) ??
+        districtNameIn(ref.watch(districtsProvider).value, q.districtCode) ??
             'Area',
         q.districtCode != null,
       ),

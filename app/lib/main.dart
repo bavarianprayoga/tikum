@@ -129,11 +129,9 @@ class _TikumAppState extends ConsumerState<TikumApp> {
         _syncPush(push, next);
       });
       // After the first frame, so a tapped push can already navigate.
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) {
-          if (mounted) _syncPush(push, ref.read(authProvider));
-        },
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncPush(push, ref.read(authProvider));
+      });
     }
   }
 

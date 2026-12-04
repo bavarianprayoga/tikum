@@ -119,8 +119,7 @@ void main() {
       'category': {'id': 1, 'name': 'Sports', 'slug': 'sports'},
       'custom_category': null,
       'cover_photo_path': '5d0b7a6e/cover.jpg',
-      'cover_photo_url':
-          'https://example.supabase.co/storage/v1/object/public/session-covers/5d0b7a6e/cover.jpg',
+      'cover_photo_url': 'https://example.supabase.co/storage/v1/object/public/session-covers/5d0b7a6e/cover.jpg',
       'start_time': '2026-11-15T12:00:00.000Z',
       'end_time': '2026-11-15T14:00:00.000Z',
       'confirmation_deadline': '2026-11-15T11:00:00.000Z',
@@ -282,10 +281,9 @@ void main() {
       final result = SessionSearchResult.fromJson(json);
       expect(result.total, result.sessions.length);
       expect(result.sessions.map((s) => s.category.slug).toSet(), {'sports'});
-      expect(
-        result.sessions.map((s) => s.area.districtCode).toSet(),
-        {'36.74.03'},
-      );
+      expect(result.sessions.map((s) => s.area.districtCode).toSet(), {
+        '36.74.03',
+      });
     });
 
     test('HomeFeed.fromJson reads {happening_now, sections}', () async {
@@ -306,7 +304,10 @@ void main() {
         "Friends' sessions",
         "From hosts you've joined",
       ]);
-      expect(feed.section('recommended')?.sessions.single.name, 'Badminton Doubles');
+      expect(
+        feed.section('recommended')?.sessions.single.name,
+        'Badminton Doubles',
+      );
       final sample = asJson(await api.get('/home'));
       for (final section in asJsonList(sample['sections'])) {
         expect(section.keys.toSet(), {'key', 'items'});
@@ -379,10 +380,7 @@ void main() {
       expect(p.sessionId, 's-api');
       expect(p.joined.single.isHost, isTrue);
       expect(p.joined.single.subtitle, 'Attended 18 of 18');
-      expect(
-        p.requests.single.subtitle,
-        'Attended 9 of 9 · 2 mutual friends',
-      );
+      expect(p.requests.single.subtitle, 'Attended 9 of 9 · 2 mutual friends');
       expect(p.invited.single.id, 'u-tika');
       expect(p.invited.single.source, 'friend');
       expect(p.invited.single.status, 'pending');
@@ -402,9 +400,9 @@ void main() {
       expect(sports.slug, 'sports');
       expect(sports.activities, 'Badminton, Futsal, Running, Hiking.');
 
-      final districts = asItems(
-        await api.get('/areas/districts'),
-      ).map(District.fromJson).toList();
+      final districts = asItems(await api.get('/areas/districts'))
+          .map(District.fromJson)
+          .toList();
       expect(districts.length, 10);
       expect(districts.first.name, 'Cilandak');
       expect(
@@ -520,10 +518,7 @@ void main() {
       expect(before.myInvitation?.status, 'pending');
       expect(before.myInvitation?.invitedBy?.name, 'Tika');
       // friends_going: ProfileSummary objects, the host included.
-      expect(
-        before.friendsGoing.map((p) => p.firstName),
-        contains('Dimas'),
-      );
+      expect(before.friendsGoing.map((p) => p.firstName), contains('Dimas'));
       expect(before.friendsGoingCount, before.friendsGoing.length);
       final after = Session.fromJson(
         asJson(
@@ -662,9 +657,10 @@ void main() {
     Future<List<Session>> mySessions() async =>
         asItems(await api.get('/me/sessions')).map(Session.fromJson).toList();
 
-    Future<List<Session>> drafts() async => asItems(
-      await api.get('/me/sessions', query: const {'scope': 'drafts'}),
-    ).map(Session.fromJson).toList();
+    Future<List<Session>> drafts() async =>
+        asItems(await api.get('/me/sessions', query: const {'scope': 'drafts'}))
+            .map(Session.fromJson)
+            .toList();
 
     Future<SessionParticipants> participants(String id) async =>
         SessionParticipants.fromJson(
@@ -1181,9 +1177,10 @@ void main() {
 
     const me = 'u-alvin';
 
-    Future<List<ChatRoom>> chats([String filter = 'active']) async => asItems(
-      await api.get('/chats', query: {'filter': filter}),
-    ).map((j) => ChatRoom.fromJson(j, meId: me)).toList();
+    Future<List<ChatRoom>> chats([String filter = 'active']) async =>
+        asItems(await api.get('/chats', query: {'filter': filter}))
+            .map((j) => ChatRoom.fromJson(j, meId: me))
+            .toList();
 
     Future<ChatRoom> room(String id) async =>
         ChatRoom.fromJson(asJson(await api.get('/chats/$id')), meId: me);
@@ -1192,9 +1189,9 @@ void main() {
     /// read once another member's last_read_at reaches them.
     Future<List<ChatMessage>> messages(String id) async {
       final r = await room(id);
-      final list = asItems(
-        await api.get('/chats/$id/messages'),
-      ).reversed.map((j) => ChatMessage.fromJson(j, meId: me)).toList();
+      final list = asItems(await api.get('/chats/$id/messages')).reversed
+          .map((j) => ChatMessage.fromJson(j, meId: me))
+          .toList();
       return [
         for (final m in list)
           if (!m.isUnsent)
@@ -1467,10 +1464,10 @@ void main() {
       );
       expect(added.memberCount, 3);
       expect(added.members.map((p) => p.id), contains('u-tika'));
-      expect(
-        (await messages(group.id)).map((m) => m.text).toList(),
-        ['Alvin created the group', 'Alvin added Tika to the group'],
-      );
+      expect((await messages(group.id)).map((m) => m.text).toList(), [
+        'Alvin created the group',
+        'Alvin added Tika to the group',
+      ]);
       expect((await chats()).first.id, group.id);
     });
   });
@@ -1492,9 +1489,8 @@ void main() {
       expect(await container.read(unreadChatsCountProvider.future), 5);
       final actions = container.read(chatActionsProvider);
       await actions.markRead('c-dm-tika');
-      final tika = (await container.read(
-        chatsProvider.future,
-      )).firstWhere((c) => c.id == 'c-dm-tika');
+      final tika = (await container.read(chatsProvider.future))
+          .firstWhere((c) => c.id == 'c-dm-tika');
       expect(tika.unreadCount, 0);
       expect(await container.read(unreadChatsCountProvider.future), 4);
 
@@ -1505,17 +1501,15 @@ void main() {
       expect(after.last.id, sent.id);
       await actions.unsend('c-dm-tika', sent.id);
       expect(
-        (await container.read(
-          chatMessagesProvider('c-dm-tika').future,
-        )).map((m) => m.id),
+        (await container.read(chatMessagesProvider('c-dm-tika').future))
+            .map((m) => m.id),
         isNot(contains(sent.id)),
       );
 
       expect(await actions.openDirect('u-sari'), 'c-dm-sari');
       await actions.mute('c-dm-sari', true);
-      final sari = (await container.read(
-        chatsProvider.future,
-      )).firstWhere((c) => c.id == 'c-dm-sari');
+      final sari = (await container.read(chatsProvider.future))
+          .firstWhere((c) => c.id == 'c-dm-sari');
       expect(sari.isMuted, isTrue);
     });
   });
@@ -1562,9 +1556,10 @@ void main() {
 
     Future<List<Friendship>> friendships([
       Map<String, String> query = const {},
-    ]) async => asItems(
-      await api.get('/friends', query: query),
-    ).map(Friendship.fromJson).toList();
+    ]) async =>
+        asItems(await api.get('/friends', query: query))
+            .map(Friendship.fromJson)
+            .toList();
 
     Future<List<Friendship>> requests() =>
         friendships(const {'status': 'incoming'});
@@ -1785,9 +1780,9 @@ void main() {
         'Lina',
       );
 
-      final suggestions = asItems(
-        await api.get('/users/suggestions'),
-      ).map(UserListEntry.fromSuggestionJson).toList();
+      final suggestions = asItems(await api.get('/users/suggestions'))
+          .map(UserListEntry.fromSuggestionJson)
+          .toList();
       expect(suggestions.map((s) => s.user.username).toList(), [
         'andre.padel',
         'dita.w',
@@ -1797,9 +1792,10 @@ void main() {
         'Met at Coffee Cupping',
       ]);
 
-      Future<List<UserListEntry>> search(String q) async => asItems(
-        await api.get('/users', query: userSearchQuery(q)),
-      ).map(UserListEntry.fromJson).toList();
+      Future<List<UserListEntry>> search(String q) async =>
+          asItems(await api.get('/users', query: userSearchQuery(q)))
+              .map(UserListEntry.fromJson)
+              .toList();
       expect((await search('raka')).single.subtitle, '@raka · 2 mutual');
       expect((await search('@andre')).single.user.name, 'Andre Putra');
       expect(await search('rizky'), isEmpty);
@@ -1969,17 +1965,15 @@ void main() {
       await actions.acceptFriend('f-5');
       expect(await container.read(friendRequestsProvider.future), isEmpty);
       expect(
-        (await container.read(friendsListProvider.future)).map(
-          (f) => f.user.name,
-        ),
+        (await container.read(friendsListProvider.future))
+            .map((f) => f.user.name),
         contains('Nadia'),
       );
       // DELETE /friends/{id} unfriends; there is no undo.
       await actions.declineOrRemoveFriend('f-5');
       expect(
-        (await container.read(friendsListProvider.future)).map(
-          (f) => f.user.name,
-        ),
+        (await container.read(friendsListProvider.future))
+            .map((f) => f.user.name),
         isNot(contains('Nadia')),
       );
       await container

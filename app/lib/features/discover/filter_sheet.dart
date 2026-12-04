@@ -226,8 +226,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
         title: 'Area',
         options: [
           (0, 'Any area'),
-          for (final (i, district) in districts.indexed)
-            (i + 1, district.name),
+          for (final (i, district) in districts.indexed) (i + 1, district.name),
         ],
         selected: selected + 1,
       ),

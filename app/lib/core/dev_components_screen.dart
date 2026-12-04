@@ -609,10 +609,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     final games = TikumColors.category('games');
     return _section('Session widgets', [
       _caption('perforation (horizontal, vertical)'),
-      ColoredBox(
-        color: context.colors.canvas,
-        child: const TikumPerforation(),
-      ),
+      ColoredBox(color: context.colors.canvas, child: const TikumPerforation()),
       const SizedBox(
         height: 60,
         child: Row(children: [TikumPerforation(vertical: true)]),

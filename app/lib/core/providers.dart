@@ -946,7 +946,9 @@ class NotificationActions {
   /// POST /notifications/read {tab}: marks every unread notification in
   /// [tab] read (when a tab is opened).
   Future<void> markTabRead(String tab) async {
-    await _ref.read(apiProvider).post('/notifications/read', body: {'tab': tab});
+    await _ref
+        .read(apiProvider)
+        .post('/notifications/read', body: {'tab': tab});
     _ref.invalidate(notificationsProvider);
     _ref.invalidate(meProvider);
   }

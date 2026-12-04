@@ -18,8 +18,7 @@ Map<String, String> geoPointQuery(GeoPoint p) => {
   'lng': p.lng.toStringAsFixed(6),
 };
 
-List<Area> _areas(Object? json) =>
-    asJsonList(json).map(Area.fromJson).toList();
+List<Area> _areas(Object? json) => asJsonList(json).map(Area.fromJson).toList();
 
 /// An item of GET /places/autocomplete (reference-data.md).
 class PlaceSuggestion {

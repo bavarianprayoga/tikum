@@ -530,7 +530,8 @@ class SampleBackend {
         _districts
             .where(
               (d) =>
-                  q == null || (d['name'] as String).toLowerCase().startsWith(q),
+                  q == null ||
+                  (d['name'] as String).toLowerCase().startsWith(q),
             )
             .toList()
           ..sort((a, b) {
@@ -685,7 +686,9 @@ class SampleBackend {
       'updated_at': row['updated_at'] ?? row['created_at'],
       'distance_km': row['distance_km'],
       'joined_count': joinedIds.length,
-      'available_slots': available == null ? null : (available < 0 ? 0 : available),
+      'available_slots': available == null
+          ? null
+          : (available < 0 ? 0 : available),
       'fee_per_person': _feePerPerson(row, joinedIds.length),
       'my_participation_status': mine?['status'],
       'is_host': hostId == _meId,
@@ -935,11 +938,23 @@ class SampleBackend {
       'happening_now': happening == null ? null : _sessionJson(happening),
       'sections': [
         if (_interestIds.isNotEmpty)
-          {'key': 'recommended', 'items': list(const ['s2', 's3'])}
+          {
+            'key': 'recommended',
+            'items': list(const ['s2', 's3']),
+          }
         else
-          {'key': 'popular_nearby', 'items': list(const ['s2', 's10'])},
-        {'key': 'friends', 'items': list(const ['s4', 's6'])},
-        {'key': 'hosts_joined', 'items': list(const ['s7', 's8'])},
+          {
+            'key': 'popular_nearby',
+            'items': list(const ['s2', 's10']),
+          },
+        {
+          'key': 'friends',
+          'items': list(const ['s4', 's6']),
+        },
+        {
+          'key': 'hosts_joined',
+          'items': list(const ['s7', 's8']),
+        },
       ],
     };
   }
@@ -1954,7 +1969,9 @@ class SampleBackend {
     'start_time': row['start_time'],
     'end_time': row['end_time'],
     'place_name': row['place_name'],
-    'area': row['area_id'] == null ? null : _areaJson(_areaById(row['area_id'])),
+    'area': row['area_id'] == null
+        ? null
+        : _areaJson(_areaById(row['area_id'])),
     'cover_photo_url': row['cover_photo_path'],
   };
 
@@ -2039,10 +2056,9 @@ class SampleBackend {
   /// `distance_km`.
   List<_Row> _nearbyAreas(GeoPoint p, [String? limit]) {
     final n = (int.tryParse(limit ?? '') ?? 6).clamp(1, 6);
-    final sorted = [..._areas]
-      ..sort(
-        (a, b) => _km(p, _areaCenter(a)).compareTo(_km(p, _areaCenter(b))),
-      );
+    final sorted = [
+      ..._areas,
+    ]..sort((a, b) => _km(p, _areaCenter(a)).compareTo(_km(p, _areaCenter(b))));
     return [
       for (final a in sorted.take(n))
         {

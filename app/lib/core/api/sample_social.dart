@@ -401,8 +401,8 @@ class _SocialStore {
     final hosting = blocked
         ? <_Row>[]
         : (_b._sessions
-                .where((s) => s['host_id'] == id && _b._isUpcoming(s))
-                .toList()
+              .where((s) => s['host_id'] == id && _b._isUpcoming(s))
+              .toList()
             ..sort(_b._byStart));
     final interestIds = _interestIdsOf(id);
     final f = isMe ? null : _friendshipWith(id);
@@ -434,10 +434,10 @@ class _SocialStore {
       for (final p in _b._people)
         if (p['id'] != _me && !isBlocked(p['id'] as String)) p,
     ];
-    final byUsername =
-        candidates.where((p) => _usernameMatches(p, q)).toList()..sort(
-          (a, b) => (a['username'] as String).compareTo(b['username'] as String),
-        );
+    final byUsername = candidates.where((p) => _usernameMatches(p, q)).toList()
+      ..sort(
+        (a, b) => (a['username'] as String).compareTo(b['username'] as String),
+      );
     final byName =
         candidates
             .where((p) => !_usernameMatches(p, q) && _nameMatches(p, q))
@@ -459,26 +459,30 @@ class _SocialStore {
   _Row suggestionList(Map<String, String> params) {
     _onlyKeys(params.keys, const {'limit'});
     final limit = _limit(params);
-    final rows = <_Row>[
-      for (final s in suggestions)
-        if (s['user_id'] case final String id
-            when _b._person(id) != null &&
-                !isBlocked(id) &&
-                _friendshipWith(id) == null)
-          if (_b._findSession(s['last_shared_session_id'] as String)
-              case final session?)
-            {
-              'user_id': id,
-              'count': _b._int(s['shared_session_count']),
-              'session': session,
-            },
-    ]..sort((a, b) {
-        final byCount = (b['count'] as int).compareTo(a['count'] as int);
-        if (byCount != 0) return byCount;
-        final byStart = _b._byStart(b['session'] as _Row, a['session'] as _Row);
-        if (byStart != 0) return byStart;
-        return (a['user_id'] as String).compareTo(b['user_id'] as String);
-      });
+    final rows =
+        <_Row>[
+          for (final s in suggestions)
+            if (s['user_id'] case final String id
+                when _b._person(id) != null &&
+                    !isBlocked(id) &&
+                    _friendshipWith(id) == null)
+              if (_b._findSession(s['last_shared_session_id'] as String)
+                  case final session?)
+                {
+                  'user_id': id,
+                  'count': _b._int(s['shared_session_count']),
+                  'session': session,
+                },
+        ]..sort((a, b) {
+          final byCount = (b['count'] as int).compareTo(a['count'] as int);
+          if (byCount != 0) return byCount;
+          final byStart = _b._byStart(
+            b['session'] as _Row,
+            a['session'] as _Row,
+          );
+          if (byStart != 0) return byStart;
+          return (a['user_id'] as String).compareTo(b['user_id'] as String);
+        });
     return {
       'items': [
         for (final r in rows.take(limit))
@@ -587,9 +591,8 @@ class _SocialStore {
     };
   }
 
-  int _unreadIn(String tab) => _visible()
-      .where((n) => n['is_read'] != true && _tabOf(n) == tab)
-      .length;
+  int _unreadIn(String tab) =>
+      _visible().where((n) => n['is_read'] != true && _tabOf(n) == tab).length;
 
   /// Unread notifications in all tabs (Me's `unread_notification_count`).
   int unreadTotal() =>
@@ -612,7 +615,8 @@ class _SocialStore {
             .where(
               (n) =>
                   _tabOf(n) == tab &&
-                  (rawAction == null || _needsAction(n) == (rawAction == 'true')),
+                  (rawAction == null ||
+                      _needsAction(n) == (rawAction == 'true')),
             )
             .toList()
           ..sort((a, b) {
