@@ -229,11 +229,11 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `location` | `{lat, lng}`? | The pin. Stored as `geography(Point)`. |
 | `location_note` | string? | ≤ 200 characters ("Court 3, 2nd floor"). |
 | `area` | Area? | From `area_id`. |
-| `fee_type` | `free` \| `per_person` \| `split_total` | |
+| `fee_type` | `free` \| `per_person` \| `split_total` \| null | Nullable only on drafts. |
 | `fee_amount` | integer | Rupiah. `0` for `free`; per person for `per_person`; total for `split_total`. |
-| `min_participants`, `max_participants` | integer | Include the host and reserved spots ([participation.md § Capacity](participation.md#capacity)). `2 ≤ min ≤ max ≤ 100`. |
+| `min_participants`, `max_participants` | integer? | Include the host and reserved spots ([participation.md § Capacity](participation.md#capacity)). `2 ≤ min ≤ max ≤ 100`. Nullable only on drafts. |
 | `reserved_slots` | integer | Spots for people outside the app. `0 ≤ reserved_slots ≤ max − joined_count`. |
-| `privacy` | `open` \| `request` \| `friend_only` | |
+| `privacy` | `open` \| `request` \| `friend_only` \| null | Nullable only on drafts. |
 | `auto_cancel` | boolean | |
 | `cancel_reason` | string? | Host's reason, or a reserved value: `under_minimum` for system cancellations, `account_deleted` when the host deleted their account ([me.md](me.md#delete-me)). |
 | `rescheduled_from_id` | uuid? | The session this one replaced. |
