@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { cursorSchema, limitSchema } from '../../common/pagination.js';
+import {
+  cursorPageSchema,
+  cursorSchema,
+  limitSchema,
+} from '../../common/pagination.js';
+import { userSearchItemSchema } from './user.presenter.js';
 
 // docs/backend/api/social.md. Request schemas are strict
 // (conventions.md § Requests).
@@ -21,5 +26,8 @@ export const searchUsersQuerySchema = z.strictObject({
   ).optional(),
   limit: limitSchema,
 });
+
+/** `GET /users`: ProfileSummary & `mutual_friends_count`. */
+export const searchUsersResponseSchema = cursorPageSchema(userSearchItemSchema);
 
 export type SearchUsersQuery = z.infer<typeof searchUsersQuerySchema>;

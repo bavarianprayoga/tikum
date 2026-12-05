@@ -10,11 +10,14 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
+import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { FriendsService } from '../friends.service.js';
 import {
+  friendshipSchema,
   presentFriendsListItem,
   presentFriendshipView,
   presentSuggestion,
@@ -23,8 +26,10 @@ import {
   acceptFriendRequestSchema,
   friendshipIdParamSchema,
   listFriendsQuerySchema,
+  listFriendsResponseSchema,
   sendFriendRequestSchema,
   suggestionsQuerySchema,
+  suggestionsResponseSchema,
   type ListFriendsQuery,
   type SendFriendRequestBody,
   type SuggestionsQuery,
@@ -39,10 +44,11 @@ export class FriendsController {
   ) {}
 
   @Get()
+  @ApiOkResponse({ standardSchema: listFriendsResponseSchema })
   async list(
     @CurrentUser() user: AuthUser,
     @Query({ schema: listFriendsQuerySchema }) query: ListFriendsQuery,
-  ) {
+  ): Promise<z.infer<typeof listFriendsResponseSchema>> {
     const page = await this.friends.list(
       user.id,
       { list: query.status, q: query.q },
@@ -63,6 +69,8 @@ export class FriendsController {
 
   /** `201` for a new request, `200` when the pair already had a row. */
   @Post()
+  @ApiCreatedResponse({ standardSchema: friendshipSchema })
+  @ApiOkResponse({ standardSchema: friendshipSchema })
   async send(
     @CurrentUser() user: AuthUser,
     @Body({ schema: sendFriendRequestSchema }) body: SendFriendRequestBody,
@@ -77,6 +85,7 @@ export class FriendsController {
   }
 
   @Patch(':id')
+  @ApiOkResponse({ standardSchema: friendshipSchema })
   async accept(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: friendshipIdParamSchema }) id: string,
@@ -109,10 +118,11 @@ export class SuggestionsController {
   ) {}
 
   @Get()
+  @ApiOkResponse({ standardSchema: suggestionsResponseSchema })
   async list(
     @CurrentUser() user: AuthUser,
     @Query({ schema: suggestionsQuerySchema }) query: SuggestionsQuery,
-  ) {
+  ): Promise<z.infer<typeof suggestionsResponseSchema>> {
     const items = await this.friends.suggestions(user.id, query.limit);
     return { items: items.map((s) => presentSuggestion(s, this.uploads)) };
   }

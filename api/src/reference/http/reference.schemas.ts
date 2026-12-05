@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  areaSchema,
+  districtSchema,
+  nearbyAreaSchema,
+} from './area.presenter.js';
+import { categorySchema } from './category.presenter.js';
 
 // docs/backend/api/reference-data.md. Query values arrive as strings: a
 // coordinate must be a non-empty number, so `lat=` fails instead of
@@ -49,6 +55,51 @@ export const placeQuerySchema = z.strictObject({
 });
 
 export const reverseGeocodeQuerySchema = z.strictObject({ lat, lng });
+
+/** `GET /categories`. */
+export const listCategoriesResponseSchema = z.strictObject({
+  items: z.array(categorySchema),
+});
+
+/** `GET /areas/districts`. */
+export const listDistrictsResponseSchema = z.strictObject({
+  items: z.array(districtSchema),
+});
+
+/** `GET /areas/nearby`. */
+export const nearbyAreasResponseSchema = z.strictObject({
+  items: z.array(nearbyAreaSchema),
+});
+
+/** `GET /places/autocomplete`. */
+export const autocompleteResponseSchema = z.strictObject({
+  items: z.array(
+    z.strictObject({
+      place_id: z.string(),
+      primary_text: z.string(),
+      secondary_text: z.string(),
+    }),
+  ),
+  attribution: z.literal('powered_by_google'),
+});
+
+/** `GET /places/{place_id}`. */
+export const placeResponseSchema = z.strictObject({
+  place_id: z.string(),
+  name: z.string(),
+  address: z.string(),
+  location: z.strictObject({ lat: z.number(), lng: z.number() }),
+  google_maps_uri: z.string(),
+  area: areaSchema.nullable(),
+  nearby_areas: z.array(nearbyAreaSchema),
+});
+
+/** `GET /places/reverse-geocode`. */
+export const reverseGeocodeResponseSchema = z.strictObject({
+  address: z.string().nullable(),
+  area: areaSchema.nullable(),
+  nearby_areas: z.array(nearbyAreaSchema),
+});
 
 export type ListDistrictsQuery = z.infer<typeof listDistrictsQuerySchema>;
 export type NearbyAreasQuery = z.infer<typeof nearbyAreasQuerySchema>;

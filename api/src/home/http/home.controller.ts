@@ -1,9 +1,15 @@
 import { Controller, Get, Query } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
+import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { presentSession } from '../../sessions/http/session.presenter.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { HomeService } from '../home.service.js';
-import { homeQuerySchema, type GetHomeQuery } from './home.schemas.js';
+import {
+  homeQuerySchema,
+  homeResponseSchema,
+  type GetHomeQuery,
+} from './home.schemas.js';
 
 /** `GET /home` (docs/backend/api/sessions.md § GET /home): the Home tab. */
 @Controller('home')
@@ -14,10 +20,11 @@ export class HomeController {
   ) {}
 
   @Get()
+  @ApiOkResponse({ standardSchema: homeResponseSchema })
   async get(
     @CurrentUser() user: AuthUser,
     @Query({ schema: homeQuerySchema }) query: GetHomeQuery,
-  ) {
+  ): Promise<z.infer<typeof homeResponseSchema>> {
     const origin =
       query.lat !== undefined && query.lng !== undefined
         ? { lat: query.lat, lng: query.lng }

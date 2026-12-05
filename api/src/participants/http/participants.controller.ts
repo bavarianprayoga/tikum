@@ -8,19 +8,28 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import {
   presentInvitation,
   presentSession,
+  sessionSchema,
 } from '../../sessions/http/session.presenter.js';
 import { sessionIdParamSchema } from '../../sessions/http/session.schemas.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { presentProfileSummary } from '../../users/http/profile-summary.presenter.js';
 import { ParticipantsService } from '../participants.service.js';
-import { presentParticipant } from './participant.presenter.js';
 import {
+  participantSchema,
+  presentParticipant,
+} from './participant.presenter.js';
+import {
+  attendanceResponseSchema,
   decideRequestSchema,
+  invitationsResponseSchema,
   inviteSchema,
+  participantsResponseSchema,
   recordAttendanceSchema,
   userIdParamSchema,
   type DecideRequestBody,
@@ -38,6 +47,7 @@ export class ParticipantsController {
 
   @Post('join')
   @HttpCode(200)
+  @ApiOkResponse({ standardSchema: sessionSchema })
   async join(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: sessionIdParamSchema }) id: string,
@@ -48,6 +58,7 @@ export class ParticipantsController {
 
   @Post('leave')
   @HttpCode(200)
+  @ApiOkResponse({ standardSchema: sessionSchema })
   async leave(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: sessionIdParamSchema }) id: string,
@@ -57,10 +68,11 @@ export class ParticipantsController {
   }
 
   @Get('participants')
+  @ApiOkResponse({ standardSchema: participantsResponseSchema })
   async list(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: sessionIdParamSchema }) id: string,
-  ) {
+  ): Promise<z.infer<typeof participantsResponseSchema>> {
     const { session, joined, requests, invited } = await this.participants.list(
       user.id,
       id,
@@ -84,11 +96,12 @@ export class ParticipantsController {
       })),
       reserved_slots: session.reserved_slots,
       max_participants: session.max_participants,
-      joined_count: session.joined_count,
+      joined_count: session.joined_count!,
     };
   }
 
   @Patch('participants/:user_id')
+  @ApiOkResponse({ standardSchema: participantSchema })
   async decide(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: sessionIdParamSchema }) id: string,
@@ -105,11 +118,12 @@ export class ParticipantsController {
   }
 
   @Put('attendance')
+  @ApiOkResponse({ standardSchema: attendanceResponseSchema })
   async recordAttendance(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: sessionIdParamSchema }) id: string,
     @Body({ schema: recordAttendanceSchema }) body: RecordAttendanceBody,
-  ) {
+  ): Promise<z.infer<typeof attendanceResponseSchema>> {
     const items = await this.participants.recordAttendance(
       user.id,
       id,
@@ -119,11 +133,12 @@ export class ParticipantsController {
   }
 
   @Post('invitations')
+  @ApiCreatedResponse({ standardSchema: invitationsResponseSchema })
   async invite(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: sessionIdParamSchema }) id: string,
     @Body({ schema: inviteSchema }) body: InviteBody,
-  ) {
+  ): Promise<z.infer<typeof invitationsResponseSchema>> {
     const { session, invitations } = await this.participants.invite(
       user.id,
       id,

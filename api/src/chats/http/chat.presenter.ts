@@ -1,15 +1,28 @@
-import { presentSessionSummary } from '../../sessions/http/session.presenter.js';
+import { z } from 'zod';
+import { timestampSchema } from '../../common/time.js';
+import {
+  presentSessionSummary,
+  sessionSummarySchema,
+} from '../../sessions/http/session.presenter.js';
 import type {
   SignedUrls,
   UploadsService,
 } from '../../uploads/uploads.service.js';
-import { presentProfileSummary } from '../../users/http/profile-summary.presenter.js';
+import {
+  presentProfileSummary,
+  profileSummarySchema,
+} from '../../users/http/profile-summary.presenter.js';
 import type {
   ChatRoomDetailView,
   ChatRoomView,
   MessageView,
 } from '../data/chat.query.js';
-import { isIncomingRequest, type RequestStatus } from '../domain/chat-room.js';
+import {
+  isIncomingRequest,
+  type ChatRoomType,
+  type RequestStatus,
+} from '../domain/chat-room.js';
+import type { MediaType, MessageKind } from '../domain/message.js';
 
 /** Timestamps arrive as `Date` from columns and as strings from JSON subqueries. */
 function iso(value: Date | string): string;
@@ -18,21 +31,94 @@ function iso(value: Date | string | null): string | null {
   return value === null ? null : new Date(value).toISOString();
 }
 
+const mediaTypeSchema = z.enum(['photo', 'video']);
+
+/** [ChatRoom](docs/backend/api/objects.md#chatroom). */
+export const chatRoomSchema = z
+  .strictObject({
+    id: z.uuid(),
+    type: z.enum(['session', 'direct', 'group']),
+    name: z.string().nullable(),
+    session: sessionSummarySchema.nullable(),
+    other_user: profileSummarySchema.nullable(),
+    member_count: z.int(),
+    members_preview: z.array(profileSummarySchema),
+    request_status: z.enum(['pending', 'accepted', 'declined']).nullable(),
+    is_incoming_request: z.boolean(),
+    is_archived: z.boolean(),
+    is_muted: z.boolean(),
+    unread_count: z.int(),
+    last_message: z
+      .strictObject({
+        id: z.uuid(),
+        sender_id: z.uuid(),
+        event: z.string().nullable(),
+        content: z.string().nullable(),
+        media_types: z.array(mediaTypeSchema),
+        sent_at: timestampSchema,
+        unsent_at: timestampSchema.nullable(),
+      })
+      .nullable(),
+    created_at: timestampSchema,
+  })
+  .meta({ id: 'ChatRoom' });
+
+/** ChatRoom with `members` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
+export const chatRoomDetailSchema = chatRoomSchema.extend({
+  members: z.array(
+    z.strictObject({
+      user: profileSummarySchema,
+      joined_at: timestampSchema,
+      last_read_at: timestampSchema.nullable(),
+    }),
+  ),
+});
+
+/** [Message](docs/backend/api/objects.md#message). */
+export const messageSchema = z
+  .strictObject({
+    id: z.uuid(),
+    chat_room_id: z.uuid(),
+    sender: profileSummarySchema,
+    kind: z.enum(['text', 'system']),
+    event: z.string().nullable(),
+    subject: profileSummarySchema.nullable(),
+    content: z.string().nullable(),
+    sent_at: timestampSchema,
+    unsent_at: timestampSchema.nullable(),
+    attachments: z.array(
+      z.strictObject({
+        id: z.uuid(),
+        media_type: mediaTypeSchema,
+        file_path: z.string(),
+        url: z.string(),
+        url_expires_at: timestampSchema,
+        thumbnail_path: z.string().nullable(),
+        thumbnail_url: z.string().nullable(),
+        duration_seconds: z.int().nullable(),
+        width: z.int().nullable(),
+        height: z.int().nullable(),
+      }),
+    ),
+  })
+  .meta({ id: 'Message' });
+
 /** [ChatRoom](docs/backend/api/objects.md#chatroom) as `viewerId` sees it. */
 export function presentChatRoom(
   room: ChatRoomView,
   viewerId: string,
   uploads: UploadsService,
-) {
+): z.infer<typeof chatRoomSchema> {
   const requestStatus = room.request_status as RequestStatus | null;
   return {
     id: room.id,
-    type: room.type,
+    type: room.type as ChatRoomType,
     name: room.name,
     session: room.session && presentSessionSummary(room.session, uploads),
     other_user:
       room.other_user && presentProfileSummary(room.other_user, uploads),
-    member_count: room.member_count,
+    // An aggregate subquery: one row, never null.
+    member_count: room.member_count!,
     members_preview: room.members_preview.map((u) =>
       presentProfileSummary(u, uploads),
     ),
@@ -50,10 +136,10 @@ export function presentChatRoom(
         ? null
         : {
             id: room.last_message_id,
-            sender_id: room.last_message_sender_id,
+            sender_id: room.last_message_sender_id!,
             event: room.last_message_event,
             content: room.last_message_content,
-            media_types: room.last_message_media_types!,
+            media_types: room.last_message_media_types! as MediaType[],
             sent_at: iso(room.last_message_sent_at!),
             unsent_at: iso(room.last_message_unsent_at),
           },
@@ -66,7 +152,7 @@ export function presentChatRoomDetail(
   room: ChatRoomDetailView,
   viewerId: string,
   uploads: UploadsService,
-) {
+): z.infer<typeof chatRoomDetailSchema> {
   return {
     ...presentChatRoom(room, viewerId, uploads),
     members: room.members.map((member) => ({
@@ -85,13 +171,13 @@ export function presentMessage(
   message: MessageView,
   uploads: UploadsService,
   media: SignedUrls,
-) {
+): z.infer<typeof messageSchema> {
   const urlExpiresAt = media.expiresAt.toISOString();
   return {
     id: message.id,
     chat_room_id: message.chat_room_id,
     sender: presentProfileSummary(message.sender, uploads),
-    kind: message.kind,
+    kind: message.kind as MessageKind,
     event: message.event,
     subject: message.subject && presentProfileSummary(message.subject, uploads),
     content: message.content,
@@ -99,7 +185,7 @@ export function presentMessage(
     unsent_at: iso(message.unsent_at),
     attachments: message.attachments.map((attachment) => ({
       id: attachment.id,
-      media_type: attachment.media_type,
+      media_type: attachment.media_type as MediaType,
       file_path: attachment.file_path,
       url: media.urls.get(attachment.file_path)!,
       url_expires_at: urlExpiresAt,

@@ -6,6 +6,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
+import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
 import type { Database } from '../src/database/executor.js';
 import {
   PlaceNotFound,
@@ -122,6 +123,7 @@ describe('Reference (e2e)', () => {
       .compile();
     app = moduleFixture.createNestApplication();
     setupApp(app);
+    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
     await app.init();
     db = app.get(Kysely);
     await db

@@ -9,6 +9,7 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
 import {
   AllowWithoutProfile,
@@ -17,7 +18,12 @@ import {
 } from '../../auth/auth.decorators.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { UsersService } from '../users.service.js';
-import { presentMe, presentNotificationSettings } from './me.presenter.js';
+import {
+  meSchema,
+  notificationSettingsResponseSchema,
+  presentMe,
+  presentNotificationSettings,
+} from './me.presenter.js';
 import {
   createMeSchema,
   deviceTokenParamSchema,
@@ -39,6 +45,7 @@ export class MeController {
 
   @AllowWithoutProfile()
   @Post()
+  @ApiCreatedResponse({ standardSchema: meSchema })
   async create(
     @CurrentUser() user: AuthUser,
     @Body({ schema: createMeSchema }) body: CreateMeBody,
@@ -54,11 +61,13 @@ export class MeController {
 
   @AllowWithoutProfile()
   @Get()
+  @ApiOkResponse({ standardSchema: meSchema })
   async get(@CurrentUser() user: AuthUser) {
     return presentMe(await this.users.getMe(user.id), user, this.uploads);
   }
 
   @Patch()
+  @ApiOkResponse({ standardSchema: meSchema })
   async update(
     @CurrentUser() user: AuthUser,
     @Body({ schema: updateMeSchema }) body: UpdateMeBody,
@@ -100,6 +109,7 @@ export class MeController {
   }
 
   @Get('notification-settings')
+  @ApiOkResponse({ standardSchema: notificationSettingsResponseSchema })
   async getNotificationSettings(@CurrentUser() user: AuthUser) {
     return presentNotificationSettings(
       await this.users.getNotificationSettings(user.id),
@@ -107,6 +117,7 @@ export class MeController {
   }
 
   @Put('notification-settings')
+  @ApiOkResponse({ standardSchema: notificationSettingsResponseSchema })
   async updateNotificationSettings(
     @CurrentUser() user: AuthUser,
     @Body({ schema: notificationSettingsSchema })

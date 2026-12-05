@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { cursorSchema, limitSchema } from '../../common/pagination.js';
+import {
+  cursorPageSchema,
+  cursorSchema,
+  limitSchema,
+} from '../../common/pagination.js';
+import { blockSchema } from './safety.presenter.js';
 
 // docs/backend/api/social.md. Request schemas are strict
 // (conventions.md § Requests).
@@ -53,6 +58,9 @@ export const createReportSchema = z
         message: 'block_user is only allowed on user reports',
       });
   });
+
+/** `GET /blocks`. */
+export const listBlocksResponseSchema = cursorPageSchema(blockSchema);
 
 export type ListBlocksQuery = z.infer<typeof listBlocksQuerySchema>;
 export type BlockUserBody = z.infer<typeof blockUserSchema>;

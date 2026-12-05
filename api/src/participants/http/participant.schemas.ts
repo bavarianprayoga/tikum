@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { invitationSchema } from '../../sessions/http/session.presenter.js';
+import { profileSummarySchema } from '../../users/http/profile-summary.presenter.js';
+import { participantSchema } from './participant.presenter.js';
 
 // docs/backend/api/participation.md. Request schemas are strict
 // (conventions.md § Requests).
@@ -34,6 +37,31 @@ export const inviteSchema = z.strictObject({
 /** `PATCH /invitations/{id}`. Statuses the table doesn't allow answer `409 INVALID_TRANSITION`. */
 export const respondToInvitationSchema = z.strictObject({
   status: z.enum(['pending', 'accepted', 'declined', 'expired']),
+});
+
+/** `GET /sessions/{id}/participants`. */
+export const participantsResponseSchema = z.strictObject({
+  joined: z.array(participantSchema),
+  requests: z.array(participantSchema),
+  invited: z.array(
+    z.strictObject({
+      invitation: invitationSchema,
+      user: profileSummarySchema,
+    }),
+  ),
+  reserved_slots: z.int(),
+  max_participants: z.int().nullable(),
+  joined_count: z.int(),
+});
+
+/** `PUT /sessions/{id}/attendance`: the updated entries. */
+export const attendanceResponseSchema = z.strictObject({
+  items: z.array(participantSchema),
+});
+
+/** `POST /sessions/{id}/invitations`: the invitations created. */
+export const invitationsResponseSchema = z.strictObject({
+  items: z.array(invitationSchema),
 });
 
 export type DecideRequestBody = z.infer<typeof decideRequestSchema>;
