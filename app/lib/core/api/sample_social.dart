@@ -3,27 +3,25 @@ part of 'sample_backend.dart';
 /// PATCH /me: the username belongs to someone else (same text as sign-up).
 const String usernameTakenError = 'This username is taken. Try another one.';
 
-/// POST /me/password: the new password is too weak (same text as sign-up).
-const String weakPasswordError =
-    'Too short: use at least 8 characters, with a letter and a number.';
-
-/// POST /me/password: the current password is wrong. In sample mode any
-/// current password of 8 or more characters is accepted.
-const String wrongCurrentPasswordError = "That's not your current password";
-
 /// POST /reports without exactly one of message_id, session_id, user_id.
 const String reportTargetError =
     'A report needs exactly one message, session or user.';
 
-/// The Notifications tab each `notifications.type` is listed under.
+/// The Notifications tab of each `notifications.type` (notifications.md §
+/// Types).
 const Map<String, String> _notificationTab = {
-  'session_reminder': 'sessions',
-  'under_minimum': 'sessions',
-  'price_changed': 'sessions',
+  'join_request': 'sessions',
+  'participant_joined': 'sessions',
+  'participant_left': 'sessions',
   'request_approved': 'sessions',
-  'session_cancelled': 'sessions',
+  'request_rejected': 'sessions',
+  'request_expired': 'sessions',
   'session_updated': 'sessions',
+  'price_changed': 'sessions',
+  'session_cancelled': 'sessions',
+  'under_minimum': 'sessions',
   'invitation': 'sessions',
+  'session_reminder': 'sessions',
   'friend_request': 'friends',
   'friend_accepted': 'friends',
   'report_reviewed': 'system',
@@ -32,57 +30,60 @@ const Map<String, String> _notificationTab = {
   'terms_updated': 'system',
 };
 
-/// Titles of system notifications (the other types use the session name or
-/// the person's name).
-const Map<String, String> _systemTitles = {
-  'report_reviewed': 'Report reviewed',
-  'password_changed': 'Password changed',
-  'message_request_removed': 'Message request removed',
-  'terms_updated': 'Terms & privacy policy updated',
+const List<String> _notificationTabs = ['sessions', 'friends', 'system'];
+
+/// The push toggles in the order GET /me/notification-settings lists them,
+/// with their defaults (me.md § Notification settings).
+const Map<String, bool> _settingDefaults = {
+  'session_updates': true,
+  'reminders': true,
+  'invitations': true,
+  'messages': true,
+  'recommendations': false,
 };
 
-/// Types shown in "Needs your action" while their action is still open.
-const Set<String> _actionTypes = {'under_minimum', 'invitation'};
+/// `reason` codes per report target (social.md § POST /reports).
+const Map<String, List<String>> _reportReasons = {
+  'session_id': [
+    'misleading_or_fake',
+    'spam_or_advertising',
+    'unsafe_or_illegal',
+    'wrong_category',
+    'something_else',
+  ],
+  'user_id': [
+    'asked_for_more_than_listed_fee',
+    'harassment_or_unsafe_behaviour',
+    'misleading_session_details',
+    'something_else',
+  ],
+  'message_id': [
+    'sexual_or_violent_content',
+    'spam_or_scam',
+    'harassment_or_unsafe_behaviour',
+    'asks_for_personal_or_payment_details',
+    'something_else',
+  ],
+};
 
-const List<String> _notificationTabs = ['sessions', 'friends', 'system'];
-const List<String> _settingTypes = [
-  'session_updates',
-  'reminders',
-  'messages',
-  'invitations',
-  'recommendations',
-];
-
-/// Friends and System notifications younger than this are listed under
-/// "New", older ones under "Earlier".
-const Duration _newWindow = Duration(days: 2);
-
-/// The milestone-5 part of [SampleBackend]: `notifications`,
-/// `notification_settings`, `friendships` routes, other users' profiles,
-/// `blocks` and `reports`.
+/// The social part of [SampleBackend]: users and profiles, `friendships`,
+/// `blocks`, `reports`, `notifications` and `notification_settings`, in the
+/// API's shapes (docs/backend/api/social.md, notifications.md, me.md).
 ///
-/// Sample-only data (not thesis columns; the real backend would need them or
-/// derive them):
-/// - `notifications.actor_id`: the person a notification is about (Nadia's
-///   request, Kevin accepted). The real `notifications` table has no such
-///   column; the API would need it or put the name in `content`.
-/// - `friendships.request_context`: "Met at Board Game Night". The real API
-///   would derive it from the sessions both people shared.
-/// - `profiles.friends_count` and `next_session_label` on people: fixed
-///   Figma numbers and lines; the real API counts and derives them.
-/// - `user_interests.json` holds the interests of other people (the thesis
-///   table `user_interests`; mine stay in me.json).
-/// - `friend_suggestions.json`: "People from your sessions" with their
-///   context line. The real API would derive it from shared sessions.
-/// - `reports.details`: the optional "Details" text. The thesis `reports`
-///   table has no column for it yet.
+/// Sample-only data and shortcuts:
+/// - `notifications.actor_id` is the API's column; `content` is the fixture
+///   text as written.
+/// - `profiles.friends_count` on people: fixed Figma numbers; without it the
+///   accepted friendships are counted.
+/// - `user_interests.json` holds the interests of other people (mine stay in
+///   me.json).
+/// - `friend_suggestions.json` lists "People from your sessions" with their
+///   shared session count and last shared session, instead of deriving them
+///   from participations.
 /// - Hiding a session (POST /reports {hide_session: true}) only lives in
-///   memory: there is no thesis table for hidden sessions yet.
-///
-/// "Needs your action" (GET /notifications?tab=sessions) is computed: the
-/// `under_minimum` and `invitation` notifications whose action is still
-/// open (a session I host that is under its minimum after the deadline, or
-/// my pending invitation to a session that is still joinable).
+///   memory.
+/// - Cursors are `{list}:{offset}` (the API's are opaque keyset cursors).
+/// - Only my own blocks exist, so nobody has blocked me.
 class _SocialStore {
   _SocialStore(
     this._b, {
@@ -111,29 +112,87 @@ class _SocialStore {
 
   String _nowIso() => jakartaIso(tikumNow());
 
-  /// Non-empty parts joined with " · ", or null.
-  String? _joinParts(List<String?> parts) {
-    final kept = parts.whereType<String>().where((p) => p.isNotEmpty);
-    return kept.isEmpty ? null : kept.join(' · ');
+  // ------------------------------------------------------------ helpers
+
+  static TikumApiException _invalid(String message) =>
+      TikumApiException(400, message, code: 'VALIDATION_FAILED');
+
+  static TikumApiException _notFound(String what) =>
+      TikumApiException(404, 'Not found: $what', code: 'NOT_FOUND');
+
+  /// `400 VALIDATION_FAILED` for a key outside [allowed] (strict schemas,
+  /// conventions.md § Requests).
+  void _onlyKeys(Iterable<String> keys, Set<String> allowed) {
+    for (final key in keys) {
+      if (!allowed.contains(key)) throw _invalid('Unknown field: $key');
+    }
   }
 
-  String _mutualText(int count, {bool long = false}) {
-    if (!long) return '$count mutual';
-    return '$count mutual ${count == 1 ? 'friend' : 'friends'}';
+  /// `limit`: default 20, 1 to 50.
+  int _limit(Map<String, String> params) {
+    final raw = params['limit'];
+    if (raw == null) return 20;
+    final n = int.tryParse(raw);
+    if (n == null || n < 1 || n > 50) throw _invalid('limit must be 1 to 50.');
+    return n;
   }
 
-  _Row _personRow(String id) =>
-      _b._person(id) ?? (throw TikumApiException(404, 'Not found: /users/$id'));
+  /// One page of [items] as `{items, next_cursor}`, the cursor being
+  /// `{list}:{offset}`. A cursor of another [list] is
+  /// `400 VALIDATION_FAILED`.
+  _Row _page(List<_Row> items, Map<String, String> params, String list) {
+    final limit = _limit(params);
+    var start = 0;
+    final cursor = params['cursor'];
+    if (cursor != null) {
+      final parts = cursor.split(':');
+      final offset = parts.length == 2 && parts.first == list
+          ? int.tryParse(parts.last)
+          : null;
+      if (offset == null || offset < 0) {
+        throw _invalid('cursor is not a valid cursor');
+      }
+      start = offset;
+    }
+    final end = start + limit < items.length ? start + limit : items.length;
+    return {
+      'items': start >= items.length ? <_Row>[] : items.sublist(start, end),
+      'next_cursor': end < items.length ? '$list:$end' : null,
+    };
+  }
 
+  /// A user id from a `{user_id}` body: `400` for my own id, `404` for an
+  /// unknown user.
   String _requireUserId(_Row body) {
     final userId = body['user_id'];
     if (userId is! String || userId.isEmpty) {
-      throw const TikumApiException(422, 'user_id is required.');
+      throw _invalid('user_id is required.');
     }
-    if (userId == _me || _b._person(userId) == null) {
-      throw TikumApiException(404, 'Not found: /users/$userId');
-    }
+    if (userId == _me) throw _invalid('user_id must not be your own id.');
+    if (_b._person(userId) == null) throw _notFound('/users/$userId');
     return userId;
+  }
+
+  /// The name or username text `q` (GET /users, GET /friends): trimmed,
+  /// one leading `@` removed, at least 2 characters; lowercase.
+  String _queryText(String? raw) {
+    var q = (raw ?? '').trim();
+    if (q.startsWith('@')) q = q.substring(1);
+    if (q.length < 2) throw _invalid('q must have at least 2 characters.');
+    return q.toLowerCase();
+  }
+
+  bool _usernameMatches(_Row p, String q) =>
+      (p['username'] as String).toLowerCase().startsWith(q);
+
+  bool _nameMatches(_Row p, String q) =>
+      (p['name'] as String).toLowerCase().contains(q);
+
+  int _byName(_Row a, _Row b) {
+    final byName = (a['name'] as String).compareTo(b['name'] as String);
+    return byName != 0
+        ? byName
+        : (a['id'] as String).compareTo(b['id'] as String);
   }
 
   // ------------------------------------------------------------ friendships
@@ -146,18 +205,24 @@ class _SocialStore {
       )
       .firstOrNull;
 
-  /// `none`, `friends`, `requested_by_me` or `requested_me`.
-  String _friendshipStatus(String userId) {
-    final f = _friendshipWith(userId);
-    if (f == null) return 'none';
-    if (f['status'] == 'accepted') return 'friends';
-    return f['requester_id'] == _me ? 'requested_by_me' : 'requested_me';
-  }
+  String _otherOf(_Row f) =>
+      (f['requester_id'] == _me ? f['addressee_id'] : f['requester_id'])
+          as String;
 
-  /// When we became friends (for the order of GET /friends).
-  DateTime friendSince(String userId) {
-    final at = _friendshipWith(userId)?['created_at'];
-    return at is String ? _t(at) : DateTime.utc(2000);
+  /// Friendship (objects.md § Friendship); `next_session` only on the
+  /// accepted list.
+  _Row _friendshipJson(_Row f, {bool withNextSession = false}) {
+    final other = _otherOf(f);
+    final next = withNextSession ? _b._nextSessionOf(other) : null;
+    return {
+      'id': f['id'],
+      'status': f['status'],
+      'direction': f['requester_id'] == _me ? 'outgoing' : 'incoming',
+      'user': _b._summaryJson(other),
+      'created_at': f['created_at'],
+      if (withNextSession)
+        'next_session': next == null ? null : _b._sessionSummaryJson(next),
+    };
   }
 
   /// The sample `friends_count`, else the accepted friendships.
@@ -186,65 +251,86 @@ class _SocialStore {
     if (f['status'] == 'accepted') _adjustFriendsCount(f, -1);
   }
 
-  /// A friendship of mine by its id, or by the other person's user id.
-  _Row _findFriendship(String id) =>
-      _b._friendships
-          .where(
-            (f) =>
-                f['id'] == id &&
-                (f['requester_id'] == _me || f['addressee_id'] == _me),
-          )
-          .firstOrNull ??
-      _friendshipWith(id) ??
-      (throw TikumApiException(404, 'Not found: /friends/$id'));
-
-  _Row _requestJson(_Row f) {
-    final userId = f['requester_id'] as String;
-    final mutual = _b._mutualFriendCount(userId);
-    final context = f['request_context'] as String?;
-    return {
-      'id': f['id'],
-      'user': _b._profileJson(userId),
-      'created_at': f['created_at'],
-      'context': context,
-      'mutual_count': mutual,
-      'subtitle': _joinParts([context, if (mutual > 0) _mutualText(mutual)]),
-    };
+  void _accept(_Row f) {
+    f['status'] = 'accepted';
+    _adjustFriendsCount(f, 1);
   }
 
-  /// GET /friends?requests=true: pending requests to me, newest first.
-  List<_Row> friendRequests() {
-    final rows =
-        _b._friendships
-            .where(
-              (f) =>
-                  f['status'] == 'pending' &&
-                  f['addressee_id'] == _me &&
-                  !isBlocked(f['requester_id'] as String),
-            )
-            .toList()
-          ..sort((a, b) => _t(b['created_at']).compareTo(_t(a['created_at'])));
-    return rows.map(_requestJson).toList();
+  /// GET /friends {status, q, cursor, limit} (social.md § GET /friends):
+  /// `accepted` by name with `next_session`, `incoming` / `outgoing`
+  /// requests newest first.
+  _Row friendsList(Map<String, String> params) {
+    _onlyKeys(params.keys, const {'status', 'q', 'cursor', 'limit'});
+    final status = params['status'] ?? 'accepted';
+    if (!const {'accepted', 'incoming', 'outgoing'}.contains(status)) {
+      throw _invalid('status must be accepted, incoming or outgoing.');
+    }
+    final q = params.containsKey('q') ? _queryText(params['q']) : null;
+    final List<_Row> rows;
+    if (status == 'accepted') {
+      rows = [
+        for (final f in _b._friendships)
+          if (f['status'] == 'accepted' &&
+              (f['requester_id'] == _me || f['addressee_id'] == _me))
+            f,
+      ];
+      final people = {for (final f in rows) f: _b._person(_otherOf(f))!};
+      if (q != null) {
+        rows.removeWhere((f) {
+          final p = people[f]!;
+          return !_usernameMatches(p, q) && !_nameMatches(p, q);
+        });
+      }
+      rows.sort((a, b) {
+        final byName = (people[a]!['name'] as String).compareTo(
+          people[b]!['name'] as String,
+        );
+        return byName != 0
+            ? byName
+            : (a['id'] as String).compareTo(b['id'] as String);
+      });
+    } else {
+      final incoming = status == 'incoming';
+      rows =
+          [
+            for (final f in _b._friendships)
+              if (f['status'] == 'pending' &&
+                  (incoming
+                      ? f['addressee_id'] == _me
+                      : f['requester_id'] == _me))
+                f,
+          ]..sort((a, b) {
+            final byTime = _t(b['created_at']).compareTo(_t(a['created_at']));
+            return byTime != 0
+                ? byTime
+                : (b['id'] as String).compareTo(a['id'] as String);
+          });
+    }
+    final items = [
+      for (final f in rows)
+        _friendshipJson(f, withNextSession: status == 'accepted'),
+    ];
+    return _page(items, params, status);
   }
 
-  /// POST /friends {user_id}: sends a request (pending). When that person
-  /// already asked me, it accepts their request instead. With
-  /// {restore: friendship} it is the sample-only Undo of a DELETE.
+  /// POST /friends {user_id}: sends a request, or accepts theirs when they
+  /// already asked me. `409 ALREADY_FRIENDS` for a friend; a block either
+  /// way is `404`.
   _Row sendFriendRequest(_Row body) {
-    final restore = body['restore'];
-    if (restore is Map) {
-      return _restoreFriendship(Map<String, Object?>.from(restore));
-    }
+    _onlyKeys(body.keys, const {'user_id'});
     final userId = _requireUserId(body);
-    if (isBlocked(userId)) {
-      throw const TikumApiException(409, 'Unblock this person first.');
-    }
+    if (isBlocked(userId)) throw _notFound('/users/$userId');
     final existing = _friendshipWith(userId);
     if (existing != null) {
-      if (existing['status'] == 'pending' && existing['addressee_id'] == _me) {
-        _accept(existing);
+      if (existing['status'] == 'accepted') {
+        throw const TikumApiException(
+          409,
+          "You're already friends.",
+          code: 'ALREADY_FRIENDS',
+        );
       }
-      return Map<String, Object?>.of(existing);
+      if (existing['addressee_id'] == _me) _accept(existing);
+      return _friendshipJson(existing);
     }
     final row = <String, Object?>{
       'id': 'f-new-${_b._nextId++}',
@@ -254,64 +340,47 @@ class _SocialStore {
       'created_at': _nowIso(),
     };
     _b._friendships.add(row);
-    return Map<String, Object?>.of(row);
-  }
-
-  _Row _restoreFriendship(_Row row) {
-    final requester = row['requester_id'];
-    final addressee = row['addressee_id'];
-    if (requester is! String ||
-        addressee is! String ||
-        (requester != _me && addressee != _me)) {
-      throw const TikumApiException(422, 'Invalid friendship to restore.');
-    }
-    final other = requester == _me ? addressee : requester;
-    _personRow(other);
-    final existing = _friendshipWith(other);
-    if (existing != null) return Map<String, Object?>.of(existing);
-    final status = row['status'] == 'accepted' ? 'accepted' : 'pending';
-    final restored = <String, Object?>{
-      'id': row['id'] is String ? row['id'] : 'f-new-${_b._nextId++}',
-      'requester_id': requester,
-      'addressee_id': addressee,
-      'status': status,
-      'created_at': row['created_at'] is String ? row['created_at'] : _nowIso(),
-      'request_context': row['request_context'],
-    };
-    _b._friendships.add(restored);
-    if (status == 'accepted') _adjustFriendsCount(restored, 1);
-    return Map<String, Object?>.of(restored);
-  }
-
-  void _accept(_Row f) {
-    f['status'] = 'accepted';
-    _adjustFriendsCount(f, 1);
+    return _friendshipJson(row);
   }
 
   /// PATCH /friends/{id} {status: accepted}: accepts a request to me.
+  /// `404` for anyone but the addressee, `409 REQUEST_NOT_PENDING` when
+  /// already accepted.
   _Row patchFriendship(String id, _Row body) {
+    _onlyKeys(body.keys, const {'status'});
     if (body['status'] != 'accepted') {
-      throw const TikumApiException(400, 'status must be accepted.');
+      throw _invalid('status must be accepted.');
     }
-    final f = _findFriendship(id);
-    if (f['status'] != 'accepted') {
-      if (f['addressee_id'] != _me) {
-        throw const TikumApiException(
-          409,
-          'Only the person who got the request can accept it.',
-        );
-      }
-      _accept(f);
+    final f =
+        _b._friendships
+            .where((x) => x['id'] == id && x['addressee_id'] == _me)
+            .firstOrNull ??
+        (throw _notFound('/friends/$id'));
+    if (f['status'] == 'accepted') {
+      throw const TikumApiException(
+        409,
+        'This request was already answered.',
+        code: 'REQUEST_NOT_PENDING',
+      );
     }
-    return Map<String, Object?>.of(f);
+    _accept(f);
+    return _friendshipJson(f);
   }
 
   /// DELETE /friends/{id}: declines a request to me, cancels mine, or
-  /// unfriends (the row is deleted). Returns the deleted row for Undo.
-  _Row deleteFriendship(String id) {
-    final f = _findFriendship(id);
+  /// unfriends (the row is deleted). `204`.
+  Object? deleteFriendship(String id) {
+    final f =
+        _b._friendships
+            .where(
+              (x) =>
+                  x['id'] == id &&
+                  (x['requester_id'] == _me || x['addressee_id'] == _me),
+            )
+            .firstOrNull ??
+        (throw _notFound('/friends/$id'));
     _removeFriendship(f);
-    return Map<String, Object?>.of(f);
+    return null;
   }
 
   // ------------------------------------------------------------ users
@@ -324,269 +393,274 @@ class _SocialStore {
     ];
   }
 
-  /// A person in a list (search, suggestions): profile plus `subtitle`,
-  /// `friendship_status`, `friendship_id` and `mutual_count`.
-  _Row _entryJson(String userId, String? subtitle) => {
-    ..._b._profileJson(userId),
-    'subtitle': subtitle,
-    'friendship_status': _friendshipStatus(userId),
-    'friendship_id': _friendshipWith(userId)?['id'],
-    'mutual_count': _b._mutualFriendCount(userId),
-  };
-
-  /// GET /users/{id}: profile, stats, interests, the sessions they host
-  /// next, our friendship and the mutual friends.
+  /// GET /users/{id}: Profile (objects.md § Profile).
   _Row userProfile(String id) {
-    _personRow(id);
+    final p = _b._person(id) ?? (throw _notFound('/users/$id'));
     final isMe = id == _me;
-    final hosting =
-        _b._sessions
-            .where(
-              (s) =>
-                  s['host_id'] == id &&
-                  !_b._isVariant(s) &&
-                  !_b._isInactive(s) &&
-                  !_b._isEnded(s) &&
-                  !hiddenSessionIds.contains(s['id']),
-            )
-            .toList()
-          ..sort(_b._byStart);
+    final blocked = !isMe && isBlocked(id);
+    final hosting = blocked
+        ? <_Row>[]
+        : (_b._sessions
+              .where((s) => s['host_id'] == id && _b._isUpcoming(s))
+              .toList()
+            ..sort(_b._byStart));
     final interestIds = _interestIdsOf(id);
+    final f = isMe ? null : _friendshipWith(id);
     return {
-      ..._b._profileJson(id),
+      ..._b._summaryJson(id),
       'interests': [
         for (final c in _b._categories)
           if (interestIds.contains(c['id'])) _b._categoryJson(c),
       ],
-      'hosting_soon': hosting.map(_b._sessionJson).toList(),
-      'friendship_status': isMe ? 'none' : _friendshipStatus(id),
-      'friendship_id': isMe ? null : _friendshipWith(id)?['id'],
-      'mutual_count': isMe ? 0 : _b._mutualFriendCount(id),
+      'hosted_count': p['hosted_count'],
+      'attended_count': p['attended_count'],
+      'attendance_recorded_count': p['joined_count'],
       'friends_count': friendsCount(id),
-      'is_me': isMe,
-      'is_blocked': !isMe && isBlocked(id),
+      'mutual_friends_count': isMe ? 0 : _b._mutualFriendCount(id),
+      'friendship': f == null ? null : _friendshipJson(f),
+      'is_blocked': blocked,
+      'hosting_soon': hosting.take(5).map(_b._sessionSummaryJson).toList(),
+      'created_at': p['created_at'] ?? '2025-08-01T10:00:00+07:00',
     };
   }
 
-  /// GET /users?q=: people whose name or username contains q (blocked
-  /// people and I are left out). Subtitle "@raka · 2 mutual".
-  List<_Row> searchUsers(Map<String, String> params) {
-    var q = (params['q'] ?? '').trim().toLowerCase();
-    if (q.startsWith('@')) q = q.substring(1);
-    if (q.isEmpty) return <_Row>[];
-    return [
+  /// GET /users {q, cursor, limit}: username prefix matches by username,
+  /// then the other name matches by name and id. Blocked people and I are
+  /// left out.
+  _Row searchUsers(Map<String, String> params) {
+    _onlyKeys(params.keys, const {'q', 'cursor', 'limit'});
+    final q = _queryText(params['q']);
+    final candidates = [
       for (final p in _b._people)
-        if (!isBlocked(p['id'] as String) &&
-            ((p['name'] as String).toLowerCase().contains(q) ||
-                (p['username'] as String).toLowerCase().contains(q)))
-          _entryJson(
-            p['id'] as String,
-            _joinParts([
-              '@${p['username']}',
-              if (_b._mutualFriendCount(p['id'] as String) case final n
-                  when n > 0)
-                _mutualText(n),
-            ]),
-          ),
+        if (p['id'] != _me && !isBlocked(p['id'] as String)) p,
     ];
+    final byUsername = candidates.where((p) => _usernameMatches(p, q)).toList()
+      ..sort(
+        (a, b) => (a['username'] as String).compareTo(b['username'] as String),
+      );
+    final byName =
+        candidates
+            .where((p) => !_usernameMatches(p, q) && _nameMatches(p, q))
+            .toList()
+          ..sort(_byName);
+    final items = [
+      for (final p in [...byUsername, ...byName])
+        {
+          ..._b._summaryJson(p['id'] as String),
+          'mutual_friends_count': _b._mutualFriendCount(p['id'] as String),
+        },
+    ];
+    return _page(items, params, 'users');
   }
 
-  /// GET /users/suggestions: "People from your sessions" (not friends, not
-  /// blocked), e.g. "Joined your Coffee Cupping · 2 mutual".
-  List<_Row> suggestionList() => [
-    for (final s in suggestions)
-      if (s['user_id'] case final String id
-          when _b._person(id) != null &&
-              !isBlocked(id) &&
-              _friendshipStatus(id) != 'friends')
-        _entryJson(
-          id,
-          _joinParts([
-            s['context'] as String?,
-            if (_b._mutualFriendCount(id) case final n when n > 0)
-              _mutualText(n),
-          ]),
-        ),
-  ];
+  /// GET /users/suggestions {limit}: "People from your sessions" who aren't
+  /// friends, have no pending request either way and aren't blocked; by
+  /// shared sessions, then the last shared session's start, then id.
+  _Row suggestionList(Map<String, String> params) {
+    _onlyKeys(params.keys, const {'limit'});
+    final limit = _limit(params);
+    final rows =
+        <_Row>[
+          for (final s in suggestions)
+            if (s['user_id'] case final String id
+                when _b._person(id) != null &&
+                    !isBlocked(id) &&
+                    _friendshipWith(id) == null)
+              if (_b._findSession(s['last_shared_session_id'] as String)
+                  case final session?)
+                {
+                  'user_id': id,
+                  'count': _b._int(s['shared_session_count']),
+                  'session': session,
+                },
+        ]..sort((a, b) {
+          final byCount = (b['count'] as int).compareTo(a['count'] as int);
+          if (byCount != 0) return byCount;
+          final byStart = _b._byStart(
+            b['session'] as _Row,
+            a['session'] as _Row,
+          );
+          if (byStart != 0) return byStart;
+          return (a['user_id'] as String).compareTo(b['user_id'] as String);
+        });
+    return {
+      'items': [
+        for (final r in rows.take(limit))
+          {
+            'user': _b._summaryJson(r['user_id'] as String),
+            'shared_session_count': r['count'],
+            'last_shared_session': _b._sessionSummaryJson(r['session'] as _Row),
+          },
+      ],
+    };
+  }
 
   // ------------------------------------------------------------ notifications
 
-  List<_Row> _mine() =>
-      notifications.where((n) => n['user_id'] == _me).toList()
-        ..sort((a, b) => _t(b['sent_at']).compareTo(_t(a['sent_at'])));
-
   String _tabOf(_Row n) => _notificationTab[n['type']] ?? 'system';
 
-  /// The session (and my pending invitation) of an action notification
-  /// whose action is still open, else null.
-  ({_Row session, _Row? invitation})? _actionable(_Row n) {
+  /// Mine, without those whose actor I blocked.
+  List<_Row> _visible() => [
+    for (final n in notifications)
+      if (n['user_id'] == _me &&
+          !(n['actor_id'] is String && isBlocked(n['actor_id'] as String)))
+        n,
+  ];
+
+  _Row? _myInvitationTo(String sessionId) {
+    final rows =
+        _b._invitations
+            .where((i) => i['session_id'] == sessionId && i['user_id'] == _me)
+            .toList()
+          ..sort((a, b) {
+            final byTime = _t(a['sent_at']).compareTo(_t(b['sent_at']));
+            return byTime != 0
+                ? byTime
+                : (a['id'] as String).compareTo(b['id'] as String);
+          });
+    return rows.lastOrNull;
+  }
+
+  /// `needs_action`, recomputed from the current rows (notifications.md §
+  /// GET /notifications).
+  bool _needsAction(_Row n) {
     final sessionId = n['session_id'];
-    if (sessionId is! String) return null;
-    final s = _b._findSession(sessionId);
-    if (s == null || _b._isInactive(s) || _b._isEnded(s)) return null;
+    final s = sessionId is String ? _b._findSession(sessionId) : null;
+    final actorId = n['actor_id'];
     switch (n['type']) {
-      case 'under_minimum':
-        if (s['host_id'] != _me || !_b._isPastDeadline(s)) return null;
-        final joined = _b._joinedUserIds(sessionId).length;
-        if (joined >= _b._int(s['min_participants'])) return null;
-        return (session: s, invitation: null);
+      case 'join_request':
+        if (s == null || actorId is! String) return false;
+        final p = _b._participationOf(s['id'] as String, actorId);
+        return p?['status'] == 'pending' && !_b._isPastDeadline(s);
       case 'invitation':
-        if (_b._isPastDeadline(s)) return null;
-        final inv = _b._invitations
-            .where(
-              (i) =>
-                  i['session_id'] == sessionId &&
-                  i['user_id'] == _me &&
-                  i['status'] == 'pending',
-            )
-            .lastOrNull;
-        if (inv == null) return null;
-        return (session: s, invitation: inv);
+        if (s == null) return false;
+        final pending = _b._invitations.any(
+          (i) =>
+              i['session_id'] == s['id'] &&
+              i['user_id'] == _me &&
+              i['status'] == 'pending',
+        );
+        return pending &&
+            (s['status'] == 'open' || s['status'] == 'confirmed') &&
+            _b._now(s).isBefore(_t(s['start_time'])) &&
+            !_b._isPastDeadline(s) &&
+            !_b._isFull(s);
+      case 'under_minimum':
+        return s != null &&
+            s['status'] == 'open' &&
+            _b._now(s).isBefore(_t(s['start_time']));
+      case 'friend_request':
+        if (actorId is! String) return false;
+        return _b._friendships.any(
+          (f) =>
+              f['status'] == 'pending' &&
+              f['requester_id'] == actorId &&
+              f['addressee_id'] == _me,
+        );
     }
-    return null;
+    return false;
   }
 
-  _Row? _actionJson(_Row n) {
-    final found = _actionable(n);
-    if (found == null) return null;
-    final s = found.session;
-    final inv = found.invitation;
-    final message = inv == null
-        ? 'Only ${_b._joinedUserIds(s['id'] as String).length} of the '
-              '${_b._int(s['min_participants'])} needed have joined.'
-        : (n['content'] as String? ?? '');
-    return {
-      'kind': n['type'],
-      'notification_id': n['id'],
-      'message': message,
-      'sent_at': n['sent_at'],
-      'is_read': n['is_read'] == true,
-      'invitation_id': inv?['id'],
-      'note': inv == null
-          ? null
-          : 'Invitation valid until '
-                '${dayTimeLabel(_t(s['confirmation_deadline']))} or until full',
-      'session': _b._sessionJson(s),
-    };
-  }
-
-  /// Under-minimum sessions first, then invitations, oldest first.
-  int _actionOrder(_Row a, _Row b) {
-    int rank(_Row r) => r['kind'] == 'under_minimum' ? 0 : 1;
-    final byRank = rank(a).compareTo(rank(b));
-    if (byRank != 0) return byRank;
-    return _t(a['sent_at']).compareTo(_t(b['sent_at']));
-  }
-
+  /// Notification (objects.md § Notification).
   _Row _notificationJson(_Row n) {
     final type = n['type'] as String;
     final sessionId = n['session_id'] as String?;
     final session = sessionId == null ? null : _b._findSession(sessionId);
     final actorId = n['actor_id'] as String?;
-    final String title;
-    if (session != null) {
-      title = session['name'] as String? ?? 'Session';
-    } else if (actorId != null && _tabOf(n) == 'friends') {
-      title = (_b._person(actorId)?['name'] as String?) ?? 'Someone';
-    } else {
-      title = _systemTitles[type] ?? 'Tikum';
-    }
-    String? detail;
-    String? friendRequestId;
-    if (type == 'friend_request' && actorId != null) {
-      final f = _friendshipWith(actorId);
-      if (f != null && f['requester_id'] == actorId) {
-        if (f['status'] == 'pending') friendRequestId = f['id'] as String;
-        final mutual = _b._mutualFriendCount(actorId);
-        detail = _joinParts([
-          f['request_context'] as String?,
-          if (mutual > 0) _mutualText(mutual, long: true),
-        ]);
-      }
-    }
+    final friendship = actorId == null ? null : _friendshipWith(actorId);
+    final invitation = type == 'invitation' && sessionId != null
+        ? _myInvitationTo(sessionId)
+        : null;
     return {
       'id': n['id'],
-      'user_id': n['user_id'],
-      'session_id': sessionId,
       'type': type,
+      'tab': _tabOf(n),
       'content': n['content'],
       'is_read': n['is_read'] == true,
       'sent_at': n['sent_at'],
-      'tab': _tabOf(n),
-      'title': title,
-      'actor': actorId == null ? null : _b._profileJson(actorId),
-      'session': session == null ? null : _b._sessionJson(session),
-      'detail': detail,
-      'friend_request_id': friendRequestId,
+      'session': session == null ? null : _b._sessionSummaryJson(session),
+      'actor': actorId == null ? null : _b._summaryJson(actorId),
+      'needs_action': _needsAction(n),
+      'refs': <String, Object?>{
+        if (type == 'join_request') 'requester_id': ?actorId,
+        if (invitation != null) 'invitation_id': invitation['id'],
+        if ((type == 'friend_request' || type == 'friend_accepted') &&
+            friendship != null)
+          'friendship_id': friendship['id'],
+      },
     };
   }
 
-  int _unreadIn(String tab) {
-    var count = 0;
-    for (final n in notifications) {
-      if (n['user_id'] != _me || n['is_read'] == true) continue;
-      if (_tabOf(n) != tab) continue;
-      if (_actionTypes.contains(n['type']) && _actionable(n) == null) continue;
-      count++;
-    }
-    return count;
-  }
+  int _unreadIn(String tab) =>
+      _visible().where((n) => n['is_read'] != true && _tabOf(n) == tab).length;
 
-  /// Unread notifications in all tabs (actions that are no longer open are
-  /// not counted).
+  /// Unread notifications in all tabs (Me's `unread_notification_count`).
   int unreadTotal() =>
       _notificationTabs.fold(0, (sum, tab) => sum + _unreadIn(tab));
 
-  /// GET /notifications?tab=sessions|friends|system.
-  _Row notificationsTab(Map<String, String> params) {
+  /// GET /notifications {tab, needs_action, cursor, limit}: newest first,
+  /// with `unread_counts` of every tab.
+  _Row notificationsPage(Map<String, String> params) {
+    _onlyKeys(params.keys, const {'tab', 'needs_action', 'cursor', 'limit'});
     final tab = params['tab'] ?? 'sessions';
     if (!_notificationTabs.contains(tab)) {
-      throw const TikumApiException(
-        400,
-        'tab must be sessions, friends or system.',
-      );
+      throw _invalid('tab must be sessions, friends or system.');
     }
-    final inTab = _mine().where((n) => _tabOf(n) == tab).toList();
-    final actions = <_Row>[
-      if (tab == 'sessions')
-        for (final n in inTab)
-          if (_actionTypes.contains(n['type'])) ?_actionJson(n),
-    ]..sort(_actionOrder);
-    final rest = inTab.where((n) => !_actionTypes.contains(n['type'])).toList();
-    final now = tikumNow();
-    bool isNew(_Row n) =>
-        tab != 'sessions' && now.difference(_t(n['sent_at'])) < _newWindow;
+    final rawAction = params['needs_action'];
+    if (rawAction != null && rawAction != 'true' && rawAction != 'false') {
+      throw _invalid('needs_action must be true or false.');
+    }
+    final rows =
+        _visible()
+            .where(
+              (n) =>
+                  _tabOf(n) == tab &&
+                  (rawAction == null ||
+                      _needsAction(n) == (rawAction == 'true')),
+            )
+            .toList()
+          ..sort((a, b) {
+            final byTime = _t(b['sent_at']).compareTo(_t(a['sent_at']));
+            return byTime != 0
+                ? byTime
+                : (b['id'] as String).compareTo(a['id'] as String);
+          });
     return {
-      'tab': tab,
-      'needs_action': actions,
-      'new': [
-        for (final n in rest)
-          if (isNew(n)) _notificationJson(n),
-      ],
-      'earlier': [
-        for (final n in rest)
-          if (!isNew(n)) _notificationJson(n),
-      ],
-      'unread_by_tab': <String, Object?>{
+      ..._page(
+        rows.map(_notificationJson).toList(),
+        params,
+        '$tab-${rawAction ?? 'all'}',
+      ),
+      'unread_counts': <String, Object?>{
         for (final t in _notificationTabs) t: _unreadIn(t),
       },
-      'unread_total': unreadTotal(),
     };
   }
 
   /// PATCH /notifications/{id} {is_read}.
   _Row patchNotification(String id, _Row body) {
-    final n =
-        notifications
-            .where((x) => x['id'] == id && x['user_id'] == _me)
-            .firstOrNull ??
-        (throw TikumApiException(404, 'Not found: /notifications/$id'));
+    _onlyKeys(body.keys, const {'is_read'});
     final isRead = body['is_read'];
-    if (isRead is! bool) {
-      throw const TikumApiException(422, 'is_read must be true or false.');
-    }
+    if (isRead is! bool) throw _invalid('is_read must be true or false.');
+    final n =
+        _visible().where((x) => x['id'] == id).firstOrNull ??
+        (throw _notFound('/notifications/$id'));
     n['is_read'] = isRead;
     return _notificationJson(n);
+  }
+
+  /// POST /notifications/read {tab?}: marks a tab (or every tab) read.
+  /// `204`.
+  Object? markTabRead(_Row? body) {
+    if (body != null) _onlyKeys(body.keys, const {'tab'});
+    final tab = body?['tab'];
+    if (tab != null && !_notificationTabs.contains(tab)) {
+      throw _invalid('tab must be sessions, friends or system.');
+    }
+    for (final n in _visible()) {
+      if (tab == null || _tabOf(n) == tab) n['is_read'] = true;
+    }
+    return null;
   }
 
   // ------------------------------------------------------------ settings
@@ -595,38 +669,38 @@ class _SocialStore {
       .where((s) => s['user_id'] == _me && s['type'] == type)
       .firstOrNull;
 
-  /// GET /me/notification-settings: {type, is_enabled} rows.
-  List<_Row> settingsJson() => [
-    for (final type in _settingTypes)
-      if (_setting(type) case final s?)
-        {'type': type, 'is_enabled': s['is_enabled'] == true},
-  ];
+  /// GET /me/notification-settings: `{items}`, all 5 types.
+  _Row settingsJson() => {
+    'items': [
+      for (final e in _settingDefaults.entries)
+        {
+          'type': e.key,
+          'is_enabled': (_setting(e.key)?['is_enabled'] as bool?) ?? e.value,
+        },
+    ],
+  };
 
-  /// PUT /me/notification-settings {settings: [{type, is_enabled}]}.
-  /// Rows not sent keep their value.
-  List<_Row> putSettings(_Row body) {
-    final list = body['settings'];
-    if (list is! List) {
-      throw const TikumApiException(
-        422,
-        'settings must be a list of {type, is_enabled}.',
-      );
-    }
-    final updates = <(String, bool)>[];
+  /// PUT /me/notification-settings {items: [{type, is_enabled}]}. Types not
+  /// listed keep their value; the answer is the full list.
+  _Row putSettings(_Row body) {
+    _onlyKeys(body.keys, const {'items'});
+    final list = body['items'];
+    if (list is! List) throw _invalid('items must be a list.');
+    final updates = <String, bool>{};
     for (final item in list) {
-      if (item is! Map) {
-        throw const TikumApiException(422, 'Invalid notification setting.');
-      }
+      if (item is! Map) throw _invalid('Invalid notification setting.');
+      _onlyKeys(item.keys.cast<String>(), const {'type', 'is_enabled'});
       final type = item['type'];
       final enabled = item['is_enabled'];
       if (type is! String ||
-          !_settingTypes.contains(type) ||
-          enabled is! bool) {
-        throw const TikumApiException(422, 'Invalid notification setting.');
+          !_settingDefaults.containsKey(type) ||
+          enabled is! bool ||
+          updates.containsKey(type)) {
+        throw _invalid('Invalid notification setting.');
       }
-      updates.add((type, enabled));
+      updates[type] = enabled;
     }
-    for (final (type, enabled) in updates) {
+    for (final MapEntry(key: type, value: enabled) in updates.entries) {
       final row = _setting(type);
       if (row != null) {
         row['is_enabled'] = enabled;
@@ -637,67 +711,43 @@ class _SocialStore {
     return settingsJson();
   }
 
-  // ------------------------------------------------------------ account
-
-  bool _isStrongPassword(String p) =>
-      p.length >= 8 &&
-      RegExp(r'[A-Za-z]').hasMatch(p) &&
-      RegExp(r'\d').hasMatch(p);
-
-  /// POST /me/password {current, new}. In the real app this goes through
-  /// Supabase Auth; the sample accepts any current password of 8+
-  /// characters.
-  _Row changePassword(_Row body) {
-    final current = body['current'];
-    final next = body['new'];
-    if (current is! String || current.length < 8) {
-      throw const TikumApiException(422, wrongCurrentPasswordError);
-    }
-    if (next is! String || !_isStrongPassword(next)) {
-      throw const TikumApiException(422, weakPasswordError);
-    }
-    return {'ok': true};
-  }
-
-  /// DELETE /me (sample: nothing is removed).
-  _Row deleteAccount() => {'ok': true};
-
   // ------------------------------------------------------------ blocks
 
   bool isBlocked(String userId) =>
       blocks.any((b) => b['blocker_id'] == _me && b['blocked_id'] == userId);
 
   _Row _blockJson(_Row b) => {
-    'id': b['id'],
-    'blocker_id': b['blocker_id'],
-    'blocked_id': b['blocked_id'],
+    'user': _b._summaryJson(b['blocked_id'] as String),
     'created_at': b['created_at'],
-    'user': _b._profileJson(b['blocked_id'] as String),
   };
 
-  /// GET /blocks: people I blocked, last blocked first.
-  List<_Row> blockList() {
+  /// GET /blocks {cursor, limit}: people I blocked, last blocked first.
+  _Row blockList(Map<String, String> params) {
+    _onlyKeys(params.keys, const {'cursor', 'limit'});
     final rows = blocks.where((b) => b['blocker_id'] == _me).toList()
-      ..sort((a, b) => _t(b['created_at']).compareTo(_t(a['created_at'])));
-    return rows.map(_blockJson).toList();
+      ..sort((a, b) {
+        final byTime = _t(b['created_at']).compareTo(_t(a['created_at']));
+        return byTime != 0
+            ? byTime
+            : (b['id'] as String).compareTo(a['id'] as String);
+      });
+    return _page(rows.map(_blockJson).toList(), params, 'blocks');
   }
 
-  /// POST /blocks {user_id}. Blocking also removes our friendship or
-  /// friend request. `created_at` (sample-only) restores the original date
-  /// for Undo of an unblock.
+  /// POST /blocks {user_id}: also deletes our friendship or request. The
+  /// existing block when already blocked.
   _Row block(_Row body) {
+    _onlyKeys(body.keys, const {'user_id'});
     final userId = _requireUserId(body);
     final existing = blocks
         .where((b) => b['blocker_id'] == _me && b['blocked_id'] == userId)
         .firstOrNull;
     if (existing != null) return _blockJson(existing);
-    final at = body['created_at'];
-    final parsed = at is String ? DateTime.tryParse(at) : null;
     final row = <String, Object?>{
       'id': 'b-new-${_b._nextId++}',
       'blocker_id': _me,
       'blocked_id': userId,
-      'created_at': parsed == null ? _nowIso() : jakartaIso(parsed),
+      'created_at': _nowIso(),
     };
     blocks.add(row);
     final f = _friendshipWith(userId);
@@ -705,80 +755,108 @@ class _SocialStore {
     return _blockJson(row);
   }
 
-  /// DELETE /blocks/{user_id}. Returns the removed block (for Undo).
-  _Row unblock(String userId) {
-    final row =
-        blocks
-            .where((b) => b['blocker_id'] == _me && b['blocked_id'] == userId)
-            .firstOrNull ??
-        (throw TikumApiException(404, 'Not found: /blocks/$userId'));
-    blocks.remove(row);
-    return _blockJson(row);
+  /// DELETE /blocks/{user_id}: `204`, also when not blocked.
+  Object? unblock(String userId) {
+    blocks.removeWhere(
+      (b) => b['blocker_id'] == _me && b['blocked_id'] == userId,
+    );
+    return null;
   }
 
   // ------------------------------------------------------------ reports
 
-  /// POST /reports {reason, details, message_id | session_id | user_id,
-  /// also_block, hide_session}. Exactly one target (422 otherwise).
-  /// also_block blocks the reported user, the session's host or the
-  /// message's sender; hide_session (session reports only) hides the
-  /// session from Home and search.
+  /// POST /reports {message_id | session_id | user_id, reason, details,
+  /// hide_session, block_user} (social.md § POST /reports): `{id, status,
+  /// created_at}`. A repeat while the first is pending returns it.
   _Row createReport(_Row body) {
-    final rawReason = body['reason'];
-    final reason = rawReason is String ? rawReason.trim() : '';
-    if (reason.isEmpty) {
-      throw const TikumApiException(422, 'Choose a reason.');
-    }
+    _onlyKeys(body.keys, const {
+      'message_id',
+      'session_id',
+      'user_id',
+      'reason',
+      'details',
+      'hide_session',
+      'block_user',
+    });
     final targets = <String, String>{
-      for (final key in const ['message_id', 'session_id', 'user_id'])
-        if (body[key] case final String value when value.isNotEmpty) key: value,
+      for (final key in _reportReasons.keys)
+        if (body[key] case final String value) key: value,
     };
     if (targets.length != 1) {
-      throw const TikumApiException(422, reportTargetError);
+      throw const TikumApiException(
+        400,
+        reportTargetError,
+        code: 'VALIDATION_FAILED',
+      );
     }
     final key = targets.keys.single;
     final id = targets.values.single;
-    String? offenderId;
+    final hide = body['hide_session'];
+    final blockUser = body['block_user'];
+    if ((hide != null && hide is! bool) ||
+        (blockUser != null && blockUser is! bool)) {
+      throw _invalid('hide_session and block_user must be true or false.');
+    }
+    if (hide == true && key != 'session_id') {
+      throw _invalid('hide_session is only allowed on session reports');
+    }
+    if (blockUser == true && key != 'user_id') {
+      throw _invalid('block_user is only allowed on user reports');
+    }
+    final details = body['details'];
+    if (details != null && (details is! String || details.length > 500)) {
+      throw _invalid('details must be at most 500 characters.');
+    }
     switch (key) {
       case 'message_id':
         final m =
             _b._chats.messages.where((x) => x['id'] == id).firstOrNull ??
-            (throw TikumApiException(404, 'Not found: message $id'));
-        offenderId = m['sender_id'] as String?;
-      case 'session_id':
-        offenderId = _b._sessionRow(id)['host_id'] as String?;
-      default:
-        _personRow(id);
-        if (id == _me) {
-          throw const TikumApiException(422, "You can't report yourself.");
+            (throw _notFound('message $id'));
+        if (m['sender_id'] == _me) {
+          throw _invalid("You can't report your own message.");
         }
-        offenderId = id;
+      case 'session_id':
+        final s = _b._findSession(id) ?? (throw _notFound('/sessions/$id'));
+        if (s['host_id'] == _me) {
+          throw _invalid("You can't report your own session.");
+        }
+      default:
+        if (_b._person(id) == null) throw _notFound('/users/$id');
+        if (id == _me) throw _invalid("You can't report yourself.");
     }
-    final hide = body['hide_session'] == true;
-    if (hide && key != 'session_id') {
-      throw const TikumApiException(422, 'Only a session can be hidden.');
+    if (!_reportReasons[key]!.contains(body['reason'])) {
+      throw _invalid('Choose a reason.');
     }
-    final rawDetails = body['details'];
-    final details = rawDetails is String ? rawDetails.trim() : '';
-    final row = <String, Object?>{
-      'id': 'r-new-${_b._nextId++}',
-      'reporter_id': _me,
-      'message_id': key == 'message_id' ? id : null,
-      'session_id': key == 'session_id' ? id : null,
-      'user_id': key == 'user_id' ? id : null,
-      'reason': reason,
-      'status': 'pending',
-      'created_at': _nowIso(),
-      'details': details.isEmpty ? null : details,
+    final existing = reports
+        .where(
+          (r) =>
+              r['reporter_id'] == _me &&
+              r[key] == id &&
+              r['status'] == 'pending',
+        )
+        .firstOrNull;
+    final row =
+        existing ??
+        <String, Object?>{
+          'id': 'r-new-${_b._nextId++}',
+          'reporter_id': _me,
+          'message_id': key == 'message_id' ? id : null,
+          'session_id': key == 'session_id' ? id : null,
+          'user_id': key == 'user_id' ? id : null,
+          'reason': body['reason'],
+          'details': details,
+          'status': 'pending',
+          'created_at': _nowIso(),
+        };
+    if (existing == null) {
+      reports.add(row);
+      if (hide == true) hiddenSessionIds.add(id);
+    }
+    if (blockUser == true) block({'user_id': id});
+    return {
+      'id': row['id'],
+      'status': row['status'],
+      'created_at': row['created_at'],
     };
-    reports.add(row);
-
-    String? blockedId;
-    if (body['also_block'] == true && offenderId != null && offenderId != _me) {
-      block({'user_id': offenderId});
-      blockedId = offenderId;
-    }
-    if (hide) hiddenSessionIds.add(id);
-    return {...row, 'blocked_user_id': blockedId, 'session_hidden': hide};
   }
 }

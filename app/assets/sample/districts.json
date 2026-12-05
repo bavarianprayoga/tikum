@@ -1,0 +1,12 @@
+[
+  {"code": "31.74.06", "name": "Cilandak", "city": "Jakarta Selatan", "city_label": "South Jakarta"},
+  {"code": "36.71.06", "name": "Ciledug", "city": "Tangerang", "city_label": "Tangerang City"},
+  {"code": "36.03.23", "name": "Cisauk", "city": "Tangerang", "city_label": "Tangerang Regency"},
+  {"code": "31.74.07", "name": "Kebayoran Baru", "city": "Jakarta Selatan", "city_label": "South Jakarta"},
+  {"code": "31.74.05", "name": "Kebayoran Lama", "city": "Jakarta Selatan", "city_label": "South Jakarta"},
+  {"code": "36.03.28", "name": "Kelapa Dua", "city": "Tangerang", "city_label": "Tangerang Regency"},
+  {"code": "31.74.03", "name": "Mampang Prapatan", "city": "Jakarta Selatan", "city_label": "South Jakarta"},
+  {"code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang"},
+  {"code": "36.74.01", "name": "Serpong", "city": "Tangerang Selatan", "city_label": "South Tangerang"},
+  {"code": "36.74.02", "name": "Serpong Utara", "city": "Tangerang Selatan", "city_label": "South Tangerang"}
+]

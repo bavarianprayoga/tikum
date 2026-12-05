@@ -15,6 +15,12 @@ abstract final class Env {
     'SUPABASE_PUBLISHABLE_KEY',
   );
 
+  /// Google Maps key for the map on the location picker (screen 6e). Empty:
+  /// the static map illustration (sample mode, widget tests).
+  static const mapsApiKey = String.fromEnvironment('MAPS_API_KEY');
+
+  static bool get hasMaps => mapsApiKey.isNotEmpty;
+
   /// Whether the app signs in with Supabase and sends the routes in
   /// `liveRoutes` to the API. Needs all three values.
   static bool get live =>

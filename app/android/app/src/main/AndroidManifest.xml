@@ -2,6 +2,8 @@
     <!-- Supabase Auth and the Tikum API. The debug and profile manifests add
          it too; a release build only gets it from here. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Push notifications on Android 13+ (asked at runtime after onboarding). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="tikum"
         android:name="${applicationName}"
@@ -33,6 +35,9 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${MAPS_API_KEY}" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

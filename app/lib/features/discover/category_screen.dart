@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
+import '../../core/models/models.dart' show SessionSearchResult;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/feedback.dart';
@@ -24,9 +25,10 @@ class CategoryScreen extends ConsumerStatefulWidget {
 
 class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   final _search = TextEditingController();
+
+  /// The filters; the category is added from [_categoryId].
   late SessionQuery _query = SessionQuery(
-    categorySlug: widget.slug,
-    maxDistanceKm: defaultDistanceKm.toDouble(),
+    maxDistanceKm: defaultDistanceFor(ref),
   );
 
   @override
@@ -44,10 +46,28 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     if (text.trim().isEmpty && _query.q != null) _setKeyword('');
   }
 
+  /// The id of [CategoryScreen.slug] (GET /sessions filters by
+  /// `category_id`), or null until the categories have loaded. [watch]
+  /// only in build.
+  int? _categoryId({bool watch = true}) {
+    final categories = watch
+        ? ref.watch(categoriesProvider)
+        : ref.read(categoriesProvider);
+    if (categories.hasValue) {
+      for (final c in categories.requireValue) {
+        if (c.slug == widget.slug) return c.id;
+      }
+    }
+    return null;
+  }
+
   Future<void> _openFilters() async {
-    final result = await showFilterSheet(context, initial: _query);
+    final result = await showFilterSheet(
+      context,
+      initial: _query.copyWith(categoryId: _categoryId(watch: false)),
+    );
     if (result == null || !mounted) return;
-    setState(() => _query = result.copyWith(categorySlug: widget.slug));
+    setState(() => _query = result);
   }
 
   String _categoryName() {
@@ -62,27 +82,27 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
 
   List<(String, bool)> _chips() {
     final q = _query;
-    final hasTime = q.startTime != null || q.endTime != null;
-    final hasFee = q.minFee != null || q.maxFee != null;
+    final hasTime = q.timeFrom != null || q.timeTo != null;
+    final hasFee = q.feeMin != null || q.feeMax != null;
     final km = q.maxDistanceKm?.round();
     return [
       (q.date == null ? 'Any date' : dayLabel(q.date!), q.date != null),
       (
         hasTime
-            ? '${q.startTime ?? '00:00'}–${q.endTime ?? '23:59'}'
+            ? '${q.timeFrom ?? '00:00'}–${q.timeTo ?? '23:59'}'
             : 'Any time',
         hasTime,
       ),
       (km == null ? 'Any distance' : 'Within $km km', km != null),
       (
-        areaNameIn(ref.watch(areasNearProvider(null)).value, q.areaId) ??
+        districtNameIn(ref.watch(districtsProvider).value, q.districtCode) ??
             'Area',
-        q.areaId != null,
+        q.districtCode != null,
       ),
       (
         hasFee
-            ? '${formatRupiahShort(q.minFee ?? 0)}–'
-                  '${formatRupiahShort(q.maxFee ?? 200000)}'
+            ? '${formatRupiahShort(q.feeMin ?? 0)}–'
+                  '${formatRupiahShort(q.feeMax ?? 200000)}'
             : 'Fee',
         hasFee,
       ),
@@ -93,7 +113,19 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   @override
   Widget build(BuildContext context) {
     final name = _categoryName();
-    final result = ref.watch(sessionSearchProvider(_query));
+    final categoryId = _categoryId();
+    final categories = ref.watch(categoriesProvider);
+    // The search waits for the category id.
+    final result = categoryId != null
+        ? ref.watch(
+            sessionSearchProvider(_query.copyWith(categoryId: categoryId)),
+          )
+        : categories.hasError
+        ? AsyncError<SessionSearchResult>(
+            categories.error!,
+            categories.stackTrace ?? StackTrace.empty,
+          )
+        : const AsyncLoading<SessionSearchResult>();
     final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     return ListView(
@@ -123,10 +155,10 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         const SizedBox(height: 12),
         result.when(
           loading: () => const BrowseLoading(),
-          error: (error, _) => const TikumEmptyState(
+          error: (error, _) => TikumEmptyState(
             icon: TikumIcons.alert,
             title: "Couldn't load sessions",
-            body: 'Try again in a moment.',
+            body: searchErrorBody(error),
           ),
           data: (data) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -6,16 +6,21 @@ import '../../core/providers.dart';
 import '../../core/widgets/feedback.dart';
 
 /// Opens the chat of a session ("Chat", "Open chat", "View chat
-/// (read-only)"). Shows the API error as a toast, e.g. when I neither host
-/// nor joined the session.
+/// (read-only)") from the Session's `chat_room_id`, which is set only for
+/// the host and joined participants.
 Future<void> openSessionChat(
   BuildContext context,
   WidgetRef ref,
   String sessionId,
 ) async {
   try {
-    final chatId = await ref.read(sessionChatIdProvider(sessionId).future);
+    final session = await ref.read(sessionProvider(sessionId).future);
     if (!context.mounted) return;
+    final chatId = session.chatRoomId;
+    if (chatId == null) {
+      showTikumToast(context, 'Join the session to see its chat.');
+      return;
+    }
     context.push('/chat/$chatId');
   } on TikumApiException catch (e) {
     if (context.mounted) showTikumToast(context, e.message);

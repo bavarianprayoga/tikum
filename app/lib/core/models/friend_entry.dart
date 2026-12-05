@@ -1,36 +1,40 @@
-import 'json.dart';
+import 'friendship.dart';
 import 'profile_summary.dart';
+import 'session_summary.dart';
 
-/// One friend in GET /friends (?session_id=): the profile plus a line about
-/// their next session and whether they were already invited to the given
-/// session.
+/// One friend on the Invite friends and New message screens: an accepted
+/// [Friendship] from GET /friends, plus whether the friend already has a
+/// pending friend invitation to the session asked about (from GET
+/// /sessions/{id}/participants).
 class FriendEntry {
   const FriendEntry({
     required this.user,
-    this.nextSessionLabel,
+    this.nextSession,
     this.invited = false,
   });
 
-  /// The JSON is flat: profile fields plus `next_session_label`, `invited`.
-  factory FriendEntry.fromJson(Json json) => FriendEntry(
-    user: ProfileSummary.fromJson(json),
-    nextSessionLabel: json['next_session_label'] as String?,
-    invited: json['invited'] as bool? ?? false,
+  factory FriendEntry.fromFriendship(
+    Friendship friendship, {
+    bool invited = false,
+  }) => FriendEntry(
+    user: friendship.user,
+    nextSession: friendship.nextSession,
+    invited: invited,
   );
 
   final ProfileSummary user;
 
-  /// "Hosting Morning Run 5K · Sun", "Going to Coffee Cupping · 22 Nov".
-  final String? nextSessionLabel;
+  /// The friend's soonest upcoming session, if any.
+  final SessionSummary? nextSession;
 
   /// A pending friend invitation to the session asked about exists.
   final bool invited;
 
   String get id => user.id;
 
-  Json toJson() => {
-    ...user.toJson(),
-    'next_session_label': nextSessionLabel,
-    'invited': invited,
-  };
+  /// "Morning Run 5K · Sun", "Coffee Cupping · 22 Nov".
+  String? get nextSessionLabel {
+    final s = nextSession;
+    return s == null ? null : nextSessionLabelOf(s);
+  }
 }

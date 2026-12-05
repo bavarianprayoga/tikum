@@ -41,6 +41,22 @@ class FakeGateway implements AuthGateway {
 
   @override
   Future<void> signOut() async => calls.add('signOut');
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    calls.add('changePassword');
+    final f = failure;
+    if (f != null) throw f;
+  }
+
+  @override
+  String? metadataName = 'Dita';
+
+  @override
+  String? metadataUsername = 'dita.w';
 }
 
 void main() {
@@ -157,6 +173,24 @@ void main() {
       notifier().requireOnboarding();
       expect(state(), const AuthState(signedIn: true, needsOnboarding: true));
     });
+
+    test('changes the password through the gateway', () async {
+      expect(
+        (await notifier().changePassword('oldpass12', 'newpass12')).isEmpty,
+        isTrue,
+      );
+      expect(gateway.calls, ['changePassword']);
+      gateway.failure = AuthFailure.invalidCredentials;
+      expect(
+        (await notifier().changePassword('wrongpass1', 'newpass12')).current,
+        wrongCurrentPasswordMessage,
+      );
+      expect(
+        (await notifier().changePassword('oldpass12', 'abcdefgh')).next,
+        weakPasswordMessage,
+      );
+      expect(gateway.calls, ['changePassword', 'changePassword']);
+    });
   });
 
   group('on sample data (no gateway)', () {
@@ -178,6 +212,18 @@ void main() {
       );
       expect(errors.username, usernameTakenMessage);
       expect(await notifier().signInWithGoogle(), isNull);
+      expect(
+        (await notifier().changePassword('short', 'abc12345')).current,
+        wrongCurrentPasswordMessage,
+      );
+      expect(
+        (await notifier().changePassword('oldpass123', 'abcdefgh')).next,
+        weakPasswordMessage,
+      );
+      expect(
+        (await notifier().changePassword('oldpass123', 'newpass123')).isEmpty,
+        isTrue,
+      );
     });
   });
 }

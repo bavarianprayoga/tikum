@@ -3,6 +3,7 @@ import 'area.dart';
 import 'category.dart';
 import 'invitation.dart';
 import 'json.dart';
+import 'place.dart';
 import 'profile_summary.dart';
 
 /// A link to another session in a reschedule chain: {id, start_time}.
@@ -20,8 +21,31 @@ class SessionLink {
   Json toJson() => {'id': id, 'start_time': timeToJson(startTime)};
 }
 
-/// Row of `sessions` with embedded host, category and area, plus the
-/// computed fields the API sends.
+/// `fee_per_person` of a Session: what one participant pays, in rupiah.
+/// For `split_total`: [min] with the maximum participants, [max] with the
+/// minimum, [current] with the people joined now (objects.md § Session).
+class FeePerPerson {
+  const FeePerPerson({
+    required this.min,
+    required this.max,
+    required this.current,
+  });
+
+  factory FeePerPerson.fromJson(Json json) => FeePerPerson(
+    min: (json['min'] as num).toInt(),
+    max: (json['max'] as num).toInt(),
+    current: (json['current'] as num).toInt(),
+  );
+
+  final int min;
+  final int max;
+  final int current;
+
+  Json toJson() => {'min': min, 'max': max, 'current': current};
+}
+
+/// The API's Session (objects.md § Session): the `sessions` row with
+/// embedded host, category and area, plus the computed fields.
 class Session {
   const Session({
     required this.id,
@@ -44,23 +68,30 @@ class Session {
     required this.createdAt,
     this.customCategory,
     this.coverPhotoPath,
+    this.coverPhotoUrl,
     this.locationNote,
+    this.placeId,
+    this.location,
+    this.chatRoomId,
     this.reservedSlots = 0,
     this.autoCancel = false,
     this.cancelReason,
     this.rescheduledFromId,
+    this.updatedAt,
     this.distanceKm,
     this.joinedCount = 0,
+    this.availableSlots,
+    this.feePerPerson,
     this.myParticipationStatus,
     this.isHost = false,
     this.friendsGoing = const [],
+    this.friendsGoingCount = 0,
     this.participantsPreview = const [],
     this.myInvitation,
     this.rescheduledTo,
     this.rescheduledFrom,
-    this.replaceNote,
+    this.replacementChanges,
     this.sampleNow,
-    this.editedAt,
   });
 
   factory Session.fromJson(Json json) => Session(
@@ -76,30 +107,43 @@ class Session {
     name: json['name'] as String? ?? '',
     description: json['description'] as String? ?? '',
     coverPhotoPath: json['cover_photo_path'] as String?,
-    startTime: parseTime(json['start_time']),
-    endTime: parseTime(json['end_time']),
+    coverPhotoUrl: json['cover_photo_url'] as String?,
+    startTime: _timeOrNone(json['start_time']),
+    endTime: _timeOrNone(json['end_time']),
     placeName: json['place_name'] as String? ?? '',
     address: json['address'] as String? ?? '',
     locationNote: json['location_note'] as String?,
-    feeType: json['fee_type'] as String,
+    placeId: json['place_id'] as String?,
+    location: json['location'] == null
+        ? null
+        : geoPointFromJson(asJson(json['location'])),
+    chatRoomId: json['chat_room_id'] as String?,
+    // A draft may be saved before these are chosen.
+    feeType: json['fee_type'] as String? ?? 'free',
     feeAmount: intOrNull(json['fee_amount']) ?? 0,
     minParticipants: intOrNull(json['min_participants']) ?? 2,
-    maxParticipants: (json['max_participants'] as num).toInt(),
+    maxParticipants: intOrNull(json['max_participants']) ?? 8,
     reservedSlots: intOrNull(json['reserved_slots']) ?? 0,
-    privacy: json['privacy'] as String,
+    privacy: json['privacy'] as String? ?? 'open',
     autoCancel: json['auto_cancel'] as bool? ?? false,
-    confirmationDeadline: parseTime(json['confirmation_deadline']),
+    confirmationDeadline: _timeOrNone(json['confirmation_deadline']),
     status: json['status'] as String,
     cancelReason: json['cancel_reason'] as String?,
     rescheduledFromId: json['rescheduled_from_id'] as String?,
     createdAt: parseTime(json['created_at']),
+    updatedAt: parseTimeOrNull(json['updated_at']),
     distanceKm: doubleOrNull(json['distance_km']),
     joinedCount: intOrNull(json['joined_count']) ?? 0,
+    availableSlots: intOrNull(json['available_slots']),
+    feePerPerson: json['fee_per_person'] == null
+        ? null
+        : FeePerPerson.fromJson(asJson(json['fee_per_person'])),
     myParticipationStatus: json['my_participation_status'] as String?,
     isHost: json['is_host'] as bool? ?? false,
-    friendsGoing: (json['friends_going'] as List<Object?>? ?? const [])
-        .map((e) => e as String)
+    friendsGoing: asJsonList(json['friends_going'])
+        .map(ProfileSummary.fromJson)
         .toList(),
+    friendsGoingCount: intOrNull(json['friends_going_count']) ?? 0,
     participantsPreview: asJsonList(json['participants_preview'])
         .map(ProfileSummary.fromJson)
         .toList(),
@@ -112,12 +156,24 @@ class Session {
     rescheduledFrom: json['rescheduled_from'] == null
         ? null
         : SessionLink.fromJson(asJson(json['rescheduled_from'])),
-    replaceNote: json['replace_note'] as String?,
+    replacementChanges: (json['replacement_changes'] as List<Object?>?)
+        ?.map((e) => e as String)
+        .toList(),
     sampleNow: parseTimeOrNull(json['sample_now']),
-    editedAt: parseTimeOrNull(json['edited_at']),
   );
 
-  // Columns of `sessions`.
+  /// Stand-in for "no time yet": a draft saved before its times were
+  /// chosen, or whose start has passed (the API then sends `null`). Check
+  /// [hasTime].
+  static final DateTime noTime = DateTime.fromMillisecondsSinceEpoch(
+    0,
+    isUtc: true,
+  );
+
+  static DateTime _timeOrNone(Object? value) =>
+      value == null ? noTime : parseTime(value);
+
+  // Stored fields.
   final String id;
   final ProfileSummary host;
   final Category category;
@@ -128,13 +184,29 @@ class Session {
   final String name;
   final String description;
 
-  /// Asset path in sample mode, or null (use [coverImage]).
+  /// Path in the `session-covers` bucket (not displayable; see
+  /// [coverImage]).
   final String? coverPhotoPath;
+
+  /// Public URL of the cover, or an asset path on sample data; null without
+  /// a cover.
+  final String? coverPhotoUrl;
+
+  /// [noTime] on a draft without times ([hasTime]).
   final DateTime startTime;
   final DateTime endTime;
   final String placeName;
   final String address;
   final String? locationNote;
+
+  /// Google place id; null for a dropped pin.
+  final String? placeId;
+
+  /// The pin; null on a draft without a location.
+  final GeoPoint? location;
+
+  /// The session chat, when the caller is the host or joined.
+  final String? chatRoomId;
 
   /// `free`, `per_person` or `split_total`.
   final String feeType;
@@ -158,6 +230,9 @@ class Session {
   final String? rescheduledFromId;
   final DateTime createdAt;
 
+  /// Last change ("Edited Thu 13 Nov" on a draft).
+  final DateTime? updatedAt;
+
   // Computed fields.
   final double? distanceKm;
 
@@ -165,12 +240,21 @@ class Session {
   /// not included; see [takenCount]).
   final int joinedCount;
 
+  /// `max(0, max − joined − reserved)`; null for a draft without a maximum.
+  final int? availableSlots;
+
+  /// The per-person price from the API; null for a draft without a fee.
+  final FeePerPerson? feePerPerson;
+
   /// `pending`, `joined`, `left`, `rejected`, `expired` or null.
   final String? myParticipationStatus;
   final bool isHost;
 
-  /// First names of friends who joined (host and me excluded).
-  final List<String> friendsGoing;
+  /// Up to 3 friends who joined (the host included), by join time.
+  final List<ProfileSummary> friendsGoing;
+
+  /// All friends who joined; [friendsGoing] holds up to 3 of them.
+  final int friendsGoingCount;
 
   /// Up to 6 joined people; the current user first when joined.
   final List<ProfileSummary> participantsPreview;
@@ -178,17 +262,15 @@ class Session {
   final SessionLink? rescheduledTo;
   final SessionLink? rescheduledFrom;
 
-  /// Sample-only: why an old session was replaced, e.g.
-  /// "Dimas changed the venue to GOR Cilandak.".
-  final String? replaceNote;
+  /// The fields that differ from the replacement ([rescheduledTo]) or, for
+  /// a replacement, from the session it replaced, named as in the
+  /// POST /sessions body (`place_name`, `fee_amount`, ...). Null without a
+  /// reschedule link.
+  final List<String>? replacementChanges;
 
   /// Sample-only: the "now" of a Figma state variant (e.g. the after-deadline
   /// frame). Null for normal sessions, which use [tikumNow].
   final DateTime? sampleNow;
-
-  /// Sample-only: when a draft was last saved ("Edited Thu 13 Nov"). The
-  /// real API would need an `updated_at` column for this.
-  final DateTime? editedAt;
 
   // Convenience getters.
 
@@ -205,6 +287,11 @@ class Session {
   /// [Area.none] and [placeName] is empty).
   bool get hasLocation => area.id != Area.none.id && placeName.isNotEmpty;
 
+  /// False for a draft without a start time (none chosen yet, or it has
+  /// passed): [startTime], [endTime] and [confirmationDeadline] are then
+  /// [noTime].
+  bool get hasTime => !startTime.isAtSameMomentAs(noTime);
+
   /// [name], or "Untitled session" for a draft without a name.
   String get displayName => name.trim().isEmpty ? 'Untitled session' : name;
 
@@ -220,8 +307,21 @@ class Session {
   bool get isRescheduled => status == 'rescheduled';
   bool get isConfirmed => status == 'confirmed';
 
-  /// Old session replaced because the host changed an important detail.
-  bool get isReplaced => isRescheduled && replaceNote != null;
+  /// Old session replaced by a new one at the same start time (the host
+  /// changed the venue, fee, ...). A new start time is "rescheduled"
+  /// (app-structure.md § Rescheduled or replaced).
+  bool get isReplaced {
+    final to = rescheduledTo;
+    return isRescheduled &&
+        to != null &&
+        to.startTime.isAtSameMomentAs(startTime);
+  }
+
+  /// New session that replaces an earlier one at the same start time.
+  bool get isReplacement {
+    final from = rescheduledFrom;
+    return from != null && from.startTime.isAtSameMomentAs(startTime);
+  }
 
   /// Cancelled or rescheduled: the session will not take place.
   bool get isInactive => isCancelled || isRescheduled;
@@ -276,23 +376,26 @@ class Session {
       ? customCategory!
       : category.name;
 
-  /// Cover photo, or the category image when there is none.
-  String get coverImage => coverPhotoPath ?? category.imagePath;
+  /// Cover photo to show: [coverPhotoUrl], or the category image when there
+  /// is none.
+  String get coverImage => coverPhotoUrl ?? category.imagePath;
 
   /// The `sessions` columns as a POST /sessions body (host again, restoring
-  /// a deleted draft). Times are ISO 8601 with +07:00.
+  /// a deleted draft). Times are ISO 8601 with +07:00, or null when the
+  /// draft has none.
   Json toBody() => {
     'category_id': hasCategory ? category.id : null,
     'custom_category': customCategory,
     'area_id': area.id == Area.none.id ? null : area.id,
     'name': name.isEmpty ? null : name,
     'description': description.isEmpty ? null : description,
-    'cover_photo_path': coverPhotoPath,
-    'start_time': timeToJson(startTime),
-    'end_time': timeToJson(endTime),
+    'start_time': hasTime ? timeToJson(startTime) : null,
+    'end_time': hasTime ? timeToJson(endTime) : null,
     'place_name': placeName.isEmpty ? null : placeName,
     'address': address.isEmpty ? null : address,
     'location_note': locationNote,
+    'place_id': placeId,
+    'location': location == null ? null : geoPointToJson(location!),
     'fee_type': feeType,
     'fee_amount': feeAmount,
     'min_participants': minParticipants,
@@ -300,7 +403,7 @@ class Session {
     'reserved_slots': reservedSlots,
     'privacy': privacy,
     'auto_cancel': autoCancel,
-    'confirmation_deadline': timeToJson(confirmationDeadline),
+    'confirmation_deadline': hasTime ? timeToJson(confirmationDeadline) : null,
   };
 
   Json toJson() => {
@@ -312,11 +415,15 @@ class Session {
     'name': name,
     'description': description,
     'cover_photo_path': coverPhotoPath,
-    'start_time': timeToJson(startTime),
-    'end_time': timeToJson(endTime),
+    'cover_photo_url': coverPhotoUrl,
+    'start_time': hasTime ? timeToJson(startTime) : null,
+    'end_time': hasTime ? timeToJson(endTime) : null,
     'place_name': placeName,
     'address': address,
     'location_note': locationNote,
+    'place_id': placeId,
+    'location': location == null ? null : geoPointToJson(location!),
+    'chat_room_id': chatRoomId,
     'fee_type': feeType,
     'fee_amount': feeAmount,
     'min_participants': minParticipants,
@@ -324,22 +431,25 @@ class Session {
     'reserved_slots': reservedSlots,
     'privacy': privacy,
     'auto_cancel': autoCancel,
-    'confirmation_deadline': timeToJson(confirmationDeadline),
+    'confirmation_deadline': hasTime ? timeToJson(confirmationDeadline) : null,
     'status': status,
     'cancel_reason': cancelReason,
     'rescheduled_from_id': rescheduledFromId,
     'created_at': timeToJson(createdAt),
+    'updated_at': timeToJson(updatedAt),
     'distance_km': distanceKm,
     'joined_count': joinedCount,
+    'available_slots': availableSlots,
+    'fee_per_person': feePerPerson?.toJson(),
     'my_participation_status': myParticipationStatus,
     'is_host': isHost,
-    'friends_going': friendsGoing,
+    'friends_going': friendsGoing.map((p) => p.toJson()).toList(),
+    'friends_going_count': friendsGoingCount,
     'participants_preview': participantsPreview.map((p) => p.toJson()).toList(),
     'my_invitation': myInvitation?.toJson(),
     'rescheduled_to': rescheduledTo?.toJson(),
     'rescheduled_from': rescheduledFrom?.toJson(),
-    'replace_note': replaceNote,
+    'replacement_changes': replacementChanges,
     'sample_now': timeToJson(sampleNow),
-    'edited_at': timeToJson(editedAt),
   };
 }

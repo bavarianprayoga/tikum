@@ -63,26 +63,27 @@ class _ChatStore {
   ) {
     switch ((method, segments)) {
       case ('GET', ['chats']):
-        return params['requests'] == 'true' ? _requestList() : _list();
+        return {
+          'items': _list(params['filter'] ?? 'active'),
+          'next_cursor': null,
+        };
       case ('POST', ['chats']):
         return _create(body);
-      case ('GET', ['chats', 'for-session', final sessionId]):
-        return _roomJson(_forSession(sessionId));
       case ('GET', ['chats', final id]):
-        return _roomJson(_room(id));
+        return _roomJson(_room(id), withMembers: true);
       case ('PATCH', ['chats', final id]):
         return _patch(id, body);
+      case ('POST', ['chats', final id, 'members']):
+        return _addMembers(id, body);
       case ('GET', ['chats', final id, 'messages']):
-        final room = _room(id);
-        return [for (final m in _roomMessages(id)) _messageJson(room, m)];
+        return _messagesPage(id, params);
       case ('POST', ['chats', final id, 'messages']):
         return _send(id, body);
       case ('POST', ['chats', final id, 'read']):
-        return _markRead(id);
+        _myMember(_room(id))['last_read_at'] = _nowIso();
+        return null; // 204
       case ('DELETE', ['chats', final id, 'messages', final messageId]):
         return _unsend(id, messageId);
-      case ('PATCH', ['chats', final id, 'messages', final messageId]):
-        return _restore(id, messageId, body);
     }
     throw TikumApiException(404, 'Not found: $path');
   }
@@ -98,13 +99,11 @@ class _ChatStore {
   List<_Row> _membersOf(String roomId) =>
       members.where((m) => m['chat_room_id'] == roomId).toList();
 
-  /// A room I am a member of (404 unknown, 403 not a member).
+  /// A room I am a member of (404 otherwise, chats.md).
   _Row _room(String id) {
-    final room =
-        _findRoom(id) ??
-        (throw TikumApiException(404, 'Not found: /chats/$id'));
-    if (_member(id, _me) == null) {
-      throw const TikumApiException(403, "You're not in this chat.");
+    final room = _findRoom(id);
+    if (room == null || _member(id, _me) == null) {
+      throw TikumApiException(404, 'Not found: /chats/$id', code: 'NOT_FOUND');
     }
     return room;
   }
@@ -174,82 +173,32 @@ class _ChatStore {
 
   // ------------------------------------------------------------ JSON
 
-  String _title(_Row room) => switch (room['type']) {
-    'session' => (_session(room)?['name'] as String?) ?? 'Session chat',
-    'group' => (room['name'] as String?) ?? 'Group',
-    _ => (_b._person(_otherId(room) ?? '')?['name'] as String?) ?? 'Unknown',
-  };
-
-  /// ChatHeader subtitle: "5 participants · Fri 14 Nov, 19:00",
-  /// "Thu 20 Nov · archived", "6 members", "Friend",
-  /// "Not friends · message request", "Not friends".
-  String _subtitle(_Row room) {
-    switch (room['type']) {
-      case 'session':
-        final s = _session(room);
-        if (s == null) return '';
-        final start = _t(s['start_time']);
-        if (_archived(room)) return '${dayLabel(start)} · archived';
-        final joined = _b._joinedUserIds(s['id'] as String).length;
-        final noun = joined == 1 ? 'participant' : 'participants';
-        return '$joined $noun · ${dayTimeLabel(start)}';
-      case 'group':
-        final count = _membersOf(room['id'] as String).length;
-        return '$count ${count == 1 ? 'member' : 'members'}';
-      default:
-        final other = _otherId(room);
-        if (other != null && _b._isFriend(other)) return 'Friend';
-        if (room['request_status'] == 'pending') {
-          return 'Not friends · message request';
-        }
-        return 'Not friends';
-    }
+  /// The system event of a fixture line ("Bima joined the session").
+  String? _event(_Row m) {
+    if (m['kind'] != 'system') return null;
+    if (m['event'] is String) return m['event'] as String;
+    final c = (m['content'] as String?) ?? '';
+    if (c.contains('created the group')) return 'group_created';
+    if (c.contains('to the group')) return 'member_added';
+    if (c.contains('joined the session')) return 'joined_session';
+    if (c.contains('left the session')) return 'left_session';
+    if (c.contains('rescheduled')) return 'rescheduled';
+    if (c.contains('cancelled')) return 'cancelled';
+    return null;
   }
 
-  /// Archived row line: "Read-only · rescheduled to Sun 16 Nov".
-  String? _archivedNote(_Row room) {
-    if (!_archived(room)) return null;
-    final s = _session(room);
-    if (s != null) {
-      final to = _b._sessions
-          .where(
-            (x) => x['rescheduled_from_id'] == s['id'] && !_b._isVariant(x),
-          )
-          .firstOrNull;
-      if (to != null) {
-        return 'Read-only · rescheduled to ${dayLabel(_t(to['start_time']))}';
-      }
-      if (s['status'] == 'cancelled') return 'Read-only · cancelled';
-    }
-    return 'Read-only';
-  }
-
-  /// Text of a message for previews: the content, or "Photo", "Video",
-  /// "3 photos", "2 videos", "3 items" for media without a caption.
-  String _messageText(_Row m) {
-    final content = (m['content'] as String?)?.trim() ?? '';
-    if (content.isNotEmpty) return content;
-    final media = _attachmentsOf(m['id'] as String);
-    if (media.isEmpty) return '';
-    final photos = media.where((a) => a['media_type'] == 'photo').length;
-    final videos = media.length - photos;
-    if (media.length == 1) return photos == 1 ? 'Photo' : 'Video';
-    if (videos == 0) return '$photos photos';
-    if (photos == 0) return '$videos videos';
-    return '${media.length} items';
-  }
-
-  /// "Nadia: See you at 7!", "You: Nice. See you at the arena at 4!", or the
-  /// plain text for the other person in a direct chat and for system
-  /// messages.
-  String _preview(_Row room, _Row? m) {
-    if (m == null) return '';
-    final text = _messageText(m);
-    if (m['kind'] == 'system') return text;
-    final sender = m['sender_id'] as String;
-    if (sender == _me) return 'You: $text';
-    if (room['type'] == 'direct') return text;
-    return '${_b._firstName(sender)}: $text';
+  /// The added person of a member_added line ("Bima added Sari ...").
+  String? _subjectId(_Row m) {
+    if (m['subject_id'] is String) return m['subject_id'] as String;
+    if (_event(m) != 'member_added') return null;
+    final match = RegExp(r'added (\S+) to')
+        .firstMatch((m['content'] as String?) ?? '');
+    final name = match?.group(1);
+    if (name == null) return null;
+    return _b._people
+        .where((p) => (p['name'] as String).split(' ').first == name)
+        .map((p) => p['id'] as String)
+        .firstOrNull;
   }
 
   /// Messages from others (not system ones) after my last_read_at.
@@ -267,185 +216,200 @@ class _ChatStore {
         .length;
   }
 
-  _Row _attachmentJson(_Row a) => {
-    'id': a['id'],
-    'message_id': a['message_id'],
-    'file_path': a['file_path'],
-    'media_type': a['media_type'],
-    'duration_seconds': a['duration_seconds'],
-  };
+  /// Attachment (objects.md § Message): sample files are asset paths, so
+  /// the "signed URL" is the path itself (a video's file is its poster).
+  _Row _attachmentJson(_Row a) {
+    final isVideo = a['media_type'] == 'video';
+    return {
+      'id': a['id'],
+      'media_type': a['media_type'],
+      'file_path': a['file_path'],
+      'url': a['file_path'],
+      'url_expires_at': null,
+      'thumbnail_path': isVideo ? a['thumbnail_path'] ?? a['file_path'] : null,
+      'thumbnail_url': isVideo ? a['thumbnail_path'] ?? a['file_path'] : null,
+      'duration_seconds': isVideo ? a['duration_seconds'] : null,
+      'width': a['width'],
+      'height': a['height'],
+    };
+  }
 
-  /// A message with the embedded sender and attachments, plus `is_mine`
-  /// and `status` (my messages: `read` once another member's last_read_at
-  /// reaches sent_at, else `sent`; null for others' and system messages).
-  _Row _messageJson(_Row room, _Row m) {
+  /// Message (objects.md § Message).
+  _Row _messageJson(_Row m) {
     final id = m['id'] as String;
-    final senderId = m['sender_id'] as String;
-    final isMine = senderId == _me;
-    final kind = (m['kind'] as String?) ?? 'text';
-    String? status;
-    if (isMine && kind != 'system') {
-      final sent = _t(m['sent_at']);
-      final read = _membersOf(room['id'] as String).any(
-        (x) =>
-            x['user_id'] != _me &&
-            x['last_read_at'] != null &&
-            !_t(x['last_read_at']).isBefore(sent),
-      );
-      status = read ? 'read' : 'sent';
-    }
+    final isSystem = m['kind'] == 'system';
+    final unsent = m['unsent_at'] != null;
+    final subject = _subjectId(m);
     return {
       'id': id,
       'chat_room_id': m['chat_room_id'],
-      'sender': _b._profileJson(senderId),
-      'content': m['content'],
+      'sender': _b._summaryJson(m['sender_id'] as String),
+      'kind': isSystem ? 'system' : 'text',
+      'event': _event(m),
+      'subject': subject == null ? null : _b._summaryJson(subject),
+      'content': isSystem || unsent ? null : m['content'],
       'sent_at': m['sent_at'],
       'unsent_at': m['unsent_at'],
-      'attachments': _attachmentsOf(id).map(_attachmentJson).toList(),
-      'kind': kind,
-      'status': status,
-      'is_mine': isMine,
+      'attachments': unsent
+          ? const <_Row>[]
+          : _attachmentsOf(id).map(_attachmentJson).toList(),
     };
   }
 
-  /// "Attended 12 of 13", or "New to Tikum" without sessions.
-  String _attendedText(String userId) {
-    final p = _b._person(userId);
-    final joined = _b._int(p?['joined_count']);
-    if (joined == 0) return 'New to Tikum';
-    return 'Attended ${_b._int(p?['attended_count'])} of $joined';
+  /// MessagePreview (objects.md § ChatRoom `last_message`).
+  _Row _previewJson(_Row m) {
+    final unsent = m['unsent_at'] != null;
+    final isSystem = m['kind'] == 'system';
+    return {
+      'id': m['id'],
+      'sender_id': m['sender_id'],
+      'event': _event(m),
+      'content': isSystem || unsent ? null : m['content'],
+      'media_types': unsent
+          ? const <String>[]
+          : [
+              for (final a in _attachmentsOf(m['id'] as String))
+                a['media_type'] as String,
+            ],
+      'sent_at': m['sent_at'],
+      'unsent_at': m['unsent_at'],
+    };
   }
 
-  _Row _roomJson(_Row room) {
+  /// ChatRoom (objects.md § ChatRoom); [withMembers] for GET /chats/{id}
+  /// and POST /chats/{id}/members.
+  _Row _roomJson(_Row room, {bool withMembers = false}) {
     final id = room['id'] as String;
-    final visible = _roomMessages(id);
-    final last = visible.lastOrNull;
+    // The latest message, unsent ones included (their content is null).
+    final last = _roomMessages(id, includeUnsent: true).lastOrNull;
     final otherId = room['type'] == 'direct' ? _otherId(room) : null;
     final session = _session(room);
-    final isRequest = _isPendingRequest(room);
-    final first = isRequest
-        ? _roomMessages(id, includeUnsent: true).first
-        : null;
+    final roomMembers = _membersOf(id);
     return {
       'id': id,
       'type': room['type'],
-      'session_id': room['session_id'],
-      'name': room['name'],
+      'name': room['type'] == 'group' ? room['name'] : null,
+      'session': session == null ? null : _b._sessionSummaryJson(session),
+      'other_user': otherId == null ? null : _b._summaryJson(otherId),
+      'member_count': roomMembers.length,
+      'members_preview': room['type'] == 'group'
+          ? [
+              for (final m
+                  in roomMembers.where((m) => m['user_id'] != _me).take(3))
+                _b._summaryJson(m['user_id'] as String),
+            ]
+          : const <_Row>[],
       'request_status': room['request_status'],
+      'is_incoming_request': _isPendingRequest(room),
       'is_archived': _archived(room),
-      'created_at': room['created_at'],
-      'title': _title(room),
-      'subtitle': _subtitle(room),
-      'archived_note': _archivedNote(room),
-      'other_user': otherId == null ? null : _b._profileJson(otherId),
-      'members': [
-        for (final m in _membersOf(id)) _b._profileJson(m['user_id'] as String),
-      ],
-      'session': session == null ? null : _b._sessionJson(session),
-      'last_message': last == null ? null : _messageJson(room, last),
-      'preview': _preview(room, last),
-      'last_message_at': last?['sent_at'],
-      'unread_count': _unread(room),
       'is_muted': _member(id, _me)?['is_muted'] == true,
-      'is_request': isRequest,
-      'request': first == null
-          ? null
-          : {
-              'sender': _b._profileJson(first['sender_id'] as String),
-              'attended_text': _attendedText(first['sender_id'] as String),
-              'context': room['request_context'],
-              'message': first['content'],
+      'unread_count': _unread(room),
+      'last_message': last == null ? null : _previewJson(last),
+      'created_at': room['created_at'],
+      if (withMembers)
+        'members': [
+          for (final m in roomMembers)
+            {
+              'user': _b._summaryJson(m['user_id'] as String),
+              'joined_at': m['joined_at'],
+              'last_read_at': m['last_read_at'],
             },
+        ],
     };
-  }
-
-  List<_Row> _sortedJson(List<_Row> list) {
-    DateTime? lastAt(_Row r) {
-      final m = _roomMessages(r['id'] as String).lastOrNull;
-      return m == null ? null : _t(m['sent_at']);
-    }
-
-    final keyed = [for (final r in list) (r, lastAt(r) ?? _t(r['created_at']))];
-    keyed.sort((a, b) {
-      final c = b.$2.compareTo(a.$2);
-      return c != 0 ? c : rooms.indexOf(a.$1).compareTo(rooms.indexOf(b.$1));
-    });
-    return [for (final e in keyed) _roomJson(e.$1)];
   }
 
   // ------------------------------------------------------------ routes
 
-  /// GET /chats: my chats with at least one message, last message first.
-  /// Archived chats are included (is_archived true); message requests to
-  /// me are not, unless accepted.
-  List<_Row> _list() => _sortedJson(
-    rooms.where((r) {
+  /// Rooms in a GET /chats list, last message first.
+  List<_Row> _sorted(List<_Row> list) {
+    DateTime lastAt(_Row r) {
+      final m = _roomMessages(r['id'] as String).lastOrNull;
+      return m == null ? _t(r['created_at']) : _t(m['sent_at']);
+    }
+
+    final keyed = [for (final r in list) (r, lastAt(r))]
+      ..sort((a, b) {
+        final c = b.$2.compareTo(a.$2);
+        return c != 0 ? c : rooms.indexOf(a.$1).compareTo(rooms.indexOf(b.$1));
+      });
+    return [for (final e in keyed) e.$1];
+  }
+
+  /// GET /chats?filter=active|archived|requests (chats.md § GET /chats).
+  List<_Row> _list(String filter) {
+    if (!const {'active', 'archived', 'requests'}.contains(filter)) {
+      throw const TikumApiException(
+        400,
+        'filter must be active, archived or requests.',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    final mine = rooms.where((r) {
       final id = r['id'] as String;
       if (_member(id, _me) == null) return false;
       if (r['hidden_from_list'] == true) return false;
-      if (_requestFromOther(r) && r['request_status'] != 'accepted') {
-        return false;
+      switch (filter) {
+        case 'requests':
+          return _isPendingRequest(r);
+        case 'archived':
+          return _archived(r);
+        default:
+          if (_archived(r) || _isPendingRequest(r)) return false;
+          if (r['request_status'] == 'declined' && _requestFromOther(r)) {
+            return false;
+          }
+          // A direct room without messages is hidden from the member who
+          // didn't start it; the sample lists rooms with messages.
+          return _roomMessages(id).isNotEmpty;
       }
-      return _roomMessages(id).isNotEmpty;
-    }).toList(),
-  );
+    }).toList();
+    return [for (final r in _sorted(mine)) _roomJson(r)];
+  }
 
-  /// GET /chats?requests=true: pending message requests to me.
-  List<_Row> _requestList() => _sortedJson(
-    rooms
-        .where(
-          (r) =>
-              _member(r['id'] as String, _me) != null && _isPendingRequest(r),
-        )
-        .toList(),
-  );
+  /// `unread_chat_count` of Me: active chats with unread messages.
+  int unreadChatCount() =>
+      _list('active')
+          .where((r) => ((r['unread_count'] as num?)?.toInt() ?? 0) > 0)
+          .length;
 
-  /// GET /chats/for-session/{session_id}: the session's chat room. A Figma
-  /// variant ("s1-full") uses the room of its session; a room that does not
-  /// exist yet is created with the host and the joined participants.
-  _Row _forSession(String sessionId) {
-    final row = _b._sessionRow(sessionId);
+  /// `message_request_count` of Me: pending message requests to me.
+  int messageRequestCount() => _list('requests').length;
+
+  /// Session `chat_room_id`: the session chat when I host or joined, else
+  /// null. A Figma variant ("s1-full") uses its base session's room; a room
+  /// that doesn't exist yet is created with the host and the joined
+  /// participants (the API creates it when the session is published).
+  String? roomIdForSession(_Row row) {
     final variantOf = row['variant_of'];
     final baseId = variantOf is String && _b._findSession(variantOf) != null
         ? variantOf
-        : sessionId;
+        : row['id'] as String;
     final base = _b._sessionRow(baseId);
+    if (base['status'] == 'draft') return null;
     final hostId = base['host_id'] as String;
     final joined = _b._joinedUserIds(baseId);
-    final inSession = hostId == _me || joined.contains(_me);
-
+    if (hostId != _me && !joined.contains(_me)) return null;
     final existing = rooms.where((r) => r['session_id'] == baseId).firstOrNull;
     if (existing != null) {
       final roomId = existing['id'] as String;
-      if (_member(roomId, _me) == null) {
-        if (!inSession) {
-          throw const TikumApiException(
-            403,
-            'Join the session to see its chat.',
-          );
-        }
-        members.add(_newMember(roomId, _me));
-      }
-      return existing;
-    }
-    if (!inSession) {
-      throw const TikumApiException(403, 'Join the session to see its chat.');
+      if (_member(roomId, _me) == null) members.add(_newMember(roomId, _me));
+      return roomId;
     }
     final status = base['status'];
-    final room = <String, Object?>{
-      'id': 'c-$baseId',
+    final roomId = 'c-$baseId';
+    rooms.add({
+      'id': roomId,
       'type': 'session',
       'session_id': baseId,
       'name': null,
       'request_status': null,
       'is_archived': status == 'cancelled' || status == 'rescheduled',
       'created_at': base['created_at'] ?? _nowIso(),
-    };
-    rooms.add(room);
+    });
     for (final userId in {hostId, ...joined}) {
-      members.add(_newMember(room['id'] as String, userId));
+      members.add(_newMember(roomId, userId));
     }
-    return room;
+    return roomId;
   }
 
   _Row _newMember(String roomId, String userId) => {
@@ -456,22 +420,32 @@ class _ChatStore {
     'last_read_at': null,
   };
 
-  /// POST /chats {type: direct, user_id} (returns the existing direct chat
-  /// if there is one; a non-friend gets a message request) or
-  /// {type: group, name, member_ids} (friends only).
+  /// POST /chats {type: direct, user_id} or {type: group, name, member_ids}.
   _Row _create(_Row body) => switch (body['type']) {
     'direct' => _createDirect(body),
     'group' => _createGroup(body),
-    _ => throw const TikumApiException(422, 'type must be direct or group.'),
+    _ => throw const TikumApiException(
+      400,
+      'type must be direct or group.',
+      code: 'VALIDATION_FAILED',
+    ),
   };
 
   _Row _createDirect(_Row body) {
     final userId = body['user_id'];
-    if (userId is! String || userId.isEmpty) {
-      throw const TikumApiException(422, 'user_id is required.');
+    if (userId is! String || userId.isEmpty || userId == _me) {
+      throw const TikumApiException(
+        400,
+        'user_id must be someone else.',
+        code: 'VALIDATION_FAILED',
+      );
     }
-    if (userId == _me || _b._person(userId) == null) {
-      throw TikumApiException(404, 'Not found: /users/$userId');
+    if (_b._person(userId) == null) {
+      throw TikumApiException(
+        404,
+        'Not found: /users/$userId',
+        code: 'NOT_FOUND',
+      );
     }
     final existing = rooms
         .where(
@@ -483,21 +457,14 @@ class _ChatStore {
         .firstOrNull;
     if (existing != null) return _roomJson(existing);
     final friend = _b._isFriend(userId);
-    if (!friend) {
-      final permission =
-          (_b._person(userId)?['message_permission'] as String?) ?? 'everyone';
-      if (permission == 'nobody') {
-        throw const TikumApiException(
-          403,
-          "This person doesn't accept messages.",
-        );
-      }
-      if (permission == 'friends') {
-        throw const TikumApiException(
-          403,
-          'This person only accepts messages from friends.',
-        );
-      }
+    final permission =
+        (_b._person(userId)?['message_permission'] as String?) ?? 'everyone';
+    if (permission == 'nobody' || (permission == 'friends' && !friend)) {
+      throw const TikumApiException(
+        403,
+        "This person doesn't accept messages from you.",
+        code: 'MESSAGE_NOT_ALLOWED',
+      );
     }
     final roomId = 'c-new-${_b._nextId++}';
     final room = <String, Object?>{
@@ -519,28 +486,26 @@ class _ChatStore {
   _Row _createGroup(_Row body) {
     final rawName = body['name'];
     final name = rawName is String ? rawName.trim() : '';
-    if (name.isEmpty) {
-      throw const TikumApiException(422, 'Give the group a name.');
-    }
     final rawIds = body['member_ids'];
-    final ids = <String>{
-      if (rawIds is List)
-        for (final id in rawIds)
-          if (id is String && id != _me) id,
-    };
-    if (ids.isEmpty) {
-      throw const TikumApiException(422, 'Pick at least one friend.');
+    final ids = rawIds is List ? [for (final id in rawIds) '$id'] : <String>[];
+    if (name.isEmpty ||
+        name.length > 50 ||
+        ids.isEmpty ||
+        ids.length > 49 ||
+        ids.toSet().length != ids.length ||
+        ids.contains(_me)) {
+      throw const TikumApiException(
+        400,
+        'A group needs a name and 1-49 friends.',
+        code: 'VALIDATION_FAILED',
+      );
     }
-    for (final id in ids) {
-      if (_b._person(id) == null) {
-        throw TikumApiException(404, 'Not found: /users/$id');
-      }
-      if (!_b._isFriend(id)) {
-        throw const TikumApiException(
-          403,
-          'You can only add your friends to a group.',
-        );
-      }
+    if (ids.any((id) => !_b._isFriend(id))) {
+      throw const TikumApiException(
+        403,
+        'You can only add your friends to a group.',
+        code: 'NOT_FRIENDS',
+      );
     }
     final now = _nowIso();
     final roomId = 'c-new-${_b._nextId++}';
@@ -562,7 +527,8 @@ class _ChatStore {
       'id': 'm-new-${_b._nextId++}',
       'chat_room_id': roomId,
       'sender_id': _me,
-      'content': '${_b._firstName(_me)} created the group',
+      'content': null,
+      'event': 'group_created',
       'sent_at': now,
       'unsent_at': null,
       'kind': 'system',
@@ -570,114 +536,232 @@ class _ChatStore {
     return _roomJson(room);
   }
 
-  /// PATCH /chats/{id} {request_status: accepted|declined|pending} (pending
-  /// = Undo of a delete) and/or {is_muted: bool}.
+  /// POST /chats/{id}/members {user_ids}: friends join a group, one
+  /// member_added line each.
+  _Row _addMembers(String id, _Row body) {
+    final room = _room(id);
+    final rawIds = body['user_ids'];
+    final ids = rawIds is List ? [for (final u in rawIds) '$u'] : <String>[];
+    if (room['type'] != 'group' ||
+        ids.isEmpty ||
+        ids.length > 49 ||
+        ids.toSet().length != ids.length ||
+        ids.contains(_me)) {
+      throw const TikumApiException(
+        400,
+        'Add 1-49 friends to a group chat.',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    if (ids.any((u) => !_b._isFriend(u))) {
+      throw const TikumApiException(
+        403,
+        'You can only add your friends.',
+        code: 'NOT_FRIENDS',
+      );
+    }
+    for (final userId in ids) {
+      if (_member(id, userId) != null) continue;
+      members.add(_newMember(id, userId));
+      messages.add({
+        'id': 'm-new-${_b._nextId++}',
+        'chat_room_id': id,
+        'sender_id': _me,
+        'subject_id': userId,
+        'content': null,
+        'event': 'member_added',
+        'sent_at': _nowIso(),
+        'unsent_at': null,
+        'kind': 'system',
+      });
+    }
+    return _roomJson(room, withMembers: true);
+  }
+
+  /// PATCH /chats/{id} {request_status: accepted|declined, is_muted, name}.
   _Row _patch(String id, _Row body) {
     final room = _room(id);
     if (body.containsKey('is_muted')) {
       final muted = body['is_muted'];
       if (muted is! bool) {
-        throw const TikumApiException(422, 'is_muted must be true or false.');
+        throw const TikumApiException(
+          400,
+          'is_muted must be true or false.',
+          code: 'VALIDATION_FAILED',
+        );
       }
       _myMember(room)['is_muted'] = muted;
     }
-    if (body.containsKey('request_status')) {
-      if (!_requestFromOther(room)) {
+    if (body.containsKey('name')) {
+      final name = body['name'];
+      if (room['type'] != 'group' ||
+          name is! String ||
+          name.trim().isEmpty ||
+          name.trim().length > 50) {
         throw const TikumApiException(
-          409,
-          'This chat is not a message request to you.',
+          400,
+          'Only a group has a name (1-50 characters).',
+          code: 'VALIDATION_FAILED',
         );
       }
-      final current = room['request_status'];
-      switch (body['request_status']) {
-        case 'accepted':
-        case 'declined':
-          if (current != 'pending') {
-            throw const TikumApiException(
-              409,
-              'This message request was already answered.',
-            );
-          }
-          room['request_status'] = body['request_status'];
-        case 'pending':
-          if (current != 'declined') {
-            throw const TikumApiException(
-              409,
-              'Only a deleted message request can be restored.',
-            );
-          }
-          room['request_status'] = 'pending';
-        default:
-          throw const TikumApiException(
-            400,
-            'request_status must be accepted, declined or pending.',
-          );
+      room['name'] = name.trim();
+    }
+    if (body.containsKey('request_status')) {
+      final value = body['request_status'];
+      if (!_requestFromOther(room) ||
+          (value != 'accepted' && value != 'declined')) {
+        throw const TikumApiException(
+          400,
+          'request_status is accepted or declined, by the recipient.',
+          code: 'VALIDATION_FAILED',
+        );
       }
+      if (room['request_status'] != 'pending') {
+        throw const TikumApiException(
+          409,
+          'This message request was already answered.',
+          code: 'REQUEST_NOT_PENDING',
+        );
+      }
+      room['request_status'] = value;
     }
     return _roomJson(room);
   }
 
-  /// POST /chats/{id}/messages {content, attachments: [{file_path,
-  /// media_type, duration_seconds?}]}. 409 for an archived chat or a
-  /// declined request; 422 for more than ten attachments, an empty message
-  /// or a video over a minute. Replying to a message request accepts it.
-  _Row _send(String id, _Row body) {
-    final room = _room(id);
-    if (_archived(room)) {
+  /// GET /chats/{id}/messages (?before= | ?after=): one page with every
+  /// message (system and unsent included). Latest and `before` pages are
+  /// newest first, `after` pages oldest first.
+  _Row _messagesPage(String id, Map<String, String> params) {
+    _room(id);
+    final all = _roomMessages(id, includeUnsent: true);
+    final before = params['before'];
+    final after = params['after'];
+    if (before != null && after != null) {
       throw const TikumApiException(
-        409,
-        'This chat is archived and read-only.',
+        400,
+        'Use before or after, not both.',
+        code: 'VALIDATION_FAILED',
       );
     }
-    if (room['request_status'] == 'declined') {
-      throw const TikumApiException(409, 'This message request was deleted.');
+    List<_Row> page;
+    if (after != null) {
+      final i = all.indexWhere((m) => m['id'] == after);
+      if (i < 0) {
+        throw const TikumApiException(
+          400,
+          'Unknown after.',
+          code: 'VALIDATION_FAILED',
+        );
+      }
+      page = all.sublist(i + 1);
+    } else if (before != null) {
+      final i = all.indexWhere((m) => m['id'] == before);
+      if (i < 0) {
+        throw const TikumApiException(
+          400,
+          'Unknown before.',
+          code: 'VALIDATION_FAILED',
+        );
+      }
+      page = all.sublist(0, i).reversed.toList();
+    } else {
+      page = all.reversed.toList();
+    }
+    return {
+      'items': [for (final m in page) _messageJson(m)],
+      'next_cursor': null,
+    };
+  }
+
+  /// POST /chats/{id}/messages {id, content?, attachments?}.
+  _Row _send(String id, _Row body) {
+    final room = _room(id);
+    final messageId = body['id'];
+    if (messageId is! String || messageId.isEmpty) {
+      throw const TikumApiException(
+        400,
+        'id (a UUID) is required.',
+        code: 'VALIDATION_FAILED',
+      );
     }
     final rawContent = body['content'];
     final content = rawContent is String ? rawContent.trim() : '';
     final rawAttachments = body['attachments'] ?? const <Object?>[];
     if (rawAttachments is! List) {
-      throw const TikumApiException(422, 'attachments must be a list.');
+      throw const TikumApiException(
+        400,
+        'attachments must be a list.',
+        code: 'VALIDATION_FAILED',
+      );
     }
     if (rawAttachments.length > maxAttachmentsPerMessage) {
-      throw const TikumApiException(422, tooManyAttachmentsMessage);
+      throw const TikumApiException(
+        400,
+        tooManyAttachmentsMessage,
+        code: 'VALIDATION_FAILED',
+      );
     }
     final items = <_Row>[];
     for (final raw in rawAttachments) {
-      if (raw is! Map) {
-        throw const TikumApiException(422, 'Invalid attachment.');
-      }
-      final filePath = raw['file_path'];
-      final mediaType = raw['media_type'];
-      if (filePath is! String || filePath.isEmpty) {
-        throw const TikumApiException(422, 'Each attachment needs a file.');
-      }
-      if (mediaType != 'photo' && mediaType != 'video') {
+      final a = raw is Map ? raw : const {};
+      final filePath = a['file_path'];
+      final mediaType = a['media_type'];
+      final duration = (a['duration_seconds'] as num?)?.toInt();
+      if (filePath is! String ||
+          filePath.isEmpty ||
+          (mediaType != 'photo' && mediaType != 'video') ||
+          (mediaType == 'video' &&
+              duration != null &&
+              duration > maxVideoSeconds)) {
         throw const TikumApiException(
-          422,
-          'media_type must be photo or video.',
+          400,
+          'Invalid attachment.',
+          code: 'VALIDATION_FAILED',
         );
-      }
-      final duration = (raw['duration_seconds'] as num?)?.toInt();
-      if (mediaType == 'video' &&
-          duration != null &&
-          duration > maxVideoSeconds) {
-        throw const TikumApiException(422, 'Videos can be up to 1 minute.');
       }
       items.add({
         'file_path': filePath,
         'media_type': mediaType,
         'duration_seconds': mediaType == 'video' ? duration : null,
+        'thumbnail_path': a['thumbnail_path'],
+        'width': a['width'],
+        'height': a['height'],
       });
     }
     if (content.isEmpty && items.isEmpty) {
       throw const TikumApiException(
-        422,
+        400,
         'Write a message or add a photo or video.',
+        code: 'VALIDATION_FAILED',
       );
     }
-
+    // A retried id answers the stored message.
+    final stored = messages.where((m) => m['id'] == messageId).firstOrNull;
+    if (stored != null) {
+      if (stored['chat_room_id'] != id || stored['sender_id'] != _me) {
+        throw const TikumApiException(
+          409,
+          'That message id is taken.',
+          code: 'MESSAGE_ID_CONFLICT',
+        );
+      }
+      return _messageJson(stored);
+    }
+    if (_archived(room)) {
+      throw const TikumApiException(
+        409,
+        'This chat is archived and read-only.',
+        code: 'CHAT_ARCHIVED',
+      );
+    }
+    if (room['request_status'] == 'declined') {
+      throw const TikumApiException(
+        403,
+        'This message request was declined.',
+        code: 'MESSAGE_REQUEST_DECLINED',
+      );
+    }
     final now = _nowIso();
-    final messageId = 'm-new-${_b._nextId++}';
     final message = <String, Object?>{
       'id': messageId,
       'chat_room_id': id,
@@ -697,60 +781,41 @@ class _ChatStore {
     }
     _myMember(room)['last_read_at'] = now;
     if (_isPendingRequest(room)) room['request_status'] = 'accepted';
-    return _messageJson(room, message);
+    return _messageJson(message);
   }
 
-  /// POST /chats/{id}/read: my last_read_at becomes now.
-  _Row _markRead(String id) {
+  /// DELETE /chats/{id}/messages/{message_id}: unsend (own text messages;
+  /// final). 204, also when already unsent.
+  Object? _unsend(String id, String messageId) {
     final room = _room(id);
-    _myMember(room)['last_read_at'] = _nowIso();
-    return _roomJson(room);
-  }
-
-  _Row _ownMessage(_Row room, String messageId) {
-    final m =
-        messages
-            .where(
-              (x) => x['id'] == messageId && x['chat_room_id'] == room['id'],
-            )
-            .firstOrNull ??
-        (throw TikumApiException(
-          404,
-          'Not found: /chats/${room['id']}/messages/$messageId',
-        ));
-    if (m['sender_id'] != _me || m['kind'] == 'system') {
-      throw const TikumApiException(
-        403,
-        'You can only unsend your own messages.',
+    final m = messages
+        .where(
+          (x) =>
+              x['id'] == messageId &&
+              x['chat_room_id'] == id &&
+              x['sender_id'] == _me &&
+              x['kind'] != 'system',
+        )
+        .firstOrNull;
+    if (m == null) {
+      throw TikumApiException(
+        404,
+        'Not found: /chats/$id/messages/$messageId',
+        code: 'NOT_FOUND',
       );
     }
-    return m;
-  }
-
-  /// DELETE /chats/{id}/messages/{message_id}: sets unsent_at (own
-  /// messages only). The message leaves GET /chats/{id}/messages.
-  _Row _unsend(String id, String messageId) {
-    final room = _room(id);
-    final m = _ownMessage(room, messageId);
-    if (m['unsent_at'] != null) {
-      throw const TikumApiException(409, 'This message was already unsent.');
-    }
-    m['unsent_at'] = _nowIso();
-    return _messageJson(room, m);
-  }
-
-  /// PATCH /chats/{id}/messages/{message_id} {unsent_at: null}: sample-only
-  /// Undo of an unsend.
-  _Row _restore(String id, String messageId, _Row body) {
-    final room = _room(id);
-    final m = _ownMessage(room, messageId);
-    if (!body.containsKey('unsent_at') || body['unsent_at'] != null) {
-      throw const TikumApiException(400, 'Only {unsent_at: null} is allowed.');
+    if (_archived(room)) {
+      throw const TikumApiException(
+        409,
+        'This chat is archived and read-only.',
+        code: 'CHAT_ARCHIVED',
+      );
     }
     if (m['unsent_at'] == null) {
-      throw const TikumApiException(409, 'This message was not unsent.');
+      m['unsent_at'] = _nowIso();
+      m['content'] = null;
+      attachments.removeWhere((a) => a['message_id'] == messageId);
     }
-    m['unsent_at'] = null;
-    return _messageJson(room, m);
+    return null; // 204
   }
 }

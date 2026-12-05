@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 import 'icon.dart';
+import 'image.dart';
 import 'labels.dart';
 import 'ticket.dart';
 
@@ -77,13 +78,7 @@ class _CategoryTileBody extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Image.asset(
-                imagePath,
-                fit: BoxFit.cover,
-                excludeFromSemantics: true,
-                errorBuilder: (context, error, stackTrace) =>
-                    ColoredBox(color: context.colors.surfaceMuted),
-              ),
+              tikumImage(imagePath, fit: BoxFit.cover),
               Positioned(
                 left: 0,
                 top: 0,

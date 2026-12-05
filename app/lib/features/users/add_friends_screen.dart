@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/models/models.dart' show UserListEntry;
+import '../../core/models/models.dart' show Friendship, UserListEntry;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -26,22 +26,34 @@ class AddFriendsScreen extends ConsumerStatefulWidget {
 class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
   String _query = '';
 
-  Future<void> _onButton(UserListEntry e) async {
+  /// Our pending request with [userId], from GET /friends?status=outgoing
+  /// and ?status=incoming (search results only carry `is_friend`).
+  Friendship? _pendingWith(String userId) {
+    for (final f in [
+      ...?ref.watch(outgoingFriendRequestsProvider).value,
+      ...?ref.watch(friendRequestsProvider).value,
+    ]) {
+      if (f.user.id == userId) return f;
+    }
+    return null;
+  }
+
+  Future<void> _onButton(UserListEntry e, Friendship? pending) async {
     final social = ref.read(socialActionsProvider);
     final name = e.user.firstName;
-    if (e.isRequestedByMe) {
+    if (pending != null && pending.isOutgoing) {
       if (!await confirmCancelFriendRequest(context, name) || !mounted) return;
       await runWithToast(
         context,
-        () => social.declineOrRemoveFriend(e.friendshipId ?? e.id),
+        () => social.declineOrRemoveFriend(pending.id),
         message: 'Friend request cancelled',
       );
       return;
     }
-    if (e.hasRequestedMe) {
+    if (pending != null) {
       await runWithToast(
         context,
-        () => social.acceptFriend(e.friendshipId ?? e.id),
+        () => social.acceptFriend(pending.id),
         message: 'You and $name are now friends',
       );
       return;
@@ -54,12 +66,13 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
   }
 
   Widget _row(UserListEntry e) {
+    final pending = e.isFriend ? null : _pendingWith(e.id);
     final String label;
     if (e.isFriend) {
       label = 'Friends';
-    } else if (e.isRequestedByMe) {
+    } else if (pending != null && pending.isOutgoing) {
       label = 'Requested';
-    } else if (e.hasRequestedMe) {
+    } else if (pending != null) {
       label = 'Accept';
     } else {
       label = 'Add';
@@ -74,7 +87,7 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
         subtitle: e.subtitle,
         trailing: RowButton(
           label: label,
-          onPressed: e.isFriend ? null : () => _onButton(e),
+          onPressed: e.isFriend ? null : () => _onButton(e, pending),
         ),
       ),
     );

@@ -1,16 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/providers.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/inputs.dart';
-import '../auth/auth_state.dart' show passwordMismatchMessage;
+import '../auth/auth_state.dart' show authProvider, passwordMismatchMessage;
 
 const String passwordUpdatedMessage = 'Password updated';
 
-/// Change password ('/settings/password', Figma 2f / 2f error). The sample
-/// API accepts any current password of 8+ characters.
+/// Change password ('/settings/password', Figma 2f / 2f error), through
+/// Supabase Auth (`AuthNotifier.changePassword`). On sample data any
+/// current password of 8+ characters is accepted.
 class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});
 
@@ -56,24 +56,22 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       return;
     }
     setState(() => _saving = true);
-    try {
-      await ref.read(settingsActionsProvider).changePassword(current, next);
-      if (!mounted) return;
+    final errors = await ref
+        .read(authProvider.notifier)
+        .changePassword(current, next);
+    if (!mounted) return;
+    if (errors.isEmpty) {
       showTikumToast(context, passwordUpdatedMessage);
       Navigator.of(context).pop();
-    } on TikumApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        if (e.message == wrongCurrentPasswordError) {
-          _currentError = e.message;
-        } else if (e.message == weakPasswordError) {
-          _nextError = e.message;
-        } else {
-          showTikumToast(context, e.message);
-        }
-      });
+      return;
     }
+    setState(() {
+      _saving = false;
+      _currentError = errors.current;
+      _nextError = errors.next;
+    });
+    final form = errors.form;
+    if (form != null) showTikumToast(context, form);
   }
 
   @override

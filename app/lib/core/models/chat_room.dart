@@ -1,9 +1,104 @@
-import 'chat_message.dart';
+import '../format.dart' show dayLabel, dayTimeLabel;
 import 'json.dart';
 import 'profile_summary.dart';
-import 'session.dart';
+import 'session_summary.dart';
 
-/// The RequestCard data of a message request to me (GET /chats?requests=true).
+/// `last_message` of a ChatRoom (objects.md § ChatRoom, MessagePreview).
+class MessagePreview {
+  const MessagePreview({
+    required this.id,
+    required this.senderId,
+    required this.sentAt,
+    this.event,
+    this.content,
+    this.mediaTypes = const [],
+    this.unsentAt,
+  });
+
+  factory MessagePreview.fromJson(Json json) => MessagePreview(
+    id: json['id'] as String,
+    senderId: json['sender_id'] as String,
+    event: json['event'] as String?,
+    content: json['content'] as String?,
+    mediaTypes: [
+      for (final t in json['media_types'] as List<Object?>? ?? const [])
+        t as String,
+    ],
+    sentAt: parseTime(json['sent_at']),
+    unsentAt: parseTimeOrNull(json['unsent_at']),
+  );
+
+  final String id;
+  final String senderId;
+
+  /// The system message's event; null for text messages.
+  final String? event;
+
+  /// Null when unsent, for attachment-only and system messages.
+  final String? content;
+
+  /// The attachments' media types: "Photo", "Video", "3 items".
+  final List<String> mediaTypes;
+  final DateTime sentAt;
+  final DateTime? unsentAt;
+
+  /// "See you at 7!", "Photo", "3 photos", "Session rescheduled".
+  String get text {
+    if (unsentAt != null) return 'Message unsent';
+    switch (event) {
+      case 'group_created':
+        return 'Group created';
+      case 'member_added':
+        return 'Someone was added';
+      case 'joined_session':
+        return 'Someone joined the session';
+      case 'left_session':
+        return 'Someone left the session';
+      case 'rescheduled':
+        return 'Session rescheduled';
+      case 'cancelled':
+        return 'Session cancelled';
+    }
+    final c = content?.trim() ?? '';
+    if (c.isNotEmpty) return c;
+    if (mediaTypes.isEmpty) return '';
+    final photos = mediaTypes.where((t) => t == 'photo').length;
+    final videos = mediaTypes.length - photos;
+    if (mediaTypes.length == 1) return photos == 1 ? 'Photo' : 'Video';
+    if (videos == 0) return '$photos photos';
+    if (photos == 0) return '$videos videos';
+    return '${mediaTypes.length} items';
+  }
+
+  Json toJson() => {
+    'id': id,
+    'sender_id': senderId,
+    'event': event,
+    'content': content,
+    'media_types': mediaTypes,
+    'sent_at': timeToJson(sentAt),
+    'unsent_at': timeToJson(unsentAt),
+  };
+}
+
+/// A member of a room in GET /chats/{id}: `{user, joined_at, last_read_at}`.
+class ChatMember {
+  const ChatMember({required this.user, this.joinedAt, this.lastReadAt});
+
+  factory ChatMember.fromJson(Json json) => ChatMember(
+    user: ProfileSummary.fromJson(asJson(json['user'])),
+    joinedAt: parseTimeOrNull(json['joined_at']),
+    lastReadAt: parseTimeOrNull(json['last_read_at']),
+  );
+
+  final ProfileSummary user;
+  final DateTime? joinedAt;
+
+  /// Drives read receipts; null for the recipient of a pending request.
+  final DateTime? lastReadAt;
+}
+
+/// The RequestCard data of a message request to me.
 class ChatRequest {
   const ChatRequest({
     required this.sender,
@@ -12,143 +107,101 @@ class ChatRequest {
     this.context,
   });
 
-  factory ChatRequest.fromJson(Json json) => ChatRequest(
-    sender: ProfileSummary.fromJson(asJson(json['sender'])),
-    attendedText: json['attended_text'] as String? ?? '',
-    message: json['message'] as String? ?? '',
-    context: json['context'] as String?,
-  );
-
   final ProfileSummary sender;
 
-  /// "Attended 12 of 13".
+  /// "Attended 12 of 13" (empty: the API's ChatRoom carries no record).
   final String attendedText;
 
-  /// The full first message.
+  /// The latest message.
   final String message;
-
-  /// "Requested Board Game Night", "Hosts Padel for Beginners".
   final String? context;
-
-  Json toJson() => {
-    'sender': sender.toJson(),
-    'attended_text': attendedText,
-    'message': message,
-    'context': context,
-  };
 }
 
-/// Row of `chat_rooms` plus what the Inbox row and the chat header need
-/// (computed by the API from `chat_members`, `messages` and the session).
+/// ChatRoom (objects.md § ChatRoom): the room and the caller's
+/// `chat_members` row, with what the Inbox row and the chat header show
+/// computed in the app.
 class ChatRoom {
   const ChatRoom({
     required this.id,
     required this.type,
     required this.createdAt,
-    required this.title,
-    this.sessionId,
     this.name,
-    this.requestStatus,
-    this.isArchived = false,
-    this.subtitle = '',
-    this.archivedNote,
-    this.otherUser,
-    this.members = const [],
     this.session,
-    this.lastMessage,
-    this.preview = '',
-    this.lastMessageAt,
-    this.unreadCount = 0,
+    this.otherUser,
+    this.memberCount = 0,
+    this.membersPreview = const [],
+    this.memberRows = const [],
+    this.requestStatus,
+    this.isIncomingRequest = false,
+    this.isArchived = false,
     this.isMuted = false,
-    this.isRequest = false,
-    this.request,
+    this.unreadCount = 0,
+    this.lastMessage,
+    this.meId,
   });
 
-  factory ChatRoom.fromJson(Json json) => ChatRoom(
+  /// [meId], the signed-in user, writes "You:" in [preview].
+  factory ChatRoom.fromJson(Json json, {String? meId}) => ChatRoom(
     id: json['id'] as String,
     type: json['type'] as String,
-    sessionId: json['session_id'] as String?,
     name: json['name'] as String?,
-    requestStatus: json['request_status'] as String?,
-    isArchived: json['is_archived'] as bool? ?? false,
-    createdAt: parseTime(json['created_at']),
-    title: json['title'] as String? ?? '',
-    subtitle: json['subtitle'] as String? ?? '',
-    archivedNote: json['archived_note'] as String?,
+    session: json['session'] == null
+        ? null
+        : SessionSummary.fromJson(asJson(json['session'])),
     otherUser: json['other_user'] == null
         ? null
         : ProfileSummary.fromJson(asJson(json['other_user'])),
-    members: asJsonList(json['members']).map(ProfileSummary.fromJson).toList(),
-    session: json['session'] == null
-        ? null
-        : Session.fromJson(asJson(json['session'])),
+    memberCount: intOrNull(json['member_count']) ?? 0,
+    membersPreview: asJsonList(json['members_preview'])
+        .map(ProfileSummary.fromJson)
+        .toList(),
+    memberRows: asJsonList(json['members']).map(ChatMember.fromJson).toList(),
+    requestStatus: json['request_status'] as String?,
+    isIncomingRequest: json['is_incoming_request'] as bool? ?? false,
+    isArchived: json['is_archived'] as bool? ?? false,
+    isMuted: json['is_muted'] as bool? ?? false,
+    unreadCount: intOrNull(json['unread_count']) ?? 0,
     lastMessage: json['last_message'] == null
         ? null
-        : ChatMessage.fromJson(asJson(json['last_message'])),
-    preview: json['preview'] as String? ?? '',
-    lastMessageAt: parseTimeOrNull(json['last_message_at']),
-    unreadCount: intOrNull(json['unread_count']) ?? 0,
-    isMuted: json['is_muted'] as bool? ?? false,
-    isRequest: json['is_request'] as bool? ?? false,
-    request: json['request'] == null
-        ? null
-        : ChatRequest.fromJson(asJson(json['request'])),
+        : MessagePreview.fromJson(asJson(json['last_message'])),
+    createdAt: parseTime(json['created_at']),
+    meId: meId,
   );
 
-  // Columns of `chat_rooms`.
   final String id;
 
   /// `session`, `direct` or `group`.
   final String type;
-  final String? sessionId;
 
   /// Group name; null for other types (see [title]).
   final String? name;
 
-  /// `pending`, `accepted`, `declined`, or null when not a message request.
-  final String? requestStatus;
-  final bool isArchived;
-  final DateTime createdAt;
-
-  // Computed fields.
-
-  /// Session name, group name or the other person's name.
-  final String title;
-
-  /// ChatHeader subtitle: "5 participants · Fri 14 Nov, 19:00",
-  /// "Thu 20 Nov · archived", "6 members", "Friend",
-  /// "Not friends · message request".
-  final String subtitle;
-
-  /// Archived Inbox row line: "Read-only · rescheduled to Sun 16 Nov".
-  final String? archivedNote;
+  /// The session of a session chat.
+  final SessionSummary? session;
 
   /// The other person of a direct chat.
   final ProfileSummary? otherUser;
+  final int memberCount;
 
-  /// Everyone in the chat (`chat_members`), me included.
-  final List<ProfileSummary> members;
+  /// Groups: up to 3 members other than me.
+  final List<ProfileSummary> membersPreview;
 
-  /// The session of a session chat (same shape as GET /sessions/{id}).
-  final Session? session;
+  /// Everyone, from GET /chats/{id}; empty in lists.
+  final List<ChatMember> memberRows;
 
-  /// Latest message that was not unsent.
-  final ChatMessage? lastMessage;
-
-  /// "Nadia: See you at 7!", "You: Nice. See you at the arena at 4!",
-  /// "Coming to the Morning Run on Sunday?".
-  final String preview;
-  final DateTime? lastMessageAt;
-
-  /// Messages from others after my `last_read_at` (system ones excluded).
-  final int unreadCount;
-
-  /// My `chat_members.is_muted`.
-  final bool isMuted;
+  /// `pending`, `accepted`, `declined`, or null when not a message request.
+  final String? requestStatus;
 
   /// A pending message request to me (listed under Requests).
-  final bool isRequest;
-  final ChatRequest? request;
+  final bool isIncomingRequest;
+  final bool isArchived;
+  final bool isMuted;
+
+  /// Text messages from others after my `last_read_at`.
+  final int unreadCount;
+  final MessagePreview? lastMessage;
+  final DateTime createdAt;
+  final String? meId;
 
   bool get isSession => type == 'session';
   bool get isDirect => type == 'direct';
@@ -158,32 +211,81 @@ class ChatRoom {
   bool get isReadOnly => isArchived;
   bool get hasUnread => unreadCount > 0;
   bool get isPendingRequest => requestStatus == 'pending';
-  int get memberCount => members.length;
+  bool get isRequest => isIncomingRequest;
+
+  String? get sessionId => session?.id;
+  DateTime? get lastMessageAt => lastMessage?.sentAt;
+
+  /// Everyone in the chat, me included (GET /chats/{id}).
+  List<ProfileSummary> get members => [for (final m in memberRows) m.user];
 
   /// Members other than me, for group avatars.
-  List<ProfileSummary> othersThan(String myId) =>
-      members.where((m) => m.id != myId).toList();
+  List<ProfileSummary> othersThan(String myId) => [
+    for (final p in members.isEmpty ? membersPreview : members)
+      if (p.id != myId) p,
+  ];
 
-  Json toJson() => {
-    'id': id,
-    'type': type,
-    'session_id': sessionId,
-    'name': name,
-    'request_status': requestStatus,
-    'is_archived': isArchived,
-    'created_at': timeToJson(createdAt),
-    'title': title,
-    'subtitle': subtitle,
-    'archived_note': archivedNote,
-    'other_user': otherUser?.toJson(),
-    'members': members.map((m) => m.toJson()).toList(),
-    'session': session?.toJson(),
-    'last_message': lastMessage?.toJson(),
-    'preview': preview,
-    'last_message_at': timeToJson(lastMessageAt),
-    'unread_count': unreadCount,
-    'is_muted': isMuted,
-    'is_request': isRequest,
-    'request': request?.toJson(),
-  };
+  /// Session name, group name or the other person's name.
+  String get title => session?.name ?? name ?? otherUser?.name ?? 'Chat';
+
+  /// ChatHeader subtitle: "5 participants · Fri 14 Nov, 19:00",
+  /// "Thu 20 Nov · archived", "6 members", "Friend",
+  /// "Not friends · message request".
+  String get subtitle {
+    final s = session;
+    switch (type) {
+      case 'session':
+        if (s == null) return '';
+        if (isArchived) return '${dayLabel(s.startTime)} · archived';
+        final noun = memberCount == 1 ? 'participant' : 'participants';
+        return '$memberCount $noun · ${dayTimeLabel(s.startTime)}';
+      case 'group':
+        return '$memberCount ${memberCount == 1 ? 'member' : 'members'}';
+      default:
+        if (otherUser?.isFriend ?? false) return 'Friend';
+        if (isPendingRequest) return 'Not friends · message request';
+        return 'Not friends';
+    }
+  }
+
+  /// Archived Inbox row line: "Read-only · rescheduled".
+  String? get archivedNote {
+    if (!isArchived) return null;
+    return switch (session?.status) {
+      'rescheduled' => 'Read-only · rescheduled',
+      'cancelled' => 'Read-only · cancelled',
+      _ => 'Read-only',
+    };
+  }
+
+  /// "You: See you at 7!", "See you at 7!", "Photo".
+  String get preview {
+    final m = lastMessage;
+    if (m == null) return '';
+    final mine =
+        meId != null &&
+        m.senderId == meId &&
+        m.event == null &&
+        m.unsentAt == null;
+    return mine ? 'You: ${m.text}' : m.text;
+  }
+
+  /// The RequestCard of a message request to me.
+  ChatRequest? get request {
+    final other = otherUser;
+    if (!isIncomingRequest || other == null) return null;
+    return ChatRequest(
+      sender: other,
+      attendedText: '',
+      message: lastMessage?.text ?? '',
+    );
+  }
+
+  /// Members' read positions: has someone else read up to [sentAt]?
+  bool readByOthers(DateTime sentAt, String myId) => memberRows.any(
+    (m) =>
+        m.user.id != myId &&
+        m.lastReadAt != null &&
+        !m.lastReadAt!.isBefore(sentAt),
+  );
 }

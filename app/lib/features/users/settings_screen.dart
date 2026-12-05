@@ -135,17 +135,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _pickHomeArea(Me me) async {
-    final areas = await ref.read(areasNearProvider(null).future);
+    final districts = await ref.read(districtsProvider.future);
     if (!mounted) return;
     final picked = await _choose(
       title: 'Home area',
       subtitle: 'Used for distance when location is off.',
-      options: [for (final a in areas) ('${a.id}', a.nameWithCity)],
-      current: '${me.homeArea?.id ?? ''}',
+      options: [for (final d in districts) (d.code, d.nameWithCity)],
+      current: me.homeDistrict?.code ?? '',
     );
-    final id = picked == null ? null : int.tryParse(picked);
-    if (id == null || id == me.homeArea?.id || !mounted) return;
-    await _run(() => _actions.updateProfile(homeAreaId: id));
+    if (picked == null || picked == me.homeDistrict?.code || !mounted) return;
+    await _run(() => _actions.updateProfile(homeDistrictCode: picked));
   }
 
   /// Kept on the device ([textSizeProvider]), not on the account.
@@ -291,7 +290,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   icon: TikumIcons.pin,
                   label: 'Home area',
                   description: 'For distance when location is off',
-                  value: me.homeArea?.nameWithCity,
+                  value: me.homeDistrict?.nameWithCity,
                   onTap: () => _pickHomeArea(me),
                 ),
               ],

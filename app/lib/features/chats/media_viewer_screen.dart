@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/models/models.dart' show ChatMessage;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/image.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
@@ -116,10 +117,9 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
                       label: a.isVideo
                           ? 'Video ${i + 1} of ${m.attachments.length}'
                           : 'Photo ${i + 1} of ${m.attachments.length}',
-                      child: Image.asset(
-                        a.filePath,
+                      child: tikumImage(
+                        a.imagePath,
                         fit: BoxFit.contain,
-                        excludeFromSemantics: true,
                         errorBuilder: (context, error, stackTrace) =>
                             ColoredBox(
                               color: context.colors.surfaceMuted,

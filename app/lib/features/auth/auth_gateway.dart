@@ -38,6 +38,23 @@ abstract interface class AuthGateway {
   });
 
   Future<void> signOut();
+
+  /// Changes the signed-in user's password (architecture.md §
+  /// Authentication: `auth.updateUser`; the API has no password route).
+  /// [currentPassword] is checked first with a sign-in as the current
+  /// user's email. Throws [AuthFailure]: [AuthFailure.invalidCredentials]
+  /// for a wrong current password, [AuthFailure.weakPassword].
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+
+  /// The name sign-up stored in `user_metadata`, for `POST /me`; null when
+  /// there is none (signed out, or not set at sign-up).
+  String? get metadataName;
+
+  /// The username sign-up stored in `user_metadata`, for `POST /me`.
+  String? get metadataUsername;
 }
 
 /// [AuthGateway] and the API client's [AuthTokens] on `supabase_flutter`,
@@ -59,6 +76,17 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
   String? get accessToken => _auth.currentSession?.accessToken;
 
   @override
+  String? get metadataName => _metadata('name');
+
+  @override
+  String? get metadataUsername => _metadata('username');
+
+  String? _metadata(String key) {
+    final value = _auth.currentUser?.userMetadata?[key];
+    return value is String && value.trim().isNotEmpty ? value.trim() : null;
+  }
+
+  @override
   Future<void> signIn(String email, String password) =>
       _mapped(() => _auth.signInWithPassword(email: email, password: password));
 
@@ -77,6 +105,21 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
       ),
     );
     return response.session != null;
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final email = _auth.currentUser?.email;
+    if (email == null) throw AuthFailure.unknown;
+    await _mapped(
+      () => _auth.signInWithPassword(email: email, password: currentPassword),
+    );
+    await _mapped(
+      () => _auth.updateUser(supabase.UserAttributes(password: newPassword)),
+    );
   }
 
   @override

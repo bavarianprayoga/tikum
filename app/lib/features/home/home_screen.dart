@@ -40,7 +40,8 @@ class HomeScreen extends ConsumerWidget {
           if (data.happeningNow case final now?) _HappeningNow(now),
           if (!hasInterests) const _InterestsBanner(),
           for (final section in data.sections)
-            if (section.sessions.isNotEmpty) _HomeSectionView(section),
+            if (section.sessions.isNotEmpty)
+              _HomeSectionView(section, homeDistrict: me?.homeDistrict?.name),
         ];
         return ListView.separated(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
@@ -125,16 +126,22 @@ class _InterestsBanner extends StatelessWidget {
 }
 
 class _HomeSectionView extends StatelessWidget {
-  const _HomeSectionView(this.section);
+  const _HomeSectionView(this.section, {this.homeDistrict});
 
   final HomeSection section;
+
+  /// The caller's home district name, for "Sessions near …".
+  final String? homeDistrict;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TikumSectionHeader(section.title, subtitle: section.subtitle),
+        TikumSectionHeader(
+          section.title,
+          subtitle: section.subtitle(homeDistrict: homeDistrict),
+        ),
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,

@@ -1,3 +1,6 @@
+import 'dart:async' show unawaited;
+
+import 'package:firebase_core/firebase_core.dart' show Firebase;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,19 +10,28 @@ import 'package:shared_preferences/shared_preferences.dart'
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import 'core/api/api_client.dart';
+import 'core/api/chat_live.dart';
+import 'core/api/media_uploader.dart';
+import 'core/api/push.dart';
 import 'core/api/tikum_api.dart' show apiTransportProvider, tikumRetry;
 import 'core/config.dart';
+import 'core/maps_loader.dart';
 import 'core/providers.dart'
     show
+        chatsProvider,
         displayPrefsKeys,
         displayPrefsProvider,
+        meProvider,
+        notificationsProvider,
         textScaleProvider,
         themeModeFor,
         themeProvider;
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'core/widgets/feedback.dart' show showTikumToast;
 import 'features/auth/auth_gateway.dart';
 import 'features/auth/auth_state.dart';
+import 'firebase_options.dart';
 
 /// Opens the device settings store (theme and text size) before the first
 /// frame, so the app starts with the saved choices. A broken store is
@@ -40,13 +52,26 @@ Future<void> main() async {
   } on Object catch (_) {
     // No device store: displayPrefsProvider stays null.
   }
+  // Web: the Maps JavaScript API must be on the page before a GoogleMap.
+  if (Env.hasMaps) await loadGoogleMaps(Env.mapsApiKey);
   SupabaseAuthGateway? gateway;
+  var push = false;
   if (Env.live) {
     await Supabase.initialize(
       url: Env.supabaseUrl,
       publishableKey: Env.supabasePublishableKey,
     );
     gateway = SupabaseAuthGateway(Supabase.instance.client.auth);
+    if (pushSupported) {
+      try {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+        push = true;
+      } on Object catch (_) {
+        // No Firebase: the app runs without push.
+      }
+    }
   }
   runApp(
     ProviderScope(
@@ -66,6 +91,11 @@ Future<void> main() async {
                   ref.read(authProvider.notifier).requireOnboarding(),
             ),
           ),
+          chatLiveProvider.overrideWithValue(
+            SupabaseChatLive(Supabase.instance.client),
+          ),
+          mediaUploaderProvider.overrideWith(LiveMediaUploader.new),
+          if (push) pushServiceProvider.overrideWith(FcmPushService.new),
         ],
       ],
       child: const TikumApp(),
@@ -93,6 +123,56 @@ class _TikumAppState extends ConsumerState<TikumApp> {
       _auth.value = next;
     });
     _router = createRouter(auth: _auth);
+    final push = ref.read(pushServiceProvider);
+    if (push != null) {
+      ref.listenManual<AuthState>(authProvider, (previous, next) {
+        _syncPush(push, next);
+      });
+      // After the first frame, so a tapped push can already navigate.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncPush(push, ref.read(authProvider));
+      });
+    }
+  }
+
+  /// Push runs while signed in with a profile (permission is asked after
+  /// onboarding) and stops once signed out.
+  void _syncPush(PushService push, AuthState auth) {
+    if (auth.initializing) return;
+    if (auth.signedIn && !auth.needsOnboarding) {
+      unawaited(push.start(open: _openPush, show: _showPush));
+    } else if (!auth.signedIn) {
+      unawaited(push.stop());
+    }
+  }
+
+  void _openPush(String location) {
+    unawaited(_router.push(location));
+  }
+
+  /// A push in the foreground: refresh the badge and lists, then a toast
+  /// unless the user is already on that chat or session.
+  void _showPush(PushMessage message) {
+    ref.invalidate(notificationsProvider);
+    ref.invalidate(meProvider);
+    if (message.data['type'] == 'message') ref.invalidate(chatsProvider);
+    final route = pushRoute(message.data);
+    if (route != null &&
+        route == _router.routerDelegate.currentConfiguration.uri.path) {
+      return;
+    }
+    final context = _router.routerDelegate.navigatorKey.currentContext;
+    final text = [
+      message.title,
+      message.body,
+    ].whereType<String>().where((s) => s.isNotEmpty).join(': ');
+    if (context == null || text.isEmpty) return;
+    showTikumToast(
+      context,
+      text,
+      actionLabel: route == null ? null : 'View',
+      onAction: route == null ? null : () => _openPush(route),
+    );
   }
 
   @override

@@ -1,8 +1,13 @@
+import 'package:google_maps_flutter/google_maps_flutter.dart'
+    show CameraPosition, GoogleMap, LatLng;
+
 import 'dart:math' as math;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../config.dart';
+import '../models/place.dart' show GeoPoint;
 import '../theme.dart';
 import 'buttons.dart';
 import 'icon.dart';
@@ -814,9 +819,13 @@ class TikumVenueSheetBody extends StatelessWidget {
 /// 150px map preview (radius 12) with the pin on the centre, a "Move pin"
 /// pill and the "Google" label.
 class TikumMapPreview extends StatelessWidget {
-  const TikumMapPreview({super.key, this.onMovePin});
+  const TikumMapPreview({super.key, this.onMovePin, this.center});
 
   final VoidCallback? onMovePin;
+
+  /// The pin. With a Maps key the preview is a still Google map there;
+  /// otherwise the static illustration.
+  final GeoPoint? center;
 
   @override
   Widget build(BuildContext context) {
@@ -828,7 +837,21 @@ class TikumMapPreview extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const TikumMapView(showLabels: false),
+            if (center case final c? when Env.hasMaps)
+              IgnorePointer(
+                child: GoogleMap(
+                  initialCameraPosition: CameraPosition(
+                    target: LatLng(c.lat, c.lng),
+                    zoom: 16,
+                  ),
+                  liteModeEnabled: true,
+                  zoomControlsEnabled: false,
+                  myLocationButtonEnabled: false,
+                  mapToolbarEnabled: false,
+                ),
+              )
+            else
+              const TikumMapView(showLabels: false),
             const _CenteredPin(),
             Positioned(
               right: 10,

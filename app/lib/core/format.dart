@@ -59,11 +59,21 @@ String _oneDecimal(double v) {
   return s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
 }
 
-/// Per-person range for a split-total fee: fee / max .. fee / min.
-/// Returns (low, high) in rupiah.
+/// `⌈fee / divisor⌉`, as the API rounds shares (objects.md § Session).
+int _share(int fee, int divisor) =>
+    divisor <= 0 ? fee : (fee + divisor - 1) ~/ divisor;
+
+/// Per-person range for a split-total fee: `fee_per_person` min .. max
+/// from the API, else fee / max .. fee / min. Returns (low, high) in rupiah.
 (int, int) splitRange(Session s) {
-  final low = s.maxParticipants > 0 ? s.feeAmount ~/ s.maxParticipants : 0;
-  final high = s.minParticipants > 0 ? s.feeAmount ~/ s.minParticipants : low;
+  final api = s.feePerPerson;
+  if (api != null) return (api.min, api.max);
+  final low = s.maxParticipants > 0
+      ? _share(s.feeAmount, s.maxParticipants)
+      : 0;
+  final high = s.minParticipants > 0
+      ? _share(s.feeAmount, s.minParticipants)
+      : low;
   return (low, high);
 }
 
@@ -84,13 +94,15 @@ String feeShort(Session s) {
 /// "Free", "Rp40k / person", "Rp50k–100k / person".
 String feeLine(Session s) => s.isFree ? 'Free' : '${feeShort(s)} / person';
 
-/// What each person pays now for a split-total fee:
-/// fee_amount / max(joined_count, min_participants).
+/// What each person pays now for a split-total fee: `fee_per_person.current`
+/// from the API, or with [joinedCount] (e.g. after one leaves)
+/// ⌈fee_amount / max(joined + reserved, min_participants)⌉.
 int currentSplitShare(Session s, {int? joinedCount}) {
-  final joined = joinedCount ?? s.joinedCount;
-  final divisor = joined > s.minParticipants ? joined : s.minParticipants;
-  if (divisor <= 0) return s.feeAmount;
-  return s.feeAmount ~/ divisor;
+  final api = s.feePerPerson;
+  if (joinedCount == null && api != null) return api.current;
+  final taken = (joinedCount ?? s.joinedCount) + s.reservedSlots;
+  final divisor = taken > s.minParticipants ? taken : s.minParticipants;
+  return _share(s.feeAmount, divisor);
 }
 
 /// Amount the user pays now: 0, the per-person fee or the current split share.
@@ -292,12 +304,51 @@ String initialsOf(String name) {
 }
 
 /// DraftRow meta: "Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov", or
-/// "Sat 15 Nov, 19:00 · Edited Fri 14 Nov" for a draft without a category.
+/// "Sat 15 Nov, 19:00 · Edited Fri 14 Nov" for a draft without a category
+/// (and without the time when the draft has none).
 String draftMetaLabel(Session s) => [
   if (s.hasCategory) s.categoryLabel,
-  dayTimeLabel(s.startTime),
-  if (s.editedAt != null) 'Edited ${dayLabel(s.editedAt!)}',
+  if (s.hasTime) dayTimeLabel(s.startTime),
+  if (s.updatedAt != null) 'Edited ${dayLabel(s.updatedAt!)}',
 ].join(' · ');
+
+/// "a", "a and b", "a, b and c".
+String _joinAnd(List<String> parts) => parts.length <= 1
+    ? parts.join()
+    : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+
+/// What a replacement changed, from `replacement_changes` ([changes]) and
+/// the new session's values ([replacement], null while it loads):
+/// "Dimas changed the venue to GOR Cilandak." (app-structure.md §
+/// Rescheduled or replaced).
+String replacementNote(
+  String host,
+  List<String>? changes,
+  Session? replacement,
+) {
+  final fields = changes ?? const <String>[];
+  bool any(List<String> names) => names.any(fields.contains);
+  final s = replacement;
+  final parts = <String>[
+    if (any(const ['category_id', 'custom_category']))
+      s == null ? 'the category' : 'the category to ${s.categoryLabel}',
+    if (any(const ['start_time', 'end_time']))
+      s == null || !s.hasTime
+          ? 'the time'
+          : 'the time to ${dateRangeLabel(s.startTime, s.endTime)}',
+    if (any(const ['place_id', 'place_name', 'address', 'location', 'area_id']))
+      s == null || s.placeName.isEmpty
+          ? 'the venue'
+          : 'the venue to ${s.placeName}',
+    if (any(const ['fee_type', 'fee_amount']))
+      s == null ? 'the fee' : 'the fee to ${feeLine(s)}',
+    if (any(const ['min_participants', 'max_participants', 'reserved_slots']))
+      'the number of spots',
+    if (any(const ['privacy'])) 'who can join',
+  ];
+  if (parts.isEmpty) return '$host changed the details of this session.';
+  return '$host changed ${_joinAnd(parts)}.';
+}
 
 // ---------------------------------------------------------------- chat
 

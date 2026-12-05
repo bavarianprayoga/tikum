@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/models/models.dart'
-    show NeedsActionItem, NotificationsTab, Session, TikumNotification;
+    show NotificationsTab, Session, TikumNotification;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -46,13 +46,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   bool _unread(String id, bool isRead) => !isRead || _seenUnread.contains(id);
 
+  /// POST /notifications/read {tab} once per visit, when the tab has unread
+  /// notifications.
   void _markTabRead(NotificationsTab data) {
     if (_markedTabs.contains(data.tab)) return;
     _markedTabs.add(data.tab);
-    final ids = <String>[
-      for (final a in data.needsAction)
-        if (!a.isRead) a.notificationId,
-      for (final n in [...data.newItems, ...data.earlier])
+    final ids = [
+      for (final n in data.all)
         if (!n.isRead) n.id,
     ];
     if (ids.isEmpty) return;
@@ -61,7 +61,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       if (!mounted) return;
       ref
           .read(notificationActionsProvider)
-          .markAllRead(ids)
+          .markTabRead(data.tab)
           .catchError((Object _) {});
     });
   }
@@ -78,9 +78,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   // ------------------------------------------------------------ actions
 
-  Future<void> _hostAction(NeedsActionItem item, {required bool cancel}) async {
-    final Session s = item.session;
-    _markRead(item.notificationId, item.isRead);
+  Future<void> _hostAction(
+    TikumNotification n,
+    Session s, {
+    required bool cancel,
+  }) async {
+    _markRead(n.id, n.isRead);
     context.push('/session/${s.id}');
     // Let the host view's route land first, then open its dialog / sheet on
     // top of it.
@@ -93,12 +96,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
   }
 
-  void _declineInvitation(NeedsActionItem item) {
-    final invitationId = item.invitationId;
+  void _declineInvitation(TikumNotification n, Session s) {
+    final invitationId = n.refs.invitationId;
     if (invitationId == null) return;
     final actions = ref.read(sessionActionsProvider);
-    final s = item.session;
-    _markRead(item.notificationId, item.isRead);
+    _markRead(n.id, n.isRead);
     runWithToast(
       context,
       () => actions.respondToInvitation(invitationId, 'declined', s.id),
@@ -112,11 +114,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
-  void _acceptInvitation(NeedsActionItem item) {
-    final invitationId = item.invitationId;
+  void _acceptInvitation(TikumNotification n, Session s) {
+    final invitationId = n.refs.invitationId;
     if (invitationId == null) return;
-    final s = item.session;
-    _markRead(item.notificationId, item.isRead);
+    _markRead(n.id, n.isRead);
     runWithToast(
       context,
       () => ref
@@ -126,27 +127,20 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
+  /// DELETE /friends/{id}: the API can't restore a declined request, so
+  /// there is no Undo.
   void _declineFriend(TikumNotification n) {
-    final requestId = n.friendRequestId;
+    final requestId = n.refs.friendshipId;
     if (requestId == null) return;
-    final social = ref.read(socialActionsProvider);
-    Map<String, Object?>? row;
     runWithToast(
       context,
-      () async => row = await social.declineOrRemoveFriend(requestId),
+      () => ref.read(socialActionsProvider).declineOrRemoveFriend(requestId),
       message: 'Friend request declined',
-      actionLabel: 'Undo',
-      onAction: () {
-        final deleted = row;
-        if (deleted != null) {
-          social.restoreFriendship(deleted).catchError((Object _) {});
-        }
-      },
     );
   }
 
   void _acceptFriend(TikumNotification n) {
-    final requestId = n.friendRequestId;
+    final requestId = n.refs.friendshipId;
     if (requestId == null) return;
     final name = n.actor?.firstName ?? n.title;
     runWithToast(
@@ -180,40 +174,57 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   // ------------------------------------------------------------ cards
 
-  Widget _actionCard(NeedsActionItem item) {
-    final s = item.session;
+  /// A "Needs your action" card: the notification's embedded session is a
+  /// summary, so the card reads the full Session (fee, spots); a plain card
+  /// shows until it loads.
+  Widget _actionCard(TikumNotification n) {
+    final sessionId = n.sessionId;
+    if (sessionId == null) return _card(n);
+    return Consumer(
+      builder: (context, ref, _) {
+        final s = ref.watch(sessionProvider(sessionId)).value;
+        if (s == null) return _card(n);
+        return _sessionActionCard(n, s);
+      },
+    );
+  }
+
+  Widget _sessionActionCard(TikumNotification n, Session s) {
     final km = s.distanceKm;
     final location = [
       s.placeName,
       if (km != null) distanceLabel(km),
       s.area.name,
     ].join(' · ');
-    final underMinimum = item.isUnderMinimum;
+    final underMinimum = n.isUnderMinimum;
+    final until = s.myInvitation?.validUntil ?? s.confirmationDeadline;
     return TikumActionCard(
-      key: ValueKey('action-${item.notificationId}'),
+      key: ValueKey('action-${n.id}'),
       categoryName: s.categoryLabel,
       categoryColor: TikumColors.category(s.category.slug),
       whenLabel: cardWhenLabel(s.startTime),
       title: s.name,
-      time: notificationAgoLabel(item.sentAt),
-      unread: _unread(item.notificationId, item.isRead),
-      message: item.message,
+      time: notificationAgoLabel(n.sentAt),
+      unread: _unread(n.id, n.isRead),
+      message: n.content,
       locationLine: location,
       feeLabel: feeShort(s),
       filled: s.takenCount,
       max: s.maxParticipants,
       minLabel: 'min ${s.minParticipants}',
-      note: item.note,
+      note: n.isInvitation
+          ? 'Invitation valid until ${dayTimeLabel(until)} or until full'
+          : null,
       secondaryLabel: underMinimum ? 'Cancel session' : 'Decline',
       onSecondary: underMinimum
-          ? () => _hostAction(item, cancel: true)
-          : () => _declineInvitation(item),
+          ? () => _hostAction(n, s, cancel: true)
+          : () => _declineInvitation(n, s),
       primaryLabel: underMinimum ? 'Reschedule' : 'Accept & join',
       onPrimary: underMinimum
-          ? () => _hostAction(item, cancel: false)
-          : () => _acceptInvitation(item),
+          ? () => _hostAction(n, s, cancel: false)
+          : () => _acceptInvitation(n, s),
       onTap: () {
-        _markRead(item.notificationId, item.isRead);
+        _markRead(n.id, n.isRead);
         _openSession(s.id);
       },
     );
@@ -256,7 +267,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         title: n.title,
         time: time,
         message: n.content,
-        detail: n.detail,
         unread: unread,
         onDecline: pending ? () => _declineFriend(n) : null,
         onAccept: pending ? () => _acceptFriend(n) : null,
@@ -300,16 +310,24 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (data.tab == 'sessions') {
       return [
         ..._section('Needs your action', [
-          for (final a in data.needsAction) _actionCard(a),
+          for (final n in data.needsAction) _actionCard(n),
         ]),
-        ..._section('Earlier', [
-          for (final n in [...data.newItems, ...data.earlier]) _card(n),
-        ]),
+        ..._section('Earlier', [for (final n in data.items) _card(n)]),
       ];
     }
+    // The API has no New / Earlier split: New is what was unread when the
+    // tab opened (a friend request still waiting counts as new).
+    final all = data.all;
+    bool isNew(TikumNotification n) => _unread(n.id, n.isRead) || n.needsAction;
     return [
-      ..._section('New', [for (final n in data.newItems) _card(n)]),
-      ..._section('Earlier', [for (final n in data.earlier) _card(n)]),
+      ..._section('New', [
+        for (final n in all)
+          if (isNew(n)) _card(n),
+      ]),
+      ..._section('Earlier', [
+        for (final n in all)
+          if (!isNew(n)) _card(n),
+      ]),
     ];
   }
 

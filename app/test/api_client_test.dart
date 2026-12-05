@@ -209,6 +209,14 @@ void main() {
     expect(profileRequired, 1);
   });
 
+  test('404 PROFILE_NOT_FOUND on GET /me asks for onboarding', () async {
+    adapter.reply(404, {'code': 'PROFILE_NOT_FOUND', 'message': 'no profile'});
+
+    final error = await failure(client.request('GET', '/me'));
+    expect(error.code, 'PROFILE_NOT_FOUND');
+    expect(profileRequired, 1);
+  });
+
   test('a request without an answer is NETWORK_UNAVAILABLE', () async {
     adapter.throwOnFetch = DioException.connectionError(
       requestOptions: RequestOptions(path: '/me'),

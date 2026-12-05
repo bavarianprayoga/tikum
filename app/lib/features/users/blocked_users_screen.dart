@@ -13,21 +13,16 @@ import '../participants/participant_avatars.dart';
 import 'user_widgets.dart';
 
 /// Blocked users ('/settings/blocked', Figma 2g): "Unblock" removes the
-/// row and offers Undo.
+/// row. There is no Undo: what the block removed doesn't come back
+/// (social.md § DELETE /blocks), so blocking again is a new block.
 class BlockedUsersScreen extends ConsumerWidget {
   const BlockedUsersScreen({super.key});
 
   void _unblock(BuildContext context, WidgetRef ref, BlockedUser b) {
-    final social = ref.read(socialActionsProvider);
-    BlockedUser? removed;
     runWithToast(
       context,
-      () async => removed = await social.unblock(b.userId),
+      () => ref.read(socialActionsProvider).unblock(b.userId),
       message: '${b.user.firstName} unblocked',
-      actionLabel: 'Undo',
-      onAction: () {
-        social.restoreBlock(removed ?? b).catchError((Object _) {});
-      },
     );
   }
 

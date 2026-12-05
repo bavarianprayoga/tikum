@@ -1,8 +1,8 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/tikum_api.dart' show connectionErrorMessage;
 import '../../core/theme.dart';
-import '../../core/widgets/icon.dart';
 
 /// One auth request at a time: [submitting] is true while it runs (pass
 /// `submitting ? null : handler` to the buttons), and a failure that is not
@@ -26,12 +26,15 @@ mixin SubmitOnce<T extends StatefulWidget> on State<T> {
   }
 }
 
-/// Flag mark (32px) + "Tikum" PJS Bold 32, gap 8.
+/// Logo/I Mark + Logo/D Wordmark (Figma "Logo" page), spaced like
+/// Logo/I Lockup scaled to a 56px mark: gap 7, wordmark 25 tall, centred.
+/// The arrows and letters take the theme's ink; the dots stay accent purple.
 class TikumLogo extends StatelessWidget {
   const TikumLogo({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final ink = SvgTheme(currentColor: context.colors.ink);
     return Semantics(
       label: 'Tikum',
       header: true,
@@ -39,15 +42,9 @@ class TikumLogo extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const TikumIcon(TikumIcons.flag, size: 32),
-          const SizedBox(width: 8),
-          Text(
-            'Tikum',
-            style: TikumText.title24.copyWith(
-              fontSize: 32,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          SvgPicture.asset('assets/brand/mark.svg', height: 56, theme: ink),
+          const SizedBox(width: 7),
+          SvgPicture.asset('assets/brand/wordmark.svg', height: 25, theme: ink),
         ],
       ),
     );

@@ -170,7 +170,14 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       ),
       GoRoute(
         path: '/notifications',
-        builder: (context, state) => const NotificationsScreen(),
+        // ?tab=friends|system (a tapped friend push opens Friends).
+        builder: (context, state) => NotificationsScreen(
+          initialTab: switch (state.uri.queryParameters['tab']) {
+            'friends' => 1,
+            'system' => 2,
+            _ => 0,
+          },
+        ),
       ),
       GoRoute(
         path: '/profile',
@@ -324,7 +331,7 @@ class _AppShell extends ConsumerWidget {
     return Scaffold(
       appBar: TikumTopBar(
         title: title,
-        unread: (me?.unreadNotifications ?? 0) > 0,
+        unread: (me?.unreadNotificationCount ?? 0) > 0,
         initials: me?.initials ?? '',
         onNotifications: () => context.push('/notifications'),
         onProfile: () => context.push('/profile'),

@@ -9,6 +9,7 @@ class ProfileSummary {
     required this.name,
     required this.username,
     this.photoPath,
+    this.photoUrl,
     this.isFriend = false,
     this.attendedCount,
     this.recordedCount,
@@ -25,6 +26,7 @@ class ProfileSummary {
       name: json['name'] as String,
       username: json['username'] as String,
       photoPath: json['photo_path'] as String?,
+      photoUrl: json['photo_url'] as String?,
       isFriend: json['is_friend'] as bool? ?? false,
       attendedCount: intOrNull(record['attended_count']),
       recordedCount: intOrNull(
@@ -37,7 +39,13 @@ class ProfileSummary {
   final String id;
   final String name;
   final String username;
+
+  /// Path in the `avatars` bucket (not displayable; see [photoUrl]).
   final String? photoPath;
+
+  /// The photo to show: a public URL from the API, or an asset path on
+  /// sample data. Null without a photo.
+  final String? photoUrl;
   final bool isFriend;
 
   /// Sessions this person attended (counted from `participations.attended`).
@@ -61,6 +69,7 @@ class ProfileSummary {
     'name': name,
     'username': username,
     'photo_path': photoPath,
+    'photo_url': photoUrl,
     'is_friend': isFriend,
     'attendance': {
       'attended_count': attendedCount,
