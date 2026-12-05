@@ -1,6 +1,6 @@
 # API v1: endpoint index
 
-Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared response objects are in [objects.md](objects.md).
+Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared response objects are in [objects.md](objects.md). [openapi.json](openapi.json) is the OpenAPI document generated from the implemented routes: request shapes and status codes, no response bodies ([architecture.md § OpenAPI](../architecture.md#openapi)).
 
 **Source** column: `3.38` = listed in thesis Tabel 3.38; `added` = not in the thesis, with the reason on the endpoint's page. **Serves** names the use case (Tabel 3.6) or function (Tabel 3.3).
 

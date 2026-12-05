@@ -1,7 +1,29 @@
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import {
+  DocumentBuilder,
+  type OpenAPIObject,
+  SwaggerModule,
+} from '@nestjs/swagger';
 import type { AppConfigService } from './config/env.js';
+
+/**
+ * The OpenAPI document, generated from the zod schemas of the parameter
+ * decorators. Served at /v1/docs outside production, and committed as
+ * docs/backend/api/openapi.json by `pnpm --filter api openapi`.
+ */
+export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
+  const config = new DocumentBuilder()
+    .setTitle('Tikum API')
+    .setDescription(
+      'Contract and rules: docs/backend/api. Every route except GET /v1/health needs a Supabase access token.',
+    )
+    .setVersion('1')
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' })
+    .addSecurityRequirements('bearer')
+    .build();
+  return SwaggerModule.createDocument(app, config);
+}
 
 /** Application setup shared by `main.ts` and the end-to-end tests. */
 export function setupApp(app: INestApplication): void {
@@ -14,25 +36,12 @@ export function setupApp(app: INestApplication): void {
   // another origin can't act as the user without their token.
   app.enableCors();
 
-  // OpenAPI at /v1/docs (JSON at /v1/docs-json), generated from the zod
-  // schemas of the parameter decorators. Guards don't cover these routes, so
-  // they're off in production (NestJS: OpenAPI § Introduction).
+  // OpenAPI at /v1/docs (JSON at /v1/docs-json). Guards don't cover these
+  // routes, so they're off in production (NestJS: OpenAPI § Introduction).
   const config = app.get<AppConfigService>(ConfigService);
   if (config.get('NODE_ENV', { infer: true }) !== 'production') {
-    const document = new DocumentBuilder()
-      .setTitle('Tikum API')
-      .setDescription(
-        'Contract and rules: docs/backend/api. Every route except GET /v1/health needs a Supabase access token.',
-      )
-      .setVersion('1')
-      .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' })
-      .addSecurityRequirements('bearer')
-      .build();
-    SwaggerModule.setup(
-      'docs',
-      app,
-      () => SwaggerModule.createDocument(app, document),
-      { useGlobalPrefix: true },
-    );
+    SwaggerModule.setup('docs', app, () => createOpenApiDocument(app), {
+      useGlobalPrefix: true,
+    });
   }
 }

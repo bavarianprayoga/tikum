@@ -6,7 +6,7 @@
 
 1. Branch from an up-to-date `main`: `git switch main && git pull && git switch -c <type>/<short-name>`.
 2. Branch prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `test/`.
-3. Keep a pull request to one concern. A pull request that changes the API contract updates [docs/backend/api](docs/backend/api/README.md) in the same pull request.
+3. Keep a pull request to one concern. A pull request that changes the API contract updates [docs/backend/api](docs/backend/api/README.md) in the same pull request, including `openapi.json` there: regenerate it with `pnpm --filter api openapi`. The `api` CI job fails when it's out of date and annotates the pull request with the breaking changes it finds.
 4. Rebase on `main` before requesting review if `main` has moved. Delete the branch after merging.
 
 Stacked pull requests are fine for large features, but each one has to build, pass CI and be reviewable on its own.
