@@ -3,11 +3,14 @@
 library;
 
 import 'clock.dart';
+import 'config.dart';
 import 'models/session.dart';
 
 /// The invite link of [session]; the id keeps it unique and stable when
-/// the session is renamed.
-String inviteLink(Session session) => 'https://tikum.app/s/${session.id}';
+/// the session is renamed. Against the API it's on the API's own host, which
+/// serves the page behind it (architecture.md § Invite links and deep links).
+String inviteLink(Session session) =>
+    '${Env.live ? Env.apiUrl : 'https://tikum.app'}/s/${session.id}';
 
 const List<String> _weekdays = [
   'Mon',

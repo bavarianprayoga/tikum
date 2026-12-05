@@ -154,14 +154,15 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Request to join the Request session: it shows as pending. As the host, approve it in Manage participants.
 - [ ] The Friend only session doesn't show on Home or in search, and can't be joined, until the two accounts are friends (step 6).
 - [ ] Leave works until the confirmation deadline. After it, the button reads Contact host ([app-structure § Session page](frontend/app-structure.md#session-page)).
-- [ ] Add to calendar and Share or Copy invite link work. Friend only sessions have no invite link.
+- [ ] Add to calendar and Share or Copy invite link work. Friend only sessions have no invite link, here or on Invite friends.
+- [ ] Tapping an invite link (`<API_URL>/s/<id>`) opens the invite page in the browser, and its Open in Tikum button opens the session in the app. Signed out, it opens after logging in.
 - [ ] Open an invite link while logged out: you're sent to log in first, then land on the session.
 
 ### 5. Host tools (as the host account)
 
 - [ ] Manage participants: approve and reject requests, invite friends, see reserved spots under Joined.
 - [ ] Edit session: a small change (the description) saves in place. An important change (venue, time, fee) asks "Create a new session?" and, on confirm, the old session shows Rescheduled or Replaced with the wording in [app-structure § Rescheduled or replaced](frontend/app-structure.md#rescheduled-or-replaced).
-- [ ] Cancel session: a reason is required, participants see it, and the chat becomes read-only.
+- [ ] Cancel session (from the options of any upcoming session you host, or the under-minimum notice): a reason is required, participants see it, and the chat becomes read-only.
 - [ ] Reschedule appears only for a session under its minimum after the deadline. It creates a new session and invites the old participants.
 - [ ] After a session ends: Host again opens Create pre-filled ([app-structure § Host again](frontend/app-structure.md#host-again)), and Mark no-show works until 48 hours after the end.
 

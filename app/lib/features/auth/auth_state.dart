@@ -223,11 +223,22 @@ class AuthNotifier extends Notifier<AuthState> {
     return const SignUpErrors();
   }
 
-  /// Returns the error message, or null on success. Signs in on sample data;
-  /// against the API it needs `google_sign_in` and `GOOGLE_WEB_CLIENT_ID`
-  /// (architecture.md § Authentication), not set up yet.
+  /// Returns the error message, or null on success or when the person closed
+  /// Google's account picker. Signs in on sample data. A new account gets
+  /// onboarding like after email sign-in (`GET /me` → `404`).
   Future<String?> signInWithGoogle() async {
-    if (_gateway != null) return googleUnavailableMessage;
+    final gateway = _gateway;
+    if (gateway != null) {
+      try {
+        if (!await gateway.signInWithGoogle()) return null;
+      } on AuthFailure catch (failure) {
+        return switch (failure) {
+          AuthFailure.googleUnavailable => googleUnavailableMessage,
+          AuthFailure.network => connectionErrorMessage,
+          _ => authFailedMessage,
+        };
+      }
+    }
     state = const AuthState(signedIn: true);
     return null;
   }

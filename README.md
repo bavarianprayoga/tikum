@@ -99,6 +99,7 @@ The emulator reaches the host machine at `10.0.2.2`. A physical device needs the
 | `API_URL` | API base URL, without the `/v1` prefix. |
 | `SUPABASE_URL` | Supabase API URL. |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable (client) API key. |
+| `GOOGLE_WEB_CLIENT_ID` | Optional. Google Cloud Web OAuth client id for "Continue with Google" ([architecture.md § Authentication](docs/frontend/architecture.md#authentication)). |
 
 ## Running
 

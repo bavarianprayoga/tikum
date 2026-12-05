@@ -52,7 +52,7 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
   }
 
   Future<void> _copyLink(String link) async {
-    await Clipboard.setData(ClipboardData(text: 'https://$link'));
+    await Clipboard.setData(ClipboardData(text: link));
     if (mounted) showTikumToast(context, 'Invite link copied');
   }
 
@@ -131,7 +131,9 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
               hint: 'Search friends',
               onChanged: (value) => setState(() => _query = value),
             ),
-            if (session != null) ...[
+            // Friend only sessions have no invite link (architecture.md §
+            // Calendar and share).
+            if (session != null && !session.isFriendOnly) ...[
               const SizedBox(height: 14),
               _InviteLinkBox(session: session, onCopy: _copyLink),
             ],
@@ -178,11 +180,9 @@ class _InviteLinkBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final link = inviteLink(session);
-    final note = switch (session.privacy) {
-      'request' => 'People who open it still need your approval.',
-      'friend_only' => 'Only your friends can join with it.',
-      _ => 'Anyone with the link can join.',
-    };
+    final note = session.isRequestPrivacy
+        ? 'People who open it still need your approval.'
+        : 'Anyone with the link can join.';
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -205,7 +205,7 @@ class _InviteLinkBox extends StatelessWidget {
               children: [
                 const Text('Invite link', style: TikumText.body14Medium),
                 Text(
-                  '$link\n$note',
+                  '${link.replaceFirst(RegExp('^https?://'), '')}\n$note',
                   style: TikumText.body12.copyWith(
                     color: context.colors.inkMuted,
                   ),

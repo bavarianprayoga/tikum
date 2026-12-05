@@ -24,7 +24,7 @@ Build-time values come from `app/env.json` through `flutter run --dart-define-fr
 | `API_URL` | API origin without `/v1`. Emulator: `http://10.0.2.2:3000`. |
 | `SUPABASE_URL` | Supabase API URL. Emulator: `http://10.0.2.2:54321`. |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable key. Safe in the app: every table has RLS with no policies, except reading `messages` as a member ([database.md § RLS](../backend/database.md#row-level-security)). |
-| `GOOGLE_WEB_CLIENT_ID` | *When Google sign-in lands.* The OAuth web client id, passed as `serverClientId` so Google returns an ID token Supabase accepts. |
+| `GOOGLE_WEB_CLIENT_ID` | The Google Cloud **Web** OAuth client id (the one in Supabase's Google provider), passed as `serverClientId` so Google returns an ID token Supabase accepts. Empty: "Continue with Google" says it isn't available. |
 
 Firebase is configured with `flutterfire configure`, which writes `android/app/google-services.json` and `lib/firebase_options.dart` ([FlutterFire: setup](https://firebase.google.com/docs/flutter/setup)). Those files identify the Firebase project and aren't secrets. The Admin SDK service account (`*firebase-adminsdk*.json`) belongs to the API and is gitignored.
 
@@ -57,7 +57,7 @@ final auth = Supabase.instance.client.auth;
 | --- | --- |
 | Sign up | `auth.signUp(email: …, password: …, data: {'name': …, 'username': …})`. The name and username go into `user_metadata` so onboarding can pre-fill them after email confirmation. |
 | Log in | `auth.signInWithPassword(email: …, password: …)` |
-| Continue with Google | `GoogleSignIn` (with `serverClientId`) → `idToken` → `auth.signInWithIdToken(provider: OAuthProvider.google, idToken: …, accessToken: …)` ([Supabase: Google login, Flutter](https://supabase.com/docs/guides/auth/social-login/auth-google?platform=flutter)) |
+| Continue with Google | `google_sign_in` 7: `GoogleSignIn.instance.initialize(serverClientId: GOOGLE_WEB_CLIENT_ID)` once → `authenticate()` (the account picker; closing it does nothing) → `authentication.idToken` → `auth.signInWithIdToken(provider: OAuthProvider.google, idToken: …)` ([Supabase: Google login, Flutter](https://supabase.com/docs/guides/auth/social-login/auth-google?platform=flutter)). Setup: a Web and an Android OAuth client in Google Cloud (the Android one with the package `com.tikum.tikum` and the SHA-1 of the key that signs the APK), and the Web client's id and secret in the hosted project's Google provider. |
 | Forgot password | `auth.resetPasswordForEmail(email, redirectTo: 'tikum://auth-callback')`, then `auth.updateUser(UserAttributes(password: …))` after the `passwordRecovery` event |
 | Change password | `auth.updateUser(UserAttributes(password: …))` |
 | Log out | `DELETE /v1/me/device-token/{token}`, then `auth.signOut()` |
@@ -152,20 +152,20 @@ An invite link opens the session page and follows the session's privacy ([partic
 
 | Piece | Status |
 | --- | --- |
-| Link format | `https://{domain}/s/{session_id}`. Domain TBD. |
-| Android App Links | `<intent-filter android:autoVerify="true">` for `https://{domain}/s/*` in `AndroidManifest.xml`. The domain serves `/.well-known/assetlinks.json` with the package name `com.tikum.tikum` and the SHA-256 fingerprint of each signing certificate (debug, release, Play App Signing) ([Android: App Links](https://developer.android.com/training/app-links/verify-android-applinks)). |
-| Not installed | The browser opens the same URL. That page redirects to the Play Store listing. No deferred deep linking: after installing, the person taps the link again. |
+| Link format | `${API_URL}/s/{session_id}`: the API's own public address (the Tailscale Funnel host), so no separate domain is needed. |
+| Android App Links | Not verified. Android checks a host by fetching `https://{host}/.well-known/assetlinks.json` on port 443, and the API is public only on the Funnel's port 10000 ([Android: verify App Links](https://developer.android.com/training/app-links/verify-applinks)). The `<intent-filter android:autoVerify="true">` for `https://${INVITE_HOST}/s/` in `AndroidManifest.xml` (`build.gradle.kts` sets `INVITE_HOST` to `API_URL`'s host from the build's dart-defines) therefore fails verification, and Android 12+ opens the link in the browser. |
+| Opening the app | The browser opens the API's `/s/{id}` page, with an "Open in Tikum" button (`intent://app/s/{id}#Intent;scheme=tikum;package=com.tikum.tikum;end`) that a second intent filter, `tikum://app/s/`, takes. Without the app, Chrome opens its Play Store listing. No deferred deep linking: after installing, the person taps the link again. The page shows nothing about the session. |
 | Logged out | Keep the pending link, run log in or sign-up and onboarding, then open it. |
-| Routing | `go_router` route `/s/:id` → the session page, which calls `GET /v1/sessions/{id}`. `404 NOT_FOUND` shows "Session not available". |
+| Routing | `go_router` route `/s/:id` redirects to `/session/:id`, which calls `GET /v1/sessions/{id}`. |
 
-The API can serve `assetlinks.json` and the redirect page once the domain exists, outside the `/v1` prefix. Release builds are currently signed with the debug key (README § Building), so verified links need the real release key first.
+`/s/{id}` is the API's only route outside the `/v1` prefix (`app.setup.ts`). Opening links straight in the app needs the page and `assetlinks.json` on a host that is public on port 443, such as a domain, which would also keep the Tailscale machine name out of shared links.
 
 ## Calendar and share
 
 Both run on the device with data the app already has (thesis §3.3.4c). No API call.
 
 - **Add to calendar** (Fungsi 10, sessions the user hosts or joined): `add_2_calendar` with name, start and end (instants, so the calendar app converts them correctly), venue name and address, and a description naming the host ("Tikum session hosted by Raka.") plus, for `open` and `request` sessions, the invite link. The user saves the event in the calendar app. Tikum has no calendar screen, and the event isn't updated afterwards; changes still arrive as notifications.
-- **Share invite link** (Fungsi 6): `share_plus` with the name, date, time (formatted in WIB), venue, link, and the session photo as the preview. Copy invite link copies only the link. Not offered for `friend_only` sessions. Android 13+ shows its own copy confirmation, so the "Link copied" snackbar is shown only below API 33.
+- **Share invite link** (Fungsi 6): `share_plus` with the name, date, time (formatted in WIB), venue, link, and the session photo as the preview. Copy invite link copies only the link. Not offered for `friend_only` sessions, and Invite friends shows no link box for them. Android 13+ shows its own copy confirmation, so the "Link copied" snackbar is shown only below API 33.
 
 ## Data freshness
 
