@@ -39,6 +39,17 @@ class FakeGateway implements AuthGateway {
     return sessionOnSignUp;
   }
 
+  /// What [signInWithGoogle] returns: `false` = the picker was closed.
+  bool googlePicked = true;
+
+  @override
+  Future<bool> signInWithGoogle() async {
+    calls.add('google');
+    final f = failure;
+    if (f != null) throw f;
+    return googlePicked;
+  }
+
   @override
   Future<void> signOut() async => calls.add('signOut');
 
@@ -149,10 +160,25 @@ void main() {
       expect(state().signedIn, isFalse);
     });
 
-    test('Google sign-in is not available yet', () async {
-      expect(await notifier().signInWithGoogle(), googleUnavailableMessage);
-      expect(state().signedIn, isFalse);
-    });
+    test(
+      'Google sign-in signs in; a closed picker or a failure does not',
+      () async {
+        gateway.googlePicked = false;
+        expect(await notifier().signInWithGoogle(), isNull);
+        expect(state().signedIn, isFalse);
+
+        gateway.googlePicked = true;
+        gateway.failure = AuthFailure.googleUnavailable;
+        expect(await notifier().signInWithGoogle(), googleUnavailableMessage);
+        gateway.failure = AuthFailure.network;
+        expect(await notifier().signInWithGoogle(), connectionErrorMessage);
+        expect(state().signedIn, isFalse);
+
+        gateway.failure = null;
+        expect(await notifier().signInWithGoogle(), isNull);
+        expect(state().signedIn, isTrue);
+      },
+    );
 
     test('signs out through the gateway', () async {
       await notifier().signIn('dio@example.com', 'secret12');

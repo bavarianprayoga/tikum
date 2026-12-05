@@ -36,7 +36,7 @@ class SessionDetailScreen extends ConsumerWidget {
     if (session != null && session.isHost) {
       return HostSessionView(
         session: session,
-        onOptions: () => _openOptionsSheet(context, ref, session),
+        onOptions: _optionsFor(context, ref, session),
       );
     }
 
@@ -62,9 +62,7 @@ class SessionDetailScreen extends ConsumerWidget {
       appBar: TikumPageHeader(
         title: 'Session',
         actionIcon: TikumIcons.more,
-        onAction: session == null
-            ? null
-            : () => _openOptionsSheet(context, ref, session),
+        onAction: session == null ? null : _optionsFor(context, ref, session),
       ),
       body: body,
       bottomNavigationBar: bottomBar,
@@ -371,53 +369,80 @@ void _confirmLeave(BuildContext context, SessionActions actions, Session s) {
   );
 }
 
-void _openOptionsSheet(BuildContext context, WidgetRef ref, Session s) {
-  showTikumSheet<void>(
+/// The host can cancel until the start, not once cancelled or rescheduled
+/// (sessions.md § POST /sessions/{id}/cancel).
+bool hostCanCancel(Session s) =>
+    s.isHost && !s.isDraft && !s.isInactive && !s.isOngoing && !s.isEnded;
+
+/// The options sheet's rows (app-structure.md § Session details, Options).
+/// [close] closes the sheet before each action runs.
+List<Widget> _optionRows(
+  BuildContext context,
+  WidgetRef ref,
+  Session s,
+  VoidCallback close,
+) {
+  VoidCallback then(VoidCallback action) => () {
+    close();
+    action();
+  };
+  return [
+    if ((s.isHost || s.isJoined) && !s.isInactive && !s.isEnded)
+      TikumSheetActionRow(
+        icon: TikumIcons.calendar,
+        label: 'Add to calendar',
+        onTap: then(() => _addToCalendar(context, s)),
+      ),
+    if (!s.isFriendOnly) ...[
+      TikumSheetActionRow(
+        icon: TikumIcons.link,
+        label: 'Share invite link',
+        onTap: then(() => _shareInvite(context, s)),
+      ),
+      TikumSheetActionRow(
+        icon: TikumIcons.copy,
+        label: 'Copy invite link',
+        onTap: then(() => _copyInvite(context, s)),
+      ),
+    ],
+    if (hostCanCancel(s))
+      TikumSheetActionRow(
+        icon: TikumIcons.x,
+        label: 'Cancel session',
+        tone: TikumTone.alert,
+        onTap: then(() => showCancelSessionDialog(context, s)),
+      ),
+    if (!s.isHost)
+      TikumSheetActionRow(
+        icon: TikumIcons.flag,
+        label: 'Report session',
+        tone: TikumTone.alert,
+        onTap: then(
+          () => showReportSheet(
+            context,
+            ref,
+            target: ReportTarget.session(
+              sessionId: s.id,
+              name: s.host.firstName,
+            ),
+          ),
+        ),
+      ),
+  ];
+}
+
+/// Opens the options sheet; null (no `more` action) when it would be empty.
+VoidCallback? _optionsFor(BuildContext context, WidgetRef ref, Session s) {
+  if (_optionRows(context, ref, s, () {}).isEmpty) return null;
+  return () => showTikumSheet<void>(
     context,
     builder: (sheetContext) => TikumSheet(
-      children: [
-        TikumSheetActionRow(
-          icon: TikumIcons.calendar,
-          label: 'Add to calendar',
-          onTap: () {
-            Navigator.of(sheetContext).pop();
-            _addToCalendar(context, s);
-          },
-        ),
-        TikumSheetActionRow(
-          icon: TikumIcons.link,
-          label: 'Share invite link',
-          onTap: () {
-            Navigator.of(sheetContext).pop();
-            _shareInvite(context, s);
-          },
-        ),
-        TikumSheetActionRow(
-          icon: TikumIcons.copy,
-          label: 'Copy invite link',
-          onTap: () {
-            Navigator.of(sheetContext).pop();
-            _copyInvite(context, s);
-          },
-        ),
-        if (!s.isHost)
-          TikumSheetActionRow(
-            icon: TikumIcons.flag,
-            label: 'Report session',
-            tone: TikumTone.alert,
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              showReportSheet(
-                context,
-                ref,
-                target: ReportTarget.session(
-                  sessionId: s.id,
-                  name: s.host.firstName,
-                ),
-              );
-            },
-          ),
-      ],
+      children: _optionRows(
+        context,
+        ref,
+        s,
+        () => Navigator.of(sheetContext).pop(),
+      ),
     ),
   );
 }
@@ -425,9 +450,9 @@ void _openOptionsSheet(BuildContext context, WidgetRef ref, Session s) {
 Future<void> _addToCalendar(BuildContext context, Session s) async {
   final event = cal.Event(
     title: s.name,
-    description:
-        'Tikum session hosted by ${s.host.firstName}.\n'
-        '${inviteLink(s)}',
+    description: s.isFriendOnly
+        ? 'Tikum session hosted by ${s.host.firstName}.'
+        : 'Tikum session hosted by ${s.host.firstName}.\n${inviteLink(s)}',
     location: '${s.placeName}, ${s.address}',
     startDate: s.startTime,
     endDate: s.endTime,

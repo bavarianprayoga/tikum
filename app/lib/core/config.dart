@@ -21,6 +21,13 @@ abstract final class Env {
 
   static bool get hasMaps => mapsApiKey.isNotEmpty;
 
+  /// The Google Cloud **Web** OAuth client ID, the one Supabase's Google
+  /// provider uses, for "Continue with Google". Empty: Google sign-in says
+  /// it isn't available.
+  static const googleWebClientId = String.fromEnvironment(
+    'GOOGLE_WEB_CLIENT_ID',
+  );
+
   /// Whether the app signs in with Supabase and sends the routes in
   /// `liveRoutes` to the API. Needs all three values.
   static bool get live =>

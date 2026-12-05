@@ -49,7 +49,13 @@ String? authRedirect(AuthState auth, Uri uri) {
   final onAuthPage = path == '/splash' || _authRoutes.contains(path);
   final from = onAuthPage
       ? _inAppLink(uri.queryParameters['from'])
-      : (path == '/home' || path == '/onboarding' ? null : uri.toString());
+      // Path and query only: a deep link's uri can carry its scheme and host.
+      : (path == '/home' || path == '/onboarding'
+            ? null
+            : Uri(
+                path: path,
+                query: uri.hasQuery ? uri.query : null,
+              ).toString());
   if (auth.initializing) {
     return path == '/splash' ? null : _withFrom('/splash', from);
   }
@@ -167,6 +173,11 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
         path: '/session/:id',
         builder: (context, state) =>
             SessionDetailScreen(sessionId: state.pathParameters['id']!),
+      ),
+      // Invite links (https://<API host>/s/<id>, tikum://app/s/<id>).
+      GoRoute(
+        path: '/s/:id',
+        redirect: (context, state) => '/session/${state.pathParameters['id']}',
       ),
       GoRoute(
         path: '/notifications',

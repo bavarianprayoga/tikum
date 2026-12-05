@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 import '../../core/api/api_client.dart';
+import '../../core/config.dart';
 
 /// Why Supabase Auth refused, as the auth screens word it.
 enum AuthFailure implements Exception {
@@ -11,6 +13,10 @@ enum AuthFailure implements Exception {
   weakPassword,
   emailNotConfirmed,
   network,
+
+  /// Google sign-in isn't set up in this build (no `GOOGLE_WEB_CLIENT_ID`)
+  /// or on this platform.
+  googleUnavailable,
   unknown,
 }
 
@@ -36,6 +42,11 @@ abstract interface class AuthGateway {
     required String email,
     required String password,
   });
+
+  /// "Continue with Google": Google's account picker, then its ID token to
+  /// Supabase Auth (architecture.md § Authentication). Returns `false` when
+  /// the person closed the picker. Throws [AuthFailure].
+  Future<bool> signInWithGoogle();
 
   Future<void> signOut();
 
@@ -105,6 +116,34 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
       ),
     );
     return response.session != null;
+  }
+
+  /// [GoogleSignIn.initialize] may run only once per app.
+  Future<void>? _googleReady;
+
+  @override
+  Future<bool> signInWithGoogle() async {
+    final google = GoogleSignIn.instance;
+    if (Env.googleWebClientId.isEmpty) throw AuthFailure.googleUnavailable;
+    final String? idToken;
+    try {
+      await (_googleReady ??= google.initialize(
+        serverClientId: Env.googleWebClientId,
+      ));
+      if (!google.supportsAuthenticate()) throw AuthFailure.googleUnavailable;
+      idToken = (await google.authenticate()).authentication.idToken;
+    } on GoogleSignInException catch (error) {
+      if (error.code == GoogleSignInExceptionCode.canceled) return false;
+      throw AuthFailure.unknown;
+    }
+    if (idToken == null) throw AuthFailure.unknown;
+    await _mapped(
+      () => _auth.signInWithIdToken(
+        provider: supabase.OAuthProvider.google,
+        idToken: idToken!,
+      ),
+    );
+    return true;
   }
 
   @override

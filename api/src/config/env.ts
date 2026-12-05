@@ -9,6 +9,8 @@ export const envSchema = z.object({
   GOOGLE_MAPS_API_KEY: z.string().min(1),
   /** The service account JSON's contents; parsed on the first push. */
   FIREBASE_SERVICE_ACCOUNT: z.string().min(1),
+  /** SHA-256 fingerprints of the app's signing keys, comma-separated, for `/.well-known/assetlinks.json`. */
+  ANDROID_CERT_FINGERPRINTS: z.string().default(''),
   NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
 });
 

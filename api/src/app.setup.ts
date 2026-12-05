@@ -5,7 +5,11 @@ import type { AppConfigService } from './config/env.js';
 
 /** Application setup shared by `main.ts` and the end-to-end tests. */
 export function setupApp(app: INestApplication): void {
-  app.setGlobalPrefix('v1');
+  // Invite links and App Links verification live at the root
+  // (app.controller.ts), so the links stay short.
+  app.setGlobalPrefix('v1', {
+    exclude: ['.well-known/assetlinks.json', 's/:id'],
+  });
   app.enableShutdownHooks();
   // Any origin, so the app's web build (`flutter run -d chrome`) can call the
   // API. Safe because the API reads a bearer token, never cookies: a page on
