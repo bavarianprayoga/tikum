@@ -153,12 +153,12 @@ An invite link opens the session page and follows the session's privacy ([partic
 | Piece | Status |
 | --- | --- |
 | Link format | `${API_URL}/s/{session_id}`: the API's own public address (the Tailscale Funnel host), so no separate domain is needed. |
-| Android App Links | `<intent-filter android:autoVerify="true">` for `https://${INVITE_HOST}/s/` in `AndroidManifest.xml`. `build.gradle.kts` sets `INVITE_HOST` to `API_URL`'s host from the build's dart-defines (`env.json`). The API serves `/.well-known/assetlinks.json` with the package name `com.tikum.tikum` and the SHA-256 fingerprints in `ANDROID_CERT_FINGERPRINTS` (every key that signs the app) ([Android: App Links](https://developer.android.com/training/app-links/verify-android-applinks)). |
-| Not verified, or not installed | The browser opens the same URL: the API's `/s/{id}` page, with an "Open in Tikum" button (`intent://app/s/{id}#Intent;scheme=tikum;package=com.tikum.tikum;end`). A second intent filter takes `tikum://app/s/`. Without the app, Chrome opens its Play Store listing. No deferred deep linking: after installing, the person taps the link again. The page shows nothing about the session. |
+| Android App Links | Not verified. Android checks a host by fetching `https://{host}/.well-known/assetlinks.json` on port 443, and the API is public only on the Funnel's port 10000 ([Android: verify App Links](https://developer.android.com/training/app-links/verify-applinks)). The `<intent-filter android:autoVerify="true">` for `https://${INVITE_HOST}/s/` in `AndroidManifest.xml` (`build.gradle.kts` sets `INVITE_HOST` to `API_URL`'s host from the build's dart-defines) therefore fails verification, and Android 12+ opens the link in the browser. |
+| Opening the app | The browser opens the API's `/s/{id}` page, with an "Open in Tikum" button (`intent://app/s/{id}#Intent;scheme=tikum;package=com.tikum.tikum;end`) that a second intent filter, `tikum://app/s/`, takes. Without the app, Chrome opens its Play Store listing. No deferred deep linking: after installing, the person taps the link again. The page shows nothing about the session. |
 | Logged out | Keep the pending link, run log in or sign-up and onboarding, then open it. |
 | Routing | `go_router` route `/s/:id` redirects to `/session/:id`, which calls `GET /v1/sessions/{id}`. |
 
-`/.well-known/assetlinks.json` and `/s/{id}` are the API's only routes outside the `/v1` prefix (`app.setup.ts`). Builds signed with a key that isn't in `ANDROID_CERT_FINGERPRINTS` still work through the page's button.
+`/s/{id}` is the API's only route outside the `/v1` prefix (`app.setup.ts`). Opening links straight in the app needs the page and `assetlinks.json` on a host that is public on port 443, such as a domain, which would also keep the Tailscale machine name out of shared links.
 
 ## Calendar and share
 

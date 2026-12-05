@@ -28,17 +28,6 @@ describe('App (e2e)', () => {
       .expect(200, { status: 'ok' });
   });
 
-  it('GET /.well-known/assetlinks.json names the app package, outside /v1', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/.well-known/assetlinks.json')
-      .expect(200)
-      .expect('Content-Type', /application\/json/);
-    expect(res.body[0].target.package_name).toBe('com.tikum.tikum');
-    expect(Array.isArray(res.body[0].target.sha256_cert_fingerprints)).toBe(
-      true,
-    );
-  });
-
   it('GET /s/:id serves the invite page that opens the app', async () => {
     const id = '0b6f3c1e-8a2d-4c5e-9f10-2a3b4c5d6e7f';
     const res = await request(app.getHttpServer())

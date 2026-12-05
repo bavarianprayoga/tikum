@@ -155,7 +155,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] The Friend only session doesn't show on Home or in search, and can't be joined, until the two accounts are friends (step 6).
 - [ ] Leave works until the confirmation deadline. After it, the button reads Contact host ([app-structure § Session page](frontend/app-structure.md#session-page)).
 - [ ] Add to calendar and Share or Copy invite link work. Friend only sessions have no invite link, here or on Invite friends.
-- [ ] Tapping an invite link (`<API_URL>/s/<id>`) opens the session in the app, or the page's Open in Tikum button does. Signed out, it opens after logging in.
+- [ ] Tapping an invite link (`<API_URL>/s/<id>`) opens the invite page in the browser, and its Open in Tikum button opens the session in the app. Signed out, it opens after logging in.
 - [ ] Open an invite link while logged out: you're sent to log in first, then land on the session.
 
 ### 5. Host tools (as the host account)
