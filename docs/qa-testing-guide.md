@@ -1,0 +1,239 @@
+# QA testing guide
+
+A starting point for someone joining to test Tikum by hand. It explains what the app does, how the code is organised, how to get the app running, what to test, and how to report what you find. You don't need to read the code to test. The code map is there so a bug report can point at the right place.
+
+The rules each screen must follow live in [frontend/app-structure.md](frontend/app-structure.md). This guide links to it instead of repeating it: when a checklist item links there, that page is the expected result.
+
+## Tikum in one minute
+
+Tikum is an Android app for finding people to do things with. A **host** creates a **session** (a badminton game, a karaoke night, a study group) with a time, a place, a fee and a minimum and maximum number of participants. Other users find it on Home or Discover and join it. Every session has a group chat. Before the **confirmation deadline** the host can approve requests and participants can leave; at the deadline the participant count becomes final, and a session under its minimum can cancel itself (auto-cancel) or be rescheduled.
+
+The terms you'll see in the app and in the code are listed in the [glossary](README.md#glossary).
+
+## How the pieces fit
+
+```text
+Flutter app (app/)  ──HTTP──▶  NestJS API (api/)  ──▶  Postgres (Supabase)
+     │                                  │
+     ├── sign-in ─────▶ Supabase Auth   └── jobs: reminders, deadlines, push (FCM)
+     ├── live chat ◀── Supabase Realtime
+     └── photos/videos ─▶ Supabase Storage (upload URLs from the API)
+```
+
+What this means for testing:
+
+- The **app** draws the screens and checks simple input (empty fields, password length). A layout problem, a wrong label, a wrong colour or a button that does nothing is an app bug.
+- The **API** owns every business rule: who may join, the deadline, fees, capacity, who can see what. A wrong result after you press a button (joined a full session, could edit someone else's session) is usually an API bug.
+- **Timed things** (reminders, the confirmation deadline, auto-cancel) are run by background jobs in the API, so they happen a little after the exact minute, not instantly.
+
+If you can't tell which side is wrong, report it anyway. The developers can find out from the API logs.
+
+### Live API or sample data
+
+Every request goes through `TikumApi` (`app/lib/core/api/tikum_api.dart`). Which backend answers depends on `app/env.json`:
+
+- **Live.** With `API_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` all set, sign-in uses Supabase Auth and every documented route (the `liveRoutes` list) goes to the real API. Test builds from option A below run this way. Test in this mode: data is shared between devices, so two-person flows (host and joiner, friend requests, chat across phones) work end to end.
+- **Sample.** With any of the three missing, the app runs on an in-memory sample backend (`app/lib/core/api/sample_*.dart`) that answers in the same shapes. Data lives on one device and resets when the app restarts, and any valid email with a strong password signs in. It's only for checking layouts and wording without a backend, so don't report missing two-person behaviour there as a bug.
+
+Known gaps in live mode. Note these as "known gap", not as bugs:
+
+- Password reset and Google sign-in show an "isn't available yet" message.
+- Chat sends photos, not videos yet.
+- Rejecting a request, unblocking, unfriending and declining a message request have no Undo, because the API can't reverse them. Unsending a message still has Undo.
+
+## Get the app running
+
+There are two ways. Ask the team which one to use.
+
+**A. Install a test build (easiest).** A developer builds an APK that points at the deployed backend and sends it to you. Install it on an Android phone (allow "install unknown apps" for your file manager) and skip to [Test accounts](#test-accounts).
+
+**B. Run everything on your computer.** Follow the root [README](../README.md): Prerequisites, Local setup, then Running → API and Running → App. Things that trip people up:
+
+| Problem | Fix |
+| --- | --- |
+| The app can't reach the API on the emulator | The emulator reaches your computer at `10.0.2.2`, not `localhost` ([README § Local setup](../README.md#local-setup)). |
+| The app can't reach the API on a real phone | Use your computer's LAN IP in `app/env.json`, or run `adb reverse tcp:3000 tcp:3000` and `adb reverse tcp:54321 tcp:54321`. |
+| Location search shows nothing | Place search needs a real `GOOGLE_MAPS_API_KEY` in `api/.env`. Without one, `/places/*` fails on purpose. Ask for the key or note it as "not testable". |
+| The location picker shows a drawing instead of a map | The map needs `MAPS_API_KEY`: in `app/env.json` for web, in `app/android/local.properties` for Android. Without it the drawing is expected. |
+| No push notifications | Push works on Android only, and the API needs `FIREBASE_SERVICE_ACCOUNT`. Allow notifications when Android 13+ asks. Without it, check the in-app Notifications screen instead. |
+| Sign-up email never arrives | Local email confirmation is off, so you're signed in straight away. |
+| You want a clean start | `pnpm exec supabase db reset` wipes the local database and reapplies the migrations and seed data. |
+
+### Test accounts
+
+The local database starts with places (kecamatan and kelurahan) and categories, but **no users and no sessions**. Create them through the app:
+
+1. Sign up three accounts, e.g. `host@test.local`, `joiner@test.local`, `friend@test.local` (any email works locally; passwords need at least 8 characters with a letter and a number).
+2. Use two devices, or one emulator and log out and in between accounts. Many flows need two people: a host and a participant, or two friends. This only works in live mode ([Live API or sample data](#live-api-or-sample-data)).
+3. Write down which account did what. Every bug report needs it.
+
+### Debug tools
+
+In a debug build (`flutter run`), your own **Profile** page has two extra buttons:
+
+- **Component gallery** (`/dev/components`): every shared widget (buttons, inputs, cards, rows) in all its states. Good for checking light and dark colours and text size quickly.
+- **Figma frames** (`/dev/frames`): screens rebuilt from the Figma mockup with sample data, to compare with the design.
+
+They don't exist in release builds, so test builds from option A won't have them.
+
+## Where things live in the code
+
+```text
+app/lib/
+├── main.dart              App start: theme, router, Supabase init
+├── core/                  Shared by all features
+│   ├── router.dart        Every screen's route (URL) and the bottom tab bar
+│   ├── theme.dart         Colours (dark and light), text styles, fonts
+│   ├── api/               HTTP client for the API, error messages
+│   ├── models/            Data shapes received from the API (Session, Profile, …)
+│   ├── format.dart        Dates, money (Rp), distances
+│   └── widgets/           Shared widgets: buttons, inputs, cards, rows, chat bubbles, icons
+└── features/              One folder per area of the app
+    ├── auth/              Log in, sign up, reset password, choose interests
+    ├── home/              Home tab
+    ├── discover/          Discover tab, category pages, the filter sheet
+    ├── sessions/          Create, edit, drafts, location picker, session page, Sessions tab
+    ├── participants/      Manage participants, invite friends, mark attendance
+    ├── chats/             Inbox, chat screen, media viewer, new message and group
+    ├── notifications/     Notifications screen
+    └── users/             Profiles, friends, settings, blocked users, report sheet
+```
+
+Screens by route, so a bug report can name the file:
+
+| Route | Screen | File |
+| --- | --- | --- |
+| `/login`, `/signup`, `/reset-password` | Log in, Sign up, Reset password | `features/auth/*_screen.dart` |
+| `/onboarding` | Choose interests | `features/auth/onboarding_screen.dart` |
+| `/home` | Home tab | `features/home/home_screen.dart` |
+| `/discover`, `/discover/category/:slug` | Discover, category list | `features/discover/discover_screen.dart`, `category_screen.dart` |
+| `/create`, `/create/new`, `/create/location…` | Create session, drafts sheet, location picker | `features/sessions/create_session_screen.dart`, `drafts_sheet.dart`, `location_screens.dart` |
+| `/session/:id` | Session page (participant and host view) | `features/sessions/session_detail_screen.dart`, `host_session_view.dart` |
+| `/sessions` | Sessions tab | `features/sessions/my_sessions_screen.dart` |
+| `/inbox`, `/chat/:id`, `/new-message` | Inbox, chat, new message | `features/chats/*` |
+| `/notifications` | Notifications | `features/notifications/notifications_screen.dart` |
+| `/profile`, `/profile/edit`, `/user/:id` | Own profile, edit profile, someone else's profile | `features/users/profile_screen.dart`, `edit_profile_screen.dart`, `other_profile_screen.dart` |
+| `/friends`, `/friends/add` | Friends, add friends | `features/users/friends_screen.dart`, `add_friends_screen.dart` |
+| `/settings/…` | Settings, change password, blocked users, help, terms | `features/users/settings_screen.dart` and its neighbours |
+
+**Finding the code for something on screen:** search the repository for the exact text you see (VS Code: Ctrl+Shift+F, e.g. `Show sessions`). The screen's file is almost always the first hit.
+
+The API mirrors the same areas in `api/src/<module>/` (`sessions`, `participants`, `chats`, `friends`, `notifications`, `safety`, …). Each endpoint is documented in [backend/api](backend/api/README.md).
+
+## What to test
+
+Work through the areas in order: later areas need the sessions and friends created in earlier ones. Tick each box when the result matches; anything else is a bug report. Run the whole list once in **dark** theme (the default) and spot-check in **light** theme and the largest text size (Settings → Display).
+
+### 1. Sign-in and onboarding
+
+- [ ] Sign up with name, username, email and password. Choose interests appears next, and Skip works.
+- [ ] A wrong password, an unknown email, a taken username and a weak password (under 8 characters, or without a letter and a number) each show a clear message, not a crash.
+- [ ] Log out (Settings), log back in: you land on Home with your data.
+- [ ] Reset password shows "Password reset isn't available yet" (known gap) instead of failing silently.
+- [ ] Turn off Wi-Fi and data, then try to log in: a connection error appears, and the button works again afterwards.
+
+### 2. Home and Discover
+
+- [ ] Home shows only sections that have content ([app-structure § Home](frontend/app-structure.md#home)). With no interests, Recommended still shows popular sessions nearby.
+- [ ] Discover lists the categories with image, name and example activities. A category opens its list.
+- [ ] Each filter changes the results as described in [app-structure § Discover](frontend/app-structure.md#discover): category, date, time range, distance, area, fee, slots available. "Show sessions" applies them.
+- [ ] Search finds a session by part of its name.
+- [ ] Session cards show the cover (or the category image), status, fee, category, slots with reserved spots, and the venue, then distance · kecamatan ([app-structure § Cards and rows](frontend/app-structure.md#cards-and-rows)).
+
+### 3. Create a session (as the host account)
+
+- [ ] Every field follows [app-structure § Create session](frontend/app-structure.md#create-session). Try the edges: a start less than 1 hour away, a minimum above the maximum, a Split total with reserved spots, an Others session without an activity.
+- [ ] The Split total preview matches the example (Rp500k for 5–10 participants shows Rp50k–Rp100k).
+- [ ] Location picker: search a venue, drag the pin, change the area (only the 6 nearest), edit the venue details, save.
+- [ ] Drafts: change a field, press X, choose Save as draft. + on the bottom bar now opens the drafts sheet. Delete a draft and Undo it.
+- [ ] Create one session of each privacy: Open, Request and Friend only. Keep them for the next steps.
+
+### 4. Find and join (as the joiner account)
+
+- [ ] Join the Open session: the slot count goes up, the session appears in the Sessions tab and its chat appears in the Inbox.
+- [ ] Request to join the Request session: it shows as pending. As the host, approve it in Manage participants.
+- [ ] The Friend only session doesn't show on Home or in search, and can't be joined, until the two accounts are friends (step 6).
+- [ ] Leave works until the confirmation deadline. After it, the button reads Contact host ([app-structure § Session page](frontend/app-structure.md#session-page)).
+- [ ] Add to calendar and Share or Copy invite link work. Friend only sessions have no invite link.
+- [ ] Open an invite link while logged out: you're sent to log in first, then land on the session.
+
+### 5. Host tools (as the host account)
+
+- [ ] Manage participants: approve and reject requests, invite friends, see reserved spots under Joined.
+- [ ] Edit session: a small change (the description) saves in place. An important change (venue, time, fee) asks "Create a new session?" and, on confirm, the old session shows Rescheduled or Replaced with the wording in [app-structure § Rescheduled or replaced](frontend/app-structure.md#rescheduled-or-replaced).
+- [ ] Cancel session: a reason is required, participants see it, and the chat becomes read-only.
+- [ ] Reschedule appears only for a session under its minimum after the deadline. It creates a new session and invites the old participants.
+- [ ] After a session ends: Host again opens Create pre-filled ([app-structure § Host again](frontend/app-structure.md#host-again)), and Mark no-show works until 48 hours after the end.
+
+### 6. Friends, profiles and safety
+
+- [ ] Add friend → Requested → the other account accepts (from the profile or Notifications → Friends) → both show Friends. Cancelling, declining and unfriending aren't announced to the other person.
+- [ ] Another user's profile shows attendance ("attended 12 of 13"), the friend button, Report and Block.
+- [ ] Block a user: they disappear from search and can't message you. Unblock in Settings → Blocked users.
+- [ ] Report a session, a host, a message and a user: each sends without an error.
+
+### 7. Chat and Inbox
+
+- [ ] Session chat: with the chat open on both devices, messages arrive on the other one without refreshing.
+- [ ] A message from a non-friend lands in Requests with Accept, Delete and Block.
+- [ ] Photos (videos are a known gap): up to 10 items per message, a caption under the media, and the full-screen viewer with Save ([app-structure § Chat](frontend/app-structure.md#chat)).
+- [ ] New group chat with several friends. Members can add their own friends.
+- [ ] A cancelled or rescheduled session's chat moves to Archived and is read-only.
+
+### 8. Notifications and settings
+
+- [ ] Notifications has Sessions, Friends and System tabs. Items that need an answer sit under "Needs your action". The Home icon shows a dot while anything is unread.
+- [ ] Chat messages never appear in Notifications, and notifications never appear in the Inbox.
+- [ ] Settings → Display: Text size and Theme change the whole app at once and stay after restarting the app.
+- [ ] Home area, the push notification toggles, Who can message me and Change password all save.
+
+### Checks on every screen
+
+- [ ] Back (system back and the arrow) returns to the previous screen and never exits the app by surprise.
+- [ ] Nothing is cut off or overlapping on a small phone or at the largest text size.
+- [ ] Text is readable in both themes.
+- [ ] Loading shows a spinner or skeleton, empty lists say why they're empty, and errors say what to do.
+- [ ] With TalkBack on, buttons and icons read a meaningful label.
+- [ ] The app is in English everywhere, except Indonesian place names.
+
+## Automated tests
+
+These run in CI on every pull request. You don't have to run them, but they show what's already covered, so you can focus manual testing elsewhere.
+
+```bash
+cd app && flutter analyze && flutter test     # app: static checks and widget tests
+pnpm --filter api test                        # API unit tests
+pnpm --filter api test:e2e                    # API end-to-end tests (local Supabase running)
+```
+
+App tests sit in `app/test/`, named by area (`browse_test.dart`, `create_test.dart`, `chat_test.dart`, `light_mode_test.dart`, …). API end-to-end tests sit in `api/test/` (`sessions.e2e-spec.ts`, `reschedule.e2e-spec.ts`, `safety.e2e-spec.ts`, …). A bug you find by hand is a good candidate for a new test: say in the report that no test caught it.
+
+## Reporting a bug
+
+Open a GitHub issue on the repository, one bug per issue, with this template:
+
+```markdown
+**Title:** <screen>: <what goes wrong>   e.g. "Create session: Split total shows Rp0 with reserved spots"
+
+**Steps**
+1. Log in as host@test.local
+2. Create → Fee type Split total, Rp500.000, 5–10 participants, 2 reserved spots
+3. Look at the per-person range
+
+**Expected:** Rp50k–Rp100k (docs/frontend/app-structure.md § Create session)
+**Actual:** Rp0–Rp0
+**Severity:** High
+**Build:** test APK from <date> / local main at <commit>
+**Device:** Pixel 7 emulator, Android 15, dark theme, default text size
+**Screen file (if known):** app/lib/features/sessions/create_session_screen.dart
+**Screenshot / screen recording:** attached
+```
+
+| Severity | Meaning |
+| --- | --- |
+| Critical | A crash, lost data, someone sees or changes data they shouldn't, or you can't log in |
+| High | A main flow (create, join, chat) can't be completed |
+| Medium | A wrong result or wrong text, with a way around it |
+| Low | A visual detail, typo or spacing |
+
+Always include the expected result and where it comes from (a doc section or the Figma screen). "It feels wrong" is still worth reporting; say so, so the team can decide whether it's a bug or a design question.

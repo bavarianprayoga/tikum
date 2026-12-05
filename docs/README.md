@@ -27,6 +27,7 @@ Contract and design documentation for the Tikum API and the Android app. The the
 | [backend/notifications.md](backend/notifications.md) | Notification types, recipients, push (FCM) delivery |
 | [frontend/architecture.md](frontend/architecture.md) | App-side integration: auth, API client, realtime, uploads, push, deep links, formatting |
 | [frontend/app-structure.md](frontend/app-structure.md) | Screens, navigation and the product rules that apply on the device |
+| [qa-testing-guide.md](qa-testing-guide.md) | Manual testing: running the app, test accounts, code map, checklist per area, bug report template |
 
 ## Sources and precedence
 
