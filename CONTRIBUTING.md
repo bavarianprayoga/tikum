@@ -2,11 +2,11 @@
 
 ## Branches and pull requests
 
-`main` is protected: changes land through pull requests only, with at least one approving review from someone other than the author and passing CI (`api`, `docker`, `db` and `app` jobs). Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
+`main` is protected: changes land through pull requests that pass CI (`api`, `docker`, `db` and `app` jobs) and CodeQL. No approving review is required. Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
 
 1. Branch from an up-to-date `main`: `git switch main && git pull && git switch -c <type>/<short-name>`.
 2. Branch prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `test/`.
-3. Keep a pull request to one concern. A pull request that changes the API contract updates [docs/backend/api](docs/backend/api/README.md) in the same pull request, including `openapi.json` there: regenerate it with `pnpm --filter api openapi`. A changed response shape also changes the route's zod response schema (next to the presenter, or in the module's `.schemas.ts`): `nest build` fails when a presenter disagrees with its schema, and the end-to-end tests fail when a response body does. The `api` CI job fails when it's out of date and annotates the pull request with the breaking changes it finds.
+3. Keep a pull request to one concern. A pull request that changes the API contract updates [docs/backend/api](docs/backend/api/README.md) in the same pull request, including `openapi.json` there: regenerate it with `pnpm --filter api openapi`. A changed response shape also changes the route's zod response schema (next to the presenter, or in the module's `.schemas.ts`): `nest build` fails when a presenter disagrees with its schema, and the end-to-end tests fail when a response body does. The `api` CI job fails when it's out of date and annotates the pull request with the breaking changes it finds. Its unit tests fail when the endpoint index or `objects.md` disagrees with `openapi.json`.
 4. Rebase on `main` before requesting review if `main` has moved. Delete the branch after merging.
 
 Stacked pull requests are fine for large features, but each one has to build, pass CI and be reviewable on its own.

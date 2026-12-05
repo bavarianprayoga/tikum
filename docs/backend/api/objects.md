@@ -208,7 +208,8 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
   "participants_preview": [],
   "chat_room_id": "e4a2…",
   "rescheduled_to": null,
-  "rescheduled_from": null
+  "rescheduled_from": null,
+  "replacement_changes": null
 }
 ```
 

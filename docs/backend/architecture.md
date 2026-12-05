@@ -339,6 +339,8 @@ The document is committed as [docs/backend/api/openapi.json](api/openapi.json), 
 
 The check covers routes, parameters, request bodies, status codes and success response bodies.
 
+A unit test (`src/openapi.spec.ts`) checks the Markdown pages against the committed document. [README.md](api/README.md) has to index each route under `/v1` once and link it to an existing heading. [objects.md](api/objects.md) has to have one section per schema under `components.schemas`; a section's example JSON has to have exactly the schema's fields at every depth, and its `| Field |` tables may name only fields of the schema or of a response that extends it (`next_session` on `GET /friends` items).
+
 ## Decision record
 
 | # | Decision | Chosen | Rejected | Reason |
