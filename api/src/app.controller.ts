@@ -1,4 +1,5 @@
 import { Controller, Get, Header, Param, Res } from '@nestjs/common';
+import { ApiOkResponse, ApiProduces } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { AppService } from './app.service.js';
@@ -7,12 +8,16 @@ import { Public } from './auth/auth.decorators.js';
 /** The app's Android package (app/android/app/build.gradle.kts). */
 const ANDROID_PACKAGE = 'com.tikum.tikum';
 
+/** `200` of conventions.md § Health check; `503 {"status":"unavailable"}` otherwise. */
+const healthSchema = z.strictObject({ status: z.literal('ok') });
+
 @Controller()
 export class AppController {
   constructor(private readonly appService: AppService) {}
 
   @Public()
   @Get('health')
+  @ApiOkResponse({ standardSchema: healthSchema })
   async health(
     @Res({ passthrough: true }) response: Response,
   ): Promise<{ status: 'ok' | 'unavailable' }> {
@@ -32,6 +37,8 @@ export class AppController {
   @Get('s/:id')
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Cache-Control', 'no-store')
+  @ApiProduces('text/html')
+  @ApiOkResponse({ standardSchema: z.string() })
   invitePage(@Param('id', { schema: z.uuid() }) id: string): string {
     // Encoded although the pipe already validated a UUID: CodeQL can't see
     // that validation and reports reflected XSS without it.

@@ -8,12 +8,18 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
+import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { NotificationsService } from '../notifications.service.js';
-import { presentNotification } from './notification.presenter.js';
+import {
+  notificationSchema,
+  presentNotification,
+} from './notification.presenter.js';
 import {
   listNotificationsQuerySchema,
+  listNotificationsResponseSchema,
   markAllReadSchema,
   notificationIdParamSchema,
   updateNotificationSchema,
@@ -31,11 +37,12 @@ export class NotificationsController {
   ) {}
 
   @Get()
+  @ApiOkResponse({ standardSchema: listNotificationsResponseSchema })
   async list(
     @CurrentUser() user: AuthUser,
     @Query({ schema: listNotificationsQuerySchema })
     query: ListNotificationsQuery,
-  ) {
+  ): Promise<z.infer<typeof listNotificationsResponseSchema>> {
     const page = await this.notifications.list(
       user.id,
       { tab: query.tab, needsAction: query.needs_action },
@@ -58,6 +65,7 @@ export class NotificationsController {
   }
 
   @Patch(':id')
+  @ApiOkResponse({ standardSchema: notificationSchema })
   async update(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: notificationIdParamSchema }) id: string,

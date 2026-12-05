@@ -1,6 +1,14 @@
 import { z } from 'zod';
-import { cursorSchema, limitSchema } from '../../common/pagination.js';
+import {
+  cursorPageSchema,
+  cursorSchema,
+  limitSchema,
+} from '../../common/pagination.js';
 import { userQueryTextSchema } from '../../users/http/user.schemas.js';
+import {
+  friendsListItemSchema,
+  suggestionSchema,
+} from './friendship.presenter.js';
 
 // docs/backend/api/social.md. Request schemas are strict
 // (conventions.md § Requests).
@@ -38,6 +46,16 @@ export const sendFriendRequestSchema = z.strictObject({ user_id: z.uuid() });
 /** `PATCH /friends/{id}`: accepting is the only change. */
 export const acceptFriendRequestSchema = z.strictObject({
   status: z.literal('accepted'),
+});
+
+/** `GET /friends`. */
+export const listFriendsResponseSchema = cursorPageSchema(
+  friendsListItemSchema,
+);
+
+/** `GET /users/suggestions`. */
+export const suggestionsResponseSchema = z.strictObject({
+  items: z.array(suggestionSchema),
 });
 
 export type ListFriendsQuery = z.infer<typeof listFriendsQuerySchema>;

@@ -1,10 +1,11 @@
 import { Body, Controller, Post } from '@nestjs/common';
+import { ApiCreatedResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { ChatsService } from '../../chats/chats.service.js';
 import { SessionsService } from '../../sessions/sessions.service.js';
 import { UploadsService, type Upload } from '../uploads.service.js';
-import { createUploadSchema } from './upload.schemas.js';
+import { createUploadSchema, uploadResponseSchema } from './upload.schemas.js';
 
 /**
  * `POST /uploads`. Each purpose is authorised by the module that owns the
@@ -20,11 +21,12 @@ export class UploadsController {
   ) {}
 
   @Post()
+  @ApiCreatedResponse({ standardSchema: uploadResponseSchema })
   async create(
     @CurrentUser() user: AuthUser,
     @Body({ schema: createUploadSchema })
     body: z.infer<typeof createUploadSchema>,
-  ) {
+  ): Promise<z.infer<typeof uploadResponseSchema>> {
     let upload: Upload;
     switch (body.purpose) {
       case 'avatar':

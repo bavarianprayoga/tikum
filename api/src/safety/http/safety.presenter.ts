@@ -1,10 +1,31 @@
+import { z } from 'zod';
+import { timestampSchema } from '../../common/time.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
-import { presentProfileSummary } from '../../users/http/profile-summary.presenter.js';
+import {
+  presentProfileSummary,
+  profileSummarySchema,
+} from '../../users/http/profile-summary.presenter.js';
 import type { BlockView } from '../data/block.query.js';
 import type { ReportView } from '../data/report.repository.js';
 
 /** A block (social.md § GET /blocks): the blocked user and when. */
-export function presentBlock(block: BlockView, uploads: UploadsService) {
+export const blockSchema = z.strictObject({
+  user: profileSummarySchema,
+  created_at: timestampSchema,
+});
+
+/** social.md § POST /reports. */
+export const reportSchema = z.strictObject({
+  id: z.uuid(),
+  status: z.literal('pending'),
+  created_at: timestampSchema,
+});
+
+/** A block (social.md § GET /blocks): the blocked user and when. */
+export function presentBlock(
+  block: BlockView,
+  uploads: UploadsService,
+): z.infer<typeof blockSchema> {
   return {
     user: presentProfileSummary(
       {
@@ -16,15 +37,18 @@ export function presentBlock(block: BlockView, uploads: UploadsService) {
       },
       uploads,
     ),
-    created_at: block.created_at,
+    created_at: block.created_at.toISOString(),
   };
 }
 
 /** social.md § POST /reports. */
-export function presentReport(report: ReportView) {
+export function presentReport(
+  report: ReportView,
+): z.infer<typeof reportSchema> {
   return {
     id: report.id,
-    status: report.status,
-    created_at: report.created_at,
+    // A new report, or the reporter's pending one of the same target.
+    status: report.status as 'pending',
+    created_at: report.created_at.toISOString(),
   };
 }

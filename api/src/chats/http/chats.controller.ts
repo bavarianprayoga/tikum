@@ -10,11 +10,16 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
+import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { ChatsService } from '../chats.service.js';
 import {
+  chatRoomDetailSchema,
+  chatRoomSchema,
+  messageSchema,
   presentChatRoom,
   presentChatRoomDetail,
   presentMessage,
@@ -24,7 +29,9 @@ import {
   chatIdParamSchema,
   createChatSchema,
   listChatsQuerySchema,
+  listChatsResponseSchema,
   listMessagesQuerySchema,
+  listMessagesResponseSchema,
   messageIdParamSchema,
   sendMessageSchema,
   updateChatSchema,
@@ -45,10 +52,11 @@ export class ChatsController {
   ) {}
 
   @Get()
+  @ApiOkResponse({ standardSchema: listChatsResponseSchema })
   async list(
     @CurrentUser() user: AuthUser,
     @Query({ schema: listChatsQuerySchema }) query: ListChatsQuery,
-  ) {
+  ): Promise<z.infer<typeof listChatsResponseSchema>> {
     const page = await this.chats.list(user.id, query.filter, {
       cursor: query.cursor,
       limit: query.limit,
@@ -63,6 +71,8 @@ export class ChatsController {
 
   /** `201` for a new room, `200` for the pair's existing direct room. */
   @Post()
+  @ApiCreatedResponse({ standardSchema: chatRoomSchema })
+  @ApiOkResponse({ standardSchema: chatRoomSchema })
   async create(
     @CurrentUser() user: AuthUser,
     @Body({ schema: createChatSchema }) body: CreateChatBody,
@@ -79,6 +89,7 @@ export class ChatsController {
   }
 
   @Get(':id')
+  @ApiOkResponse({ standardSchema: chatRoomDetailSchema })
   async find(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: chatIdParamSchema }) id: string,
@@ -88,6 +99,7 @@ export class ChatsController {
   }
 
   @Patch(':id')
+  @ApiOkResponse({ standardSchema: chatRoomSchema })
   async update(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: chatIdParamSchema }) id: string,
@@ -103,6 +115,7 @@ export class ChatsController {
 
   @Post(':id/members')
   @HttpCode(200)
+  @ApiOkResponse({ standardSchema: chatRoomDetailSchema })
   async addMembers(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: chatIdParamSchema }) id: string,
@@ -113,11 +126,12 @@ export class ChatsController {
   }
 
   @Get(':id/messages')
+  @ApiOkResponse({ standardSchema: listMessagesResponseSchema })
   async listMessages(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: chatIdParamSchema }) id: string,
     @Query({ schema: listMessagesQuerySchema }) query: ListMessagesQuery,
-  ) {
+  ): Promise<z.infer<typeof listMessagesResponseSchema>> {
     const page = await this.chats.listMessages(user.id, id, query);
     return {
       items: page.items.map((m) => presentMessage(m, this.uploads, page.media)),
@@ -127,6 +141,8 @@ export class ChatsController {
 
   /** `201` for a new message, `200` for a retried `id`. */
   @Post(':id/messages')
+  @ApiCreatedResponse({ standardSchema: messageSchema })
+  @ApiOkResponse({ standardSchema: messageSchema })
   async send(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: chatIdParamSchema }) id: string,

@@ -1,10 +1,17 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
+import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { UsersService } from '../users.service.js';
-import { presentProfile, presentUserSearchItem } from './user.presenter.js';
+import {
+  presentProfile,
+  presentUserSearchItem,
+  profileSchema,
+} from './user.presenter.js';
 import {
   searchUsersQuerySchema,
+  searchUsersResponseSchema,
   userIdParamSchema,
   type SearchUsersQuery,
 } from './user.schemas.js';
@@ -18,10 +25,11 @@ export class UsersController {
   ) {}
 
   @Get()
+  @ApiOkResponse({ standardSchema: searchUsersResponseSchema })
   async search(
     @CurrentUser() user: AuthUser,
     @Query({ schema: searchUsersQuerySchema }) query: SearchUsersQuery,
-  ) {
+  ): Promise<z.infer<typeof searchUsersResponseSchema>> {
     const page = await this.users.search(user.id, query.q, {
       cursor: query.cursor,
       limit: query.limit,
@@ -33,6 +41,7 @@ export class UsersController {
   }
 
   @Get(':id')
+  @ApiOkResponse({ standardSchema: profileSchema })
   async get(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: userIdParamSchema }) id: string,

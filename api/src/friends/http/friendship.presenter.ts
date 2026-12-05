@@ -1,7 +1,13 @@
-import { presentSessionSummary } from '../../sessions/http/session.presenter.js';
+import { z } from 'zod';
+import { timestampSchema } from '../../common/time.js';
+import {
+  presentSessionSummary,
+  sessionSummarySchema,
+} from '../../sessions/http/session.presenter.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import {
   presentProfileSummary,
+  profileSummarySchema,
   type ProfileSummaryRow,
 } from '../../users/http/profile-summary.presenter.js';
 import type {
@@ -9,7 +15,7 @@ import type {
   FriendshipView,
   SuggestionView,
 } from '../data/friendship.query.js';
-import { direction } from '../domain/friendship.js';
+import { direction, type FriendshipStatus } from '../domain/friendship.js';
 
 export interface FriendshipRow {
   id: string;
@@ -18,6 +24,32 @@ export interface FriendshipRow {
   /** A `Date` from a column, a string from a JSON subquery. */
   created_at: Date | string;
 }
+
+/** [Friendship](docs/backend/api/objects.md#friendship) without `next_session`. */
+export const friendshipSchema = z
+  .strictObject({
+    id: z.uuid(),
+    status: z.enum(['pending', 'accepted']),
+    direction: z.enum(['incoming', 'outgoing']),
+    user: profileSummarySchema,
+    created_at: timestampSchema,
+  })
+  .meta({ id: 'Friendship' });
+
+/** An item of `GET /friends`: `next_session` only on the accepted list. */
+export const friendsListItemSchema = z.union([
+  friendshipSchema.extend({
+    next_session: sessionSummarySchema.nullable(),
+  }),
+  friendshipSchema,
+]);
+
+/** An item of `GET /users/suggestions` (social.md § GET /users/suggestions). */
+export const suggestionSchema = z.strictObject({
+  user: profileSummarySchema,
+  shared_session_count: z.int(),
+  last_shared_session: sessionSummarySchema,
+});
 
 /**
  * [Friendship](docs/backend/api/objects.md#friendship) without
@@ -29,10 +61,10 @@ export function presentFriendship(
   viewerId: string,
   user: ProfileSummaryRow,
   uploads: UploadsService,
-) {
+): z.infer<typeof friendshipSchema> {
   return {
     id: friendship.id,
-    status: friendship.status,
+    status: friendship.status as FriendshipStatus,
     direction: direction(friendship.requester_id, viewerId),
     user: presentProfileSummary(user, uploads),
     created_at: new Date(friendship.created_at).toISOString(),
@@ -52,7 +84,7 @@ export function presentFriendshipView(
   view: FriendshipView,
   viewerId: string,
   uploads: UploadsService,
-) {
+): z.infer<typeof friendshipSchema> {
   return presentFriendship(view, viewerId, otherUser(view), uploads);
 }
 
@@ -62,7 +94,7 @@ export function presentFriendsListItem(
   viewerId: string,
   withNextSession: boolean,
   uploads: UploadsService,
-) {
+): z.infer<typeof friendsListItemSchema> {
   const friendship = presentFriendship(
     item,
     viewerId,
@@ -81,7 +113,7 @@ export function presentFriendsListItem(
 export function presentSuggestion(
   suggestion: SuggestionView,
   uploads: UploadsService,
-) {
+): z.infer<typeof suggestionSchema> {
   return {
     user: presentProfileSummary(suggestion, uploads),
     shared_session_count: suggestion.shared_session_count,

@@ -31,6 +31,14 @@ export function cursorSchema<T extends z.ZodType>(key: T) {
   });
 }
 
+/** A cursor page in a response body: `{ items, next_cursor }`, `null` at the end. */
+export function cursorPageSchema<T extends z.ZodType>(item: T) {
+  return z.strictObject({
+    items: z.array(item),
+    next_cursor: z.string().nullable(),
+  });
+}
+
 /**
  * One page from `limit + 1` rows in sort order: the first `limit` items, and
  * the cursor of the last one when another row follows, else `null`.

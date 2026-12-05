@@ -1,6 +1,11 @@
 import { z } from 'zod';
-import { cursorSchema, limitSchema } from '../../common/pagination.js';
+import {
+  cursorPageSchema,
+  cursorSchema,
+  limitSchema,
+} from '../../common/pagination.js';
 import { TABS } from '../domain/notification.js';
+import { notificationSchema } from './notification.presenter.js';
 
 // docs/backend/api/notifications.md. Request schemas are strict
 // (conventions.md § Requests).
@@ -29,6 +34,17 @@ export const updateNotificationSchema = z.strictObject({
 export const markAllReadSchema = z
   .strictObject({ tab: tab.optional() })
   .optional();
+
+/** `GET /notifications`: the page and the unread count of each tab. */
+export const listNotificationsResponseSchema = cursorPageSchema(
+  notificationSchema,
+).extend({
+  unread_counts: z.strictObject({
+    sessions: z.int(),
+    friends: z.int(),
+    system: z.int(),
+  }),
+});
 
 export type ListNotificationsQuery = z.infer<
   typeof listNotificationsQuerySchema

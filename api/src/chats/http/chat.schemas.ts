@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { cursorSchema, limitSchema } from '../../common/pagination.js';
+import {
+  cursorPageSchema,
+  cursorSchema,
+  limitSchema,
+} from '../../common/pagination.js';
+import { chatRoomSchema, messageSchema } from './chat.presenter.js';
 
 // docs/backend/api/chats.md. Request schemas are strict
 // (conventions.md § Requests).
@@ -109,6 +114,12 @@ export const sendMessageSchema = z.strictObject({
     })
     .default([]),
 });
+
+/** `GET /chats`. */
+export const listChatsResponseSchema = cursorPageSchema(chatRoomSchema);
+
+/** `GET /chats/{id}/messages`. */
+export const listMessagesResponseSchema = cursorPageSchema(messageSchema);
 
 export type ListChatsQuery = z.infer<typeof listChatsQuerySchema>;
 export type CreateChatBody = z.infer<typeof createChatSchema>;

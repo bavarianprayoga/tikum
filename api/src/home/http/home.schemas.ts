@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { lat, lng } from '../../reference/http/reference.schemas.js';
+import { sessionSchema } from '../../sessions/http/session.presenter.js';
 
 // docs/backend/api/sessions.md § GET /home. Strict, like every request
 // schema (conventions.md § Requests).
@@ -11,5 +12,16 @@ export const homeQuerySchema = z
     path: ['lng'],
     message: 'lat and lng must be sent together',
   });
+
+/** `GET /home`. */
+export const homeResponseSchema = z.strictObject({
+  happening_now: sessionSchema.nullable(),
+  sections: z.array(
+    z.strictObject({
+      key: z.enum(['recommended', 'popular_nearby', 'friends', 'hosts_joined']),
+      items: z.array(sessionSchema),
+    }),
+  ),
+});
 
 export type GetHomeQuery = z.infer<typeof homeQuerySchema>;

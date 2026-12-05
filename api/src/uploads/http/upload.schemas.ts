@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { timestampSchema } from '../../common/time.js';
 
 const imageContentType = z.enum(['image/jpeg', 'image/png', 'image/webp']);
 
@@ -21,3 +22,12 @@ export const createUploadSchema = z.discriminatedUnion('purpose', [
     message_id: z.uuidv4(),
   }),
 ]);
+
+/** `POST /uploads`: the signed upload URL (docs/backend/api/uploads.md). */
+export const uploadResponseSchema = z.strictObject({
+  bucket: z.enum(['avatars', 'session-covers', 'chat-media']),
+  path: z.string(),
+  token: z.string(),
+  signed_url: z.string(),
+  expires_at: timestampSchema,
+});

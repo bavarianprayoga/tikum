@@ -1,10 +1,15 @@
 import { z } from 'zod';
-import { cursorSchema, limitSchema } from '../../common/pagination.js';
+import {
+  cursorPageSchema,
+  cursorSchema,
+  limitSchema,
+} from '../../common/pagination.js';
 import {
   lat,
   lng,
   placeIdParamSchema,
 } from '../../reference/http/reference.schemas.js';
+import { sessionSchema } from './session.presenter.js';
 
 // docs/backend/api/sessions.md. These schemas check the per-field formats
 // (types, lengths, enum values). Required fields, cross-field and clock rules
@@ -151,6 +156,15 @@ export const searchSessionsQuerySchema = z
       query.fee_min <= query.fee_max,
     { path: ['fee_max'], message: 'fee_max must not be below fee_min' },
   );
+
+/** `GET /sessions`: offset pagination with the total count. */
+export const searchSessionsResponseSchema = z.strictObject({
+  items: z.array(sessionSchema),
+  total: z.int(),
+});
+
+/** `GET /me/sessions`. */
+export const mySessionsResponseSchema = cursorPageSchema(sessionSchema);
 
 export type CreateSessionBody = z.infer<typeof createSessionSchema>;
 export type UpdateSessionBody = z.infer<typeof updateSessionSchema>;

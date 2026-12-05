@@ -1,12 +1,17 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
+import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { ReferenceService } from '../reference.service.js';
 import { presentArea, presentNearbyArea } from './area.presenter.js';
 import {
   autocompleteQuerySchema,
+  autocompleteResponseSchema,
   placeIdParamSchema,
   placeQuerySchema,
+  placeResponseSchema,
   reverseGeocodeQuerySchema,
+  reverseGeocodeResponseSchema,
   type AutocompleteQuery,
   type PlaceQuery,
   type ReverseGeocodeQuery,
@@ -21,10 +26,11 @@ export class PlacesController {
   constructor(private readonly reference: ReferenceService) {}
 
   @Get('autocomplete')
+  @ApiOkResponse({ standardSchema: autocompleteResponseSchema })
   async autocomplete(
     @CurrentUser() user: AuthUser,
     @Query({ schema: autocompleteQuerySchema }) query: AutocompleteQuery,
-  ) {
+  ): Promise<z.infer<typeof autocompleteResponseSchema>> {
     const suggestions = await this.reference.autocompletePlaces(
       user.id,
       query.q,
@@ -45,9 +51,10 @@ export class PlacesController {
   }
 
   @Get('reverse-geocode')
+  @ApiOkResponse({ standardSchema: reverseGeocodeResponseSchema })
   async reverseGeocode(
     @Query({ schema: reverseGeocodeQuerySchema }) query: ReverseGeocodeQuery,
-  ) {
+  ): Promise<z.infer<typeof reverseGeocodeResponseSchema>> {
     const result = await this.reference.reverseGeocode({
       lat: query.lat,
       lng: query.lng,
@@ -60,10 +67,11 @@ export class PlacesController {
   }
 
   @Get(':place_id')
+  @ApiOkResponse({ standardSchema: placeResponseSchema })
   async get(
     @Param('place_id', { schema: placeIdParamSchema }) placeId: string,
     @Query({ schema: placeQuerySchema }) query: PlaceQuery,
-  ) {
+  ): Promise<z.infer<typeof placeResponseSchema>> {
     const { place, area, nearbyAreas } = await this.reference.getPlace(
       placeId,
       query.session_token ?? null,

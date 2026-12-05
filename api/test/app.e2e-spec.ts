@@ -4,6 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { setupApp } from './../src/app.setup.js';
+import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
 
 describe('App (e2e)', () => {
   let app: INestApplication<App>;
@@ -15,6 +16,7 @@ describe('App (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     setupApp(app);
+    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
     await app.init();
   });
 

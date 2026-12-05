@@ -9,8 +9,9 @@ import type { AppConfigService } from './config/env.js';
 
 /**
  * The OpenAPI document, generated from the zod schemas of the parameter
- * decorators. Served at /v1/docs outside production, and committed as
- * docs/backend/api/openapi.json by `pnpm --filter api openapi`.
+ * decorators and the response decorators. Served at /v1/docs outside
+ * production, and committed as docs/backend/api/openapi.json by
+ * `pnpm --filter api openapi`.
  */
 export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()

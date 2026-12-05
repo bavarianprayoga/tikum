@@ -1,7 +1,11 @@
 import { Body, Controller, Param, Patch } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
-import { presentSession } from '../../sessions/http/session.presenter.js';
+import {
+  presentSession,
+  sessionSchema,
+} from '../../sessions/http/session.presenter.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { ParticipantsService } from '../participants.service.js';
 import {
@@ -18,6 +22,7 @@ export class InvitationsController {
   ) {}
 
   @Patch(':id')
+  @ApiOkResponse({ standardSchema: sessionSchema })
   async respond(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: z.uuid() }) id: string,

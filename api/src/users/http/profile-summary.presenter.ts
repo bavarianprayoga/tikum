@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 
 export interface ProfileSummaryRow {
@@ -8,11 +9,23 @@ export interface ProfileSummaryRow {
   is_friend: boolean;
 }
 
+/** [ProfileSummary](docs/backend/api/objects.md#profilesummary). */
+export const profileSummarySchema = z
+  .strictObject({
+    id: z.uuid(),
+    username: z.string(),
+    name: z.string(),
+    photo_path: z.string().nullable(),
+    photo_url: z.string().nullable(),
+    is_friend: z.boolean(),
+  })
+  .meta({ id: 'ProfileSummary' });
+
 /** [ProfileSummary](docs/backend/api/objects.md#profilesummary): a person embedded in another object. */
 export function presentProfileSummary(
   profile: ProfileSummaryRow,
   uploads: UploadsService,
-) {
+): z.infer<typeof profileSummarySchema> {
   return {
     id: profile.id,
     username: profile.username,

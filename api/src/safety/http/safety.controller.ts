@@ -9,17 +9,25 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
+import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import type { ReportTarget } from '../domain/report.js';
 import { SafetyService } from '../safety.service.js';
-import { presentBlock, presentReport } from './safety.presenter.js';
+import {
+  blockSchema,
+  presentBlock,
+  presentReport,
+  reportSchema,
+} from './safety.presenter.js';
 import {
   blockUserSchema,
   blockedUserIdParamSchema,
   createReportSchema,
   listBlocksQuerySchema,
+  listBlocksResponseSchema,
   type BlockUserBody,
   type CreateReportBody,
   type ListBlocksQuery,
@@ -34,10 +42,11 @@ export class BlocksController {
   ) {}
 
   @Get()
+  @ApiOkResponse({ standardSchema: listBlocksResponseSchema })
   async list(
     @CurrentUser() user: AuthUser,
     @Query({ schema: listBlocksQuerySchema }) query: ListBlocksQuery,
-  ) {
+  ): Promise<z.infer<typeof listBlocksResponseSchema>> {
     const page = await this.safety.listBlocks(user.id, {
       cursor: query.cursor,
       limit: query.limit,
@@ -50,6 +59,8 @@ export class BlocksController {
 
   /** `201` for a new block, `200` when the caller had already blocked the user. */
   @Post()
+  @ApiCreatedResponse({ standardSchema: blockSchema })
+  @ApiOkResponse({ standardSchema: blockSchema })
   async block(
     @CurrentUser() user: AuthUser,
     @Body({ schema: blockUserSchema }) body: BlockUserBody,
@@ -77,6 +88,8 @@ export class ReportsController {
 
   /** `201` for a new report, `200` for the reporter's pending one of the same target. */
   @Post()
+  @ApiCreatedResponse({ standardSchema: reportSchema })
+  @ApiOkResponse({ standardSchema: reportSchema })
   async create(
     @CurrentUser() user: AuthUser,
     @Body({ schema: createReportSchema }) body: CreateReportBody,

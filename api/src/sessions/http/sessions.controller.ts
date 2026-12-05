@@ -9,17 +9,20 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import type { SessionPatch } from '../domain/session.js';
 import { SessionsService } from '../sessions.service.js';
-import { presentSession } from './session.presenter.js';
+import { presentSession, sessionSchema } from './session.presenter.js';
 import {
   cancelSessionSchema,
   createSessionSchema,
   getSessionQuerySchema,
   rescheduleSessionSchema,
   searchSessionsQuerySchema,
+  searchSessionsResponseSchema,
   sessionIdParamSchema,
   updateSessionSchema,
   type CancelSessionBody,
@@ -66,6 +69,7 @@ export class SessionsController {
   ) {}
 
   @Post()
+  @ApiCreatedResponse({ standardSchema: sessionSchema })
   async create(
     @CurrentUser() user: AuthUser,
     @Body({ schema: createSessionSchema }) body: CreateSessionBody,
@@ -80,10 +84,11 @@ export class SessionsController {
   }
 
   @Get()
+  @ApiOkResponse({ standardSchema: searchSessionsResponseSchema })
   async search(
     @CurrentUser() user: AuthUser,
     @Query({ schema: searchSessionsQuerySchema }) query: SearchSessionsQuery,
-  ) {
+  ): Promise<z.infer<typeof searchSessionsResponseSchema>> {
     const origin =
       query.lat !== undefined && query.lng !== undefined
         ? { lat: query.lat, lng: query.lng }
@@ -112,6 +117,7 @@ export class SessionsController {
   }
 
   @Get(':id')
+  @ApiOkResponse({ standardSchema: sessionSchema })
   async get(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: sessionIdParamSchema }) id: string,
@@ -126,6 +132,7 @@ export class SessionsController {
   }
 
   @Patch(':id')
+  @ApiOkResponse({ standardSchema: sessionSchema })
   async update(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: sessionIdParamSchema }) id: string,
@@ -150,6 +157,7 @@ export class SessionsController {
 
   @Post(':id/cancel')
   @HttpCode(200)
+  @ApiOkResponse({ standardSchema: sessionSchema })
   async cancel(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: sessionIdParamSchema }) id: string,
@@ -160,6 +168,7 @@ export class SessionsController {
   }
 
   @Post(':id/reschedule')
+  @ApiCreatedResponse({ standardSchema: sessionSchema })
   async reschedule(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: sessionIdParamSchema }) id: string,
