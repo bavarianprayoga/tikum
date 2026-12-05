@@ -2,7 +2,7 @@
 
 Contract and design documentation for the Tikum API and the Android app. The thesis proposal defines the requirements ([root README](../README.md#documentation)). These pages hold the product rules, the app's screen structure and the implementable contract.
 
-**Status:** API contract `v1`, draft. Nothing in `docs/backend/api` is implemented yet. The contract changes through pull requests that update these pages together with the code (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
+**Status:** API contract `v1`, draft. Every endpoint in `docs/backend/api` is implemented, and [openapi.json](backend/api/openapi.json) is generated from the code. The contract changes through pull requests that update these pages together with the code (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 ## Map
 
