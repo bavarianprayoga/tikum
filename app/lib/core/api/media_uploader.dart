@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show Dio, DioException, Options, ResponseType;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -23,6 +24,11 @@ class PickedImage {
 abstract interface class MediaUploader {
   /// The system photo picker; null when cancelled.
   Future<PickedImage?> pickImage();
+
+  /// Downloads a stored photo from its signed or public [url], e.g. the
+  /// cover Host again copies into the new session; null when it can't be
+  /// loaded.
+  Future<PickedImage?> fetchImage(String url);
 
   /// POST /uploads {purpose, content_type, ...fields}, then
   /// uploadToSignedUrl. Returns the stored path.
@@ -62,6 +68,25 @@ class LiveMediaUploader implements MediaUploader {
             ? 'image/webp'
             : 'image/jpeg');
     return PickedImage(await file.readAsBytes(), type);
+  }
+
+  @override
+  Future<PickedImage?> fetchImage(String url) async {
+    try {
+      final response = await Dio().get<List<int>>(
+        url,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final bytes = response.data;
+      if (bytes == null) return null;
+      final type = response.headers.value('content-type');
+      return PickedImage(
+        Uint8List.fromList(bytes),
+        type == null ? 'image/jpeg' : type.split(';').first.trim(),
+      );
+    } on DioException {
+      return null;
+    }
   }
 
   @override

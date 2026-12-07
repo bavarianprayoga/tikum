@@ -144,9 +144,23 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   Future<void> _load(String id) async {
     try {
       final session = await ref.read(sessionProvider(id).future);
+      // Live Host again: the old cover's path is in the old session's
+      // folder, which the new session can't use (uploads.md), so the photo
+      // is copied: downloaded here, uploaded once the new session exists.
+      final uploader = widget.draftId == null
+          ? ref.read(mediaUploaderProvider)
+          : null;
+      final coverUrl = session.coverPhotoUrl;
+      final coverCopy = uploader == null || coverUrl == null
+          ? null
+          : await uploader.fetchImage(coverUrl);
       if (!mounted) return;
       setState(() {
         _prefill(session, hostAgain: widget.draftId == null);
+        if (uploader != null) {
+          _cover = null;
+          _coverImage = coverCopy;
+        }
         _loading = false;
         _initial = _body();
       });
@@ -340,15 +354,18 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
     setState(() => _busy = true);
     try {
-      var session = await ref
+      final session = await ref
           .read(hostActionsProvider)
           .create(_body(), draftId: widget.draftId);
-      session = await _attachCover(session);
+      // The session exists now: leave Create even if the cover fails, so
+      // tapping Create again can't publish a second one.
+      final coverError = await _tryAttachCover(session);
       if (!mounted) return;
       context.go('/session/${session.id}');
       showTikumToast(
         context,
-        'Session created. Share the invite link to fill your slots.',
+        coverError ??
+            'Session created. Share the invite link to fill your slots.',
       );
     } on TikumApiException catch (e) {
       if (!mounted) return;
@@ -384,15 +401,15 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         final draft = await ref
             .read(hostActionsProvider)
             .saveDraft(_body(), draftId: widget.draftId);
-        await _attachCover(draft);
+        final coverError = await _tryAttachCover(draft);
+        if (!mounted) return;
+        _leave();
+        if (coverError != null) showTikumToast(context, coverError);
       } on TikumApiException catch (e) {
         if (!mounted) return;
         setState(() => _busy = false);
         showTikumToast(context, e.message);
-        return;
       }
-      if (!mounted) return;
-      _leave();
     }
   }
 
@@ -490,20 +507,26 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   }
 
   /// Uploads [_coverImage] for [session] (purpose session_cover) and sets
-  /// it with PATCH /sessions/{id}; the session as it is without one.
-  Future<models.Session> _attachCover(models.Session session) async {
+  /// it with PATCH /sessions/{id}. Returns the message to show when that
+  /// fails, null otherwise.
+  Future<String?> _tryAttachCover(models.Session session) async {
     final image = _coverImage;
     final uploader = ref.read(mediaUploaderProvider);
-    if (image == null || uploader == null) return session;
-    final path = await uploader.upload(
-      image,
-      purpose: 'session_cover',
-      fields: {'session_id': session.id},
-    );
-    _coverImage = null;
-    return ref.read(hostActionsProvider).update(session.id, {
-      'cover_photo_path': path,
-    });
+    if (image == null || uploader == null) return null;
+    try {
+      final path = await uploader.upload(
+        image,
+        purpose: 'session_cover',
+        fields: {'session_id': session.id},
+      );
+      _coverImage = null;
+      await ref.read(hostActionsProvider).update(session.id, {
+        'cover_photo_path': path,
+      });
+      return null;
+    } on TikumApiException catch (e) {
+      return "Saved, but the cover photo wasn't added: ${e.message}";
+    }
   }
 
   /// Live: a cover from the device (or none).
