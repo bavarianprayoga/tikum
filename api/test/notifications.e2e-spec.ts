@@ -642,6 +642,104 @@ describe('Notifications (e2e)', () => {
     });
   });
 
+  describe('session_recommended', () => {
+    // Pondok Aren's centre is about 1 km from PIN, Kelapa Dua's about 12 km.
+    const NEAR_DISTRICT = '36.74.03';
+    const FAR_DISTRICT = '36.03.28';
+
+    /** A user interested in `category`, living in `district`, with the `recommendations` toggle. */
+    async function fan({
+      category = 1,
+      district = NEAR_DISTRICT,
+      enabled = true,
+    } = {}): Promise<TestUser> {
+      const user = await onboarded();
+      await db
+        .insertInto('user_interests')
+        .values({ user_id: user.id, category_id: category })
+        .execute();
+      await db
+        .updateTable('profiles')
+        .set({ home_district_code: district })
+        .where('id', '=', user.id)
+        .execute();
+      await as(user)
+        .put('/v1/me/notification-settings', {
+          items: [{ type: 'recommendations', is_enabled: enabled }],
+        })
+        .expect(200);
+      return user;
+    }
+
+    // Other e2e files publish sessions at PIN too, so the assertions name
+    // this test's sessions instead of counting every row.
+    const recommended = (user: TestUser) =>
+      db
+        .selectFrom('notifications')
+        .select(['session_id', 'actor_id', 'content'])
+        .where('user_id', '=', user.id)
+        .where('type', '=', 'session_recommended')
+        .execute();
+    const sessionsOf = async (user: TestUser) =>
+      (await recommended(user)).map((n) => n.session_id);
+
+    it('tells nearby users with the interest and the toggle on, and not the others', async () => {
+      const host = await onboarded();
+      const near = await fan();
+      const far = await fan({ district: FAR_DISTRICT });
+      const off = await fan({ enabled: false });
+      const otherInterest = await fan({ category: 3 });
+      const blocked = await fan();
+      await db
+        .insertInto('blocks')
+        .values({ blocker_id: blocked.id, blocked_id: host.id })
+        .execute();
+
+      const session = await create(host);
+
+      expect(await recommended(near)).toContainEqual({
+        session_id: session.id,
+        actor_id: host.id,
+        content: expect.stringMatching(
+          /^New near you: Badminton Doubles, .+ at GOR Bintaro\.$/,
+        ),
+      });
+      for (const user of [far, off, otherInterest, blocked, host])
+        expect(await sessionsOf(user)).not.toContain(session.id);
+      const item = await itemOf(near, 'session_recommended');
+      expect(item).toMatchObject({ tab: 'sessions', needs_action: false });
+    });
+
+    it('sends a user at most 2 in 24 hours', async () => {
+      const host = await onboarded();
+      const near = await fan();
+      for (let i = 0; i < 3; i++) await create(host);
+      expect(await recommended(near)).toHaveLength(2);
+    });
+
+    it('counts a reschedule, except for the participants it invites', async () => {
+      const host = await onboarded();
+      const joined = await fan({ category: 5 });
+      const watcher = await fan({ category: 5 });
+      const session = await create(host, { category_id: 5, privacy: 'open' });
+      await as(joined).post(`/v1/sessions/${session.id}/join`).expect(200);
+
+      const start = new Date(Date.now() + 96 * HOUR);
+      start.setUTCMinutes(0, 0, 0);
+      const { body: replacement } = await as(host)
+        .post(`/v1/sessions/${session.id}/reschedule`, {
+          start_time: start.toISOString(),
+          end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
+        })
+        .expect(201);
+
+      expect(await sessionsOf(watcher)).toEqual(
+        expect.arrayContaining([session.id, replacement.id]),
+      );
+      expect(await sessionsOf(joined)).not.toContain(replacement.id);
+    });
+  });
+
   describe('push delivery', () => {
     /** Registers a new device token for the user. */
     async function device(user: TestUser): Promise<string> {

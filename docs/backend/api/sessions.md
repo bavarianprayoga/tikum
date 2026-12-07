@@ -152,6 +152,7 @@ Every field except `status` is optional, and every nullable column may be `null`
 2. Insert the host's participation: `status = joined`, `joined_at = now()`. The host counts toward the limits ([participation.md § Capacity](participation.md#capacity)).
 3. Insert the session chat (`chat_rooms.type = session`, `created_by` the host) and the host's `chat_members` row (UC-04 step 5).
 4. Schedule the session's jobs: confirmation deadline, start, end and reminders ([jobs.md](../jobs.md)).
+5. Notify the users it suits with `session_recommended` ([notifications.md § Recommendations](../notifications.md#recommendations)).
 
 `status: "draft"`: insert the session only. Drafts have no chat room and no jobs (class diagram: "sesi berstatus draf belum memiliki ruang obrolan").
 

@@ -22,7 +22,7 @@ A rolled-back change therefore creates neither the row nor the push, and a retri
 
 In the code, `NotificationsService.notify(trx, notice, userIds)` drops the actor, reads the recipients and the actor's display name in one query, renders the rows with `NotificationFactory` (`src/notifications/domain/notification-factory.ts`) and inserts them through `NotificationRepository.insert`, the only insert path.
 
-**Implementation status.** Step 1 is implemented for the types the session and participation endpoints and the session jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum`, `session_reminder`, `join_request`, `participant_joined`, `participant_left`, `request_approved`, `request_rejected`, `price_changed` and `invitation` (friend and reschedule invitations), for `friend_request` and `friend_accepted`, which the friendship endpoints create ([api/social.md](api/social.md#post-friends)) without a session (`session_id` is `null`), and for the System types `password_changed`, `report_reviewed` and `terms_updated`, without a session or an actor. Step 2 is implemented in `NotificationRepository.insert`, so every caller gets it: the insert returns the new ids and types, and `JobScheduler.deliverNotifications` queues one `notification-delivery` job per row whose type `pushSettingsType` (`src/notifications/domain/push.ts`) maps to a settings type, on the same transaction. It isn't called when no row is pushed. The feed endpoints ([api/notifications.md](api/notifications.md)) are implemented in `NotificationsController`, with `NotificationQuery` (`src/notifications/data/notification.query.ts`) computing `needs_action` and `refs` in SQL on every read.
+**Implementation status.** Step 1 is implemented for the types the session and participation endpoints and the session jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum`, `session_reminder`, `session_recommended`, `join_request`, `participant_joined`, `participant_left`, `request_approved`, `request_rejected`, `price_changed` and `invitation` (friend and reschedule invitations), for `friend_request` and `friend_accepted`, which the friendship endpoints create ([api/social.md](api/social.md#post-friends)) without a session (`session_id` is `null`), and for the System types `password_changed`, `report_reviewed` and `terms_updated`, without a session or an actor. Step 2 is implemented in `NotificationRepository.insert`, so every caller gets it: the insert returns the new ids and types, and `JobScheduler.deliverNotifications` queues one `notification-delivery` job per row whose type `pushSettingsType` (`src/notifications/domain/push.ts`) maps to a settings type, on the same transaction. It isn't called when no row is pushed. The feed endpoints ([api/notifications.md](api/notifications.md)) are implemented in `NotificationsController`, with `NotificationQuery` (`src/notifications/data/notification.query.ts`) computing `needs_action` and `refs` in SQL on every read.
 
 The caller never notifies themselves. When the actor is also a recipient (a host cancelling their own session), the actor is skipped.
 
@@ -44,6 +44,7 @@ Settings types are the push toggles in [Settings](../frontend/app-structure.md#s
 | `under_minimum` | sessions | `session_updates` | Host | Deadline passed below the minimum, `auto_cancel` off | yes | Until the host reschedules or cancels, or the session starts |
 | `invitation` | sessions | `invitations` | Invitee | The host invites a friend; a reschedule invites old participants | yes | While the invitation is `pending` and valid |
 | `session_reminder` | sessions | `reminders` | Host and joined participants | [Reminder jobs](jobs.md#session-reminder) | yes | — |
+| `session_recommended` | sessions | `recommendations` | Users it suits ([§ Recommendations](#recommendations)) | A session is published: created open, a draft published, or a reschedule's replacement | yes | — |
 | `friend_request` | friends | `invitations` | Addressee | A friend request is sent | yes | While the request is `pending` |
 | `friend_accepted` | friends | `invitations` | Requester | The request is accepted | yes | — |
 | `report_reviewed` | system | — | Reporter, unless their account is deleted | A developer marks the report reviewed: `cli.ts review-report` ([api/social.md § Reviewing reports](api/social.md#reviewing-reports)) | no | — |
@@ -62,7 +63,20 @@ The System tab types come from the Notifications screen ([app-structure.md § Na
 
 "Push" is a proposal: every type the recipient has to act on or would want to know about away from the app, such as request approved, session cancelled and price changed. Joins and leaves only appear in the feed, because a host of a 20-person session would otherwise get 20 pushes. Whether these defaults hold is an [open item](../README.md#open-items).
 
-The `recommendations` settings type has no notification type yet. The toggle exists in Settings (push only), but nothing in the design says what a recommendation notification is or when it's sent.
+### Recommendations
+
+`session_recommended` tells a user about a new session they'd likely join, in the same transaction that publishes it (`SessionsService.publish`, so a reschedule's replacement counts too). A user gets it when all of these hold:
+
+| Rule | Why |
+| --- | --- |
+| Their `recommendations` toggle is on (off by default, [me.md § Notification settings](api/me.md#notification-settings)) | Unlike the other types, the toggle decides the feed row as well as the push: a user who left it off gets neither. |
+| The session's category is one of their interests | The Home `recommended` rule ([sessions.md § GET /home](api/sessions.md#get-home)). |
+| The centre of their home district is within 10 km of the venue | A server-side notification has no live location; the home district is Home's fallback origin. Users without a home district get none. |
+| They got fewer than 2 in the last 24 hours | At most 2 a day. Two publishes committing at the same moment can both pass the count. |
+| Not the host, not deleted, not blocked either way with the host, a friend of the host for a `friend_only` session | The session's visibility ([sessions.md § Visibility](api/sessions.md#visibility)). |
+| Not joined in the session a reschedule replaces | They get the reschedule `invitation` instead. |
+
+The actor is the host. The row opens the session (`session_id`).
 
 ### Content templates
 
@@ -89,6 +103,7 @@ The implemented templates (`{when}` is "Sun 15 Nov at 19:00", `{time}` the time 
 | `session_reminder` | `deadline_3h`, participant | You can leave {name} until {when}. |
 | `session_reminder` | `start_24h` | {name} starts {when}. |
 | `session_reminder` | `start_1h` | {name} starts at {time} at {place}. |
+| `session_recommended` | | New near you: {name}, {when} at {place}. |
 | `join_request` | | {actor} asked to join {name}. |
 | `participant_joined` | Direct join, accepted invitation | {actor} joined {name}. |
 | `participant_left` | | {actor} left {name}. |

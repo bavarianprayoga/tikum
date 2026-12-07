@@ -85,6 +85,7 @@ describe('pushSettingsType', () => {
     expect(pushSettingsType('invitation')).toBe('invitations');
     expect(pushSettingsType('friend_accepted')).toBe('invitations');
     expect(pushSettingsType('price_changed')).toBe('session_updates');
+    expect(pushSettingsType('session_recommended')).toBe('recommendations');
     expect(pushSettingsType('participant_joined')).toBeNull();
     expect(pushSettingsType('participant_left')).toBeNull();
     expect(pushSettingsType('terms_updated')).toBeNull();

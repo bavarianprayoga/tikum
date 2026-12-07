@@ -83,6 +83,7 @@ const PUSHED: Partial<Record<NotificationType, SettingsType>> = {
   under_minimum: 'session_updates',
   invitation: 'invitations',
   session_reminder: 'reminders',
+  session_recommended: 'recommendations',
   friend_request: 'invitations',
   friend_accepted: 'invitations',
 };

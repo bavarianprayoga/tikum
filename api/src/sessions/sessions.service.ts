@@ -322,9 +322,11 @@ export class SessionsService {
   }
 
   /**
-   * Publishing (sessions.md § POST /sessions, effects 2–4): the host's
+   * Publishing (sessions.md § POST /sessions, effects 2–5): the host's
    * participation and the chat, then the deadline, start and end jobs and
-   * the reminders still ahead (jobs.md § Queues).
+   * the reminders still ahead (jobs.md § Queues), then `session_recommended`
+   * to the users it suits (notifications.md § Recommendations). A
+   * reschedule publishes its replacement here too.
    */
   private async publish(
     trx: Executor,
@@ -343,6 +345,15 @@ export class SessionsService {
     await this.scheduler.schedule(trx, 'session-end', id, endTime!);
     for (const kind of REMINDER_KINDS)
       await this.scheduleReminder(trx, session, kind, now);
+    await this.notifications.notify(
+      trx,
+      {
+        type: 'session_recommended',
+        session: session.toNotice(),
+        actorId: session.hostId,
+      },
+      await this.sessions.recommendationRecipients(trx, session),
+    );
   }
 
   /** A reminder whose instant has passed isn't scheduled (jobs.md § session-reminder). */

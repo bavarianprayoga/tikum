@@ -76,6 +76,17 @@ describe('NotificationFactory', () => {
     ]);
   });
 
+  it('recommends a session with its time and place', () => {
+    const notice: Notice = {
+      type: 'session_recommended',
+      session: SESSION,
+      actorId: HOST,
+    };
+    expect(contents(notice)).toEqual([
+      'New near you: Badminton Doubles, Mon 16 Nov at 00:30 at GOR Bintaro.',
+    ]);
+  });
+
   it('shortens rupiah, rounding up to one decimal', () => {
     const fee = (amount: number) =>
       contents({
