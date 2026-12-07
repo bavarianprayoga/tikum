@@ -307,7 +307,8 @@ export class SessionRepository {
             and op.user_id = p.id and op.status = 'joined'
         )`,
       )
-      // ponytail: two publishes at once can both see 1 and both notify; a per-user lock if that matters.
+      // Not locked: two publishes committing at once can both pass the count
+      // (notifications.md § Recommendations).
       .where(
         sql<boolean>`(
           select count(*) from notifications n

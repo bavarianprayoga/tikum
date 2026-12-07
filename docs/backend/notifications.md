@@ -71,8 +71,8 @@ The System tab types come from the Notifications screen ([app-structure.md § Na
 | --- | --- |
 | Their `recommendations` toggle is on (off by default, [me.md § Notification settings](api/me.md#notification-settings)) | Unlike the other types, the toggle decides the feed row as well as the push: a user who left it off gets neither. |
 | The session's category is one of their interests | The Home `recommended` rule ([sessions.md § GET /home](api/sessions.md#get-home)). |
-| The centre of their home district is within 10 km of the venue | A server-side notification has no live location; the home district is Home's fallback origin. Users without a home district get none. |
-| They got fewer than 2 in the last 24 hours | At most 2 a day. Two publishes committing at the same moment can both pass the count. |
+| The centre of their home district is within 10 km of the venue | A server-side notification has no live location; the home district is Home's fallback origin. Users without a home district get none. The radius is an [open item](../README.md#open-items). |
+| They got fewer than 2 in the last 24 hours | At most 2 a day, an [open item](../README.md#open-items). The count isn't locked, so two publishes committing at the same moment can both pass it. |
 | Not the host, not deleted, not blocked either way with the host, a friend of the host for a `friend_only` session | As for Home's feed candidates ([sessions.md § GET /home](api/sessions.md#get-home)), which add the `friend_only` rule to the session's [visibility](api/sessions.md#visibility). |
 | Not joined in the session a reschedule replaces | They get the reschedule `invitation` instead. |
 

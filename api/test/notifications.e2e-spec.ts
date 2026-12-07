@@ -643,9 +643,30 @@ describe('Notifications (e2e)', () => {
   });
 
   describe('session_recommended', () => {
-    // Pondok Aren's centre is about 1 km from PIN, Kelapa Dua's about 12 km.
-    const NEAR_DISTRICT = '36.74.03';
-    const FAR_DISTRICT = '36.03.28';
+    // These sessions are in Kelapa Dua, about 12 km from PIN. The other e2e
+    // files, which run alongside this one, publish nothing within 10 km of
+    // it, so these users hear only about this block's sessions.
+    const NEAR_DISTRICT = '36.03.28';
+    // Kebayoran Lama's centre is about 18 km from the venue.
+    const FAR_DISTRICT = '31.74.05';
+    let venue: object;
+
+    beforeAll(async () => {
+      const area = await db
+        .selectFrom('areas')
+        .select('id')
+        .where('code', '=', '36.03.28.1001')
+        .executeTakeFirstOrThrow();
+      venue = {
+        place_name: 'GOR Kelapa Dua',
+        address: 'Jl. Kelapa Dua Raya, Kelapa Dua, Tangerang',
+        location: { lat: -6.2361, lng: 106.6143 },
+        area_id: area.id,
+      };
+    });
+
+    const publish = (host: TestUser, overrides: object = {}) =>
+      create(host, { ...venue, ...overrides });
 
     /** A user interested in `category`, living in `district`, with the `recommendations` toggle. */
     async function fan({
@@ -671,14 +692,13 @@ describe('Notifications (e2e)', () => {
       return user;
     }
 
-    // Other e2e files publish sessions at PIN too, so the assertions name
-    // this test's sessions instead of counting every row.
     const recommended = (user: TestUser) =>
       db
         .selectFrom('notifications')
         .select(['session_id', 'actor_id', 'content'])
         .where('user_id', '=', user.id)
         .where('type', '=', 'session_recommended')
+        .orderBy('sent_at')
         .execute();
     const sessionsOf = async (user: TestUser) =>
       (await recommended(user)).map((n) => n.session_id);
@@ -695,25 +715,39 @@ describe('Notifications (e2e)', () => {
         .values({ blocker_id: blocked.id, blocked_id: host.id })
         .execute();
 
-      const session = await create(host);
+      const session = await publish(host);
 
-      expect(await recommended(near)).toContainEqual({
-        session_id: session.id,
-        actor_id: host.id,
-        content: expect.stringMatching(
-          /^New near you: Badminton Doubles, .+ at GOR Bintaro\.$/,
-        ),
-      });
+      expect(await recommended(near)).toEqual([
+        {
+          session_id: session.id,
+          actor_id: host.id,
+          content: expect.stringMatching(
+            /^New near you: Badminton Doubles, .+ at GOR Kelapa Dua\.$/,
+          ),
+        },
+      ]);
       for (const user of [far, off, otherInterest, blocked, host])
-        expect(await sessionsOf(user)).not.toContain(session.id);
+        expect(await recommended(user)).toEqual([]);
       const item = await itemOf(near, 'session_recommended');
       expect(item).toMatchObject({ tab: 'sessions', needs_action: false });
+    });
+
+    it('tells only the host’s friends about a friend-only session', async () => {
+      const host = await onboarded();
+      const friend = await fan();
+      const stranger = await fan();
+      await befriend(host, friend);
+
+      const session = await publish(host, { privacy: 'friend_only' });
+
+      expect(await sessionsOf(friend)).toEqual([session.id]);
+      expect(await recommended(stranger)).toEqual([]);
     });
 
     it('sends a user at most 2 in 24 hours', async () => {
       const host = await onboarded();
       const near = await fan();
-      for (let i = 0; i < 3; i++) await create(host);
+      for (let i = 0; i < 3; i++) await publish(host);
       expect(await recommended(near)).toHaveLength(2);
     });
 
@@ -721,7 +755,7 @@ describe('Notifications (e2e)', () => {
       const host = await onboarded();
       const joined = await fan({ category: 5 });
       const watcher = await fan({ category: 5 });
-      const session = await create(host, { category_id: 5, privacy: 'open' });
+      const session = await publish(host, { category_id: 5, privacy: 'open' });
       await as(joined).post(`/v1/sessions/${session.id}/join`).expect(200);
 
       const start = new Date(Date.now() + 96 * HOUR);
@@ -733,10 +767,8 @@ describe('Notifications (e2e)', () => {
         })
         .expect(201);
 
-      expect(await sessionsOf(watcher)).toEqual(
-        expect.arrayContaining([session.id, replacement.id]),
-      );
-      expect(await sessionsOf(joined)).not.toContain(replacement.id);
+      expect(await sessionsOf(watcher)).toEqual([session.id, replacement.id]);
+      expect(await sessionsOf(joined)).toEqual([session.id]);
     });
   });
 
