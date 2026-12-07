@@ -41,6 +41,11 @@ describe('AreaMatcher', () => {
       expect(AreaMatcher.findCity('Kota Bandung', CITIES)).toBeNull();
       expect(AreaMatcher.findCity(null, CITIES)).toBeNull();
     });
+
+    // Basis path test (white-box): FC-6 in the test plan.
+    it('FC-6 matches nothing for a kabupaten that is not in the list', () => {
+      expect(AreaMatcher.findCity('Kabupaten Bogor', CITIES)).toBeNull();
+    });
   });
 
   describe('findArea', () => {
