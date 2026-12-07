@@ -36,7 +36,7 @@ Home tab (Fungsi 2, [app-structure.md § Home](../../frontend/app-structure.md#h
 | --- | --- |
 | `happening_now` | A session the caller hosts or joined that is `confirmed` with `start_time ≤ now < end_time`; the earliest-starting one if several, then by `id`. Otherwise `null`. |
 | `recommended` | Feed candidates (below) in the caller's interest categories, by `start_time`, up to 10. Sent when the caller has interests. |
-| `popular_nearby` | Replaces `recommended` when the caller has no interests: feed candidates within 15 km of the origin, by `joined_count` descending then `start_time`, up to 10. Without any origin, every feed candidate, in the same order. |
+| `popular_nearby` | Replaces `recommended` when the caller has no interests: feed candidates within 10 km of the origin, by `joined_count` descending then `start_time`, up to 10. Without any origin, every feed candidate, in the same order. |
 | `friends` | Feed candidates that a friend hosts or joined, by `start_time`, up to 10. |
 | `hosts_joined` | Feed candidates hosted by people whose finished sessions the caller joined (participation `joined`), not among the items of `friends`, by `start_time`, up to 10. |
 

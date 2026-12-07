@@ -21,9 +21,9 @@ const DAY = 24 * HOUR;
 const PIN = { lat: -6.2722, lng: 106.7183 };
 /** Bogor, about 37 km south of `PIN` and outside every district other suites use. */
 const FAR = { lat: -6.595, lng: 106.816 };
-/** About 13 km and 17 km south of `FAR`. */
-const FAR_IN = { lat: -6.715, lng: 106.816 };
-const FAR_OUT = { lat: -6.745, lng: 106.816 };
+/** About 8 km and 12 km south of `FAR`. */
+const FAR_IN = { lat: -6.667, lng: 106.816 };
+const FAR_OUT = { lat: -6.703, lng: 106.816 };
 const PIN_DISTRICT = '36.74.03';
 
 interface TestUser {
@@ -420,7 +420,7 @@ describe('Discovery (e2e)', () => {
       expect(ids(first.items)).not.toContain(otherCategory.id);
     });
 
-    it('sends popular_nearby without interests: within 15 km of the origin by joined_count, or anywhere without one', async () => {
+    it('sends popular_nearby without interests: within 10 km of the origin by joined_count, or anywhere without one', async () => {
       const host = await onboarded();
       const far = await create(host, { location: FAR, category_id: 6 });
       await fill(far.id, 3);

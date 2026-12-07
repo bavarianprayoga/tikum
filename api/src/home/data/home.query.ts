@@ -13,7 +13,7 @@ import {
 /** Items per section (sessions.md § GET /home). */
 const SECTION_SIZE = 10;
 /** The radius of `popular_nearby`. */
-const NEARBY_METRES = 15_000;
+const NEARBY_METRES = 10_000;
 
 /** Feed candidates: discoverable sessions the caller hasn't joined or asked to join. */
 function feedCandidate(eb: SessionExpressions, userId: string) {
@@ -99,7 +99,7 @@ export class HomeQuery {
     );
   }
 
-  /** Candidates within 15 km of the origin, or anywhere without one, by `joined_count` descending. */
+  /** Candidates within 10 km of the origin, or anywhere without one, by `joined_count` descending. */
   popularNearby(db: Executor, viewer: Viewer) {
     const origin = viewerOrigin(viewer);
     return this.sessions.list(db, viewer, (query) =>
