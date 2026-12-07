@@ -5,11 +5,12 @@ import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/config.dart';
 import '../../core/models/models.dart'
-    show Area, GeoPoint, PlaceDetails, PlaceSuggestion;
+    show Area, GeoPoint, PlaceDetails, PlaceSuggestion, Session;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -19,7 +20,41 @@ import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/ticket.dart';
 import 'create_widgets.dart';
+
+/// Google Maps for the venue ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started),
+/// search action): the place for a searched venue (`place_id`), the
+/// coordinates for a dropped pin, the venue text when there's no pin.
+Uri mapsUri(Session s) => Uri.https('www.google.com', '/maps/search/', {
+  'api': '1',
+  'query': switch (s.location) {
+    final p? => '${p.lat},${p.lng}',
+    null => [s.placeName, s.address].where((t) => t.isNotEmpty).join(', '),
+  },
+  'query_place_id': ?s.placeId,
+});
+
+/// The venue row of the session ticket: place, address, [areaLine] and the
+/// host's location note. Tapping it opens Google Maps
+/// (app-structure.md § Session details).
+TikumInfoRow sessionLocationRow(Session s, {required String areaLine}) {
+  final note = s.locationNote;
+  return TikumInfoRow(
+    icon: TikumIcons.pin,
+    title: s.placeName,
+    detail: [
+      if (s.address.isNotEmpty && s.address != s.placeName) s.address,
+      areaLine,
+      if (note != null && note.isNotEmpty) note,
+    ].join('\n'),
+    // ponytail: no error toast; Android always has a browser for https.
+    onTap: () => launchUrl(
+      mapsUri(s),
+      mode: LaunchMode.externalApplication,
+    ).catchError((Object _) => false),
+  );
+}
 
 /// The result of the location flow (Figma 6e-6h): the `sessions` columns
 /// place_name, address, area_id, location_note, place_id and location.

@@ -115,7 +115,7 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 
 | Element | Rule |
 | --- | --- |
-| Location | Venue, then kecamatan, city · distance. Tapping it opens Google Maps: at the place for a searched venue (`place_id`), at the coordinates for a dropped pin ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)). |
+| Location | Venue, then the address, kecamatan, city · distance, and the host's location note. Tapping it opens Google Maps: at the place for a searched venue (`place_id`), at the coordinates for a dropped pin ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)). |
 | Slots | Joined of maximum, reserved spots included: "4/6 joined · incl. 1 reserved · min 4". |
 | Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
 | Leave | Until the confirmation deadline. After it, the button becomes Contact host. |

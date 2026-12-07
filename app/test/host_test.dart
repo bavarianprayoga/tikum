@@ -108,7 +108,7 @@ void main() {
 
     expect(find.text('Reschedule Car Meetup'), findsOneWidget);
     expect(find.text('Reschedule & invite 1'), findsOneWidget);
-    expect(find.text(pastTimeMessage), findsNothing);
+    expect(find.text(startTooSoonMessage), findsNothing);
   });
 
   testWidgets('s17: a past start time shows the error and blocks the button', (
@@ -127,7 +127,7 @@ void main() {
 
     expect(find.text('Reschedule Car Meetup'), findsOneWidget);
     expect(
-      find.text('This time has already passed. Pick a time after now.'),
+      find.text('Pick a start time at least 1 hour from now.'),
       findsOneWidget,
     );
     final button = tester.widget<TikumButton>(

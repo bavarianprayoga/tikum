@@ -254,16 +254,30 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   bool get _hasChanges => !mapEquals(_body(), _initial);
 
+  /// The rules the API checks on publishing (sessions.md § Validation for
+  /// `status: "open"`).
   Map<String, String> _validate() {
     final e = <String, String>{};
-    if (_name.text.trim().isEmpty) e['name'] = 'Give your session a name';
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      e['name'] = 'Give your session a name';
+    } else if (name.length > 80) {
+      e['name'] = 'Use 80 characters or fewer.';
+    }
     if (_category == null) {
       e['category'] = 'Choose a category so people can find it';
+    } else if (_isOthers) {
+      final activity = _activity.text.trim();
+      if (activity.isEmpty) {
+        e['activity'] = 'Name the activity, e.g. Camping';
+      } else if (activity.length > 30) {
+        e['activity'] = 'Use 30 characters or fewer.';
+      }
     }
     if (_location == null) e['location'] = 'Add where the session happens';
 
     final now = tikumNow();
-    if (!_start.isAfter(now)) e['start'] = pastTimeMessage;
+    if (isStartTooSoon(_start)) e['start'] = startTooSoonMessage;
     if (!_end.isAfter(_start)) {
       e['end'] = 'The end time must be after the start time.';
     }
@@ -272,13 +286,19 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final max = int.tryParse(_max.text.trim());
     final reservedText = _reserved.text.trim();
     final reserved = reservedText.isEmpty ? 0 : int.tryParse(reservedText);
-    if (min == null || min < 1) {
-      e['min'] = 'The minimum must be at least 1.';
+    if (min == null || min < 2) {
+      e['min'] = 'The minimum must be at least 2.';
     }
     if (max == null || max < 1) {
       e['max'] = 'Enter the maximum number of people.';
+    } else if (max > 100) {
+      e['max'] = 'The maximum is 100.';
     }
-    if (min != null && max != null && min >= 1 && max >= 1 && min > max) {
+    if (min != null &&
+        max != null &&
+        !e.containsKey('min') &&
+        !e.containsKey('max') &&
+        min > max) {
       e['min'] = "The minimum can't be more than the maximum.";
     }
     if (reserved == null || reserved < 0) {
@@ -290,7 +310,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
     if (_feeTypes[_feeIndex] != 'free') {
       final fee = _fee();
-      if (fee == null || fee <= 0) e['price'] = 'Enter a price above Rp0.';
+      if (fee == null || fee < 1000) {
+        e['price'] = 'Enter a price of at least Rp1.000.';
+      }
     }
 
     if (e['start'] == null && !_deadline.isAfter(now)) {
@@ -745,6 +767,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                   'Shown instead of Others on cards and the session '
                   'page',
               controller: _activity,
+              errorText: _errors['activity'],
+              onChanged: (_) => _clearError('activity'),
             ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,

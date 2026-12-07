@@ -76,6 +76,50 @@ void main() {
     expect(find.byType(CreateSessionScreen), findsOneWidget);
   });
 
+  group('the form checks what the API checks', () {
+    Future<void> submit(WidgetTester tester) async {
+      await tester.tap(find.widgetWithText(TikumButton, 'Create session'));
+      await tester.pumpAndSettle();
+    }
+
+    for (final (label, value, error) in [
+      ('Min participants', '1', 'The minimum must be at least 2.'),
+      ('Max participants', '101', 'The maximum is 100.'),
+      ('Session name *', 'x' * 81, 'Use 80 characters or fewer.'),
+    ]) {
+      testWidgets('$label $value', (tester) async {
+        await pumpTikumApp(tester);
+        await _openNewForm(tester);
+        await tester.ensureVisible(_field(label));
+        await tester.enterText(_field(label), value);
+        await submit(tester);
+        expect(find.text(error), findsOneWidget);
+      });
+    }
+
+    testWidgets('a price under Rp1.000', (tester) async {
+      await pumpTikumApp(tester);
+      await _openNewForm(tester);
+      await tester.ensureVisible(find.text('Per person'));
+      await tester.tap(find.text('Per person'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_field('Price per person *'), '500');
+      await submit(tester);
+      expect(find.text('Enter a price of at least Rp1.000.'), findsOneWidget);
+    });
+
+    testWidgets('Others without an activity', (tester) async {
+      await pumpTikumApp(tester);
+      await _openNewForm(tester);
+      await tester.tap(find.text('Choose a category'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Others').last);
+      await tester.pumpAndSettle();
+      await submit(tester);
+      expect(find.text('Name the activity, e.g. Camping'), findsOneWidget);
+    });
+  });
+
   testWidgets('Split total shows the per-person range', (tester) async {
     await pumpTikumApp(tester);
     await _openNewForm(tester);

@@ -12,9 +12,10 @@ import 'models/models.dart';
 export 'api/sample_backend.dart'
     show
         maxAttachmentsPerMessage,
+        isStartTooSoon,
         maxVideoSeconds,
-        pastTimeMessage,
         reportTargetError,
+        startTooSoonMessage,
         tooManyAttachmentsMessage,
         usernameTakenError;
 export 'api/tikum_api.dart'
@@ -551,8 +552,8 @@ class HostActions {
   /// POST /sessions/{id}/reschedule. Returns the new session; the old one
   /// becomes rescheduled and its participants are invited again. [changes]
   /// carries other "NEW SESSION" edits (location, category, fee type,
-  /// privacy, ...). 422 with `pastTimeMessage` when [start] is not after
-  /// now.
+  /// privacy, ...). 422 with `startTooSoonMessage` when [start] is less than
+  /// 1 hour from now.
   Future<Session> reschedule(
     String id, {
     required DateTime start,
