@@ -191,7 +191,10 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     final name = _name.text.trim();
     if (name != o.name) m['name'] = name;
     final description = _description.text.trim();
-    if (description != o.description) m['description'] = description;
+    // The API takes no empty string; null clears it (sessions.md).
+    if (description != o.description) {
+      m['description'] = description.isEmpty ? null : description;
+    }
     if (_customCategory != o.customCategory) {
       m['custom_category'] = _customCategory;
     }
