@@ -89,6 +89,12 @@ export class MeController {
     await this.users.deleteAccount(user.id);
   }
 
+  @Post('password-changed')
+  @HttpCode(204)
+  async passwordChanged(@CurrentUser() user: AuthUser): Promise<void> {
+    await this.users.passwordChanged(user.id);
+  }
+
   @Put('device-token')
   @HttpCode(204)
   async registerDeviceToken(

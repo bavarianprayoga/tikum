@@ -24,6 +24,9 @@ import {
   type PushMessage,
 } from './domain/push.js';
 
+/** The user ids per `notify` call of the terms broadcast. */
+const TERMS_CHUNK = 500;
+
 /**
  * Creates notifications in the caller's transaction
  * (docs/backend/notifications.md § How a notification is created), delivers
@@ -70,6 +73,26 @@ export class NotificationsService implements OnApplicationBootstrap {
       db,
       this.factory.build(notice, recipients, actor ? actor.name : null),
     );
+  }
+
+  /**
+   * `terms_updated` to every live profile (notifications.md § Types), run
+   * by `cli.ts notify-terms-updated`. One transaction, so a failed run
+   * creates nothing and can be rerun; `notify` takes the ids in chunks, so
+   * each `recipients` query stays bounded. Returns how many users it
+   * notified.
+   */
+  notifyTermsUpdated(): Promise<number> {
+    return this.db.transaction().execute(async (trx) => {
+      const ids = await this.notifications.liveUserIds(trx);
+      for (let i = 0; i < ids.length; i += TERMS_CHUNK)
+        await this.notify(
+          trx,
+          { type: 'terms_updated', actorId: null },
+          ids.slice(i, i + TERMS_CHUNK),
+        );
+      return ids.length;
+    });
   }
 
   /**

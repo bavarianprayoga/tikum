@@ -59,7 +59,7 @@ final auth = Supabase.instance.client.auth;
 | Log in | `auth.signInWithPassword(email: …, password: …)` |
 | Continue with Google | `google_sign_in` 7: `GoogleSignIn.instance.initialize(serverClientId: GOOGLE_WEB_CLIENT_ID)` once → `authenticate()` (the account picker; closing it does nothing) → `authentication.idToken` → `auth.signInWithIdToken(provider: OAuthProvider.google, idToken: …)` ([Supabase: Google login, Flutter](https://supabase.com/docs/guides/auth/social-login/auth-google?platform=flutter)). Setup: a Web and an Android OAuth client in Google Cloud (the Android one with the package `com.tikum.tikum` and the SHA-1 of the key that signs the APK), and the Web client's id and secret in the hosted project's Google provider. |
 | Forgot password | `auth.resetPasswordForEmail(email, redirectTo: 'tikum://auth-callback')`, then `auth.updateUser(UserAttributes(password: …))` after the `passwordRecovery` event |
-| Change password | `auth.updateUser(UserAttributes(password: …))` |
+| Change password | `auth.updateUser(UserAttributes(password: …))`, then `POST /v1/me/password-changed`, which adds the `password_changed` notice to the System tab ([me.md](../backend/api/me.md#post-mepassword-changed)) |
 | Log out | `DELETE /v1/me/device-token/{token}`, then `auth.signOut()` |
 
 `tikum://auth-callback` needs an intent filter for the `tikum` scheme in `AndroidManifest.xml` and an entry in `auth.additional_redirect_urls` in `supabase/config.jsonc` (and the hosted project's URL configuration) ([Supabase: deep linking](https://supabase.com/docs/guides/auth/native-mobile-deep-linking?platform=flutter)). Email confirmation is off locally (`enable_confirmations: false`). Whether it's on in production is undecided.

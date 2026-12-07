@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { ParticipantsModule } from '../participants/participants.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { DeviceTokenRepository } from './data/device-token.repository.js';
@@ -12,9 +13,13 @@ import { UsersController } from './http/users.controller.js';
 import { SupabaseAuthAdmin } from './infra/supabase-auth-admin.js';
 import { UsersService } from './users.service.js';
 
-/** Imports `ParticipantsModule` for account deletion (me.md § DELETE /me); nothing imports this one. */
+/**
+ * Imports `ParticipantsModule` for account deletion (me.md § DELETE /me) and
+ * `NotificationsModule` for `POST /me/password-changed`; nothing imports this
+ * one.
+ */
 @Module({
-  imports: [UploadsModule, ParticipantsModule],
+  imports: [UploadsModule, ParticipantsModule, NotificationsModule],
   controllers: [MeController, UsersController],
   providers: [
     UsersService,

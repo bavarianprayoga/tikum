@@ -12,7 +12,10 @@ import type {
   NewNotification,
   Recipient,
 } from '../domain/notification-factory.js';
-import type { DeliveredNotification } from '../domain/push.js';
+import {
+  pushSettingsType,
+  type DeliveredNotification,
+} from '../domain/push.js';
 
 /**
  * `notifications` rows, the recipients' display names, read marks, and what
@@ -36,19 +39,35 @@ export class NotificationRepository {
 
   /**
    * The one insert path for notifications, with a `notification-delivery`
-   * job per row in the same transaction
-   * (docs/backend/notifications.md § How a notification is created).
+   * job per pushed row in the same transaction; a type that is never pushed
+   * gets none (docs/backend/notifications.md § How a notification is
+   * created).
    */
   async insert(db: Executor, rows: readonly NewNotification[]): Promise<void> {
     const inserted = await db
       .insertInto('notifications')
       .values([...rows])
-      .returning('id')
+      .returning(['id', 'type'])
       .execute();
+    const pushed = inserted.filter(
+      (r) => pushSettingsType(r.type as NotificationType) !== null,
+    );
+    if (pushed.length === 0) return;
     await this.scheduler.deliverNotifications(
       db,
-      inserted.map((r) => r.id),
+      pushed.map((r) => r.id),
     );
+  }
+
+  /** The ids of every live profile (deleted_at is null), in id order. */
+  async liveUserIds(db: Executor): Promise<string[]> {
+    const rows = await db
+      .selectFrom('profiles')
+      .select('id')
+      .where('deleted_at', 'is', null)
+      .orderBy('id')
+      .execute();
+    return rows.map((r) => r.id);
   }
 
   /** The notification with its recipient and session name, or `null` when it's gone. */

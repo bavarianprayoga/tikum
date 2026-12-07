@@ -14,6 +14,7 @@ Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared res
 | `DELETE` | [`/me`](me.md#delete-me) | Delete the account | 3.38 | Fungsi 1 |
 | `PUT` | [`/me/device-token`](me.md#put-medevice-token) | Register an FCM token | 3.38 | Fungsi 1, 9 |
 | `DELETE` | [`/me/device-token/{token}`](me.md#delete-medevice-tokentoken) | Unregister an FCM token on sign-out | 3.38 | Fungsi 9 |
+| `POST` | [`/me/password-changed`](me.md#post-mepassword-changed) | Record a password change as a System notice | added | Fungsi 9 |
 | `GET` | [`/me/notification-settings`](me.md#get-menotification-settings) | Notification toggles | 3.38 | Fungsi 9 |
 | `PUT` | [`/me/notification-settings`](me.md#put-menotification-settings) | Update toggles | 3.38 | Fungsi 9 |
 | `GET` | [`/me/sessions`](me.md#get-mesessions) | Sessions tab (hosted and joined), drafts | 3.38 | Fungsi 11 |

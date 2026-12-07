@@ -12,6 +12,7 @@ import {
   PlaceNotFound,
   PlacesProvider,
 } from '../src/reference/domain/places-provider.js';
+import { SafetyService } from '../src/safety/safety.service.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
@@ -43,6 +44,7 @@ async function signUp(): Promise<TestUser> {
 describe('Blocks and reports (e2e)', () => {
   let app: INestApplication<App>;
   let db: Kysely<Database>;
+  let safety: SafetyService;
   let nearArea: number;
   const users: TestUser[] = [];
   const places = {
@@ -191,6 +193,7 @@ describe('Blocks and reports (e2e)', () => {
     app.useGlobalInterceptors(new ResponseSchemaInterceptor());
     await app.init();
     db = app.get(Kysely);
+    safety = app.get(SafetyService);
     nearArea = await db
       .selectFrom('areas')
       .select('id')
@@ -843,6 +846,68 @@ describe('Blocks and reports (e2e)', () => {
           .where('reporter_id', '=', caller.id)
           .execute(),
       ).toHaveLength(1);
+    });
+  });
+
+  describe('reviewing a report (cli.ts review-report)', () => {
+    const fileReport = async (caller: TestUser, user: TestUser) =>
+      (
+        await as(caller)
+          .post('/v1/reports', { user_id: user.id, reason: 'something_else' })
+          .expect(201)
+      ).body.id as string;
+
+    const noticesOf = (user: TestUser) =>
+      db
+        .selectFrom('notifications')
+        .select(['type', 'session_id', 'actor_id', 'content'])
+        .where('user_id', '=', user.id)
+        .execute();
+
+    it('marks a pending report reviewed and notifies the reporter once', async () => {
+      const caller = await onboarded();
+      const user = await onboarded();
+      const id = await fileReport(caller, user);
+
+      await expect(safety.reviewReport(id)).resolves.toBe('reviewed');
+      const { status } = await db
+        .selectFrom('reports')
+        .select('status')
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+      expect(status).toBe('reviewed');
+      await expect(noticesOf(caller)).resolves.toEqual([
+        {
+          type: 'report_reviewed',
+          session_id: null,
+          actor_id: null,
+          content: "We've reviewed your report.",
+        },
+      ]);
+
+      await expect(safety.reviewReport(id)).resolves.toBe('already_reviewed');
+      await expect(noticesOf(caller)).resolves.toHaveLength(1);
+      await expect(noticesOf(user)).resolves.toEqual([]);
+    });
+
+    it('reviews a deleted reporter’s report without a notice, and answers not_found for an unknown id', async () => {
+      const caller = await onboarded();
+      const user = await onboarded();
+      const id = await fileReport(caller, user);
+      await softDelete(caller);
+
+      await expect(safety.reviewReport(id)).resolves.toBe('reviewed');
+      const { status } = await db
+        .selectFrom('reports')
+        .select('status')
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+      expect(status).toBe('reviewed');
+      await expect(noticesOf(caller)).resolves.toEqual([]);
+
+      await expect(safety.reviewReport(randomUUID())).resolves.toBe(
+        'not_found',
+      );
     });
   });
 

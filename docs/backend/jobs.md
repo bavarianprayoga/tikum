@@ -70,7 +70,7 @@ await boss.upsert('session-confirmation-deadline', { session_id, expected_at: de
 | [`session-start`](#session-start) | Publishing. Never moved: a new start time is an important edit and creates a new session | `start_time` | Cancel sessions still under the minimum |
 | [`session-end`](#session-end) | Publishing | `end_time` | `confirmed` → `finished` |
 | [`session-reminder`](#session-reminder) | Publishing; deadline edit | deadline − 3 h, start − 24 h, start − 1 h | Reminder notifications |
-| [`notification-delivery`](#notification-delivery) | Every notification insert | Immediately | Push (FCM) for one notification |
+| [`notification-delivery`](#notification-delivery) | Every insert of a notification whose type is pushed | Immediately | Push (FCM) for one notification |
 | [`chat-message-push`](#chat-message-push) | Every text message insert (not system messages) | Immediately | Push to room members who don't have it muted |
 | [`storage-orphans`](#storage-orphans) | `boss.schedule` (cron) | Daily, 03:00 Asia/Jakarta | Remove unreferenced uploads |
 
@@ -143,7 +143,7 @@ Type `session_reminder`, settings type `reminders`. Instants already in the past
 
 ### `notification-delivery`
 
-Created in the same transaction as the `notifications` row, data `{ notification_id }`. Sends push according to the recipient's settings. Details: [notifications.md § Push](notifications.md#push-fcm).
+Created in the same transaction as the `notifications` row, data `{ notification_id }`, for a type with "Push: yes" ([notifications.md § Types](notifications.md#types)); a feed-only type gets none. Sends push according to the recipient's settings. Details: [notifications.md § Push](notifications.md#push-fcm).
 
 ### `chat-message-push`
 

@@ -899,6 +899,20 @@
         ]
       }
     },
+    "/v1/me/password-changed": {
+      "post": {
+        "operationId": "MeController_passwordChanged",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Me"
+        ]
+      }
+    },
     "/v1/me/device-token": {
       "put": {
         "operationId": "MeController_registerDeviceToken",

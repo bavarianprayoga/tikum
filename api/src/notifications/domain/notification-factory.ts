@@ -39,7 +39,13 @@ export type SessionEvent =
 export type FriendEvent =
   { type: 'friend_request' } | { type: 'friend_accepted' };
 
-export type NoticeEvent = SessionEvent | FriendEvent;
+/** An account notice of the System tab (notifications.md § Types): no session, no actor. */
+export type SystemEvent =
+  | { type: 'password_changed' }
+  | { type: 'report_reviewed' }
+  | { type: 'terms_updated' };
+
+export type NoticeEvent = SessionEvent | FriendEvent | SystemEvent;
 
 export type Notice =
   | (SessionEvent & {
@@ -50,7 +56,8 @@ export type Notice =
   | (FriendEvent & {
       /** The requester, or the user who accepted. */
       actorId: string;
-    });
+    })
+  | (SystemEvent & { actorId: null });
 
 export interface Recipient {
   id: string;
@@ -112,6 +119,10 @@ function render(
     return `${actorName} sent you a friend request.`;
   if (notice.type === 'friend_accepted')
     return `${actorName} accepted your friend request.`;
+  if (notice.type === 'password_changed')
+    return "You're signed out on your other devices.";
+  if (notice.type === 'report_reviewed') return "We've reviewed your report.";
+  if (notice.type === 'terms_updated') return 'Tap to read what changed.';
   const { session: s } = notice;
   switch (notice.type) {
     case 'session_updated':

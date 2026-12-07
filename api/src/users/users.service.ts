@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { paginate } from '../common/pagination.js';
 import type { Database } from '../database/executor.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { ParticipantsService } from '../participants/participants.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { DeviceTokenRepository } from './data/device-token.repository.js';
@@ -42,6 +43,7 @@ export class UsersService {
     private readonly uploads: UploadsService,
     private readonly participants: ParticipantsService,
     private readonly authAdmin: AuthAdmin,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** `POST /me`: the profile, its interests and the default notification settings. */
@@ -128,6 +130,22 @@ export class UsersService {
   ): Promise<NotificationSetting[]> {
     await this.notificationSettings.upsert(this.db, userId, settings);
     return this.notificationSettings.list(this.db, userId);
+  }
+
+  /**
+   * `POST /me/password-changed`: a `password_changed` notice. Supabase Auth
+   * changes the password, so the app reports it; a repeat call adds another.
+   */
+  async passwordChanged(userId: string): Promise<void> {
+    await this.db
+      .transaction()
+      .execute((trx) =>
+        this.notifications.notify(
+          trx,
+          { type: 'password_changed', actorId: null },
+          [userId],
+        ),
+      );
   }
 
   /** `GET /users`: one page of the search. */

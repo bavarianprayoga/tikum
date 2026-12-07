@@ -60,6 +60,39 @@ export class ReportRepository {
   }
 
   /**
+   * Marks a `pending` report `reviewed`. Returns its reporter and whether
+   * their profile is live; `undefined` when no pending report has the id.
+   */
+  markReviewed(db: Executor, id: string) {
+    return db
+      .with('reviewed', (qb) =>
+        qb
+          .updateTable('reports')
+          .set({ status: 'reviewed' })
+          .where('id', '=', id)
+          .where('status', '=', 'pending')
+          .returning('reporter_id'),
+      )
+      .selectFrom('reviewed as r')
+      .innerJoin('profiles as p', 'p.id', 'r.reporter_id')
+      .select([
+        'r.reporter_id',
+        (eb) => eb('p.deleted_at', 'is', null).as('reporter_live'),
+      ])
+      .executeTakeFirst();
+  }
+
+  /** Whether a report with the id exists, whatever its status. */
+  async exists(db: Executor, id: string): Promise<boolean> {
+    const row = await db
+      .selectFrom('reports')
+      .select('id')
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  /**
    * Whether the reporter may see the user, as on `GET /users/{id}`: a live
    * profile that hasn't blocked the reporter. A user the reporter blocked
    * can still be reported.
