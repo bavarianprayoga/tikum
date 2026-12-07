@@ -1697,10 +1697,7 @@ void main() {
           'Terms & privacy policy updated · 1w ago',
         ],
       );
-      expect(
-        system.items.first.content,
-        "We've taken action on the host you reported.",
-      );
+      expect(system.items.first.content, "We've reviewed your report.");
       expect(system.items.first.isRead, isFalse);
 
       final read = TikumNotification.fromJson(

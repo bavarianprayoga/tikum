@@ -15,8 +15,8 @@
   {"id": "n-kevin-accepted", "user_id": "u-alvin", "session_id": null, "actor_id": "u-kevin", "type": "friend_accepted", "content": "Accepted your friend request.", "is_read": true, "sent_at": "2025-11-11T19:00:00+07:00"},
   {"id": "n-sari-accepted", "user_id": "u-alvin", "session_id": null, "actor_id": "u-sari", "type": "friend_accepted", "content": "Accepted your friend request.", "is_read": true, "sent_at": "2025-11-07T19:00:00+07:00"},
 
-  {"id": "n-report-reviewed", "user_id": "u-alvin", "session_id": null, "actor_id": null, "type": "report_reviewed", "content": "We've taken action on the host you reported.", "is_read": false, "sent_at": "2025-11-13T18:00:00+07:00"},
-  {"id": "n-password-changed", "user_id": "u-alvin", "session_id": null, "actor_id": null, "type": "password_changed", "content": "Reset it in Settings if this wasn't you.", "is_read": true, "sent_at": "2025-11-11T10:00:00+07:00"},
+  {"id": "n-report-reviewed", "user_id": "u-alvin", "session_id": null, "actor_id": null, "type": "report_reviewed", "content": "We've reviewed your report.", "is_read": false, "sent_at": "2025-11-13T18:00:00+07:00"},
+  {"id": "n-password-changed", "user_id": "u-alvin", "session_id": null, "actor_id": null, "type": "password_changed", "content": "You're signed out on your other devices.", "is_read": true, "sent_at": "2025-11-11T10:00:00+07:00"},
   {"id": "n-message-request-removed", "user_id": "u-alvin", "session_id": null, "actor_id": null, "type": "message_request_removed", "content": "It broke the community rules.", "is_read": true, "sent_at": "2025-11-09T12:00:00+07:00"},
   {"id": "n-terms-updated", "user_id": "u-alvin", "session_id": null, "actor_id": null, "type": "terms_updated", "content": "Tap to read what changed.", "is_read": true, "sent_at": "2025-11-07T12:00:00+07:00"}
 ]

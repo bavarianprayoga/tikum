@@ -2,7 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tikum/core/api/tikum_api.dart' show connectionErrorMessage;
+import 'package:tikum/core/api/tikum_api.dart'
+    show
+        ApiTransport,
+        TikumApiException,
+        apiTransportProvider,
+        connectionErrorMessage;
 import 'package:tikum/features/auth/auth_gateway.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 
@@ -68,6 +73,25 @@ class FakeGateway implements AuthGateway {
 
   @override
   String? metadataUsername = 'dita.w';
+}
+
+/// The API stand-in: records each request, throws [failure] when set.
+class FakeTransport implements ApiTransport {
+  Object? failure;
+  final requests = <String>[];
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    requests.add('$method $path');
+    final f = failure;
+    if (f != null) throw f;
+    return null;
+  }
 }
 
 void main() {
@@ -216,6 +240,38 @@ void main() {
         weakPasswordMessage,
       );
       expect(gateway.calls, ['changePassword', 'changePassword']);
+    });
+
+    test('a changed password posts the System tab notice', () async {
+      final transport = FakeTransport();
+      container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(
+            () => AuthNotifier(const AuthState(signedIn: true), gateway),
+          ),
+          apiTransportProvider.overrideWithValue(transport),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      expect(
+        (await notifier().changePassword('oldpass12', 'newpass12')).isEmpty,
+        isTrue,
+      );
+      expect(transport.requests, ['POST /me/password-changed']);
+
+      // The password changed anyway, so a failed call still succeeds.
+      transport.failure = const TikumApiException(404, 'Not found');
+      expect(
+        (await notifier().changePassword('oldpass12', 'newpass12')).isEmpty,
+        isTrue,
+      );
+      expect(transport.requests, hasLength(2));
+
+      // No notice when Supabase Auth refused the change.
+      gateway.failure = AuthFailure.invalidCredentials;
+      await notifier().changePassword('wrongpass1', 'newpass12');
+      expect(transport.requests, hasLength(2));
     });
   });
 

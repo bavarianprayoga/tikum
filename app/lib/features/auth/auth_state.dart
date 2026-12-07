@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/push.dart' show pushServiceProvider;
-import '../../core/api/tikum_api.dart' show connectionErrorMessage;
+import '../../core/api/tikum_api.dart'
+    show apiTransportProvider, connectionErrorMessage;
 import 'auth_gateway.dart';
 
 /// Sign-in state: in memory on sample data, or Supabase Auth through an
@@ -268,10 +269,11 @@ class AuthNotifier extends Notifier<AuthState> {
     state = const AuthState();
   }
 
-  /// Changes the password: in Supabase Auth after checking [current]
-  /// (architecture.md § Authentication; the API has no password route). On
-  /// sample data any current password of 8+ characters is accepted and
-  /// nothing is stored. Returns the errors; all null on success.
+  /// Changes the password: in Supabase Auth after checking [current], then
+  /// `POST /me/password-changed` for the System tab notice (architecture.md
+  /// § Authentication; the API never sees the password). On sample data any
+  /// current password of 8+ characters is accepted and nothing is stored.
+  /// Returns the errors; all null on success.
   Future<PasswordChangeErrors> changePassword(
     String current,
     String next,
@@ -307,6 +309,16 @@ class AuthNotifier extends Notifier<AuthState> {
         ),
         _ => const PasswordChangeErrors(form: authFailedMessage),
       };
+    }
+    // me.md § POST /me/password-changed. The transport, not apiProvider:
+    // that one watches this provider, which Riverpod refuses as circular.
+    // The password has changed already, so a failure still reports success.
+    try {
+      await ref
+          .read(apiTransportProvider)
+          ?.request('POST', '/me/password-changed');
+    } on Object catch (_) {
+      // No notice; the change stands.
     }
     return const PasswordChangeErrors();
   }
