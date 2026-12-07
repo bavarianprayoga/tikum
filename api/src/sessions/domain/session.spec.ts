@@ -898,3 +898,24 @@ describe('Session', () => {
     });
   });
 });
+
+// Basis path tests (white-box): the IDs match the independent paths in the
+// test plan. Paths already run by the tests above are not repeated here.
+describe('white-box: feePerPerson (FP)', () => {
+  const splitTotal = {
+    feeType: 'split_total' as const,
+    feeAmount: 500000,
+    minParticipants: 5,
+    maxParticipants: 10,
+    joinedCount: 3,
+    reservedSlots: 0,
+  };
+
+  it('FP-4 split_total without a minimum has no share yet', () => {
+    expect(feePerPerson({ ...splitTotal, minParticipants: null })).toBeNull();
+  });
+
+  it('FP-5 split_total with a minimum but no maximum has no share yet', () => {
+    expect(feePerPerson({ ...splitTotal, maxParticipants: null })).toBeNull();
+  });
+});
