@@ -135,7 +135,7 @@ Tabel 3.39 ("Pengingat"): three hours before the confirmation deadline, and 24 h
 | `start_24h` | `start_time − 24 h` | Host and joined participants | `confirmed`, or `open` and not under the minimum after its deadline |
 | `start_1h` | `start_time − 1 h` | Host and joined participants | As `start_24h` |
 
-"Under the minimum after its deadline" is `open`, `now ≥ confirmation_deadline` and `joined_count + reserved_slots < min_participants`. With the default deadline (`start_time − 1 h`), `start_1h` and the deadline job are due at the same instant and may run in either order, so the condition doesn't depend on the deadline job having run.
+"Under the minimum after its deadline" is `open`, `now ≥ confirmation_deadline` and `joined_count + reserved_slots < min_participants`. With a deadline of `start_time − 1 h` (the default for a session published less than 48 h ahead), `start_1h` and the deadline job are due at the same instant and may run in either order, so the condition doesn't depend on the deadline job having run.
 
 Type `session_reminder`, settings type `reminders`. Instants already in the past when the session is published aren't scheduled, and neither is a deadline reminder whose new instant has passed when the deadline is edited: a deadline less than 3 hours away gets no deadline reminder. Recipients are read when the job runs, so someone who joins after the reminder was due doesn't get it. A reminder that runs more than 15 minutes late (the API was down) is dropped instead of delivered out of context.
 

@@ -109,6 +109,17 @@ const HOUR_MS = 60 * 60 * 1000;
  */
 const ATTENDANCE_WINDOW_MS = 48 * HOUR_MS;
 
+/**
+ * The deadline when none is given (sessions.md § Validation for `status:
+ * "open"`): 24 h before a start at least 48 h after `now`, which leaves a day
+ * to join, else 1 h before the start.
+ */
+function defaultDeadline(start: Date, now: Date): Date {
+  const lead =
+    start.getTime() - now.getTime() >= 48 * HOUR_MS ? 24 * HOUR_MS : HOUR_MS;
+  return new Date(start.getTime() - lead);
+}
+
 /** `cancel_reason` of a system cancellation (database.md § sessions). */
 export const UNDER_MINIMUM = 'under_minimum';
 
@@ -653,7 +664,7 @@ export class Session {
     );
     next.coverPhotoPath = cover;
     if (next.confirmationDeadline === null && next.startTime !== null)
-      next.confirmationDeadline = new Date(next.startTime.getTime() - HOUR_MS);
+      next.confirmationDeadline = defaultDeadline(next.startTime, rules.now);
     check(next, rules, 'publish');
     this.state.status = 'rescheduled';
     return new Session(next);
@@ -790,9 +801,7 @@ export class Session {
       next.status = 'open';
       next.joinedCount = 1;
       if (next.confirmationDeadline === null && next.startTime !== null)
-        next.confirmationDeadline = new Date(
-          next.startTime.getTime() - HOUR_MS,
-        );
+        next.confirmationDeadline = defaultDeadline(next.startTime, rules.now);
     }
     check(next, rules, publish ? 'publish' : 'draft');
     this.state = next;
@@ -822,9 +831,7 @@ export class Session {
     if (fields.confirmationDeadline === null)
       fields = {
         ...fields,
-        confirmationDeadline: new Date(
-          this.state.startTime!.getTime() - HOUR_MS,
-        ),
+        confirmationDeadline: defaultDeadline(this.state.startTime!, rules.now),
       };
 
     const changed = FIELDS.filter(

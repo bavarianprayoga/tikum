@@ -75,7 +75,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Replaces a session with a new one and invites its participants: [`POST /sessions/{id}/reschedule`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#post-sessionsidreschedule) (UC-07). The pre-request script publishes a session of its own, so the request runs on its own and again without a reset. The body is the under-minimum sheet's: new times only. After an `IMPORTANT_CHANGE` from **Update session**, the app sends the edited fields instead. Omitted fields are copied from the old session, except `confirmation_deadline`, which defaults to the new `start_time − 1 h`. The old session becomes `rescheduled` with its chat archived, and its joined participants get a `reschedule` invitation to the new one.
+  Replaces a session with a new one and invites its participants: [`POST /sessions/{id}/reschedule`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#post-sessionsidreschedule) (UC-07). The pre-request script publishes a session of its own, so the request runs on its own and again without a reset. The body is the under-minimum sheet's: new times only. After an `IMPORTANT_CHANGE` from **Update session**, the app sends the edited fields instead. Omitted fields are copied from the old session, except `confirmation_deadline`, which defaults for the new `start_time`: 24 h before it when it's at least 48 h away, else 1 h. The old session becomes `rescheduled` with its chat archived, and its joined participants get a `reschedule` invitation to the new one.
 
   | Status | `code` | When |
   | --- | --- | --- |
