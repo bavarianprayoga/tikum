@@ -12,9 +12,14 @@ part 'sample_social.dart';
 
 typedef _Row = Map<String, Object?>;
 
-/// Error text when a new start time is not after now (create, reschedule).
-const String pastTimeMessage =
-    'This time has already passed. Pick a time after now.';
+/// Error text when a new start time is less than 1 hour away (create,
+/// edit, reschedule): the API's `start_time ≥ now + 1 h` (sessions.md).
+const String startTooSoonMessage =
+    'Pick a start time at least 1 hour from now.';
+
+/// [start] is less than 1 hour from now, so the API rejects it.
+bool isStartTooSoon(DateTime start) =>
+    start.isBefore(tikumNow().add(const Duration(hours: 1)));
 
 /// The `sessions` columns a host may send in POST /sessions and
 /// PATCH /sessions/{id} (host_id, status bookkeeping and created_at are set
@@ -58,10 +63,12 @@ const Set<String> _intColumns = {
   'reserved_slots',
 };
 
-/// Edits of an existing session that are saved in place (Figma 10a).
+/// Edits of an existing session that are saved in place (Figma 10a), unless
+/// a number moves the important way (`_importantColumns`).
 const Set<String> _inPlaceColumns = {
   'name',
   'description',
+  'custom_category',
   'cover_photo_path',
   'location_note',
   'fee_amount',
@@ -76,7 +83,6 @@ const Set<String> _inPlaceColumns = {
 /// switching fee_type to `free`, which is saved in place.
 const Set<String> _newSessionColumns = {
   'category_id',
-  'custom_category',
   'area_id',
   'place_name',
   'address',
@@ -1326,9 +1332,7 @@ class SampleBackend {
   /// The checks of the create form (Figma 6a) for a session that is
   /// published (status open), in the order of the form.
   void _validateForPublish(_Row row) {
-    if (row['name'] == null) {
-      throw const TikumApiException(422, 'Give your session a name');
-    }
+    _checkName(row);
     final categoryId = row['category_id'];
     if (categoryId == null || !_categories.any((c) => c['id'] == categoryId)) {
       throw const TikumApiException(
@@ -1336,6 +1340,7 @@ class SampleBackend {
         'Choose a category so people can find it',
       );
     }
+    _checkCustomCategory(row);
     final areaId = row['area_id'];
     if (row['place_name'] == null ||
         areaId == null ||
@@ -1343,8 +1348,8 @@ class SampleBackend {
       throw const TikumApiException(422, 'Add where the session happens');
     }
     final start = _t(row['start_time']);
-    if (!start.isAfter(tikumNow())) {
-      throw const TikumApiException(422, pastTimeMessage);
+    if (isStartTooSoon(start)) {
+      throw const TikumApiException(422, startTooSoonMessage);
     }
     if (!_t(row['end_time']).isAfter(start)) {
       throw const TikumApiException(
@@ -1352,17 +1357,8 @@ class SampleBackend {
         'The end time must be after the start time.',
       );
     }
-    final min = _int(row['min_participants']);
+    _checkMinMax(row);
     final max = _int(row['max_participants']);
-    if (min < 1) {
-      throw const TikumApiException(422, 'The minimum must be at least 1.');
-    }
-    if (min > max) {
-      throw const TikumApiException(
-        422,
-        "The minimum can't be more than the maximum.",
-      );
-    }
     final reserved = _int(row['reserved_slots']);
     if (reserved < 0 || reserved >= max) {
       throw const TikumApiException(
@@ -1379,9 +1375,7 @@ class SampleBackend {
         'fee_type must be free, per_person or split_total.',
       );
     }
-    if (feeType != 'free' && _int(row['fee_amount']) <= 0) {
-      throw const TikumApiException(422, 'Enter a price above Rp0.');
-    }
+    _checkFee(row);
     if (!const ['open', 'request', 'friend_only'].contains(row['privacy'])) {
       throw const TikumApiException(
         422,
@@ -1389,6 +1383,71 @@ class SampleBackend {
       );
     }
     _checkDeadline(row);
+  }
+
+  // The `open` rules that also hold for an edit (sessions.md § Validation).
+
+  void _checkName(_Row row) {
+    final name = row['name'] as String?;
+    if (name == null || name.isEmpty) {
+      throw const TikumApiException(422, 'Give your session a name');
+    }
+    if (name.length > 80) {
+      throw const TikumApiException(422, 'Use 80 characters or fewer.');
+    }
+  }
+
+  /// Required (1–30 characters) for Others, null for any other category.
+  void _checkCustomCategory(_Row row) {
+    final others = _categories.any(
+      (c) => c['id'] == row['category_id'] && c['slug'] == 'others',
+    );
+    final custom = row['custom_category'] as String?;
+    if (others && (custom == null || custom.isEmpty || custom.length > 30)) {
+      throw const TikumApiException(
+        422,
+        'Name the activity in 1 to 30 characters.',
+      );
+    }
+    if (!others && custom != null) {
+      throw const TikumApiException(
+        422,
+        'custom_category is only for the Others category.',
+      );
+    }
+  }
+
+  /// 2 ≤ min ≤ max ≤ 100.
+  void _checkMinMax(_Row row) {
+    final min = _int(row['min_participants']);
+    final max = _int(row['max_participants']);
+    if (min < 2) {
+      throw const TikumApiException(422, 'The minimum must be at least 2.');
+    }
+    if (max > 100) {
+      throw const TikumApiException(422, 'The maximum is 100.');
+    }
+    if (min > max) {
+      throw const TikumApiException(
+        422,
+        "The minimum can't be more than the maximum.",
+      );
+    }
+  }
+
+  /// Free ⇒ 0, otherwise at least Rp1.000.
+  void _checkFee(_Row row) {
+    final fee = _int(row['fee_amount']);
+    if (row['fee_type'] == 'free') {
+      if (fee != 0) {
+        throw const TikumApiException(
+          422,
+          'fee_amount must be 0 for a free session.',
+        );
+      }
+    } else if (fee < 1000) {
+      throw const TikumApiException(422, 'Enter a price of at least Rp1.000.');
+    }
   }
 
   _Row _hostRow(String id) {
@@ -1495,10 +1554,9 @@ class SampleBackend {
   ///
   /// Draft: any column; `status: open` publishes it (with the create
   /// checks); any other `status` is a 400 (sessions.md § Drafts).
-  /// Published: only the in-place edits of Figma 10a. The price and the
-  /// minimum can only decrease, the maximum and reserved spots can only
-  /// increase. Changing a "NEW SESSION" field is a 422 (use reschedule),
-  /// except switching the fee type to free.
+  /// Published: an important change (`_isImportant`) saves nothing and is a
+  /// 409 IMPORTANT_CHANGE (use reschedule); regular edits are saved in place
+  /// after the `open` checks.
   _Row _patchSession(String id, _Row body) {
     final row = _hostRow(id);
     final now = jakartaIso(tikumNow());
@@ -1539,20 +1597,7 @@ class SampleBackend {
         }
         continue;
       }
-      if (_newSessionColumns.contains(key)) {
-        final value = _normalize(key, body[key]);
-        if (_same(key, value, row[key])) continue;
-        if (key == 'fee_type' && value == 'free') {
-          copy['fee_type'] = 'free';
-          continue;
-        }
-        throw const TikumApiException(
-          422,
-          'Changing the category, time, location, fee type or privacy '
-          'creates a new session. Use reschedule.',
-        );
-      }
-      if (_inPlaceColumns.contains(key)) {
+      if (_newSessionColumns.contains(key) || _inPlaceColumns.contains(key)) {
         copy[key] = _normalize(key, body[key]);
       }
     }
@@ -1566,44 +1611,20 @@ class SampleBackend {
     ]) {
       copy[key] ??= row[key];
     }
-    if (copy['fee_type'] == 'free') copy['fee_amount'] = 0;
-
-    if (copy['name'] == null) {
-      throw const TikumApiException(422, 'Give your session a name');
-    }
-    if (copy['fee_type'] != 'free') {
-      final fee = _int(copy['fee_amount']);
-      if (fee > _int(row['fee_amount'])) {
-        throw const TikumApiException(422, 'The price can only decrease.');
-      }
-      if (fee <= 0) {
-        throw const TikumApiException(
-          422,
-          'Enter a price above Rp0, or switch the fee type to Free.',
-        );
-      }
-    }
-    final min = _int(copy['min_participants']);
-    final max = _int(copy['max_participants']);
-    final reserved = _int(copy['reserved_slots']);
-    if (min > _int(row['min_participants'])) {
-      throw const TikumApiException(422, 'The minimum can only decrease.');
-    }
-    if (min < 1) {
-      throw const TikumApiException(422, 'The minimum must be at least 1.');
-    }
-    if (max < _int(row['max_participants'])) {
-      throw const TikumApiException(422, 'The maximum can only increase.');
-    }
-    if (reserved < _int(row['reserved_slots'])) {
-      throw const TikumApiException(422, 'Reserved spots can only increase.');
-    }
-    if (min > max) {
+    if (body.keys.any((key) => _isImportant(key, copy, row))) {
       throw const TikumApiException(
-        422,
-        "The minimum can't be more than the maximum.",
+        409,
+        'These changes create a new session.',
+        code: 'IMPORTANT_CHANGE',
       );
     }
+
+    _checkName(copy);
+    _checkCustomCategory(copy);
+    _checkFee(copy);
+    _checkMinMax(copy);
+    final max = _int(copy['max_participants']);
+    final reserved = _int(copy['reserved_slots']);
     if (_joinedUserIds(id).length + reserved > max) {
       throw const TikumApiException(
         422,
@@ -1621,6 +1642,22 @@ class SampleBackend {
     row.addAll(copy);
     row['updated_at'] = now;
     return _sessionJson(row);
+  }
+
+  /// A change participants didn't agree to (sessions.md § Published
+  /// sessions, api/src/sessions/domain/session.ts). A field sent with its
+  /// current value is unchanged.
+  bool _isImportant(String key, _Row after, _Row before) {
+    if (_same(key, after[key], before[key])) return false;
+    int n(_Row r) => _int(r[key]);
+    return switch (key) {
+      'fee_type' => after[key] != 'free',
+      'fee_amount' => n(after) > n(before),
+      'max_participants' || 'reserved_slots' => n(after) < n(before),
+      'min_participants' =>
+        n(after) > n(before) || after['fee_type'] == 'split_total',
+      _ => _newSessionColumns.contains(key),
+    };
   }
 
   /// DELETE /sessions/{id}: drafts only. Returns the POST /sessions body
@@ -1651,8 +1688,8 @@ class SampleBackend {
       throw const TikumApiException(422, 'Pick a new start time.');
     }
     final start = _t(startValue);
-    if (!start.isAfter(tikumNow())) {
-      throw const TikumApiException(422, pastTimeMessage);
+    if (isStartTooSoon(start)) {
+      throw const TikumApiException(422, startTooSoonMessage);
     }
     final duration = _t(old['end_time']).difference(_t(old['start_time']));
     final now = jakartaIso(tikumNow());

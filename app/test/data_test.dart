@@ -717,7 +717,31 @@ void main() {
           '/sessions',
           body: {...newSession, 'start_time': '2025-11-14T08:00:00+07:00'},
         ),
-        apiError(422, 'This time has already passed. Pick a time after now.'),
+        apiError(422, startTooSoonMessage),
+      );
+      // Sample now is Fri 14 Nov 19:30: 20:00 is less than 1 hour away.
+      await expectLater(
+        api.post(
+          '/sessions',
+          body: {
+            ...newSession,
+            'start_time': '2025-11-14T20:00:00+07:00',
+            'end_time': '2025-11-14T22:00:00+07:00',
+          },
+        ),
+        apiError(422, startTooSoonMessage),
+      );
+      await expectLater(
+        api.post('/sessions', body: {...newSession, 'min_participants': 1}),
+        apiError(422, 'The minimum must be at least 2.'),
+      );
+      await expectLater(
+        api.post('/sessions', body: {...newSession, 'fee_amount': 500}),
+        apiError(422, 'Enter a price of at least Rp1.000.'),
+      );
+      await expectLater(
+        api.post('/sessions', body: {...newSession, 'category_id': 7}),
+        apiError(422, 'Name the activity in 1 to 30 characters.'),
       );
     });
 
@@ -857,7 +881,7 @@ void main() {
             'end_time': '2025-11-14T21:00:00+07:00',
           },
         ),
-        apiError(422, 'This time has already passed. Pick a time after now.'),
+        apiError(422, startTooSoonMessage),
       );
       expect((await getSession('s17')).status, 'open');
     });
@@ -881,29 +905,43 @@ void main() {
     });
 
     test(
-      'in-place edits follow the only-decrease / only-increase rules',
+      'important edits answer 409 IMPORTANT_CHANGE, regular ones save',
       () async {
         Future<Object?> edit(Map<String, Object?> body) =>
             api.patch('/sessions/s19', body: body);
+        for (final body in <Map<String, Object?>>[
+          {'fee_amount': 70000},
+          {'min_participants': 5},
+          {'max_participants': 5},
+          {'reserved_slots': 0},
+          {'start_time': '2025-11-23T10:00:00+07:00'},
+          {'fee_type': 'split_total', 'fee_amount': 240000},
+        ]) {
+          await expectLater(
+            edit(body),
+            throwsA(
+              isA<TikumApiException>()
+                  .having((e) => e.statusCode, 'statusCode', 409)
+                  .having((e) => e.code, 'code', 'IMPORTANT_CHANGE'),
+            ),
+            reason: '$body',
+          );
+        }
         await expectLater(
-          edit({'fee_amount': 70000}),
-          apiError(422, 'The price can only decrease.'),
+          edit({'min_participants': 1}),
+          apiError(422, 'The minimum must be at least 2.'),
         );
         await expectLater(
-          edit({'min_participants': 5}),
-          apiError(422, 'The minimum can only decrease.'),
+          edit({'max_participants': 101}),
+          apiError(422, 'The maximum is 100.'),
         );
         await expectLater(
-          edit({'max_participants': 5}),
-          apiError(422, 'The maximum can only increase.'),
+          edit({'fee_amount': 500}),
+          apiError(422, 'Enter a price of at least Rp1.000.'),
         );
         await expectLater(
-          edit({'reserved_slots': 0}),
-          apiError(422, 'Reserved spots can only increase.'),
-        );
-        await expectLater(
-          edit({'start_time': '2025-11-23T10:00:00+07:00'}),
-          apiError(422),
+          edit({'fee_type': 'free'}),
+          apiError(422, 'fee_amount must be 0 for a free session.'),
         );
         final updated = Session.fromJson(
           asJson(
@@ -919,7 +957,9 @@ void main() {
         expect(updated.feeAmount, 50000);
         expect(updated.maxParticipants, 8);
         expect(updated.reservedSlots, 2);
-        final free = Session.fromJson(asJson(await edit({'fee_type': 'free'})));
+        final free = Session.fromJson(
+          asJson(await edit({'fee_type': 'free', 'fee_amount': 0})),
+        );
         expect(free.isFree, isTrue);
         expect(free.feeAmount, 0);
       },

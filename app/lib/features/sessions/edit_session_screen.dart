@@ -21,12 +21,15 @@ import 'host_pickers.dart';
 import 'location_screens.dart' show PickedLocation;
 
 const String _newTag = 'NEW SESSION';
+const String _newSessionHint = 'This change creates a new session';
 const List<String> _feeTypes = ['free', 'per_person', 'split_total'];
 const List<String> _privacies = ['open', 'request', 'friend_only'];
 
 /// Edit session (Figma 10a / 10e / 10b). Fields under "Saved in place" are
-/// PATCHed; changing a field tagged NEW SESSION asks to create a new session
-/// (reschedule) and re-invites the participants.
+/// PATCHed; changing a field tagged NEW SESSION, or moving a number the
+/// important way (a higher price or minimum, a lower maximum or fewer
+/// reserved spots), asks to create a new session (reschedule) and re-invites
+/// the participants.
 class EditSessionScreen extends ConsumerWidget {
   const EditSessionScreen({super.key, required this.sessionId});
 
@@ -134,15 +137,13 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
 
   // ------------------------------------------------------------ changes
 
-  /// Edits that need a new session (POST /sessions/{id}/reschedule).
-  /// Switching the fee type to Free is saved in place.
+  /// Edits that need a new session (POST /sessions/{id}/reschedule): the
+  /// important changes of sessions.md § Published sessions. Switching the
+  /// fee type to Free is saved in place.
   Map<String, Object?> _newSessionChanges() {
     final o = _o;
     final m = <String, Object?>{};
     if (_category.id != o.category.id) m['category_id'] = _category.id;
-    if (_customCategory != o.customCategory) {
-      m['custom_category'] = _customCategory;
-    }
     if (_placeName != o.placeName ||
         _address != o.address ||
         _area.id != o.area.id) {
@@ -160,10 +161,30 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       m['fee_amount'] = _int(_price) ?? 0;
     }
     if (_privacy != o.privacy) m['privacy'] = _privacy;
+    final price = _int(_price);
+    if (_feeType != 'free' &&
+        _feeType == o.feeType &&
+        price != null &&
+        price > o.feeAmount) {
+      m['fee_amount'] = price;
+    }
+    final min = _int(_min);
+    if (min != null &&
+        (min > o.minParticipants ||
+            (min < o.minParticipants && _feeType == 'split_total'))) {
+      m['min_participants'] = min;
+    }
+    final max = _int(_max);
+    if (max != null && max < o.maxParticipants) m['max_participants'] = max;
+    final reserved = _int(_reserved);
+    if (reserved != null && reserved < o.reservedSlots) {
+      m['reserved_slots'] = reserved;
+    }
     return m;
   }
 
-  /// Edits saved with PATCH /sessions/{id}.
+  /// Every other edit, saved with PATCH /sessions/{id} when there is no
+  /// important change (the reschedule body carries them too).
   Map<String, Object?> _inPlaceChanges() {
     final o = _o;
     final m = <String, Object?>{};
@@ -171,7 +192,13 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     if (name != o.name) m['name'] = name;
     final description = _description.text.trim();
     if (description != o.description) m['description'] = description;
-    if (_feeType == 'free' && !o.isFree) m['fee_type'] = 'free';
+    if (_customCategory != o.customCategory) {
+      m['custom_category'] = _customCategory;
+    }
+    if (_feeType == 'free' && !o.isFree) {
+      m['fee_type'] = 'free';
+      m['fee_amount'] = 0;
+    }
     if (_feeType != 'free' && _feeType == o.feeType) {
       final price = _int(_price);
       if (price != null && price != o.feeAmount) m['fee_amount'] = price;
@@ -193,23 +220,24 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     return m;
   }
 
-  /// Field errors, keyed by field. Price and minimum can only decrease,
-  /// maximum and reserved spots can only increase.
+  /// Field errors, keyed by field: the rules the API checks on the edited
+  /// session (sessions.md § Validation for `status: "open"`).
   bool _validate({required bool newSession}) {
     final o = _o;
     final e = <String, String>{};
     final now = tikumNow();
 
-    if (_name.text.trim().isEmpty) e['name'] = 'Give your session a name';
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      e['name'] = 'Give your session a name';
+    } else if (name.length > 80) {
+      e['name'] = 'Use 80 characters or fewer';
+    }
 
     if (_feeType != 'free') {
       final price = _int(_price);
-      if (price == null || price <= 0) {
-        e['price'] = 'Enter a price above Rp0';
-      } else if (_feeType == o.feeType && price > o.feeAmount) {
-        e['price'] =
-            'The price can only decrease '
-            '(was ${formatRupiahShort(o.feeAmount)})';
+      if (price == null || price < 1000) {
+        e['price'] = 'Enter a price of at least Rp1.000';
       }
     }
 
@@ -218,21 +246,15 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     final reserved = _int(_reserved);
     if (min == null) {
       e['min'] = 'Enter a number';
-    } else if (min > o.minParticipants) {
-      e['min'] = 'Can only decrease (was ${o.minParticipants})';
-    } else if (min < 1) {
-      e['min'] = 'The minimum must be at least 1';
+    } else if (min < 2) {
+      e['min'] = 'The minimum must be at least 2';
     }
     if (max == null) {
       e['max'] = 'Enter a number';
-    } else if (max < o.maxParticipants) {
-      e['max'] = 'Can only increase (was ${o.maxParticipants})';
+    } else if (max > 100) {
+      e['max'] = 'The maximum is 100';
     }
-    if (reserved == null) {
-      e['reserved'] = 'Enter a number';
-    } else if (reserved < o.reservedSlots) {
-      e['reserved'] = 'Can only increase (was ${o.reservedSlots})';
-    }
+    if (reserved == null) e['reserved'] = 'Enter a number';
     if (min != null &&
         max != null &&
         !e.containsKey('min') &&
@@ -243,16 +265,26 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     if (max != null &&
         reserved != null &&
         !e.containsKey('max') &&
-        !e.containsKey('reserved') &&
-        o.joinedCount + reserved > max) {
-      e['reserved'] = 'Not enough free spots for that many reserved spots';
+        !e.containsKey('reserved')) {
+      // The new session starts with only the host joined.
+      if (newSession && reserved > max - 1) {
+        e['reserved'] =
+            'Reserved spots must leave room for you and other participants';
+      } else if (!newSession && o.joinedCount + reserved > max) {
+        e['reserved'] = 'Not enough free spots for that many reserved spots';
+      }
     }
 
-    if (_category.slug == 'others' && _activity.text.trim().isEmpty) {
-      e['activity'] = 'Name the activity, e.g. Camping';
+    if (_category.slug == 'others') {
+      final activity = _activity.text.trim();
+      if (activity.isEmpty) {
+        e['activity'] = 'Name the activity, e.g. Camping';
+      } else if (activity.length > 30) {
+        e['activity'] = 'Use 30 characters or fewer';
+      }
     }
     if (!_end.isAfter(_start)) e['end'] = 'Must be after the start time';
-    if (newSession && !_start.isAfter(now)) e['start'] = pastTimeMessage;
+    if (newSession && isStartTooSoon(_start)) e['start'] = startTooSoonMessage;
 
     final deadlineChanged = _deadlineHours != _originalDeadlineHours;
     final deadline = _start.subtract(Duration(hours: _deadlineHours));
@@ -456,6 +488,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     final muted11 = TikumText.body11.copyWith(color: context.colors.inkMuted);
     final minText = _min.text.trim();
     final minForText = minText.isEmpty ? '${_o.minParticipants}' : minText;
+    final important = _newSessionChanges();
+    String? hint(String column) =>
+        important.containsKey(column) ? _newSessionHint : null;
 
     return Scaffold(
       appBar: const TikumPageHeader(
@@ -474,7 +509,8 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
               title: 'Participants are notified of every change',
               body:
                   'Fields marked NEW SESSION create a new session and '
-                  're-invite everyone.',
+                  're-invite everyone. So do a higher price, a higher '
+                  'minimum, a lower maximum and fewer reserved spots.',
             ),
             const Padding(
               padding: EdgeInsets.only(top: 8),
@@ -500,8 +536,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                 hint: 'e.g. 50000',
                 controller: _price,
                 keyboardType: TextInputType.number,
-                helperText: _feeType == _o.feeType ? 'Can only decrease' : null,
+                helperText: _feeType == _o.feeType ? hint('fee_amount') : null,
                 errorText: e['price'],
+                onChanged: (_) => setState(() {}),
               ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -511,7 +548,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                     label: 'Min participants',
                     controller: _min,
                     keyboardType: TextInputType.number,
-                    helperText: 'Can only decrease',
+                    helperText: hint('min_participants'),
                     errorText: e['min'],
                     onChanged: (_) => setState(() {}),
                   ),
@@ -522,8 +559,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                     label: 'Max participants',
                     controller: _max,
                     keyboardType: TextInputType.number,
-                    helperText: 'Can only increase (was ${_o.maxParticipants})',
+                    helperText: hint('max_participants'),
                     errorText: e['max'],
+                    onChanged: (_) => setState(() {}),
                   ),
                 ),
               ],
@@ -532,8 +570,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
               label: 'Reserved spots',
               controller: _reserved,
               keyboardType: TextInputType.number,
-              helperText: 'Can only increase',
+              helperText: hint('reserved_slots'),
               errorText: e['reserved'],
+              onChanged: (_) => setState(() {}),
             ),
             TikumToggleRow(
               label: 'Auto-cancel if under minimum',
@@ -564,11 +603,11 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
             if (_category.slug == 'others')
               TikumTextField(
                 label: 'Activity',
-                tagLabel: _newTag,
                 hint: 'e.g. Camping',
                 controller: _activity,
                 helperText:
-                    'Shown instead of Others on cards and the session page',
+                    'Shown instead of Others on cards and the session page. '
+                    'Saved in place.',
                 errorText: e['activity'],
               ),
             Row(

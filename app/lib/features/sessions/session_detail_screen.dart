@@ -18,6 +18,7 @@ import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
 import '../users/report_sheet.dart';
 import 'host_session_view.dart';
+import 'location_screens.dart' show sessionLocationRow;
 
 /// Session details, participant view (Figma 9a-9ab). A host sees
 /// [HostSessionView] ("Your session", milestone 3) instead.
@@ -745,11 +746,7 @@ class _SessionDetailBody extends ConsumerWidget {
           title: sessionRangeLabel(s),
           detail: _calendarDetail(s, v),
         ),
-        TikumInfoRow(
-          icon: TikumIcons.pin,
-          title: s.placeName,
-          detail: _venueDetail(s),
-        ),
+        sessionLocationRow(s, areaLine: _venueDetail(s)),
         TikumInfoRow(
           icon: TikumIcons.user,
           title: hostedByLabel(s),

@@ -572,20 +572,29 @@ class TikumSessionCard extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// 18px icon + title (Medium 15) + optional detail (Regular 13 Ink muted).
+/// With [onTap] the row is a button.
 class TikumInfoRow extends StatelessWidget {
   const TikumInfoRow({
     super.key,
     required this.icon,
     required this.title,
     this.detail,
+    this.onTap,
   });
 
   final TikumIcons icon;
   final String title;
   final String? detail;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final row = _row(context);
+    if (onTap == null) return row;
+    return InkWell(onTap: onTap, child: row);
+  }
+
+  Widget _row(BuildContext context) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -18,6 +18,7 @@ import '../../core/widgets/rows.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
 import 'host_pickers.dart';
+import 'location_screens.dart' show sessionLocationRow;
 
 /// "Your session": the host's view of a session (Figma 9i upcoming, 9e
 /// under minimum after the deadline, 9u ongoing, 9w ended). Shown by
@@ -118,11 +119,7 @@ class HostSessionView extends ConsumerWidget {
           title: sessionRangeLabel(s),
           detail: _whenDetail(s),
         ),
-        TikumInfoRow(
-          icon: TikumIcons.pin,
-          title: s.placeName,
-          detail: s.area.nameWithCity,
-        ),
+        sessionLocationRow(s, areaLine: s.area.nameWithCity),
       ],
       filled: s.takenCount,
       max: s.maxParticipants,
@@ -284,7 +281,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
     _autoCancel = s.autoCancel;
   }
 
-  bool get _startPassed => !_start.isAfter(tikumNow());
+  bool get _startPassed => isStartTooSoon(_start);
 
   bool get _deadlinePassed =>
       !_start.subtract(Duration(hours: _deadlineHours)).isAfter(tikumNow());
@@ -391,7 +388,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                     child: HostPickerField(
                       label: 'New start',
                       value: dayTimeLabel(_start),
-                      errorText: _startPassed ? pastTimeMessage : null,
+                      errorText: _startPassed ? startTooSoonMessage : null,
                       onTap: _pickStart,
                     ),
                   ),
