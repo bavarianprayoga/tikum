@@ -12,7 +12,12 @@ import {
   type SessionState,
   type SessionStatus,
 } from '../domain/session.js';
-import { blockedEitherWay } from './session.query.js';
+import { blockedEitherWay, isFriend } from './session.query.js';
+
+/** The radius of `session_recommended` around the recipient's home district centre. */
+const RECOMMENDATION_METRES = 10_000;
+/** The most `session_recommended` a user gets in 24 hours. */
+const RECOMMENDATIONS_PER_DAY = 2;
 
 function point(location: LatLng | null) {
   return location === null
@@ -259,6 +264,59 @@ export class SessionRepository {
       .where('status', '=', status)
       .execute();
     return rows.map((r) => r.user_id);
+  }
+
+  /**
+   * Who hears about `session` as it's published (notifications.md §
+   * Recommendations): the `recommendations` toggle on, the category in
+   * their interests, the centre of their home district within 10 km of the
+   * venue, fewer than 2 recommendations in the last 24 hours, not deleted,
+   * not the host, not blocked either way, a friend of the host for a
+   * `friend_only` session, and not joined in the session a reschedule
+   * replaces (they're invited instead).
+   */
+  async recommendationRecipients(
+    db: Executor,
+    session: Session,
+  ): Promise<string[]> {
+    const { id, hostId, privacy } = session.toState();
+    const rows = await db
+      .selectFrom('sessions as s')
+      .innerJoin('user_interests as ui', 'ui.category_id', 's.category_id')
+      .innerJoin('profiles as p', 'p.id', 'ui.user_id')
+      .innerJoin('districts as d', 'd.code', 'p.home_district_code')
+      .innerJoin('notification_settings as ns', (join) =>
+        join
+          .onRef('ns.user_id', '=', 'p.id')
+          .on('ns.type', '=', 'recommendations')
+          .on('ns.is_enabled', '=', true),
+      )
+      .select('p.id')
+      .where('s.id', '=', id)
+      .where('p.id', '<>', hostId)
+      .where('p.deleted_at', 'is', null)
+      .where(
+        sql<boolean>`extensions.st_dwithin(d.center, s.location, ${RECOMMENDATION_METRES})`,
+      )
+      .where((eb) => eb.not(blockedEitherWay('p.id', hostId)))
+      .$if(privacy === 'friend_only', (q) => q.where(isFriend('p.id', hostId)))
+      .where(
+        sql<boolean>`not exists (
+          select 1 from participations op
+          where op.session_id = s.rescheduled_from_id
+            and op.user_id = p.id and op.status = 'joined'
+        )`,
+      )
+      // ponytail: two publishes at once can both see 1 and both notify; a per-user lock if that matters.
+      .where(
+        sql<boolean>`(
+          select count(*) from notifications n
+          where n.user_id = p.id and n.type = 'session_recommended'
+            and n.sent_at > now() - interval '1 day'
+        ) < ${RECOMMENDATIONS_PER_DAY}`,
+      )
+      .execute();
+    return rows.map((r) => r.id);
   }
 
   /**

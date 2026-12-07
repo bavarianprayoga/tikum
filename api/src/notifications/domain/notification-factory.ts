@@ -27,6 +27,7 @@ export type SessionEvent =
   | { type: 'request_approved' }
   | { type: 'request_rejected' }
   | { type: 'price_changed'; fee: number }
+  | { type: 'session_recommended' }
   | { type: 'invitation'; source: 'friend' }
   | {
       type: 'invitation';
@@ -162,6 +163,8 @@ function render(
       const fee = rupiah(notice.fee);
       return `${s.name} now costs ${fee} per person.`;
     }
+    case 'session_recommended':
+      return `New near you: ${s.name}, ${at(s.startTime)} at ${s.placeName}.`;
     case 'invitation': {
       if (notice.source === 'friend')
         return `${actorName} invited you to ${s.name}.`;

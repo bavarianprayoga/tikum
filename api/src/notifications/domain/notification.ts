@@ -22,6 +22,7 @@ export const TAB_TYPES = {
     'under_minimum',
     'invitation',
     'session_reminder',
+    'session_recommended',
   ],
   friends: ['friend_request', 'friend_accepted'],
   system: [
