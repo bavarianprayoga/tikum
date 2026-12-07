@@ -38,16 +38,6 @@ android {
         val localFile = rootProject.file("local.properties")
         if (localFile.exists()) localFile.inputStream().use { localProps.load(it) }
         manifestPlaceholders["MAPS_API_KEY"] = localProps.getProperty("MAPS_API_KEY", "")
-        // Invite links (https://<API host>/s/<id>) open the app. The host is
-        // API_URL's, from env.json, which Flutter passes to Gradle as base64
-        // dart-defines. Without it (sample mode) the filter matches nothing real.
-        val apiUrl = (project.findProperty("dart-defines") as String?)
-            ?.split(",")
-            ?.map { String(java.util.Base64.getDecoder().decode(it)) }
-            ?.firstOrNull { it.startsWith("API_URL=") }
-            ?.removePrefix("API_URL=")
-        manifestPlaceholders["INVITE_HOST"] =
-            apiUrl?.let { java.net.URI(it).host } ?: "tikum.invalid"
     }
 
     // Shared team key from android/key.properties (gitignored), so every

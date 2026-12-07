@@ -174,7 +174,7 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
         builder: (context, state) =>
             SessionDetailScreen(sessionId: state.pathParameters['id']!),
       ),
-      // Invite links (https://<API host>/s/<id>, tikum://app/s/<id>).
+      // Invite links: tikum://app/s/<id>, from the API's /s/<id> page.
       GoRoute(
         path: '/s/:id',
         redirect: (context, state) => '/session/${state.pathParameters['id']}',
