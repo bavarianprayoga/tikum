@@ -63,16 +63,30 @@ describe('NotificationFactory', () => {
     ).toEqual(['Badminton Doubles is confirmed for Mon 16 Nov at 00:30.']);
   });
 
-  it('tells the host the count and participants how long they can leave, 3 hours before the deadline', () => {
+  it('tells the host the count 3 hours before the deadline', () => {
     const notice: Notice = {
       type: 'session_reminder',
       kind: 'deadline_3h',
       session: SESSION,
       actorId: null,
     };
-    expect(contents(notice, [{ id: HOST }, USER])).toEqual([
+    expect(contents(notice, [{ id: HOST }])).toEqual([
       'Badminton Doubles has 3 of 5 minimum participants. The deadline is Sun 15 Nov at 19:00.',
-      'You can leave Badminton Doubles until Sun 15 Nov at 19:00.',
+    ]);
+  });
+
+  it("gives the participant's reason for leaving, none for a deleted account", () => {
+    const left = (reason: string | null): Notice => ({
+      type: 'participant_left',
+      reason,
+      session: SESSION,
+      actorId: USER.id,
+    });
+    expect(contents(left('Misclick'), [{ id: HOST }], 'Bima')).toEqual([
+      'Bima left Badminton Doubles. Reason: Misclick',
+    ]);
+    expect(contents(left(null), [{ id: HOST }], 'Bima')).toEqual([
+      'Bima left Badminton Doubles.',
     ]);
   });
 

@@ -69,7 +69,7 @@ await boss.upsert('session-confirmation-deadline', { session_id, expected_at: de
 | [`session-confirmation-deadline`](#session-confirmation-deadline) | Publishing a session; deadline edit | `confirmation_deadline` | Expire pending requests; confirm, auto-cancel or alert the host |
 | [`session-start`](#session-start) | Publishing. Never moved: a new start time is an important edit and creates a new session | `start_time` | Cancel sessions still under the minimum |
 | [`session-end`](#session-end) | Publishing | `end_time` | `confirmed` → `finished` |
-| [`session-reminder`](#session-reminder) | Publishing; deadline edit | deadline − 3 h, start − 24 h, start − 1 h | Reminder notifications |
+| [`session-reminder`](#session-reminder) | Publishing; deadline edit | deadline − 3 h, start − 72 h, start − 24 h, start − 1 h, end | Reminder notifications |
 | [`notification-delivery`](#notification-delivery) | Every insert of a notification whose type is pushed | Immediately | Push (FCM) for one notification |
 | [`chat-message-push`](#chat-message-push) | Every text message insert (not system messages) | Immediately | Push to room members who don't have it muted |
 | [`storage-orphans`](#storage-orphans) | `boss.schedule` (cron) | Daily, 03:00 Asia/Jakarta | Remove unreferenced uploads |
@@ -115,7 +115,7 @@ Tabel 3.39 ("Pemeriksaan tenggat konfirmasi"). Request expiry runs first, in the
 | below minimum, `auto_cancel = true` | `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message ([chats.md § System messages](api/chats.md#system-messages)) | Joined participants and host: `session_cancelled` |
 | below minimum, `auto_cancel = false` | stays `open` | Host: `under_minimum` (needs action: reschedule or cancel; with no action by the start, [`session-start`](#session-start) cancels) |
 
-After the deadline nobody can join or leave ([participation.md](api/participation.md)), so `filled` can only change through the host's regular edits (more `reserved_slots`, a lower `min_participants`). A regular edit on an `open` session after its deadline that brings `filled` to the minimum confirms the session in the same transaction. The joined participants then get the confirmation `session_updated` instead of the edit's, and the host, who made the edit, gets none. If that edit lands before the deadline job runs (the job is retrying, or the edit came within the polling interval), the job finds the session `confirmed` and runs steps 1 and 2 only, so the pending requests still expire.
+After the deadline nobody can join ([participation.md](api/participation.md)), so `filled` only rises through the host's regular edits (more `reserved_slots`, a lower `min_participants`). Participants can still leave until the start, which lowers it; a `confirmed` session stays `confirmed` ([participation.md § POST /sessions/{id}/leave](api/participation.md#post-sessionsidleave)). A regular edit on an `open` session after its deadline that brings `filled` to the minimum confirms the session in the same transaction. The joined participants then get the confirmation `session_updated` instead of the edit's, and the host, who made the edit, gets none. If that edit lands before the deadline job runs (the job is retrying, or the edit came within the polling interval), the job finds the session `confirmed` and runs steps 1 and 2 only, so the pending requests still expire.
 
 ### `session-start`
 
@@ -127,15 +127,17 @@ Tabel 3.39 ("Penyelesaian sesi"). At `end_time`, `confirmed` → `finished`. No 
 
 ### `session-reminder`
 
-Tabel 3.39 ("Pengingat"): three hours before the confirmation deadline, and 24 hours and one hour before the start. The deadline reminder comes while participants can still leave and the host can still invite or approve; the start reminders reduce no-shows. Data: `{ session_id, expected_at, kind }`.
+Tabel 3.39 ("Pengingat"): three hours before the confirmation deadline for the host, three days, one day and one hour before the start (H-3, H-1 and the day itself) for the host and the joined participants, and at the end for the host. The deadline reminder comes while the host can still invite or approve; the start reminders reduce no-shows and remind participants who changed their mind to leave, which they can until the start; the end reminder asks the host to mark attendance. Data: `{ session_id, expected_at, kind }`.
 
 | `kind` | When | Recipients | Condition at run time |
 | --- | --- | --- | --- |
-| `deadline_3h` | `confirmation_deadline − 3 h` | Host ("3 of 4 minimum joined") and joined participants ("You can leave until then") | `open` |
-| `start_24h` | `start_time − 24 h` | Host and joined participants | `confirmed`, or `open` and not under the minimum after its deadline |
-| `start_1h` | `start_time − 1 h` | Host and joined participants | As `start_24h` |
+| `deadline_3h` | `confirmation_deadline − 3 h` | Host ("3 of 4 minimum joined") | `open` |
+| `start_72h` | `start_time − 72 h` | Host and joined participants | `confirmed`, or `open` and not under the minimum after its deadline |
+| `start_24h` | `start_time − 24 h` | Host and joined participants | As `start_72h` |
+| `start_1h` | `start_time − 1 h` | Host and joined participants | As `start_72h` |
+| `attendance` | `end_time` | Host | `confirmed` or `finished`, and a joined participant other than the host has no attendance mark |
 
-"Under the minimum after its deadline" is `open`, `now ≥ confirmation_deadline` and `joined_count + reserved_slots < min_participants`. With a deadline of `start_time − 1 h` (the default for a session published less than 48 h ahead), `start_1h` and the deadline job are due at the same instant and may run in either order, so the condition doesn't depend on the deadline job having run.
+"Under the minimum after its deadline" is `open`, `now ≥ confirmation_deadline` and `joined_count + reserved_slots < min_participants`. With a deadline of `start_time − 1 h` (the default for a session published less than 48 h ahead), `start_1h` and the deadline job are due at the same instant and may run in either order, so the condition doesn't depend on the deadline job having run. `attendance` and [`session-end`](#session-end) are due at the same instant too, so it accepts either status. A host who marked everyone during the session gets no `attendance` reminder.
 
 Type `session_reminder`, settings type `reminders`. Instants already in the past when the session is published aren't scheduled, and neither is a deadline reminder whose new instant has passed when the deadline is edited: a deadline less than 3 hours away gets no deadline reminder. Recipients are read when the job runs, so someone who joins after the reminder was due doesn't get it. A reminder that runs more than 15 minutes late (the API was down) is dropped instead of delivered out of context.
 

@@ -167,9 +167,9 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 404 | `PROFILE_NOT_FOUND` | `GET /me` before onboarding. |
 | 409 | `PROFILE_EXISTS` | `POST /me` when the profile already exists. |
 | 409 | `USERNAME_TAKEN` | Username already in use (case-insensitive). |
-| 409 | `SESSION_NOT_JOINABLE` | Session is a draft, cancelled, rescheduled, finished or already started. Leaving answers it for a session that isn't `open` or `confirmed`. |
+| 409 | `SESSION_NOT_JOINABLE` | Session is a draft, cancelled, rescheduled, finished or already started. Leaving answers it too. |
 | 409 | `SESSION_FULL` | No free spots: `joined_count + reserved_slots >= max_participants`. |
-| 409 | `DEADLINE_PASSED` | The confirmation deadline has passed (join, leave, approve, invite). |
+| 409 | `DEADLINE_PASSED` | The confirmation deadline has passed (join, approve, invite). |
 | 409 | `REQUEST_REJECTED` | The host rejected the caller's earlier request for this session. |
 | 409 | `REQUEST_NOT_PENDING` | The join, friend or message request is no longer pending. |
 | 409 | `HOST_CANNOT_LEAVE` | Hosts cancel their session instead of leaving it. |

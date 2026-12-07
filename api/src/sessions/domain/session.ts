@@ -126,8 +126,14 @@ export const UNDER_MINIMUM = 'under_minimum';
 /** `cancel_reason` of a session cancelled because its host deleted their account (me.md § DELETE /me). */
 export const ACCOUNT_DELETED = 'account_deleted';
 
-/** `session-reminder` kinds and how long before their instant they're due (jobs.md § session-reminder). */
-export const REMINDER_KINDS = ['deadline_3h', 'start_24h', 'start_1h'] as const;
+/** `session-reminder` kinds (jobs.md § session-reminder). */
+export const REMINDER_KINDS = [
+  'deadline_3h',
+  'start_72h',
+  'start_24h',
+  'start_1h',
+  'attendance',
+] as const;
 export type ReminderKind = (typeof REMINDER_KINDS)[number];
 
 /** A reminder that runs later than this after its instant (the API was down) is dropped. */
@@ -526,23 +532,20 @@ export class Session {
 
   /**
    * A joined participant leaves: allowed on an `open` or `confirmed`
-   * session (a cancelled or rescheduled one keeps its participants and its
-   * archived chat), before the deadline only (participation.md § POST
-   * /sessions/{id}/leave). Returns whether `fee_per_person.current` rose,
-   * which only happens on `split_total`.
+   * session before its start (a cancelled or rescheduled one keeps its
+   * participants and its archived chat), after the deadline too
+   * (participation.md § POST /sessions/{id}/leave). Returns whether
+   * `fee_per_person.current` rose, which only happens on `split_total`.
    */
   release(now: Date): boolean {
-    if (this.state.status !== 'open' && this.state.status !== 'confirmed')
-      throw new SessionNotJoinable();
-    if (now >= this.state.confirmationDeadline!) throw new DeadlinePassed();
+    if (!this.isBeforeStart(now)) throw new SessionNotJoinable();
     return this.releaseSpot();
   }
 
   /**
    * A joined participant's spot freed without the leave rules: their
-   * account was deleted (me.md § DELETE /me), which also ends a
-   * participation after the deadline. Returns whether
-   * `fee_per_person.current` rose.
+   * account was deleted (me.md § DELETE /me), and the caller picked the
+   * upcoming sessions. Returns whether `fee_per_person.current` rose.
    */
   releaseSpot(): boolean {
     const before = this.feePerPerson!.current;
@@ -581,14 +584,18 @@ export class Session {
 
   /** The instant a reminder of `kind` is due (jobs.md § session-reminder). */
   reminderAt(kind: ReminderKind): Date {
-    const { startTime, confirmationDeadline } = this.state;
+    const { startTime, endTime, confirmationDeadline } = this.state;
     switch (kind) {
       case 'deadline_3h':
         return new Date(confirmationDeadline!.getTime() - 3 * HOUR_MS);
+      case 'start_72h':
+        return new Date(startTime!.getTime() - 72 * HOUR_MS);
       case 'start_24h':
         return new Date(startTime!.getTime() - 24 * HOUR_MS);
       case 'start_1h':
         return new Date(startTime!.getTime() - HOUR_MS);
+      case 'attendance':
+        return endTime!;
     }
   }
 
@@ -729,6 +736,8 @@ export class Session {
    * Whether a `session-reminder` of `kind` scheduled for `expectedAt` is
    * still due at `now` (jobs.md § session-reminder): not stale, at most 15
    * minutes late, and the session in the status the reminder needs.
+   * `attendance` also needs a participant without a mark, which the job
+   * reads.
    */
   isReminderDue(kind: ReminderKind, expectedAt: Date, now: Date): boolean {
     if (expectedAt.getTime() !== this.reminderAt(kind).getTime()) return false;
@@ -736,6 +745,9 @@ export class Session {
       return false;
     const { status, confirmationDeadline, minParticipants } = this.state;
     if (kind === 'deadline_3h') return status === 'open';
+    // session-end is due at the same instant and may run first.
+    if (kind === 'attendance')
+      return status === 'confirmed' || status === 'finished';
     // Under the minimum after its deadline: the deadline job may not have run
     // yet when start_1h is due at the same instant.
     const underMinimum =

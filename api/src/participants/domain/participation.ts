@@ -1,4 +1,4 @@
-import { DomainError } from '../../common/domain-error.js';
+import { DomainError, ValidationFailed } from '../../common/domain-error.js';
 import type { Session } from '../../sessions/domain/session.js';
 
 export type ParticipationStatus =
@@ -113,12 +113,21 @@ export class Participation {
 
   /**
    * `POST /sessions/{id}/leave`, after `Session.checkLeave`: a joined
-   * participant leaves before the deadline (`left`); a pending request is
-   * withdrawn (the row is deleted); any other status changes nothing.
+   * participant leaves before the start with a `reason` (`left`); a pending
+   * request is withdrawn (the row is deleted); any other status changes
+   * nothing.
    */
-  leave(session: Session, now: Date): LeaveOutcome {
+  leave(session: Session, now: Date, reason: string | undefined): LeaveOutcome {
     switch (this.state.status) {
       case 'joined': {
+        if (reason === undefined)
+          throw new ValidationFailed([
+            {
+              path: ['reason'],
+              code: 'custom',
+              message: 'A reason is required to leave a session',
+            },
+          ]);
         const priceRose = session.release(now);
         this.state.status = 'left';
         return { change: 'left', priceRose };
@@ -132,7 +141,7 @@ export class Participation {
 
   /**
    * `DELETE /me` (me.md): in an upcoming `open` or `confirmed` session, a
-   * `joined` participation becomes `left` whatever the deadline, with the
+   * `joined` participation becomes `left` without a reason, with the
    * outcome `leave` has, and a `pending` request becomes `left` too
    * (`withdrawn`, which notifies nobody). Any other status changes nothing.
    */

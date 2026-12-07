@@ -251,6 +251,27 @@ export class SessionRepository {
     return row !== undefined;
   }
 
+  /**
+   * Whether a joined participant other than the host has no attendance mark
+   * (`attended` null), for the `attendance` reminder.
+   */
+  async hasUnmarkedAttendance(
+    db: Executor,
+    sessionId: string,
+  ): Promise<boolean> {
+    const row = await db
+      .selectFrom('participations as p')
+      .innerJoin('sessions as s', 's.id', 'p.session_id')
+      .select('p.user_id')
+      .where('p.session_id', '=', sessionId)
+      .where('p.status', '=', 'joined')
+      .whereRef('p.user_id', '<>', 's.host_id')
+      .where('p.attended', 'is', null)
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   /** User ids of the session's participations in `status` (`joined` includes the host). */
   async participantIds(
     db: Executor,

@@ -8,7 +8,7 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import { ApiBody, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import {
@@ -29,11 +29,13 @@ import {
   decideRequestSchema,
   invitationsResponseSchema,
   inviteSchema,
+  leaveSessionSchema,
   participantsResponseSchema,
   recordAttendanceSchema,
   userIdParamSchema,
   type DecideRequestBody,
   type InviteBody,
+  type LeaveSessionBody,
   type RecordAttendanceBody,
 } from './participant.schemas.js';
 
@@ -58,12 +60,14 @@ export class ParticipantsController {
 
   @Post('leave')
   @HttpCode(200)
+  @ApiBody({ required: false })
   @ApiOkResponse({ standardSchema: sessionSchema })
   async leave(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Body({ schema: leaveSessionSchema }) body: LeaveSessionBody,
   ) {
-    const session = await this.participants.leave(user.id, id);
+    const session = await this.participants.leave(user.id, id, body?.reason);
     return presentSession(session, this.uploads);
   }
 
