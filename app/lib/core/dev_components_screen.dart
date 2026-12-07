@@ -1418,7 +1418,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         icon: TikumIcons.shieldCheck,
         title: 'Report reviewed',
         time: '1d ago',
-        message: "We've taken action on the host you reported.",
+        message: "We've reviewed your report.",
         unread: true,
         onTap: () => _toast('System notification tapped'),
       ),
@@ -1426,7 +1426,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         icon: TikumIcons.key,
         title: 'Password changed',
         time: '3d ago',
-        message: "Reset it in Settings if this wasn't you.",
+        message: "You're signed out on your other devices.",
         onTap: () => _toast('System notification tapped'),
       ),
       TikumNotificationCard.friend(

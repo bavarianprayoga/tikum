@@ -1699,7 +1699,7 @@ void main() {
       );
       expect(
         system.items.first.content,
-        "We've taken action on the host you reported.",
+        "We've reviewed your report.",
       );
       expect(system.items.first.isRead, isFalse);
 

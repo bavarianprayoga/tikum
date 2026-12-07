@@ -51,7 +51,7 @@ abstract interface class AuthGateway {
   Future<void> signOut();
 
   /// Changes the signed-in user's password (architecture.md §
-  /// Authentication: `auth.updateUser`; the API has no password route).
+  /// Authentication: `auth.updateUser`; the API never sees the password).
   /// [currentPassword] is checked first with a sign-in as the current
   /// user's email. Throws [AuthFailure]: [AuthFailure.invalidCredentials]
   /// for a wrong current password, [AuthFailure.weakPassword].
