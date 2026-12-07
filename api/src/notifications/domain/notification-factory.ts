@@ -19,11 +19,13 @@ export type SessionEvent =
   | { type: 'under_minimum' }
   | {
       type: 'session_reminder';
-      kind: 'deadline_3h' | 'start_24h' | 'start_1h';
+      kind:
+        'deadline_3h' | 'start_72h' | 'start_24h' | 'start_1h' | 'attendance';
     }
   | { type: 'join_request' }
   | { type: 'participant_joined' }
-  | { type: 'participant_left' }
+  /** `reason`: the participant's, `null` when their account was deleted. */
+  | { type: 'participant_left'; reason: string | null }
   | { type: 'request_approved' }
   | { type: 'request_rejected' }
   | { type: 'price_changed'; fee: number }
@@ -111,11 +113,7 @@ function at(instant: Date): string {
  * Renders `content` (docs/backend/notifications.md § Content templates). The
  * text is written once, when the row is created.
  */
-function render(
-  notice: Notice,
-  recipient: Recipient,
-  actorName: string | null,
-): string {
+function render(notice: Notice, actorName: string | null): string {
   if (notice.type === 'friend_request')
     return `${actorName} sent you a friend request.`;
   if (notice.type === 'friend_accepted')
@@ -139,22 +137,24 @@ function render(
     case 'session_reminder':
       switch (notice.kind) {
         case 'deadline_3h':
-          if (recipient.id === s.hostId)
-            return `${s.name} has ${s.filled} of ${s.minParticipants} minimum participants. The deadline is ${at(s.confirmationDeadline)}.`;
-          return `You can leave ${s.name} until ${at(s.confirmationDeadline)}.`;
+          return `${s.name} has ${s.filled} of ${s.minParticipants} minimum participants. The deadline is ${at(s.confirmationDeadline)}.`;
+        case 'start_72h':
         case 'start_24h':
           return `${s.name} starts ${at(s.startTime)}.`;
         case 'start_1h': {
           const time = TIME.format(s.startTime);
           return `${s.name} starts at ${time} at ${s.placeName}.`;
         }
+        case 'attendance':
+          return `Mark who came to ${s.name}.`;
       }
     case 'join_request':
       return `${actorName} asked to join ${s.name}.`;
     case 'participant_joined':
       return `${actorName} joined ${s.name}.`;
     case 'participant_left':
-      return `${actorName} left ${s.name}.`;
+      if (notice.reason === null) return `${actorName} left ${s.name}.`;
+      return `${actorName} left ${s.name}. Reason: ${notice.reason}`;
     case 'request_approved':
       return `Your request to join ${s.name} was approved.`;
     case 'request_rejected':
@@ -193,7 +193,7 @@ export class NotificationFactory {
       session_id: 'session' in notice ? notice.session.id : null,
       actor_id: notice.actorId,
       type: notice.type,
-      content: render(notice, recipient, actorName),
+      content: render(notice, actorName),
     }));
   }
 }

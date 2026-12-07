@@ -118,7 +118,8 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 | Location | Venue, then the address, kecamatan, city · distance, and the host's location note. Tapping it opens Google Maps: at the place for a searched venue (`place_id`), at the coordinates for a dropped pin ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)). |
 | Slots | Joined of maximum, reserved spots included: "4/6 joined · incl. 1 reserved · min 4". |
 | Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
-| Leave | Until the confirmation deadline. After it, the button becomes Contact host. |
+| Join | Join and Request to join open a confirmation page first, for free and paid sessions alike: the date and time, the venue, the fee (for Split total, the range and the current share) and a confirm button. |
+| Leave | Until the start, after the deadline too. Leave asks for a reason, which is required and goes to the host; any reason works, "misclick" included. Cancel request needs none. After the start, the button becomes Contact host. |
 | Replacement link | "Rescheduled from Sat 8 Nov ›" or "Replaces an earlier session ›" ([below](#rescheduled-or-replaced)). |
 | Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. |
 | Host actions | Edit session (before the start, not once cancelled or rescheduled), Manage participants, Cancel session (a reason is required and shown to participants; the chat becomes read-only), Reschedule (under the minimum after the deadline), Host again (after the end). |
@@ -151,7 +152,7 @@ The banner of a replaced session says what changed, e.g. "Dimas changed the venu
 - **Requests** (Request sessions): Approve and Reject until the confirmation deadline ("Approve before Sat 22 Nov, 09:00"), each with the requester's attendance record. Requests still pending at the deadline expire.
 - **Invite friends**, with the invite link. The link follows the privacy: on Open sessions it joins, on Request sessions it sends a request ("People who open it still need your approval"), and Friend only sessions have no link.
 - **Reserved spots** are listed under Joined ("1 reserved spot") and changed in Edit session.
-- **Mark no-show**, changeable until 48 hours after the end.
+- **Mark attendance** from the start until 48 hours after the end: the joined participants A–Z with Check all, all checked as came by default, so the host unchecks the no-shows. The reminder at the end opens it ([jobs.md § session-reminder](../backend/jobs.md#session-reminder)).
 
 Data: [participation.md](../backend/api/participation.md).
 

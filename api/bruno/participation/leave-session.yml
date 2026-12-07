@@ -6,6 +6,10 @@ info:
 http:
   method: POST
   url: "{{baseUrl}}/sessions/{{participationSessionId}}/leave"
+  body:
+    type: json
+    data: |-
+      { "reason": "Something came up at work." }
   auth:
     type: bearer
     token: "{{guestToken}}"
@@ -30,11 +34,12 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Leaves a session, or withdraws a request: [`POST /sessions/{id}/leave`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#post-sessionsidleave), response object [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session). Run **Approve request** first. The guest leaves: their chat membership is deleted with a `left_session` message, the host gets `participant_left`, and on this `split_total` session the remaining joined participants would get `price_changed` if their share rose (it doesn't here: the host alone is below the minimum of 2).
+  Leaves a session, or withdraws a request: [`POST /sessions/{id}/leave`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#post-sessionsidleave), response object [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session). Run **Approve request** first. The guest leaves with a reason, required for a joined participant until the start: their chat membership is deleted with a `left_session` message, the host gets `participant_left` with the reason, and on this `split_total` session the remaining joined participants would get `price_changed` if their share rose (it doesn't here: the host alone is below the minimum of 2).
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 200 | | `left`; a pending request withdrawn (`my_participation_status: null`); unchanged for anyone else |
+  | 200 | | `left`; a pending request withdrawn (`my_participation_status: null`, no body needed); unchanged for anyone else |
+  | 400 | `VALIDATION_FAILED` | A joined participant without `reason`, or `reason` empty or over 300 characters |
   | 404 | `NOT_FOUND` | No such session, someone else's draft, or a block |
-  | 409 | `DEADLINE_PASSED` | A joined participant after the confirmation deadline |
+  | 409 | `SESSION_NOT_JOINABLE` | A joined participant after the start, or the session isn't `open`/`confirmed` |
   | 409 | `HOST_CANNOT_LEAVE` | The caller hosts the session |

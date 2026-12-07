@@ -901,7 +901,9 @@ describe('Chats (e2e)', () => {
       const roomId = await sessionRoom(session.id);
       for (const user of [joiner, leaver])
         await as(user).post(`/v1/sessions/${session.id}/join`).expect(200);
-      await as(leaver).post(`/v1/sessions/${session.id}/leave`).expect(200);
+      await as(leaver)
+        .post(`/v1/sessions/${session.id}/leave`, { reason: 'Busy' })
+        .expect(200);
       await as(leaver).get(`/v1/chats/${roomId}`).expect(404);
 
       const { body } = await as(joiner).get(`/v1/chats/${roomId}`).expect(200);
