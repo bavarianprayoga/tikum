@@ -81,7 +81,7 @@ The emulator reaches the host machine at `10.0.2.2`. A physical device needs the
 
 ## Configuration
 
-`api/.env` is loaded by the `start`, `start:dev` and `start:debug` scripts through `nest start --env-file .env`. `start:prod` reads the process environment only.
+`api/.env` is loaded by the `start`, `start:dev` and `start:debug` scripts through `nest start --env-file .env`, and by `cli` through `node --env-file .env`. `start:prod` reads the process environment only.
 
 | Variable | Description |
 | --- | --- |
@@ -114,6 +114,29 @@ To call the API by hand, open `api/bruno` in Bruno and copy `api/bruno/.env.exam
 
 ```bash
 cd api/bruno && pnpm dlx @usebruno/cli run --env dev   # signs in, then runs every request
+```
+
+### Developer commands
+
+`api/src/cli.ts` runs the tasks that have no endpoint, because Tikum has no admin panel ([notifications.md § Types](docs/backend/notifications.md#types)). It creates the Nest application without initialising it, so no lifecycle hook runs: pg-boss doesn't start and no job worker registers. Their notices are feed-only and queue no job.
+
+| Command | Effects |
+| --- | --- |
+| `review-report <report_id>` | Marks a `pending` report `reviewed` and sends its reporter `report_reviewed`, unless their account is deleted. Prints `reviewed`, `already_reviewed` or `not_found`; exits with 1 on `not_found` or an id that isn't a UUID. |
+| `notify-terms-updated` | Sends `terms_updated` to every user whose account isn't deleted, in one transaction. Prints the number of users notified. |
+
+Locally, against the database in `api/.env` (the script builds first):
+
+```bash
+pnpm --filter api cli review-report <report_id>
+pnpm --filter api cli notify-terms-updated
+```
+
+On the server, inside the running API container, whose environment already holds the hosted configuration ([API image](#api-image-deployment)):
+
+```bash
+docker compose exec api node dist/cli.js review-report <report_id>
+docker compose exec api node dist/cli.js notify-terms-updated
 ```
 
 ### App

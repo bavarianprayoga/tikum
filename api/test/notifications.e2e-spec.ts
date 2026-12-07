@@ -521,6 +521,34 @@ describe('Notifications (e2e)', () => {
     });
   });
 
+  describe('POST /me/password-changed', () => {
+    it('adds a password_changed notice to the System tab', async () => {
+      const user = await onboarded();
+      await as(user).post('/v1/me/password-changed').expect(204);
+
+      const system = await feed(user, '?tab=system');
+      expect(system.items).toEqual([
+        {
+          id: expect.any(String),
+          type: 'password_changed',
+          tab: 'system',
+          content: "You're signed out on your other devices.",
+          is_read: false,
+          sent_at: expect.any(String),
+          session: null,
+          actor: null,
+          needs_action: false,
+          refs: {},
+        },
+      ]);
+      expect(system.unread_counts).toEqual({
+        sessions: 0,
+        friends: 0,
+        system: 1,
+      });
+    });
+  });
+
   describe('marking read', () => {
     async function seeded() {
       const user = await onboarded();
@@ -691,6 +719,19 @@ describe('Notifications (e2e)', () => {
           .execute(),
       ).resolves.toEqual([]);
       await expect(deliveryJobs(rolledBack)).resolves.toEqual([]);
+    });
+
+    it('queues no notification-delivery for a type that is never pushed', async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      const session = await create(host, { privacy: 'open' });
+      await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const joined = await notificationOf(host, 'participant_joined');
+      await expect(deliveryJobs(joined)).resolves.toEqual([]);
+
+      await as(guest).post('/v1/me/password-changed').expect(204);
+      const changed = await notificationOf(guest, 'password_changed');
+      await expect(deliveryJobs(changed)).resolves.toEqual([]);
     });
 
     it("pushes to each of the recipient's devices in the documented format", async () => {

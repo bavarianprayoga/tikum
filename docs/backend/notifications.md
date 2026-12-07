@@ -16,13 +16,13 @@ Tikum sends no email notifications: Firebase Cloud Messaging only sends push, an
 In the same transaction as the change that causes it:
 
 1. Insert the `notifications` row with `content` rendered from a template for the type.
-2. Enqueue `notification-delivery` with `{ notification_id }` in the same transaction ([jobs.md](jobs.md#notification-delivery)).
+2. Enqueue `notification-delivery` with `{ notification_id }` in the same transaction ([jobs.md](jobs.md#notification-delivery)), for a type that is pushed ("Push: yes" in [Types](#types)). A feed-only type gets no job.
 
 A rolled-back change therefore creates neither the row nor the push, and a retried request that changes nothing creates neither again ([conventions.md § Idempotency](api/conventions.md#idempotency-and-retries)).
 
 In the code, `NotificationsService.notify(trx, notice, userIds)` drops the actor, reads the recipients and the actor's display name in one query, renders the rows with `NotificationFactory` (`src/notifications/domain/notification-factory.ts`) and inserts them through `NotificationRepository.insert`, the only insert path.
 
-**Implementation status.** Step 1 is implemented for the types the session and participation endpoints and the session jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum`, `session_reminder`, `join_request`, `participant_joined`, `participant_left`, `request_approved`, `request_rejected`, `price_changed` and `invitation` (friend and reschedule invitations), and for `friend_request` and `friend_accepted`, which the friendship endpoints create ([api/social.md](api/social.md#post-friends)) without a session (`session_id` is `null`). Step 2 is implemented in `NotificationRepository.insert`, so every caller gets it: the insert returns the new ids and `JobScheduler.deliverNotifications` queues one `notification-delivery` job per row on the same transaction. The feed endpoints ([api/notifications.md](api/notifications.md)) are implemented in `NotificationsController`, with `NotificationQuery` (`src/notifications/data/notification.query.ts`) computing `needs_action` and `refs` in SQL on every read.
+**Implementation status.** Step 1 is implemented for the types the session and participation endpoints and the session jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum`, `session_reminder`, `join_request`, `participant_joined`, `participant_left`, `request_approved`, `request_rejected`, `price_changed` and `invitation` (friend and reschedule invitations), for `friend_request` and `friend_accepted`, which the friendship endpoints create ([api/social.md](api/social.md#post-friends)) without a session (`session_id` is `null`), and for the System types `password_changed`, `report_reviewed` and `terms_updated`, without a session or an actor. Step 2 is implemented in `NotificationRepository.insert`, so every caller gets it: the insert returns the new ids and types, and `JobScheduler.deliverNotifications` queues one `notification-delivery` job per row whose type `pushSettingsType` (`src/notifications/domain/push.ts`) maps to a settings type, on the same transaction. It isn't called when no row is pushed. The feed endpoints ([api/notifications.md](api/notifications.md)) are implemented in `NotificationsController`, with `NotificationQuery` (`src/notifications/data/notification.query.ts`) computing `needs_action` and `refs` in SQL on every read.
 
 The caller never notifies themselves. When the actor is also a recipient (a host cancelling their own session), the actor is skipped.
 
@@ -46,12 +46,19 @@ Settings types are the push toggles in [Settings](../frontend/app-structure.md#s
 | `session_reminder` | sessions | `reminders` | Host and joined participants | [Reminder jobs](jobs.md#session-reminder) | yes | — |
 | `friend_request` | friends | `invitations` | Addressee | A friend request is sent | yes | While the request is `pending` |
 | `friend_accepted` | friends | `invitations` | Requester | The request is accepted | yes | — |
-| `report_reviewed` | system | — | Reporter | *Reserved.* Needs the admin review tool (out of scope for v1) | — | — |
-| `password_changed` | system | — | The user | *Reserved.* Password changes happen in Supabase Auth, not the API | — | — |
+| `report_reviewed` | system | — | Reporter, unless their account is deleted | A developer marks the report reviewed: `cli.ts review-report` ([api/social.md § Reviewing reports](api/social.md#reviewing-reports)) | no | — |
+| `password_changed` | system | — | The user | [`POST /me/password-changed`](api/me.md#post-mepassword-changed), which the app calls after changing the password in Supabase Auth | no | — |
 | `message_request_removed` | system | — | Sender | *Reserved.* Not specified yet | — | — |
-| `terms_updated` | system | — | Everyone | *Reserved.* Needs an admin tool | — | — |
+| `terms_updated` | system | — | Every user whose account isn't deleted | A developer runs the broadcast: `cli.ts notify-terms-updated` | no | — |
 
-The System tab types come from the Notifications screen ([app-structure.md § Navigation](../frontend/app-structure.md#navigation)) and the app's mock data. They're in the `type` check constraint so the feed can show them, but no API code path creates them in v1.
+The System tab types come from the Notifications screen ([app-structure.md § Navigation](../frontend/app-structure.md#navigation)) and the app's mock data. They are account notices: `session_id` and `actor_id` are `null`, and none is pushed. Tikum has no moderation panel, so the development team reviews reports and announces terms changes with the commands of `src/cli.ts`, not with endpoints ([README.md § Developer commands](../../README.md#developer-commands)):
+
+| Command | Effects |
+| --- | --- |
+| `review-report <report_id>` | One transaction: `update reports set status = 'reviewed' where id = $1 and status = 'pending'`. When a row changed and the reporter's profile isn't deleted, the reporter gets `report_reviewed`. Prints `reviewed`, `already_reviewed` (no second notice) or `not_found` (exit code 1). A deleted reporter's report is still marked reviewed: account deletion deleted their notifications, and a new row would never be read. |
+| `notify-terms-updated` | One transaction: `terms_updated` to every profile with `deleted_at is null`, through `NotificationsService.notify` in chunks of 500 ids, so each recipients query stays bounded. A failed run creates nothing and can be rerun. Prints the number of users notified. |
+
+`message_request_removed` is in the `type` check constraint so the feed can show it, but nothing creates it. Removing a message request would need someone to find the ones that break the rules: Tikum has no automated message filtering, and the development team doesn't read message requests one by one. What removal would do to the room isn't specified either.
 
 "Push" is a proposal: every type the recipient has to act on or would want to know about away from the app, such as request approved, session cancelled and price changed. Joins and leaves only appear in the feed, because a host of a 20-person session would otherwise get 20 pushes. Whether these defaults hold is an [open item](../README.md#open-items).
 
@@ -93,6 +100,11 @@ The implemented templates (`{when}` is "Sun 15 Nov at 19:00", `{time}` the time 
 | `invitation` | `source = reschedule`, start time unchanged | {actor} replaced {old name} with a new session. |
 | `friend_request` | | {actor} sent you a friend request. |
 | `friend_accepted` | `PATCH /friends/{id}`, or a request back to the requester | {actor} accepted your friend request. |
+| `password_changed` | | You're signed out on your other devices. |
+| `report_reviewed` | | We've reviewed your report. |
+| `terms_updated` | | Tap to read what changed. |
+
+Supabase Auth revokes the user's other sessions when the password changes ([`User.UpdatePassword`](https://github.com/supabase/auth/blob/master/internal/models/user.go)). Their access tokens stay valid until they expire, then those devices are signed out, so `password_changed` is in practice read on the device that made the change.
 
 A reschedule invitation names the old session, which the invitee joined, and `{when}` is the new session's start; "rescheduled" is used only when the start moved ([app-structure.md § Rescheduled or replaced](../frontend/app-structure.md#rescheduled-or-replaced)). Its `session_id` is the new session.
 
@@ -123,7 +135,7 @@ Firebase Cloud Messaging through the [Firebase Admin SDK](https://firebase.googl
 3. Deletes tokens that answer `messaging/registration-token-not-registered` or `messaging/invalid-registration-token` ([FCM: error codes](https://firebase.google.com/docs/cloud-messaging/error-codes), [manage tokens](https://firebase.google.com/docs/cloud-messaging/manage-tokens)).
 4. Throws on `messaging/internal-error`, `messaging/server-unavailable` and quota errors, so pg-boss retries.
 
-Any other per-message error code is left alone: the token stays and the job succeeds. When step 4 throws, the tokens of step 3 are already deleted, and the retry sends to every remaining token again.
+Feed-only types get no job ([How a notification is created](#how-a-notification-is-created)); step 1 still checks the type, for jobs queued before that rule. Any other per-message error code is left alone: the token stays and the job succeeds. When step 4 throws, the tokens of step 3 are already deleted, and the retry sends to every remaining token again.
 
 In the code, `NotificationsService.deliver` is the handler and `NotificationsService.push` does steps 2–4 for both delivery jobs. The messages are built in `src/notifications/domain/push.ts` and sent through the `PushSender` port, whose adapter `FirebasePushSender` (`src/notifications/infra/`) creates the Firebase app from `FIREBASE_SERVICE_ACCOUNT` on the first send, so the API starts with any non-empty value ([architecture.md § Configuration](architecture.md#configuration)). Tests replace the port with a fake. A recipient without a `notification_settings` row for the settings type gets no push.
 

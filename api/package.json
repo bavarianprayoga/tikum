@@ -15,6 +15,7 @@
     "start:debug": "nest start --debug --watch --env-file .env",
     "start:prod": "node dist/main",
     "openapi": "nest build && node dist/openapi.js ../docs/backend/api/openapi.json",
+    "cli": "nest build && node --env-file .env dist/cli.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",

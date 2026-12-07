@@ -4,6 +4,7 @@ import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
 import { lockPair } from '../database/pair-lock.js';
 import { FriendshipRepository } from '../friends/data/friendship.repository.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { SessionsService } from '../sessions/sessions.service.js';
 import { UserNotFound } from '../users/domain/profile.js';
 import {
@@ -19,6 +20,9 @@ import {
   ReportTargetNotFound,
   type ReportTarget,
 } from './domain/report.js';
+
+/** What `reviewReport` did: `already_reviewed` sends no second notice. */
+export type ReviewOutcome = 'reviewed' | 'already_reviewed' | 'not_found';
 
 export interface ReportRequest {
   target: ReportTarget;
@@ -42,6 +46,7 @@ export class SafetyService {
     private readonly reports: ReportRepository,
     private readonly friendships: FriendshipRepository,
     private readonly sessions: SessionsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** `GET /blocks`: one page of the caller's blocks. */
@@ -107,6 +112,29 @@ export class SafetyService {
       if (request.blockUser)
         await this.apply(trx, Block.between(callerId, target.id));
       return { report: saved, created: !existing };
+    });
+  }
+
+  /**
+   * Marks a `pending` report `reviewed` and sends its reporter
+   * `report_reviewed` (social.md § Reviewing reports), run by `cli.ts
+   * review-report`. A deleted reporter gets no notice: deleting the account
+   * deleted their notifications.
+   */
+  reviewReport(id: string): Promise<ReviewOutcome> {
+    return this.db.transaction().execute(async (trx) => {
+      const reviewed = await this.reports.markReviewed(trx, id);
+      if (!reviewed)
+        return (await this.reports.exists(trx, id))
+          ? 'already_reviewed'
+          : 'not_found';
+      if (reviewed.reporter_live)
+        await this.notifications.notify(
+          trx,
+          { type: 'report_reviewed', actorId: null },
+          [reviewed.reporter_id],
+        );
+      return 'reviewed';
     });
   }
 

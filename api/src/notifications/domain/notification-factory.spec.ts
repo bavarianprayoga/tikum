@@ -145,4 +145,24 @@ describe('NotificationFactory', () => {
       'Tika accepted your friend request.',
     ]);
   });
+
+  it('writes system notices without a session or an actor', () => {
+    expect(
+      factory.build({ type: 'password_changed', actorId: null }, [USER], null),
+    ).toEqual([
+      {
+        user_id: USER.id,
+        session_id: null,
+        actor_id: null,
+        type: 'password_changed',
+        content: "You're signed out on your other devices.",
+      },
+    ]);
+    expect(contents({ type: 'report_reviewed', actorId: null })).toEqual([
+      "We've reviewed your report.",
+    ]);
+    expect(contents({ type: 'terms_updated', actorId: null })).toEqual([
+      'Tap to read what changed.',
+    ]);
+  });
 });
