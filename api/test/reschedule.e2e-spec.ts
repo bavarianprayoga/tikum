@@ -180,11 +180,15 @@ describe('Reschedule (e2e)', () => {
       .values({ blocker_id: blocker.id, blocked_id: blocked.id })
       .execute();
 
+  // session_recommended is left out: publishing sends it to whoever lives
+  // near PIN with the interest, including other files' users
+  // (notifications.e2e-spec.ts tests it on its own).
   const notificationsOf = (sessionId: string) =>
     db
       .selectFrom('notifications')
       .select(['user_id', 'actor_id', 'type', 'content'])
       .where('session_id', '=', sessionId)
+      .where('type', '<>', 'session_recommended')
       .orderBy('type')
       .orderBy('user_id')
       .execute();

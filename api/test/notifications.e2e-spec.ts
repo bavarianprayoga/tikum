@@ -668,11 +668,14 @@ describe('Notifications (e2e)', () => {
     const publish = (host: TestUser, overrides: object = {}) =>
       create(host, { ...venue, ...overrides });
 
-    /** A user interested in `category`, living in `district`, with the `recommendations` toggle. */
+    /**
+     * A user interested in `category`, living in `district`. Their
+     * `recommendations` toggle stays off, the default: it decides only the
+     * push.
+     */
     async function fan({
       category = 1,
       district = NEAR_DISTRICT,
-      enabled = true,
     } = {}): Promise<TestUser> {
       const user = await onboarded();
       await db
@@ -684,11 +687,6 @@ describe('Notifications (e2e)', () => {
         .set({ home_district_code: district })
         .where('id', '=', user.id)
         .execute();
-      await as(user)
-        .put('/v1/me/notification-settings', {
-          items: [{ type: 'recommendations', is_enabled: enabled }],
-        })
-        .expect(200);
       return user;
     }
 
@@ -703,11 +701,10 @@ describe('Notifications (e2e)', () => {
     const sessionsOf = async (user: TestUser) =>
       (await recommended(user)).map((n) => n.session_id);
 
-    it('tells nearby users with the interest and the toggle on, and not the others', async () => {
+    it('tells nearby users with the interest, toggle on or off, and not the others', async () => {
       const host = await onboarded();
       const near = await fan();
       const far = await fan({ district: FAR_DISTRICT });
-      const off = await fan({ enabled: false });
       const otherInterest = await fan({ category: 3 });
       const blocked = await fan();
       await db
@@ -726,7 +723,7 @@ describe('Notifications (e2e)', () => {
           ),
         },
       ]);
-      for (const user of [far, off, otherInterest, blocked, host])
+      for (const user of [far, otherInterest, blocked, host])
         expect(await recommended(user)).toEqual([]);
       const item = await itemOf(near, 'session_recommended');
       expect(item).toMatchObject({ tab: 'sessions', needs_action: false });
@@ -753,9 +750,9 @@ describe('Notifications (e2e)', () => {
 
     it('counts a reschedule, except for the participants it invites', async () => {
       const host = await onboarded();
-      const joined = await fan({ category: 5 });
-      const watcher = await fan({ category: 5 });
-      const session = await publish(host, { category_id: 5, privacy: 'open' });
+      const joined = await fan();
+      const watcher = await fan();
+      const session = await publish(host, { privacy: 'open' });
       await as(joined).post(`/v1/sessions/${session.id}/join`).expect(200);
 
       const start = new Date(Date.now() + 96 * HOUR);
