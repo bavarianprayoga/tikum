@@ -8,13 +8,14 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
-import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/rows.dart';
 import 'participant_avatars.dart';
 
-/// Mark attendance (Figma 11b): Came / No-show per participant (default
-/// Came), saved with PUT /sessions/{id}/attendance.
+/// Mark attendance: the joined participants A–Z, each checked (= came) by
+/// default, with Check all; saved with PUT /sessions/{id}/attendance. Figma
+/// 11b still shows Came / No-show toggles; app-structure.md § Manage
+/// participants wins.
 class MarkAttendanceScreen extends ConsumerStatefulWidget {
   const MarkAttendanceScreen({super.key, required this.sessionId});
 
@@ -72,10 +73,14 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
     final session = ref.watch(sessionProvider(widget.sessionId)).value;
     final async = ref.watch(participantsProvider(widget.sessionId));
     final participants = async.value;
-    final people = [
-      for (final e in participants?.joined ?? const <ParticipantEntry>[])
-        if (!e.isHost) e,
-    ];
+    final people =
+        [
+          for (final e in participants?.joined ?? const <ParticipantEntry>[])
+            if (!e.isHost) e,
+        ]..sort(
+          (a, b) =>
+              a.user.name.toLowerCase().compareTo(b.user.name.toLowerCase()),
+        );
 
     final Widget body;
     if (participants != null) {
@@ -87,12 +92,26 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
             const TikumNotice(
               tone: TikumTone.neutral,
               icon: TikumIcons.info,
-              title: "Mark anyone who didn't come",
+              title: "Uncheck anyone who didn't come",
               body:
                   'No-shows appear on their profile and you can change '
                   'them for 48 hours.',
             ),
             const SizedBox(height: 8),
+            if (people.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TikumTextButton(
+                  label: 'Check all',
+                  onPressed: _saving
+                      ? null
+                      : () => setState(() {
+                          for (final e in people) {
+                            _came[e.id] = true;
+                          }
+                        }),
+                ),
+              ),
             if (people.isEmpty)
               const TikumEmptyState(
                 icon: TikumIcons.users,
@@ -105,11 +124,14 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
                 avatarColor: avatarColorFor(e.id),
                 name: e.user.name,
                 subtitle: _subtitle(e),
-                trailing: TikumAttendanceToggle(
-                  cameSelected: _cameOf(e),
+                trailing: Checkbox(
+                  value: _cameOf(e),
+                  activeColor: context.colors.ink,
+                  checkColor: context.colors.onInk,
+                  semanticLabel: '${e.user.name} came',
                   onChanged: _saving
                       ? null
-                      : (came) => setState(() => _came[e.id] = came),
+                      : (came) => setState(() => _came[e.id] = came ?? true),
                 ),
               ),
           ],

@@ -322,9 +322,13 @@ class SessionActions {
     return Session.fromJson(asJson(json));
   }
 
-  /// Joined -> left; pending request -> cancelled.
-  Future<Session> leave(String id) async {
-    final json = await _api.post('/sessions/$id/leave');
+  /// Joined -> left, with a [reason] for the host (required by the API);
+  /// pending request -> cancelled, without one.
+  Future<Session> leave(String id, {String? reason}) async {
+    final json = await _api.post(
+      '/sessions/$id/leave',
+      body: reason == null ? null : {'reason': reason},
+    );
     _refresh(id);
     return Session.fromJson(asJson(json));
   }

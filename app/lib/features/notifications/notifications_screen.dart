@@ -152,9 +152,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   void _openNotification(TikumNotification n) {
     _markRead(n.id, n.isRead);
-    final sessionId = n.sessionId;
-    if (sessionId != null) {
-      _openSession(sessionId);
+    final session = n.session;
+    if (session != null) {
+      // The only reminder sent at or after the end is the host's
+      // attendance reminder (jobs.md § session-reminder).
+      final attendance =
+          n.type == 'session_reminder' && !n.sentAt.isBefore(session.endTime);
+      context.push(
+        attendance
+            ? '/session/${session.id}/attendance'
+            : '/session/${session.id}',
+      );
       return;
     }
     final actor = n.actor;

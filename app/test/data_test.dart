@@ -506,7 +506,9 @@ void main() {
       final before = await getSession('s2');
       await api.post('/sessions/s2/join');
       final after = Session.fromJson(
-        asJson(await api.post('/sessions/s2/leave')),
+        asJson(
+          await api.post('/sessions/s2/leave', body: {'reason': 'misclick'}),
+        ),
       );
       expect(after.myParticipationStatus, 'left');
       expect(after.joinedCount, before.joinedCount);
@@ -554,13 +556,30 @@ void main() {
       );
       final afterDeadline = await getSession('s13-after-deadline');
       expect(afterDeadline.isPastDeadline, isTrue);
-      expect(afterDeadline.canLeave, isFalse);
       expect(afterDeadline.rescheduledFrom?.id, 's12');
-      await expectLater(
-        api.post('/sessions/s13-after-deadline/leave'),
-        throwsA(isA<TikumApiException>()),
-      );
       expect((await getSession('s12')).rescheduledTo?.id, 's13');
+      // Leaving stays open after the deadline, until the start, and needs
+      // a reason.
+      expect(afterDeadline.canLeave, isTrue);
+      await expectLater(
+        api.post('/sessions/s13-after-deadline/leave', body: {'reason': ' '}),
+        throwsA(
+          isA<TikumApiException>().having(
+            (e) => e.code,
+            'code',
+            'VALIDATION_FAILED',
+          ),
+        ),
+      );
+      final left = Session.fromJson(
+        asJson(
+          await api.post(
+            '/sessions/s13-after-deadline/leave',
+            body: {'reason': 'Got sick'},
+          ),
+        ),
+      );
+      expect(left.myParticipationStatus, 'left');
     });
 
     test('unknown route is 404', () async {

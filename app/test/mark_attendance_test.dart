@@ -1,0 +1,56 @@
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/rows.dart';
+import 'package:tikum/features/participants/mark_attendance_screen.dart';
+
+TikumApi _testApi() => TikumApi(
+  backend: SampleBackend(
+    loadAsset: (key) async => File(key).readAsStringSync(),
+  ),
+);
+
+List<bool?> _checks(WidgetTester tester) => [
+  for (final c in tester.widgetList<Checkbox>(find.byType(Checkbox))) c.value,
+];
+
+void main() {
+  testWidgets('s22: participants A–Z as checkboxes, Check all re-checks', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(_testApi())],
+        child: MaterialApp(
+          theme: tikumTheme(),
+          home: const MarkAttendanceScreen(sessionId: 's22'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final names = [
+      for (final r in tester.widgetList<TikumUserRow>(
+        find.byType(TikumUserRow),
+      ))
+        r.name,
+    ];
+    expect(names, hasLength(6));
+    final sorted = [...names]
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    expect(names, sorted);
+
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pump();
+    expect(_checks(tester).first, isFalse);
+
+    await tester.tap(find.text('Check all'));
+    await tester.pump();
+    expect(_checks(tester), everyElement(isTrue));
+  });
+}

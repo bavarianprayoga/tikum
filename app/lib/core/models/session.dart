@@ -357,8 +357,9 @@ class Session {
   /// A pending invitation for me.
   bool get isInvited => myInvitation?.isPending ?? false;
 
-  /// I can still leave (or cancel my request).
-  bool get canLeave => (isJoined || isPending) && !isPastDeadline && !isEnded;
+  /// I can still leave (or cancel my request): until the start, the
+  /// deadline included. A pending request expires at the deadline anyway.
+  bool get canLeave => (isJoined || isPending) && isUpcoming;
 
   /// I could press "Join" / "Request to join" now.
   bool get canJoin =>
