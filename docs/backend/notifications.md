@@ -73,7 +73,7 @@ The System tab types come from the Notifications screen ([app-structure.md § Na
 | The session's category is one of their interests | The Home `recommended` rule ([sessions.md § GET /home](api/sessions.md#get-home)). |
 | The centre of their home district is within 10 km of the venue | A server-side notification has no live location; the home district is Home's fallback origin. Users without a home district get none. |
 | They got fewer than 2 in the last 24 hours | At most 2 a day. Two publishes committing at the same moment can both pass the count. |
-| Not the host, not deleted, not blocked either way with the host, a friend of the host for a `friend_only` session | The session's visibility ([sessions.md § Visibility](api/sessions.md#visibility)). |
+| Not the host, not deleted, not blocked either way with the host, a friend of the host for a `friend_only` session | As for Home's feed candidates ([sessions.md § GET /home](api/sessions.md#get-home)), which add the `friend_only` rule to the session's [visibility](api/sessions.md#visibility). |
 | Not joined in the session a reschedule replaces | They get the reschedule `invitation` instead. |
 
 The actor is the host. The row opens the session (`session_id`).
