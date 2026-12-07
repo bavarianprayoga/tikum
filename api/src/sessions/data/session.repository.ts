@@ -268,12 +268,12 @@ export class SessionRepository {
 
   /**
    * Who hears about `session` as it's published (notifications.md §
-   * Recommendations): the `recommendations` toggle on, the category in
-   * their interests, the centre of their home district within 10 km of the
-   * venue, fewer than 2 recommendations in the last 24 hours, not deleted,
-   * not the host, not blocked either way, a friend of the host for a
-   * `friend_only` session, and not joined in the session a reschedule
-   * replaces (they're invited instead).
+   * Recommendations): the category in their interests, the centre of their
+   * home district within 10 km of the venue, fewer than 2 recommendations
+   * in the last 24 hours, not deleted, not the host, not blocked either way,
+   * a friend of the host for a `friend_only` session, and not joined in the
+   * session a reschedule replaces (they're invited instead). The
+   * `recommendations` toggle decides only the push, at delivery.
    */
   async recommendationRecipients(
     db: Executor,
@@ -285,12 +285,6 @@ export class SessionRepository {
       .innerJoin('user_interests as ui', 'ui.category_id', 's.category_id')
       .innerJoin('profiles as p', 'p.id', 'ui.user_id')
       .innerJoin('districts as d', 'd.code', 'p.home_district_code')
-      .innerJoin('notification_settings as ns', (join) =>
-        join
-          .onRef('ns.user_id', '=', 'p.id')
-          .on('ns.type', '=', 'recommendations')
-          .on('ns.is_enabled', '=', true),
-      )
       .select('p.id')
       .where('s.id', '=', id)
       .where('p.id', '<>', hostId)
@@ -307,7 +301,8 @@ export class SessionRepository {
             and op.user_id = p.id and op.status = 'joined'
         )`,
       )
-      // ponytail: two publishes at once can both see 1 and both notify; a per-user lock if that matters.
+      // Not locked: two publishes committing at once can both pass the count
+      // (notifications.md § Recommendations).
       .where(
         sql<boolean>`(
           select count(*) from notifications n
