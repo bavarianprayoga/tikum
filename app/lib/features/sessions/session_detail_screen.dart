@@ -13,6 +13,7 @@ import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
@@ -299,13 +300,9 @@ Future<void> _run(
 void _toast(BuildContext context, String message) =>
     showTikumToast(context, message);
 
-void _join(BuildContext context, SessionActions actions, Session s) {
-  _run(
-    context,
-    () => actions.join(s.id),
-    s.isRequestPrivacy ? 'Request sent' : 'You joined ${s.name}',
-  );
-}
+/// Join and Request to join open [_JoinConfirmScreen] first.
+void _openJoinConfirm(BuildContext context, Session s) => Navigator.of(context)
+    .push(MaterialPageRoute<void>(builder: (_) => _JoinConfirmScreen(s.id)));
 
 void _cancelRequest(BuildContext context, SessionActions actions, Session s) {
   _run(context, () => actions.leave(s.id), 'Request cancelled');
@@ -338,36 +335,108 @@ void _decline(BuildContext context, SessionActions actions, Session s) {
   );
 }
 
-void _confirmLeave(BuildContext context, SessionActions actions, Session s) {
-  Widget? summary;
-  if (s.isSplitTotal) {
-    final before = currentSplitShare(s);
-    final after = currentSplitShare(s, joinedCount: s.joinedCount - 1);
-    if (after != before) {
-      summary = TikumFeeSummary(
-        label: 'Price rises for the others',
-        amount:
-            '${formatRupiahShort(before)} → ${formatRupiahShort(after)} / person',
-      );
+Future<void> _confirmLeave(BuildContext context, Session s) async {
+  final left = await showTikumDialog<bool>(
+    context,
+    builder: (_) => _LeaveSessionDialog(session: s),
+  );
+  if (left == true && context.mounted) {
+    showTikumToast(context, 'You left ${s.name}');
+  }
+}
+
+/// "Leave `<name>`?" with a required reason for the host, like
+/// [CancelSessionDialog]. Pops true once left.
+class _LeaveSessionDialog extends ConsumerStatefulWidget {
+  const _LeaveSessionDialog({required this.session});
+
+  final Session session;
+
+  @override
+  ConsumerState<_LeaveSessionDialog> createState() =>
+      _LeaveSessionDialogState();
+}
+
+class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
+  final TextEditingController _reason = TextEditingController();
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final reason = _reason.text.trim();
+    final error = reason.isEmpty
+        ? 'Add a reason for the host.'
+        : reason.length > 300
+        ? 'Keep it to 300 characters.'
+        : null;
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(sessionActionsProvider)
+          .leave(widget.session.id, reason: reason);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on TikumApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.message;
+      });
     }
   }
 
-  showTikumDialog<void>(
-    context,
-    builder: (dialogContext) => TikumDialog(
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.session;
+    Widget? summary;
+    if (s.isSplitTotal) {
+      final before = currentSplitShare(s);
+      final after = currentSplitShare(s, joinedCount: s.joinedCount - 1);
+      if (after != before) {
+        summary = TikumFeeSummary(
+          label: 'Price rises for the others',
+          amount:
+              '${formatRupiahShort(before)} → ${formatRupiahShort(after)} / person',
+        );
+      }
+    }
+
+    return TikumDialog(
       title: 'Leave ${s.name}?',
       body: s.isRequestPrivacy
           ? "You'd need to request again to rejoin."
           : "You can join again before the deadline if there's space.",
       cancelLabel: 'Stay',
       confirmLabel: 'Leave',
-      onConfirm: () {
-        Navigator.of(dialogContext).pop();
-        _run(context, () => actions.leave(s.id), 'You left ${s.name}');
-      },
-      child: summary,
-    ),
-  );
+      onConfirm: _saving ? null : _submit,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          ?summary,
+          TikumTextField(
+            label: 'Reason',
+            hint: 'Tell the host why',
+            controller: _reason,
+            errorText: _error,
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The host can cancel until the start, not once cancelled or rescheduled
@@ -679,24 +748,21 @@ class _SessionDetailBody extends ConsumerWidget {
       return neutral(
         TikumIcons.info,
         s.isFriendOnly ? 'Friends-only session' : 'Open session',
-        'You can leave until the confirmation deadline.',
+        'You can leave until the session starts.',
       );
     }
 
     final TikumNotice? notice = switch (v) {
-      _View.joined =>
-        s.canLeave
-            ? neutral(
-                TikumIcons.clock,
-                'Confirmation deadline: '
-                    '${dayTimeLabel(s.confirmationDeadline)}',
-                'You can leave until then.',
-              )
-            : neutral(
-                TikumIcons.lock,
-                'Leaving is closed',
-                "Contact the host if you can't make it.",
-              ),
+      _View.joined when !s.canLeave => neutral(
+        TikumIcons.lock,
+        'Leaving is closed',
+        "Contact the host if you can't make it.",
+      ),
+      _View.joined when !s.isPastDeadline => neutral(
+        TikumIcons.clock,
+        'Confirmation deadline: ${dayTimeLabel(s.confirmationDeadline)}',
+        'You can leave until the session starts.',
+      ),
       _View.requested => neutral(
         TikumIcons.send,
         'Request sent',
@@ -836,7 +902,7 @@ class _SessionActionBar extends ConsumerWidget {
             secondaryLabel: 'Chat',
             onSecondary: chat,
             primaryLabel: 'Leave session',
-            onPrimary: () => _confirmLeave(context, actions, s),
+            onPrimary: () => _confirmLeave(context, s),
           );
         }
         return TikumActionBar(
@@ -871,7 +937,7 @@ class _SessionActionBar extends ConsumerWidget {
           primaryLabel: s.isRequestPrivacy
               ? 'Request to join'
               : joinButtonLabel(s),
-          onPrimary: () => _join(context, actions, s),
+          onPrimary: () => _openJoinConfirm(context, s),
         );
       case _View.closed:
         return const TikumActionBar(
@@ -879,5 +945,82 @@ class _SessionActionBar extends ConsumerWidget {
           onPrimary: null,
         );
     }
+  }
+}
+
+// ---------------------------------------------------------------- join
+
+/// Join confirmation (app-structure.md § Session page, Join): what the user
+/// joins and what it costs, before POST /sessions/{id}/join. Back joins
+/// nothing. An invitation's Accept & join skips it.
+class _JoinConfirmScreen extends ConsumerWidget {
+  const _JoinConfirmScreen(this.sessionId);
+
+  final String sessionId;
+
+  Future<void> _confirm(BuildContext context, WidgetRef ref, Session s) =>
+      runOnce(() async {
+        try {
+          await ref.read(sessionActionsProvider).join(s.id);
+          if (!context.mounted) return;
+          showTikumToast(
+            context,
+            s.isRequestPrivacy ? 'Request sent' : 'You joined ${s.name}',
+          );
+          Navigator.of(context).pop();
+        } on TikumApiException catch (e) {
+          if (context.mounted) showTikumToast(context, e.message);
+        }
+      });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(sessionProvider(sessionId)).value;
+    final request = s?.isRequestPrivacy ?? false;
+    return Scaffold(
+      appBar: TikumPageHeader(
+        title: request ? 'Request to join' : 'Join session',
+      ),
+      body: s == null
+          ? const Center(
+              child: CircularProgressIndicator(color: TikumColors.accent),
+            )
+          : SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 14,
+                children: [
+                  Text(s.name, style: TikumText.title20),
+                  TikumInfoRow(
+                    icon: TikumIcons.calendar,
+                    title: sessionRangeLabel(s),
+                    detail: 'Deadline: ${dayTimeLabel(s.confirmationDeadline)}',
+                  ),
+                  sessionLocationRow(s, areaLine: _venueDetail(s)),
+                  TikumFeeSummary(
+                    label: feeSummaryLabel(s),
+                    amount: feeSummaryAmount(s),
+                    detail: feeSummaryDetail(s),
+                  ),
+                  if (request)
+                    TikumNotice(
+                      tone: TikumTone.neutral,
+                      icon: TikumIcons.shieldCheck,
+                      title: 'The host reviews requests',
+                      body:
+                          '${s.host.firstName} sees your profile and '
+                          'attendance, and answers before the deadline.',
+                    ),
+                ],
+              ),
+            ),
+      bottomNavigationBar: TikumActionBar(
+        primaryLabel: request ? 'Send request' : 'Join session',
+        onPrimary: s != null && s.canJoin
+            ? () => _confirm(context, ref, s)
+            : null,
+      ),
+    );
   }
 }

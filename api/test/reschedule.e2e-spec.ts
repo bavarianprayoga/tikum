@@ -501,9 +501,7 @@ describe('Reschedule (e2e)', () => {
     expect((await sessionJobs(replacement.id)).map((j) => j.name)).toEqual([
       'session-confirmation-deadline',
       'session-end',
-      'session-reminder',
-      'session-reminder',
-      'session-reminder',
+      ...Array<string>(5).fill('session-reminder'),
       'session-start',
     ]);
     const start = new Date(old.start_time as string);

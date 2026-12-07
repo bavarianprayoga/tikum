@@ -903,6 +903,11 @@ describe('Sessions (e2e)', () => {
         },
         {
           name: 'session-reminder',
+          singleton_key: `${draft.id}:attendance`,
+          start_after: at(2 * HOUR),
+        },
+        {
+          name: 'session-reminder',
           singleton_key: `${draft.id}:deadline_3h`,
           start_after: at(-27 * HOUR),
         },
@@ -919,18 +924,33 @@ describe('Sessions (e2e)', () => {
         { name: 'session-start', singleton_key: draft.id, start_after: at(0) },
       ]);
 
-      // Starting in 2 hours: the deadline is in 1 hour, so only start_1h is ahead.
+      // Starting in 2 hours: the deadline is in 1 hour, so only start_1h
+      // and attendance are ahead.
+      const reminderKeys = async (sessionId: string) =>
+        (await sessionJobs(sessionId))
+          .filter((j) => j.name === 'session-reminder')
+          .map((j) => j.singleton_key);
       const soon = new Date(Date.now() + 2 * HOUR);
       const close = await create(host, {
         start_time: soon.toISOString(),
         end_time: new Date(soon.getTime() + HOUR).toISOString(),
       });
-      const reminders = (await sessionJobs(close.id)).filter(
-        (j) => j.name === 'session-reminder',
-      );
-      expect(reminders.map((j) => j.singleton_key)).toEqual([
+      await expect(reminderKeys(close.id)).resolves.toEqual([
+        `${close.id}:attendance`,
         `${close.id}:start_1h`,
       ]);
+
+      // Starting in 4 days: start_72h too.
+      const later = new Date(Date.now() + 96 * HOUR);
+      const far = await create(host, {
+        start_time: later.toISOString(),
+        end_time: new Date(later.getTime() + HOUR).toISOString(),
+      });
+      await expect(reminderKeys(far.id)).resolves.toEqual(
+        ['attendance', 'deadline_3h', 'start_1h', 'start_24h', 'start_72h'].map(
+          (kind) => `${far.id}:${kind}`,
+        ),
+      );
     });
 
     it('moves the deadline job and its reminder when the deadline is edited', async () => {
@@ -946,7 +966,7 @@ describe('Sessions (e2e)', () => {
         .expect(200);
 
       const queued = await sessionJobs(session.id);
-      expect(queued).toHaveLength(6);
+      expect(queued).toHaveLength(7);
       expect(queued).toEqual(
         expect.arrayContaining([
           {
@@ -1290,7 +1310,7 @@ describe('Sessions (e2e)', () => {
       );
     });
 
-    it('sends two reminder kinds due at the same instant', async () => {
+    it('sends two reminder kinds due at the same instant, deadline_3h to the host only', async () => {
       const host = await onboarded();
       const joined = await onboarded();
       const session = await create(host);
@@ -1316,14 +1336,59 @@ describe('Sessions (e2e)', () => {
         );
       const rows = await notificationsOf(session.id);
       expect(rows.map((r) => r.user_id).sort()).toEqual(
-        [host.id, host.id, joined.id, joined.id].sort(),
+        [host.id, host.id, joined.id].sort(),
       );
-      for (const user of [host, joined])
-        expect(
-          new Set(
-            rows.filter((r) => r.user_id === user.id).map((r) => r.content),
-          ).size,
-        ).toBe(2);
+      expect(
+        new Set(rows.filter((r) => r.user_id === host.id).map((r) => r.content))
+          .size,
+      ).toBe(2);
+    });
+
+    it('reminds the host to mark attendance at the end while a participant has no mark', async () => {
+      const host = await onboarded();
+      const joined = await onboarded();
+      const ended = async () => {
+        const session = await create(host);
+        await participate(session.id, joined, 'joined');
+        const end = new Date(Date.now() - 60_000);
+        await db
+          .updateTable('sessions')
+          .set({
+            status: 'confirmed',
+            start_time: new Date(end.getTime() - 2 * HOUR),
+            end_time: end,
+            confirmation_deadline: new Date(end.getTime() - 3 * HOUR),
+          })
+          .where('id', '=', session.id)
+          .execute();
+        const data = {
+          session_id: session.id,
+          expected_at: end.toISOString(),
+          kind: 'attendance' as const,
+        };
+        return { id: session.id, data };
+      };
+
+      const unmarked = await ended();
+      await jobs.reminder(unmarked.data, new Date());
+      await expect(notificationsOf(unmarked.id)).resolves.toEqual([
+        {
+          user_id: host.id,
+          actor_id: null,
+          type: 'session_reminder',
+          content: 'Mark who came to Badminton Doubles.',
+        },
+      ]);
+
+      const marked = await ended();
+      await db
+        .updateTable('participations')
+        .set({ attended: true })
+        .where('session_id', '=', marked.id)
+        .where('user_id', '=', joined.id)
+        .execute();
+      await jobs.reminder(marked.data, new Date());
+      await expect(notificationsOf(marked.id)).resolves.toEqual([]);
     });
   });
 
@@ -1484,8 +1549,11 @@ describe('Sessions (e2e)', () => {
 
     const join = (user: TestUser, sessionId: string) =>
       as(user).post(`/v1/sessions/${sessionId}/join`);
-    const leave = (user: TestUser, sessionId: string) =>
-      as(user).post(`/v1/sessions/${sessionId}/leave`);
+    const leave = (user: TestUser, sessionId: string, reason?: string) =>
+      as(user).post(
+        `/v1/sessions/${sessionId}/leave`,
+        reason === undefined ? undefined : { reason },
+      );
     const code =
       (expected: string) =>
       ({ body }: { body: { code: string } }) =>
@@ -1643,7 +1711,7 @@ describe('Sessions (e2e)', () => {
         const room = session.chat_room_id as string;
 
         await join(guest, session.id).expect(200);
-        await leave(guest, session.id)
+        await leave(guest, session.id, 'Misclick')
           .expect(200)
           .expect(({ body }) =>
             expect(body.my_participation_status).toBe('left'),
@@ -1764,7 +1832,7 @@ describe('Sessions (e2e)', () => {
     });
 
     describe('POST /sessions/{id}/leave', () => {
-      it('leaves before the deadline, telling the host and, when the split_total share rose, the remaining joined participants', async () => {
+      it('leaves with a reason, telling the host and, when the split_total share rose, the remaining joined participants', async () => {
         const host = await onboarded();
         const stays = await onboarded();
         const goes = await onboarded();
@@ -1780,7 +1848,7 @@ describe('Sessions (e2e)', () => {
         await join(stays, session.id).expect(200);
         await join(goes, session.id).expect(200);
 
-        const { body } = await leave(goes, session.id).expect(200);
+        const { body } = await leave(goes, session.id, 'Got sick').expect(200);
         expect(body).toMatchObject({
           my_participation_status: 'left',
           joined_count: 2,
@@ -1805,7 +1873,7 @@ describe('Sessions (e2e)', () => {
             user_id: host.id,
             actor_id: goes.id,
             type: 'participant_left',
-            content: 'Bima left Badminton Doubles.',
+            content: 'Bima left Badminton Doubles. Reason: Got sick',
           },
           ...byUser([
             {
@@ -1824,7 +1892,7 @@ describe('Sessions (e2e)', () => {
         ]);
 
         // Down to the minimum the share stays at fee / min_participants.
-        await leave(stays, session.id).expect(200);
+        await leave(stays, session.id, 'Misclick').expect(200);
         await expect(
           ofType(session.id, 'participant_left', 'price_changed'),
         ).resolves.toHaveLength(4);
@@ -1834,11 +1902,11 @@ describe('Sessions (e2e)', () => {
           user_id: host.id,
           actor_id: stays.id,
           type: 'participant_left',
-          content: 'Sari left Badminton Doubles.',
+          content: 'Sari left Badminton Doubles. Reason: Misclick',
         });
       });
 
-      it('refuses after the deadline, on a cancelled session and for the host, withdraws a request, and changes nothing otherwise', async () => {
+      it('needs a reason, allows it after the deadline but not after the start, refuses a cancelled session and the host, withdraws a request, and changes nothing otherwise', async () => {
         const host = await onboarded();
         const joined = await onboarded();
         const requester = await onboarded();
@@ -1868,22 +1936,39 @@ describe('Sessions (e2e)', () => {
             expect(body.my_participation_status).toBeNull(),
           );
 
+        for (const reason of [undefined, '   '])
+          await leave(joined, session.id, reason)
+            .expect(400)
+            .expect(code('VALIDATION_FAILED'));
         await setSession(session.id, {
-          confirmation_deadline: new Date(Date.now() - 60_000),
+          start_time: new Date(Date.now() - 60_000),
+          end_time: new Date(Date.now() + HOUR),
+          confirmation_deadline: new Date(Date.now() - 2 * HOUR),
         });
-        await leave(joined, session.id)
+        await leave(joined, session.id, 'Late')
           .expect(409)
-          .expect(code('DEADLINE_PASSED'));
+          .expect(code('SESSION_NOT_JOINABLE'));
         await setSession(session.id, {
           status: 'cancelled',
           cancel_reason: 'Rain',
         });
-        await leave(joined, session.id)
+        await leave(joined, session.id, 'Rain')
           .expect(409)
           .expect(code('SESSION_NOT_JOINABLE'));
         await expect(
           participationOf(session.id, joined),
         ).resolves.toMatchObject([{ status: 'joined' }]);
+
+        const late = await create(host);
+        await participate(late.id, joined, 'joined');
+        await setSession(late.id, {
+          confirmation_deadline: new Date(Date.now() - 60_000),
+        });
+        await leave(joined, late.id, 'Plans changed')
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body.my_participation_status).toBe('left'),
+          );
       });
     });
 

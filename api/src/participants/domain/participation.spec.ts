@@ -144,31 +144,46 @@ describe('Participation', () => {
     expect(rejected.status).toBe('rejected');
   });
 
-  it('leaves when joined, withdraws when pending and changes nothing otherwise', () => {
+  it('leaves when joined with a reason, withdraws when pending and changes nothing otherwise', () => {
     const open = session({ joinedCount: 6 });
     const joined = stored('joined');
-    expect(joined.leave(open, NOW)).toEqual({
+    expect(joined.leave(open, NOW, 'Misclick')).toEqual({
       change: 'left',
       priceRose: true,
     });
     expect(joined.status).toBe('left');
     expect(open.toState().joinedCount).toBe(5);
-    expect(stored('joined').leave(session({ joinedCount: 5 }), NOW)).toEqual({
-      change: 'left',
-      priceRose: false,
-    });
-
-    const late = stored('joined');
+    // After the deadline too, until the start.
     expect(
-      codeOf(() => late.leave(session({ confirmationDeadline: at(-1) }), NOW)),
-    ).toBe('DEADLINE_PASSED');
-    expect(late.status).toBe('joined');
+      stored('joined').leave(
+        session({ joinedCount: 5, confirmationDeadline: at(-1) }),
+        NOW,
+        'Got sick',
+      ),
+    ).toEqual({ change: 'left', priceRose: false });
 
-    expect(stored('pending').leave(session(), NOW)).toEqual({
+    const staying = stored('joined');
+    expect(codeOf(() => staying.leave(session(), NOW, undefined))).toBe(
+      'VALIDATION_FAILED',
+    );
+    expect(
+      codeOf(() =>
+        staying.leave(
+          session({ startTime: at(-1), endTime: at(1) }),
+          NOW,
+          'Late',
+        ),
+      ),
+    ).toBe('SESSION_NOT_JOINABLE');
+    expect(staying.status).toBe('joined');
+
+    expect(stored('pending').leave(session(), NOW, undefined)).toEqual({
       change: 'withdrawn',
     });
     for (const status of ['left', 'rejected', 'expired'] as const)
-      expect(stored(status).leave(session(), NOW)).toEqual({ change: null });
+      expect(stored(status).leave(session(), NOW, undefined)).toEqual({
+        change: null,
+      });
   });
 
   it('leaves for a deleted account after the deadline too, a pending request included', () => {

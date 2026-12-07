@@ -667,10 +667,12 @@ describe('Session', () => {
       expect(confirmed.status).toBe('finished');
     });
 
-    it('times reminders from the deadline and the start', () => {
+    it('times reminders from the deadline, the start and the end', () => {
       expect(stored().reminderAt('deadline_3h')).toEqual(at(44));
+      expect(stored().reminderAt('start_72h')).toEqual(at(-24));
       expect(stored().reminderAt('start_24h')).toEqual(at(24));
       expect(stored().reminderAt('start_1h')).toEqual(at(47));
+      expect(stored().reminderAt('attendance')).toEqual(at(50));
     });
 
     it('keeps a reminder due up to 15 minutes late, while its expected_at matches', () => {
@@ -701,8 +703,18 @@ describe('Session', () => {
       for (const [kind, instant] of [
         ['deadline_3h', at(44)],
         ['start_24h', at(24)],
+        ['attendance', at(50)],
       ] as const)
         expect(cancelled.isReminderDue(kind, instant, instant)).toBe(false);
+    });
+
+    it('reminds the host about attendance of a session that took place, whether or not session-end ran first', () => {
+      for (const status of ['confirmed', 'finished'] as const)
+        expect(
+          stored({ status }).isReminderDue('attendance', at(50), at(50)),
+        ).toBe(true);
+      // Still open at the end: session-start cancelled it, or will.
+      expect(stored().isReminderDue('attendance', at(50), at(50))).toBe(false);
     });
   });
 
@@ -807,7 +819,7 @@ describe('Session', () => {
       expect(stored().acceptsParticipants(at(47))).toBe(false);
     });
 
-    it('lets participants leave before the deadline and reports a rising split_total share', () => {
+    it('lets participants leave until the start and reports a rising split_total share', () => {
       // 500000 split with a minimum of 5: above it, each leave raises the share.
       const above = stored({ joinedCount: 6 });
       expect(above.release(NOW)).toBe(true);
@@ -821,7 +833,11 @@ describe('Session', () => {
           feeAmount: 50000,
         }).release(NOW),
       ).toBe(false);
-      expect(codeOf(() => stored().release(at(47)))).toBe('DEADLINE_PASSED');
+      // After the deadline (at(47)) until the start (at(48)).
+      expect(codeOf(() => stored().release(at(47.9)))).toBeNull();
+      expect(codeOf(() => stored().release(at(48)))).toBe(
+        'SESSION_NOT_JOINABLE',
+      );
       // A cancelled session keeps its participants and its archived chat.
       expect(
         codeOf(() =>

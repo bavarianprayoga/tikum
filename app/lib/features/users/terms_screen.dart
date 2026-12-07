@@ -24,8 +24,8 @@ const List<(String, String)> _terms = [
   ),
   (
     'Joining and leaving',
-    'Join only what you plan to attend. Leave before the confirmation '
-        'deadline if your plans change.',
+    'Join only what you plan to attend. Leave before the session starts '
+        'if your plans change, and tell the host why.',
   ),
   (
     'Payments',

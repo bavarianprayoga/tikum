@@ -118,7 +118,7 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
 | `name`, `category_id`, `start_time`, `end_time`, `place_name`, `address`, `location`, `area_id`, `fee_type`, `min_participants`, `max_participants` and `privacy` are required (not `null`) | the field |
 | `category_id` exists | `category_id` |
 | `custom_category` (1–30 characters) is required when the category is `others` and must be `null` otherwise | `custom_category` |
-| `start_time ≥ now + 1 h`: otherwise the default deadline of a session less than 48 h away (`start_time − 1 h`) would already have passed on publishing, closing Leave and running the minimum check at once | `start_time` |
+| `start_time ≥ now + 1 h`: otherwise the default deadline of a session less than 48 h away (`start_time − 1 h`) would already have passed on publishing, closing joins and running the minimum check at once | `start_time` |
 | `end_time > start_time` | `end_time` |
 | `confirmation_deadline` defaults to `start_time − 24 h` when `start_time ≥ now + 48 h`, which leaves at least a day to join and tells participants a day ahead whether the session goes ahead, else to `start_time − 1 h`. Hosts mostly announce sessions days ahead: in the requirements questionnaire, 19 of 23 hosts announce 3 or more days before and 1 on the same day. If given: `now < confirmation_deadline ≤ start_time − 1 h`. A start less than 1 h away is reported on `start_time` only. | `confirmation_deadline` |
 | `fee_type = free` ⇒ `fee_amount = 0`; otherwise `fee_amount ≥ 1000` | `fee_amount` |

@@ -345,7 +345,7 @@ class SampleBackend {
       case ('POST', ['sessions', final id, 'join']):
         return _join(id);
       case ('POST', ['sessions', final id, 'leave']):
-        return _leave(id);
+        return _leave(id, data);
       case ('POST', ['sessions', final id, 'reschedule']):
         return _reschedule(id, data);
       case ('POST', ['sessions', final id, 'cancel']):
@@ -1146,7 +1146,10 @@ class SampleBackend {
     return _sessionJson(row);
   }
 
-  _Row _leave(String id) {
+  /// Joined: needs a reason and is allowed until the start, the deadline
+  /// included (participation.md § POST /sessions/{id}/leave). Pending: the
+  /// request is withdrawn.
+  _Row _leave(String id, _Row body) {
     final row = _sessionRow(id);
     if (row['host_id'] == _meId) {
       throw const TikumApiException(409, 'The host cannot leave.');
@@ -1156,13 +1159,21 @@ class SampleBackend {
     if (mine == null || (current != 'joined' && current != 'pending')) {
       throw const TikumApiException(409, 'You are not in this session.');
     }
-    if (_isPastDeadline(row) || _isEnded(row)) {
-      throw const TikumApiException(
-        409,
-        'Leaving is closed after the confirmation deadline.',
-      );
-    }
     if (current == 'joined') {
+      final reason = (body['reason'] as String?)?.trim() ?? '';
+      if (reason.isEmpty || reason.length > 300) {
+        throw const TikumApiException(
+          400,
+          'Add a reason for the host.',
+          code: 'VALIDATION_FAILED',
+        );
+      }
+      if (_isInactive(row) || _isOngoing(row) || _isEnded(row)) {
+        throw const TikumApiException(
+          409,
+          'Leaving is closed once the session starts.',
+        );
+      }
       mine['status'] = 'left';
     } else {
       // A pending request is cancelled: no participation is left.

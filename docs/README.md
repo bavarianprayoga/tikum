@@ -44,7 +44,7 @@ Contract and design documentation for the Tikum API and the Android app. The the
 | Sesi | `sessions`, `Session` | Hosted activity with time, place, fee and participant limits. |
 | Keikutsertaan | `participations`, `Participation` | A user's membership of one session, including attendance. |
 | Undangan | `invitations`, `Invitation` | Invitation after a reschedule (`reschedule`) or from the host (`friend`). |
-| Tenggat konfirmasi | `confirmation_deadline` | Moment the participant count becomes final: minimum check, request expiry, last moment to leave. |
+| Tenggat konfirmasi | `confirmation_deadline` | Moment of the minimum check and request expiry, and the last moment to join. Participants can leave until the start, with a reason. |
 | Tempat yang dicadangkan | `reserved_slots` | Spots held for people outside the app. |
 | Pembatalan otomatis | `auto_cancel` | Cancel automatically when the minimum isn't met at the deadline. |
 | Penjadwalan ulang | reschedule | Creates a new session linked through `rescheduled_from_id` and invites the old participants. |

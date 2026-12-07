@@ -8,6 +8,17 @@ import { participantSchema } from './participant.presenter.js';
 
 export const userIdParamSchema = z.uuid();
 
+/**
+ * `POST /sessions/{id}/leave`: `reason` is required to leave a joined
+ * session and not needed to withdraw a request, so the body is optional.
+ */
+export const leaveSessionSchema = z
+  .strictObject({
+    reason: z.string().trim().min(1).max(300).optional(),
+  })
+  .optional();
+export type LeaveSessionBody = z.infer<typeof leaveSessionSchema>;
+
 /** `PATCH /sessions/{id}/participants/{user_id}`: approve or reject. */
 export const decideRequestSchema = z.strictObject({
   status: z.enum(['joined', 'rejected']),

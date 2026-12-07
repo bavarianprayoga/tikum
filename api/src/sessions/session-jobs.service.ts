@@ -120,8 +120,10 @@ export class SessionJobsService implements OnApplicationBootstrap {
   }
 
   /**
-   * `session-reminder` at `now`. Recipients are read now, so someone who
-   * joined after the reminder was due doesn't get it. The reminder is
+   * `session-reminder` at `now`. `deadline_3h` and `attendance` go to the
+   * host, the start reminders to every joined participant, read now, so
+   * someone who joined after the reminder was due doesn't get it.
+   * `attendance` needs a participant the host hasn't marked. The reminder is
    * recorded in the same transaction, so a retry after its commit sends
    * nothing.
    */
@@ -133,6 +135,11 @@ export class SessionJobsService implements OnApplicationBootstrap {
       ))!;
       const expectedAt = new Date(data.expected_at);
       if (!session.isReminderDue(data.kind, expectedAt, now)) return;
+      if (
+        data.kind === 'attendance' &&
+        !(await this.sessions.hasUnmarkedAttendance(trx, session.id))
+      )
+        return;
       if (
         !(await this.sessions.recordReminder(
           trx,
@@ -150,7 +157,9 @@ export class SessionJobsService implements OnApplicationBootstrap {
           session: session.toNotice(),
           actorId: null,
         },
-        await this.sessions.participantIds(trx, session.id, 'joined'),
+        data.kind === 'deadline_3h' || data.kind === 'attendance'
+          ? [session.hostId]
+          : await this.sessions.participantIds(trx, session.id, 'joined'),
       );
     });
   }

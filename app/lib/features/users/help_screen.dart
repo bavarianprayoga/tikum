@@ -21,10 +21,10 @@ const List<(String, String)> _questions = [
   ),
   (
     'What is the confirmation deadline?',
-    'You can leave a session until its confirmation deadline. After that, '
-        "message the host if you can't make it. If the minimum isn't reached "
-        'by the deadline, the host reschedules or cancels, or the session '
-        'cancels itself when auto-cancel is on.',
+    "The deadline is the last moment to join. If the minimum isn't reached "
+        'by then, the host reschedules or cancels, or the session cancels '
+        'itself when auto-cancel is on. You can leave until the session '
+        'starts by telling the host why.',
   ),
   (
     'How does Split total work?',

@@ -43,7 +43,7 @@ Settings types are the push toggles in [Settings](../frontend/app-structure.md#s
 | `session_cancelled` | sessions | `session_updates` | Joined participants and pending requesters; on a system cancellation, the host too | The host cancels or deletes their account; auto-cancel at the deadline; cancellation at start | yes | — |
 | `under_minimum` | sessions | `session_updates` | Host | Deadline passed below the minimum, `auto_cancel` off | yes | Until the host reschedules or cancels, or the session starts |
 | `invitation` | sessions | `invitations` | Invitee | The host invites a friend; a reschedule invites old participants | yes | While the invitation is `pending` and valid |
-| `session_reminder` | sessions | `reminders` | Host and joined participants | [Reminder jobs](jobs.md#session-reminder) | yes | — |
+| `session_reminder` | sessions | `reminders` | Host and joined participants; the deadline and attendance reminders the host only | [Reminder jobs](jobs.md#session-reminder) | yes | — |
 | `session_recommended` | sessions | `recommendations` | Users it suits ([§ Recommendations](#recommendations)) | A session is published: created open, a draft published, or a reschedule's replacement | yes | — |
 | `friend_request` | friends | `invitations` | Addressee | A friend request is sent | yes | While the request is `pending` |
 | `friend_accepted` | friends | `invitations` | Requester | The request is accepted | yes | — |
@@ -98,14 +98,15 @@ The implemented templates (`{when}` is "Sun 15 Nov at 19:00", `{time}` the time 
 | `session_cancelled` | `under_minimum` (deadline or start) | {name} was cancelled because it didn't reach {min} participants. |
 | `request_expired` | | Your request to join {name} expired. |
 | `under_minimum` | | {name} has {filled} of {min} minimum participants. Reschedule or cancel it. |
-| `session_reminder` | `deadline_3h`, host | {name} has {filled} of {min} minimum participants. The deadline is {when}. |
-| `session_reminder` | `deadline_3h`, participant | You can leave {name} until {when}. |
-| `session_reminder` | `start_24h` | {name} starts {when}. |
+| `session_reminder` | `deadline_3h` | {name} has {filled} of {min} minimum participants. The deadline is {when}. |
+| `session_reminder` | `start_72h`, `start_24h` | {name} starts {when}. |
 | `session_reminder` | `start_1h` | {name} starts at {time} at {place}. |
+| `session_reminder` | `attendance` | Mark who came to {name}. |
 | `session_recommended` | | New near you: {name}, {when} at {place}. |
 | `join_request` | | {actor} asked to join {name}. |
 | `participant_joined` | Direct join, accepted invitation | {actor} joined {name}. |
-| `participant_left` | | {actor} left {name}. |
+| `participant_left` | Leave | {actor} left {name}. Reason: {reason} |
+| `participant_left` | Account deleted | {actor} left {name}. |
 | `request_approved` | | Your request to join {name} was approved. |
 | `request_rejected` | | Your request to join {name} was declined. |
 | `price_changed` | | {name} now costs {fee} per person. |

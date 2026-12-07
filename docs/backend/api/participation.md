@@ -27,7 +27,7 @@ stateDiagram-v2
     pending --> rejected: host rejects
     pending --> expired: confirmation deadline / session cancelled or rescheduled
     pending --> [*]: requester withdraws (row deleted)
-    joined --> left: participant leaves before the deadline
+    joined --> left: participant leaves before the start, with a reason
     left --> joined: joins again
     left --> pending: requests again
 ```
@@ -66,16 +66,22 @@ Checks 3, 4 and 7 are exactly the [invitation validity](#patch-invitationsid), s
 
 ## `POST /sessions/{id}/leave`
 
-Fungsi 4. No body.
+Fungsi 4.
+
+```json
+{ "reason": "Something came up at work." }
+```
+
+`reason` is required to leave a joined session, 1–300 characters after trimming, like a cancel reason. Any reason is accepted, "misclick" included: it tells the host why. A pending request is withdrawn without one, so the body is optional.
 
 | Caller's status | Result |
 | --- | --- |
-| `joined`, not host | Allowed on an `open` or `confirmed` session, otherwise `409 SESSION_NOT_JOINABLE`: a cancelled or rescheduled session keeps its participants and its archived chat. Then allowed while `now < confirmation_deadline`: after it, a leave could drop the session below its minimum; otherwise `409 DEADLINE_PASSED`, and the app shows Contact host. Status becomes `left`. The `chat_members` row is deleted and a `left_session` system message is inserted ([chats.md](chats.md#system-messages)). The host gets `participant_left`. For `split_total`, if `fee_per_person.current` rose, the remaining joined participants get `price_changed`. |
+| `joined`, not host | Without `reason`: `400 VALIDATION_FAILED`. Allowed on an `open` or `confirmed` session before `start_time`, the deadline included, otherwise `409 SESSION_NOT_JOINABLE`: a cancelled or rescheduled session keeps its participants and its archived chat, and a started one its attendance. Status becomes `left`. The `chat_members` row is deleted and a `left_session` system message is inserted ([chats.md](chats.md#system-messages)). The host gets `participant_left` with the reason. For `split_total`, if `fee_per_person.current` rose, the remaining joined participants get `price_changed`. |
 | `pending` | The request is withdrawn: the participation row is deleted. No notification. |
 | host | `409 HOST_CANNOT_LEAVE` |
 | none, `left`, `rejected`, `expired` | `200`, nothing changes |
 
-The host check comes first, before the caller's participation is read. `price_changed` goes to every participant still `joined`, the host included: `joined_count` counts the host, so the host's share rises too. The share is computed after the leave, with `feePerPerson` of the `Session` domain; `per_person` and `free` shares never change, and a `split_total` share at or below `min_participants` is `⌈fee / min_participants⌉` either way.
+The host check comes first, before the caller's participation is read. A leave after the deadline can drop a `confirmed` session below its minimum; it stays `confirmed`, because the deadline job has already run and participants were told it goes ahead, and the host, who sees the reason, decides whether to cancel. An `open` session under the minimum after its deadline is cancelled at its start anyway ([jobs.md § session-start](../jobs.md#session-start)). `price_changed` goes to every participant still `joined`, the host included: `joined_count` counts the host, so the host's share rises too. The share is computed after the leave, with `feePerPerson` of the `Session` domain; `per_person` and `free` shares never change, and a `split_total` share at or below `min_participants` is `⌈fee / min_participants⌉` either way.
 
 **Responses:** `200` [Session](objects.md#session).
 

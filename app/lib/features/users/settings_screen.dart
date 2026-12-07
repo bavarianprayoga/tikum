@@ -311,7 +311,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   'reminders',
                   TikumIcons.clock,
                   'Reminders',
-                  'Before the confirmation deadline and before start',
+                  'Before sessions start and after the ones you host',
                 ),
                 _toggle(settings, 'messages', TikumIcons.chat, 'Messages'),
                 _toggle(
