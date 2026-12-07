@@ -99,6 +99,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         if (e.code == 'USERNAME_TAKEN' || e.message == usernameTakenError) {
           _username ??= TextEditingController(text: draft.username);
           _usernameError = e.message;
+        } else if (e.code == 'VALIDATION_FAILED' &&
+            e.issues.any((i) => i.path.firstOrNull == 'username')) {
+          _username ??= TextEditingController(text: draft.username);
+          _usernameError = invalidUsernameMessage;
         } else {
           showTikumToast(context, e.message);
         }

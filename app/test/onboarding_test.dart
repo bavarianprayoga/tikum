@@ -2,7 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
-import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/api/tikum_api.dart'
+    show ApiIssue, ApiTransport, TikumApiException;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/features/auth/auth_state.dart';
@@ -20,6 +21,9 @@ class _RecordingTransport implements ApiTransport {
   final SampleBackend _backend;
   final calls = <(String, String, Object?)>[];
 
+  /// Thrown by POST /me when set.
+  Object? postMeFailure;
+
   @override
   Future<Object?> request(
     String method,
@@ -28,6 +32,8 @@ class _RecordingTransport implements ApiTransport {
     Object? body,
   }) {
     calls.add((method, path, body));
+    final failure = postMeFailure;
+    if (failure != null && method == 'POST' && path == '/me') throw failure;
     return _backend.handle(method, path, query: query, body: body);
   }
 }
@@ -37,7 +43,94 @@ Finder _usernameField() => find.descendant(
   matching: find.byType(TextField),
 );
 
+/// Signed in without a profile, so the app opens on onboarding.
+Future<void> _pumpOnboarding(
+  WidgetTester tester,
+  FakeGateway gateway,
+  _RecordingTransport transport,
+) async {
+  tester.view.physicalSize = const Size(1236, 2751);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      retry: tikumRetry,
+      overrides: [
+        apiProvider.overrideWithValue(
+          TikumApi(backend: fileBackedBackend(), live: transport),
+        ),
+        authProvider.overrideWith(
+          () => AuthNotifier(
+            const AuthState(signedIn: true, needsOnboarding: true),
+            gateway,
+          ),
+        ),
+      ],
+      child: const TikumApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(find.byType(OnboardingScreen), findsOneWidget);
+}
+
 void main() {
+  test('sign-up checks the username and name rules of POST /me', () async {
+    final gateway = FakeGateway();
+    final container = ProviderContainer(
+      overrides: [
+        authProvider.overrideWith(
+          () => AuthNotifier(const AuthState(), gateway),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final auth = container.read(authProvider.notifier);
+
+    for (final bad in ['ab', 'raka-p', '_raka', 'a' * 31]) {
+      final errors = await auth.signUp(
+        'Raka',
+        bad,
+        'raka@mail.com',
+        'secret12',
+        'secret12',
+      );
+      expect(errors.username, invalidUsernameMessage, reason: bad);
+    }
+    final errors = await auth.signUp(
+      'R' * 51,
+      'raka.p',
+      'raka@mail.com',
+      'secret12',
+      'secret12',
+    );
+    expect(errors.name, nameTooLongMessage);
+    expect(gateway.calls, isEmpty);
+  });
+
+  testWidgets('a username POST /me refuses opens the Username field', (
+    tester,
+  ) async {
+    final gateway = FakeGateway()..metadataUsername = 'raka-p';
+    final transport = _RecordingTransport(fileBackedBackend())
+      ..postMeFailure = const TikumApiException(
+        400,
+        'Some details need fixing.',
+        code: 'VALIDATION_FAILED',
+        issues: [
+          ApiIssue(path: ['username'], code: 'invalid_format'),
+        ],
+      );
+    await _pumpOnboarding(tester, gateway, transport);
+    expect(_usernameField(), findsNothing);
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    expect(_usernameField(), findsOneWidget);
+    expect(find.text('raka-p'), findsOneWidget);
+    expect(find.text(invalidUsernameMessage), findsOneWidget);
+  });
+
   testWidgets('a Google sign-up without a username picks one on onboarding '
       '(me.md)', (tester) async {
     tester.view.physicalSize = const Size(1236, 2751);
