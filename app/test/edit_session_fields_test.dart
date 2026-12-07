@@ -1,12 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/inputs.dart';
+import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/sessions/edit_session_screen.dart';
+import 'package:tikum/main.dart';
 
 import 'test_app.dart';
 
@@ -81,5 +84,62 @@ void main() {
     final body = patch.$3! as Map;
     expect(body.containsKey('description'), isTrue);
     expect(body['description'], isNull);
+  });
+
+  testWidgets('a note changed in the location flow is saved and pre-filled', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1236, 2751);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final backend = fileBackedBackend();
+    final transport = _RecordingTransport(backend);
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: tikumRetry,
+        overrides: [
+          apiProvider.overrideWithValue(
+            TikumApi(backend: backend, live: transport),
+          ),
+          authProvider.overrideWith(
+            () => AuthNotifier(const AuthState(signedIn: true)),
+          ),
+        ],
+        child: const TikumApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    GoRouter.of(tester.element(find.byType(Scaffold).first))
+        .push('/session/s19/edit');
+    await tester.pumpAndSettle();
+
+    Future<void> openDetails() async {
+      await tester.ensureVisible(find.text('Seduh Lab'));
+      await tester.tap(find.text('Seduh Lab')); // the Location field
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use this location')); // the map's pin card
+      await tester.pumpAndSettle();
+    }
+
+    await openDetails();
+    await tester.enterText(_field('Note (optional)'), 'Second floor');
+    await tester.tap(find.text('Use this location'));
+    await tester.pumpAndSettle();
+
+    // Opening the flow again starts from the note just picked.
+    await openDetails();
+    expect(find.text('Second floor'), findsOneWidget);
+    await tester.tap(find.text('Use this location'));
+    await tester.pumpAndSettle();
+
+    transport.calls.clear();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+
+    final patch = transport.calls.singleWhere(
+      (c) => c.$1 == 'PATCH' && c.$2 == '/sessions/s19',
+    );
+    expect((patch.$3! as Map)['location_note'], 'Second floor');
   });
 }
