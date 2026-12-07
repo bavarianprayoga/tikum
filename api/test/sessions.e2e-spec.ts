@@ -336,8 +336,9 @@ describe('Sessions (e2e)', () => {
         name: 'Badminton Doubles',
         category: { id: 1, name: 'Sports', slug: 'sports' },
         start_time: input.start_time,
+        // The default for a start 72 h away: 24 h before it.
         confirmation_deadline: new Date(
-          new Date(input.start_time).getTime() - HOUR,
+          new Date(input.start_time).getTime() - 24 * HOUR,
         ).toISOString(),
         location: PIN,
         area: {
@@ -893,7 +894,7 @@ describe('Sessions (e2e)', () => {
         {
           name: 'session-confirmation-deadline',
           singleton_key: draft.id,
-          start_after: at(-HOUR),
+          start_after: at(-24 * HOUR),
         },
         {
           name: 'session-end',
@@ -903,7 +904,7 @@ describe('Sessions (e2e)', () => {
         {
           name: 'session-reminder',
           singleton_key: `${draft.id}:deadline_3h`,
-          start_after: at(-4 * HOUR),
+          start_after: at(-27 * HOUR),
         },
         {
           name: 'session-reminder',

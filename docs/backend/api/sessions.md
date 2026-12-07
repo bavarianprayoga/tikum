@@ -36,7 +36,7 @@ Home tab (Fungsi 2, [app-structure.md § Home](../../frontend/app-structure.md#h
 | --- | --- |
 | `happening_now` | A session the caller hosts or joined that is `confirmed` with `start_time ≤ now < end_time`; the earliest-starting one if several, then by `id`. Otherwise `null`. |
 | `recommended` | Feed candidates (below) in the caller's interest categories, by `start_time`, up to 10. Sent when the caller has interests. |
-| `popular_nearby` | Replaces `recommended` when the caller has no interests: feed candidates within 15 km of the origin, by `joined_count` descending then `start_time`, up to 10. Without any origin, every feed candidate, in the same order. |
+| `popular_nearby` | Replaces `recommended` when the caller has no interests: feed candidates within 10 km of the origin, by `joined_count` descending then `start_time`, up to 10. Without any origin, every feed candidate, in the same order. |
 | `friends` | Feed candidates that a friend hosts or joined, by `start_time`, up to 10. |
 | `hosts_joined` | Feed candidates hosted by people whose finished sessions the caller joined (participation `joined`), not among the items of `friends`, by `start_time`, up to 10. |
 
@@ -118,9 +118,9 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
 | `name`, `category_id`, `start_time`, `end_time`, `place_name`, `address`, `location`, `area_id`, `fee_type`, `min_participants`, `max_participants` and `privacy` are required (not `null`) | the field |
 | `category_id` exists | `category_id` |
 | `custom_category` (1–30 characters) is required when the category is `others` and must be `null` otherwise | `custom_category` |
-| `start_time ≥ now + 1 h`: otherwise the default deadline (`start_time − 1 h`) would already have passed on publishing, closing Leave and running the minimum check at once | `start_time` |
+| `start_time ≥ now + 1 h`: otherwise the default deadline of a session less than 48 h away (`start_time − 1 h`) would already have passed on publishing, closing Leave and running the minimum check at once | `start_time` |
 | `end_time > start_time` | `end_time` |
-| `confirmation_deadline` defaults to `start_time − 1 h`. If given: `now < confirmation_deadline ≤ start_time − 1 h`. A start less than 1 h away is reported on `start_time` only. | `confirmation_deadline` |
+| `confirmation_deadline` defaults to `start_time − 24 h` when `start_time ≥ now + 48 h`, which leaves at least a day to join and tells participants a day ahead whether the session goes ahead, else to `start_time − 1 h`. Hosts mostly announce sessions days ahead: in the requirements questionnaire, 19 of 23 hosts announce 3 or more days before and 1 on the same day. If given: `now < confirmation_deadline ≤ start_time − 1 h`. A start less than 1 h away is reported on `start_time` only. | `confirmation_deadline` |
 | `fee_type = free` ⇒ `fee_amount = 0`; otherwise `fee_amount ≥ 1000` | `fee_amount` |
 | `2 ≤ min_participants ≤ max_participants ≤ 100` | `min_participants` (cross-field), `min_participants` / `max_participants` (range) |
 | `0 ≤ reserved_slots ≤ max_participants − 1` (the host takes a spot) | `reserved_slots` |
@@ -212,7 +212,7 @@ Fields sent with their current value count as unchanged.
 | `min_participants` decrease | Classified by the `fee_type` the session has after the edit. |
 | Switch to `free` | Send `"fee_amount": 0` with it; `fee_type = free` with another amount fails on `fee_amount`. |
 | `reserved_slots` increase beyond `available_slots` | `400 VALIDATION_FAILED` on `reserved_slots`: the stored rule is `reserved_slots ≤ max_participants − joined_count`. |
-| `confirmation_deadline: null` | The default, `start_time − 1 h`. |
+| `confirmation_deadline: null` | The default for the time left before `start_time`, as on creation ([Validation](#validation-for-status-open-uc-04-alternate-flow-2a)). |
 | `status` | Only `"open"`, and only on a draft. On a published session `400 VALIDATION_FAILED` unless it equals the current status. |
 
 **Effects of a regular edit**, in one transaction: update the row and `updated_at`. Notify joined participants (not the host) and pending requesters with `session_updated`. An edit that changes nothing (every field sent with its current value) notifies nobody. A changed deadline moves the deadline job and the deadline reminder ([jobs.md § Idempotency](../jobs.md#idempotency)). On an `open` session whose deadline has passed, an edit that brings `joined_count + reserved_slots` up to `min_participants` (more reserved spots, a lower minimum) also confirms it, and the joined participants get the confirmation `session_updated` in place of the edit's ([jobs.md](../jobs.md#session-confirmation-deadline)).
@@ -268,7 +268,7 @@ UC-07. Replaces the session with a new one and invites its participants. Host on
 
 The body accepts any field of `POST /sessions` except `status`, all optional; `status` or an unknown key is `400 VALIDATION_FAILED`. An empty body `{}` makes a replacement with the same details. Omitted fields are copied from the old session, and so is `reserved_slots`; `null` clears a nullable field, as on a draft. Two fields aren't copied:
 
-- `confirmation_deadline` is the body's value, else (omitted or `null`) the new `start_time − 1 h`. The old deadline belongs to the old start and has often passed.
+- `confirmation_deadline` is the body's value, else (omitted or `null`) the default for the new `start_time` ([Validation](#validation-for-status-open-uc-04-alternate-flow-2a)). The old deadline belongs to the old start and has often passed.
 - `cover_photo_path`: the new session gets its own copy of the old cover (below), or none when the old session has none.
 
 The resulting session must pass the full `open` validation, including `start_time ≥ now + 1 h` and a future deadline.

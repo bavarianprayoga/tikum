@@ -433,7 +433,7 @@ describe('Reschedule (e2e)', () => {
     expect(replacement).toMatchObject({
       ...next,
       confirmation_deadline: new Date(
-        new Date(next.start_time).getTime() - HOUR,
+        new Date(next.start_time).getTime() - 24 * HOUR,
       ).toISOString(),
       status: 'open',
       name: 'Badminton Doubles',

@@ -69,10 +69,15 @@ function issuesOf(run: () => unknown): { path: PropertyKey[] }[] {
 
 const paths = (run: () => unknown) => issuesOf(run).map((i) => i.path[0]);
 
-/** A stored session, as the repository loads it. */
+/** A stored session, as the repository loads it, with its deadline 1 h before the start. */
 function stored(overrides: Partial<SessionState> = {}): Session {
   const created = Session.create(ID, HOST, 'open', OPEN, RULES).toState();
-  return Session.fromPersistence({ ...created, joinedCount: 3, ...overrides });
+  return Session.fromPersistence({
+    ...created,
+    joinedCount: 3,
+    confirmationDeadline: at(47),
+    ...overrides,
+  });
 }
 
 function importantFields(session: Session, patch: SessionPatch): string[] {
@@ -93,8 +98,15 @@ describe('Session', () => {
       expect(state).toMatchObject({
         status: 'open',
         joinedCount: 1,
-        confirmationDeadline: at(47),
+        // A start at least 48 h away: 24 h before it.
+        confirmationDeadline: at(24),
       });
+      // Less than 48 h away: 1 h before it.
+      const soon = { ...OPEN, startTime: at(47), endTime: at(49) };
+      expect(
+        Session.create(ID, HOST, 'open', soon, RULES).toState()
+          .confirmationDeadline,
+      ).toEqual(at(46));
     });
 
     it('lists every missing required field by its request name', () => {
@@ -405,7 +417,7 @@ describe('Session', () => {
 
     it('reports whether an edit changed anything, moved the deadline or confirmed', () => {
       expect(
-        stored().update({ ...OPEN, confirmationDeadline: null }, RULES),
+        stored().update({ ...OPEN, confirmationDeadline: at(47) }, RULES),
       ).toEqual({
         removedCover: null,
         changed: false,
@@ -422,6 +434,16 @@ describe('Session', () => {
       expect(
         stored().update({ reservedSlots: 2 }, { ...RULES, now: at(47.5) }),
       ).toMatchObject({ changed: true, confirmed: true });
+    });
+
+    it('sets the default deadline for the time left when an edit sends null', () => {
+      const deadline = (now: Date) => {
+        const session = stored();
+        session.update({ confirmationDeadline: null }, { ...RULES, now });
+        return session.toState().confirmationDeadline;
+      };
+      expect(deadline(NOW)).toEqual(at(24));
+      expect(deadline(at(1))).toEqual(at(47));
     });
 
     it.each([
@@ -522,7 +544,7 @@ describe('Session', () => {
         status: 'open',
         joinedCount: 1,
         // Not copied: the default for the new start, and the cover's copy.
-        confirmationDeadline: at(71),
+        confirmationDeadline: at(48),
         coverPhotoPath: cover,
         locationNote: null,
       });
@@ -535,13 +557,13 @@ describe('Session', () => {
           .reschedule(NEW, { ...times, ...fields }, null, RULES)
           .toState().confirmationDeadline;
       expect(deadline({ confirmationDeadline: at(60) })).toEqual(at(60));
-      expect(deadline({ confirmationDeadline: null })).toEqual(at(71));
+      expect(deadline({ confirmationDeadline: null })).toEqual(at(48));
       // A replacement with the same details still gets a fresh deadline.
       expect(
         stored({ confirmationDeadline: at(40) })
           .reschedule(NEW, {}, null, RULES)
           .toState().confirmationDeadline,
-      ).toEqual(at(47));
+      ).toEqual(at(24));
     });
 
     it.each<[SessionStatus, boolean]>([

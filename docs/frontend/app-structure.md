@@ -63,7 +63,7 @@ The apply button reads "Show sessions", without a result count: a count would ne
 | Reserved spots | Default 0. Spots for people who come without the app. They count toward the minimum and maximum and take a Split total share. |
 | Privacy | Open, Request, Friend only. |
 | Auto-cancel if under minimum | Toggle. |
-| Confirmation deadline | Default and latest: 1 hour before the start. |
+| Confirmation deadline | Default: 24 hours before the start for a session at least 48 hours away, else 1 hour. Latest: 1 hour before the start. |
 
 Create session is the only button, fixed at the bottom. Validation: [`POST /sessions`](../backend/api/sessions.md#post-sessions).
 

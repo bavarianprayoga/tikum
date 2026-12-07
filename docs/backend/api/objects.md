@@ -224,7 +224,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `custom_category` | string? | The activity for `others` ([category rules](reference-data.md#category-rules)), ≤ 30 characters. Required when the category is `others`, otherwise `null`. Shown in place of the category label. |
 | `cover_photo_path` / `cover_photo_url` | string? | Path in `session-covers`; URL *computed*. `null` → the app shows the category image. |
 | `start_time`, `end_time` | timestamp? | `end_time > start_time`; may cross midnight. Nullable only on drafts. |
-| `confirmation_deadline` | timestamp? | Defaults to `start_time − 1 h`; never later than that. |
+| `confirmation_deadline` | timestamp? | Defaults to `start_time − 24 h` for a session published at least 48 h ahead, else `start_time − 1 h` ([sessions.md § Validation](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)); never later than `start_time − 1 h`. |
 | `place_id` | string? | Google place id; `null` for a dropped pin. |
 | `place_name`, `address` | string? | Venue name and address as confirmed by the host. |
 | `location` | `{lat, lng}`? | The pin. Stored as `geography(Point)`. |

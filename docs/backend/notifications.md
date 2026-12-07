@@ -70,7 +70,7 @@ The System tab types come from the Notifications screen ([app-structure.md § Na
 | Rule | Why |
 | --- | --- |
 | The session's category is one of their interests | The Home `recommended` rule ([sessions.md § GET /home](api/sessions.md#get-home)). |
-| The centre of their home district is within 10 km of the venue | A server-side notification has no live location; the home district is Home's fallback origin. Users without a home district get none. The radius is an [open item](../README.md#open-items). |
+| The centre of their home district is within 10 km of the venue | A server-side notification has no live location; the home district is Home's fallback origin. Users without a home district get none. 10 km is the top of the most common answer (5–10 km) in the requirements questionnaire to how far people would travel for an activity. |
 | They got fewer than 2 in the last 24 hours | At most 2 a day, an [open item](../README.md#open-items). The count isn't locked, so two publishes committing at the same moment can both pass it. |
 | Not the host, not deleted, not blocked either way with the host, a friend of the host for a `friend_only` session | As for Home's feed candidates ([sessions.md § GET /home](api/sessions.md#get-home)), which add the `friend_only` rule to the session's [visibility](api/sessions.md#visibility). |
 | Not joined in the session a reschedule replaces | They get the reschedule `invitation` instead. |
