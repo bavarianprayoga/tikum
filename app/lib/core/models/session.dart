@@ -354,6 +354,10 @@ class Session {
   bool get isPending => myParticipationStatus == 'pending';
   bool get hasLeft => myParticipationStatus == 'left';
 
+  /// The host rejected my request. Only an invitation lets me in then
+  /// (participation.md § POST /sessions/{id}/join, check 6).
+  bool get isRejected => myParticipationStatus == 'rejected';
+
   /// A pending invitation for me.
   bool get isInvited => myInvitation?.isPending ?? false;
 
@@ -366,6 +370,7 @@ class Session {
       !isHost &&
       !isJoined &&
       !isPending &&
+      (!isRejected || isInvited) &&
       !isInactive &&
       !isEnded &&
       !isPastDeadline &&

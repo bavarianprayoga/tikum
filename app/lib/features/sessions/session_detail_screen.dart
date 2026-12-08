@@ -46,7 +46,11 @@ class SessionDetailScreen extends ConsumerWidget {
     Widget? bottomBar;
     if (session != null) {
       body = _SessionDetailBody(session: session);
-      bottomBar = _SessionActionBar(session: session);
+      // A cancelled or rescheduled session only offers its archived chat,
+      // which is for members (UC-08 alternate flow 2a).
+      if (!session.isInactive || session.isJoined) {
+        bottomBar = _SessionActionBar(session: session);
+      }
     } else if (async.hasError) {
       body = const SingleChildScrollView(
         child: TikumEmptyState(
@@ -84,6 +88,7 @@ enum _View {
   requested,
   invited,
   invitationExpired,
+  rejected,
   full,
   canJoin,
   closed,
@@ -97,7 +102,13 @@ _View _viewOf(Session s) {
   if (s.isJoined) return _View.joined;
   if (s.isPending) return _View.requested;
   if (s.isInvited) return _View.invited;
-  if (s.myInvitation?.isExpired ?? false) return _View.invitationExpired;
+  // An expired invitation takes over only when the session can't be joined
+  // the normal way; otherwise Join stays, with a short notice.
+  final joinable = s.canJoin && (!s.isFriendOnly || s.host.isFriend);
+  if ((s.myInvitation?.isExpired ?? false) && !joinable) {
+    return _View.invitationExpired;
+  }
+  if (s.isRejected) return _View.rejected;
   if (s.isFull) return _View.full;
   if (s.canJoin) return _View.canJoin;
   return _View.closed;
@@ -627,7 +638,9 @@ class _SessionDetailBody extends ConsumerWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: TikumTextButton(
-              label: 'Rescheduled from ${dayLabel(from.startTime)}  ›',
+              label: s.isReplacement
+                  ? 'Replaces an earlier session  ›'
+                  : 'Rescheduled from ${dayLabel(from.startTime)}  ›',
               onPressed: () => _openSession(context, from.id),
             ),
           ),
@@ -689,12 +702,32 @@ class _SessionDetailBody extends ConsumerWidget {
         ];
       case _View.cancelled:
         final reason = cancelReasonLabel(s);
+        // As the host wrote it, with a period unless it ends in one.
+        final period = reason == null || RegExp(r'[.!?…]$').hasMatch(reason)
+            ? ''
+            : '.';
         return [
           TikumNotice(
             title: 'This session was cancelled',
             body: reason == null
                 ? 'The host cancelled it.'
-                : 'Reason: ${reason.toLowerCase()}.',
+                : 'Reason: $reason$period',
+          ),
+        ];
+      case _View.rejected:
+        return [
+          TikumNotice(
+            title: '$host declined your request',
+            body: 'Look for another ${_activityName(s)} session.',
+          ),
+        ];
+      case _View.canJoin:
+        if (!(s.myInvitation?.isExpired ?? false)) return const [];
+        return const [
+          TikumNotice(
+            tone: TikumTone.neutral,
+            icon: TikumIcons.mail,
+            title: 'Your invitation expired',
           ),
         ];
       case _View.full:
@@ -920,6 +953,7 @@ class _SessionActionBar extends ConsumerWidget {
           onPrimary: () => _accept(context, actions, s),
         );
       case _View.invitationExpired:
+      case _View.rejected:
         return TikumActionBar(
           primaryLabel: 'Find other sessions',
           onPrimary: () => context.go('/discover'),
@@ -971,6 +1005,10 @@ class _JoinConfirmScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(sessionProvider(sessionId)).value;
     final request = s?.isRequestPrivacy ?? false;
+    // Split total: the share once the user is one more participant.
+    final joinShare = s != null && s.isSplitTotal
+        ? currentSplitShare(s, joinedCount: s.joinedCount + 1)
+        : null;
     return Scaffold(
       appBar: TikumPageHeader(
         title: request ? 'Request to join' : 'Join session',
@@ -993,8 +1031,12 @@ class _JoinConfirmScreen extends ConsumerWidget {
                   ),
                   sessionLocationRow(s, areaLine: _venueDetail(s)),
                   TikumFeeSummary(
-                    label: feeSummaryLabel(s),
-                    amount: feeSummaryAmount(s),
+                    label: joinShare == null
+                        ? feeSummaryLabel(s)
+                        : 'Your share once you join',
+                    amount: joinShare == null
+                        ? feeSummaryAmount(s)
+                        : '${formatRupiahShort(joinShare)} / person',
                     detail: feeSummaryDetail(s),
                   ),
                   if (request)

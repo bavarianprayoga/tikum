@@ -118,10 +118,10 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 | Location | Venue, then the address, kecamatan, city · distance, and the host's location note. Tapping it opens Google Maps: at the place for a searched venue (`place_id`), at the coordinates for a dropped pin ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)). |
 | Slots | Joined of maximum, reserved spots included: "4/6 joined · incl. 1 reserved · min 4". |
 | Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
-| Join | Join and Request to join open a confirmation page first, for free and paid sessions alike: the date and time, the venue, the fee (for Split total, the range and the current share) and a confirm button. |
+| Join | Join and Request to join open a confirmation page first, for free and paid sessions alike: the date and time, the venue, the fee (for Split total, the range and the share once you join) and a confirm button. After the host rejects a request, the page says "Raka declined your request" instead of offering Request to join; an invitation from the host still lets the user join. |
 | Leave | Until the start, after the deadline too. Leave asks for a reason, which is required and goes to the host; any reason works, "misclick" included. Cancel request needs none. After the start, the button becomes Contact host. |
 | Replacement link | "Rescheduled from Sat 8 Nov ›" or "Replaces an earlier session ›" ([below](#rescheduled-or-replaced)). |
-| Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. |
+| Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. An expired invitation shows "Your invitation expired" above the usual Join while the session can still be joined, else "This invitation has expired". Joined and hosted sessions show neither. |
 | Host actions | Edit session (before the start, not once cancelled or rescheduled), Manage participants, Cancel session (a reason is required and shown to participants; the chat becomes read-only), Reschedule (under the minimum after the deadline), Host again (after the end). |
 | Options | Add to calendar (hosted or joined, until the session ends), Share invite link and Copy invite link (neither on Friend only sessions), Cancel session (host, until the start), Report session (not for the host; can also hide the session), Report host. |
 
@@ -145,7 +145,7 @@ A reschedule and an important edit both leave the old session with status `resch
 | Archived chat banner | Karaoke Night was rescheduled to Fri 21 Nov. | Sunday Badminton was replaced by a new session. |
 | Inbox Archived row | Read-only · rescheduled to Sun 16 Nov | Read-only · replaced by a new session |
 
-The banner of a replaced session says what changed, e.g. "Dimas changed the venue to GOR Cilandak." (`replacement_changes`). Both versions offer View new session and View chat (read-only). The invitation text follows the same rule ([notifications.md § Content templates](../backend/notifications.md#content-templates)).
+The banner of a replaced session says what changed, e.g. "Dimas changed the venue to GOR Cilandak." (`replacement_changes`). Both versions offer View new session; participants also get View chat (read-only), as on a cancelled session. The invitation text follows the same rule ([notifications.md § Content templates](../backend/notifications.md#content-templates)).
 
 ## Manage participants
 
