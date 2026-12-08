@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
@@ -28,9 +29,14 @@ class TikumMediaItem {
     required this.imagePath,
     this.isVideo = false,
     this.durationLabel,
+    this.bytes,
   });
 
   final String imagePath;
+
+  /// A photo picked on the device, not uploaded yet (the composer tray);
+  /// shown instead of [imagePath].
+  final Uint8List? bytes;
   final bool isVideo;
 
   /// e.g. "0:12"; shown on video thumbs only.
@@ -1184,15 +1190,27 @@ class _TrayThumb extends StatelessWidget {
             label: label,
             image: true,
             excludeSemantics: true,
-            child: TikumMediaThumb(
-              imagePath: item.imagePath,
-              isVideo: item.isVideo,
-              durationLabel: item.durationLabel,
-              width: 64,
-              height: 64,
-              radius: 10,
-              showPlayIcon: false,
-            ),
+            child: switch (item.bytes) {
+              final bytes? => ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.memory(
+                  bytes,
+                  width: 64,
+                  height: 64,
+                  fit: BoxFit.cover,
+                  cacheWidth: 192,
+                ),
+              ),
+              null => TikumMediaThumb(
+                imagePath: item.imagePath,
+                isVideo: item.isVideo,
+                durationLabel: item.durationLabel,
+                width: 64,
+                height: 64,
+                radius: 10,
+                showPlayIcon: false,
+              ),
+            },
           ),
           if (onRemove != null)
             Positioned(

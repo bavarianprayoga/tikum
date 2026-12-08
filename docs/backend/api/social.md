@@ -2,7 +2,7 @@
 
 User search, profiles, friendships, blocks and reports. Thesis: Fungsi 8 (pelaporan, blokir), Fungsi 12 (Pertemanan). Screens: [app-structure.md § Profile and friends](../../frontend/app-structure.md#profile-and-friends).
 
-**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users` and `GET /users/{id}` in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). Blocks and reports (`/blocks`, `/reports`) are implemented in `api/src/safety/`, and the notification feed hides blocked actors (below). Home and session search leave out sessions hidden with `hide_session` ([sessions.md](sessions.md#get-home)). Friend notifications are created as rows only, like the session ones ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)).
+**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users` and `GET /users/{id}` in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). Blocks and reports (`/blocks`, `/reports`) are implemented in `api/src/safety/`, and the notification feed hides blocked actors (below). Home and session search leave out sessions hidden with `hide_session` ([sessions.md](sessions.md#get-home)). Friend notifications are created like the session ones, and the pushed types are sent by FCM ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created), [§ Push (FCM)](../notifications.md#push-fcm)).
 
 ## Blocks apply everywhere
 

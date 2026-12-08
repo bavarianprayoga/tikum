@@ -103,6 +103,18 @@ const String wrongCurrentPasswordMessage = "That's not your current password";
 const String invalidEmailMessage = 'Enter a valid email address.';
 const String nameRequiredMessage = 'Enter your name.';
 const String usernameRequiredMessage = 'Choose a username.';
+
+/// POST /me's username rule (me.md): 3–30 of a–z, 0–9, `.` and `_`,
+/// starting with a letter or digit.
+const String invalidUsernameMessage =
+    'Use 3–30 letters, numbers, . or _, starting with a letter or number.';
+final RegExp _usernamePattern = RegExp(r'^[a-z0-9][a-z0-9._]{2,29}$');
+
+/// Whether [username] (lowercase, without @) passes POST /me's rule.
+bool isValidUsername(String username) => _usernamePattern.hasMatch(username);
+
+/// POST /me's name limit (me.md: ≤ 50 characters).
+const String nameTooLongMessage = 'Use 50 characters or fewer.';
 const String emailTakenMessage =
     'An account with this email already exists. Log in instead.';
 const String confirmEmailMessage =
@@ -185,9 +197,15 @@ class AuthNotifier extends Notifier<AuthState> {
     final strong = isStrongPassword(password);
     final gateway = _gateway;
     final local = SignUpErrors(
-      name: name.trim().isEmpty ? nameRequiredMessage : null,
+      name: name.trim().isEmpty
+          ? nameRequiredMessage
+          : name.trim().length > 50
+          ? nameTooLongMessage
+          : null,
       username: handle.isEmpty
           ? usernameRequiredMessage
+          : !isValidUsername(handle)
+          ? invalidUsernameMessage
           : gateway == null && handle == 'alvin'
           ? usernameTakenMessage
           : null,

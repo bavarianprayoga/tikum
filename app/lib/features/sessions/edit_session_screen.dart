@@ -105,6 +105,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
   late DateTime _end = _o.endTime;
   late String _placeName = _o.placeName;
   late String _address = _o.address;
+  late String? _locationNote = _o.locationNote;
   late Area _area = _o.area;
   late String? _placeId = _o.placeId;
   late GeoPoint? _location = _o.location;
@@ -191,10 +192,15 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     final name = _name.text.trim();
     if (name != o.name) m['name'] = name;
     final description = _description.text.trim();
-    if (description != o.description) m['description'] = description;
+    // The API takes no empty string; null clears it (sessions.md).
+    if (description != o.description) {
+      m['description'] = description.isEmpty ? null : description;
+    }
     if (_customCategory != o.customCategory) {
       m['custom_category'] = _customCategory;
     }
+    // In place, like the description (session.ts editable fields).
+    if (_locationNote != o.locationNote) m['location_note'] = _locationNote;
     if (_feeType == 'free' && !o.isFree) {
       m['fee_type'] = 'free';
       m['fee_amount'] = 0;
@@ -451,6 +457,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
         placeName: _placeName,
         address: _address,
         area: _area,
+        locationNote: _locationNote,
         placeId: _placeId,
         location: _location,
       ),
@@ -459,6 +466,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     setState(() {
       _placeName = picked.placeName;
       _address = picked.address;
+      _locationNote = picked.locationNote;
       _area = picked.area;
       _placeId = picked.placeId;
       _location = picked.location;

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show Dio, DioException, Options, ResponseType;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -23,6 +24,19 @@ class PickedImage {
 abstract interface class MediaUploader {
   /// The system photo picker; null when cancelled.
   Future<PickedImage?> pickImage();
+
+  /// Chat photos: one from the camera, or up to [limit] from the system
+  /// photo picker; empty when cancelled. Videos are an open item
+  /// (architecture.md § Packages: compression and thumbnails).
+  Future<List<PickedImage>> pickImages({
+    required bool camera,
+    required int limit,
+  });
+
+  /// Downloads a stored photo from its signed or public [url], e.g. the
+  /// cover Host again copies into the new session; null when it can't be
+  /// loaded.
+  Future<PickedImage?> fetchImage(String url);
 
   /// POST /uploads {purpose, content_type, ...fields}, then
   /// uploadToSignedUrl. Returns the stored path.
@@ -52,7 +66,40 @@ class LiveMediaUploader implements MediaUploader {
       maxWidth: 2048,
       imageQuality: 85,
     );
-    if (file == null) return null;
+    return file == null ? null : _picked(file);
+  }
+
+  @override
+  Future<List<PickedImage>> pickImages({
+    required bool camera,
+    required int limit,
+  }) async {
+    final picker = ImagePicker();
+    final files = camera
+        ? [
+            ?await picker.pickImage(
+              source: ImageSource.camera,
+              maxWidth: 2048,
+              imageQuality: 85,
+            ),
+          ]
+        : limit < 2
+        ? [
+            ?await picker.pickImage(
+              source: ImageSource.gallery,
+              maxWidth: 2048,
+              imageQuality: 85,
+            ),
+          ]
+        : await picker.pickMultiImage(
+            maxWidth: 2048,
+            imageQuality: 85,
+            limit: limit,
+          );
+    return [for (final f in files) await _picked(f)];
+  }
+
+  Future<PickedImage> _picked(XFile file) async {
     final name = file.name.toLowerCase();
     final type =
         file.mimeType ??
@@ -62,6 +109,25 @@ class LiveMediaUploader implements MediaUploader {
             ? 'image/webp'
             : 'image/jpeg');
     return PickedImage(await file.readAsBytes(), type);
+  }
+
+  @override
+  Future<PickedImage?> fetchImage(String url) async {
+    try {
+      final response = await Dio().get<List<int>>(
+        url,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final bytes = response.data;
+      if (bytes == null) return null;
+      final type = response.headers.value('content-type');
+      return PickedImage(
+        Uint8List.fromList(bytes),
+        type == null ? 'image/jpeg' : type.split(';').first.trim(),
+      );
+    } on DioException {
+      return null;
+    }
   }
 
   @override

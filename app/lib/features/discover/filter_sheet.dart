@@ -86,7 +86,6 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   final _area = TextEditingController();
   final _minFee = TextEditingController();
   final _maxFee = TextEditingController();
-  int? _lastCount;
 
   @override
   void initState() {
@@ -457,14 +456,9 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   Widget build(BuildContext context) {
     // The area name shows once the districts have loaded.
     ref.listen(districtsProvider, (previous, next) => _syncFields());
-    final result = ref.watch(sessionSearchProvider(_query));
-    final count = result.hasValue ? result.requireValue.total : _lastCount;
-    _lastCount = count;
-    final showLabel = switch (count) {
-      null => 'Show sessions',
-      1 => 'Show 1 session',
-      final n => 'Show $n sessions',
-    };
+    // No result count: it would need a request on every filter change
+    // (app-structure.md § Discover).
+    const showLabel = 'Show sessions';
 
     final media = MediaQuery.of(context);
     return ConstrainedBox(

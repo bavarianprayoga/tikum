@@ -4468,7 +4468,7 @@
   },
   "info": {
     "title": "Tikum API",
-    "description": "Contract and rules: docs/backend/api. Every route except GET /v1/health needs a Supabase access token.",
+    "description": "Contract and rules: docs/backend/api. Every route except GET /v1/health and the invite link page GET /s/{id} needs a Supabase access token.",
     "version": "1",
     "contact": {}
   },

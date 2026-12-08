@@ -114,6 +114,27 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
+  /// PATCH /sessions/{id}/participants/{requester} {status: joined |
+  /// rejected}. A rejection can't be undone (participation.md).
+  void _answerRequest(
+    TikumNotification n,
+    Session s,
+    String requesterId, {
+    required bool approve,
+  }) {
+    _markRead(n.id, n.isRead);
+    final who = n.actor?.firstName;
+    runWithToast(
+      context,
+      () => ref
+          .read(hostActionsProvider)
+          .respondToRequest(s.id, requesterId, approve),
+      message: approve
+          ? '${who ?? 'They'} joined ${s.name}'
+          : 'Request${who == null ? '' : ' from $who'} declined',
+    );
+  }
+
   void _acceptInvitation(TikumNotification n, Session s) {
     final invitationId = n.refs.invitationId;
     if (invitationId == null) return;
@@ -205,6 +226,35 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       s.area.name,
     ].join(' · ');
     final underMinimum = n.isUnderMinimum;
+    // A host's join request: Approve or Reject the requester, as on Manage
+    // participants (app-structure.md § Requests).
+    final requesterId = n.type == 'join_request' ? n.refs.requesterId : null;
+    if (requesterId != null) {
+      return TikumActionCard(
+        key: ValueKey('action-${n.id}'),
+        categoryName: s.categoryLabel,
+        categoryColor: TikumColors.category(s.category.slug),
+        whenLabel: cardWhenLabel(s.startTime),
+        title: s.name,
+        time: notificationAgoLabel(n.sentAt),
+        unread: _unread(n.id, n.isRead),
+        message: n.content,
+        locationLine: location,
+        feeLabel: feeShort(s),
+        filled: s.takenCount,
+        max: s.maxParticipants,
+        minLabel: 'min ${s.minParticipants}',
+        note: 'Approve before ${dayTimeLabel(s.confirmationDeadline)}',
+        secondaryLabel: 'Reject',
+        onSecondary: () => _answerRequest(n, s, requesterId, approve: false),
+        primaryLabel: 'Approve',
+        onPrimary: () => _answerRequest(n, s, requesterId, approve: true),
+        onTap: () {
+          _markRead(n.id, n.isRead);
+          _openSession(s.id);
+        },
+      );
+    }
     final until = s.myInvitation?.validUntil ?? s.confirmationDeadline;
     return TikumActionCard(
       key: ValueKey('action-${n.id}'),
@@ -377,17 +427,41 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Notifications'),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          TikumSegmentedControl(
-            segments: _tabLabels,
-            selectedIndex: _tab,
-            badges: badges,
-            onChanged: (i) => setState(() => _tab = i),
+      // An infinite list: near the end (or when the first page doesn't fill
+      // the screen) the next page is loaded with next_cursor
+      // (architecture.md § Lists).
+      body: NotificationListener<Notification>(
+        onNotification: (n) {
+          final metrics = switch (n) {
+            ScrollNotification(:final metrics) => metrics,
+            ScrollMetricsNotification(:final metrics) => metrics,
+            _ => null,
+          };
+          if (metrics != null &&
+              metrics.axis == Axis.vertical &&
+              metrics.extentAfter < 300 &&
+              data?.nextCursor != null) {
+            ref.read(notificationsProvider(tab).notifier).loadMore();
+          }
+          return false;
+        },
+        // Pull to refresh (architecture.md § Data freshness).
+        child: RefreshIndicator(
+          onRefresh: () => ref.refresh(notificationsProvider(tab).future),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              TikumSegmentedControl(
+                segments: _tabLabels,
+                selectedIndex: _tab,
+                badges: badges,
+                onChanged: (i) => setState(() => _tab = i),
+              ),
+              ...body,
+            ],
           ),
-          ...body,
-        ],
+        ),
       ),
     );
   }

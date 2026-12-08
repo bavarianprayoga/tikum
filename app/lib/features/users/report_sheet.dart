@@ -23,47 +23,79 @@ enum ReportKind { host, session, message, user }
 class ReportTarget {
   const ReportTarget.host({required String userId, required this.name})
     : kind = ReportKind.host,
-      id = userId;
+      id = userId,
+      senderId = null;
 
   const ReportTarget.session({required String sessionId, required this.name})
     : kind = ReportKind.session,
-      id = sessionId;
+      id = sessionId,
+      senderId = null;
 
-  const ReportTarget.message({required String messageId, required this.name})
-    : kind = ReportKind.message,
-      id = messageId;
+  const ReportTarget.message({
+    required String messageId,
+    required String this.senderId,
+    required this.name,
+  }) : kind = ReportKind.message,
+       id = messageId;
 
   const ReportTarget.user({required String userId, required this.name})
     : kind = ReportKind.user,
-      id = userId;
+      id = userId,
+      senderId = null;
 
   final ReportKind kind;
   final String id;
   final String name;
+
+  /// A message's sender, blocked by "Also block": POST /reports takes
+  /// `block_user` on user reports only (social.md).
+  final String? senderId;
 }
 
-const List<String> _personReasons = [
-  "Didn't show up or cancelled last minute",
-  'Asked for more than the listed fee',
-  'Harassment or unsafe behaviour',
-  'Session details were misleading',
-  'Something else',
+/// A reason's label and the `reason` code POST /reports takes for it
+/// (social.md § POST /reports).
+typedef _Reason = ({String label, String code});
+
+const List<_Reason> _personReasons = [
+  // ponytail: social.md has no code for a no-show, so it goes as
+  // something_else with the label in `details`; add a code to the API if
+  // reviews need to tell these apart.
+  (label: "Didn't show up or cancelled last minute", code: 'something_else'),
+  (
+    label: 'Asked for more than the listed fee',
+    code: 'asked_for_more_than_listed_fee',
+  ),
+  (
+    label: 'Harassment or unsafe behaviour',
+    code: 'harassment_or_unsafe_behaviour',
+  ),
+  (
+    label: 'Session details were misleading',
+    code: 'misleading_session_details',
+  ),
+  (label: 'Something else', code: 'something_else'),
 ];
 
-const List<String> _sessionReasons = [
-  'Session details are misleading or fake',
-  'Spam or advertising',
-  'Unsafe or illegal activity',
-  'Wrong category',
-  'Something else',
+const List<_Reason> _sessionReasons = [
+  (label: 'Session details are misleading or fake', code: 'misleading_or_fake'),
+  (label: 'Spam or advertising', code: 'spam_or_advertising'),
+  (label: 'Unsafe or illegal activity', code: 'unsafe_or_illegal'),
+  (label: 'Wrong category', code: 'wrong_category'),
+  (label: 'Something else', code: 'something_else'),
 ];
 
-const List<String> _messageReasons = [
-  'Sexual or violent content',
-  'Spam or scam',
-  'Harassment or unsafe behaviour',
-  'Asks for personal or payment details',
-  'Something else',
+const List<_Reason> _messageReasons = [
+  (label: 'Sexual or violent content', code: 'sexual_or_violent_content'),
+  (label: 'Spam or scam', code: 'spam_or_scam'),
+  (
+    label: 'Harassment or unsafe behaviour',
+    code: 'harassment_or_unsafe_behaviour',
+  ),
+  (
+    label: 'Asks for personal or payment details',
+    code: 'asks_for_personal_or_payment_details',
+  ),
+  (label: 'Something else', code: 'something_else'),
 ];
 
 /// Opens the report sheet for [target]. Submit sends POST /reports and
@@ -97,7 +129,7 @@ class ReportSheet extends StatefulWidget {
 
 class _ReportSheetState extends State<ReportSheet> {
   final TextEditingController _details = TextEditingController();
-  String? _reason;
+  _Reason? _reason;
   bool _toggle = false;
   bool _sending = false;
 
@@ -120,7 +152,7 @@ class _ReportSheetState extends State<ReportSheet> {
     _ => "${_t.name} won't know who reported.",
   };
 
-  List<String> get _reasons => switch (_t.kind) {
+  List<_Reason> get _reasons => switch (_t.kind) {
     ReportKind.session => _sessionReasons,
     ReportKind.message => _messageReasons,
     _ => _personReasons,
@@ -144,11 +176,15 @@ class _ReportSheetState extends State<ReportSheet> {
     final reason = _reason;
     if (reason == null) return;
     setState(() => _sending = true);
-    final details = _details.text.trim();
+    var details = _details.text.trim();
+    // A label without its own code keeps its meaning in the details.
+    if (reason.code == 'something_else' && reason.label != 'Something else') {
+      details = details.isEmpty ? reason.label : '${reason.label}. $details';
+    }
     final isSession = _t.kind == ReportKind.session;
     try {
       await widget.actions.report(
-        reason: reason,
+        reason: reason.code,
         details: details.isEmpty ? null : details,
         messageId: _t.kind == ReportKind.message ? _t.id : null,
         sessionId: isSession ? _t.id : null,
@@ -156,6 +192,7 @@ class _ReportSheetState extends State<ReportSheet> {
             ? _t.id
             : null,
         alsoBlock: !isSession && _toggle,
+        blockUserId: _t.senderId,
         hideSession: isSession && _toggle,
       );
       if (!mounted) return;
@@ -217,7 +254,7 @@ class _ReportSheetState extends State<ReportSheet> {
                   children: [
                     for (final reason in _reasons)
                       TikumRadioRow(
-                        label: reason,
+                        label: reason.label,
                         selected: _reason == reason,
                         onTap: () => setState(() => _reason = reason),
                       ),

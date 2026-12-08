@@ -26,9 +26,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _selected = <int>{};
   bool _saving = false;
 
-  /// Shown after `409 USERNAME_TAKEN`, pre-filled with the username tried.
+  /// Shown after `409 USERNAME_TAKEN`, pre-filled with the username tried,
+  /// and from the start when sign-up stored none (a Google sign-up picks it
+  /// here, me.md).
   TextEditingController? _username;
   String? _usernameError;
+
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(authProvider).needsOnboarding &&
+        ref.read(authProvider.notifier).onboardingProfile.username.isEmpty) {
+      _username = TextEditingController();
+    }
+  }
 
   @override
   void dispose() {
@@ -60,13 +71,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _save(List<int> categoryIds) async {
-    setState(() => _saving = true);
     // Read before the await: the screen may be gone when the save answers.
     final auth = ref.read(authProvider.notifier);
     final me = ref.read(meProvider.notifier);
     final createsProfile = ref.read(authProvider).needsOnboarding;
     final draft = auth.onboardingProfile;
     final username = _username?.text.trim().replaceFirst('@', '');
+    if (createsProfile && (username ?? draft.username).isEmpty) {
+      setState(() => _usernameError = 'Choose a username');
+      return;
+    }
+    setState(() => _saving = true);
     try {
       if (createsProfile) {
         await me.create(
@@ -84,6 +99,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         if (e.code == 'USERNAME_TAKEN' || e.message == usernameTakenError) {
           _username ??= TextEditingController(text: draft.username);
           _usernameError = e.message;
+        } else if (e.code == 'VALIDATION_FAILED' &&
+            e.issues.any((i) => i.path.firstOrNull == 'username')) {
+          _username ??= TextEditingController(text: draft.username);
+          _usernameError = invalidUsernameMessage;
         } else {
           showTikumToast(context, e.message);
         }

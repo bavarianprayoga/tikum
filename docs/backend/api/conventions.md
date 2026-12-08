@@ -12,7 +12,7 @@ Rules that apply to every endpoint. Endpoint pages only document what differs.
 | --- | --- |
 | Local, from the host | `http://localhost:3000/v1` |
 | Local, from the Android emulator | `http://10.0.2.2:3000/v1` |
-| Hosted | TBD (Singapore region, next to the Supabase project) |
+| Hosted | `https://<Tailscale Funnel host>:10000/v1`: the compose container on the project server ([README § API image](../../../README.md#api-image-deployment)) |
 
 The prefix is set once with `app.setGlobalPrefix('v1')` ([NestJS: global prefix](https://docs.nestjs.com/faq/global-prefix)). Within `v1`, changes are additive only: new endpoints, new optional request fields, new response fields. Clients ignore unknown response fields. Removing or renaming a field, changing its type or meaning, or tightening validation requires `v2`.
 
@@ -20,7 +20,7 @@ All traffic outside local development uses HTTPS.
 
 ## Authentication
 
-Every endpoint except [`GET /health`](#health-check) requires a Supabase Auth access token:
+Every endpoint except [`GET /health`](#health-check) and the [invite link page](#invite-link-page) requires a Supabase Auth access token:
 
 ```http
 Authorization: Bearer <access_token>
@@ -208,7 +208,15 @@ Operations that check a limit and then write lock the row that holds the limit (
 GET /v1/health
 ```
 
-No authentication. `200 {"status":"ok"}` when the process is up and a `select 1` against the database succeeds within 1 s, otherwise `503 {"status":"unavailable"}`. Used by the hosting platform's health probe.
+No authentication. `200 {"status":"ok"}` when the process is up and a `select 1` against the database succeeds within 1 s, otherwise `503 {"status":"unavailable"}`. The API image's Docker `HEALTHCHECK` calls it, and the deploy waits for it with `docker compose up --wait` ([README § API image](../../../README.md#api-image-deployment)).
+
+## Invite link page
+
+```http
+GET /s/{id}
+```
+
+Outside `/v1`, so invite links stay short (`https://<API host>/s/<session id>`), and no authentication: the page shows nothing about the session. `id` must be a UUID (`400 VALIDATION_FAILED` otherwise). `200 text/html` with an "Open in Tikum" button that opens the session in the app (`intent://app/s/{id}#Intent;scheme=tikum;package=com.tikum.tikum;end`); Chrome opens the Play Store listing when the app isn't installed ([frontend/architecture.md § Invite links and deep links](../../frontend/architecture.md#invite-links-and-deep-links)).
 
 ## OpenAPI
 

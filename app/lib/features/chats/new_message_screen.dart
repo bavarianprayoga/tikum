@@ -149,9 +149,13 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
 }
 
 /// Group creator: name the group and check friends, then "Create group".
-/// Pops with the new chat id.
+/// Pops with the new chat id. With [chatId] it adds friends to that group
+/// instead ("Add members", POST /chats/{id}/members) and pops with true.
 class NewGroupScreen extends ConsumerStatefulWidget {
-  const NewGroupScreen({super.key});
+  const NewGroupScreen({super.key, this.chatId});
+
+  /// The group to add members to; null creates a group.
+  final String? chatId;
 
   @override
   ConsumerState<NewGroupScreen> createState() => _NewGroupScreenState();
@@ -169,8 +173,12 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
     super.dispose();
   }
 
+  bool get _adding => widget.chatId != null;
+
   bool get _canCreate =>
-      !_saving && _name.text.trim().isNotEmpty && _selected.isNotEmpty;
+      !_saving &&
+      (_adding || _name.text.trim().isNotEmpty) &&
+      _selected.isNotEmpty;
 
   void _toggle(String id) {
     setState(() {
@@ -181,9 +189,18 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
   Future<void> _create() async {
     setState(() => _saving = true);
     try {
-      final id = await ref
-          .read(chatActionsProvider)
-          .createGroup(_name.text.trim(), _selected.toList());
+      final actions = ref.read(chatActionsProvider);
+      final chatId = widget.chatId;
+      if (chatId != null) {
+        await actions.addMembers(chatId, _selected.toList());
+        if (!mounted) return;
+        context.pop(true);
+        return;
+      }
+      final id = await actions.createGroup(
+        _name.text.trim(),
+        _selected.toList(),
+      );
       if (!mounted) return;
       context.pop(id);
     } on TikumApiException catch (e) {
@@ -196,22 +213,35 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(_allFriendsProvider);
-    final friends = async.value;
+    // Adding: friends already in the group aren't offered.
+    final chatId = widget.chatId;
+    final members = chatId == null
+        ? const <String>{}
+        : {
+            for (final u
+                in ref.watch(chatProvider(chatId)).value?.members ?? const [])
+              u.id,
+          };
+    final friends = async.value?.where((f) => !members.contains(f.id)).toList();
     final shown = friends == null ? null : _filter(friends, _query);
     final count = _selected.length;
 
     return Scaffold(
-      appBar: const TikumPageHeader(title: 'New group chat'),
+      appBar: TikumPageHeader(
+        title: _adding ? 'Add members' : 'New group chat',
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          TikumTextField(
-            label: 'Group name',
-            hint: 'e.g. Sunmori Crew',
-            controller: _name,
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 14),
+          if (!_adding) ...[
+            TikumTextField(
+              label: 'Group name',
+              hint: 'e.g. Sunmori Crew',
+              controller: _name,
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 14),
+          ],
           TikumSearchField(
             hint: 'Search by name or username',
             onChanged: (value) => setState(() => _query = value),
@@ -250,7 +280,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
         ],
       ),
       bottomNavigationBar: TikumActionBar(
-        primaryLabel: 'Create group',
+        primaryLabel: _adding ? 'Add' : 'Create group',
         onPrimary: _canCreate ? _create : null,
       ),
     );

@@ -18,10 +18,13 @@ import 'core/config.dart';
 import 'core/maps_loader.dart';
 import 'core/providers.dart'
     show
+        chatRequestsProvider,
         chatsProvider,
         displayPrefsKeys,
         displayPrefsProvider,
+        homeFeedProvider,
         meProvider,
+        mySessionsProvider,
         notificationsProvider,
         textScaleProvider,
         themeModeFor,
@@ -115,9 +118,24 @@ class _TikumAppState extends ConsumerState<TikumApp> {
   late final ValueNotifier<AuthState> _auth;
   late final GoRouter _router;
 
+  /// Back in the foreground the lists load again (architecture.md § Data
+  /// freshness); each refetches when it's next shown.
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onResume: () {
+      if (!ref.read(authProvider).signedIn) return;
+      ref.invalidate(homeFeedProvider);
+      ref.invalidate(mySessionsProvider);
+      ref.invalidate(chatsProvider);
+      ref.invalidate(chatRequestsProvider);
+      ref.invalidate(notificationsProvider);
+      ref.invalidate(meProvider);
+    },
+  );
+
   @override
   void initState() {
     super.initState();
+    _lifecycle; // starts listening
     _auth = ValueNotifier(ref.read(authProvider));
     ref.listenManual<AuthState>(authProvider, (previous, next) {
       _auth.value = next;
@@ -177,6 +195,7 @@ class _TikumAppState extends ConsumerState<TikumApp> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _router.dispose();
     _auth.dispose();
     super.dispose();

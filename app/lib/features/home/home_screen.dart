@@ -43,11 +43,16 @@ class HomeScreen extends ConsumerWidget {
             if (section.sessions.isNotEmpty)
               _HomeSectionView(section, homeDistrict: me?.homeDistrict?.name),
         ];
-        return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-          itemCount: children.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 20),
-          itemBuilder: (context, index) => children[index],
+        // Pull to refresh (architecture.md § Data freshness).
+        return RefreshIndicator(
+          onRefresh: () => ref.refresh(homeFeedProvider.future),
+          child: ListView.separated(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            itemCount: children.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 20),
+            itemBuilder: (context, index) => children[index],
+          ),
         );
       },
     );
