@@ -79,6 +79,8 @@ Local endpoints:
 
 The emulator reaches the host machine at `10.0.2.2`. A physical device needs the host's LAN IP in `app/env.json`, or `adb reverse tcp:3000 tcp:3000` and `adb reverse tcp:54321 tcp:54321` with `localhost` URLs.
 
+Image URLs (avatars, covers, chat media) come from the API, which builds them from its own `SUPABASE_URL`, `http://127.0.0.1:54321`. That address is the device itself, so with `10.0.2.2` or a LAN IP everything works except images. To see them on the emulator or a device, use the two `adb reverse` commands above and `localhost` URLs in `app/env.json`.
+
 ## Configuration
 
 `api/.env` is loaded by the `start`, `start:dev` and `start:debug` scripts through `nest start --env-file .env`, and by `cli` through `node --env-file .env`. `start:prod` reads the process environment only.

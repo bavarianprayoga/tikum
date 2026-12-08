@@ -645,10 +645,11 @@ export class Session {
    * the host joined, and this session `rescheduled`. The replacement copies
    * this session's fields, `reserved_slots` included (sessions.md § POST /sessions/{id}/reschedule),
    * with `fields` applied as on a draft (`null` clears). Two fields aren't
-   * copied: `confirmation_deadline` is the body's, else the new
-   * `start_time − 1 h`, and `cover_photo_path` is `cover`, the copy of this
-   * session's cover (or `null`), never the same object. The replacement
-   * passes the full `open` validation. Nothing changes when a rule fails.
+   * copied: `confirmation_deadline` is the body's, else the default for the
+   * new `start_time` (`defaultDeadline`), and `cover_photo_path` is
+   * `cover`, the copy of this session's cover (or `null`), never the same
+   * object. The replacement passes the full `open` validation. Nothing
+   * changes when a rule fails.
    */
   reschedule(
     id: string,

@@ -38,6 +38,7 @@ describe('Report.file', () => {
     expect(() =>
       file('user', 'asked_for_more_than_listed_fee', TARGET),
     ).not.toThrow();
+    expect(() => file('user', 'no_show', TARGET)).not.toThrow();
     expect(() => file('message', 'spam_or_scam', OTHER)).not.toThrow();
   });
 
