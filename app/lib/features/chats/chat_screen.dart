@@ -384,6 +384,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   context.push('/session/$sessionId');
                 },
               ),
+            // chats.md: members of a group can add their friends.
+            if (room.isGroup && !room.isReadOnly)
+              TikumSheetActionRow(
+                icon: TikumIcons.userPlus,
+                label: 'Add members',
+                onTap: () {
+                  close();
+                  context.push('/chat/${room.id}/members/add');
+                },
+              ),
             if (other != null)
               TikumSheetActionRow(
                 icon: TikumIcons.user,

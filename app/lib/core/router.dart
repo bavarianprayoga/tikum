@@ -270,6 +270,11 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
         ),
       ),
       GoRoute(
+        path: '/chat/:id/members/add',
+        builder: (context, state) =>
+            NewGroupScreen(chatId: state.pathParameters['id']!),
+      ),
+      GoRoute(
         path: '/chat/:id/media/:messageId/:index',
         builder: (context, state) => MediaViewerScreen(
           chatId: state.pathParameters['id']!,
