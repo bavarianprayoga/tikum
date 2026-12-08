@@ -23,23 +23,33 @@ enum ReportKind { host, session, message, user }
 class ReportTarget {
   const ReportTarget.host({required String userId, required this.name})
     : kind = ReportKind.host,
-      id = userId;
+      id = userId,
+      senderId = null;
 
   const ReportTarget.session({required String sessionId, required this.name})
     : kind = ReportKind.session,
-      id = sessionId;
+      id = sessionId,
+      senderId = null;
 
-  const ReportTarget.message({required String messageId, required this.name})
-    : kind = ReportKind.message,
-      id = messageId;
+  const ReportTarget.message({
+    required String messageId,
+    required String this.senderId,
+    required this.name,
+  }) : kind = ReportKind.message,
+       id = messageId;
 
   const ReportTarget.user({required String userId, required this.name})
     : kind = ReportKind.user,
-      id = userId;
+      id = userId,
+      senderId = null;
 
   final ReportKind kind;
   final String id;
   final String name;
+
+  /// A message's sender, blocked by "Also block": POST /reports takes
+  /// `block_user` on user reports only (social.md).
+  final String? senderId;
 }
 
 /// A reason's label and the `reason` code POST /reports takes for it
@@ -182,6 +192,7 @@ class _ReportSheetState extends State<ReportSheet> {
             ? _t.id
             : null,
         alsoBlock: !isSession && _toggle,
+        blockUserId: _t.senderId,
         hideSession: isSession && _toggle,
       );
       if (!mounted) return;

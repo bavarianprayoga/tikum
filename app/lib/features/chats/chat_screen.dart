@@ -307,6 +307,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ref,
                   target: ReportTarget.message(
                     messageId: m.id,
+                    senderId: m.sender.id,
                     name: m.sender.firstName,
                   ),
                 );
