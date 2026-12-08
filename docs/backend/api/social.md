@@ -173,7 +173,7 @@ Reports a message, a session or a user (Fungsi 8). Exactly one target, enforced 
 | Target | `reason` codes (labels from the report sheet) |
 | --- | --- |
 | Session | `misleading_or_fake`, `spam_or_advertising`, `unsafe_or_illegal`, `wrong_category`, `something_else` |
-| User (including a host) | `asked_for_more_than_listed_fee`, `harassment_or_unsafe_behaviour`, `misleading_session_details`, `something_else` |
+| User (including a host) | `no_show`, `asked_for_more_than_listed_fee`, `harassment_or_unsafe_behaviour`, `misleading_session_details`, `something_else` |
 | Message | `sexual_or_violent_content`, `spam_or_scam`, `harassment_or_unsafe_behaviour`, `asks_for_personal_or_payment_details`, `something_else` |
 
 | Target | Visible when |

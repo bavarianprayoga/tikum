@@ -21,6 +21,7 @@ export const REPORT_REASONS: Record<ReportTargetType, readonly string[]> = {
     'something_else',
   ],
   user: [
+    'no_show',
     'asked_for_more_than_listed_fee',
     'harassment_or_unsafe_behaviour',
     'misleading_session_details',
