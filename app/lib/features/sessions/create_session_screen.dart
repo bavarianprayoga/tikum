@@ -7,6 +7,7 @@ import '../../core/clock.dart';
 import '../../core/format.dart'
     show dayTimeLabel, formatRupiahShort, shortDateLabel;
 import '../../core/api/media_uploader.dart';
+import '../../core/api/tikum_api.dart' show ApiIssue;
 import '../../core/models/models.dart'
     as models
     show Category, Session, geoPointToJson;
@@ -47,6 +48,10 @@ const String _othersSlug = 'others';
 
 String _deadlineLabel(int hours) =>
     hours == 1 ? '1 hour before start' : '$hours hours before start';
+
+/// Under a field the API refused (`400 VALIDATION_FAILED`); its own message
+/// is English for developers and isn't shown (conventions.md § Errors).
+const String apiFieldError = 'Check this field.';
 
 String? _blank(String text) {
   final t = text.trim();
@@ -369,10 +374,38 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       );
     } on TikumApiException catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      setState(() {
+        _busy = false;
+        _errors.addAll(_issueErrors(e.issues));
+      });
       showTikumToast(context, e.message);
     }
   }
+
+  /// `400 VALIDATION_FAILED` issues on the form's fields, by the body field
+  /// each names (architecture.md § API client).
+  static Map<String, String> _issueErrors(List<ApiIssue> issues) => {
+    for (final issue in issues)
+      ?switch (issue.path.firstOrNull) {
+        'name' => 'name',
+        'category_id' => 'category',
+        'custom_category' => 'activity',
+        'start_time' => 'start',
+        'end_time' => 'end',
+        'place_name' ||
+        'address' ||
+        'area_id' ||
+        'place_id' ||
+        'location' ||
+        'location_note' => 'location',
+        'fee_type' || 'fee_amount' => 'price',
+        'min_participants' => 'min',
+        'max_participants' => 'max',
+        'reserved_slots' => 'reserved',
+        'confirmation_deadline' => 'deadline',
+        _ => null,
+      }: apiFieldError,
+  };
 
   void _leave() {
     if (context.canPop()) {
