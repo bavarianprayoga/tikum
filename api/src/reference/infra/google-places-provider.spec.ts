@@ -131,6 +131,70 @@ describe('GooglePlacesProvider', () => {
     });
   });
 
+  // proto3 JSON omits empty fields, so any of them can be missing.
+  it('reads a sparse details answer with fallbacks, and a place without a location as PlaceNotFound', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(200, {
+        addressComponents: [
+          { longText: 'Jl. Bintaro' },
+          { types: ['administrative_area_level_4'] },
+          {
+            longText: 'Pondok Karya',
+            types: ['administrative_area_level_4', 'political'],
+          },
+        ],
+        location: { latitude: -6.2722 },
+      }),
+    );
+    await expect(provider.details('ChIJ1', null)).resolves.toEqual({
+      placeId: 'ChIJ1',
+      name: '',
+      address: '',
+      googleMapsUri: '',
+      location: { lat: -6.2722, lng: 0 },
+      areas: { city: null, district: null, kelurahan: 'Pondok Karya' },
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      json(200, {
+        id: 'ChIJ1',
+        formattedAddress: 'Jl. Bintaro Utama 3A',
+        location: {},
+      }),
+    );
+    await expect(provider.details('ChIJ1', null)).resolves.toMatchObject({
+      name: 'Jl. Bintaro Utama 3A',
+      address: 'Jl. Bintaro Utama 3A',
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      json(200, { id: 'ChIJ1', displayName: { text: 'GOR Pinguin' } }),
+    );
+    await expect(provider.details('ChIJ1', null)).rejects.toBeInstanceOf(
+      PlaceNotFound,
+    );
+  });
+
+  it('reads a suggestion without secondary text', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(200, {
+        suggestions: [
+          {
+            placePrediction: {
+              placeId: 'ChIJ1',
+              structuredFormat: { mainText: { text: 'Bintaro' } },
+            },
+          },
+        ],
+      }),
+    );
+    await expect(
+      provider.autocomplete('Bintaro', SESSION, null),
+    ).resolves.toEqual([
+      { placeId: 'ChIJ1', primaryText: 'Bintaro', secondaryText: '' },
+    ]);
+  });
+
   it('locates a place on the Essentials fields only, without a session token', async () => {
     fetchMock.mockResolvedValueOnce(
       json(200, {
