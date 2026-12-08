@@ -647,8 +647,9 @@ describe('Notifications (e2e)', () => {
     // files, which run alongside this one, publish nothing within 10 km of
     // it, so these users hear only about this block's sessions.
     const NEAR_DISTRICT = '36.03.28';
-    // Kebayoran Lama's centre is about 18 km from the venue.
-    const FAR_DISTRICT = '31.74.05';
+    // Cisauk's centre is about 11.5 km from the venue and over 12 km from
+    // PIN, where the other files publish: no session at all is near it.
+    const FAR_DISTRICT = '36.03.23';
     let venue: object;
 
     beforeAll(async () => {
