@@ -9,11 +9,15 @@ How the Flutter app (Android only) connects to Supabase, the Tikum API, FCM and 
 ```text
 app/lib/
   main.dart            bootstrap: Supabase.initialize, Firebase.initializeApp, ProviderScope, router
-  core/                config, API client, auth state, time and money formatting, push, deep links
-  features/<feature>/  screens, widgets, state, and the feature's API calls and models
+  core/                config, clock, formatting, router (deep links), theme, shared widgets
+    api/               TikumApi and ApiClient, the sample backends, uploads, chat Realtime, push
+    models/            JSON models with hand-written fromJson/toJson (json.dart helpers)
+    providers.dart     Riverpod providers and the actions that call the API
+  features/<feature>/  screens and their widgets: auth (with the auth state), home, discover,
+                       sessions, participants, chats, notifications, users
 ```
 
-`features/activities` predates the rule that the UI says "session" everywhere ([app-structure.md § Language](app-structure.md#language)); the tab is Sessions.
+The UI says "session" everywhere ([app-structure.md § Language](app-structure.md#language)), and so do the code's folders: `features/sessions`, the Sessions tab.
 
 ## Configuration
 
@@ -37,7 +41,7 @@ Firebase is configured with `flutterfire configure`, which writes `android/app/g
 | Auth, Realtime, Storage | [`supabase_flutter`](https://pub.dev/packages/supabase_flutter) | Persists and refreshes the session. Never used for table queries. |
 | Google sign-in | [`google_sign_in`](https://pub.dev/packages/google_sign_in) | Native account picker, then `signInWithIdToken`. |
 | HTTP | [`dio`](https://pub.dev/packages/dio) | Interceptors for the token and the retry on `401`. `http` works too, with a wrapper. |
-| JSON models | [`json_serializable`](https://pub.dev/packages/json_serializable) | `@JsonSerializable(fieldRename: FieldRename.snake)` matches the API's snake_case. |
+| JSON models | None: hand-written `fromJson` and `toJson` in `core/models/` | They read the API's snake_case names directly, with the helpers in `core/models/json.dart` (`asJson`, `asItems`, `parseTime`). No code generation step. |
 | Push | [`firebase_messaging`](https://pub.dev/packages/firebase_messaging), [`flutter_local_notifications`](https://pub.dev/packages/flutter_local_notifications) | FCM token and messages; notification channels and foreground display. |
 | Media | [`image_picker`](https://pub.dev/packages/image_picker) | Uses the Android Photo Picker, so no storage permission. Compression and video thumbnails need a further package, to be chosen with the chat media [open item](../README.md#open-items). |
 | Calendar, share | `add_2_calendar`, `share_plus` | Calendar insert intent, which works with any calendar app and needs no calendar permission. |
