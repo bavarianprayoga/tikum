@@ -264,7 +264,7 @@ describe('SessionQuery', () => {
       });
     }));
 
-  it('returns the latest invitation while it is pending or declined and the session joinable', () =>
+  it('returns the latest invitation while it is pending, declined or expired and the session joinable', () =>
     rolledBack(async (trx) => {
       const area = await fixtureArea(trx);
       const host = await createUser(trx, 'host');
@@ -285,7 +285,11 @@ describe('SessionQuery', () => {
       const latest = async () =>
         (await query.find(trx, id, as(guest)))!.my_invitation;
 
-      await invite('expired', '2026-11-10T00:00:00Z');
+      const expired = await invite('expired', '2026-11-10T00:00:00Z');
+      await expect(latest()).resolves.toMatchObject({
+        id: expired.id,
+        status: 'expired',
+      });
       const declined = await invite('declined', '2026-11-11T00:00:00Z');
       await expect(latest()).resolves.toMatchObject({
         id: declined.id,

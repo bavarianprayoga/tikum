@@ -251,7 +251,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `distance_km` | number? | From the request's `lat`/`lng`, else from the centre of the caller's home district, else `null`. `null` for ended, cancelled and rescheduled sessions. |
 | `is_host` | boolean | |
 | `my_participation_status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` \| null | The caller's `participations.status`. The host reads `joined`, except on a draft (`null`: drafts have no participations). |
-| `my_invitation` | Invitation? | The caller's latest invitation to this session (by `sent_at`), when it's `pending` or `declined` and the session is still joinable (`open` or `confirmed`, `now < start_time`). |
+| `my_invitation` | Invitation? | The caller's latest invitation to this session (by `sent_at`), when it's `pending`, `declined` or `expired` and the session is still joinable (`open` or `confirmed`, `now < start_time`). |
 | `friends_going` | ProfileSummary[] | Up to 3 of the caller's friends with status `joined` (the host included), by `joined_at`. |
 | `friends_going_count` | integer | All of them. |
 | `participants_preview` | ProfileSummary[] | Up to 6 joined participants for the avatar stack: the caller first when joined, then the host, then by `joined_at`. |
