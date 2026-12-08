@@ -397,8 +397,6 @@ class SampleBackend {
         return _social.unblock(userId);
       case ('POST', ['reports']):
         return _social.createReport(data);
-      case ('POST', ['feedback']):
-        return {'ok': true}; // Sample-only: the API has no feedback route.
       case ('GET', ['places', 'autocomplete']):
         return _placeAutocomplete(params);
       case ('GET', ['places', 'reverse-geocode']):

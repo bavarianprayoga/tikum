@@ -15,14 +15,28 @@ import '../chats/chat_navigation.dart';
 import '../discover/browse_session_card.dart';
 
 /// 4a Home (interests set) / 4b Home (no interests: banner + popular near you).
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // The first open in an app run asks for the location and reads it once.
+    // The feed doesn't wait: it reloads when the location arrives.
+    ref.read(currentLocationProvider.notifier).locate();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final feed = ref.watch(homeFeedProvider);
     final meAsync = ref.watch(meProvider);
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
+    final nearDevice = ref.watch(currentLocationProvider) != null;
 
     return feed.when(
       loading: () => const BrowseLoading(),
@@ -41,7 +55,11 @@ class HomeScreen extends ConsumerWidget {
           if (!hasInterests) const _InterestsBanner(),
           for (final section in data.sections)
             if (section.sessions.isNotEmpty)
-              _HomeSectionView(section, homeDistrict: me?.homeDistrict?.name),
+              _HomeSectionView(
+                section,
+                homeDistrict: me?.homeDistrict?.name,
+                nearDevice: nearDevice,
+              ),
         ];
         // Pull to refresh (architecture.md § Data freshness).
         return RefreshIndicator(
@@ -131,12 +149,19 @@ class _InterestsBanner extends StatelessWidget {
 }
 
 class _HomeSectionView extends StatelessWidget {
-  const _HomeSectionView(this.section, {this.homeDistrict});
+  const _HomeSectionView(
+    this.section, {
+    this.homeDistrict,
+    this.nearDevice = false,
+  });
 
   final HomeSection section;
 
   /// The caller's home district name, for "Sessions near …".
   final String? homeDistrict;
+
+  /// The device's location is known, so the feed is measured from it.
+  final bool nearDevice;
 
   @override
   Widget build(BuildContext context) {
@@ -145,7 +170,10 @@ class _HomeSectionView extends StatelessWidget {
       children: [
         TikumSectionHeader(
           section.title,
-          subtitle: section.subtitle(homeDistrict: homeDistrict),
+          subtitle: section.subtitle(
+            homeDistrict: homeDistrict,
+            nearDevice: nearDevice,
+          ),
         ),
         const SizedBox(height: 12),
         SingleChildScrollView(

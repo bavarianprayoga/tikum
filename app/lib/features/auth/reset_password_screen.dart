@@ -4,15 +4,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
+import '../../core/widgets/feedback.dart';
 import '../../core/widgets/inputs.dart';
 import 'auth_frame.dart';
 import 'auth_state.dart';
 import 'auth_widgets.dart';
 
-/// 1d Reset password. Sending pops back to Login with `true`, and Login shows
-/// the "Reset link sent" toast.
+const String resetLinkSentMessage = 'Reset link sent. Check your email.';
+const String resetLinkExpiredMessage = 'That link expired or was already used';
+
+/// 1d Reset password. Sending shows the 1e "Reset link sent" toast and goes
+/// back to Login. [expired]: opened by a reset link that expired or was used
+/// (`/reset-password?expired=1`).
 class ResetPasswordScreen extends ConsumerStatefulWidget {
-  const ResetPasswordScreen({super.key});
+  const ResetPasswordScreen({super.key, this.expired = false});
+
+  final bool expired;
 
   @override
   ConsumerState<ResetPasswordScreen> createState() =>
@@ -24,14 +31,15 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
   final _email = TextEditingController();
   String? _error;
 
-  /// Pops back only once the link was really sent.
+  /// Goes back only once the link was really sent.
   Future<void> _send() => submit(() async {
     final error = await ref
         .read(authProvider.notifier)
         .sendPasswordReset(_email.text);
     if (!mounted) return;
     if (error == null) {
-      _back(sent: true);
+      showTikumToast(context, resetLinkSentMessage);
+      _back();
     } else {
       setState(() => _error = error);
     }
@@ -43,9 +51,9 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
     super.dispose();
   }
 
-  void _back({bool sent = false}) {
+  void _back() {
     if (context.canPop()) {
-      context.pop(sent);
+      context.pop();
     } else {
       context.go('/login');
     }
@@ -53,6 +61,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
 
   @override
   Widget build(BuildContext context) {
+    final muted = TikumText.body14.copyWith(color: context.colors.inkMuted);
     return TikumAuthFrame(
       footer: TikumAuthFooter(
         prompt: 'Remembered it?',
@@ -65,11 +74,18 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
           header: true,
           child: Text('Reset password', style: TikumText.title24),
         ),
+        if (widget.expired)
+          const TikumNotice(
+            title: resetLinkExpiredMessage,
+            body: 'Send a new one below.',
+          ),
         Text(
           "Enter the email you signed up with. We'll send you a link to set a "
           'new password.',
-          style: TikumText.body14.copyWith(color: context.colors.inkMuted),
+          style: muted,
         ),
+        // PKCE: only this phone holds the code that completes the link.
+        Text('Open the link on this phone.', style: muted),
         TikumTextField(
           label: 'Email',
           hint: 'you@example.com',

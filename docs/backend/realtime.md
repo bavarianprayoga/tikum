@@ -40,7 +40,7 @@ The default replica identity (primary key) is enough: Tikum subscribes to `INSER
 
 ## Subscribing from the app
 
-One channel per open chat screen, removed when the screen closes:
+One channel per open chat screen, removed when the screen closes (`app/lib/core/api/chat_live.dart`):
 
 ```dart
 final channel = supabase
@@ -54,12 +54,14 @@ final channel = supabase
         column: 'chat_room_id',
         value: roomId,
       ),
-      callback: (payload) => onChange(payload.eventType, payload.newRecord),
+      callback: (_) => onChange(),
     )
-    .subscribe();
+    .subscribe((status, _) {
+      if (status == RealtimeSubscribeStatus.subscribed) onChange();
+    });
 
 // on dispose
-await supabase.removeChannel(channel);
+supabase.removeChannel(channel);
 ```
 
 ([supabase_flutter: onPostgresChanges](https://supabase.com/docs/reference/dart/subscribe))
@@ -68,19 +70,19 @@ await supabase.removeChannel(channel);
 
 ### Handling events
 
-| Event | App action |
-| --- | --- |
-| `INSERT`, `sender_id` = me | Already shown from the `POST` response (matched by the client-generated `id`). Ignore. |
-| `INSERT`, plain text, sender known | Insert into the list from the payload. |
-| `INSERT`, `kind = system`, sender and `subject_id` known | Insert the event line from `event` ([chats.md § System messages](api/chats.md#system-messages)). |
-| `INSERT` with attachments, or unknown sender or subject | `GET /v1/chats/{room}/messages?after={last_known_id}` and merge by `id`. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. |
-| `UPDATE` with `unsent_at` set | Replace the bubble with "Message unsent". `content` is `null` in the payload. |
+In v1 the payload is only a signal, and every event is handled the same way. On each `INSERT` or `UPDATE` in the room, the chat screen marks the room read and reloads it:
 
-Then `POST /v1/chats/{room}/read` while the screen is in the foreground.
+1. `POST /v1/chats/{room}/read`.
+2. `GET /v1/chats/{room}`, for the members and read receipts.
+3. `GET /v1/chats/{room}/messages`, every page, as [Message](api/objects.md#message) objects with sender profiles and attachments.
+
+The Inbox lists are refreshed too. New messages, system messages, attachments and unsends all appear through that reload. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. An unsent message drops out of the list. The sender's own message comes back as an event too, so its app reloads once after the `POST` and once more on the event.
+
+The API's `after={last_known_id}` parameter ([chats.md § GET /chats/{id}/messages](api/chats.md#get-chatsidmessages)) would fetch only the newer messages. v1 doesn't use it.
 
 ### Reconnects and gaps
 
-Postgres Changes doesn't replay missed events. When the channel status returns to `subscribed` after `channelError`, `timedOut` or the app returning from the background, the app fetches `GET /v1/chats/{room}/messages?after={last_known_id}` and merges by `id`. The same call runs when the screen opens, after the initial page.
+Postgres Changes doesn't replay missed events. The chat screen runs the same reload when it opens, and again each time the channel status becomes `subscribed`: on the first join, after `channelError` or `timedOut`, and when the app returns from the background. `supabase_flutter` disconnects the socket when the app is paused and rejoins the channels when it resumes.
 
 ## Limits
 

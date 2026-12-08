@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart'
 import 'api/tikum_api.dart';
 import 'clock.dart' show jakartaIso;
 import 'format.dart' show dateParam, textScaleFor;
+import 'location.dart';
 import 'models/models.dart';
 
 export 'api/sample_backend.dart'
@@ -25,6 +26,7 @@ export 'api/tikum_api.dart'
         apiProvider,
         connectionErrorMessage,
         tikumRetry;
+export 'location.dart' show currentLocationProvider;
 
 /// Ticks every minute so time-based states (ongoing, past the confirmation
 /// deadline, ended) move on while a screen stays open. Watch it in build.
@@ -114,8 +116,19 @@ final districtsProvider = FutureProvider<List<District>>((ref) async {
   return asItems(json).map(District.fromJson).toList();
 });
 
+/// `lat` and `lng` of the current location, or neither while it isn't
+/// known (the API then measures from the Home area's centre). Watching it
+/// reloads the caller once the location arrives.
+Map<String, String> _locationQuery(Ref ref) =>
+    switch (ref.watch(currentLocationProvider)) {
+      final point? => geoPointQuery(point),
+      null => const {},
+    };
+
 final homeFeedProvider = FutureProvider<HomeFeed>((ref) async {
-  final json = await ref.watch(apiProvider).get('/home');
+  final json = await ref
+      .watch(apiProvider)
+      .get('/home', query: _locationQuery(ref));
   return HomeFeed.fromJson(asJson(json));
 });
 
@@ -272,6 +285,7 @@ final sessionSearchProvider =
       query,
     ) async {
       final api = ref.watch(apiProvider);
+      final location = _locationQuery(ref);
       final sessions = <Session>[];
       int total;
       do {
@@ -281,6 +295,7 @@ final sessionSearchProvider =
               '/sessions',
               query: {
                 ...query.toQueryParameters(),
+                ...location,
                 if (sessions.isNotEmpty) 'offset': '${sessions.length}',
                 'limit': '50',
               },
@@ -295,7 +310,9 @@ final sessionSearchProvider =
     });
 
 final sessionProvider = FutureProvider.family<Session, String>((ref, id) async {
-  final json = await ref.watch(apiProvider).get('/sessions/$id');
+  final json = await ref
+      .watch(apiProvider)
+      .get('/sessions/$id', query: _locationQuery(ref));
   return Session.fromJson(asJson(json));
 });
 
@@ -434,8 +451,8 @@ final friendsProvider = FutureProvider.family<List<FriendEntry>, String>((
 /// (reference-data.md § GET /places/autocomplete).
 typedef PlaceSearch = ({String q, String sessionToken});
 
-/// GET /places/autocomplete. Under 3 characters there is no call (the API
-/// answers 400 then).
+/// GET /places/autocomplete, biased to the current location when it's
+/// known. Under 3 characters there is no call (the API answers 400 then).
 final placeSuggestionsProvider =
     FutureProvider.family<List<PlaceSuggestion>, PlaceSearch>((
       ref,
@@ -447,7 +464,11 @@ final placeSuggestionsProvider =
           .watch(apiProvider)
           .get(
             '/places/autocomplete',
-            query: {'q': q, 'session_token': search.sessionToken},
+            query: {
+              'q': q,
+              'session_token': search.sessionToken,
+              ..._locationQuery(ref),
+            },
           );
       return asItems(json).map(PlaceSuggestion.fromJson).toList();
     });
@@ -1316,11 +1337,6 @@ class SettingsActions {
   final Ref _ref;
 
   TikumApi get _api => _ref.read(apiProvider);
-
-  /// POST /feedback {topic, message} from Help & feedback. Sample-only:
-  /// the API has no feedback route yet.
-  Future<void> sendFeedback(String topic, String message) =>
-      _api.post('/feedback', body: {'topic': topic, 'message': message});
 
   /// PATCH /me with the given fields only (me.md § PATCH /me). [photoPath]:
   /// pass an asset path, or null to remove the photo; omit to keep it.

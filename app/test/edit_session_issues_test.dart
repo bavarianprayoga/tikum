@@ -1,0 +1,101 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/api/tikum_api.dart'
+    show ApiIssue, ApiTransport, TikumApiException;
+import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/inputs.dart';
+import 'package:tikum/features/sessions/create_session_screen.dart';
+import 'package:tikum/features/sessions/edit_session_screen.dart';
+
+import 'test_app.dart';
+
+/// Answers from the sample backend, but refuses PATCH /sessions/s19 and
+/// POST /sessions/s19/reschedule with a `400 VALIDATION_FAILED` on
+/// `max_participants` and `address` (conventions.md § Errors).
+class _RefusingTransport implements ApiTransport {
+  _RefusingTransport(this._backend);
+
+  final SampleBackend _backend;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) {
+    if ((method == 'PATCH' && path == '/sessions/s19') ||
+        (method == 'POST' && path == '/sessions/s19/reschedule')) {
+      throw const TikumApiException(
+        400,
+        'Some details need fixing.',
+        code: 'VALIDATION_FAILED',
+        issues: [
+          ApiIssue(path: ['max_participants'], code: 'too_small'),
+          ApiIssue(path: ['address'], code: 'too_big'),
+        ],
+      );
+    }
+    return _backend.handle(method, path, query: query, body: body);
+  }
+}
+
+Finder _errorUnder(String label) => find.descendant(
+  of: find.widgetWithText(TikumTextField, label),
+  matching: find.text(apiFieldError),
+);
+
+void main() {
+  // architecture.md § API client: VALIDATION_FAILED maps issues[].path to
+  // form fields, in Edit session as in Create.
+  // s19 Coffee Cupping: per person Rp60k, 4–6 people, hosted by the user.
+  for (final (save, label, value, newSession) in const [
+    ('saved in place', 'Max participants', '8', false),
+    ('creating a new session', 'Price per person', '70000', true),
+  ]) {
+    testWidgets('API issues show under the Edit fields when $save', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1236, 2751);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final backend = fileBackedBackend();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiProvider.overrideWithValue(
+              TikumApi(backend: backend, live: _RefusingTransport(backend)),
+            ),
+          ],
+          child: MaterialApp(
+            theme: tikumTheme(),
+            home: const EditSessionScreen(sessionId: 's19'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.descendant(
+          of: find.widgetWithText(TikumTextField, label),
+          matching: find.byType(TextField),
+        ),
+        value,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      if (newSession) {
+        await tester.tap(find.text('Create new session'));
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('Some details need fixing.'), findsOneWidget);
+      expect(_errorUnder('Max participants'), findsOneWidget);
+      expect(_errorUnder('Location'), findsOneWidget);
+    });
+  }
+}

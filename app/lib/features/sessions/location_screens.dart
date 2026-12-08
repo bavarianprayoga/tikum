@@ -104,9 +104,25 @@ class PickedLocation {
   );
 }
 
-/// Where the pin starts without a picked location: central Jakarta Selatan
-/// (the app has no geolocation package).
+/// Where the pin starts without a picked location when the current
+/// location isn't known: central Jakarta Selatan.
 const GeoPoint _defaultPoint = (lat: -6.2615, lng: 106.8106);
+
+/// Shown when Use current location finds no position.
+const String _noLocationMessage = "Couldn't get your location";
+
+/// The current location for Use current location. Without one yet, reads
+/// it again, asking for the permission if Android still allows it. Null
+/// after a toast when there's no position.
+Future<GeoPoint?> _currentLocation(BuildContext context, WidgetRef ref) async {
+  final point = await ref
+      .read(currentLocationProvider.notifier)
+      .locate(retry: true);
+  if (point == null && context.mounted) {
+    showTikumToast(context, _noLocationMessage);
+  }
+  return point;
+}
 
 LatLng _latLng(GeoPoint p) => LatLng(p.lat, p.lng);
 
@@ -240,7 +256,12 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     _picked = widget.initial;
     // The first camera stop is the start position, not a move.
     _ignoreNextIdle = true;
-    if (_picked == null) _useCurrentLocation();
+    if (_picked == null) {
+      // The pin starts at the current location when it's known.
+      final start = ref.read(currentLocationProvider) ?? _defaultPoint;
+      _center = start;
+      _lookUp(start);
+    }
   }
 
   @override
@@ -265,9 +286,12 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     map.animateCamera(CameraUpdate.newLatLng(_latLng(point)));
   }
 
+  /// Moves the pin to the current location; without one, it stays.
   Future<void> _useCurrentLocation() async {
-    _moveCamera(_defaultPoint);
-    await _lookUp(_defaultPoint);
+    final point = await _currentLocation(context, ref);
+    if (point == null || !mounted) return;
+    _moveCamera(point);
+    await _lookUp(point);
   }
 
   void _onCameraIdle() {
@@ -455,12 +479,23 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
     });
   }
 
+  /// Pops with a pin at the current location. Like [_pick], it runs once at
+  /// a time, so a second tap can't pop the map screen too.
   Future<void> _useCurrentLocation() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    PickedLocation? pin;
     try {
-      final pin = await _pinAt(ref, _defaultPoint);
-      if (mounted) context.pop(pin);
+      final point = await _currentLocation(context, ref);
+      if (point != null) pin = await _pinAt(ref, point);
     } on TikumApiException catch (e) {
       if (mounted) showTikumToast(context, e.message);
+    }
+    if (!mounted) return;
+    if (pin != null) {
+      context.pop(pin);
+    } else {
+      setState(() => _picking = false);
     }
   }
 

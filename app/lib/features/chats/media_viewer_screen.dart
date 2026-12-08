@@ -3,23 +3,26 @@ import 'package:flutter/services.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../core/api/media_uploader.dart';
 import '../../core/format.dart';
 import '../../core/models/models.dart' show ChatMessage;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/buttons.dart' show TikumTone;
 import '../../core/widgets/image.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../users/report_sheet.dart';
 
 const _black = Color(0xFF000000);
 
 /// Full-screen photo / video of a message (Figma 12s other's, 12t own):
 /// black background, media header with download and more, the image fit
-/// to the screen with pinch zoom, and the caption at the bottom. Albums
-/// swipe between their items.
+/// to the screen with pinch zoom or the video player, and the caption at
+/// the bottom. Albums swipe between their items.
 class MediaViewerScreen extends ConsumerStatefulWidget {
   const MediaViewerScreen({
     super.key,
@@ -99,6 +102,26 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
               _save(message);
             },
           ),
+          // A photo or video is an attachment of a text message, so this
+          // reports that message, as Report message does in the chat.
+          if (!message.isMine)
+            TikumSheetActionRow(
+              icon: TikumIcons.flag,
+              label: 'Report',
+              tone: TikumTone.alert,
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                showReportSheet(
+                  context,
+                  ref,
+                  target: ReportTarget.message(
+                    messageId: message.id,
+                    senderId: message.sender.id,
+                    name: message.sender.firstName,
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );
@@ -124,15 +147,20 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
               itemCount: m.attachments.length,
               itemBuilder: (context, i) {
                 final a = m.attachments[i];
+                if (a.isVideo) {
+                  return _VideoPage(
+                    url: a.url,
+                    poster: a.imagePath,
+                    label: 'Video ${i + 1} of ${m.attachments.length}',
+                  );
+                }
                 return InteractiveViewer(
                   minScale: 1,
                   maxScale: 4,
                   child: Center(
                     child: Semantics(
                       image: true,
-                      label: a.isVideo
-                          ? 'Video ${i + 1} of ${m.attachments.length}'
-                          : 'Photo ${i + 1} of ${m.attachments.length}',
+                      label: 'Photo ${i + 1} of ${m.attachments.length}',
                       child: tikumImage(
                         a.imagePath,
                         fit: BoxFit.contain,
@@ -195,6 +223,147 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
           body: body,
         ),
       ),
+    );
+  }
+}
+
+/// A video of the viewer: its poster frame with a play button, then the
+/// video from its signed URL (`video_player`), paused and resumed by a
+/// tap, with a progress bar to scrub. The player is created on the first
+/// tap, so swiping through an album loads no video.
+class _VideoPage extends StatefulWidget {
+  const _VideoPage({
+    required this.url,
+    required this.poster,
+    required this.label,
+  });
+
+  /// Signed URL of the MP4; an asset path on sample data, which has no
+  /// video files.
+  final String? url;
+  final String poster;
+  final String label;
+
+  @override
+  State<_VideoPage> createState() => _VideoPageState();
+}
+
+class _VideoPageState extends State<_VideoPage> {
+  VideoPlayerController? _player;
+  bool _failed = false;
+
+  @override
+  void dispose() {
+    _player?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    final url = widget.url;
+    if (url == null || !isNetworkImagePath(url)) {
+      showTikumToast(context, "Sample videos don't play");
+      return;
+    }
+    final player = VideoPlayerController.networkUrl(Uri.parse(url));
+    setState(() => _player = player);
+    try {
+      await player.initialize();
+      if (mounted) await player.play();
+    } on Exception {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  void _toggle(VideoPlayerController player) {
+    player.value.isPlaying ? player.pause() : player.play();
+  }
+
+  Widget _poster({required Widget overlay}) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Positioned.fill(
+          child: tikumImage(
+            widget.poster,
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) =>
+                const SizedBox.shrink(),
+          ),
+        ),
+        overlay,
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = _player;
+    if (_failed) {
+      return _poster(
+        overlay: Text("Couldn't play this video", style: TikumText.body14),
+      );
+    }
+    if (player == null) {
+      return _poster(
+        overlay: Semantics(
+          button: true,
+          label: 'Play video. ${widget.label}',
+          excludeSemantics: true,
+          onTap: _start,
+          child: GestureDetector(
+            onTap: _start,
+            child: const TikumPlayButton(size: 64),
+          ),
+        ),
+      );
+    }
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable: player,
+      builder: (context, value, _) {
+        if (!value.isInitialized) {
+          return _poster(
+            overlay: const CircularProgressIndicator(color: TikumColors.accent),
+          );
+        }
+        return Column(
+          children: [
+            Expanded(
+              child: Semantics(
+                button: true,
+                label: value.isPlaying
+                    ? 'Pause video. ${widget.label}'
+                    : 'Play video. ${widget.label}',
+                excludeSemantics: true,
+                onTap: () => _toggle(player),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _toggle(player),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: value.aspectRatio,
+                        child: VideoPlayer(player),
+                      ),
+                      if (!value.isPlaying) const TikumPlayButton(size: 64),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: VideoProgressIndicator(
+                player,
+                allowScrubbing: true,
+                colors: const VideoProgressColors(
+                  playedColor: TikumColors.accent,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

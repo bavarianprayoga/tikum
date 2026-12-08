@@ -1,0 +1,141 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/widgets/inputs.dart';
+import 'package:tikum/features/auth/auth_state.dart';
+import 'package:tikum/features/auth/login_screen.dart';
+import 'package:tikum/features/auth/password_field.dart';
+import 'package:tikum/features/auth/reset_password_screen.dart';
+import 'package:tikum/features/auth/set_password_screen.dart';
+import 'package:tikum/features/home/home_screen.dart';
+import 'package:tikum/main.dart';
+
+import 'auth_state_test.dart' show FakeGateway;
+import 'test_app.dart';
+
+/// The app signed out, with Supabase Auth replaced by [gateway].
+Future<void> _pump(WidgetTester tester, FakeGateway gateway) async {
+  tester.view.physicalSize = const Size(1236, 2751);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      retry: tikumRetry,
+      overrides: [
+        apiProvider.overrideWithValue(fileBackedApi()),
+        authProvider.overrideWith(
+          () => AuthNotifier(const AuthState(), gateway),
+        ),
+        fixedLocation(),
+      ],
+      child: const TikumApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(find.byType(LoginScreen), findsOneWidget);
+}
+
+/// [link] opening the app, as Android hands it to Flutter's router.
+Future<void> _openLink(WidgetTester tester, String link) async {
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    SystemChannels.navigation.name,
+    SystemChannels.navigation.codec.encodeMethodCall(
+      MethodCall('pushRouteInformation', {'location': link, 'state': null}),
+    ),
+    (_) {},
+  );
+  await tester.pumpAndSettle();
+}
+
+Finder _field(String label) => find.descendant(
+  of: find.widgetWithText(TikumPasswordField, label),
+  matching: find.byType(TextField),
+);
+
+void main() {
+  testWidgets('Forgot password? sends the link and says so on Login', (
+    tester,
+  ) async {
+    final gateway = FakeGateway();
+    await _pump(tester, gateway);
+
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    expect(find.text('Open the link on this phone.'), findsOneWidget);
+    expect(find.text(resetLinkExpiredMessage), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TikumTextField, 'Email'),
+      'dio@example.com',
+    );
+    await tester.tap(find.text('Send reset link'));
+    await tester.pumpAndSettle();
+
+    expect(gateway.calls, ['reset dio@example.com tikum://auth-callback']);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text(resetLinkSentMessage), findsOneWidget);
+  });
+
+  testWidgets('a reset link opens Set new password, and saving goes Home', (
+    tester,
+  ) async {
+    final gateway = FakeGateway();
+    await _pump(tester, gateway);
+
+    await _openLink(tester, 'tikum://auth-callback?code=c1');
+    expect(find.byType(LoginScreen), findsOneWidget);
+    gateway.recovery.add(null); // supabase_flutter exchanged the code
+    await tester.pumpAndSettle();
+    expect(find.byType(SetPasswordScreen), findsOneWidget);
+
+    // The sign-up rule: a letter and a number.
+    await tester.enterText(_field('New password'), 'abcdefgh');
+    await tester.enterText(_field('Confirm new password'), 'abcdefgh');
+    await tester.tap(find.text('Update password'));
+    await tester.pumpAndSettle();
+    expect(find.text(weakPasswordMessage), findsOneWidget);
+    expect(gateway.calls, isEmpty);
+
+    await tester.enterText(_field('New password'), 'newpass12');
+    await tester.enterText(_field('Confirm new password'), 'newpass13');
+    await tester.tap(find.text('Update password'));
+    await tester.pumpAndSettle();
+    expect(find.text(passwordMismatchMessage), findsOneWidget);
+    expect(gateway.calls, isEmpty);
+
+    await tester.enterText(_field('Confirm new password'), 'newpass12');
+    await tester.tap(find.text('Update password'));
+    await tester.pumpAndSettle();
+    expect(gateway.calls, ['setPassword']);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.text('Password updated'), findsOneWidget);
+  });
+
+  testWidgets('an expired reset link opens 1d to send a new one', (
+    tester,
+  ) async {
+    final gateway = FakeGateway();
+    await _pump(tester, gateway);
+
+    await _openLink(
+      tester,
+      'tikum://auth-callback#error=access_denied&error_code=otp_expired'
+      '&error_description=Email+link+is+invalid+or+has+expired',
+    );
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    expect(find.text(resetLinkExpiredMessage), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TikumTextField, 'Email'),
+      'dio@example.com',
+    );
+    await tester.tap(find.text('Send reset link'));
+    await tester.pumpAndSettle();
+    expect(gateway.calls, ['reset dio@example.com tikum://auth-callback']);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text(resetLinkSentMessage), findsOneWidget);
+  });
+}

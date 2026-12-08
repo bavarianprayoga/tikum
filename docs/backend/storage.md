@@ -12,7 +12,7 @@ Supabase Storage holds profile photos, session covers and chat media (thesis §3
 
 Thesis Tabel 3.37 gives "Seluruh pengguna" read access to avatars and covers. Public buckets implement that without an API round trip per image. The object names are random UUIDs, so they can't be enumerated. Chat media is private and only reachable through signed URLs.
 
-50 MB is the Supabase free plan's per-file ceiling ([architecture.md § Hosting](architecture.md#hosting)). The app compresses photos and caps videos at 60 seconds before upload, so real files are far smaller. Compression settings and retention are [open items](../README.md#open-items).
+50 MB is the Supabase free plan's per-file ceiling ([architecture.md § Hosting](architecture.md#hosting)). The app downscales photos to 2048 px, refuses videos over 60 seconds and re-encodes the rest as 720p H.264 MP4 before upload, so real files are far smaller. A video still over 50 MB is refused in the app ([frontend architecture.md § Uploads](../frontend/architecture.md#uploads)). Retention is an [open item](../README.md#open-items).
 
 Buckets are created by a migration, so local and hosted stay identical:
 

@@ -1,16 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/providers.dart';
-
+import '../../core/config.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
-import '../../core/widgets/buttons.dart';
-import '../../core/widgets/feedback.dart';
+import '../../core/widgets/feedback.dart' show showTikumToast;
 import '../../core/widgets/icon.dart';
-import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
-import '../../core/widgets/ticket.dart';
+import '../../core/widgets/profile_widgets.dart';
 
 /// (question, answer) pairs shown under "Common questions".
 const List<(String, String)> _questions = [
@@ -52,15 +50,11 @@ const List<(String, String)> _questions = [
   ),
 ];
 
-const List<String> _topics = ['Bug', 'Idea', 'Other'];
+/// The address behind "Contact us" (`CONTACT_EMAIL`); tests override it.
+final contactEmailProvider = Provider<String>((ref) => Env.contactEmail);
 
-const String feedbackSentMessage = 'Thanks, we read every message.';
-
-/// Minimum message length (trimmed) before "Send feedback" is enabled.
-const int _minFeedbackLength = 10;
-
-/// Help & feedback ('/settings/help'). Not in Figma: built from the existing
-/// system. Common questions (one open at a time) and a feedback card.
+/// Help ('/settings/help'). Not in Figma: built from the existing system.
+/// Common questions (one open at a time) and a Contact us row.
 class HelpScreen extends ConsumerStatefulWidget {
   const HelpScreen({super.key});
 
@@ -69,108 +63,19 @@ class HelpScreen extends ConsumerStatefulWidget {
 }
 
 class _HelpScreenState extends ConsumerState<HelpScreen> {
-  final TextEditingController _message = TextEditingController();
-  bool _sending = false;
-
   /// Index of the open question, null = all closed.
   int? _open;
 
-  /// Selected topic, default Idea.
-  int _topic = 1;
-
-  @override
-  void dispose() {
-    _message.dispose();
-    super.dispose();
-  }
-
-  bool get _canSend => _message.text.trim().length >= _minFeedbackLength;
-
-  /// POST /feedback; the text stays until it is really sent.
-  Future<void> _send() async {
-    if (!_canSend || _sending) return;
-    FocusScope.of(context).unfocus();
-    setState(() => _sending = true);
-    try {
-      await ref
-          .read(settingsActionsProvider)
-          .sendFeedback(_topics[_topic], _message.text.trim());
-      if (!mounted) return;
-      _message.clear();
-      showTikumToast(context, feedbackSentMessage);
-    } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, e.message);
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  Widget _feedbackCard() {
-    return Material(
-      color: context.colors.surface,
-      borderRadius: const BorderRadius.all(Radius.circular(14)),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 4,
-              children: [
-                Semantics(
-                  header: true,
-                  child: const Text(
-                    'Tell us what to improve',
-                    style: TikumText.title16,
-                  ),
-                ),
-                Text(
-                  'We read every message.',
-                  style: TikumText.body13.copyWith(
-                    color: context.colors.inkMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const TikumPerforation(),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
-              children: [
-                TikumSegmentedControl(
-                  segments: _topics,
-                  selectedIndex: _topic,
-                  onChanged: (i) => setState(() => _topic = i),
-                ),
-                TikumTextField(
-                  label: 'Your message',
-                  hint: 'What happened, or what would you like?',
-                  controller: _message,
-                  multiline: true,
-                  onChanged: (_) => setState(() {}),
-                ),
-                TikumButton(
-                  label: 'Send feedback',
-                  onPressed: _canSend && !_sending ? _send : null,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+  /// Opens the mail app; without one, shows the address to copy.
+  Future<void> _writeTo(String address) async {
+    final opened = await launchUrl(Uri(scheme: 'mailto', path: address))
+        .catchError((Object _) => false);
+    if (!opened && mounted) showTikumToast(context, 'Write to $address');
   }
 
   @override
   Widget build(BuildContext context) {
+    final contact = ref.watch(contactEmailProvider);
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Help & feedback'),
       body: ListView(
@@ -188,13 +93,19 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
               open: _open == i,
               onTap: () => setState(() => _open = _open == i ? null : i),
             ),
-          const SizedBox(height: 24),
-          _feedbackCard(),
+          if (contact.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            TikumSettingsRow(
+              icon: TikumIcons.mail,
+              label: 'Contact us',
+              onTap: () => _writeTo(contact),
+            ),
+          ],
           Padding(
             padding: const EdgeInsets.only(top: 24),
             child: Center(
               child: Text(
-                'Tikum 1.0.0 · sample build',
+                'Tikum 1.0.0',
                 textAlign: TextAlign.center,
                 style: TikumText.mono11.copyWith(
                   color: context.colors.inkSubtle,

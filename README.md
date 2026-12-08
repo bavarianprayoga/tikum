@@ -44,7 +44,7 @@ The app talks to the API for everything except sign-in (Supabase Auth), live cha
 
 | Tool | Version | Notes |
 | --- | --- | --- |
-| Flutter SDK | stable channel, ≥ 3.47 (Dart ≥ 3.14) | Constraint from `app/pubspec.lock`. |
+| Flutter SDK | stable channel, ≥ 3.50 (Dart ≥ 3.14) | Constraint from `app/pubspec.lock`. |
 | JDK | 17 | The Gradle build targets Java 17 (`app/android/app/build.gradle.kts`). Android Studio's bundled JBR works. |
 | Android SDK | Platform and build tools for `flutter.compileSdkVersion` | Install through Android Studio's SDK Manager. |
 | Device | Android emulator (AVD) or a physical device with USB debugging | |
@@ -102,6 +102,7 @@ Image URLs (avatars, covers, chat media) come from the API, which builds them fr
 | `SUPABASE_URL` | Supabase API URL. |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable (client) API key. |
 | `GOOGLE_WEB_CLIENT_ID` | Optional. Google Cloud Web OAuth client id for "Continue with Google" ([architecture.md § Authentication](docs/frontend/architecture.md#authentication)). |
+| `CONTACT_EMAIL` | Optional. Address behind Help → Contact us. Without it the row is hidden. |
 
 ## Running
 

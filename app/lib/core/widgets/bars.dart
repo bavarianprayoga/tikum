@@ -22,9 +22,10 @@ class _AlertDot extends StatelessWidget {
   }
 }
 
-/// Main-tab top bar. Includes top safe-area padding. Bell and avatar are 48px
-/// tap targets with semantic labels "Notifications" / "Profile". onBack != null
-/// shows the back chevron; onPast != null shows the Past pill.
+/// Main-tab top bar. Includes top safe-area padding. onNotifications != null
+/// shows the bell and onProfile != null the avatar, 48px tap targets with
+/// semantic labels "Notifications" / "Profile". onBack != null shows the back
+/// chevron; onPast != null shows the Past pill.
 class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   const TikumTopBar({
     super.key,
@@ -55,7 +56,10 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
           // 48px tap boxes carry 12px (icon) / 8px (avatar) of built-in
           // spacing, so the outer padding is reduced to keep the Figma layout.
           child: Padding(
-            padding: EdgeInsets.only(left: onBack != null ? 4 : 16, right: 8),
+            padding: EdgeInsets.only(
+              left: onBack != null ? 4 : 16,
+              right: onProfile != null ? 8 : 16,
+            ),
             child: Row(
               children: [
                 if (onBack != null) ...[
@@ -120,68 +124,70 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  if (onNotifications != null) const SizedBox(width: 4),
                 ],
-                Semantics(
-                  button: true,
-                  label: 'Notifications',
-                  excludeSemantics: true,
-                  child: InkWell(
-                    onTap: onNotifications,
-                    customBorder: const CircleBorder(),
-                    child: SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Center(
-                        child: SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              const TikumIcon(TikumIcons.bell),
-                              if (unread)
-                                const Positioned(
-                                  top: 0,
-                                  right: 0,
-                                  child: _AlertDot(),
-                                ),
-                            ],
+                if (onNotifications != null)
+                  Semantics(
+                    button: true,
+                    label: 'Notifications',
+                    excludeSemantics: true,
+                    child: InkWell(
+                      onTap: onNotifications,
+                      customBorder: const CircleBorder(),
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Center(
+                          child: SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                const TikumIcon(TikumIcons.bell),
+                                if (unread)
+                                  const Positioned(
+                                    top: 0,
+                                    right: 0,
+                                    child: _AlertDot(),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                Semantics(
-                  button: true,
-                  label: 'Profile',
-                  excludeSemantics: true,
-                  child: InkWell(
-                    onTap: onProfile,
-                    customBorder: const CircleBorder(),
-                    child: SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Center(
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: context.colors.surfaceMuted,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            initials,
-                            maxLines: 1,
-                            style: TikumText.body13SemiBold,
+                if (onProfile != null)
+                  Semantics(
+                    button: true,
+                    label: 'Profile',
+                    excludeSemantics: true,
+                    child: InkWell(
+                      onTap: onProfile,
+                      customBorder: const CircleBorder(),
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Center(
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: context.colors.surfaceMuted,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              initials,
+                              maxLines: 1,
+                              style: TikumText.body13SemiBold,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           ),

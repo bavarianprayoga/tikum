@@ -29,10 +29,11 @@ Build-time values come from `app/env.json` through `flutter run --dart-define-fr
 | `SUPABASE_URL` | Supabase API URL. Emulator: `http://10.0.2.2:54321`. |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable key. Safe in the app: every table has RLS with no policies, except reading `messages` as a member ([database.md § RLS](../backend/database.md#row-level-security)). |
 | `GOOGLE_WEB_CLIENT_ID` | The Google Cloud **Web** OAuth client id (the one in Supabase's Google provider), passed as `serverClientId` so Google returns an ID token Supabase accepts. Empty: "Continue with Google" says it isn't available. |
+| `CONTACT_EMAIL` | Optional. The address behind Help → Contact us. Empty: the row is hidden. |
 
 Firebase is configured with `flutterfire configure`, which writes `android/app/google-services.json` and `lib/firebase_options.dart` ([FlutterFire: setup](https://firebase.google.com/docs/flutter/setup)). Those files identify the Firebase project and aren't secrets. The Admin SDK service account (`*firebase-adminsdk*.json`) belongs to the API and is gitignored.
 
-`android:usesCleartextTraffic` (or a network security config for `10.0.2.2`) is needed for the local `http://` URLs in debug builds only.
+The debug and profile manifests set `android:usesCleartextTraffic` for the local `http://` URLs. Dart's HTTP client doesn't check it, but `video_player` refuses `http://` videos without it. The main manifest, which release builds use, doesn't set it.
 
 ## Packages
 
@@ -42,8 +43,9 @@ Firebase is configured with `flutterfire configure`, which writes `android/app/g
 | Google sign-in | [`google_sign_in`](https://pub.dev/packages/google_sign_in) | Native account picker, then `signInWithIdToken`. |
 | HTTP | [`dio`](https://pub.dev/packages/dio) | Interceptors for the token and the retry on `401`. `http` works too, with a wrapper. |
 | JSON models | None: hand-written `fromJson` and `toJson` in `core/models/` | They read the API's snake_case names directly, with the helpers in `core/models/json.dart` (`asJson`, `asItems`, `parseTime`). No code generation step. |
-| Push | [`firebase_messaging`](https://pub.dev/packages/firebase_messaging), [`flutter_local_notifications`](https://pub.dev/packages/flutter_local_notifications) | FCM token and messages; notification channels and foreground display. |
-| Media | [`image_picker`](https://pub.dev/packages/image_picker) | Uses the Android Photo Picker, so no storage permission. Compression and video thumbnails need a further package, to be chosen with the chat media [open item](../README.md#open-items). |
+| Push | [`firebase_messaging`](https://pub.dev/packages/firebase_messaging) | FCM token, foreground messages and taps. The notification channels are created natively in `MainActivity.kt`, with no package. `flutter_local_notifications` isn't used. |
+| Location | [`geolocator`](https://pub.dev/packages/geolocator) | The current location for distances, never tracked. The first time Home opens in an app run, the app asks for the location permission unless it's granted or permanently denied, then reads the position once: the last known position, or one medium-accuracy fix within 10 s. It keeps it in `currentLocationProvider` (`core/location.dart`) for the rest of the run. The manifest lists coarse and fine, so Android 12+ lets the user pick approximate. After a denial Home doesn't ask again in that run. The next run asks again, until Android treats the denial as permanent. Home loads at once and reloads when the location arrives. `GET /home`, `GET /sessions`, `GET /sessions/{id}` and `GET /places/autocomplete` send it as `lat` and `lng`. Without it (denied, location off, no fix) they send neither, and the API uses the Home area's centre. Use current location in the location picker drops the pin at that position. When there's none, the tap reads it again and asks for the permission if Android still allows it, or says it couldn't get the location. Android shows one permission dialog at a time, so this request and the notification one wait for each other (`core/permission_turn.dart`). |
+| Media | [`image_picker`](https://pub.dev/packages/image_picker), [`v_video_compressor`](https://pub.dev/packages/v_video_compressor), [`video_player`](https://pub.dev/packages/video_player) | `image_picker` opens the Android Photo Picker, so no storage permission (the manifest removes the two that `v_video_compressor`'s manifest adds), and the camera for a photo or a video of up to 60 s. It downscales photos to 2048 px at JPEG quality 85. `v_video_compressor` (MIT) reads a video's length, size and dimensions, takes its first frame as a JPEG poster and re-encodes it as a 720p H.264 MP4 with Android's Media3 Transformer. It bundles no FFmpeg, so it adds little to the APK and no GPL code. `video_player` plays videos in the full-screen viewer, from their signed URLs. |
 | Calendar, share | `add_2_calendar`, `share_plus` | Calendar insert intent, which works with any calendar app and needs no calendar permission. |
 | Display settings | [`shared_preferences`](https://pub.dev/packages/shared_preferences) | `SharedPreferencesWithCache` with the keys `text_size` and `theme`, opened in `main()` before the first frame so both apply from the start. The older `SharedPreferences` API is "a legacy API that will be deprecated in the future" ([usage](https://pub.dev/packages/shared_preferences#sharedpreferences-vs-sharedpreferencesasync-vs-sharedpreferenceswithcache)). |
 | Client ids | [`uuid`](https://pub.dev/packages/uuid) | v4 ids for messages ([chats.md](../backend/api/chats.md#post-chatsidmessages)). |
@@ -62,11 +64,13 @@ final auth = Supabase.instance.client.auth;
 | Sign up | `auth.signUp(email: …, password: …, data: {'name': …, 'username': …})`. The name and username go into `user_metadata` so onboarding can pre-fill them after email confirmation. |
 | Log in | `auth.signInWithPassword(email: …, password: …)` |
 | Continue with Google | `google_sign_in` 7: `GoogleSignIn.instance.initialize(serverClientId: GOOGLE_WEB_CLIENT_ID)` once → `authenticate()` (the account picker; closing it does nothing) → `authentication.idToken` → `auth.signInWithIdToken(provider: OAuthProvider.google, idToken: …)` ([Supabase: Google login, Flutter](https://supabase.com/docs/guides/auth/social-login/auth-google?platform=flutter)). Setup: a Web and an Android OAuth client in Google Cloud (the Android one with the package `com.tikum.tikum` and the SHA-1 of the key that signs the APK), and the Web client's id and secret in the hosted project's Google provider. |
-| Forgot password | `auth.resetPasswordForEmail(email, redirectTo: 'tikum://auth-callback')`, then `auth.updateUser(UserAttributes(password: …))` after the `passwordRecovery` event |
+| Forgot password | Log in → Forgot password? (1d) → `auth.resetPasswordForEmail(email, redirectTo: 'tikum://auth-callback')`, then the 1e toast. The email's link opens the app, and `supabase_flutter` exchanges it for a session and emits `passwordRecovery`. The app then opens Set new password, which calls `auth.updateUser(UserAttributes(password: …))` with the sign-up rule, then `POST /v1/me/password-changed` like Change password, and goes on to Home. |
 | Change password | `auth.updateUser(UserAttributes(password: …))`, then `POST /v1/me/password-changed`, which adds the `password_changed` notice to the System tab ([me.md](../backend/api/me.md#post-mepassword-changed)) |
 | Log out | `DELETE /v1/me/device-token/{token}`, then `auth.signOut()` |
 
-`tikum://auth-callback` needs an intent filter for the `tikum` scheme in `AndroidManifest.xml` and an entry in `auth.additional_redirect_urls` in `supabase/config.jsonc` (and the hosted project's URL configuration) ([Supabase: deep linking](https://supabase.com/docs/guides/auth/native-mobile-deep-linking?platform=flutter)). Email confirmation is off locally (`enable_confirmations: false`). Whether it's on in production is undecided.
+`tikum://auth-callback` has an intent filter on the main activity in `AndroidManifest.xml`, and it's in `auth.additional_redirect_urls` in `supabase/config.jsonc` and the hosted project's URL configuration ([backend architecture.md § Hosting](../backend/architecture.md#hosting), [Supabase: deep linking](https://supabase.com/docs/guides/auth/native-mobile-deep-linking?platform=flutter)). Supabase sends the link with PKCE, so only the phone that asked for it can use it, and 1d says "Open the link on this phone." Android hands the link to `supabase_flutter` (through `app_links`) and to the router. The router sends a signed-out user to Log in until `passwordRecovery` arrives, and a signed-in one to Home. An expired or used link arrives as `tikum://auth-callback#error=access_denied&error_code=otp_expired`. `supabase_flutter` reports it as an error on `onAuthStateChange`, which the app ignores. The router reads the `error_code` from the link instead and opens 1d with "That link expired or was already used". Android passes the link to the plugins before the router, so a screen opened from the stream error would be replaced by the router's own navigation.
+
+Email confirmation is off locally (`enable_confirmations: false`). Whether it's on in production is undecided.
 
 ### From session to profile
 
@@ -113,17 +117,17 @@ Money is integer rupiah. Formatting (`Rp500k`, `Rp62.5k`) follows the Figma copy
 
 ## Realtime chat
 
-One `postgres_changes` channel per open chat screen, filtered by `chat_room_id`, plus a catch-up fetch (`after=`) on open and on every reconnect. Details and the snippet: [realtime.md](../backend/realtime.md#subscribing-from-the-app).
+One `postgres_changes` channel per open chat screen, filtered by `chat_room_id` (`lib/core/api/chat_live.dart`). In v1 the chat screen reloads when it opens, on every Realtime event, and every time the channel subscribes again, since missed events aren't replayed. It marks the room read and then refetches the room and every page of its messages. Details and the snippet: [realtime.md](../backend/realtime.md#subscribing-from-the-app).
 
 ## Uploads
 
 [uploads.md](../backend/api/uploads.md) has the contract. The app's side:
 
-1. Pick with the system picker. Compress photos, check video length (≤ 60 s) and extract a JPEG thumbnail for videos.
-2. `POST /v1/uploads` per file → `uploadToSignedUrl(path, token, file)`.
+1. Pick with the system picker or the camera. Photos are compressed as they're picked. A video longer than 60 s is refused before anything is compressed or uploaded. Any other video is re-encoded as a 720p H.264 MP4, and refused if it's still over the `chat-media` bucket's 50 MB. The tray shows its poster frame and length. `v_video_compressor` writes to app files folders, which Android never clears, so the app deletes each poster file once read and each compressed file once its video is sent, removed, refused or left in the tray of a closed chat. It never deletes the picked original. When the uploader starts, it also empties the package's folders, for files left by a run that ended first.
+2. `POST /v1/uploads` per file, then the upload to the signed URL. Photos and posters go up with `uploadBinaryToSignedUrl`. A video is streamed from its file as a raw `PUT` with a `video/mp4` body to the same signed URL. `uploadToSignedUrl` would send it as multipart and read the whole file into memory first. The `PUT` gives up after 30 s without a connection, 5 minutes of sending or a minute without an answer, and fails like any other upload.
 3. Send the returned `path` to the endpoint that records it.
 
-For chat, generate the message `id` first, because it's part of each attachment's path. Upload every item and each video's thumbnail, then `POST /v1/chats/{room}/messages` with that `id`. If the send fails, retry with the same `id`: the files are already there and the API won't create a duplicate.
+For chat, generate the message `id` first, because it's part of each attachment's path. Upload every item and each video's poster (`image/jpeg`, its own `POST /v1/uploads` into the same folder), then `POST /v1/chats/{room}/messages` with that `id`. Each video sends `thumbnail_path`, `duration_seconds`, `width` and `height`. If the send fails, retry with the same `id`: the files are already there and the API won't create a duplicate. The chat screen keeps the `id` and the uploaded paths until a send succeeds. If a lost response hid a stored first try that the retry doesn't match, the API answers `409 MESSAGE_ID_CONFLICT`, and the next Send starts over with a new `id` and uploads again.
 
 ## Push notifications
 
@@ -141,11 +145,11 @@ sequenceDiagram
     FCM-->>App: tray (background) / onMessage (foreground)
 ```
 
-- **Permission.** Android 13+ needs `POST_NOTIFICATIONS` at runtime: `FirebaseMessaging.instance.requestPermission()`. Ask after onboarding, not on first launch.
+- **Permission.** Android 13+ needs `POST_NOTIFICATIONS` at runtime: `FirebaseMessaging.instance.requestPermission()`. Ask after onboarding, not on first launch. The request waits while the location dialog is open ([Packages](#packages), Location).
 - **Token.** Register after sign-in, on every app start, and on `onTokenRefresh`. Unregister before sign-out ([me.md](../backend/api/me.md#put-medevice-token)).
-- **Channels.** Create one channel per settings type at startup with `flutter_local_notifications`: `session_updates`, `reminders`, `invitations`, `messages`, `recommendations`. The API sets `channelId` accordingly ([notifications.md § Push](../backend/notifications.md#push-fcm)). Set the default channel in the manifest (`com.google.firebase.messaging.default_notification_channel_id`).
+- **Channels.** `MainActivity.kt` creates one channel per settings type at startup on Android 8+ (API 26), with no package: `session_updates` "Session updates", `reminders` "Reminders", `invitations` "Invitations", `messages` "Messages" and `recommendations` "Recommendations", all at default importance. Creating an existing channel again does nothing, so it runs on every start. The API sets `channelId` accordingly ([notifications.md § Push](../backend/notifications.md#push-fcm)). The manifest sets `session_updates` as the default channel (`com.google.firebase.messaging.default_notification_channel_id`), which FCM uses for a push with no `channelId` or one the app hasn't created.
 - **Background and killed.** Messages carry a `notification` block, so Android shows them without app code.
-- **Foreground.** `FirebaseMessaging.onMessage` delivers them to the app. Show an in-app banner, or nothing when the user is already on that chat or session.
+- **Foreground.** Android shows nothing in the tray. `FcmPushService` (`lib/core/api/push.dart`) listens to `FirebaseMessaging.onMessage` and passes the title, body and `data` to `main.dart`, which refreshes the Notifications list and badge, and the Inbox for a `message` push. Then it shows a toast with "title: body" and a View button that opens the push's location, or nothing when the user is already on that chat or session.
 - **Taps.** `FirebaseMessaging.instance.getInitialMessage()` (cold start) and `onMessageOpenedApp` (background) give the `data` map. Route by `data.type`: `message` → chat `chat_room_id`; `friend_request`/`friend_accepted` → Notifications, Friends tab; everything else with a `session_id` → that session. Then refresh the Notifications badge.
 
 ([FlutterFire: Cloud Messaging](https://firebase.google.com/docs/cloud-messaging/flutter/client), [receive messages](https://firebase.google.com/docs/cloud-messaging/flutter/receive))

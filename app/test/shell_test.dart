@@ -79,14 +79,10 @@ void main() {
     expect(find.text('Browse categories'), findsOneWidget);
   });
 
-  testWidgets('bell opens Notifications and Back returns to the open tab', (
+  testWidgets('bell opens Notifications and Back returns to Home', (
     tester,
   ) async {
     await pumpTikumApp(tester);
-
-    await tester.tap(_inTabBar('Discover'));
-    await tester.pumpAndSettle();
-    expect(_inTopBar('Discover'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Notifications'));
     await tester.pumpAndSettle();
@@ -96,8 +92,26 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
     expect(find.byType(NotificationsScreen), findsNothing);
-    expect(_inTopBar('Discover'), findsOneWidget);
+    expect(_inTopBar(_greeting), findsOneWidget);
   });
+
+  // Figma 5a, 7a, 8a: only Home has Notifications and Profile.
+  for (final tab in ['Discover', 'Inbox', 'Sessions']) {
+    testWidgets('the $tab top bar has no bell or avatar', (tester) async {
+      await pumpTikumApp(tester);
+
+      await tester.tap(_inTabBar(tab));
+      await tester.pumpAndSettle();
+
+      expect(_inTopBar(tab), findsOneWidget);
+      expect(find.bySemanticsLabel('Notifications'), findsNothing);
+      expect(find.bySemanticsLabel('Profile'), findsNothing);
+      expect(
+        find.bySemanticsLabel('Past'),
+        tab == 'Sessions' ? findsOneWidget : findsNothing,
+      );
+    });
+  }
 
   testWidgets('avatar opens Profile', (tester) async {
     await pumpTikumApp(tester);

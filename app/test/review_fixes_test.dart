@@ -95,6 +95,30 @@ void main() {
       expect(go(signedIn, '/login?from=%2F%2Fevil.com'), '/home');
       expect(go(signedIn, '/login?from=https%3A%2F%2Fevil.com'), '/home');
       expect(go(signedIn, '/login?from=%2Freset-password'), '/home');
+      expect(go(signedIn, '/login?from=%2Fset-password'), '/home');
+    });
+
+    test('a reset link that signed in opens Set new password', () {
+      const setting = AuthState(settingPassword: true);
+      expect(go(setting, '/home'), '/set-password');
+      expect(go(setting, 'tikum://auth-callback?code=c1'), '/set-password');
+      expect(go(setting, '/set-password'), isNull);
+      // Saved: signed in, on to Home.
+      expect(go(signedIn, '/set-password'), '/home');
+    });
+
+    test('a reset link waits on Login; an expired one opens 1d', () {
+      expect(go(signedOut, 'tikum://auth-callback?code=c1'), '/login');
+      const expired =
+          'tikum://auth-callback#error=access_denied&error_code=otp_expired'
+          '&error_description=Email+link+is+invalid+or+has+expired';
+      expect(go(signedOut, expired), '/reset-password?expired=1');
+      expect(
+        go(signedOut, 'tikum://auth-callback?error_code=otp_expired'),
+        '/reset-password?expired=1',
+      );
+      expect(go(signedOut, '/reset-password?expired=1'), isNull);
+      expect(go(signedIn, expired), '/home');
     });
 
     test('restoring a session waits on the splash screen', () {

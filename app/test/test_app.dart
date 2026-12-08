@@ -2,13 +2,19 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/location.dart';
+import 'package:tikum/core/models/models.dart' show GeoPoint;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/main.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 /// A [SampleBackend] that reads the fixtures straight from disk (the test
 /// runs in app/), so loading finishes inside the fake-async zone.
@@ -27,6 +33,11 @@ Future<SharedPreferencesWithCache> devicePrefs() =>
       ),
     );
 
+/// The current location as [point] (null: denied or off), so tests never
+/// call the geolocator plugin.
+Override fixedLocation([GeoPoint? point]) => currentLocationProvider
+    .overrideWith(() => CurrentLocation(() async => point));
+
 /// A device store whose writes fail (e.g. a full or broken disk).
 final class FailingSavePrefs extends InMemorySharedPreferencesAsync {
   FailingSavePrefs() : super.empty();
@@ -43,11 +54,13 @@ final class FailingSavePrefs extends InMemorySharedPreferencesAsync {
 /// [authProvider] so the app opens on Home instead of Login. [prefs] is the
 /// device store behind [displayPrefsProvider] (e.g. with `theme` = `light`
 /// to start in light mode); without it the defaults apply (Dark, Default
-/// size).
+/// size). [location] is the device's position, read when Home opens; null
+/// by default (location off).
 Future<void> pumpTikumApp(
   WidgetTester tester, {
   bool signedIn = true,
   SharedPreferencesWithCache? prefs,
+  GeoPoint? location,
 }) async {
   tester.view.physicalSize = const Size(1236, 2751);
   tester.view.devicePixelRatio = 3;
@@ -63,9 +76,36 @@ Future<void> pumpTikumApp(
             () => AuthNotifier(const AuthState(signedIn: true)),
           ),
         if (prefs != null) displayPrefsProvider.overrideWithValue(prefs),
+        fixedLocation(location),
       ],
       child: const TikumApp(),
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Records the URLs the app opens instead of leaving the test; with
+/// [failWith] set it throws, like Android without an app for the link.
+class FakeLauncher extends UrlLauncherPlatform with MockPlatformInterfaceMixin {
+  final launched = <String>[];
+  Object? failWith;
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    if (failWith != null) throw failWith!;
+    launched.add(url);
+    return true;
+  }
+}
+
+/// Installs a [FakeLauncher] for this test and restores the platform after.
+FakeLauncher installFakeLauncher() {
+  final launcher = FakeLauncher();
+  final previous = UrlLauncherPlatform.instance;
+  UrlLauncherPlatform.instance = launcher;
+  addTearDown(() => UrlLauncherPlatform.instance = previous);
+  return launcher;
 }

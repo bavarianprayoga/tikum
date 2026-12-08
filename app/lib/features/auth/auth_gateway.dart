@@ -30,6 +30,18 @@ abstract interface class AuthGateway {
   /// expired or was revoked.
   Stream<void> get sessionEnded;
 
+  /// Fires when a password reset link signed in (Supabase's
+  /// `passwordRecovery` event), so the user sets a new password.
+  Stream<void> get passwordRecovery;
+
+  /// Emails a password reset link that opens [redirectTo]. Throws
+  /// [AuthFailure].
+  Future<void> sendPasswordReset(String email, {required String redirectTo});
+
+  /// Sets the password of the user a reset link signed in. Throws
+  /// [AuthFailure].
+  Future<void> setPassword(String password);
+
   /// Throws [AuthFailure].
   Future<void> signIn(String email, String password);
 
@@ -79,9 +91,19 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
   bool get hasSession => _auth.currentSession != null;
 
   @override
-  Stream<void> get sessionEnded => _auth.onAuthStateChange
-      .where((state) => state.event == supabase.AuthChangeEvent.signedOut)
-      .map((_) {});
+  Stream<void> get sessionEnded => _on(supabase.AuthChangeEvent.signedOut);
+
+  @override
+  Stream<void> get passwordRecovery =>
+      _on(supabase.AuthChangeEvent.passwordRecovery);
+
+  /// The stream also carries errors: a refresh that failed, or a reset link
+  /// that expired (supabase_flutter reports it there). They're dropped, so
+  /// none goes unhandled; the router shows an expired link from its URI.
+  Stream<void> _on(supabase.AuthChangeEvent event) => _auth.onAuthStateChange
+      .where((state) => state.event == event)
+      .map((_) {})
+      .handleError((Object _) {});
 
   @override
   String? get accessToken => _auth.currentSession?.accessToken;
@@ -160,6 +182,15 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
       () => _auth.updateUser(supabase.UserAttributes(password: newPassword)),
     );
   }
+
+  @override
+  Future<void> sendPasswordReset(String email, {required String redirectTo}) =>
+      _mapped(() => _auth.resetPasswordForEmail(email, redirectTo: redirectTo));
+
+  @override
+  Future<void> setPassword(String password) => _mapped(
+    () => _auth.updateUser(supabase.UserAttributes(password: password)),
+  );
 
   @override
   Future<bool> refresh() async {

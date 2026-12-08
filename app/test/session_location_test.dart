@@ -1,37 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:tikum/core/models/models.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/features/sessions/location_screens.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
-import 'package:url_launcher_platform_interface/link.dart';
-import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'test_app.dart';
 
-/// Records the URLs the app opens instead of leaving the test.
-class _FakeLauncher extends UrlLauncherPlatform
-    with MockPlatformInterfaceMixin {
-  final launched = <String>[];
-
-  @override
-  LinkDelegate? get linkDelegate => null;
-
-  @override
-  Future<bool> launchUrl(String url, LaunchOptions options) async {
-    launched.add(url);
-    return true;
-  }
-}
-
-Future<_FakeLauncher> _pumpDetail(WidgetTester tester, String id) async {
-  final launcher = _FakeLauncher();
-  final previous = UrlLauncherPlatform.instance;
-  UrlLauncherPlatform.instance = launcher;
-  addTearDown(() => UrlLauncherPlatform.instance = previous);
+Future<FakeLauncher> _pumpDetail(WidgetTester tester, String id) async {
+  final launcher = installFakeLauncher();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [apiProvider.overrideWithValue(fileBackedApi())],

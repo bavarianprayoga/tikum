@@ -89,7 +89,6 @@ Product questions still open. The page that depends on each one links here.
 | Map view | Whether Discover needs a map, or the list is enough. | List only ([app-structure.md § Discover](frontend/app-structure.md#discover)). |
 | Parties | An age limit or content rules for Entertainment's parties, or drop them from the category. | No rule ([reference-data.md § Category rules](backend/api/reference-data.md#category-rules)). |
 | From hosts you've joined | A hide or mute option for a host in that Home section. | None ([sessions.md § GET /home](backend/api/sessions.md#get-home)). |
-| Chat media | How long photos and videos are kept, compression settings, and the maximum file size. The 1 GB free-plan storage fills quickly in real use. | Kept with their message; 50 MB per file ([storage.md](backend/storage.md#retention-and-cleanup)). |
 | Who can message me | Which options exist besides Everyone, and whether they also limit message requests. | `everyone`, `friends`, `nobody` ([chats.md § Message requests](backend/api/chats.md#message-requests)). |
 | Push defaults | Which push toggles are on by default, and which types push at all. | All on except Recommendations ([me.md § Notification settings](backend/api/me.md#notification-settings), [notifications.md § Types](backend/notifications.md#types)). |
 | Recommendations | The daily limit. | At most 2 a day ([notifications.md § Recommendations](backend/notifications.md#recommendations)). |

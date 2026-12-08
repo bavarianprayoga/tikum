@@ -4,14 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
-import '../../core/widgets/feedback.dart';
 import '../../core/widgets/inputs.dart';
 import 'auth_frame.dart';
 import 'auth_state.dart';
 import 'auth_widgets.dart';
 import 'password_field.dart';
 
-/// 1a Login (error state; 1e toast after a reset link was sent).
+/// 1a Login (error state), with "Forgot password?" to 1d.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -46,13 +45,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }, onError: _showError);
 
   void _showError(String message) => setState(() => _error = message);
-
-  Future<void> _forgotPassword() async {
-    final sent = await context.push<bool>('/reset-password');
-    if (sent == true && mounted) {
-      showTikumToast(context, 'Reset link sent. Check your email.');
-    }
-  }
 
   void _clearError(String _) {
     if (_error != null) setState(() => _error = null);
@@ -92,7 +84,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           alignment: Alignment.centerRight,
           child: TikumTextButton(
             label: 'Forgot password?',
-            onPressed: _forgotPassword,
+            onPressed: () => context.push('/reset-password'),
           ),
         ),
         TikumButton(label: 'Log in', onPressed: submitting ? null : _logIn),

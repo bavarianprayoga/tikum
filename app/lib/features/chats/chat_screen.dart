@@ -78,9 +78,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final ScrollController _scroll = ScrollController();
   final List<NewAttachment> _picked = [];
 
-  /// Live: device photos in the tray, uploaded when the message is sent.
-  final List<PickedImage> _devicePicked = [];
+  /// Live: device photos and compressed videos in the tray, uploaded when
+  /// the message is sent.
+  final List<PickedMedia> _devicePicked = [];
   bool _sending = false;
+
+  /// A picked video is being compressed; Send waits for it.
+  bool _compressing = false;
+
+  /// After a failed send: its message id and the stored path of each file
+  /// already uploaded under it (a video's poster has its own entry). Send
+  /// reuses both, so the retry neither duplicates the message nor uploads
+  /// a file twice (architecture.md § Uploads).
+  String? _retryId;
+  final Map<PickedMedia, String> _uploaded = {};
+
+  /// Kept for [dispose], where `ref` can't be used.
+  late final MediaUploader? _uploader;
+  late final ChatActions _actions;
 
   /// Messages unsent on screen whose DELETE waits for the Undo toast to
   /// pass (chats.md: unsending is final, so Undo delays the request).
@@ -92,6 +107,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _uploader = ref.read(mediaUploaderProvider);
+    _actions = ref.read(chatActionsProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _markRead();
@@ -115,11 +132,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // Leaving the chat sends the unsends still waiting.
     for (final e in _unsending.entries) {
       e.value.cancel();
-      ref
-          .read(chatActionsProvider)
-          .unsend(widget.chatId, e.key)
-          .catchError((Object _) {});
+      _actions.unsend(widget.chatId, e.key).catchError((Object _) {});
     }
+    // Compressed videos still in the tray aren't needed any more. A send in
+    // flight (the tray is locked) still uploads them and discards them.
+    if (!_sending) _devicePicked.forEach(_discard);
     _text.dispose();
     _scroll.dispose();
     super.dispose();
@@ -142,7 +159,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Future<void> _send() async {
     final text = _text.text.trim();
     final items = List<NewAttachment>.of(_picked);
-    final device = List<PickedImage>.of(_devicePicked);
+    final device = List<PickedMedia>.of(_devicePicked);
     if (text.isEmpty && items.isEmpty && device.isEmpty) return;
     if (items.length + device.length > maxAttachmentsPerMessage) {
       showTikumToast(context, tooManyAttachmentsMessage);
@@ -152,33 +169,58 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     try {
       // The message id comes first: it's part of the upload path (chats.md,
       // uploads.md), and a retried send with it can't duplicate the message.
-      final messageId = ChatActions.newMessageId();
+      final messageId = _retryId ??= ChatActions.newMessageId();
       final uploader = ref.read(mediaUploaderProvider);
       if (uploader != null) {
-        for (final image in device) {
-          final path = await uploader.upload(
-            image,
-            purpose: 'chat_media',
-            fields: {'chat_room_id': widget.chatId, 'message_id': messageId},
-          );
-          items.add(NewAttachment.photo(path));
+        Future<String> upload(PickedMedia media) async =>
+            _uploaded[media] ??= await uploader.upload(
+              media,
+              purpose: 'chat_media',
+              fields: {'chat_room_id': widget.chatId, 'message_id': messageId},
+            );
+        for (final media in device) {
+          items.add(switch (media) {
+            PickedImage() => NewAttachment.photo(await upload(media)),
+            // Each video's poster frame goes into the same message folder.
+            PickedVideo() => NewAttachment.video(
+              await upload(media),
+              thumbnailPath: await upload(media.thumbnail),
+              durationSeconds: media.durationSeconds,
+              width: media.width,
+              height: media.height,
+            ),
+          });
         }
       }
-      await ref
-          .read(chatActionsProvider)
-          .send(widget.chatId, text, items, messageId);
+      // _actions: the chat may have been left during the uploads.
+      await _actions.send(widget.chatId, text, items, messageId);
+      _retryId = null;
+      _uploaded.clear();
+      // Closed meanwhile: the finally discards the videos.
       if (!mounted) return;
+      device.forEach(_discard);
       _text.clear();
       setState(() {
         _picked.clear();
         _devicePicked.clear();
-        _sending = false;
       });
       _scrollToBottom();
     } on TikumApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _sending = false);
-      showTikumToast(context, e.message);
+      // A lost response hid a stored first try that this one doesn't match
+      // (chats.md: 409 MESSAGE_ID_CONFLICT): the next Send starts over with
+      // a new id. Its files go to the new id's folder, so they're uploaded
+      // again.
+      if (e.code == 'MESSAGE_ID_CONFLICT') {
+        _retryId = null;
+        _uploaded.clear();
+      }
+      if (mounted) showTikumToast(context, e.message);
+    } finally {
+      // Any other error (e.g. a file that can't be read) unlocks Send too.
+      if (mounted && _sending) setState(() => _sending = false);
+      // Closed meanwhile, sent or not: dispose left this send's videos here.
+      // Still open, a failed send keeps them in the tray for the retry.
+      if (!mounted) device.forEach(_discard);
     }
   }
 
@@ -217,16 +259,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Future<void> _openPicker({bool camera = false}) async {
     final uploader = ref.read(mediaUploaderProvider);
     if (uploader != null) {
-      // Live: device photos go to the tray; Send uploads them.
+      // Live: device photos and videos go to the tray; Send uploads them.
       final room =
           maxAttachmentsPerMessage - _picked.length - _devicePicked.length;
       if (room <= 0) {
         showTikumToast(context, tooManyAttachmentsMessage);
         return;
       }
-      final images = await uploader.pickImages(camera: camera, limit: room);
-      if (images.isEmpty || !mounted) return;
-      setState(() => _devicePicked.addAll(images.take(room)));
+      final source = camera ? await _chooseCamera() : MediaSource.library;
+      if (source == null || !mounted) return;
+      final picked = await uploader.pickMedia(source, limit: room);
+      for (final media in picked.take(room)) {
+        if (!mounted) return;
+        final ready = switch (media) {
+          PickedImage() => media,
+          PickedVideo() => await _compress(uploader, media),
+        };
+        if (ready != null && mounted) setState(() => _devicePicked.add(ready));
+      }
       return;
     }
     final picked = await showTikumSheet<List<NewAttachment>>(
@@ -240,13 +290,72 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  /// [index] counts the tray: sample picks first, then device photos.
+  /// The camera takes a photo or records a video, not both
+  /// (`image_picker`), so the camera row asks which.
+  Future<MediaSource?> _chooseCamera() => showTikumSheet<MediaSource>(
+    context,
+    builder: (sheetContext) => TikumSheet(
+      children: [
+        TikumSheetActionRow(
+          icon: TikumIcons.camera,
+          label: 'Take photo',
+          onTap: () => Navigator.of(sheetContext).pop(MediaSource.photoCamera),
+        ),
+        TikumSheetActionRow(
+          icon: TikumIcons.camera,
+          label: 'Record video',
+          onTap: () => Navigator.of(sheetContext).pop(MediaSource.videoCamera),
+        ),
+      ],
+    ),
+  );
+
+  /// The video, compressed, for the tray; null when it's refused: longer
+  /// than a minute (checked before anything is compressed or uploaded),
+  /// or still over the bucket's 50 MB.
+  Future<PickedVideo?> _compress(
+    MediaUploader uploader,
+    PickedVideo video,
+  ) async {
+    if (video.durationSeconds > maxVideoSeconds) {
+      showTikumToast(context, 'Videos can be up to 1 minute long');
+      return null;
+    }
+    setState(() => _compressing = true);
+    final PickedVideo? compressed;
+    try {
+      compressed = await uploader.compressVideo(video);
+    } finally {
+      if (mounted) setState(() => _compressing = false);
+    }
+    if (compressed == null) {
+      if (mounted) showTikumToast(context, "Couldn't prepare this video");
+      return null;
+    }
+    if (!mounted) {
+      uploader.discard(compressed); // the chat closed meanwhile
+      return null;
+    }
+    if (compressed.sizeBytes > maxChatMediaBytes) {
+      uploader.discard(compressed);
+      showTikumToast(context, 'This video is over 50 MB, even compressed');
+      return null;
+    }
+    return compressed;
+  }
+
+  /// Deletes a compressed video's file once it leaves the tray.
+  void _discard(PickedMedia media) {
+    if (media is PickedVideo) _uploader?.discard(media);
+  }
+
+  /// [index] counts the tray: sample picks first, then device media.
   void _removePicked(int index) {
     if (index < 0) return;
     if (index < _picked.length) {
       setState(() => _picked.removeAt(index));
     } else if (index - _picked.length < _devicePicked.length) {
-      setState(() => _devicePicked.removeAt(index - _picked.length));
+      setState(() => _discard(_devicePicked.removeAt(index - _picked.length)));
     }
   }
 
@@ -637,15 +746,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             TikumComposer(
               controller: _text,
               readOnly: room.isReadOnly,
-              onSend: _sending ? null : _send,
-              onAttach: _openAttachSheet,
+              onSend: _sending || _compressing ? null : _send,
+              // While a send runs, the tray stays as it was sent: a video
+              // removed now would be deleted under its upload, and one added
+              // would be cleared with the sent ones.
+              onAttach: _sending || _compressing ? null : _openAttachSheet,
               attachments: [
                 for (final a in _picked) _pickedItem(a),
                 for (final d in _devicePicked)
-                  TikumMediaItem(imagePath: '', bytes: d.bytes),
+                  switch (d) {
+                    PickedImage() => TikumMediaItem(
+                      imagePath: '',
+                      bytes: d.bytes,
+                    ),
+                    PickedVideo() => TikumMediaItem(
+                      imagePath: '',
+                      bytes: d.thumbnail.bytes,
+                      isVideo: true,
+                      durationLabel: durationLabel(d.durationSeconds),
+                    ),
+                  },
               ],
-              onRemove: _removePicked,
-              onAddMore: _picked.isEmpty && _devicePicked.isEmpty
+              onRemove: _sending ? null : _removePicked,
+              preparing: _compressing,
+              onAddMore:
+                  _sending ||
+                      _compressing ||
+                      (_picked.isEmpty && _devicePicked.isEmpty)
                   ? null
                   : _openPicker,
               maxAttachments: maxAttachmentsPerMessage,
