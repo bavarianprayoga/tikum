@@ -36,6 +36,12 @@ class HostSessionView extends ConsumerWidget {
     final s = session;
     final participants = ref.watch(participantsProvider(s.id)).value;
     final requests = participants?.requests.length ?? 0;
+    // A replaced session's banner names the new values ("You changed the
+    // venue to GOR Cilandak."), so it reads the replacement.
+    final to = s.rescheduledTo;
+    final replacement = (to != null && s.isReplaced)
+        ? ref.watch(sessionProvider(to.id)).value
+        : null;
 
     return Scaffold(
       appBar: TikumPageHeader(
@@ -49,7 +55,7 @@ class HostSessionView extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 14,
           children: [
-            ..._notices(context, s),
+            ..._notices(context, s, replacement),
             _ticket(s),
             TikumFeeSummary(
               label: feeSummaryLabel(s),
@@ -64,7 +70,7 @@ class HostSessionView extends ConsumerWidget {
     );
   }
 
-  List<Widget> _notices(BuildContext context, Session s) {
+  List<Widget> _notices(BuildContext context, Session s, Session? replacement) {
     if (s.isCancelled) {
       final reason = cancelReasonLabel(s);
       return [
@@ -80,8 +86,12 @@ class HostSessionView extends ConsumerWidget {
         TikumNotice(
           tone: TikumTone.neutral,
           icon: TikumIcons.repeat,
-          title: 'This session was rescheduled',
-          body: to == null
+          title: s.isReplaced
+              ? 'This session was replaced'
+              : 'This session was rescheduled',
+          body: s.isReplaced
+              ? replacementNote('You', s.replacementChanges, replacement)
+              : to == null
               ? null
               : 'The new session is on ${dayLabel(to.startTime)}.',
           linkLabel: to == null ? null : 'View new session',
@@ -128,7 +138,7 @@ class HostSessionView extends ConsumerWidget {
   }
 
   Widget _navCard(BuildContext context, Session s, int requests) {
-    if (s.isEnded) {
+    if (_isAttendanceOpen(s)) {
       return TikumNavCard(
         icon: TikumIcons.check,
         title: 'Mark attendance',
@@ -181,6 +191,12 @@ class HostSessionView extends ConsumerWidget {
   }
 }
 
+/// From the start until 48 hours after the end, as the API allows
+/// (app-structure.md § Manage participants).
+bool _isAttendanceOpen(Session s) =>
+    (s.isOngoing || s.isEnded) &&
+    !s.now.isAfter(s.endTime.add(const Duration(hours: 48)));
+
 /// After the confirmation deadline, not started, and fewer people (joined +
 /// reserved) than the minimum: the host must cancel or reschedule (9e).
 bool isUnderMinimum(Session s) =>
@@ -199,7 +215,9 @@ String? _privacyTag(Session s) => switch (s.privacy) {
 
 List<(String, TikumTagStyle)> _hostTags(Session s) {
   if (s.isCancelled) return const [('CANCELLED', TikumTagStyle.strong)];
-  if (s.isRescheduled) return const [('RESCHEDULED', TikumTagStyle.strong)];
+  if (s.isRescheduled) {
+    return [(s.isReplaced ? 'REPLACED' : 'RESCHEDULED', TikumTagStyle.strong)];
+  }
   final String? second;
   if (s.isEnded) {
     second = 'ENDED';
@@ -216,7 +234,7 @@ List<(String, TikumTagStyle)> _hostTags(Session s) {
 
 String _whenDetail(Session s) {
   if (s.isCancelled) return 'Cancelled';
-  if (s.isRescheduled) return 'Rescheduled';
+  if (s.isRescheduled) return rescheduledLabel(s);
   if (s.isEnded) return 'Ended at ${timeLabel(s.endTime)}';
   if (s.isOngoing) return 'Ongoing · ends ${timeLabel(s.endTime)}';
   if (s.isPastDeadline) {
@@ -270,6 +288,10 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
   late bool _autoCancel;
   bool _saving = false;
 
+  /// The API's refusal, shown above the button: a toast would be painted
+  /// under the sheet.
+  String? _error;
+
   @override
   void initState() {
     super.initState();
@@ -313,7 +335,10 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
   }
 
   Future<void> _submit() async {
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       final created = await ref
           .read(hostActionsProvider)
@@ -328,8 +353,10 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
       Navigator.of(context).pop(created);
     } on TikumApiException catch (e) {
       if (!mounted) return;
-      setState(() => _saving = false);
-      showTikumToast(context, e.message);
+      setState(() {
+        _saving = false;
+        _error = e.message;
+      });
     }
   }
 
@@ -419,6 +446,14 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                 value: _autoCancel,
                 onChanged: (v) => setState(() => _autoCancel = v),
               ),
+              if (_error case final error?)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    style: TikumText.body13.copyWith(color: TikumColors.alert),
+                  ),
+                ),
               TikumButton(
                 label: others > 0
                     ? 'Reschedule & invite $others'
@@ -463,9 +498,7 @@ class CancelSessionDialog extends ConsumerStatefulWidget {
 class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
   static const _missingReason = 'Add a reason for the participants.';
 
-  final TextEditingController _reason = TextEditingController(
-    text: 'Not enough people could join this week',
-  );
+  final TextEditingController _reason = TextEditingController();
   String? _error;
   bool _saving = false;
 
@@ -515,6 +548,7 @@ class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
       onConfirm: _saving ? null : _submit,
       child: TikumTextField(
         label: 'Reason (shown to participants)',
+        hint: 'e.g. Not enough people could join this week',
         controller: _reason,
         errorText: _error,
         onChanged: (_) {

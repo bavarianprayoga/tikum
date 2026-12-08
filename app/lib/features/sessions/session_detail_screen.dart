@@ -151,13 +151,7 @@ List<(String, TikumTagStyle)> _tags(Session s, _View v) {
 }
 
 String _calendarDetail(Session s, _View v) {
-  if (v == _View.rescheduledOld) {
-    if (s.isReplaced) return 'Replaced by a new session';
-    final to = s.rescheduledTo;
-    return to == null
-        ? 'Rescheduled'
-        : 'Rescheduled to ${dayLabel(to.startTime)}';
-  }
+  if (v == _View.rescheduledOld) return rescheduledLabel(s);
   if (v == _View.cancelled) return 'Cancelled';
   if (v == _View.ended) return 'Ended at ${timeLabel(s.endTime)}';
   if ((v == _View.invited || v == _View.invitationExpired) &&

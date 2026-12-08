@@ -2,31 +2,98 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/clock.dart';
+import 'package:tikum/core/models/models.dart' show Session;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/core/widgets/rows.dart';
+import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/participants/manage_participants_screen.dart';
 import 'package:tikum/features/sessions/host_session_view.dart';
+import 'package:tikum/features/sessions/my_sessions_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
 /// Fixtures are read synchronously from disk (flutter test runs in the
 /// package root), so loading completes inside the fake-async test zone.
-TikumApi _testApi() => TikumApi(
-  backend: SampleBackend(
-    loadAsset: (key) async => File(key).readAsStringSync(),
-  ),
-);
+SampleBackend _testBackend() =>
+    SampleBackend(loadAsset: (key) async => File(key).readAsStringSync());
 
-Future<void> _pump(WidgetTester tester, Widget home) async {
+TikumApi _testApi() => TikumApi(backend: _testBackend());
+
+Future<void> _pump(WidgetTester tester, Widget home, {TikumApi? api}) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [apiProvider.overrideWithValue(_testApi())],
+      overrides: [apiProvider.overrideWithValue(api ?? _testApi())],
       child: MaterialApp(theme: tikumTheme(), home: home),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Records the requests on live routes and answers them from the sample
+/// backend, except [refuse]'s method and path, which throw its exception.
+class _Transport implements ApiTransport {
+  _Transport(this._backend, {this.refuse});
+
+  final SampleBackend _backend;
+  final (String, String, TikumApiException)? refuse;
+  final calls = <(String, String)>[];
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    calls.add((method, path));
+    final r = refuse;
+    if (r != null && r.$1 == method && r.$2 == path) throw r.$3;
+    return _backend.handle(method, path, query: query, body: body);
+  }
+}
+
+/// s19 Coffee Cupping (Sat 22 Nov, 10:00, hosted by the user) moved to a new
+/// session: at the same start with another venue (a replacement), or a
+/// week later (a reschedule).
+Future<SampleBackend> _moveS19({required bool sameStart}) async {
+  final backend = _testBackend();
+  await backend.handle(
+    'POST',
+    '/sessions/s19/reschedule',
+    body: {
+      'start_time': sameStart
+          ? '2025-11-22T10:00:00+07:00'
+          : '2025-11-29T10:00:00+07:00',
+      if (sameStart) 'place_name': 'Kopi Kenangan',
+    },
+  );
+  return backend;
+}
+
+/// The archived chat of s19 (c-s19), on a router like the app's.
+Future<void> _pumpChat(WidgetTester tester, SampleBackend backend) async {
+  final router = GoRouter(
+    initialLocation: '/chat/c-s19',
+    routes: [
+      GoRoute(
+        path: '/chat/:id',
+        builder: (context, state) =>
+            ChatScreen(chatId: state.pathParameters['id']!),
+      ),
+    ],
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [apiProvider.overrideWithValue(TikumApi(backend: backend))],
+      child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
     ),
   );
   await tester.pumpAndSettle();
@@ -136,21 +203,26 @@ void main() {
     expect(button.onPressed, isNull);
   });
 
-  testWidgets('s17: cancelling with an empty reason is blocked', (
+  testWidgets('s17: the cancel reason starts empty and is required', (
     tester,
   ) async {
-    await _pump(tester, const SessionDetailScreen(sessionId: 's17'));
+    final backend = _testBackend();
+    final transport = _Transport(backend);
+    await _pump(
+      tester,
+      const SessionDetailScreen(sessionId: 's17'),
+      api: TikumApi(backend: backend, live: transport),
+    );
 
     await tester.tap(find.text('Cancel session'));
     await tester.pumpAndSettle();
     expect(find.text('Cancel Car Meetup?'), findsOneWidget);
+    expect(
+      find.text('e.g. Not enough people could join this week'),
+      findsOneWidget,
+    );
 
     final dialog = find.byType(TikumDialog);
-    await tester.enterText(
-      find.descendant(of: dialog, matching: find.byType(TextField)),
-      '',
-    );
-    await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(of: dialog, matching: find.text('Cancel session')),
     );
@@ -159,7 +231,136 @@ void main() {
     expect(find.text('Add a reason for the participants.'), findsOneWidget);
     expect(find.text('Cancel Car Meetup?'), findsOneWidget);
     expect(find.text('Session cancelled'), findsNothing);
+    expect(transport.calls, isNot(contains(('POST', '/sessions/s17/cancel'))));
     // The session is still under minimum (not cancelled).
     expect(find.text('Under minimum: 2 of 4 joined'), findsOneWidget);
+  });
+
+  testWidgets('s17: a refused reschedule shows the error in the sheet', (
+    tester,
+  ) async {
+    final backend = _testBackend();
+    final transport = _Transport(
+      backend,
+      refuse: (
+        'POST',
+        '/sessions/s17/reschedule',
+        const TikumApiException(
+          409,
+          "This session can't be rescheduled.",
+          code: 'SESSION_NOT_RESCHEDULABLE',
+        ),
+      ),
+    );
+    await _pump(
+      tester,
+      const SessionDetailScreen(sessionId: 's17'),
+      api: TikumApi(backend: backend, live: transport),
+    );
+    await tester.tap(find.text('Reschedule'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reschedule & invite 1'));
+    await tester.pumpAndSettle();
+
+    expect(transport.calls, contains(('POST', '/sessions/s17/reschedule')));
+    final sheet = find.byType(RescheduleSheet);
+    expect(sheet, findsOneWidget);
+    expect(
+      find.descendant(
+        of: sheet,
+        matching: find.text("This session can't be rescheduled."),
+      ),
+      findsOneWidget,
+    );
+    // The page's toast would be painted under the sheet.
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  group('s19 moved to a new session', () {
+    testWidgets('at the same start, the host sees "replaced"', (tester) async {
+      final backend = await _moveS19(sameStart: true);
+      await _pump(
+        tester,
+        const SessionDetailScreen(sessionId: 's19'),
+        api: TikumApi(backend: backend),
+      );
+
+      expect(find.text('This session was replaced'), findsOneWidget);
+      expect(
+        find.text('You changed the venue to Kopi Kenangan.'),
+        findsOneWidget,
+      );
+      expect(find.text('REPLACED'), findsOneWidget);
+      expect(find.text('Replaced by a new session'), findsOneWidget);
+      expect(find.textContaining('escheduled'), findsNothing);
+      expect(find.text('RESCHEDULED'), findsNothing);
+
+      final old = Session.fromJson(
+        (await backend.handle('GET', '/sessions/s19'))! as Map<String, Object?>,
+      );
+      expect(listNoteOf(old), 'Replaced by a new session');
+
+      await _pumpChat(tester, backend);
+      expect(
+        find.text('Coffee Cupping was replaced by a new session.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a week later, the host sees "rescheduled to"', (tester) async {
+      final backend = await _moveS19(sameStart: false);
+      await _pump(
+        tester,
+        const SessionDetailScreen(sessionId: 's19'),
+        api: TikumApi(backend: backend),
+      );
+
+      expect(find.text('This session was rescheduled'), findsOneWidget);
+      expect(find.text('The new session is on Sat 29 Nov.'), findsOneWidget);
+      expect(find.text('RESCHEDULED'), findsOneWidget);
+      expect(find.text('Rescheduled to Sat 29 Nov'), findsOneWidget);
+      expect(find.textContaining('eplaced'), findsNothing);
+
+      final old = Session.fromJson(
+        (await backend.handle('GET', '/sessions/s19'))! as Map<String, Object?>,
+      );
+      expect(listNoteOf(old), 'Rescheduled to Sat 29 Nov');
+
+      await _pumpChat(tester, backend);
+      expect(
+        find.text('Coffee Cupping was rescheduled to Sat 29 Nov.'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  // app-structure.md § Manage participants: Mark attendance from the start
+  // until 48 hours after the end. s1 Board Game Night (hosted by the user):
+  // Fri 14 Nov, 19:00–21:00 Jakarta = 12:00–14:00 UTC.
+  group('s1 Mark attendance window', () {
+    tearDown(() => debugTikumNowOverride = null);
+
+    for (final (label, now, open) in [
+      ('10 min after the start', DateTime.utc(2025, 11, 14, 12, 10), true),
+      ('47 h after the end', DateTime.utc(2025, 11, 16, 13), true),
+      ('49 h after the end', DateTime.utc(2025, 11, 16, 15), false),
+    ]) {
+      testWidgets(
+        '$label: ${open ? 'Mark attendance' : 'Manage participants'}',
+        (tester) async {
+          debugTikumNowOverride = now;
+          await _pump(tester, const SessionDetailScreen(sessionId: 's1'));
+
+          expect(
+            find.text('Mark attendance'),
+            open ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.text('Manage participants'),
+            open ? findsNothing : findsOneWidget,
+          );
+        },
+      );
+    }
   });
 }

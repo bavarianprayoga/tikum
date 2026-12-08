@@ -34,18 +34,14 @@ TikumListStatus listStatusOf(Session s) {
   return TikumListStatus.upcoming;
 }
 
-/// "Cancelled · under minimum" / "Rescheduled to Sun 16 Nov".
+/// "Cancelled · under minimum" / "Rescheduled to Sun 16 Nov" / "Replaced by
+/// a new session".
 String? listNoteOf(Session s) {
   if (s.isCancelled) {
     final reason = cancelReasonLabel(s);
     return reason == null ? 'Cancelled' : 'Cancelled · ${reason.toLowerCase()}';
   }
-  if (s.isRescheduled) {
-    final to = s.rescheduledTo;
-    return to == null
-        ? 'Rescheduled'
-        : 'Rescheduled to ${dayLabel(to.startTime)}';
-  }
+  if (s.isRescheduled) return rescheduledLabel(s);
   return null;
 }
 

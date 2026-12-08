@@ -622,7 +622,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final to = s?.rescheduledTo;
     String? body;
     if (s != null) {
-      if (to != null) {
+      if (s.isReplaced) {
+        body = '${s.name} was replaced by a new session.';
+      } else if (to != null) {
         body = '${s.name} was rescheduled to ${dayLabel(to.startTime)}.';
       } else if (s.isCancelled) {
         body = '${s.name} was cancelled.';

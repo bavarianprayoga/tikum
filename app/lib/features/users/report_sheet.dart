@@ -130,6 +130,10 @@ class _ReportSheetState extends State<ReportSheet> {
   bool _toggle = false;
   bool _sending = false;
 
+  /// The API's refusal, shown above Submit: a toast would be painted under
+  /// the sheet.
+  String? _error;
+
   @override
   void dispose() {
     _details.dispose();
@@ -172,7 +176,10 @@ class _ReportSheetState extends State<ReportSheet> {
   Future<void> _submit() async {
     final reason = _reason;
     if (reason == null) return;
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
     final details = _details.text.trim();
     final isSession = _t.kind == ReportKind.session;
     try {
@@ -192,8 +199,10 @@ class _ReportSheetState extends State<ReportSheet> {
       Navigator.of(context).pop(true);
     } on TikumApiException catch (e) {
       if (!mounted) return;
-      setState(() => _sending = false);
-      showTikumToast(context, e.message);
+      setState(() {
+        _sending = false;
+        _error = e.message;
+      });
     }
   }
 
@@ -265,6 +274,16 @@ class _ReportSheetState extends State<ReportSheet> {
                   value: _toggle,
                   onChanged: (v) => setState(() => _toggle = v),
                 ),
+                if (_error case final error?)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: TikumText.body13.copyWith(
+                        color: TikumColors.alert,
+                      ),
+                    ),
+                  ),
                 TikumButton(
                   label: 'Submit report',
                   onPressed: canSubmit ? _submit : null,

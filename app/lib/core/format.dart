@@ -287,6 +287,17 @@ String? cancelReasonLabel(Session s) => switch (s.cancelReason) {
   final reason => reason,
 };
 
+/// A rescheduled session's line: "Replaced by a new session" when the new
+/// one keeps the start time, else "Rescheduled to Sun 16 Nov"
+/// (app-structure.md § Rescheduled or replaced).
+String rescheduledLabel(Session s) {
+  if (s.isReplaced) return 'Replaced by a new session';
+  final to = s.rescheduledTo;
+  return to == null
+      ? 'Rescheduled'
+      : 'Rescheduled to ${dayLabel(to.startTime)}';
+}
+
 /// Avatar initials: "Alvin Wijaya" -> "AW"; one word -> first letter plus the
 /// next consonant, as in the Figma avatars ("Raka" -> "RK", "Lina" -> "LN").
 String initialsOf(String name) {
