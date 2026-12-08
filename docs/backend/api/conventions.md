@@ -20,7 +20,7 @@ All traffic outside local development uses HTTPS.
 
 ## Authentication
 
-Every endpoint except [`GET /health`](#health-check) requires a Supabase Auth access token:
+Every endpoint except [`GET /health`](#health-check) and the [invite link page](#invite-link-page) requires a Supabase Auth access token:
 
 ```http
 Authorization: Bearer <access_token>
@@ -209,6 +209,14 @@ GET /v1/health
 ```
 
 No authentication. `200 {"status":"ok"}` when the process is up and a `select 1` against the database succeeds within 1 s, otherwise `503 {"status":"unavailable"}`. Used by the hosting platform's health probe.
+
+## Invite link page
+
+```http
+GET /s/{id}
+```
+
+Outside `/v1`, so invite links stay short (`https://<API host>/s/<session id>`), and no authentication: the page shows nothing about the session. `id` must be a UUID (`400 VALIDATION_FAILED` otherwise). `200 text/html` with an "Open in Tikum" button that opens the session in the app (`intent://app/s/{id}#Intent;scheme=tikum;package=com.tikum.tikum;end`); Chrome opens the Play Store listing when the app isn't installed ([frontend/architecture.md § Invite links and deep links](../../frontend/architecture.md#invite-links-and-deep-links)).
 
 ## OpenAPI
 

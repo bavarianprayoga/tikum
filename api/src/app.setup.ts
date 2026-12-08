@@ -17,7 +17,7 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle('Tikum API')
     .setDescription(
-      'Contract and rules: docs/backend/api. Every route except GET /v1/health needs a Supabase access token.',
+      'Contract and rules: docs/backend/api. Every route except GET /v1/health and the invite link page GET /s/{id} needs a Supabase access token.',
     )
     .setVersion('1')
     .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' })
