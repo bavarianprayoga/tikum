@@ -77,6 +77,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final TextEditingController _text = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final List<NewAttachment> _picked = [];
+
+  /// Live: device photos in the tray, uploaded when the message is sent.
+  final List<PickedImage> _devicePicked = [];
   bool _sending = false;
 
   /// Messages unsent on screen whose DELETE waits for the Undo toast to
@@ -139,18 +142,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Future<void> _send() async {
     final text = _text.text.trim();
     final items = List<NewAttachment>.of(_picked);
-    if (text.isEmpty && items.isEmpty) return;
-    if (items.length > maxAttachmentsPerMessage) {
+    final device = List<PickedImage>.of(_devicePicked);
+    if (text.isEmpty && items.isEmpty && device.isEmpty) return;
+    if (items.length + device.length > maxAttachmentsPerMessage) {
       showTikumToast(context, tooManyAttachmentsMessage);
       return;
     }
     setState(() => _sending = true);
     try {
-      await ref.read(chatActionsProvider).send(widget.chatId, text, items);
+      // The message id comes first: it's part of the upload path (chats.md,
+      // uploads.md), and a retried send with it can't duplicate the message.
+      final messageId = ChatActions.newMessageId();
+      final uploader = ref.read(mediaUploaderProvider);
+      if (uploader != null) {
+        for (final image in device) {
+          final path = await uploader.upload(
+            image,
+            purpose: 'chat_media',
+            fields: {'chat_room_id': widget.chatId, 'message_id': messageId},
+          );
+          items.add(NewAttachment.photo(path));
+        }
+      }
+      await ref
+          .read(chatActionsProvider)
+          .send(widget.chatId, text, items, messageId);
       if (!mounted) return;
       _text.clear();
       setState(() {
         _picked.clear();
+        _devicePicked.clear();
         _sending = false;
       });
       _scrollToBottom();
@@ -163,36 +184,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   // ------------------------------------------------------------ attachments
 
-  /// Live: a device photo sent at once with the typed caption. The message
-  /// id comes first: it's part of the upload path (chats.md, uploads.md),
-  /// and a retried send with it can't duplicate the message.
-  Future<void> _sendDevicePhoto(MediaUploader uploader) async {
-    final image = await uploader.pickImage();
-    if (image == null || !mounted) return;
-    setState(() => _sending = true);
-    final messageId = ChatActions.newMessageId();
-    try {
-      final path = await uploader.upload(
-        image,
-        purpose: 'chat_media',
-        fields: {'chat_room_id': widget.chatId, 'message_id': messageId},
-      );
-      await ref.read(chatActionsProvider).send(widget.chatId, _text.text, [
-        NewAttachment.photo(path),
-      ], messageId);
-      if (!mounted) return;
-      _text.clear();
-      setState(() => _sending = false);
-      _scrollToBottom();
-    } on TikumApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _sending = false);
-      showTikumToast(context, e.message);
-    }
-  }
-
   Future<void> _openAttachSheet() async {
-    final choose = await showTikumSheet<bool>(
+    final camera = await showTikumSheet<bool>(
       context,
       builder: (sheetContext) => TikumSheet(
         children: [
@@ -204,7 +197,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           TikumSheetActionRow(
             icon: TikumIcons.image,
             label: 'Choose photos or videos',
-            onTap: () => Navigator.of(sheetContext).pop(true),
+            onTap: () => Navigator.of(sheetContext).pop(false),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -218,12 +211,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ],
       ),
     );
-    if (choose == true && mounted) await _openPicker();
+    if (camera != null && mounted) await _openPicker(camera: camera);
   }
 
-  Future<void> _openPicker() async {
+  Future<void> _openPicker({bool camera = false}) async {
     final uploader = ref.read(mediaUploaderProvider);
-    if (uploader != null) return _sendDevicePhoto(uploader);
+    if (uploader != null) {
+      // Live: device photos go to the tray; Send uploads them.
+      final room =
+          maxAttachmentsPerMessage - _picked.length - _devicePicked.length;
+      if (room <= 0) {
+        showTikumToast(context, tooManyAttachmentsMessage);
+        return;
+      }
+      final images = await uploader.pickImages(camera: camera, limit: room);
+      if (images.isEmpty || !mounted) return;
+      setState(() => _devicePicked.addAll(images.take(room)));
+      return;
+    }
     final picked = await showTikumSheet<List<NewAttachment>>(
       context,
       builder: (_) => const SampleMediaPickerSheet(),
@@ -235,9 +240,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// [index] counts the tray: sample picks first, then device photos.
   void _removePicked(int index) {
-    if (index < 0 || index >= _picked.length) return;
-    setState(() => _picked.removeAt(index));
+    if (index < 0) return;
+    if (index < _picked.length) {
+      setState(() => _picked.removeAt(index));
+    } else if (index - _picked.length < _devicePicked.length) {
+      setState(() => _devicePicked.removeAt(index - _picked.length));
+    }
   }
 
   // ------------------------------------------------------------ message sheets
@@ -629,9 +639,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               readOnly: room.isReadOnly,
               onSend: _sending ? null : _send,
               onAttach: _openAttachSheet,
-              attachments: [for (final a in _picked) _pickedItem(a)],
+              attachments: [
+                for (final a in _picked) _pickedItem(a),
+                for (final d in _devicePicked)
+                  TikumMediaItem(imagePath: '', bytes: d.bytes),
+              ],
               onRemove: _removePicked,
-              onAddMore: _picked.isEmpty ? null : _openPicker,
+              onAddMore: _picked.isEmpty && _devicePicked.isEmpty
+                  ? null
+                  : _openPicker,
               maxAttachments: maxAttachmentsPerMessage,
             ),
         ],

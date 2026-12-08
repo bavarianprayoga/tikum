@@ -43,6 +43,12 @@ class _FakeUploader implements MediaUploader {
   Future<PickedImage?> pickImage() async => null;
 
   @override
+  Future<List<PickedImage>> pickImages({
+    required bool camera,
+    required int limit,
+  }) async => const [];
+
+  @override
   Future<PickedImage?> fetchImage(String url) async {
     fetched.add(url);
     // A real JPEG, so Image.memory can decode the preview.

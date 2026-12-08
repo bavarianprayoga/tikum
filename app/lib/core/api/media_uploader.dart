@@ -25,6 +25,14 @@ abstract interface class MediaUploader {
   /// The system photo picker; null when cancelled.
   Future<PickedImage?> pickImage();
 
+  /// Chat photos: one from the camera, or up to [limit] from the system
+  /// photo picker; empty when cancelled. Videos are an open item
+  /// (architecture.md § Packages: compression and thumbnails).
+  Future<List<PickedImage>> pickImages({
+    required bool camera,
+    required int limit,
+  });
+
   /// Downloads a stored photo from its signed or public [url], e.g. the
   /// cover Host again copies into the new session; null when it can't be
   /// loaded.
@@ -58,7 +66,40 @@ class LiveMediaUploader implements MediaUploader {
       maxWidth: 2048,
       imageQuality: 85,
     );
-    if (file == null) return null;
+    return file == null ? null : _picked(file);
+  }
+
+  @override
+  Future<List<PickedImage>> pickImages({
+    required bool camera,
+    required int limit,
+  }) async {
+    final picker = ImagePicker();
+    final files = camera
+        ? [
+            ?await picker.pickImage(
+              source: ImageSource.camera,
+              maxWidth: 2048,
+              imageQuality: 85,
+            ),
+          ]
+        : limit < 2
+        ? [
+            ?await picker.pickImage(
+              source: ImageSource.gallery,
+              maxWidth: 2048,
+              imageQuality: 85,
+            ),
+          ]
+        : await picker.pickMultiImage(
+            maxWidth: 2048,
+            imageQuality: 85,
+            limit: limit,
+          );
+    return [for (final f in files) await _picked(f)];
+  }
+
+  Future<PickedImage> _picked(XFile file) async {
     final name = file.name.toLowerCase();
     final type =
         file.mimeType ??
