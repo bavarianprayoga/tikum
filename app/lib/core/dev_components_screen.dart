@@ -1125,7 +1125,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         type: TikumChatRowType.session,
         title: 'Padel for Beginners · 13 Nov',
         time: '',
-        preview: 'Read-only · rescheduled to Sun 16 Nov',
+        preview: 'Read-only · moved to a new session',
         day: '13',
         month: 'Nov',
         categoryColor: sports,

@@ -158,7 +158,8 @@ class HostSessionView extends ConsumerWidget {
         onTap: () => open('attendance'),
       );
     }
-    final showRequests = requests > 0 && !s.isOngoing && !s.isInactive;
+    // Waiting requests matter only before the start.
+    final showRequests = requests > 0 && s.isUpcoming;
     final parts = [
       '${s.takenCount} joined',
       if (s.reservedSlots > 0) 'incl. ${s.reservedSlots} reserved',
@@ -458,14 +459,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                 value: _autoCancel,
                 onChanged: (v) => setState(() => _autoCancel = v),
               ),
-              if (_error case final error?)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    error,
-                    style: TikumText.body13.copyWith(color: TikumColors.alert),
-                  ),
-                ),
+              if (_error case final error?) TikumErrorLine(error),
               TikumButton(
                 label: others > 0
                     ? 'Reschedule & invite $others'

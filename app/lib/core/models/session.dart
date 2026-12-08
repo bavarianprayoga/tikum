@@ -361,6 +361,9 @@ class Session {
   /// A pending invitation for me.
   bool get isInvited => myInvitation?.isPending ?? false;
 
+  /// My invitation expired (at the deadline, or when the session filled).
+  bool get hasExpiredInvitation => myInvitation?.isExpired ?? false;
+
   /// I can still leave (or cancel my request): until the start, the
   /// deadline included. A pending request expires at the deadline anyway.
   bool get canLeave => (isJoined || isPending) && isUpcoming;

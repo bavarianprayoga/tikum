@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/models/models.dart' show Session, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/icon.dart';
@@ -276,6 +277,32 @@ void main() {
     });
   });
 
+  // The chat is for members only, on an ended session too. s21 Chess
+  // Meetup ended on Thu 13 Nov.
+  group('ended session', () {
+    testWidgets('a member gets Chat and Contact host', (tester) async {
+      await _pumpDetail(tester, 's21');
+
+      expect(find.text('Chat'), findsOneWidget);
+      expect(find.text('Contact host'), findsOneWidget);
+    });
+
+    testWidgets('a non-member gets Contact host and no Chat', (tester) async {
+      final api = _editedApi((name, rows) {
+        if (name == 'participations') {
+          rows.removeWhere(
+            (r) =>
+                (r as Map)['user_id'] == 'u-alvin' && r['session_id'] == 's21',
+          );
+        }
+      });
+      await _pumpDetail(tester, 's21', api: api);
+
+      expect(find.text('Chat'), findsNothing);
+      expect(find.text('Contact host'), findsOneWidget);
+    });
+  });
+
   // BB-02-07: participation.md § POST /sessions/{id}/join, check 6.
   group('rejected requester', () {
     void reject(String name, List<Object?> rows) {
@@ -309,6 +336,40 @@ void main() {
 
       expect(find.text('Accept & join'), findsOneWidget);
       expect(find.text('Raka declined your request'), findsNothing);
+    });
+
+    testWidgets('with an expired invitation sees the expired view', (
+      tester,
+    ) async {
+      final api = _editedApi((name, rows) {
+        reject(name, rows);
+        if (name == 'invitations') rows.add(_invitation('s15', 'expired'));
+      });
+      await _pumpDetail(tester, 's15', api: api);
+
+      expect(find.text('This invitation has expired'), findsOneWidget);
+      expect(find.text('Raka declined your request'), findsNothing);
+    });
+
+    test('the sample join refuses them unless they are invited', () async {
+      await expectLater(
+        _editedApi(reject).post('/sessions/s15/join'),
+        throwsA(
+          isA<TikumApiException>()
+              .having((e) => e.statusCode, 'statusCode', 409)
+              .having((e) => e.code, 'code', 'REQUEST_REJECTED'),
+        ),
+      );
+
+      final invited = _editedApi((name, rows) {
+        reject(name, rows);
+        if (name == 'invitations') rows.add(_invitation('s15', 'pending'));
+      });
+      final joined = Session.fromJson(
+        asJson(await invited.post('/sessions/s15/join')),
+      );
+      expect(joined.myParticipationStatus, 'joined');
+      expect(joined.myInvitation?.status, 'accepted');
     });
   });
 

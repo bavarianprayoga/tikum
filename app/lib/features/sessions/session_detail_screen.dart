@@ -46,11 +46,7 @@ class SessionDetailScreen extends ConsumerWidget {
     Widget? bottomBar;
     if (session != null) {
       body = _SessionDetailBody(session: session);
-      // A cancelled or rescheduled session only offers its archived chat,
-      // which is for members (UC-08 alternate flow 2a).
-      if (!session.isInactive || session.isJoined) {
-        bottomBar = _SessionActionBar(session: session);
-      }
+      bottomBar = _SessionActionBar(session: session);
     } else if (async.hasError) {
       body = const SingleChildScrollView(
         child: TikumEmptyState(
@@ -105,7 +101,7 @@ _View _viewOf(Session s) {
   // An expired invitation takes over only when the session can't be joined
   // the normal way; otherwise Join stays, with a short notice.
   final joinable = s.canJoin && (!s.isFriendOnly || s.host.isFriend);
-  if ((s.myInvitation?.isExpired ?? false) && !joinable) {
+  if (s.hasExpiredInvitation && !joinable) {
     return _View.invitationExpired;
   }
   if (s.isRejected) return _View.rejected;
@@ -723,7 +719,7 @@ class _SessionDetailBody extends ConsumerWidget {
           ),
         ];
       case _View.canJoin:
-        if (!(s.myInvitation?.isExpired ?? false)) return const [];
+        if (!s.hasExpiredInvitation) return const [];
         return const [
           TikumNotice(
             tone: TikumTone.neutral,
@@ -911,13 +907,22 @@ class _SessionActionBar extends ConsumerWidget {
           primaryLabel: 'Manage',
           onPrimary: () => _toast(context, 'Host tools come in milestone 3'),
         );
+      // The session chat is for members (UC-08 alternate flow 2a), so a
+      // non-member of a session that won't take place gets no action bar.
       case _View.rescheduledOld:
       case _View.cancelled:
+        if (!s.isJoined) return const SizedBox.shrink();
         return TikumActionBar(
           primaryLabel: 'View chat (read-only)',
           onPrimary: chat,
         );
       case _View.ended:
+        if (!s.isJoined) {
+          return TikumActionBar(
+            primaryLabel: 'Contact host',
+            onPrimary: contactHost,
+          );
+        }
         return TikumActionBar(
           secondaryLabel: 'Chat',
           onSecondary: chat,

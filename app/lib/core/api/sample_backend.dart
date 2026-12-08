@@ -1121,7 +1121,29 @@ class SampleBackend {
     if (current == 'joined' || current == 'pending') {
       throw const TikumApiException(409, 'You already joined or requested.');
     }
+    // A pending invitation joins as Accept & join does, past the friend
+    // and rejected checks (participation.md § POST /sessions/{id}/join).
+    final invitation = _invitations
+        .where(
+          (i) =>
+              i['session_id'] == id &&
+              i['user_id'] == _meId &&
+              i['status'] == 'pending',
+        )
+        .firstOrNull;
+    if (invitation != null) {
+      return _patchInvitation(invitation['id'] as String, const {
+        'status': 'accepted',
+      });
+    }
     _checkJoinable(row);
+    if (current == 'rejected') {
+      throw const TikumApiException(
+        409,
+        'The host declined your request to join.',
+        code: 'REQUEST_REJECTED',
+      );
+    }
 
     final String status;
     switch (row['privacy']) {

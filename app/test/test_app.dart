@@ -55,12 +55,13 @@ final class FailingSavePrefs extends InMemorySharedPreferencesAsync {
 /// device store behind [displayPrefsProvider] (e.g. with `theme` = `light`
 /// to start in light mode); without it the defaults apply (Dark, Default
 /// size). [location] is the device's position, read when Home opens; null
-/// by default (location off).
+/// by default (location off). [api] replaces [fileBackedApi].
 Future<void> pumpTikumApp(
   WidgetTester tester, {
   bool signedIn = true,
   SharedPreferencesWithCache? prefs,
   GeoPoint? location,
+  TikumApi? api,
 }) async {
   tester.view.physicalSize = const Size(1236, 2751);
   tester.view.devicePixelRatio = 3;
@@ -70,7 +71,7 @@ Future<void> pumpTikumApp(
     ProviderScope(
       retry: tikumRetry,
       overrides: [
-        apiProvider.overrideWithValue(fileBackedApi()),
+        apiProvider.overrideWithValue(api ?? fileBackedApi()),
         if (signedIn)
           authProvider.overrideWith(
             () => AuthNotifier(const AuthState(signedIn: true)),

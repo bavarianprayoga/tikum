@@ -431,6 +431,18 @@ void main() {
       expect(andreButtons(tester).onReject, isNotNull);
     });
 
+    // Ends Sat 22 Nov 12:00 Jakarta = 05:00 UTC; 49 h later the requests
+    // are long expired.
+    testWidgets('an ended session shows no request count', (tester) async {
+      debugTikumNowOverride = DateTime.utc(2025, 11, 24, 6);
+      await _pump(tester, const SessionDetailScreen(sessionId: 's19'));
+
+      expect(find.text('Manage participants'), findsOneWidget);
+      expect(find.textContaining('request'), findsNothing);
+      final card = tester.widget<TikumNavCard>(find.byType(TikumNavCard));
+      expect(card.badgeCount, isNull);
+    });
+
     testWidgets('before the deadline Approve is enabled', (tester) async {
       debugTikumNowOverride = DateTime.utc(2025, 11, 22, 1, 30);
       await _pump(tester, const ManageParticipantsScreen(sessionId: 's19'));

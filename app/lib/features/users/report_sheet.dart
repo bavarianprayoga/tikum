@@ -274,16 +274,7 @@ class _ReportSheetState extends State<ReportSheet> {
                   value: _toggle,
                   onChanged: (v) => setState(() => _toggle = v),
                 ),
-                if (_error case final error?)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error,
-                      style: TikumText.body13.copyWith(
-                        color: TikumColors.alert,
-                      ),
-                    ),
-                  ),
+                if (_error case final error?) TikumErrorLine(error),
                 TikumButton(
                   label: 'Submit report',
                   onPressed: canSubmit ? _submit : null,

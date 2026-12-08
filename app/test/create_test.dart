@@ -1,7 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/core/widgets/buttons.dart';
+import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/features/sessions/create_session_screen.dart';
 
@@ -26,6 +30,27 @@ Future<void> _openNewForm(WidgetTester tester) async {
   expect(find.byType(CreateSessionScreen), findsOneWidget);
 }
 
+/// Answers from the sample backend, but every DELETE fails like a lost
+/// connection.
+class _RefuseDelete implements ApiTransport {
+  _RefuseDelete(this._backend);
+
+  final SampleBackend _backend;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (method == 'DELETE') {
+      throw const TikumApiException(0, connectionErrorMessage);
+    }
+    return _backend.handle(method, path, query: query, body: body);
+  }
+}
+
 void main() {
   testWidgets('the Create tab lists the drafts', (tester) async {
     await pumpTikumApp(tester);
@@ -43,7 +68,9 @@ void main() {
     expect(find.text('Untitled session'), findsOneWidget);
   });
 
-  testWidgets('deleting a draft removes it and offers Undo', (tester) async {
+  testWidgets('deleting a draft closes the sheet and offers Undo', (
+    tester,
+  ) async {
     await pumpTikumApp(tester);
 
     await tester.tap(_createTab());
@@ -52,10 +79,38 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Delete draft').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Untitled session'), findsNothing);
-    expect(find.text('Futsal Night'), findsOneWidget);
+    // The toast shows on the page, not behind the sheet.
+    expect(find.byType(TikumSheet), findsNothing);
     expect(find.text('Draft deleted'), findsOneWidget);
     expect(find.text('Undo'), findsOneWidget);
+
+    await tester.tap(_createTab());
+    await tester.pumpAndSettle();
+    expect(find.text('Untitled session'), findsNothing);
+    expect(find.text('Futsal Night'), findsOneWidget);
+  });
+
+  testWidgets('a refused delete shows the error in the sheet', (tester) async {
+    final backend = fileBackedBackend();
+    await pumpTikumApp(
+      tester,
+      api: TikumApi(backend: backend, live: _RefuseDelete(backend)),
+    );
+
+    await tester.tap(_createTab());
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Delete draft').first);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(TikumSheet),
+        matching: find.text(connectionErrorMessage),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Untitled session'), findsOneWidget);
+    expect(find.text('Draft deleted'), findsNothing);
   });
 
   testWidgets('Create session with empty fields shows the required errors', (

@@ -105,7 +105,7 @@ const String wrongLoginMessage =
     'Wrong email or password. Try again or reset your password.';
 const String usernameTakenMessage = 'This username is taken. Try another one.';
 const String weakPasswordMessage =
-    'Too short: use at least 8 characters, with a letter and a number.';
+    'Use at least 8 characters, with a letter and a number.';
 const String passwordMismatchMessage = "Passwords don't match.";
 const String wrongCurrentPasswordMessage = "That's not your current password";
 const String invalidEmailMessage = 'Enter a valid email address.';
