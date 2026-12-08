@@ -427,17 +427,36 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Notifications'),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          TikumSegmentedControl(
-            segments: _tabLabels,
-            selectedIndex: _tab,
-            badges: badges,
-            onChanged: (i) => setState(() => _tab = i),
-          ),
-          ...body,
-        ],
+      // An infinite list: near the end (or when the first page doesn't fill
+      // the screen) the next page is loaded with next_cursor
+      // (architecture.md § Lists).
+      body: NotificationListener<Notification>(
+        onNotification: (n) {
+          final metrics = switch (n) {
+            ScrollNotification(:final metrics) => metrics,
+            ScrollMetricsNotification(:final metrics) => metrics,
+            _ => null,
+          };
+          if (metrics != null &&
+              metrics.axis == Axis.vertical &&
+              metrics.extentAfter < 300 &&
+              data?.nextCursor != null) {
+            ref.read(notificationsProvider(tab).notifier).loadMore();
+          }
+          return false;
+        },
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            TikumSegmentedControl(
+              segments: _tabLabels,
+              selectedIndex: _tab,
+              badges: badges,
+              onChanged: (i) => setState(() => _tab = i),
+            ),
+            ...body,
+          ],
+        ),
       ),
     );
   }

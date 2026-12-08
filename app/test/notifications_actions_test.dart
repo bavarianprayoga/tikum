@@ -12,14 +12,15 @@ import 'package:tikum/main.dart';
 import 'test_app.dart';
 
 /// Records the requests on live routes and answers them from the sample
-/// backend; [edit] may change an answer.
+/// backend; [fake] may answer instead, [edit] may change an answer.
 class _RecordingTransport implements ApiTransport {
-  _RecordingTransport(this._backend, {this.edit});
+  _RecordingTransport(this._backend, {this.edit, this.fake});
 
   final SampleBackend _backend;
   final Object? Function(String path, Map<String, String>? query, Object?)?
   edit;
-  final calls = <(String, String, Object?)>[];
+  final Object? Function(String path, Map<String, String>? query)? fake;
+  final calls = <(String, String, Map<String, String>?, Object?)>[];
 
   @override
   Future<Object?> request(
@@ -28,7 +29,9 @@ class _RecordingTransport implements ApiTransport {
     Map<String, String>? query,
     Object? body,
   }) async {
-    calls.add((method, path, body));
+    calls.add((method, path, query, body));
+    final faked = fake?.call(path, query);
+    if (faked != null) return faked;
     final answer = await _backend.handle(
       method,
       path,
@@ -121,6 +124,53 @@ void main() {
     final patch = transport.calls.singleWhere(
       (c) => c.$1 == 'PATCH' && c.$2 == '/sessions/s19/participants/u-raka',
     );
-    expect(patch.$3, {'status': 'joined'});
+    expect(patch.$4, {'status': 'joined'});
+  });
+
+  testWidgets('the list loads the next page of notifications (next_cursor)', (
+    tester,
+  ) async {
+    final backend = fileBackedBackend();
+    Json? older;
+    final transport = _RecordingTransport(
+      backend,
+      fake: (path, query) =>
+          path == '/notifications' && query?['cursor'] == 'c2'
+          ? {
+              'items': [older],
+              'next_cursor': null,
+              'unread_counts': {'sessions': 0, 'friends': 0, 'system': 0},
+            }
+          : null,
+      edit: (path, query, answer) {
+        if (path != '/notifications' ||
+            query?['tab'] != 'sessions' ||
+            query?['needs_action'] != 'false' ||
+            query?['cursor'] != null) {
+          return null;
+        }
+        final json = asJson(answer);
+        older = {
+          ...asJson(asJsonList(json['items']).first),
+          'id': 'n-older',
+          'content': 'An older notification',
+        };
+        return {...json, 'next_cursor': 'c2'};
+      },
+    );
+    await _pumpNotifications(tester, transport, backend);
+    await tester.scrollUntilVisible(
+      find.text('An older notification'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    expect(
+      transport.calls.where(
+        (c) => c.$2 == '/notifications' && c.$3?['cursor'] == 'c2',
+      ),
+      hasLength(1),
+    );
+    expect(find.text('An older notification'), findsOneWidget);
   });
 }
