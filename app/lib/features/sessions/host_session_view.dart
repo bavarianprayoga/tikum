@@ -62,7 +62,7 @@ class HostSessionView extends ConsumerWidget {
               amount: feeSummaryAmount(s),
               detail: feeSummaryDetail(s),
             ),
-            _navCard(context, s, requests),
+            _navCard(context, ref, s, requests),
           ],
         ),
       ),
@@ -137,13 +137,25 @@ class HostSessionView extends ConsumerWidget {
     );
   }
 
-  Widget _navCard(BuildContext context, Session s, int requests) {
+  Widget _navCard(
+    BuildContext context,
+    WidgetRef ref,
+    Session s,
+    int requests,
+  ) {
+    // This page keeps the participants alive (the requests count), so they
+    // load again each time the list is opened.
+    void open(String page) {
+      ref.invalidate(participantsProvider(s.id));
+      context.push('/session/${s.id}/$page');
+    }
+
     if (_isAttendanceOpen(s)) {
       return TikumNavCard(
         icon: TikumIcons.check,
         title: 'Mark attendance',
         detail: '${s.joinedCount} joined',
-        onTap: () => context.push('/session/${s.id}/attendance'),
+        onTap: () => open('attendance'),
       );
     }
     final showRequests = requests > 0 && !s.isOngoing && !s.isInactive;
@@ -158,7 +170,7 @@ class HostSessionView extends ConsumerWidget {
       title: 'Manage participants',
       detail: parts.join(' · '),
       badgeCount: showRequests ? requests : null,
-      onTap: () => context.push('/session/${s.id}/participants'),
+      onTap: () => open('participants'),
     );
   }
 

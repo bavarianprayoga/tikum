@@ -410,8 +410,9 @@ final sessionActionsProvider = Provider<SessionActions>(
 // ---------------------------------------------------------------- host
 
 /// GET /sessions/{id}/participants: requests, joined (host first), invited
-/// and reserved spots. Dropped when no screen shows it, so reopening
-/// Participants loads it again.
+/// and reserved spots. Dropped when no screen shows it; the host's session
+/// page shows it too, and loads it again when it opens Participants or Mark
+/// attendance.
 final participantsProvider = FutureProvider.autoDispose
     .family<SessionParticipants, String>((ref, id) async {
       final json = await ref

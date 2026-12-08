@@ -168,8 +168,39 @@ void main() {
     expect(_searches(transport), 2);
   });
 
-  // BB-05-04: closing a hosted session drops its participants, also after
-  // Invite friends (which reads them).
+  // BB-05-04: the host's session page keeps its participants, so
+  // Participants and Mark attendance load them again each time they open.
+  for (final (id, card) in [
+    ('s19', 'Manage participants'),
+    // s1 is under way at the sample "now", so attendance is open.
+    ('s1', 'Mark attendance'),
+  ]) {
+    testWidgets('$card loads the participants each time it opens', (
+      tester,
+    ) async {
+      final transport = await _pumpHome(tester);
+      final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+      int loads() => transport.paths
+          .where((p) => p == '/sessions/$id/participants')
+          .length;
+
+      unawaited(router.push('/session/$id'));
+      await tester.pumpAndSettle();
+      final onPage = loads();
+      expect(onPage, 1);
+
+      for (var opens = 1; opens <= 2; opens++) {
+        await tester.tap(find.text(card));
+        await tester.pumpAndSettle();
+        expect(loads(), onPage + opens);
+        router.pop();
+        await tester.pumpAndSettle();
+      }
+    });
+  }
+
+  // Closing the session drops its participants, also after Invite friends
+  // (which reads them).
   testWidgets('reopening a hosted session loads its participants again', (
     tester,
   ) async {
@@ -184,7 +215,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Invite friends'));
     await tester.pumpAndSettle();
-    expect(loads(), 1);
+    final before = loads();
 
     for (var i = 0; i < 3; i++) {
       router.pop();
@@ -192,6 +223,6 @@ void main() {
     }
     unawaited(router.push('/session/s19'));
     await tester.pumpAndSettle();
-    expect(loads(), 2);
+    expect(loads(), before + 1);
   });
 }
