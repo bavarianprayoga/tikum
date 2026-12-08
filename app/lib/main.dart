@@ -13,7 +13,9 @@ import 'core/api/api_client.dart';
 import 'core/api/chat_live.dart';
 import 'core/api/media_uploader.dart';
 import 'core/api/push.dart';
+import 'core/api/sample_backend.dart' show SampleBackend;
 import 'core/api/tikum_api.dart' show apiTransportProvider, tikumRetry;
+import 'core/clock.dart' show tikumClock;
 import 'core/config.dart';
 import 'core/maps_loader.dart';
 import 'core/providers.dart'
@@ -75,6 +77,10 @@ Future<void> main() async {
         // No Firebase: the app runs without push.
       }
     }
+  } else {
+    // The sample data is written around one moment; live mode keeps the
+    // device clock.
+    tikumClock = () => SampleBackend.sampleNow;
   }
   runApp(
     ProviderScope(

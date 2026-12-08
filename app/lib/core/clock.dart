@@ -2,9 +2,9 @@
 /// from [tikumNow].
 library;
 
-/// Where "now" comes from: the device clock. The sample backend pins it to
-/// the moment its data is written around (see `sampleNow`); the real API
-/// leaves it alone.
+/// Where "now" comes from: the device clock. Sample mode (main.dart) and
+/// the tests pin it to the moment the sample data is written around
+/// (`SampleBackend.sampleNow`); live mode leaves it alone.
 DateTime Function() tikumClock = _deviceNow;
 
 DateTime _deviceNow() => DateTime.now().toUtc();

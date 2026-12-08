@@ -122,7 +122,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   int _feeIndex = 0;
   int _privacyIndex = 0;
   bool _autoCancel = false;
-  int _deadlineHours = 1;
+
+  /// Hours before the start the host picked; null until they pick one.
+  int? _deadlineHours;
 
   final Map<String, String> _errors = {};
   bool _loading = false;
@@ -228,9 +230,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       if (duration <= Duration.zero) duration = const Duration(hours: 2);
       var start = s.startTime;
       if (hostAgain) {
-        // Same weekday and time, the first week that is still ahead.
-        final now = tikumNow();
-        while (!start.isAfter(now)) {
+        // Same weekday and time, the first week that is at least 1 hour
+        // away (app-structure.md § Host again).
+        while (isStartTooSoon(start)) {
           start = start.add(const Duration(days: 7));
         }
         _subtitle = 'From ${s.name}, ${shortDateLabel(s.startTime)}';
@@ -250,10 +252,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final privacyIndex = _privacies.indexOf(s.privacy);
     _privacyIndex = privacyIndex < 0 ? 0 : privacyIndex;
     _autoCancel = s.autoCancel;
-    final hours = s.hasTime
-        ? s.startTime.difference(s.confirmationDeadline).inHours
-        : 1;
-    _deadlineHours = _deadlineOptions.contains(hours) ? hours : 1;
+    if (s.hasTime) {
+      final hours = s.startTime.difference(s.confirmationDeadline).inHours;
+      _deadlineHours = _deadlineOptions.contains(hours) ? hours : null;
+    }
   }
 
   bool get _isOthers => _category?.slug == _othersSlug;
@@ -264,7 +266,14 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     _ => 0,
   };
 
-  DateTime get _deadline => _start.subtract(Duration(hours: _deadlineHours));
+  /// The picked hours, else the default (app-structure.md § Create
+  /// session): 24 for a start at least 48 hours away, else 1.
+  int get _deadlineHoursOrDefault =>
+      _deadlineHours ??
+      (_start.difference(tikumNow()) >= const Duration(hours: 48) ? 24 : 1);
+
+  DateTime get _deadline =>
+      _start.subtract(Duration(hours: _deadlineHoursOrDefault));
 
   /// The `sessions` columns for POST /sessions (create or draft).
   Map<String, Object?> _body() {
@@ -673,7 +682,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               for (final h in _deadlineOptions)
                 TikumAreaRow(
                   name: _deadlineLabel(h),
-                  selected: h == _deadlineHours,
+                  selected: h == _deadlineHoursOrDefault,
                   onTap: () => Navigator.of(sheetContext).pop(h),
                 ),
             ],
@@ -968,8 +977,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
           ),
           SessionPickerField(
             label: 'Confirmation deadline',
-            value: _deadlineLabel(_deadlineHours),
-            helperText: 'Default is one hour.',
+            value: _deadlineLabel(_deadlineHoursOrDefault),
+            helperText:
+                'Default: 24 hours before the start for a session at least '
+                '48 hours away, else 1 hour.',
             errorText: _errors['deadline'],
             onTap: _pickDeadline,
           ),

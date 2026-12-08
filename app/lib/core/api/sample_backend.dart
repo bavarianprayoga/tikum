@@ -198,15 +198,13 @@ const List<String> _sessionColumns = [
 /// session data from answers in the API's JSON shape (docs/backend/api).
 class SampleBackend {
   SampleBackend({Future<String> Function(String key)? loadAsset})
-    : _loadAsset = loadAsset ?? rootBundle.loadString {
-    // ponytail: global pin; it goes away with this class when the real API
-    // client replaces it, and the app falls back to the device clock.
-    tikumClock = () => sampleNow;
-  }
+    : _loadAsset = loadAsset ?? rootBundle.loadString;
 
   /// The sample data is written around one fixed moment: Friday 14 November
   /// 2025, 19:30 Asia/Jakarta = 12:30 UTC (the Figma calendar shows "Today,
-  /// Fri 14 Nov").
+  /// Fri 14 Nov"). Sample mode (main.dart) and the tests
+  /// (flutter_test_config.dart) set [tikumClock] to it; live mode, which
+  /// also builds this class, keeps the device clock.
   static final DateTime sampleNow = DateTime.utc(2025, 11, 14, 12, 30);
 
   final Future<String> Function(String key) _loadAsset;
