@@ -168,7 +168,7 @@ Data access: the API lists the distinct (`city`, `city_type`) pairs of `district
 
 `name` and `address` pre-fill editable fields. Google content other than `place_id` isn't cached server-side: the [Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies) allow storing `place_id` indefinitely and coordinates for up to 30 days, and other content not at all. Sessions store what the host confirmed. Tikum runs for testing only; a real launch would have to check how host-edited names and addresses count, and re-fetch details by `place_id` where needed.
 
-**Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`, `404 NOT_FOUND` (Google answers HTTP 404 `NOT_FOUND` for an obsolete place id, [Place IDs](https://developers.google.com/maps/documentation/places/web-service/place-id), and HTTP 400 `INVALID_ARGUMENT` "The provided Place ID: … is not valid" for an id it never issued, observed 29 Nov 2026; an invalid key is also a 400, so the API logs that body as a warning; also a place without a `location`), `502 UPSTREAM_UNAVAILABLE` (timeout, network error, any other non-2xx answer).
+**Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`, `404 NOT_FOUND` (Google answers HTTP 404 `NOT_FOUND` for an obsolete place id, [Place IDs](https://developers.google.com/maps/documentation/places/web-service/place-id), and HTTP 400 `INVALID_ARGUMENT` "The provided Place ID: … is not valid" for an id it never issued, observed 29 Nov 2026; an invalid key is also a 400, so the API logs that body as a warning), or a place without a `location`, `502 UPSTREAM_UNAVAILABLE` (timeout, network error, any other non-2xx answer).
 
 ## `GET /places/reverse-geocode`
 

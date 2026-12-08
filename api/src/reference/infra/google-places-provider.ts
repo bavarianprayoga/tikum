@@ -37,7 +37,8 @@ export const LOCATION_FIELD_MASK = 'addressComponents,location';
 
 // Response shapes of the documented REST APIs. Places (New) answers in the
 // proto3 JSON mapping, which omits every empty field (an empty string or
-// list, a 0, an unset message), hence the optional fields.
+// list, a 0, an unset message). Every Place Details field is optional;
+// a suggestion always has `placeId` and `structuredFormat.mainText.text`.
 
 /** https://developers.google.com/maps/documentation/places/web-service/reference/rest/v1/places/autocomplete */
 interface AutocompleteResponse {

@@ -101,7 +101,7 @@ export class ReferenceService {
    * Where Google puts the place and the area `getPlace` matches for it, from
    * a fresh Place Details call reduced to the Essentials fields, to check a
    * saved session's area (sessions.md § Validation). `null` for an unknown
-   * place id or no match.
+   * place id, a place without a location, or no match.
    */
   async matchPlaceArea(
     placeId: string,

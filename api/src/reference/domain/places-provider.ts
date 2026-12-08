@@ -54,7 +54,10 @@ export abstract class PlacesProvider {
     bias: LatLng | null,
   ): Promise<PlaceSuggestion[]>;
 
-  /** Throws `PlaceNotFound` for an unknown or obsolete place id. */
+  /**
+   * Throws `PlaceNotFound` for an unknown or obsolete place id, or a place
+   * without a location.
+   */
   abstract details(
     placeId: string,
     sessionToken: string | null,
@@ -63,7 +66,8 @@ export abstract class PlacesProvider {
   /**
    * `details` reduced to the location and areas, on the cheapest tier that
    * has them, to check a saved session's area. Throws `PlaceNotFound` like
-   * `details`.
+   * `details`: for an unknown or obsolete place id, or a place without a
+   * location.
    */
   abstract locate(placeId: string): Promise<PlaceLocation>;
 }
