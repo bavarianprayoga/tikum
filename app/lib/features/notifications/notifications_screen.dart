@@ -445,17 +445,22 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           }
           return false;
         },
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            TikumSegmentedControl(
-              segments: _tabLabels,
-              selectedIndex: _tab,
-              badges: badges,
-              onChanged: (i) => setState(() => _tab = i),
-            ),
-            ...body,
-          ],
+        // Pull to refresh (architecture.md § Data freshness).
+        child: RefreshIndicator(
+          onRefresh: () => ref.refresh(notificationsProvider(tab).future),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              TikumSegmentedControl(
+                segments: _tabLabels,
+                selectedIndex: _tab,
+                badges: badges,
+                onChanged: (i) => setState(() => _tab = i),
+              ),
+              ...body,
+            ],
+          ),
         ),
       ),
     );

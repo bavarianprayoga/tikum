@@ -253,38 +253,46 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final meId = ref.watch(meProvider).value?.id ?? '';
     final requestCount = requests.value?.length ?? 0;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: TikumSearchField(
-                hint: 'Search chats',
-                onChanged: (value) => setState(() => _query = value),
+    // Pull to refresh (architecture.md § Data freshness).
+    return RefreshIndicator(
+      onRefresh: () {
+        ref.invalidate(chatRequestsProvider);
+        return ref.refresh(chatsProvider.future);
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TikumSearchField(
+                  hint: 'Search chats',
+                  onChanged: (value) => setState(() => _query = value),
+                ),
               ),
-            ),
-            const SizedBox(width: 4),
-            TikumIconButton(
-              icon: TikumIcons.compose,
-              semanticLabel: 'New message',
-              onPressed: () => context.push('/new-message'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        TikumSegmentedControl(
-          segments: const ['Messages', 'Requests'],
-          selectedIndex: _segment,
-          badges: [null, requestCount > 0 ? requestCount : null],
-          onChanged: (i) => setState(() => _segment = i),
-        ),
-        const SizedBox(height: 12),
-        if (_segment == 0)
-          ..._messages(chats, meId)
-        else
-          ..._requests(requests),
-      ],
+              const SizedBox(width: 4),
+              TikumIconButton(
+                icon: TikumIcons.compose,
+                semanticLabel: 'New message',
+                onPressed: () => context.push('/new-message'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TikumSegmentedControl(
+            segments: const ['Messages', 'Requests'],
+            selectedIndex: _segment,
+            badges: [null, requestCount > 0 ? requestCount : null],
+            onChanged: (i) => setState(() => _segment = i),
+          ),
+          const SizedBox(height: 12),
+          if (_segment == 0)
+            ..._messages(chats, meId)
+          else
+            ..._requests(requests),
+        ],
+      ),
     );
   }
 }
