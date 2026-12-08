@@ -1,8 +1,10 @@
-import 'package:flutter/services.dart' show SystemUiOverlayStyle, rootBundle;
+import 'package:flutter/services.dart'
+    show SystemUiOverlayStyle, Uint8List, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/api/media_uploader.dart';
 import '../../core/format.dart';
 import '../../core/models/models.dart' show ChatMessage;
 import '../../core/providers.dart';
@@ -53,14 +55,28 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     if (items.isEmpty) return;
     final page = _pages.hasClients ? _pages.page?.round() : null;
     final item = items[(page ?? widget.index).clamp(0, items.length - 1)];
+    final uploader = ref.read(mediaUploaderProvider);
+    final url = item.url;
     try {
-      final data = await rootBundle.load(item.filePath);
+      // Against the API the file is in Storage behind its signed url;
+      // sample data bundles it as an asset.
+      final Uint8List bytes;
+      String? type;
+      if (uploader != null && url != null) {
+        final file = await uploader.fetchImage(url);
+        if (file == null) throw const FormatException('no file');
+        bytes = file.bytes;
+        type = file.contentType;
+      } else {
+        bytes = (await rootBundle.load(item.filePath)).buffer.asUint8List();
+      }
       await SharePlus.instance.share(
         ShareParams(
           files: [
             XFile.fromData(
-              data.buffer.asUint8List(),
+              bytes,
               name: item.filePath.split('/').last,
+              mimeType: type,
             ),
           ],
         ),
