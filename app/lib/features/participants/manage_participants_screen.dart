@@ -97,8 +97,10 @@ class _ParticipantsBody extends ConsumerWidget {
 
   String _requestsSubtitle() {
     final spots = participants.spotsLeft;
-    final deadline =
-        'Approve before ${dayTimeLabel(session.confirmationDeadline)}';
+    // Requests still pending at the deadline expire (participation.md).
+    final deadline = session.isPastDeadline
+        ? 'Requests expired at the deadline'
+        : 'Approve before ${dayTimeLabel(session.confirmationDeadline)}';
     return spots == 0
         ? '$deadline · No spots left.'
         : '$deadline · ${spotsLeftLabel(spots)}';
@@ -143,7 +145,7 @@ class _ParticipantsBody extends ConsumerWidget {
                   subtitle: r.subtitle,
                   trailing: TikumApproveButtons(
                     onReject: () => _reject(context, actions, r),
-                    onApprove: full
+                    onApprove: full || session.isPastDeadline
                         ? null
                         : () => _approve(context, actions, r),
                   ),

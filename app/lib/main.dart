@@ -28,6 +28,7 @@ import 'core/providers.dart'
         meProvider,
         mySessionsProvider,
         notificationsProvider,
+        sessionSearchProvider,
         textScaleProvider,
         themeModeFor,
         themeProvider;
@@ -131,6 +132,7 @@ class _TikumAppState extends ConsumerState<TikumApp> {
       if (!ref.read(authProvider).signedIn) return;
       ref.invalidate(homeFeedProvider);
       ref.invalidate(mySessionsProvider);
+      ref.invalidate(sessionSearchProvider);
       ref.invalidate(chatsProvider);
       ref.invalidate(chatRequestsProvider);
       ref.invalidate(notificationsProvider);

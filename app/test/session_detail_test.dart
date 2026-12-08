@@ -1,12 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
 /// Fixtures are read synchronously from disk (flutter test runs in the
@@ -58,6 +61,40 @@ Future<void> _pumpDetail(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Answers live routes from the sample backend, but refuses every
+/// invitation answer with 409, as the API does for an expired invitation.
+/// After that, GET /sessions/{id} has no `my_invitation`.
+class _ExpiredInvitationTransport implements ApiTransport {
+  _ExpiredInvitationTransport(this._backend);
+
+  final SampleBackend _backend;
+  final gets = <String>[];
+  bool _refused = false;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (method == 'PATCH' && path.startsWith('/invitations/')) {
+      _refused = true;
+      throw const TikumApiException(
+        409,
+        'This invitation has expired.',
+        code: 'INVITATION_EXPIRED',
+      );
+    }
+    if (method == 'GET') gets.add(path);
+    final json = await _backend.handle(method, path, query: query, body: body);
+    if (_refused && method == 'GET' && path.startsWith('/sessions/')) {
+      return {...json! as Map<String, Object?>, 'my_invitation': null};
+    }
+    return json;
+  }
 }
 
 void main() {
@@ -121,6 +158,61 @@ void main() {
 
     expect(find.text('Leave session'), findsOneWidget);
     expect(find.text('Accept & join'), findsNothing);
+  });
+
+  // BB-03-04: the page reads the session again after a refusal.
+  testWidgets('s4: a refused Accept & join reloads the page', (tester) async {
+    final backend = SampleBackend(
+      loadAsset: (key) async => File(key).readAsStringSync(),
+    );
+    final transport = _ExpiredInvitationTransport(backend);
+    await _pumpDetail(
+      tester,
+      's4',
+      api: TikumApi(backend: backend, live: transport),
+    );
+    expect(find.text('INVITED'), findsOneWidget);
+    expect(transport.gets.where((p) => p == '/sessions/s4'), hasLength(1));
+
+    await tester.tap(find.text('Accept & join'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This invitation has expired.'), findsOneWidget);
+    expect(transport.gets.where((p) => p == '/sessions/s4'), hasLength(2));
+    expect(find.text('INVITED'), findsNothing);
+    expect(find.text('Accept & join'), findsNothing);
+  });
+
+  // BB-KL-01: add_2_calendar answers false when no calendar app takes the
+  // insert intent.
+  testWidgets('s11: Add to calendar says when no calendar opens', (
+    tester,
+  ) async {
+    const channel = MethodChannel('add_2_calendar');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var opened = true;
+    messenger.setMockMethodCallHandler(channel, (call) async => opened);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await _pumpDetail(tester, 's11');
+
+    Future<void> addToCalendar() async {
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is TikumIcon && w.icon == TikumIcons.more,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add to calendar'));
+      await tester.pumpAndSettle();
+    }
+
+    await addToCalendar();
+    expect(find.text("Couldn't open the calendar"), findsNothing);
+
+    opened = false;
+    await addToCalendar();
+    expect(find.text("Couldn't open the calendar"), findsOneWidget);
   });
 
   testWidgets('s4-full: shows the full notice', (tester) async {

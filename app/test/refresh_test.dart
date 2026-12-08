@@ -1,9 +1,14 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart' show RefreshIndicator, Scaffold;
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/widgets/bars.dart' show TikumTabBar;
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/main.dart';
 
@@ -57,6 +62,37 @@ Future<_RecordingTransport> _pumpHome(WidgetTester tester) async {
 int _homeLoads(_RecordingTransport t) =>
     t.paths.where((p) => p == '/home').length;
 
+int _searches(_RecordingTransport t) =>
+    t.paths.where((p) => p == '/sessions').length;
+
+Future<void> _openDiscover(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(TikumTabBar),
+      matching: find.text('Discover'),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pullDown(WidgetTester tester) async {
+  await tester.fling(find.byType(RefreshIndicator), const Offset(0, 500), 1000);
+  await tester.pumpAndSettle();
+}
+
+void _resume(WidgetTester tester) {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+}
+
 void main() {
   // architecture.md § Data freshness: lists load on open, on
   // pull-to-refresh and when the app returns to the foreground.
@@ -78,18 +114,84 @@ void main() {
     final transport = await _pumpHome(tester);
     expect(_homeLoads(transport), 1);
 
-    for (final state in [
-      AppLifecycleState.inactive,
-      AppLifecycleState.hidden,
-      AppLifecycleState.paused,
-      AppLifecycleState.hidden,
-      AppLifecycleState.inactive,
-      AppLifecycleState.resumed,
-    ]) {
-      tester.binding.handleAppLifecycleStateChanged(state);
-    }
+    _resume(tester);
     await tester.pumpAndSettle();
 
     expect(_homeLoads(transport), 2);
+  });
+
+  // BB-01-08: the Discover lists load again too.
+  group('a category list', () {
+    Future<_RecordingTransport> openSports(WidgetTester tester) async {
+      final transport = await _pumpHome(tester);
+      await _openDiscover(tester);
+      await tester.tap(find.text('Sports'));
+      await tester.pumpAndSettle();
+      expect(_searches(transport), 1);
+      return transport;
+    }
+
+    testWidgets('loads again when pulled down', (tester) async {
+      final transport = await openSports(tester);
+      await _pullDown(tester);
+      expect(_searches(transport), 2);
+    });
+
+    testWidgets('loads again when the app returns to the foreground', (
+      tester,
+    ) async {
+      final transport = await openSports(tester);
+      _resume(tester);
+      await tester.pumpAndSettle();
+      expect(_searches(transport), 2);
+    });
+
+    testWidgets('loads again when reopened', (tester) async {
+      final transport = await openSports(tester);
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sports'));
+      await tester.pumpAndSettle();
+      expect(_searches(transport), 2);
+    });
+  });
+
+  testWidgets('search results load again when pulled down', (tester) async {
+    final transport = await _pumpHome(tester);
+    await _openDiscover(tester);
+    await tester.enterText(find.byType(EditableText), 'badminton');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(_searches(transport), 1);
+
+    await _pullDown(tester);
+    expect(_searches(transport), 2);
+  });
+
+  // BB-05-04: closing a hosted session drops its participants, also after
+  // Invite friends (which reads them).
+  testWidgets('reopening a hosted session loads its participants again', (
+    tester,
+  ) async {
+    final transport = await _pumpHome(tester);
+    final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+    int loads() =>
+        transport.paths.where((p) => p == '/sessions/s19/participants').length;
+
+    unawaited(router.push('/session/s19'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manage participants'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Invite friends'));
+    await tester.pumpAndSettle();
+    expect(loads(), 1);
+
+    for (var i = 0; i < 3; i++) {
+      router.pop();
+      await tester.pumpAndSettle();
+    }
+    unawaited(router.push('/session/s19'));
+    await tester.pumpAndSettle();
+    expect(loads(), 2);
   });
 }

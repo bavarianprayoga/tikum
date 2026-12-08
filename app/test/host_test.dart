@@ -363,4 +363,83 @@ void main() {
       );
     }
   });
+
+  // BB-05-04: s19 Coffee Cupping (Request, hosted by the user), deadline
+  // Sat 22 Nov 09:00 Jakarta = 02:00 UTC. Andre and Dita are pending.
+  group('s19 requests', () {
+    tearDown(() => debugTikumNowOverride = null);
+
+    TikumApproveButtons andreButtons(WidgetTester tester) =>
+        tester.widget<TikumApproveButtons>(
+          find.descendant(
+            of: find.byKey(const ValueKey('request-u-andre')),
+            matching: find.byType(TikumApproveButtons),
+          ),
+        );
+
+    testWidgets('a refused approval loads the participants again', (
+      tester,
+    ) async {
+      final backend = _testBackend();
+      final transport = _Transport(
+        backend,
+        refuse: (
+          'PATCH',
+          '/sessions/s19/participants/u-andre',
+          const TikumApiException(
+            409,
+            'This request was already answered.',
+            code: 'REQUEST_NOT_PENDING',
+          ),
+        ),
+      );
+      await _pump(
+        tester,
+        const ManageParticipantsScreen(sessionId: 's19'),
+        api: TikumApi(backend: backend, live: transport),
+      );
+      int loads() => transport.calls
+          .where((c) => c == ('GET', '/sessions/s19/participants'))
+          .length;
+      expect(loads(), 1);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('request-u-andre')),
+          matching: find.byWidgetPredicate(
+            (w) => w is TikumIcon && w.icon == TikumIcons.check,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('This request was already answered.'), findsOneWidget);
+      expect(loads(), 2);
+    });
+
+    testWidgets('after the deadline Approve is disabled', (tester) async {
+      debugTikumNowOverride = DateTime.utc(2025, 11, 22, 2, 30);
+      await _pump(tester, const ManageParticipantsScreen(sessionId: 's19'));
+
+      expect(
+        find.textContaining('Requests expired at the deadline'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Approve before'), findsNothing);
+      expect(andreButtons(tester).onApprove, isNull);
+      // Rejecting needs only a pending request (participation.md).
+      expect(andreButtons(tester).onReject, isNotNull);
+    });
+
+    testWidgets('before the deadline Approve is enabled', (tester) async {
+      debugTikumNowOverride = DateTime.utc(2025, 11, 22, 1, 30);
+      await _pump(tester, const ManageParticipantsScreen(sessionId: 's19'));
+
+      expect(
+        find.textContaining('Approve before Sat 22 Nov, 09:00'),
+        findsOneWidget,
+      );
+      expect(andreButtons(tester).onApprove, isNotNull);
+    });
+  });
 }

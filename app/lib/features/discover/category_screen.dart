@@ -116,10 +116,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     final categoryId = _categoryId();
     final categories = ref.watch(categoriesProvider);
     // The search waits for the category id.
-    final result = categoryId != null
-        ? ref.watch(
-            sessionSearchProvider(_query.copyWith(categoryId: categoryId)),
-          )
+    final search = categoryId == null
+        ? null
+        : sessionSearchProvider(_query.copyWith(categoryId: categoryId));
+    final result = search != null
+        ? ref.watch(search)
         : categories.hasError
         ? AsyncError<SessionSearchResult>(
             categories.error!,
@@ -128,58 +129,66 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         : const AsyncLoading<SessionSearchResult>();
     final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        TikumSearchField(
-          hint: 'Search in $name',
-          controller: _search,
-          onSubmitted: _setKeyword,
-          onChanged: _onChanged,
-        ),
-        const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            spacing: 8,
-            children: [
-              for (final (label, selected) in _chips())
-                TikumChip(
-                  label: label,
-                  selected: selected,
-                  onTap: _openFilters,
+    // Pull to refresh (architecture.md § Data freshness).
+    return RefreshIndicator(
+      onRefresh: () => search != null
+          ? ref.refresh(search.future)
+          : ref.refresh(categoriesProvider.future),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          TikumSearchField(
+            hint: 'Search in $name',
+            controller: _search,
+            onSubmitted: _setKeyword,
+            onChanged: _onChanged,
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 8,
+              children: [
+                for (final (label, selected) in _chips())
+                  TikumChip(
+                    label: label,
+                    selected: selected,
+                    onTap: _openFilters,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          result.when(
+            loading: () => const BrowseLoading(),
+            error: (error, _) => TikumEmptyState(
+              icon: TikumIcons.alert,
+              title: "Couldn't load sessions",
+              body: searchErrorBody(error),
+            ),
+            data: (data) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                Text(
+                  data.total == 1 ? '1 session' : '${data.total} sessions',
+                  style: muted,
                 ),
-            ],
+                if (data.sessions.isEmpty)
+                  const TikumEmptyState(
+                    icon: TikumIcons.search,
+                    title: 'No sessions found',
+                    body:
+                        'Try a wider distance, another date, or fewer filters.',
+                  )
+                else
+                  for (final s in data.sessions) BrowseSessionCard(s),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        result.when(
-          loading: () => const BrowseLoading(),
-          error: (error, _) => TikumEmptyState(
-            icon: TikumIcons.alert,
-            title: "Couldn't load sessions",
-            body: searchErrorBody(error),
-          ),
-          data: (data) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
-            children: [
-              Text(
-                data.total == 1 ? '1 session' : '${data.total} sessions',
-                style: muted,
-              ),
-              if (data.sessions.isEmpty)
-                const TikumEmptyState(
-                  icon: TikumIcons.search,
-                  title: 'No sessions found',
-                  body: 'Try a wider distance, another date, or fewer filters.',
-                )
-              else
-                for (final s in data.sessions) BrowseSessionCard(s),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -172,12 +172,12 @@ An invite link opens the session page and follows the session's privacy ([partic
 
 Both run on the device with data the app already has (thesis §3.3.4c). No API call.
 
-- **Add to calendar** (Fungsi 10, sessions the user hosts or joined): `add_2_calendar` with name, start and end (instants, so the calendar app converts them correctly), venue name and address, and a description naming the host ("Tikum session hosted by Raka.") plus, for `open` and `request` sessions, the invite link. The user saves the event in the calendar app. Tikum has no calendar screen, and the event isn't updated afterwards; changes still arrive as notifications.
+- **Add to calendar** (Fungsi 10, sessions the user hosts or joined): `add_2_calendar` with name, start and end (instants, so the calendar app converts them correctly), venue name and address, and a description naming the host ("Tikum session hosted by Raka.") plus, for `open` and `request` sessions, the invite link. The user saves the event in the calendar app. On Android 11+ the app sees only the activities its manifest names under `<queries>`, so the manifest lists the calendar insert intent; with no calendar app to take it, a toast says "Couldn't open the calendar". Tikum has no calendar screen, and the event isn't updated afterwards; changes still arrive as notifications.
 - **Share invite link** (Fungsi 6): `share_plus` with the name, date, time (formatted in WIB), venue, link, and the session photo as the preview. Copy invite link copies only the link. Not offered for `friend_only` sessions, and Invite friends shows no link box for them. Android 13+ shows its own copy confirmation, so the "Link copied" snackbar is shown only below API 33.
 
 ## Data freshness
 
-There's no offline mode in v1. Lists (Home, Sessions, Inbox, Notifications) load on open, on pull-to-refresh, when the app returns to the foreground, and when a push for that area arrives. The open chat is the only live screen. The session page refetches after every action the user takes on it, since responses return the updated [Session](../backend/api/objects.md#session).
+There's no offline mode in v1. Lists (Home, Sessions, Inbox, Notifications) load on open, on pull-to-refresh, when the app returns to the foreground, and when a push for that area arrives. The Discover search results and category lists load on open, on pull-to-refresh, when the app returns to the foreground, and again each time one is reopened. A hosted session's participants load again each time the session is opened. The open chat is the only live screen. The session page refetches after every action the user takes on it, since responses return the updated [Session](../backend/api/objects.md#session). When the API refuses the action (a `409` because the session filled, the deadline passed or the invitation expired), the page, its participants and the lists load again too, so the page shows what changed meanwhile.
 
 ## References
 

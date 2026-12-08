@@ -532,10 +532,11 @@ Future<void> _addToCalendar(BuildContext context, Session s) async {
     startDate: s.startTime,
     endDate: s.endTime,
   );
-  try {
-    await cal.Add2Calendar.addEvent2Cal(event);
-  } catch (_) {
-    if (context.mounted) _toast(context, "Couldn't open the calendar");
+  // false when no calendar app takes the insert intent.
+  final opened = await cal.Add2Calendar.addEvent2Cal(event)
+      .catchError((Object _) => false);
+  if (!opened && context.mounted) {
+    _toast(context, "Couldn't open the calendar");
   }
 }
 

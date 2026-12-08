@@ -276,14 +276,12 @@ class SessionQuery {
 
 /// GET /sessions: `{items, total}`, followed through `offset` until every
 /// match is loaded (conventions.md § Offset pagination), so the lists show
-/// as many sessions as the count they show.
+/// as many sessions as the count they show. Dropped when no screen shows it,
+/// so reopening a category or a search loads it again.
 // ponytail: loads every page up front (50 a page); load on scroll if
 // searches grow to hundreds of matches.
-final sessionSearchProvider =
-    FutureProvider.family<SessionSearchResult, SessionQuery>((
-      ref,
-      query,
-    ) async {
+final sessionSearchProvider = FutureProvider.autoDispose
+    .family<SessionSearchResult, SessionQuery>((ref, query) async {
       final api = ref.watch(apiProvider);
       final location = _locationQuery(ref);
       final sessions = <Session>[];
@@ -345,7 +343,8 @@ Future<List<Session>> _allMySessions(TikumApi api, String scope) async {
 // ---------------------------------------------------------------- actions
 
 /// Join / leave / invitation answers. Each call goes through [TikumApi] and
-/// then refreshes the providers that show session state. Errors are thrown
+/// then refreshes the providers that show session state, also when the API
+/// refuses it, so the screen shows what changed meanwhile. Errors are thrown
 /// as [TikumApiException] (e.g. 409 when full or after the deadline).
 class SessionActions {
   SessionActions(this._ref);
@@ -355,20 +354,25 @@ class SessionActions {
   TikumApi get _api => _ref.read(apiProvider);
 
   Future<Session> join(String id) async {
-    final json = await _api.post('/sessions/$id/join');
-    _refresh(id);
-    return Session.fromJson(asJson(json));
+    try {
+      return Session.fromJson(asJson(await _api.post('/sessions/$id/join')));
+    } finally {
+      _refresh(id);
+    }
   }
 
   /// Joined -> left, with a [reason] for the host (required by the API);
   /// pending request -> cancelled, without one.
   Future<Session> leave(String id, {String? reason}) async {
-    final json = await _api.post(
-      '/sessions/$id/leave',
-      body: reason == null ? null : {'reason': reason},
-    );
-    _refresh(id);
-    return Session.fromJson(asJson(json));
+    try {
+      final json = await _api.post(
+        '/sessions/$id/leave',
+        body: reason == null ? null : {'reason': reason},
+      );
+      return Session.fromJson(asJson(json));
+    } finally {
+      _refresh(id);
+    }
   }
 
   /// [status]: `accepted` (also joins), `declined`, or `pending` (undo a
@@ -378,12 +382,15 @@ class SessionActions {
     String status,
     String sessionId,
   ) async {
-    final json = await _api.patch(
-      '/invitations/$invitationId',
-      body: {'status': status},
-    );
-    _refresh(sessionId);
-    return Session.fromJson(asJson(json));
+    try {
+      final json = await _api.patch(
+        '/invitations/$invitationId',
+        body: {'status': status},
+      );
+      return Session.fromJson(asJson(json));
+    } finally {
+      _refresh(sessionId);
+    }
   }
 
   void _refresh(String sessionId) {
@@ -403,13 +410,15 @@ final sessionActionsProvider = Provider<SessionActions>(
 // ---------------------------------------------------------------- host
 
 /// GET /sessions/{id}/participants: requests, joined (host first), invited
-/// and reserved spots.
-final participantsProvider = FutureProvider.family<SessionParticipants, String>(
-  (ref, id) async {
-    final json = await ref.watch(apiProvider).get('/sessions/$id/participants');
-    return SessionParticipants.fromJson(asJson(json), sessionId: id);
-  },
-);
+/// and reserved spots. Dropped when no screen shows it, so reopening
+/// Participants loads it again.
+final participantsProvider = FutureProvider.autoDispose
+    .family<SessionParticipants, String>((ref, id) async {
+      final json = await ref
+          .watch(apiProvider)
+          .get('/sessions/$id/participants');
+      return SessionParticipants.fromJson(asJson(json), sessionId: id);
+    });
 
 /// GET /me/sessions?scope=drafts: my drafts, last edited first (every page).
 final draftsProvider = FutureProvider<List<Session>>((ref) async {
@@ -421,30 +430,29 @@ final draftsProvider = FutureProvider<List<Session>>((ref) async {
 /// [sessionId] only those not in the session (joined, host included, or
 /// requested), each with `invited` for a pending friend invitation, both
 /// from GET /sessions/{id}/participants. An empty [sessionId] lists all
-/// friends (New message).
-final friendsProvider = FutureProvider.family<List<FriendEntry>, String>((
-  ref,
-  sessionId,
-) async {
-  final friends = await ref.watch(friendsListProvider.future);
-  if (sessionId.isEmpty) {
-    return [for (final f in friends) FriendEntry.fromFriendship(f)];
-  }
-  final people = await ref.watch(participantsProvider(sessionId).future);
-  final inSession = {
-    for (final p in people.joined) p.id,
-    for (final p in people.requests) p.id,
-  };
-  final invited = {
-    for (final p in people.invited)
-      if (p.status == 'pending' && p.source == 'friend') p.id,
-  };
-  return [
-    for (final f in friends)
-      if (!inSession.contains(f.user.id))
-        FriendEntry.fromFriendship(f, invited: invited.contains(f.user.id)),
-  ];
-});
+/// friends (New message). Dropped with its screen, so it doesn't keep
+/// [participantsProvider] alive.
+final friendsProvider = FutureProvider.autoDispose
+    .family<List<FriendEntry>, String>((ref, sessionId) async {
+      final friends = await ref.watch(friendsListProvider.future);
+      if (sessionId.isEmpty) {
+        return [for (final f in friends) FriendEntry.fromFriendship(f)];
+      }
+      final people = await ref.watch(participantsProvider(sessionId).future);
+      final inSession = {
+        for (final p in people.joined) p.id,
+        for (final p in people.requests) p.id,
+      };
+      final invited = {
+        for (final p in people.invited)
+          if (p.status == 'pending' && p.source == 'friend') p.id,
+      };
+      return [
+        for (final f in friends)
+          if (!inSession.contains(f.user.id))
+            FriendEntry.fromFriendship(f, invited: invited.contains(f.user.id)),
+      ];
+    });
 
 /// One place search (screen 6f): the text and the session token shared by
 /// its autocomplete calls and the details call that ends it
@@ -512,7 +520,8 @@ final areasNearbyProvider = FutureProvider.family<List<Area>, GeoPoint>((
 
 /// Host actions: create, drafts, edit, reschedule, cancel, requests,
 /// attendance and invitations. Each call goes through [TikumApi] and then
-/// refreshes the providers that show the session. Errors are thrown as
+/// refreshes the providers that show the session; a call on an existing
+/// session refreshes them also when the API refuses it. Errors are thrown as
 /// [TikumApiException] (422 with a message to show for invalid input, 409
 /// for a state conflict such as a full session).
 ///
@@ -571,8 +580,11 @@ class HostActions {
 
   /// DELETE /sessions/{id} (drafts only; 204).
   Future<void> deleteDraft(String id) async {
-    await _api.delete('/sessions/$id');
-    _refresh(id);
+    try {
+      await _api.delete('/sessions/$id');
+    } finally {
+      _refresh(id);
+    }
   }
 
   /// Undo of [deleteDraft]: POST the draft's [Session.toBody] again (a new
@@ -590,9 +602,12 @@ class HostActions {
   /// PATCH /sessions/{id} with the in-place edits (price and minimum only
   /// decrease, maximum and reserved spots only increase).
   Future<Session> update(String id, Map<String, Object?> changes) async {
-    final json = await _api.patch('/sessions/$id', body: _encode(changes));
-    _refresh(id);
-    return Session.fromJson(asJson(json));
+    try {
+      final json = await _api.patch('/sessions/$id', body: _encode(changes));
+      return Session.fromJson(asJson(json));
+    } finally {
+      _refresh(id);
+    }
   }
 
   /// POST /sessions/{id}/reschedule. Returns the new session; the old one
@@ -608,30 +623,38 @@ class HostActions {
     bool? autoCancel,
     Map<String, Object?> changes = const {},
   }) async {
-    final json = await _api.post(
-      '/sessions/$id/reschedule',
-      body: _encode({
-        ...changes,
-        'start_time': start,
-        'end_time': end,
-        'confirmation_deadline': start.subtract(Duration(hours: deadlineHours)),
-        'auto_cancel': ?autoCancel,
-      }),
-    );
-    final session = Session.fromJson(asJson(json));
-    _refresh(id);
-    _refresh(session.id);
-    return session;
+    try {
+      final json = await _api.post(
+        '/sessions/$id/reschedule',
+        body: _encode({
+          ...changes,
+          'start_time': start,
+          'end_time': end,
+          'confirmation_deadline': start.subtract(
+            Duration(hours: deadlineHours),
+          ),
+          'auto_cancel': ?autoCancel,
+        }),
+      );
+      final session = Session.fromJson(asJson(json));
+      _refresh(session.id);
+      return session;
+    } finally {
+      _refresh(id);
+    }
   }
 
   /// POST /sessions/{id}/cancel; [reason] is required (422 when blank).
   Future<Session> cancel(String id, String reason) async {
-    final json = await _api.post(
-      '/sessions/$id/cancel',
-      body: {'reason': reason},
-    );
-    _refresh(id);
-    return Session.fromJson(asJson(json));
+    try {
+      final json = await _api.post(
+        '/sessions/$id/cancel',
+        body: {'reason': reason},
+      );
+      return Session.fromJson(asJson(json));
+    } finally {
+      _refresh(id);
+    }
   }
 
   /// PATCH /sessions/{id}/participants/{user_id} {status: joined|rejected}.
@@ -643,11 +666,14 @@ class HostActions {
     String userId,
     bool approve,
   ) async {
-    await _api.patch(
-      '/sessions/$sessionId/participants/$userId',
-      body: {'status': approve ? 'joined' : 'rejected'},
-    );
-    _refresh(sessionId);
+    try {
+      await _api.patch(
+        '/sessions/$sessionId/participants/$userId',
+        body: {'status': approve ? 'joined' : 'rejected'},
+      );
+    } finally {
+      _refresh(sessionId);
+    }
   }
 
   /// PUT /sessions/{id}/attendance {attendance: [{user_id, attended}]}
@@ -657,28 +683,34 @@ class HostActions {
     String sessionId,
     Map<String, bool?> attended,
   ) async {
-    await _api.put(
-      '/sessions/$sessionId/attendance',
-      body: {
-        'attendance': [
-          for (final e in attended.entries)
-            {'user_id': e.key, 'attended': e.value},
-        ],
-      },
-    );
-    _refresh(sessionId);
+    try {
+      await _api.put(
+        '/sessions/$sessionId/attendance',
+        body: {
+          'attendance': [
+            for (final e in attended.entries)
+              {'user_id': e.key, 'attended': e.value},
+          ],
+        },
+      );
+    } finally {
+      _refresh(sessionId);
+    }
   }
 
   /// POST /sessions/{id}/invitations {user_ids} (source friend); people
   /// already in the session or invited are skipped.
   Future<void> invite(String sessionId, String userId) async {
-    await _api.post(
-      '/sessions/$sessionId/invitations',
-      body: {
-        'user_ids': [userId],
-      },
-    );
-    _refresh(sessionId);
+    try {
+      await _api.post(
+        '/sessions/$sessionId/invitations',
+        body: {
+          'user_ids': [userId],
+        },
+      );
+    } finally {
+      _refresh(sessionId);
+    }
   }
 
   /// [DateTime] values become ISO 8601 strings with +07:00.
