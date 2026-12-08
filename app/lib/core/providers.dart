@@ -261,16 +261,37 @@ class SessionQuery {
   String toString() => 'SessionQuery(${toQueryParameters()})';
 }
 
-/// GET /sessions: `{items, total}`.
+/// GET /sessions: `{items, total}`, followed through `offset` until every
+/// match is loaded (conventions.md § Offset pagination), so the lists show
+/// as many sessions as the count they show.
+// ponytail: loads every page up front (50 a page); load on scroll if
+// searches grow to hundreds of matches.
 final sessionSearchProvider =
     FutureProvider.family<SessionSearchResult, SessionQuery>((
       ref,
       query,
     ) async {
-      final json = await ref
-          .watch(apiProvider)
-          .get('/sessions', query: query.toQueryParameters());
-      return SessionSearchResult.fromJson(asJson(json));
+      final api = ref.watch(apiProvider);
+      final sessions = <Session>[];
+      int total;
+      do {
+        final page = SessionSearchResult.fromJson(
+          asJson(
+            await api.get(
+              '/sessions',
+              query: {
+                ...query.toQueryParameters(),
+                if (sessions.isNotEmpty) 'offset': '${sessions.length}',
+                'limit': '50',
+              },
+            ),
+          ),
+        );
+        total = page.total;
+        if (page.sessions.isEmpty) break;
+        sessions.addAll(page.sessions);
+      } while (sessions.length < total);
+      return SessionSearchResult(total: total, sessions: sessions);
     });
 
 final sessionProvider = FutureProvider.family<Session, String>((ref, id) async {
