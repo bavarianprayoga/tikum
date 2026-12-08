@@ -305,6 +305,8 @@ The API runs as a Docker container on the team's arm64 Linux server, against the
 | Upload size | 50 MB per file | The `chat-media` bucket limit ([storage.md § Buckets](storage.md#buckets)). |
 | Inactivity | The project pauses after about a week without activity | Keep it active before the thesis defence, or upgrade for that month. The whole stack also runs locally. |
 
+Hosted Auth settings that live only in the dashboard: email confirmation is off, and both the Site URL and the Redirect URLs are `tikum://auth-callback`, the app's link for password reset emails. Tikum has no website, so a link sent without its own redirect, or with one that isn't allowed, opens the app as well ([Supabase: redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)). Auth emails go out through custom SMTP on a team Gmail account, because the built-in sender only delivers to members of the Supabase organisation ([Supabase: custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp)). The local stack keeps every email in its mail testing UI (port 54324).
+
 ## Testing
 
 | Level | Scope | Runs against |
