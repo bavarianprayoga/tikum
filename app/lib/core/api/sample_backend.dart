@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../clock.dart';
 import '../models/place.dart' show GeoPoint, geoPointToJson;
+import 'media_uploader.dart' show maxVideoSeconds;
 import 'tikum_api.dart' show TikumApiException;
 
 part 'sample_chats.dart';

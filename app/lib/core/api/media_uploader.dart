@@ -11,11 +11,13 @@ import 'package:v_video_compressor/v_video_compressor.dart';
 
 import '../config.dart';
 import '../models/json.dart';
-import 'sample_backend.dart' show maxVideoSeconds;
 import 'tikum_api.dart';
 
 /// The `chat-media` bucket's per-file limit, 50 MB (storage.md § Buckets).
 const int maxChatMediaBytes = 52428800;
+
+/// Longest video that can be attached, in seconds (chats.md: 1–60).
+const int maxVideoSeconds = 60;
 
 /// Timeouts of the streamed video upload, so a stalled one fails ("Couldn't
 /// upload the video") and Send unlocks. Five minutes sends 50 MB at about
