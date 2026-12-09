@@ -99,22 +99,31 @@ export class HomeQuery {
     );
   }
 
-  /** Candidates within 10 km of the origin, or anywhere without one, by `joined_count` descending. */
-  popularNearby(db: Executor, viewer: Viewer) {
+  /**
+   * Candidates within 10 km of the origin, or anywhere without one, other
+   * than `excludeIds` (the `recommended` section), by `joined_count` descending.
+   */
+  popularNearby(
+    db: Executor,
+    viewer: Viewer,
+    excludeIds: readonly string[] = [],
+  ) {
     const origin = viewerOrigin(viewer);
-    return this.sessions.list(db, viewer, (query) =>
-      query
-        .where((eb) =>
-          eb.and([
-            feedCandidate(eb, viewer.userId),
-            sql<boolean>`(${origin} is null or extensions.st_dwithin(s.location, ${origin}, ${NEARBY_METRES}))`,
-          ]),
-        )
+    return this.sessions.list(db, viewer, (query) => {
+      let section = query.where((eb) =>
+        eb.and([
+          feedCandidate(eb, viewer.userId),
+          sql<boolean>`(${origin} is null or extensions.st_dwithin(s.location, ${origin}, ${NEARBY_METRES}))`,
+        ]),
+      );
+      if (excludeIds.length)
+        section = section.where('s.id', 'not in', excludeIds);
+      return section
         .orderBy('joined_count', 'desc')
         .orderBy('s.start_time')
         .orderBy('s.id')
-        .limit(SECTION_SIZE),
-    );
+        .limit(SECTION_SIZE);
+    });
   }
 
   /**

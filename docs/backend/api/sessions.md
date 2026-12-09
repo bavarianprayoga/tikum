@@ -26,6 +26,7 @@ Home tab (Fungsi 2, [app-structure.md § Home](../../frontend/app-structure.md#h
   "happening_now": null,
   "sections": [
     { "key": "recommended", "items": [] },
+    { "key": "popular_nearby", "items": [] },
     { "key": "friends", "items": [] },
     { "key": "hosts_joined", "items": [] }
   ]
@@ -36,13 +37,13 @@ Home tab (Fungsi 2, [app-structure.md § Home](../../frontend/app-structure.md#h
 | --- | --- |
 | `happening_now` | A session the caller hosts or joined that is `confirmed` with `start_time ≤ now < end_time`; the earliest-starting one if several, then by `id`. Otherwise `null`. |
 | `recommended` | Feed candidates (below) in the caller's interest categories, by `start_time`, up to 10. Sent when the caller has interests. |
-| `popular_nearby` | Replaces `recommended` when the caller has no interests: feed candidates within 10 km of the origin, by `joined_count` descending then `start_time`, up to 10. Without any origin, every feed candidate, in the same order. |
+| `popular_nearby` | Feed candidates within 10 km of the origin, by `joined_count` descending then `start_time`, up to 10. Without any origin, every feed candidate, in the same order. The first section when the caller has no interests; otherwise it follows `recommended` and leaves out its items. |
 | `friends` | Feed candidates that a friend hosts or joined, by `start_time`, up to 10. |
 | `hosts_joined` | Feed candidates hosted by people whose finished sessions the caller joined (participation `joined`), not among the items of `friends`, by `start_time`, up to 10. |
 
-**Feed candidates:** status `open` or `confirmed`, `start_time > now`, not hosted by the caller, caller's participation not `joined`/`pending`, visible to the caller, not hidden by the caller's reports, and for `friend_only` sessions the caller is the host's friend. Sessions can appear in more than one section, except that `hosts_joined` leaves out the items of `friends`.
+**Feed candidates:** status `open` or `confirmed`, `start_time > now`, not hosted by the caller, caller's participation not `joined`/`pending`, visible to the caller, not hidden by the caller's reports, and for `friend_only` sessions the caller is the host's friend. Sessions can appear in more than one section, except that `popular_nearby` leaves out the items of `recommended`, and `hosts_joined` those of `friends`.
 
-Every order ends with `id`, so ties are stable. "Hidden by the caller's reports" means a report by the caller on the session with `hide_session = true`, whatever the report's `status`: no report is reviewed in v1. "A friend joined" includes a friend hosting, since the host's participation is `joined`. Items are full [Session](objects.md#session) objects, the read model of `GET /sessions/{id}`, and each part is one query (five per call).
+Every order ends with `id`, so ties are stable. "Hidden by the caller's reports" means a report by the caller on the session with `hide_session = true`, whatever the report's `status`: no report is reviewed in v1. "A friend joined" includes a friend hosting, since the host's participation is `joined`. Items are full [Session](objects.md#session) objects, the read model of `GET /sessions/{id}`, and each part is one query (five per call, six when the caller has interests).
 
 Section titles and subtitles ("Sessions near Pondok Aren") are app copy. Empty sections are returned with `items: []`, and the app hides them.
 

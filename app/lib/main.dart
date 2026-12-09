@@ -31,7 +31,8 @@ import 'core/providers.dart'
         sessionSearchProvider,
         textScaleProvider,
         themeModeFor,
-        themeProvider;
+        themeProvider,
+        yourTicketsProvider;
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'core/widgets/feedback.dart' show showTikumBanner;
@@ -134,6 +135,7 @@ class _TikumAppState extends ConsumerState<TikumApp> {
       if (!ref.read(authProvider).signedIn) return;
       ref.invalidate(homeFeedProvider);
       ref.invalidate(mySessionsProvider);
+      ref.invalidate(yourTicketsProvider);
       ref.invalidate(sessionSearchProvider);
       ref.invalidate(chatsProvider);
       ref.invalidate(chatRequestsProvider);

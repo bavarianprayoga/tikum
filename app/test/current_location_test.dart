@@ -240,6 +240,17 @@ void main() {
           .read(meProvider.notifier)
           .setInterests(const []);
       await tester.pumpAndSettle();
+      // Below Your tickets and the categories.
+      await tester.scrollUntilVisible(
+        find.text('Popular near you'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(HomeScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
 
       expect(find.text('Popular near you'), findsOneWidget);
       expect(find.text(subtitle), findsOneWidget);

@@ -12,7 +12,10 @@ export interface Home {
   sections: { key: HomeSectionKey; items: SessionView[] }[];
 }
 
-/** `GET /home` (sessions.md § GET /home): five reads, three of them in parallel. */
+/**
+ * `GET /home` (sessions.md § GET /home): five reads, six when the caller has
+ * interests, three chains of them in parallel.
+ */
 @Injectable()
 export class HomeService {
   constructor(
@@ -23,7 +26,7 @@ export class HomeService {
   async get(viewer: Viewer): Promise<Home> {
     const [happeningNow, first, [friends, hostsJoined]] = await Promise.all([
       this.query.happeningNow(this.db, viewer),
-      this.firstSection(viewer),
+      this.firstSections(viewer),
       // `hosts_joined` leaves out what `friends` shows.
       this.query.friends(this.db, viewer).then(
         async (friends) =>
@@ -40,25 +43,38 @@ export class HomeService {
     return {
       happeningNow,
       sections: [
-        first,
+        ...first,
         { key: 'friends', items: friends },
         { key: 'hosts_joined', items: hostsJoined },
       ],
     };
   }
 
-  /** `recommended` when the caller has interests, else `popular_nearby`. */
-  private async firstSection(
+  /**
+   * `recommended` then `popular_nearby` without its items when the caller
+   * has interests, else `popular_nearby` alone.
+   */
+  private async firstSections(
     viewer: Viewer,
-  ): Promise<{ key: HomeSectionKey; items: SessionView[] }> {
-    return (await this.query.hasInterests(this.db, viewer.userId))
-      ? {
-          key: 'recommended',
-          items: await this.query.recommended(this.db, viewer),
-        }
-      : {
+  ): Promise<{ key: HomeSectionKey; items: SessionView[] }[]> {
+    if (!(await this.query.hasInterests(this.db, viewer.userId)))
+      return [
+        {
           key: 'popular_nearby',
           items: await this.query.popularNearby(this.db, viewer),
-        };
+        },
+      ];
+    const recommended = await this.query.recommended(this.db, viewer);
+    return [
+      { key: 'recommended', items: recommended },
+      {
+        key: 'popular_nearby',
+        items: await this.query.popularNearby(
+          this.db,
+          viewer,
+          recommended.map((s) => s.id),
+        ),
+      },
+    ];
   }
 }
