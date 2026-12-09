@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
@@ -11,6 +12,7 @@ import 'package:tikum/core/models/models.dart' show Session, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/icon.dart';
+import 'package:tikum/features/participants/manage_participants_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
 /// Fixtures are read synchronously from disk (flutter test runs in the
@@ -463,6 +465,107 @@ void main() {
       expect(find.text('Leave session'), findsOneWidget);
       expect(find.text('This invitation has expired'), findsNothing);
       expect(find.text('Your invitation expired'), findsNothing);
+    });
+  });
+
+  /// The session page on a router with the participant list and a stand-in
+  /// profile page, which shows "profile <id>".
+  Future<void> pumpRouted(WidgetTester tester, String id) async {
+    final router = GoRouter(
+      initialLocation: '/session/$id',
+      routes: [
+        GoRoute(
+          path: '/session/:id',
+          builder: (context, state) =>
+              SessionDetailScreen(sessionId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/session/:id/participants',
+          builder: (context, state) =>
+              ManageParticipantsScreen(sessionId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/user/:id',
+          builder: (context, state) =>
+              Text('profile ${state.pathParameters['id']}'),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(_testApi())],
+        child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('s4: tapping the host opens their profile', (tester) async {
+    await pumpRouted(tester, 's4');
+
+    await tester.ensureVisible(find.text('Hosted by Tika'));
+    await tester.tap(find.text('Hosted by Tika'));
+    await tester.pumpAndSettle();
+    expect(find.text('profile u-tika'), findsOneWidget);
+  });
+
+  // participation.md § GET /sessions/{id}/participants: `joined` is for
+  // anyone who can see the session, not only the host.
+  group('participant list', () {
+    Future<void> openList(WidgetTester tester, String id) async {
+      await pumpRouted(tester, id);
+      // The label is followed by the section's own text (title, count,
+      // caption), which screen readers read with it.
+      final section = find.bySemanticsLabel(RegExp('^See all participants'));
+      await tester.ensureVisible(section);
+      await tester.tap(section);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('s11: a participant sees everyone who joined', (tester) async {
+      await openList(tester, 's11');
+
+      expect(find.text('Joined · 8 of 10'), findsOneWidget);
+      for (final name in [
+        'Raka Pratama',
+        'Rizky',
+        'Sinta',
+        'Tomi',
+        'Wulan',
+        'Dita Wulandari',
+        'Iko',
+      ]) {
+        expect(find.text(name), findsOneWidget, reason: name);
+      }
+      expect(find.text('Alvin Wijaya (you)'), findsOneWidget);
+      expect(find.text('HOST'), findsOneWidget);
+      expect(find.bySemanticsLabel('Message Rizky'), findsOneWidget);
+      expect(find.bySemanticsLabel('Message Alvin'), findsNothing);
+      // Inviting is the host's.
+      expect(find.text('Invite friends'), findsNothing);
+    });
+
+    testWidgets('s4: a visitor sees all 12 names', (tester) async {
+      await openList(tester, 's4');
+
+      expect(find.text('Joined · 12 of 30'), findsOneWidget);
+      for (final name in [
+        'Tika',
+        'Dimas',
+        'Maya',
+        'Nina',
+        'Putri',
+        'Rani',
+        'Rizky',
+        'Sinta',
+        'Tomi',
+        'Wulan',
+        'Ayu',
+        'Bayu',
+      ]) {
+        expect(find.text(name), findsOneWidget, reason: name);
+      }
+      expect(find.textContaining('(you)'), findsNothing);
     });
   });
 }

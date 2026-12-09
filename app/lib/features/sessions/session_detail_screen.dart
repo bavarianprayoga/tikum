@@ -18,6 +18,7 @@ import '../../core/widgets/labels.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
 import '../users/report_sheet.dart';
+import '../users/user_widgets.dart' show TappableRow, openUserProfile;
 import 'host_session_view.dart';
 import 'location_screens.dart' show sessionLocationRow;
 
@@ -586,13 +587,13 @@ class _SessionDetailBody extends ConsumerWidget {
         spacing: 14,
         children: [
           ..._topNotices(context, s, v, replacement),
-          _ticket(s, v),
+          _ticket(context, s, v),
           TikumFeeSummary(
             label: feeSummaryLabel(s),
             amount: feeSummaryAmount(s),
             detail: feeSummaryDetail(s),
           ),
-          if (!hideDetails) ...[_participants(s, me?.id), _about(s)],
+          if (!hideDetails) ...[_participants(context, s, me?.id), _about(s)],
           ..._bottomNotices(
             s,
             v,
@@ -820,7 +821,7 @@ class _SessionDetailBody extends ConsumerWidget {
     return [?notice];
   }
 
-  Widget _ticket(Session s, _View v) {
+  Widget _ticket(BuildContext context, Session s, _View v) {
     return TikumSessionTicket(
       categoryName: s.categoryLabel,
       categoryColor: TikumColors.category(s.category.slug),
@@ -839,6 +840,7 @@ class _SessionDetailBody extends ConsumerWidget {
           icon: TikumIcons.user,
           title: hostedByLabel(s),
           detail: hostStatsLabel(s),
+          onTap: s.isHost ? null : () => openUserProfile(context, s.host.id),
         ),
       ],
       filled: s.takenCount,
@@ -847,27 +849,52 @@ class _SessionDetailBody extends ConsumerWidget {
     );
   }
 
-  Widget _participants(Session s, String? meId) {
+  /// Opens the full list: anyone who can see the session sees who joined
+  /// (participation.md § GET /sessions/{id}/participants).
+  Widget _participants(BuildContext context, Session s, String? meId) {
     final selfColor = TikumColors.category('creative_learning');
     final preview = s.participantsPreview;
     final extra = s.joinedCount - preview.length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: [
-        TikumSectionTitle(
-          'Participants',
-          count: '${s.takenCount}/${s.maxParticipants}',
-        ),
-        TikumParticipantsStrip(
-          avatars: [
-            for (final p in preview)
-              (p.initials, p.id == meId ? selfColor : _avatarColor(p.id)),
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'See all participants',
+      child: TappableRow(
+        onTap: () => context.push('/session/${s.id}/participants'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            TikumSectionTitle(
+              'Participants',
+              count: '${s.takenCount}/${s.maxParticipants}',
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: TikumParticipantsStrip(
+                    avatars: [
+                      for (final p in preview)
+                        (
+                          p.initials,
+                          p.id == meId ? selfColor : _avatarColor(p.id),
+                        ),
+                    ],
+                    extraCount: extra > 0 ? extra : 0,
+                    caption: _participantsCaption(s),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TikumIcon(
+                  TikumIcons.chevronRight,
+                  size: 18,
+                  color: context.colors.inkMuted,
+                ),
+              ],
+            ),
           ],
-          extraCount: extra > 0 ? extra : 0,
-          caption: _participantsCaption(s),
         ),
-      ],
+      ),
     );
   }
 
