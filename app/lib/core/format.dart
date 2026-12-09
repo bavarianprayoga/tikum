@@ -287,6 +287,12 @@ String? cancelReasonLabel(Session s) => switch (s.cancelReason) {
   final reason => reason,
 };
 
+/// "Reason: Lapangan tutup.": the reason as written, with a period unless
+/// it already ends in punctuation.
+String reasonLine(String reason) => RegExp(r'[.!?…]$').hasMatch(reason)
+    ? 'Reason: $reason'
+    : 'Reason: $reason.';
+
 /// A rescheduled session's line: "Replaced by a new session" when the new
 /// one keeps the start time, else "Rescheduled to Sun 16 Nov"
 /// (app-structure.md § Rescheduled or replaced).

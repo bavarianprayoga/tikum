@@ -39,7 +39,9 @@ TikumListStatus listStatusOf(Session s) {
 String? listNoteOf(Session s) {
   if (s.isCancelled) {
     final reason = cancelReasonLabel(s);
-    return reason == null ? 'Cancelled' : 'Cancelled · ${reason.toLowerCase()}';
+    if (reason == null) return 'Cancelled';
+    // The host's own text as written; a reserved value's label in lower case.
+    return 'Cancelled · ${reason == s.cancelReason ? reason : reason.toLowerCase()}';
   }
   if (s.isRescheduled) return rescheduledLabel(s);
   return null;

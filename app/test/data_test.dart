@@ -105,6 +105,17 @@ void main() {
       );
       expect(cancelReasonLabel(withReason('Court flooded.')), 'Court flooded.');
       expect(listNoteOf(withReason(null)), 'Cancelled');
+      // BB-02-08: the host's own text stays as written.
+      expect(
+        listNoteOf(withReason('Lapangan tutup')),
+        'Cancelled · Lapangan tutup',
+      );
+    });
+
+    test('a cancel reason gets a period unless it ends in punctuation', () {
+      expect(reasonLine('Lapangan tutup'), 'Reason: Lapangan tutup.');
+      expect(reasonLine('Hujan deras!'), 'Reason: Hujan deras!');
+      expect(reasonLine('Under minimum'), 'Reason: Under minimum.');
     });
   });
 

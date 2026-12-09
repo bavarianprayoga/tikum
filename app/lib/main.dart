@@ -80,7 +80,8 @@ Future<void> main() async {
     }
   } else {
     // The sample data is written around one moment; live mode keeps the
-    // device clock.
+    // device clock (regression test: tikum_api_test.dart, "live mode follows
+    // the device clock").
     tikumClock = () => SampleBackend.sampleNow;
   }
   runApp(

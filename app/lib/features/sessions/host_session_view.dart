@@ -76,7 +76,7 @@ class HostSessionView extends ConsumerWidget {
       return [
         TikumNotice(
           title: 'This session was cancelled',
-          body: reason == null ? null : 'Reason: $reason',
+          body: reason == null ? null : reasonLine(reason),
         ),
       ];
     }

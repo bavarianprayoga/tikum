@@ -142,6 +142,23 @@ void main() {
 
       expect(find.text('Tue 15 Dec, 02:30'), findsOneWidget);
     });
+
+    testWidgets("the default deadline when the source's would have passed", (
+      tester,
+    ) async {
+      await _openCreate(
+        tester,
+        '/create/new?hostAgain=s1',
+        // Tue 1 Dec 2026, 04:00 Asia/Jakarta: today 04:00 is 2 hours away,
+        // and the source's 3 hours before it is already past.
+        sourceStart: DateTime.utc(2026, 11, 30, 21),
+      );
+
+      expect(find.text('Tue 8 Dec, 04:00'), findsOneWidget);
+      expect(_deadlineField('3 hours before start'), findsNothing);
+      // The default for a start under 48 hours away.
+      expect(_deadlineField('1 hour before start'), findsOneWidget);
+    });
   });
 
   // app-structure.md § Create session: 24 hours before the start for a

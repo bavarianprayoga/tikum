@@ -254,7 +254,14 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     _autoCancel = s.autoCancel;
     if (s.hasTime) {
       final hours = s.startTime.difference(s.confirmationDeadline).inHours;
-      _deadlineHours = _deadlineOptions.contains(hours) ? hours : null;
+      // Hours that would put the deadline in the past (e.g. Host again on
+      // the source's weekday, hours before its start) give the default.
+      final passed = _start
+          .subtract(Duration(hours: hours))
+          .isBefore(tikumNow());
+      _deadlineHours = _deadlineOptions.contains(hours) && !passed
+          ? hours
+          : null;
     }
   }
 

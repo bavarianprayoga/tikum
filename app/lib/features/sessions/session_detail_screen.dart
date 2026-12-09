@@ -699,16 +699,12 @@ class _SessionDetailBody extends ConsumerWidget {
         ];
       case _View.cancelled:
         final reason = cancelReasonLabel(s);
-        // As the host wrote it, with a period unless it ends in one.
-        final period = reason == null || RegExp(r'[.!?…]$').hasMatch(reason)
-            ? ''
-            : '.';
         return [
           TikumNotice(
             title: 'This session was cancelled',
             body: reason == null
                 ? 'The host cancelled it.'
-                : 'Reason: $reason$period',
+                : reasonLine(reason),
           ),
         ];
       case _View.rejected:

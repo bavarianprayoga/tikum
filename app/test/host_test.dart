@@ -236,6 +236,26 @@ void main() {
     expect(find.text('Under minimum: 2 of 4 joined'), findsOneWidget);
   });
 
+  // The same period rule as the joiner's notice.
+  testWidgets('s17: the host sees the cancel reason with a period', (
+    tester,
+  ) async {
+    final backend = _testBackend();
+    await backend.handle(
+      'POST',
+      '/sessions/s17/cancel',
+      body: {'reason': 'Lapangan tutup'},
+    );
+    await _pump(
+      tester,
+      const SessionDetailScreen(sessionId: 's17'),
+      api: TikumApi(backend: backend),
+    );
+
+    expect(find.text('This session was cancelled'), findsOneWidget);
+    expect(find.text('Reason: Lapangan tutup.'), findsOneWidget);
+  });
+
   testWidgets('s17: a refused reschedule shows the error in the sheet', (
     tester,
   ) async {

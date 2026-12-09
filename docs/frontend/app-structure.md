@@ -79,7 +79,7 @@ Data: [`GET /me/sessions`](../backend/api/me.md#get-mesessions) with `scope=draf
 
 ### Host again
 
-On an ended session the user hosted, the main button is Host again. It opens Create pre-filled with everything except participants: name, category, activity, cover photo, location, description, fee, minimum and maximum, reserved spots, privacy, auto-cancel, and the confirmation deadline as the same time before the start. The start moves to the same weekday and time in the first week that is at least 1 hour away. Nobody is invited. Weekly hosts use it in place of recurring sessions.
+On an ended session the user hosted, the main button is Host again. It opens Create pre-filled with everything except participants: name, category, activity, cover photo, location, description, fee, minimum and maximum, reserved spots, privacy, auto-cancel, and the confirmation deadline as the same time before the start, or the default when that time has already passed. The start moves to the same weekday and time in the first week that is at least 1 hour away. Nobody is invited. Weekly hosts use it in place of recurring sessions.
 
 ### Location picker
 
