@@ -28,12 +28,6 @@ final socialSegmentProvider = NotifierProvider<SocialSegmentNotifier, int>(
   SocialSegmentNotifier.new,
 );
 
-/// Switches to the Social tab on Friends (Profile's friend count).
-void openSocialFriends(BuildContext context, WidgetRef ref) {
-  ref.read(socialSegmentProvider.notifier).select(1);
-  context.go('/inbox');
-}
-
 /// Social tab ('/inbox'): search and a Messages · Friends switch. Messages
 /// is the chat list sorted by last message, with a "Message requests" row
 /// on top and an "Archived" section; Friends is [friendsListChildren]. The
