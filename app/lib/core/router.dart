@@ -8,6 +8,7 @@ import '../features/auth/auth_state.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/onboarding_screen.dart';
 import '../features/auth/reset_password_screen.dart';
+import '../features/auth/set_password_screen.dart';
 import '../features/auth/signup_screen.dart';
 import '../features/chats/chat_screen.dart';
 import '../features/chats/inbox_screen.dart';
@@ -39,13 +40,26 @@ import 'models/models.dart';
 import 'providers.dart';
 import 'widgets/bars.dart';
 
-const _authRoutes = {'/login', '/signup', '/reset-password'};
+const _authRoutes = {'/login', '/signup', '/reset-password', '/set-password'};
 
 /// Where the sign-in state sends [uri] (null = stay). A link opened while
 /// signed out (or while the session is restored) goes to Login with
 /// `?from=`, and signing in continues there instead of Home.
 String? authRedirect(AuthState auth, Uri uri) {
   final path = uri.path;
+  if (auth.settingPassword) {
+    return path == '/set-password' ? null : '/set-password';
+  }
+  // A password reset link (tikum://auth-callback) is supabase_flutter's: a
+  // valid one signs in (settingPassword above). An expired or used one
+  // carries the error, in the fragment or the query.
+  if (uri.host == 'auth-callback') {
+    if (auth.signedIn) return '/home';
+    final error =
+        Uri.splitQueryString(uri.fragment)['error_code'] ??
+        uri.queryParameters['error_code'];
+    return error == 'otp_expired' ? '/reset-password?expired=1' : '/login';
+  }
   final onAuthPage = path == '/splash' || _authRoutes.contains(path);
   final from = onAuthPage
       ? _inAppLink(uri.queryParameters['from'])
@@ -163,7 +177,13 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       ),
       GoRoute(
         path: '/reset-password',
-        builder: (context, state) => const ResetPasswordScreen(),
+        builder: (context, state) => ResetPasswordScreen(
+          expired: state.uri.queryParameters['expired'] == '1',
+        ),
+      ),
+      GoRoute(
+        path: '/set-password',
+        builder: (context, state) => const SetPasswordScreen(),
       ),
       GoRoute(
         path: '/onboarding',
@@ -349,8 +369,11 @@ class _AppShell extends ConsumerWidget {
         title: title,
         unread: (me?.unreadNotificationCount ?? 0) > 0,
         initials: me?.initials ?? '',
-        onNotifications: () => context.push('/notifications'),
-        onProfile: () => context.push('/profile'),
+        // Only Home has Notifications and Profile (app-structure.md).
+        onNotifications: index == 0
+            ? () => context.push('/notifications')
+            : null,
+        onProfile: index == 0 ? () => context.push('/profile') : null,
         onBack: slug == null ? null : () => context.go('/discover'),
         onPast: index == 4
             ? () => ref.read(showPastProvider.notifier).toggle()

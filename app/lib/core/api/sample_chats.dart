@@ -7,9 +7,6 @@ const int maxAttachmentsPerMessage = 10;
 /// attachments (also the Toast text of the attachment tray).
 const String tooManyAttachmentsMessage = 'You can send up to 10 items at once';
 
-/// Longest video that can be attached, in seconds.
-const int maxVideoSeconds = 60;
-
 /// The chat part of [SampleBackend] (milestone 4): rows of `chat_rooms`,
 /// `chat_members`, `messages` and `message_attachments`, and the routes
 /// under /chats.

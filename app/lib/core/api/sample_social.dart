@@ -52,6 +52,7 @@ const Map<String, List<String>> _reportReasons = {
     'something_else',
   ],
   'user_id': [
+    'no_show',
     'asked_for_more_than_listed_fee',
     'harassment_or_unsafe_behaviour',
     'misleading_session_details',

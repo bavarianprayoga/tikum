@@ -37,11 +37,11 @@ Data: [`GET /home`](../backend/api/sessions.md#get-home). Empty sections are hid
 
 | Filter | Rule |
 | --- | --- |
-| Category | One or more. |
+| Category | One. |
 | Date | One calendar date. |
 | Time range | A start and an end time (default 00:00 to 23:59). Shows sessions that start at or after the start and end by the end. |
 | Distance | Slider from under 1 km to over 20 km, the value shown while dragging. Measured from the current location, or from the Home area when location is off. |
-| Area | One or more kecamatan. Default Any area. Applied together with distance. |
+| Area | One kecamatan. Default Any area. Applied together with distance. |
 | Fee range | Per-person price. |
 | Slots available | Only sessions with a free spot. |
 
@@ -104,8 +104,8 @@ Data: [chats.md](../backend/api/chats.md).
 
 ## Sessions tab
 
-- One list in one column, grouped by date. Past dates are above and reached by scrolling up; there is no Past button. Upcoming dates are below.
-- The list opens anchored at Today. A divider line separates past dates from Today. With no sessions today, the Today header is hidden and the list anchors at the next upcoming session.
+- One list in one column, grouped by date, earliest first: Today, then the upcoming dates. Past dates are hidden when the app opens. Past in the top bar shows them above Today, with a divider line in between, and tapping it again hides them.
+- Only dates with sessions have a header. With no sessions today, there is no Today header and the list starts at the next upcoming date. With only past sessions, the tab shows "No upcoming sessions" until Past shows them.
 - A row shows the status (start time, Ongoing or Ended), category · venue · kecamatan (the activity for Others), slots including reserved spots, and the fee. Rows show no distance.
 - A past session that didn't take place keeps its start time, and the row gives the reason: "Rescheduled to Sun 16 Nov", "Replaced by a new session", "Cancelled · under minimum".
 
@@ -159,7 +159,7 @@ Data: [participation.md](../backend/api/participation.md).
 ## Chat
 
 - One chat per session. A cancelled or rescheduled session's chat is archived: read-only, with its photos and videos still openable.
-- **Photos and videos** (direct, group and session chats): the attach button left of the message field opens a sheet with Take photo or video and Choose photos or videos (the system photo picker, so Tikum never reads the whole gallery). Picked items appear in a tray above the field, where each can be removed or more added, and the field becomes an optional caption. Up to 10 items per message, videos up to 1 minute. In the chat, the media sits in the bubble with the caption below it; videos show a play button and their length. Tapping opens a full-screen viewer with Save, plus Report for other people's media.
+- **Photos and videos** (direct, group and session chats): the attach button left of the message field opens a sheet with Take photo or video (then Take photo or Record video) and Choose photos or videos (the system photo picker, so Tikum never reads the whole gallery). Picked items appear in a tray above the field, where each can be removed or more added, and the field becomes an optional caption. Up to 10 items per message, photos and videos mixed. Videos are MP4 of up to 1 minute: a longer one is refused, and the rest are compressed in the tray, which shows a spinner meanwhile. A video still over 50 MB is refused. In the chat, the media sits in the bubble with the caption below it; videos show their poster frame, a play button and their length. Tapping opens a full-screen viewer, which plays videos, with Save, plus Report for other people's media.
 - **Message options:** Copy text; Report message on other people's messages.
 - **Chat options:** Report and Block. Direct messages also have View profile and Mute conversation.
 
@@ -179,7 +179,7 @@ Data: [social.md](../backend/api/social.md).
 | Section | Contents |
 | --- | --- |
 | Account | Email, Change password |
-| Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). Its centre is the origin for distance when location is off, and for popular sessions nearby. |
+| Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). When location is off, its centre is the origin for distance and for popular sessions nearby. |
 | Push notifications | Session updates, Reminders, Messages, Invitations & friend requests, Recommendations ([me.md § Notification settings](../backend/api/me.md#notification-settings)) |
 | Display | Text size, Theme. Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark. |
 | Privacy & safety | Who can message me, Blocked users (Unblock) |
@@ -189,6 +189,8 @@ Data: [social.md](../backend/api/social.md).
 ## Sign-in and onboarding
 
 - **Log in:** email and password. **Sign up:** name, username, email and password. Both offer Continue with Google.
+- **Forgot password?** on Log in opens Reset password (1d): an email field and Send reset link, with the line "Open the link on this phone." Sending goes back to Log in with the toast "Reset link sent. Check your email." (1e).
+- **Set new password** opens when the email's link opens the app: New password and Confirm new password, with the sign-up rule. Update password signs in and goes to Home. An expired or used link opens 1d instead, with "That link expired or was already used", to send a new one ([architecture.md § Authentication](architecture.md#authentication)).
 - **Choose interests** follows sign-up. It can be skipped, and interests can be changed later in Edit profile.
 - **Invite link while logged out:** Log in or Sign up first (there is no guest view), then the session page. After Sign up, Choose interests comes first. Without Tikum installed, the link opens the Play Store, and the person taps the link again after installing ([architecture.md § Invite links and deep links](architecture.md#invite-links-and-deep-links)).
 

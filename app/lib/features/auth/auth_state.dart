@@ -12,6 +12,7 @@ class AuthState {
     this.signedIn = false,
     this.needsOnboarding = false,
     this.initializing = false,
+    this.settingPassword = false,
   });
 
   final bool signedIn;
@@ -25,6 +26,10 @@ class AuthState {
   /// router waits on the splash screen instead of flashing Login.
   final bool initializing;
 
+  /// True after a password reset link signed in, until Set new password
+  /// saves the new one.
+  final bool settingPassword;
+
   AuthState copyWith({
     bool? signedIn,
     bool? needsOnboarding,
@@ -33,6 +38,7 @@ class AuthState {
     signedIn: signedIn ?? this.signedIn,
     needsOnboarding: needsOnboarding ?? this.needsOnboarding,
     initializing: initializing ?? this.initializing,
+    settingPassword: settingPassword,
   );
 
   @override
@@ -40,10 +46,12 @@ class AuthState {
       other is AuthState &&
       other.signedIn == signedIn &&
       other.needsOnboarding == needsOnboarding &&
-      other.initializing == initializing;
+      other.initializing == initializing &&
+      other.settingPassword == settingPassword;
 
   @override
-  int get hashCode => Object.hash(signedIn, needsOnboarding, initializing);
+  int get hashCode =>
+      Object.hash(signedIn, needsOnboarding, initializing, settingPassword);
 }
 
 /// Errors returned by [AuthNotifier.signUp]: per field, and [form] for the
@@ -124,8 +132,10 @@ const String emailNotConfirmedMessage =
 const String authFailedMessage = 'Something went wrong. Try again.';
 const String googleUnavailableMessage =
     "Google sign-in isn't available yet. Use your email and password.";
-const String resetUnavailableMessage =
-    "Password reset isn't available yet. Ask the Tikum team for help.";
+
+/// Where a password reset link opens the app (supabase/config.jsonc
+/// `additional_redirect_urls`, the manifest's intent filter).
+const String authCallbackUrl = 'tikum://auth-callback';
 
 /// The sample profile (assets/sample/me.json) that onboarding creates with
 /// `POST /me` on sample data.
@@ -156,6 +166,11 @@ class AuthNotifier extends Notifier<AuthState> {
         state = const AuthState();
       });
       ref.onDispose(ended.cancel);
+      // A reset link signed in: the router opens Set new password.
+      final recovery = gateway.passwordRecovery.listen((_) {
+        state = const AuthState(settingPassword: true);
+      });
+      ref.onDispose(recovery.cancel);
     }
     return _initial;
   }
@@ -262,13 +277,40 @@ class AuthNotifier extends Notifier<AuthState> {
     return null;
   }
 
-  /// Sends the reset link to [email]. Returns the error message, or null
-  /// when it was sent. Against the API the link needs the
-  /// `tikum://auth-callback` deep link (architecture.md § Authentication),
-  /// not set up yet.
+  /// Emails a reset link to [email] that opens [authCallbackUrl]
+  /// (architecture.md § Authentication). Returns the error message, or null
+  /// when it was sent. On sample data nothing is sent.
   Future<String?> sendPasswordReset(String email) async {
     if (!isValidEmail(email)) return invalidEmailMessage;
-    if (_gateway != null) return resetUnavailableMessage;
+    try {
+      await _gateway?.sendPasswordReset(
+        email.trim(),
+        redirectTo: authCallbackUrl,
+      );
+    } on AuthFailure catch (failure) {
+      return failure == AuthFailure.network
+          ? connectionErrorMessage
+          : authFailedMessage;
+    }
+    return null;
+  }
+
+  /// Saves the new password after a reset link signed in, with the sign-up
+  /// rule, then posts the System tab notice like [changePassword]. Returns
+  /// the error message, or null on success, which signs in.
+  Future<String?> setNewPassword(String password) async {
+    if (!isStrongPassword(password)) return weakPasswordMessage;
+    try {
+      await _gateway?.setPassword(password);
+    } on AuthFailure catch (failure) {
+      return switch (failure) {
+        AuthFailure.weakPassword => weakPasswordMessage,
+        AuthFailure.network => connectionErrorMessage,
+        _ => authFailedMessage,
+      };
+    }
+    await _notePasswordChanged();
+    state = const AuthState(signedIn: true);
     return null;
   }
 
@@ -328,9 +370,15 @@ class AuthNotifier extends Notifier<AuthState> {
         _ => const PasswordChangeErrors(form: authFailedMessage),
       };
     }
-    // me.md § POST /me/password-changed. The transport, not apiProvider:
-    // that one watches this provider, which Riverpod refuses as circular.
-    // The password has changed already, so a failure still reports success.
+    await _notePasswordChanged();
+    return const PasswordChangeErrors();
+  }
+
+  /// `POST /me/password-changed` after any password change in Supabase
+  /// Auth, for the System tab notice (me.md). The transport, not
+  /// apiProvider: that one watches this provider, which Riverpod refuses as
+  /// circular. The password has changed already, so a failure is ignored.
+  Future<void> _notePasswordChanged() async {
     try {
       await ref
           .read(apiTransportProvider)
@@ -338,7 +386,6 @@ class AuthNotifier extends Notifier<AuthState> {
     } on Object catch (_) {
       // No notice; the change stands.
     }
-    return const PasswordChangeErrors();
   }
 
   void finishOnboarding() {

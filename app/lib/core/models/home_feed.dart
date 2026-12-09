@@ -25,12 +25,16 @@ class HomeSection {
     _ => 'Sessions',
   };
 
-  /// "Sessions near Pondok Aren" for `popular_nearby` with the caller's
-  /// home district ([homeDistrict], its name); null otherwise.
-  String? subtitle({String? homeDistrict}) =>
-      key == 'popular_nearby' && homeDistrict != null
-      ? 'Sessions near $homeDistrict'
-      : null;
+  /// For `popular_nearby`: "Sessions near you" when GET /home had the
+  /// device's location ([nearDevice]), which the API measures from; else
+  /// "Sessions near Pondok Aren" with the caller's home district
+  /// ([homeDistrict], its name). Null otherwise.
+  String? subtitle({String? homeDistrict, bool nearDevice = false}) =>
+      switch ((key, nearDevice, homeDistrict)) {
+        ('popular_nearby', true, _) => 'Sessions near you',
+        ('popular_nearby', false, final district?) => 'Sessions near $district',
+        _ => null,
+      };
 
   Json toJson() => {
     'key': key,

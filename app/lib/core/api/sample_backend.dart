@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../clock.dart';
 import '../models/place.dart' show GeoPoint, geoPointToJson;
+import 'media_uploader.dart' show maxVideoSeconds;
 import 'tikum_api.dart' show TikumApiException;
 
 part 'sample_chats.dart';
@@ -397,8 +398,6 @@ class SampleBackend {
         return _social.unblock(userId);
       case ('POST', ['reports']):
         return _social.createReport(data);
-      case ('POST', ['feedback']):
-        return {'ok': true}; // Sample-only: the API has no feedback route.
       case ('GET', ['places', 'autocomplete']):
         return _placeAutocomplete(params);
       case ('GET', ['places', 'reverse-geocode']):

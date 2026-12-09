@@ -34,8 +34,8 @@ class TikumMediaItem {
 
   final String imagePath;
 
-  /// A photo picked on the device, not uploaded yet (the composer tray);
-  /// shown instead of [imagePath].
+  /// A photo, or a video's poster frame, picked on the device and not
+  /// uploaded yet (the composer tray); shown instead of [imagePath].
   final Uint8List? bytes;
   final bool isVideo;
 
@@ -138,16 +138,37 @@ class _CircleButton extends StatelessWidget {
   }
 }
 
+/// Translucent circle with a play triangle, over a video's poster frame
+/// (40px on thumbs, larger in the viewer).
+class TikumPlayButton extends StatelessWidget {
+  const TikumPlayButton({super.key, this.size = 40});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: const DecoratedBox(
+        decoration: BoxDecoration(color: _black50, shape: BoxShape.circle),
+        child: CustomPaint(painter: _PlayPainter()),
+      ),
+    );
+  }
+}
+
 class _PlayPainter extends CustomPainter {
   const _PlayPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
+    final k = size.width / 40;
     final path = Path()
-      ..moveTo(c.dx - 4, c.dy - 7)
-      ..lineTo(c.dx + 8, c.dy)
-      ..lineTo(c.dx - 4, c.dy + 7)
+      ..moveTo(c.dx - 4 * k, c.dy - 7 * k)
+      ..lineTo(c.dx + 8 * k, c.dy)
+      ..lineTo(c.dx - 4 * k, c.dy + 7 * k)
       ..close();
     canvas.drawPath(path, Paint()..color = _white);
   }
@@ -413,6 +434,7 @@ class TikumMediaThumb extends StatelessWidget {
   const TikumMediaThumb({
     super.key,
     required this.imagePath,
+    this.bytes,
     this.isVideo = false,
     this.durationLabel,
     this.width = 232,
@@ -422,6 +444,9 @@ class TikumMediaThumb extends StatelessWidget {
   });
 
   final String imagePath;
+
+  /// Picked on the device: shown instead of [imagePath].
+  final Uint8List? bytes;
   final bool isVideo;
   final String? durationLabel;
   final double width, height, radius;
@@ -438,21 +463,16 @@ class TikumMediaThumb extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            tikumImage(imagePath, fit: BoxFit.cover),
-            if (isVideo && showPlayIcon)
-              const Center(
-                child: SizedBox(
-                  width: 40,
-                  height: 40,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: _black50,
-                      shape: BoxShape.circle,
-                    ),
-                    child: CustomPaint(painter: _PlayPainter()),
-                  ),
-                ),
+            switch (bytes) {
+              final bytes? => Image.memory(
+                bytes,
+                fit: BoxFit.cover,
+                cacheWidth: (width * 3).round(),
+                excludeFromSemantics: true,
               ),
+              null => tikumImage(imagePath, fit: BoxFit.cover),
+            },
+            if (isVideo && showPlayIcon) const Center(child: TikumPlayButton()),
             if (isVideo && durationLabel != null)
               Positioned(
                 left: inset,
@@ -998,6 +1018,7 @@ class TikumComposer extends StatelessWidget {
     this.onRemove,
     this.onAddMore,
     this.maxAttachments = 10,
+    this.preparing = false,
     this.readOnly = false,
     this.readOnlyLabel = 'Archived chat · read-only',
   });
@@ -1008,6 +1029,9 @@ class TikumComposer extends StatelessWidget {
   final List<TikumMediaItem> attachments;
   final ValueChanged<int>? onRemove;
   final int maxAttachments;
+
+  /// A picked video is being compressed: the tray shows a spinner tile.
+  final bool preparing;
   final bool readOnly;
   final String readOnlyLabel;
 
@@ -1055,6 +1079,7 @@ class TikumComposer extends StatelessWidget {
               index: i,
               onRemove: onRemove == null ? null : () => onRemove!(i),
             ),
+          if (preparing) const _PreparingTile(),
           if (onAddMore != null) _AddMoreTile(onTap: onAddMore!),
         ],
       ),
@@ -1068,7 +1093,10 @@ class TikumComposer extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (attachments.isNotEmpty) ...[_tray(), const SizedBox(height: 8)],
+        if (attachments.isNotEmpty || preparing) ...[
+          _tray(),
+          const SizedBox(height: 8),
+        ],
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -1190,27 +1218,16 @@ class _TrayThumb extends StatelessWidget {
             label: label,
             image: true,
             excludeSemantics: true,
-            child: switch (item.bytes) {
-              final bytes? => ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.memory(
-                  bytes,
-                  width: 64,
-                  height: 64,
-                  fit: BoxFit.cover,
-                  cacheWidth: 192,
-                ),
-              ),
-              null => TikumMediaThumb(
-                imagePath: item.imagePath,
-                isVideo: item.isVideo,
-                durationLabel: item.durationLabel,
-                width: 64,
-                height: 64,
-                radius: 10,
-                showPlayIcon: false,
-              ),
-            },
+            child: TikumMediaThumb(
+              imagePath: item.imagePath,
+              bytes: item.bytes,
+              isVideo: item.isVideo,
+              durationLabel: item.durationLabel,
+              width: 64,
+              height: 64,
+              radius: 10,
+              showPlayIcon: false,
+            ),
           ),
           if (onRemove != null)
             Positioned(
@@ -1252,6 +1269,35 @@ class _TrayThumb extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 64x64 tile with a spinner while a picked video is compressed.
+class _PreparingTile extends StatelessWidget {
+  const _PreparingTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Preparing video',
+      child: Container(
+        width: 64,
+        height: 64,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: context.colors.surfaceMuted,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: TikumColors.accent,
+          ),
+        ),
       ),
     );
   }

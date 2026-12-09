@@ -57,10 +57,7 @@ class ReportTarget {
 typedef _Reason = ({String label, String code});
 
 const List<_Reason> _personReasons = [
-  // ponytail: social.md has no code for a no-show, so it goes as
-  // something_else with the label in `details`; add a code to the API if
-  // reviews need to tell these apart.
-  (label: "Didn't show up or cancelled last minute", code: 'something_else'),
+  (label: "Didn't show up or cancelled last minute", code: 'no_show'),
   (
     label: 'Asked for more than the listed fee',
     code: 'asked_for_more_than_listed_fee',
@@ -176,11 +173,7 @@ class _ReportSheetState extends State<ReportSheet> {
     final reason = _reason;
     if (reason == null) return;
     setState(() => _sending = true);
-    var details = _details.text.trim();
-    // A label without its own code keeps its meaning in the details.
-    if (reason.code == 'something_else' && reason.label != 'Something else') {
-      details = details.isEmpty ? reason.label : '${reason.label}. $details';
-    }
+    final details = _details.text.trim();
     final isSession = _t.kind == ReportKind.session;
     try {
       await widget.actions.report(

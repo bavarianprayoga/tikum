@@ -1,15 +1,40 @@
+import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart' show Dio, DioException, Options, ResponseType;
+import 'package:dio/dio.dart'
+    show BaseOptions, Dio, DioException, Options, ResponseType;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:v_video_compressor/v_video_compressor.dart';
 
+import '../config.dart';
 import '../models/json.dart';
 import 'tikum_api.dart';
 
+/// The `chat-media` bucket's per-file limit, 50 MB (storage.md § Buckets).
+const int maxChatMediaBytes = 52428800;
+
+/// Longest video that can be attached, in seconds (chats.md: 1–60).
+const int maxVideoSeconds = 60;
+
+/// Timeouts of the streamed video upload, so a stalled one fails ("Couldn't
+/// upload the video") and Send unlocks. Five minutes sends 50 MB at about
+/// 1.4 Mbit/s.
+final videoUploadOptions = BaseOptions(
+  connectTimeout: const Duration(seconds: 30),
+  sendTimeout: const Duration(minutes: 5),
+  receiveTimeout: const Duration(minutes: 1),
+);
+
+/// A photo or video picked on the device for a chat message.
+sealed class PickedMedia {
+  const PickedMedia();
+}
+
 /// A photo picked on the device, kept in memory for its preview and upload.
-class PickedImage {
+class PickedImage extends PickedMedia {
   const PickedImage(this.bytes, this.contentType);
 
   final Uint8List bytes;
@@ -18,30 +43,65 @@ class PickedImage {
   final String contentType;
 }
 
-/// Device photos to Supabase Storage (docs/backend/api/uploads.md): the API
-/// signs an upload URL for a path it picks, the app uploads the bytes, then
-/// records the returned path (photo_path, cover_photo_path, attachments).
+/// A video picked on the device. It stays in its file, which is streamed
+/// when uploaded; only the JPEG poster frame is in memory.
+class PickedVideo extends PickedMedia {
+  const PickedVideo({
+    required this.path,
+    required this.thumbnail,
+    required this.durationMs,
+    required this.width,
+    required this.height,
+    required this.sizeBytes,
+  });
+
+  final String path;
+
+  /// The poster frame, uploaded as the attachment's `thumbnail_path`.
+  final PickedImage thumbnail;
+  final int durationMs;
+  final int width, height;
+  final int sizeBytes;
+
+  /// `duration_seconds` (chats.md: 1–60), in whole seconds.
+  int get durationSeconds => math.max(1, (durationMs / 1000).round());
+}
+
+/// Where chat media comes from: the camera takes a photo or records a
+/// video, the system photo picker offers both.
+enum MediaSource { photoCamera, videoCamera, library }
+
+/// Device photos and videos to Supabase Storage
+/// (docs/backend/api/uploads.md): the API signs an upload URL for a path it
+/// picks, the app uploads the file, then records the returned path
+/// (photo_path, cover_photo_path, attachments).
 abstract interface class MediaUploader {
   /// The system photo picker; null when cancelled.
   Future<PickedImage?> pickImage();
 
-  /// Chat photos: one from the camera, or up to [limit] from the system
-  /// photo picker; empty when cancelled. Videos are an open item
-  /// (architecture.md § Packages: compression and thumbnails).
-  Future<List<PickedImage>> pickImages({
-    required bool camera,
-    required int limit,
-  });
+  /// Chat media: one photo or video from the camera, or up to [limit]
+  /// photos and videos from the system photo picker; empty when cancelled.
+  /// Videos come as picked: measured, with their poster frame, not yet
+  /// compressed.
+  Future<List<PickedMedia>> pickMedia(MediaSource source, {required int limit});
+
+  /// Re-encodes [video] as an H.264 MP4 of at most 720p. Null when the
+  /// device can't.
+  Future<PickedVideo?> compressVideo(PickedVideo video);
+
+  /// Deletes the file [compressVideo] made for [video] once it's sent,
+  /// removed or refused. A picked original is never deleted.
+  void discard(PickedVideo video);
 
   /// Downloads a stored photo from its signed or public [url], e.g. the
   /// cover Host again copies into the new session; null when it can't be
   /// loaded.
   Future<PickedImage?> fetchImage(String url);
 
-  /// POST /uploads {purpose, content_type, ...fields}, then
-  /// uploadToSignedUrl. Returns the stored path.
+  /// POST /uploads {purpose, content_type, ...fields}, then the upload to
+  /// the signed URL. Returns the stored path.
   Future<String> upload(
-    PickedImage image, {
+    PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
   });
@@ -51,16 +111,31 @@ abstract interface class MediaUploader {
 /// where screens keep their bundled sample pictures.
 final mediaUploaderProvider = Provider<MediaUploader?>((ref) => null);
 
-/// [MediaUploader] on `image_picker` and `supabase_flutter`.
+const _videoExtensions = {'mp4', 'm4v', 'mov', '3gp', 'webm', 'mkv'};
+
+/// [MediaUploader] on `image_picker`, `v_video_compressor` and
+/// `supabase_flutter`.
 class LiveMediaUploader implements MediaUploader {
-  LiveMediaUploader(this._ref);
+  LiveMediaUploader(this._ref) {
+    // The package writes to app files dirs, which Android never clears:
+    // this removes what a run that ended before [discard] left there.
+    _videos.cleanupFiles(
+      deleteThumbnails: true,
+      deleteCompressedVideos: true,
+      clearCache: false,
+    );
+  }
 
   final Ref _ref;
+  final _videos = VVideoCompressor();
+
+  /// Files [compressVideo] made, which [discard] may delete.
+  final _compressed = <String>{};
 
   @override
   Future<PickedImage?> pickImage() async {
     // Downscaled and re-encoded on the device (architecture.md § Uploads:
-    // compress photos). Videos are an open item in the docs.
+    // compress photos).
     final file = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       maxWidth: 2048,
@@ -70,33 +145,106 @@ class LiveMediaUploader implements MediaUploader {
   }
 
   @override
-  Future<List<PickedImage>> pickImages({
-    required bool camera,
+  Future<List<PickedMedia>> pickMedia(
+    MediaSource source, {
     required int limit,
   }) async {
     final picker = ImagePicker();
-    final files = camera
-        ? [
-            ?await picker.pickImage(
-              source: ImageSource.camera,
-              maxWidth: 2048,
-              imageQuality: 85,
-            ),
-          ]
-        : limit < 2
-        ? [
-            ?await picker.pickImage(
-              source: ImageSource.gallery,
-              maxWidth: 2048,
-              imageQuality: 85,
-            ),
-          ]
-        : await picker.pickMultiImage(
-            maxWidth: 2048,
-            imageQuality: 85,
-            limit: limit,
-          );
-    return [for (final f in files) await _picked(f)];
+    final files = switch (source) {
+      MediaSource.photoCamera => [
+        ?await picker.pickImage(
+          source: ImageSource.camera,
+          maxWidth: 2048,
+          imageQuality: 85,
+        ),
+      ],
+      MediaSource.videoCamera => [
+        ?await picker.pickVideo(
+          source: ImageSource.camera,
+          maxDuration: const Duration(seconds: maxVideoSeconds),
+        ),
+      ],
+      MediaSource.library => await picker.pickMultipleMedia(
+        maxWidth: 2048,
+        imageQuality: 85,
+        limit: limit,
+      ),
+    };
+    return [
+      for (final f in files)
+        if (source == MediaSource.videoCamera || _isVideo(f))
+          // The picker only offers videos Android has read, so a failed
+          // probe means a broken file: it's left out.
+          ?await _video(f.path)
+        else
+          await _picked(f),
+    ];
+  }
+
+  bool _isVideo(XFile file) =>
+      file.mimeType?.startsWith('video/') ??
+      _videoExtensions.contains(file.name.split('.').last.toLowerCase());
+
+  Future<PickedVideo?> _video(String path, [PickedImage? poster]) async {
+    final info = await _videos.getVideoInfo(path);
+    // The API takes positive dimensions only; a video without them can't
+    // be read anyway.
+    if (info == null || info.width <= 0 || info.height <= 0) return null;
+    poster ??= await _poster(path);
+    if (poster == null) return null;
+    return PickedVideo(
+      path: path,
+      thumbnail: poster,
+      durationMs: info.durationMillis,
+      width: info.width,
+      height: info.height,
+      sizeBytes: info.fileSizeBytes,
+    );
+  }
+
+  /// The first frame as a JPEG of at most 720 px, kept in memory: its
+  /// file is deleted once read.
+  Future<PickedImage?> _poster(String path) async {
+    final frame = await _videos.getVideoThumbnail(
+      path,
+      const VVideoThumbnailConfig(maxWidth: 720, maxHeight: 720),
+    );
+    if (frame == null) return null;
+    final file = File(frame.thumbnailPath);
+    final bytes = await file.readAsBytes();
+    file.delete().ignore();
+    return PickedImage(bytes, 'image/jpeg');
+  }
+
+  @override
+  Future<PickedVideo?> compressVideo(PickedVideo video) async {
+    final result = await _videos.compressVideo(
+      video.path,
+      VVideoCompressionConfig.medium(
+        // The bucket takes MP4 only, so the original is kept only when it
+        // already is one and re-encoding wouldn't shrink it.
+        fallbackToOriginalIfNotSmaller: video.path.toLowerCase().endsWith(
+          '.mp4',
+        ),
+        // The package picks HEVC for 720p where the device encodes it;
+        // H.264 plays on every phone.
+        advanced: const VVideoAdvancedConfig(videoCodec: VVideoCodec.h264),
+      ),
+    );
+    if (result == null) return null;
+    final path = result.compressedFilePath;
+    // The package answers the original's path when it kept the original.
+    if (path != video.path) _compressed.add(path);
+    final compressed = await _video(path, video.thumbnail);
+    if (compressed == null) _delete(path);
+    return compressed;
+  }
+
+  @override
+  void discard(PickedVideo video) => _delete(video.path);
+
+  void _delete(String path) {
+    if (_compressed.remove(path)) File(path).delete().ignore();
   }
 
   Future<PickedImage> _picked(XFile file) async {
@@ -132,7 +280,7 @@ class LiveMediaUploader implements MediaUploader {
 
   @override
   Future<String> upload(
-    PickedImage image, {
+    PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
   }) async {
@@ -143,28 +291,75 @@ class LiveMediaUploader implements MediaUploader {
             '/uploads',
             body: {
               'purpose': purpose,
-              'content_type': image.contentType,
+              'content_type': switch (media) {
+                PickedImage(:final contentType) => contentType,
+                PickedVideo() => 'video/mp4',
+              },
               ...fields,
             },
           ),
     );
+    final bucket = json['bucket'] as String;
     final path = json['path'] as String;
-    try {
-      await Supabase.instance.client.storage
-          .from(json['bucket'] as String)
-          .uploadBinaryToSignedUrl(
-            path,
-            json['token'] as String,
-            image.bytes,
-            FileOptions(contentType: image.contentType),
+    final token = json['token'] as String;
+    switch (media) {
+      case PickedImage(:final bytes, :final contentType):
+        try {
+          await Supabase.instance.client.storage
+              .from(bucket)
+              .uploadBinaryToSignedUrl(
+                path,
+                token,
+                bytes,
+                FileOptions(contentType: contentType),
+              );
+        } on StorageException catch (e) {
+          throw TikumApiException(
+            0,
+            "Couldn't upload the photo. Try again.",
+            detail: e.message,
           );
-    } on StorageException catch (e) {
+        }
+      case PickedVideo():
+        await _uploadFile(bucket, path, token, File(media.path));
+    }
+    return path;
+  }
+
+  /// A raw `PUT` with the file streamed as the `video/mp4` body, to the
+  /// signed URL that `uploadToSignedUrl` uses. That one sends multipart and
+  /// reads the whole file into memory first.
+  Future<void> _uploadFile(
+    String bucket,
+    String path,
+    String token,
+    File file,
+  ) async {
+    final client = Supabase.instance.client;
+    final session = client.auth.currentSession;
+    try {
+      await Dio(videoUploadOptions).put<void>(
+        '${client.storage.url}/object/upload/sign/$bucket/$path',
+        queryParameters: {'token': token},
+        data: file.openRead(),
+        options: Options(
+          headers: {
+            ...client.storage.headers,
+            'apikey': Env.supabasePublishableKey,
+            if (session != null)
+              'Authorization': 'Bearer ${session.accessToken}',
+            'content-type': 'video/mp4',
+            'content-length': await file.length(),
+            'x-upsert': 'false',
+          },
+        ),
+      );
+    } on DioException catch (e) {
       throw TikumApiException(
         0,
-        "Couldn't upload the photo. Try again.",
+        "Couldn't upload the video. Try again.",
         detail: e.message,
       );
     }
-    return path;
   }
 }

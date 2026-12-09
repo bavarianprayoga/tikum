@@ -104,6 +104,7 @@ void main() {
           authProvider.overrideWith(
             () => AuthNotifier(const AuthState(signedIn: true)),
           ),
+          fixedLocation(),
         ],
         child: const TikumApp(),
       ),

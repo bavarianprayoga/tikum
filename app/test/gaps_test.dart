@@ -1,15 +1,21 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/theme.dart';
-import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/features/users/help_screen.dart';
 import 'package:tikum/features/users/terms_screen.dart';
 
+import 'test_app.dart';
+
 /// Help and Terms behind a small router, on a tall view so every row is
 /// built and on screen.
-Future<void> _pump(WidgetTester tester, String location) async {
+Future<void> _pump(
+  WidgetTester tester,
+  String location, {
+  String email = '',
+}) async {
   tester.view.physicalSize = const Size(800, 3000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -29,14 +35,12 @@ Future<void> _pump(WidgetTester tester, String location) async {
   );
   await tester.pumpWidget(
     ProviderScope(
+      overrides: [contactEmailProvider.overrideWithValue(email)],
       child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
     ),
   );
   await tester.pumpAndSettle();
 }
-
-TikumButton _button(WidgetTester tester, String label) =>
-    tester.widget<TikumButton>(find.widgetWithText(TikumButton, label));
 
 void main() {
   const payAnswer =
@@ -57,33 +61,55 @@ void main() {
     expect(find.text(payAnswer), findsOneWidget);
   });
 
-  testWidgets('Send feedback is enabled from 10 characters', (tester) async {
-    await _pump(tester, '/settings/help');
+  testWidgets('Help shows Contact us and opens a mailto link', (tester) async {
+    final launcher = installFakeLauncher();
+    await _pump(tester, '/settings/help', email: 'help@tikum.app');
 
-    expect(_button(tester, 'Send feedback').onPressed, isNull);
-
-    await tester.enterText(find.byType(TextField), 'Too short');
+    expect(find.text('Send feedback'), findsNothing);
+    expect(find.text('Tikum 1.0.0'), findsOneWidget);
+    await tester.tap(find.text('Contact us'));
     await tester.pumpAndSettle();
-    expect(_button(tester, 'Send feedback').onPressed, isNull);
 
-    await tester.enterText(find.byType(TextField), 'Please add a dark map');
-    await tester.pumpAndSettle();
-    expect(_button(tester, 'Send feedback').onPressed, isNotNull);
+    expect(launcher.launched, ['mailto:help@tikum.app']);
   });
 
-  testWidgets('Terms shows What changed and switches to Privacy', (
+  testWidgets('Contact us shows the address when no app can open it', (
+    tester,
+  ) async {
+    installFakeLauncher().failWith = PlatformException(
+      code: 'ACTIVITY_NOT_FOUND',
+    );
+    await _pump(tester, '/settings/help', email: 'help@tikum.app');
+
+    await tester.tap(find.text('Contact us'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Write to help@tikum.app'), findsOneWidget);
+  });
+
+  testWidgets('Help hides Contact us without an address', (tester) async {
+    await _pump(tester, '/settings/help');
+
+    expect(find.text('Contact us'), findsNothing);
+  });
+
+  testWidgets('Terms shows the real text without a sample notice', (
     tester,
   ) async {
     await _pump(tester, '/settings/terms');
 
-    expect(find.text('What changed'), findsOneWidget);
-    expect(find.text('Using Tikum'), findsOneWidget);
-    expect(find.text('Location'), findsNothing);
-
-    await tester.tap(find.text('Privacy'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Location'), findsOneWidget);
-    expect(find.text('Using Tikum'), findsNothing);
+    expect(find.text('Updated 8 December 2026'), findsOneWidget);
+    expect(find.text('Sample text'), findsNothing);
+    expect(find.text('What we store'), findsOneWidget);
+    expect(find.textContaining('only if you allow it'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'Other users see your name, username, photo, interests, when you '
+        "joined, your friend count, the sessions you're hosting and your "
+        'attendance record (sessions hosted and attended). Your email and '
+        'home area stay private.',
+      ),
+      findsOneWidget,
+    );
   });
 }

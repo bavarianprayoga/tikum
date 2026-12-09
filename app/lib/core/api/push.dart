@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/auth_state.dart' show authProvider;
+import '../permission_turn.dart';
 import '../providers.dart' show meProvider;
 import 'tikum_api.dart';
 
@@ -125,7 +126,8 @@ class FcmPushService implements PushService {
       FirebaseMessaging.onMessageOpenedApp.listen(openMessage),
     ]);
     try {
-      await _messaging.requestPermission();
+      // After the location dialog, if Home asked first.
+      await inPermissionTurn(_messaging.requestPermission);
       // ignore: deprecated_member_use
       final token = await _messaging.getToken();
       if (token != null) await _register(token);

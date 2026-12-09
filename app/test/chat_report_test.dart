@@ -7,6 +7,8 @@ import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
+import 'package:tikum/features/chats/media_viewer_screen.dart';
+import 'package:tikum/features/users/report_sheet.dart';
 
 import 'test_app.dart';
 
@@ -80,5 +82,73 @@ void main() {
     expect(report, isNonNegative);
     expect(block, greaterThan(report));
     expect(transport.calls[block].$3, {'user_id': 'u-nadia'});
+  });
+
+  /// Opens the viewer on [messageId]'s photo with requests recorded.
+  Future<_RecordingTransport> openViewer(
+    WidgetTester tester, {
+    required String chatId,
+    required String messageId,
+  }) async {
+    final backend = fileBackedBackend();
+    final transport = _RecordingTransport(backend);
+    final router = GoRouter(
+      initialLocation: '/media',
+      routes: [
+        GoRoute(
+          path: '/media',
+          builder: (context, state) =>
+              MediaViewerScreen(chatId: chatId, messageId: messageId),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiProvider.overrideWithValue(
+            TikumApi(backend: backend, live: transport),
+          ),
+        ],
+        child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('More options'));
+    await tester.pumpAndSettle();
+    return transport;
+  }
+
+  testWidgets("Report in the media viewer reports the photo's message", (
+    tester,
+  ) async {
+    // m-dm-raka-1: Raka's message with one photo.
+    final transport = await openViewer(
+      tester,
+      chatId: 'c-dm-raka',
+      messageId: 'm-dm-raka-1',
+    );
+    await tester.tap(find.text('Report'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report message'), findsOneWidget);
+    await tester.tap(find.text('Spam or scam'));
+    await tester.pumpAndSettle();
+    transport.calls.clear();
+    await tester.tap(find.text('Submit report'));
+    await tester.pumpAndSettle();
+
+    final report = transport.calls.singleWhere(
+      (c) => c.$1 == 'POST' && c.$2 == '/reports',
+    );
+    expect(report.$3, {'message_id': 'm-dm-raka-1', 'reason': 'spam_or_scam'});
+    expect(find.text(reportSentMessage), findsOneWidget);
+  });
+
+  testWidgets('the media viewer has no Report on your own photo', (
+    tester,
+  ) async {
+    // m-s1-5: your message with one photo.
+    await openViewer(tester, chatId: 'c-s1', messageId: 'm-s1-5');
+    expect(find.text('Save or share'), findsOneWidget);
+    expect(find.text('Report'), findsNothing);
   });
 }

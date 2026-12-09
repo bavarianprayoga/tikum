@@ -531,15 +531,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         TikumTopBar(title: 'Home', onNotifications: () {}, onProfile: () {}),
       ),
       _caption('top bar, back + past'),
-      _frame(
-        TikumTopBar(
-          title: 'Sessions',
-          onBack: () {},
-          onPast: () {},
-          onNotifications: () {},
-          onProfile: () {},
-        ),
-      ),
+      _frame(TikumTopBar(title: 'Sessions', onBack: () {}, onPast: () {})),
       _caption('page header, back'),
       _frame(TikumPageHeader(title: 'Session details', onLeading: () {})),
       _caption('page header, close with subtitle'),

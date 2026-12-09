@@ -20,10 +20,16 @@ class _FakeUploader implements MediaUploader {
   Future<PickedImage?> pickImage() async => null;
 
   @override
-  Future<List<PickedImage>> pickImages({
-    required bool camera,
+  Future<List<PickedMedia>> pickMedia(
+    MediaSource source, {
     required int limit,
   }) async => const [];
+
+  @override
+  Future<PickedVideo?> compressVideo(PickedVideo video) async => null;
+
+  @override
+  void discard(PickedVideo video) {}
 
   @override
   Future<PickedImage?> fetchImage(String url) async {
@@ -33,7 +39,7 @@ class _FakeUploader implements MediaUploader {
 
   @override
   Future<String> upload(
-    PickedImage image, {
+    PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
   }) async => throw UnimplementedError();

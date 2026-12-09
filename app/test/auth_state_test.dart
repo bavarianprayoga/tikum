@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 import 'package:tikum/core/api/tikum_api.dart'
     show
         ApiTransport,
@@ -68,11 +69,61 @@ class FakeGateway implements AuthGateway {
     if (f != null) throw f;
   }
 
+  final recovery = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get passwordRecovery => recovery.stream;
+
+  @override
+  Future<void> sendPasswordReset(
+    String email, {
+    required String redirectTo,
+  }) async {
+    calls.add('reset $email $redirectTo');
+    final f = failure;
+    if (f != null) throw f;
+  }
+
+  @override
+  Future<void> setPassword(String password) async {
+    calls.add('setPassword');
+    final f = failure;
+    if (f != null) throw f;
+  }
+
   @override
   String? metadataName = 'Dita';
 
   @override
   String? metadataUsername = 'dita.w';
+}
+
+/// Supabase's auth client with its auth events in [events] and the calls
+/// the gateway makes recorded, so no request leaves the test.
+class _StubAuth extends supabase.GoTrueClient {
+  _StubAuth() : super(url: 'http://localhost', autoRefreshToken: false);
+
+  final events = StreamController<supabase.AuthState>.broadcast();
+  final calls = <String>[];
+
+  @override
+  Stream<supabase.AuthState> get onAuthStateChange => events.stream;
+
+  @override
+  Future<void> resetPasswordForEmail(
+    String email, {
+    String? redirectTo,
+    String? captchaToken,
+  }) async => calls.add('reset $email $redirectTo');
+
+  @override
+  Future<supabase.UserResponse> updateUser(
+    supabase.UserAttributes attributes, {
+    String? emailRedirectTo,
+  }) async {
+    calls.add('updateUser ${attributes.password}');
+    return supabase.UserResponse.fromJson({});
+  }
 }
 
 /// The API stand-in: records each request, throws [failure] when set.
@@ -275,6 +326,152 @@ void main() {
     });
   });
 
+  group('password reset, with a gateway', () {
+    setUp(() {
+      gateway = FakeGateway();
+      container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(
+            () => AuthNotifier(const AuthState(), gateway),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      state(); // builds the notifier and subscribes to passwordRecovery
+    });
+
+    test('the link opens tikum://auth-callback', () async {
+      expect(await notifier().sendPasswordReset(' dio@example.com '), isNull);
+      expect(gateway.calls, ['reset dio@example.com tikum://auth-callback']);
+    });
+
+    test('a bad email or a failure says so', () async {
+      expect(await notifier().sendPasswordReset('dio'), invalidEmailMessage);
+      gateway.failure = AuthFailure.network;
+      expect(
+        await notifier().sendPasswordReset('dio@example.com'),
+        connectionErrorMessage,
+      );
+      gateway.failure = AuthFailure.unknown;
+      expect(
+        await notifier().sendPasswordReset('dio@example.com'),
+        authFailedMessage,
+      );
+    });
+
+    test('a reset link that signed in asks for a new password', () async {
+      gateway.recovery.add(null);
+      await Future<void>.delayed(Duration.zero);
+      expect(state(), const AuthState(settingPassword: true));
+    });
+
+    test('the new password follows the sign-up rule', () async {
+      gateway.recovery.add(null);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(await notifier().setNewPassword('abcdefgh'), weakPasswordMessage);
+      expect(gateway.calls, isEmpty);
+      expect(state().settingPassword, isTrue);
+
+      expect(await notifier().setNewPassword('newpass12'), isNull);
+      expect(gateway.calls, ['setPassword']);
+      expect(state(), const AuthState(signedIn: true));
+    });
+
+    test('a saved new password posts the System tab notice once', () async {
+      final transport = FakeTransport();
+      container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(
+            () => AuthNotifier(const AuthState(), gateway),
+          ),
+          apiTransportProvider.overrideWithValue(transport),
+        ],
+      );
+      addTearDown(container.dispose);
+      state();
+      gateway.recovery.add(null);
+      await Future<void>.delayed(Duration.zero);
+
+      // Refused by the rule or by Supabase Auth: no notice.
+      await notifier().setNewPassword('abcdefgh');
+      gateway.failure = AuthFailure.network;
+      await notifier().setNewPassword('newpass12');
+      expect(transport.requests, isEmpty);
+
+      gateway.failure = null;
+      expect(await notifier().setNewPassword('newpass12'), isNull);
+      expect(transport.requests, ['POST /me/password-changed']);
+      expect(state(), const AuthState(signedIn: true));
+    });
+
+    test('a failed notice still saves the new password', () async {
+      final transport = FakeTransport()
+        ..failure = const TikumApiException(404, 'Not found');
+      container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(
+            () => AuthNotifier(const AuthState(settingPassword: true), gateway),
+          ),
+          apiTransportProvider.overrideWithValue(transport),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      expect(await notifier().setNewPassword('newpass12'), isNull);
+      expect(transport.requests, ['POST /me/password-changed']);
+      expect(state(), const AuthState(signedIn: true));
+    });
+  });
+
+  group('SupabaseAuthGateway', () {
+    test('passes the reset link and the new password to Supabase', () async {
+      final auth = _StubAuth();
+      final gateway = SupabaseAuthGateway(auth);
+
+      await gateway.sendPasswordReset(
+        'dio@example.com',
+        redirectTo: authCallbackUrl,
+      );
+      await gateway.setPassword('newpass12');
+
+      expect(auth.calls, [
+        'reset dio@example.com tikum://auth-callback',
+        'updateUser newpass12',
+      ]);
+    });
+
+    test('an expired link on the auth stream is dropped, a valid one '
+        'reports passwordRecovery', () async {
+      final auth = _StubAuth();
+      final gateway = SupabaseAuthGateway(auth);
+      var recoveries = 0;
+      var ended = 0;
+      gateway.passwordRecovery.listen((_) => recoveries++);
+      gateway.sessionEnded.listen((_) => ended++);
+
+      // What supabase_flutter adds for tikum://auth-callback#error=…
+      auth.events.addError(
+        const supabase.AuthException(
+          'Email link is invalid or has expired',
+          statusCode: 'otp_expired',
+          code: 'access_denied',
+        ),
+      );
+      auth.events.add(
+        const supabase.AuthState(
+          supabase.AuthChangeEvent.passwordRecovery,
+          null,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      // An unhandled error would fail the test.
+      expect(recoveries, 1);
+      expect(ended, 0);
+    });
+  });
+
   group('on sample data (no gateway)', () {
     setUp(() {
       container = ProviderContainer();
@@ -306,6 +503,7 @@ void main() {
         (await notifier().changePassword('oldpass123', 'newpass123')).isEmpty,
         isTrue,
       );
+      expect(await notifier().sendPasswordReset('a@b.c'), isNull);
     });
   });
 }

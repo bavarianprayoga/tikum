@@ -17,6 +17,7 @@ import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
+import 'create_session_screen.dart' show sessionFieldErrors;
 import 'host_pickers.dart';
 import 'location_screens.dart' show PickedLocation;
 
@@ -356,10 +357,18 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       showTikumToast(context, 'Changes saved. Participants were notified.');
       Navigator.of(context).maybePop();
     } on TikumApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      showTikumToast(context, e.message);
+      if (mounted) _showSaveError(e);
     }
+  }
+
+  /// The toast, and `400 VALIDATION_FAILED` issues under their fields, as in
+  /// Create.
+  void _showSaveError(TikumApiException e) {
+    setState(() {
+      _saving = false;
+      _errors = sessionFieldErrors(e.issues);
+    });
+    showTikumToast(context, e.message);
   }
 
   Future<void> _reschedule(Map<String, Object?> newChanges) async {
@@ -389,9 +398,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       router.pop();
       router.pushReplacement('/session/${created.id}');
     } on TikumApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      showTikumToast(context, e.message);
+      if (mounted) _showSaveError(e);
     }
   }
 
@@ -606,6 +613,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
               tagLabel: _newTag,
               value: _category.name,
               hint: 'Choose a category',
+              errorText: e['category'],
               onTap: _pickCategory,
             ),
             if (_category.slug == 'others')
@@ -648,6 +656,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
               value: _placeName,
               hint: 'Search a place or drop a pin',
               helperText: _area.id == Area.none.id ? null : _area.nameWithCity,
+              errorText: e['location'],
               onTap: _pickLocation,
             ),
             Column(

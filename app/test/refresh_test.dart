@@ -45,6 +45,7 @@ Future<_RecordingTransport> _pumpHome(WidgetTester tester) async {
         authProvider.overrideWith(
           () => AuthNotifier(const AuthState(signedIn: true)),
         ),
+        fixedLocation(),
       ],
       child: const TikumApp(),
     ),

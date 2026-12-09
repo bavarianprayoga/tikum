@@ -28,6 +28,9 @@ abstract final class Env {
     'GOOGLE_WEB_CLIENT_ID',
   );
 
+  /// Address behind Help → Contact us. Empty: the row is hidden.
+  static const contactEmail = String.fromEnvironment('CONTACT_EMAIL');
+
   /// Whether the app signs in with Supabase and sends the routes in
   /// `liveRoutes` to the API. Needs all three values.
   static bool get live =>

@@ -37,8 +37,7 @@ Every request goes through `TikumApi` (`app/lib/core/api/tikum_api.dart`). Which
 
 Known gaps in live mode. Note these as "known gap", not as bugs:
 
-- Password reset and Google sign-in show an "isn't available yet" message.
-- Chat sends photos, not videos yet.
+- In a build without `GOOGLE_WEB_CLIENT_ID`, Continue with Google shows an "isn't available yet" message.
 - Rejecting a request, unblocking, unfriending and declining a message request have no Undo, because the API can't reverse them. Unsending a message still has Undo.
 
 ## Get the app running
@@ -57,6 +56,8 @@ There are two ways. Ask the team which one to use.
 | The location picker shows a drawing instead of a map | The map needs `MAPS_API_KEY`: in `app/env.json` for web, in `app/android/local.properties` for Android. Without it the drawing is expected. |
 | No push notifications | Push works on Android only, and the API needs `FIREBASE_SERVICE_ACCOUNT`. Allow notifications when Android 13+ asks. Without it, check the in-app Notifications screen instead. |
 | Sign-up email never arrives | Local email confirmation is off, so you're signed in straight away. |
+| Password reset email | Locally it lands in the mail testing UI (`http://127.0.0.1:54324`), not in a real inbox. The link has to open on the phone that asked for it: run `adb reverse tcp:54321 tcp:54321` and `adb reverse tcp:54324 tcp:54324`, then open `http://127.0.0.1:54324` in the phone's browser and tap the link there. On the deployed backend the email comes from the team's Gmail account, so check spam. |
+| The reset link opens a web page instead of the app | The local stack reads the allowed redirect (`tikum://auth-callback`) when it starts. Run `pnpm exec supabase stop`, then `pnpm exec supabase start`, and send a new link. |
 | You want a clean start | `pnpm exec supabase db reset` wipes the local database and reapplies the migrations and seed data. |
 
 ### Test accounts
@@ -103,7 +104,7 @@ Screens by route, so a bug report can name the file:
 
 | Route | Screen | File |
 | --- | --- | --- |
-| `/login`, `/signup`, `/reset-password` | Log in, Sign up, Reset password | `features/auth/*_screen.dart` |
+| `/login`, `/signup`, `/reset-password`, `/set-password` | Log in, Sign up, Reset password, Set new password | `features/auth/*_screen.dart` |
 | `/onboarding` | Choose interests | `features/auth/onboarding_screen.dart` |
 | `/home` | Home tab | `features/home/home_screen.dart` |
 | `/discover`, `/discover/category/:slug` | Discover, category list | `features/discover/discover_screen.dart`, `category_screen.dart` |
@@ -129,11 +130,14 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Sign up with name, username, email and password. Choose interests appears next, and Skip works.
 - [ ] A wrong password, an unknown email, a taken username and a weak password (under 8 characters, or without a letter and a number) each show a clear message, not a crash.
 - [ ] Log out (Settings), log back in: you land on Home with your data.
-- [ ] Reset password shows "Password reset isn't available yet" (known gap) instead of failing silently.
+- [ ] Log in → Forgot password? → your email → Send reset link: Log in shows "Reset link sent. Check your email." Open the email on the same phone ([Get the app running](#get-the-app-running), Password reset email) and tap the link: the app opens Set new password. A weak password is refused. A good one signs you in on Home, and it works after logging out and in again ([app-structure § Sign-in and onboarding](frontend/app-structure.md#sign-in-and-onboarding)).
+- [ ] Log out and tap the same reset link again: the app opens Reset password with "That link expired or was already used", and a new link can be sent from there.
+- [ ] Continue with Google opens the account picker and signs you in. Closing the picker does nothing.
 - [ ] Turn off Wi-Fi and data, then try to log in: a connection error appears, and the button works again afterwards.
 
 ### 2. Home and Discover
 
+- [ ] The first time Home opens, Android asks for your location. Allow it: distances are measured from where you are. Deny it: Home still loads, and distances are measured from your Home area.
 - [ ] Home shows only sections that have content ([app-structure § Home](frontend/app-structure.md#home)). With no interests, Recommended still shows popular sessions nearby.
 - [ ] Discover lists the categories with image, name and example activities. A category opens its list.
 - [ ] Each filter changes the results as described in [app-structure § Discover](frontend/app-structure.md#discover): category, date, time range, distance, area, fee, slots available. "Show sessions" applies them.
@@ -145,6 +149,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Every field follows [app-structure § Create session](frontend/app-structure.md#create-session). Try the edges: a start less than 1 hour away, a minimum above the maximum, a Split total with reserved spots, an Others session without an activity.
 - [ ] The Split total preview matches the example (Rp500k for 5–10 participants shows Rp50k–Rp100k).
 - [ ] Location picker: search a venue, drag the pin, change the area (only the 6 nearest), edit the venue details, save.
+- [ ] Use current location (the button on the map, and the row in the search) moves the pin to where you are. With location off or denied, it says "Couldn't get your location".
 - [ ] Drafts: change a field, press X, choose Save as draft. + on the bottom bar now opens the drafts sheet. Delete a draft and Undo it.
 - [ ] Create one session of each privacy: Open, Request and Friend only. Keep them for the next steps.
 
@@ -178,7 +183,9 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 - [ ] Session chat: with the chat open on both devices, messages arrive on the other one without refreshing.
 - [ ] A message from a non-friend lands in Requests with Accept, Delete and Block.
-- [ ] Photos (videos are a known gap): up to 10 items per message, a caption under the media, and the full-screen viewer with Save ([app-structure § Chat](frontend/app-structure.md#chat)).
+- [ ] Photos and videos: up to 10 items per message, a caption under the media, and the full-screen viewer with Save ([app-structure § Chat](frontend/app-structure.md#chat)).
+- [ ] Send a video of up to 1 minute, recorded or chosen. A longer one is refused. The tray shows a spinner while it's compressed, then its poster and length. In the chat, tapping it opens the viewer, which plays it.
+- [ ] In the viewer, someone else's photo or video has Report in its options, and your own has only Save or share.
 - [ ] New group chat with several friends. Members can add their own friends.
 - [ ] A cancelled or rescheduled session's chat moves to Archived and is read-only.
 
@@ -188,6 +195,8 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Chat messages never appear in Notifications, and notifications never appear in the Inbox.
 - [ ] Settings → Display: Text size and Theme change the whole app at once and stay after restarting the app.
 - [ ] Home area, the push notification toggles, Who can message me and Change password all save.
+- [ ] Android Settings → Apps → tikum → Notifications lists five notification channels (Android may call them categories): Session updates, Reminders, Invitations, Messages, Recommendations.
+- [ ] Settings → Help & feedback → Contact us opens your mail app addressed to the team. Without a mail app, a message shows the address instead. A build without `CONTACT_EMAIL` has no Contact us row.
 
 ### Checks on every screen
 
