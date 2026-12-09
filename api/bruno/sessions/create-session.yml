@@ -69,7 +69,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Publishes a session: [`POST /sessions`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#post-sessions), response object [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session). Run **Account → Create my profile** first. The body is the contract example with `start_time` and `end_time` set by the pre-request script (three days ahead), an ASCII `place_id`, and `area_id: 46`: Pondok Jaya (`36.74.03.1004` in the seed), the nearest area to the pin (**Reference data → List nearby areas**). The contract's `1520` isn't a seeded id. The response's `id` is stored in the runtime variable `sessionId` for the next requests.
+  Publishes a session: [`POST /sessions`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#post-sessions), response object [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session). Run **Account → Create my profile** first. The body is the contract example with `start_time` and `end_time` set by the pre-request script (three days ahead), an ASCII `place_id`, and `area_id: 46`: Pondok Jaya (`36.74.03.1004`), the nearest area to the pin (**Reference data → List nearby areas**). The contract's `1520` is another area here. The response's `id` is stored in the runtime variable `sessionId` for the next requests.
 
   | Status | `code` | When |
   | --- | --- | --- |

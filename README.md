@@ -17,7 +17,7 @@ Android app for finding participants and organising shared activities.
 ├── supabase/            Supabase CLI project
 │   ├── config.jsonc     Local stack configuration
 │   ├── migrations/      SQL migrations: the single source of truth for the database schema
-│   └── seed.sql         Reference and sample data, applied by `supabase db reset`
+│   └── seed.sql         Sample data, applied by `supabase db reset`
 ├── docs/                Engineering documentation: API contract, data model, architecture
 ├── .github/workflows/   CI (API lint/test/build; the Docker image, pushed to GHCR from main; database types, integration and e2e tests; Flutter analyze/test)
 ├── compose.yaml         The deployed API: api/Dockerfile, configured by api/.env.production

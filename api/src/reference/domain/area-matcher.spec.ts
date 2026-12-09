@@ -5,6 +5,7 @@ const CITIES: City[] = [
   { name: 'Tangerang', type: 'kabupaten' },
   { name: 'Tangerang Selatan', type: 'kota' },
   { name: 'Jakarta Selatan', type: 'kota' },
+  { name: 'Kepulauan Seribu', type: 'kabupaten' },
 ];
 
 describe('AreaMatcher', () => {
@@ -33,6 +34,19 @@ describe('AreaMatcher', () => {
         expect(AreaMatcher.findCity(name, CITIES)).toEqual({
           name: 'Jakarta Selatan',
           type: 'kota',
+        });
+    });
+
+    it('accepts Kabupaten Administrasi and Kab. Adm. for Kepulauan Seribu', () => {
+      // Google's level 2 there, checked on 9 Dec 2026.
+      for (const name of [
+        'Kabupaten Administrasi Kepulauan Seribu',
+        'Kab. Adm. Kepulauan Seribu',
+        'Kabupaten Kepulauan Seribu',
+      ])
+        expect(AreaMatcher.findCity(name, CITIES)).toEqual({
+          name: 'Kepulauan Seribu',
+          type: 'kabupaten',
         });
     });
 
