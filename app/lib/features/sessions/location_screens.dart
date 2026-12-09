@@ -461,16 +461,15 @@ class HomeAreaMapScreen extends ConsumerStatefulWidget {
 class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
   GoogleMapController? _map;
   late GeoPoint _center;
-  Area? _area;
 
-  /// Counts lookups, so an answer that comes after a newer one is dropped.
-  int _lookups = 0;
+  /// The spot whose areas are shown: [_center] once the map stops. Only
+  /// its lookup is watched, so earlier spots' answers are dropped.
+  late GeoPoint _pin;
 
   @override
   void initState() {
     super.initState();
-    _center = ref.read(currentLocationProvider) ?? _defaultPoint;
-    _lookUp(_center);
+    _center = _pin = ref.read(currentLocationProvider) ?? _defaultPoint;
   }
 
   @override
@@ -479,17 +478,7 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
     super.dispose();
   }
 
-  Future<void> _lookUp(GeoPoint point) async {
-    final lookup = ++_lookups;
-    try {
-      final areas = await ref.read(areasNearbyProvider(point).future);
-      if (mounted && lookup == _lookups) {
-        setState(() => _area = areas.firstOrNull);
-      }
-    } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, e.message);
-    }
-  }
+  void _lookUp(GeoPoint point) => setState(() => _pin = point);
 
   /// Without Google Maps (no key) the camera doesn't move, so the spot is
   /// looked up here instead of on the camera stop.
@@ -534,7 +523,13 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final area = _area;
+    final nearby = areasNearbyProvider(_pin);
+    ref.listen(nearby, (_, next) {
+      if (next.error case final TikumApiException e) {
+        showTikumToast(context, e.message);
+      }
+    });
+    final area = ref.watch(nearby).value?.firstOrNull;
     final muted13 = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     return Scaffold(
@@ -625,11 +620,7 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
                                 : '${area.district}, ${area.city}',
                             style: TikumText.title18Bold,
                           ),
-                          Text(
-                            'Used for distance when location is off. Only '
-                            'the area is saved, not the spot.',
-                            style: muted13,
-                          ),
+                          Text('Only the area is saved.', style: muted13),
                           const SizedBox(height: 10),
                           TikumButton(
                             label: 'Set as home area',
