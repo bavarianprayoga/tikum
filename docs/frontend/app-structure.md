@@ -27,7 +27,7 @@ Each kind of information has exactly one place.
 | Your tickets | The next two sessions the user hosts, joined or asked to join that haven't ended, as ticket rows with the day on the stub, other than the one under Happening now: a preview of the Sessions tab. Before there are any, a blank ticket with Explore sessions. |
 | Browse by category | One small ticket per category; tapping one opens it in Discover. |
 | Recommended | Sessions in the user's interest categories. Without interests (skipped at onboarding), the interests banner instead. |
-| Friends' sessions | Sessions a friend hosts or joined. While the user has no friends, a Find friends card instead. |
+| Friends' sessions | Sessions a friend hosts or joined. While the user has no friends, a Find friends card instead, which opens Add friends. |
 | From hosts you've joined | New sessions by hosts whose sessions the user joined before, also when they aren't friends. |
 | Popular near you | Last: popular sessions nearby as ticket rows, up to 5, leaving out Recommended's sessions, so Home is never empty. |
 
@@ -101,7 +101,7 @@ Maps show the Google logo. The area can only be changed to one of the 6 nearest 
 - **Messages:** a Message requests row on top while requests wait, then direct messages, group chats and session chats. Archived session chats sit in an Archived section at the bottom.
 - **New message:** search your friends by name or username, or New group chat with several friends at once. Group chats don't belong to a session, and members can add their friends.
 - **Message requests** (opened from that row): messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
-- **Friends:** friend requests (Decline, Accept), then all friends with their next session and a chat button. Profile → Friends shows the same list.
+- **Friends:** friend requests (Decline, Accept), then all friends with their next session and a chat button. The friend count on Profile opens this tab.
 - A media message without a caption is previewed as "Photo", "Video" or "N items".
 - A system message is previewed without names: "You joined the session" for the user's own, "Someone joined the session" for others.
 
@@ -174,10 +174,10 @@ Data: [chats.md](../backend/api/chats.md).
 
 ## Profile and friends
 
-- **Own profile** with Edit profile: name, username, photo, interests.
+- **Own profile** with Edit profile: name, username, photo, interests. The friend count opens [Social → Friends](#social).
 - **Other user's profile:** attendance ("attended 12 of 13"), the friend button, Report and Block.
 - **Friend button:** Add friend → Requested (tap again to cancel the request); Accept request when the other person sent one; Friends, which opens an "Unfriend Raka?" dialog. Unfriending, declining and cancelling aren't announced to the other person.
-- **Friends page:** search, Friend requests (Decline, Accept), and all friends with their next session. + opens Add friends: search by name or username, and People from your sessions, each with Add (Requested once sent).
+- **Add friends** (from Social → Friends, or Find friends on Home): search by name or username, and People from your sessions, each with Add (Requested once sent).
 
 Data: [social.md](../backend/api/social.md).
 
