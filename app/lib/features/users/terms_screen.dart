@@ -14,8 +14,9 @@ const List<(String, String)> _terms = [
   (
     'Your account',
     'You sign in with email or Google. Other users see your name, username, '
-        'photo, interests, friend count and attendance record (sessions hosted '
-        'and attended). Your email and home area stay private.',
+        'photo, interests, when you joined, your friend count, the sessions '
+        "you're hosting and your attendance record (sessions hosted and "
+        'attended). Your email and home area stay private.',
   ),
   (
     'What we store',
