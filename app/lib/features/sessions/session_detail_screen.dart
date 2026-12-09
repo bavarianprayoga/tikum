@@ -414,7 +414,9 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
 
     return TikumDialog(
       title: 'Leave ${s.name}?',
-      body: s.isRequestPrivacy
+      body: s.isPastDeadline
+          ? 'Leaving now counts as an absence on your attendance record.'
+          : s.isRequestPrivacy
           ? "You'd need to request again to rejoin."
           : "You can join again before the deadline if there's space.",
       cancelLabel: 'Stay',

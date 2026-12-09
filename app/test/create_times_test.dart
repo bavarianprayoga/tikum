@@ -169,13 +169,6 @@ void main() {
       final transport = await _openCreate(tester, '/create/new');
       // The default start, tomorrow 19:00, is 23.5 hours away.
       expect(_deadlineField('1 hour before start'), findsOneWidget);
-      expect(
-        find.text(
-          'Default: 24 hours before the start for a session at least '
-          '48 hours away, else 1 hour.',
-        ),
-        findsOneWidget,
-      );
 
       await _pickStartDay(tester, '17');
 

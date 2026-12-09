@@ -6,6 +6,7 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/features/sessions/edit_session_screen.dart';
+import 'package:tikum/features/sessions/host_pickers.dart';
 
 import 'test_app.dart';
 
@@ -93,6 +94,84 @@ void main() {
         );
       });
     }
+  });
+
+  // s19's deadline is 1 hour before the start; 24 hours moves it earlier
+  // (sessions.md § Published sessions).
+  testWidgets('an earlier deadline creates a new session', (tester) async {
+    final api = await _pumpEdit(tester, 's19');
+    final field = find.widgetWithText(HostPickerField, 'Confirmation deadline');
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('24 hours before start'));
+    await tester.pumpAndSettle();
+    expect(find.text(_newSessionHint), findsOneWidget);
+
+    await _save(tester);
+    await tester.tap(find.text('Create new session'));
+    await tester.pumpAndSettle();
+
+    final old = await _get(api, 's19');
+    expect(old.status, 'rescheduled');
+    final created = await _get(api, old.rescheduledTo!.id);
+    expect(
+      created.confirmationDeadline,
+      created.startTime.subtract(const Duration(hours: 24)),
+    );
+  });
+
+  // The session is live, so a stray back tap must not lose the edits
+  // (app-structure.md § Edit session).
+  testWidgets('back with unsaved edits asks "Discard changes?"', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1236, 2751);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(fileBackedApi())],
+        child: MaterialApp(
+          theme: tikumTheme(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const EditSessionScreen(sessionId: 's19'),
+                ),
+              ),
+              child: const Text('Open edit'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open edit'));
+    await tester.pumpAndSettle();
+
+    // No edits: back just closes.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Open edit'), findsOneWidget);
+
+    await tester.tap(find.text('Open edit'));
+    await tester.pumpAndSettle();
+    await _type(tester, 'Session name', 'Coffee Tasting');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsNothing);
+    expect(find.text('Coffee Tasting'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open edit'), findsOneWidget);
   });
 
   testWidgets('a lower price, more spots and more reserved save in place', (

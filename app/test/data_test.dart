@@ -946,6 +946,7 @@ void main() {
           {'reserved_slots': 0},
           {'start_time': '2025-11-23T10:00:00+07:00'},
           {'fee_type': 'split_total', 'fee_amount': 240000},
+          {'confirmation_deadline': '2025-11-21T10:00:00+07:00'},
         ]) {
           await expectLater(
             edit(body),

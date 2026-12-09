@@ -985,9 +985,6 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
           SessionPickerField(
             label: 'Confirmation deadline',
             value: _deadlineLabel(_deadlineHoursOrDefault),
-            helperText:
-                'Default: 24 hours before the start for a session at least '
-                '48 hours away, else 1 hour.',
             errorText: _errors['deadline'],
             onTap: _pickDeadline,
           ),

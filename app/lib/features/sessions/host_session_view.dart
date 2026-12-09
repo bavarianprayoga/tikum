@@ -204,10 +204,12 @@ class HostSessionView extends ConsumerWidget {
   }
 }
 
-/// From the start until 48 hours after the end, as the API allows
-/// (app-structure.md § Manage participants).
+/// A confirmed or finished session, from the start until 48 hours after the
+/// end, as the API allows (`Session.attendanceWindowOpen`). An open session at
+/// its start is about to be auto-cancelled.
 bool _isAttendanceOpen(Session s) =>
-    (s.isOngoing || s.isEnded) &&
+    (s.status == 'confirmed' || s.status == 'finished') &&
+    !s.now.isBefore(s.startTime) &&
     !s.now.isAfter(s.endTime.add(const Duration(hours: 48)));
 
 /// After the confirmation deadline, not started, and fewer people (joined +

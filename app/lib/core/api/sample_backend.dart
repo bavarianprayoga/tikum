@@ -1686,6 +1686,7 @@ class SampleBackend {
       'max_participants' || 'reserved_slots' => n(after) < n(before),
       'min_participants' =>
         n(after) > n(before) || after['fee_type'] == 'split_total',
+      'confirmation_deadline' => _t(after[key]).isBefore(_t(before[key])),
       _ => _newSessionColumns.contains(key),
     };
   }
@@ -1709,7 +1710,8 @@ class SampleBackend {
   ///
   /// Creates a new session copied from the old one with
   /// rescheduled_from_id, marks the old one rescheduled, and invites every
-  /// previous participant except the host (source reschedule).
+  /// previous participant except the host, and every pending invitee
+  /// (source reschedule).
   _Row _reschedule(String id, _Row body) {
     final old = _hostRow(id);
     _checkActive(old);
@@ -1751,11 +1753,16 @@ class SampleBackend {
     _validateForPublish(row);
 
     old['status'] = 'rescheduled';
+    final pending = [
+      for (final inv in _invitations)
+        if (inv['session_id'] == id && inv['status'] == 'pending')
+          inv['user_id'] as String,
+    ];
     _expirePendingInvitations(id);
     _sessions.add(row);
     _addHostParticipation(row);
     final newId = row['id'] as String;
-    for (final userId in _joinedUserIds(id)) {
+    for (final userId in {..._joinedUserIds(id), ...pending}) {
       if (userId == old['host_id']) continue;
       _invitations.add({
         'id': 'inv-new-${_nextId++}',
@@ -1848,7 +1855,7 @@ class SampleBackend {
         code: 'VALIDATION_FAILED',
       );
     }
-    if (row['status'] == 'draft' || _isInactive(row)) {
+    if (row['status'] != 'confirmed' && row['status'] != 'finished') {
       throw const TikumApiException(
         409,
         "This session didn't take place.",
