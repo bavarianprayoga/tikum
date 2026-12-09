@@ -97,11 +97,11 @@ Maps show the Google logo. The area can only be changed to one of the 6 nearest 
 
 ## Social
 
-- Two tabs: Messages and Friends (with the number of pending friend requests). The search hint and the top-right button follow the tab: Search chats and New message, or Search friends and Add friends.
+- Two tabs: Messages and Friends (with the number of pending friend requests). The search hint and the top-right button follow the tab: Search chats and New message, or Search friends and people and Add friends.
 - **Messages:** a Message requests row on top while requests wait, then direct messages, group chats and session chats. Archived session chats sit in an Archived section at the bottom.
 - **New message:** search your friends by name or username, or New group chat with several friends at once. Group chats don't belong to a session, and members can add their friends.
 - **Message requests** (opened from that row): messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
-- **Friends:** friend requests (Decline, Accept), then all friends with their next session and a chat button. The friend count on Profile opens the same list as a page of its own, so Back returns to Profile.
+- **Friends:** friend requests (Decline, Accept), then all friends with their next session and a chat button. From two characters, the search also lists People: everyone else who matches by username or name (GET /users), each with Add, Requested or Accept, as on Add friends. The friend count on Profile opens the same list as a page of its own, so Back returns to Profile.
 - A media message without a caption is previewed as "Photo", "Video" or "N items".
 - A system message is previewed without names: "You joined the session" for the user's own, "Someone joined the session" for others.
 
@@ -177,7 +177,7 @@ Data: [chats.md](../backend/api/chats.md).
 - **Own profile** with Edit profile: name, username, photo, interests. The friend count opens the Friends page.
 - **Other user's profile:** attendance ("attended 12 of 13"), the friend button, Report and Block.
 - **Friend button:** Add friend → Requested (tap again to cancel the request); Accept request when the other person sent one; Friends, which opens an "Unfriend Raka?" dialog. Unfriending, declining and cancelling aren't announced to the other person.
-- **Friends page** (from the friend count on Profile): search, then the same list as [Social → Friends](#social), with + for Add friends. Back returns to Profile.
+- **Friends page** (from the friend count on Profile): search, then the same list as [Social → Friends](#social), People search included, with + for Add friends. Back returns to Profile.
 - **Add friends** (from Social → Friends, the Friends page, or Find friends on Home): search by name or username, and People from your sessions, each with Add (Requested once sent).
 
 Data: [social.md](../backend/api/social.md).

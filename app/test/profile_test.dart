@@ -110,7 +110,7 @@ void main() {
     await tester.tap(find.textContaining('friend'));
     await tester.pumpAndSettle();
     expect(find.byType(FriendsScreen), findsOneWidget);
-    expect(find.text('Search friends'), findsOneWidget);
+    expect(find.text('Search friends and people'), findsOneWidget);
 
     // The header's Back, then the system Back, both land on Profile.
     await tester.tap(find.bySemanticsLabel('Back'));

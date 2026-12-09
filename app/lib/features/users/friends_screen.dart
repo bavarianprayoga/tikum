@@ -14,6 +14,7 @@ import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
 import '../chats/chat_navigation.dart';
 import '../participants/participant_avatars.dart';
+import 'add_friends_screen.dart';
 import 'user_widgets.dart';
 
 /// Friends ('/friends', Figma 2d), pushed over Profile from its friend
@@ -47,7 +48,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           TikumSearchField(
-            hint: 'Search friends',
+            hint: 'Search friends and people',
             onChanged: (v) => setState(() => _query = v),
           ),
           ...friendsListChildren(context, ref, _query),
@@ -58,8 +59,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
 }
 
 /// Pending friend requests with Decline / Accept, then all friends with a
-/// chat button, both filtered by [query] (name or @username). A row opens
-/// the person's profile.
+/// chat button, both filtered by [query] (name or @username). From 2
+/// characters, [_people] adds everyone else who matches; "All friends"
+/// then shows only when a friend matches. A row opens the person's profile.
 List<Widget> friendsListChildren(
   BuildContext context,
   WidgetRef ref,
@@ -86,11 +88,21 @@ List<Widget> friendsListChildren(
   );
 
   final friendsAsync = ref.watch(friendsListProvider);
+  final allRequests =
+      ref.watch(friendRequestsProvider).value ?? const <Friendship>[];
   final requests = [
-    for (final r in ref.watch(friendRequestsProvider).value ?? const [])
+    for (final r in allRequests)
       if (matches(r.user.name, r.user.username)) r,
   ];
   final friends = friendsAsync.value;
+  final shown = friends == null
+      ? null
+      : [
+          for (final f in friends)
+            if (matches(f.user.name, f.user.username)) f,
+        ];
+  // 2+ characters: also everyone else GET /users?q= finds.
+  final searching = userSearchQuery(query) != null;
 
   final children = <Widget>[
     if (requests.isNotEmpty) ...[
@@ -126,33 +138,24 @@ List<Widget> friendsListChildren(
           ),
         ),
     ],
-    const SizedBox(height: 20),
-    const TikumSectionTitle('All friends'),
-    const SizedBox(height: 4),
+    // While searching, the section only shows when a friend matches.
+    if (!searching || shown == null || shown.isNotEmpty) ...[
+      const SizedBox(height: 20),
+      const TikumSectionTitle('All friends'),
+      const SizedBox(height: 4),
+    ],
   ];
 
-  if (friends == null) {
+  if (shown == null) {
     children.add(
       friendsAsync.hasError
           ? const TikumEmptyState(
               icon: TikumIcons.alert,
               title: "Couldn't load your friends",
             )
-          : const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
-              child: Center(
-                child: CircularProgressIndicator(color: TikumColors.accent),
-              ),
-            ),
+          : _loading,
     );
-    return children;
-  }
-
-  final shown = [
-    for (final f in friends)
-      if (matches(f.user.name, f.user.username)) f,
-  ];
-  if (shown.isEmpty) {
+  } else if (shown.isEmpty && !searching) {
     children.add(
       TikumEmptyState(
         icon: TikumIcons.users,
@@ -162,7 +165,7 @@ List<Widget> friendsListChildren(
       ),
     );
   }
-  for (final f in shown) {
+  for (final f in shown ?? const <Friendship>[]) {
     final user = f.user;
     children.add(
       TappableRow(
@@ -182,5 +185,64 @@ List<Widget> friendsListChildren(
       ),
     );
   }
+  if (searching) {
+    children.addAll(
+      _people(
+        ref,
+        query.trim(),
+        requesterIds: {for (final r in allRequests) r.user.id},
+        foundAny: requests.isNotEmpty || (shown?.isNotEmpty ?? false),
+      ),
+    );
+  }
   return children;
+}
+
+const _loading = Padding(
+  padding: EdgeInsets.symmetric(vertical: 32),
+  child: Center(child: CircularProgressIndicator(color: TikumColors.accent)),
+);
+
+/// People: what GET /users?q= finds besides friends and people whose
+/// request is already under Friend requests ([requesterIds]), each with
+/// Add / Requested / Accept ([PersonRow]).
+List<Widget> _people(
+  WidgetRef ref,
+  String query, {
+  required Set<String> requesterIds,
+  required bool foundAny,
+}) {
+  final async = ref.watch(userSearchProvider(query));
+  final people = async.value;
+  final children = <Widget>[
+    const SizedBox(height: 20),
+    const TikumSectionTitle('People'),
+    const SizedBox(height: 4),
+  ];
+  if (people == null) {
+    children.add(
+      async.hasError
+          ? const TikumEmptyState(
+              icon: TikumIcons.alert,
+              title: "Couldn't load people",
+            )
+          : _loading,
+    );
+    return children;
+  }
+  final others = [
+    for (final e in people)
+      if (!e.isFriend && !requesterIds.contains(e.id)) e,
+  ];
+  if (others.isEmpty) {
+    children.add(
+      TikumEmptyState(
+        icon: TikumIcons.users,
+        title: foundAny
+            ? 'No one else matches "$query"'
+            : 'No one matches "$query"',
+      ),
+    );
+  }
+  return [...children, for (final e in others) PersonRow(e)];
 }

@@ -30,8 +30,9 @@ final socialSegmentProvider = NotifierProvider<SocialSegmentNotifier, int>(
 
 /// Social tab ('/inbox'): search and a Messages · Friends switch. Messages
 /// is the chat list sorted by last message, with a "Message requests" row
-/// on top and an "Archived" section; Friends is [friendsListChildren]. The
-/// search hint and the top-right button follow the switch.
+/// on top and an "Archived" section; Friends is [friendsListChildren], whose
+/// search also finds people who aren't friends yet. The search hint and the
+/// top-right button follow the switch.
 class InboxScreen extends ConsumerStatefulWidget {
   const InboxScreen({super.key});
 
@@ -262,7 +263,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         ref
           ..invalidate(chatRequestsProvider)
           ..invalidate(friendRequestsProvider)
-          ..invalidate(friendsListProvider);
+          ..invalidate(friendsListProvider)
+          ..invalidate(userSearchProvider);
         return ref.refresh(chatsProvider.future);
       },
       child: ListView(
@@ -275,7 +277,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 child: TikumSearchField(
                   // A new field per side, so the other side's text doesn't carry.
                   key: ValueKey(segment),
-                  hint: onMessages ? 'Search chats' : 'Search friends',
+                  hint: onMessages
+                      ? 'Search chats'
+                      : 'Search friends and people',
                   onChanged: (value) => setState(() => _query = value),
                 ),
               ),

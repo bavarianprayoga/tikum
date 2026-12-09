@@ -123,12 +123,62 @@ void main() {
     await tester.tap(find.text('Friends'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Search friends'), findsOneWidget);
+    expect(find.text('Search friends and people'), findsOneWidget);
     expect(find.text('Message requests'), findsNothing);
     // Nadia's pending request (f-5), then Raka among the accepted friends.
     expect(find.byKey(const ValueKey('friend-request-f-5')), findsOneWidget);
     expect(find.text('Accept'), findsOneWidget);
     expect(find.byKey(const ValueKey('friend-u-raka')), findsOneWidget);
+    expect(find.text('People'), findsNothing);
+  });
+
+  testWidgets('Friends search finds other people; Add sends a request', (
+    tester,
+  ) async {
+    await _pump(tester, '/inbox');
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'andre');
+    await tester.pumpAndSettle();
+
+    // Andre isn't a friend: no friends section, just People.
+    expect(find.text('All friends'), findsNothing);
+    expect(find.text('People'), findsOneWidget);
+    final andre = find.byKey(const ValueKey('person-u-andre'));
+    expect(andre, findsOneWidget);
+
+    await tester.tap(find.descendant(of: andre, matching: find.text('Add')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Friend request sent'), findsOneWidget);
+    expect(
+      find.descendant(of: andre, matching: find.text('Requested')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Friends search lists friends and requests only once', (
+    tester,
+  ) async {
+    await _pump(tester, '/inbox');
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'raka');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friend-u-raka')), findsOneWidget);
+    expect(find.byKey(const ValueKey('person-u-raka')), findsNothing);
+    expect(find.text('No one else matches "raka"'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'nadia');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friend-request-f-5')), findsOneWidget);
+    expect(find.byKey(const ValueKey('person-u-nadia')), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await tester.pumpAndSettle();
+    expect(find.text('No one matches "zzz"'), findsOneWidget);
   });
 
   testWidgets('the archived Karaoke Night chat is read-only', (tester) async {

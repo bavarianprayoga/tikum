@@ -26,73 +26,6 @@ class AddFriendsScreen extends ConsumerStatefulWidget {
 class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
   String _query = '';
 
-  /// Our pending request with [userId], from GET /friends?status=outgoing
-  /// and ?status=incoming (search results only carry `is_friend`).
-  Friendship? _pendingWith(String userId) {
-    for (final f in [
-      ...?ref.watch(outgoingFriendRequestsProvider).value,
-      ...?ref.watch(friendRequestsProvider).value,
-    ]) {
-      if (f.user.id == userId) return f;
-    }
-    return null;
-  }
-
-  Future<void> _onButton(UserListEntry e, Friendship? pending) async {
-    final social = ref.read(socialActionsProvider);
-    final name = e.user.firstName;
-    if (pending != null && pending.isOutgoing) {
-      if (!await confirmCancelFriendRequest(context, name) || !mounted) return;
-      await runWithToast(
-        context,
-        () => social.declineOrRemoveFriend(pending.id),
-        message: 'Friend request cancelled',
-      );
-      return;
-    }
-    if (pending != null) {
-      await runWithToast(
-        context,
-        () => social.acceptFriend(pending.id),
-        message: 'You and $name are now friends',
-      );
-      return;
-    }
-    await runWithToast(
-      context,
-      () => social.sendFriendRequest(e.id),
-      message: 'Friend request sent',
-    );
-  }
-
-  Widget _row(UserListEntry e) {
-    final pending = e.isFriend ? null : _pendingWith(e.id);
-    final String label;
-    if (e.isFriend) {
-      label = 'Friends';
-    } else if (pending != null && pending.isOutgoing) {
-      label = 'Requested';
-    } else if (pending != null) {
-      label = 'Accept';
-    } else {
-      label = 'Add';
-    }
-    return TappableRow(
-      key: ValueKey('person-${e.id}'),
-      onTap: () => openUserProfile(context, e.id),
-      child: TikumUserRow(
-        initials: e.user.initials,
-        avatarColor: avatarColorFor(e.id),
-        name: e.user.name,
-        subtitle: e.subtitle,
-        trailing: RowButton(
-          label: label,
-          onPressed: e.isFriend ? null : () => _onButton(e, pending),
-        ),
-      ),
-    );
-  }
-
   List<Widget> _list(
     AsyncValue<List<UserListEntry>> async, {
     required String emptyTitle,
@@ -117,7 +50,7 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
     if (people.isEmpty) {
       return [TikumEmptyState(icon: TikumIcons.users, title: emptyTitle)];
     }
-    return [for (final e in people) _row(e)];
+    return [for (final e in people) PersonRow(e)];
   }
 
   @override
@@ -149,6 +82,90 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// A person from GET /users or GET /users/suggestions, on Add friends and
+/// in the Friends search: Add, Requested (tap to cancel), Accept, or a
+/// disabled Friends. A tap opens the profile.
+class PersonRow extends ConsumerWidget {
+  PersonRow(this.entry) : super(key: ValueKey('person-${entry.id}'));
+
+  final UserListEntry entry;
+
+  /// Our pending request with the person, from GET /friends?status=outgoing
+  /// and ?status=incoming (search results only carry `is_friend`).
+  Friendship? _pending(WidgetRef ref) {
+    for (final f in [
+      ...?ref.watch(outgoingFriendRequestsProvider).value,
+      ...?ref.watch(friendRequestsProvider).value,
+    ]) {
+      if (f.user.id == entry.id) return f;
+    }
+    return null;
+  }
+
+  Future<void> _onButton(
+    BuildContext context,
+    WidgetRef ref,
+    Friendship? pending,
+  ) async {
+    final social = ref.read(socialActionsProvider);
+    final name = entry.user.firstName;
+    if (pending != null && pending.isOutgoing) {
+      if (!await confirmCancelFriendRequest(context, name) ||
+          !context.mounted) {
+        return;
+      }
+      await runWithToast(
+        context,
+        () => social.declineOrRemoveFriend(pending.id),
+        message: 'Friend request cancelled',
+      );
+      return;
+    }
+    if (pending != null) {
+      await runWithToast(
+        context,
+        () => social.acceptFriend(pending.id),
+        message: 'You and $name are now friends',
+      );
+      return;
+    }
+    await runWithToast(
+      context,
+      () => social.sendFriendRequest(entry.id),
+      message: 'Friend request sent',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final e = entry;
+    final pending = e.isFriend ? null : _pending(ref);
+    final String label;
+    if (e.isFriend) {
+      label = 'Friends';
+    } else if (pending != null && pending.isOutgoing) {
+      label = 'Requested';
+    } else if (pending != null) {
+      label = 'Accept';
+    } else {
+      label = 'Add';
+    }
+    return TappableRow(
+      onTap: () => openUserProfile(context, e.id),
+      child: TikumUserRow(
+        initials: e.user.initials,
+        avatarColor: avatarColorFor(e.id),
+        name: e.user.name,
+        subtitle: e.subtitle,
+        trailing: RowButton(
+          label: label,
+          onPressed: e.isFriend ? null : () => _onButton(context, ref, pending),
+        ),
       ),
     );
   }
