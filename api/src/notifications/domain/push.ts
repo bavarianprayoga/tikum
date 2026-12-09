@@ -178,7 +178,7 @@ export interface PushedChatMessage {
  * The messages of a chat message, one per token (notifications.md § Chat
  * messages): titled with the room's name or, in a direct room, the sender's;
  * the body names the sender outside direct rooms. Media without a caption
- * reads "Photo", "Video" or "N items" (app-structure.md § Inbox), and the
+ * reads "Photo", "Video" or "N items" (app-structure.md § Social), and the
  * message opening a request reads "Kevin wants to send you a message". A
  * long text is clipped to `MAX_BODY_BYTES`.
  */

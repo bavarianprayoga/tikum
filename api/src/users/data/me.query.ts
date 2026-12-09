@@ -76,8 +76,8 @@ export class MeQuery {
           // The feed's rule: a blocked actor's notifications don't count (social.md § Blocks apply everywhere).
           .where((w) => w.not(blockedEitherWay('n.actor_id', userId)))
           .as('unread_notification_count'),
-        // Rooms of the Messages tab with an unread message, and the Requests
-        // tab's rooms: the predicates of GET /chats and ChatRoom's
+        // Rooms of Social → Messages with an unread message, and the pending
+        // message requests: the predicates of GET /chats and ChatRoom's
         // `unread_count` (chats/data/chat.query.ts).
         eb
           .selectFrom('chat_members as m')

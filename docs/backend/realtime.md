@@ -1,6 +1,6 @@
 # Realtime
 
-New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.36, UC-08 step 6). Nothing else is realtime in v1. Lists (Inbox, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
+New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.36, UC-08 step 6). Nothing else is realtime in v1. Lists (Social, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
 
 Push (FCM) covers closed apps only and can't carry chat on its own: it stores nothing, Android may delay or reorder deliveries, and a message is limited to 4 KB ([FCM: message options](https://firebase.google.com/docs/cloud-messaging/concept-options)). The database is the source of truth for messages, and a tapped push opens the chat, which loads from the API.
 
@@ -76,7 +76,7 @@ In v1 the payload is only a signal, and every event is handled the same way. On 
 2. `GET /v1/chats/{room}`, for the members and read receipts.
 3. `GET /v1/chats/{room}/messages`, every page, as [Message](api/objects.md#message) objects with sender profiles and attachments.
 
-The Inbox lists are refreshed too. New messages, system messages, attachments and unsends all appear through that reload. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. An unsent message drops out of the list. The sender's own message comes back as an event too, so its app reloads once after the `POST` and once more on the event.
+The Social tab's lists are refreshed too. New messages, system messages, attachments and unsends all appear through that reload. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. An unsent message drops out of the list. The sender's own message comes back as an event too, so its app reloads once after the `POST` and once more on the event.
 
 The API's `after={last_known_id}` parameter ([chats.md § GET /chats/{id}/messages](api/chats.md#get-chatsidmessages)) would fetch only the newer messages. v1 doesn't use it.
 

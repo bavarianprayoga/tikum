@@ -33,7 +33,7 @@ void main() {
   // (tab, top-bar title, text in the body)
   const tabs = [
     ('Discover', 'Discover', 'Browse categories'),
-    ('Inbox', 'Inbox', 'Search chats'),
+    ('Social', 'Social', 'Search chats'),
     ('Sessions', 'Sessions', 'Today'),
     ('Home', _greeting, 'Happening now'),
   ];
@@ -96,7 +96,7 @@ void main() {
   });
 
   // Figma 5a, 7a, 8a: only Home has Notifications and Profile.
-  for (final tab in ['Discover', 'Inbox', 'Sessions']) {
+  for (final tab in ['Discover', 'Social', 'Sessions']) {
     testWidgets('the $tab top bar has no bell or avatar', (tester) async {
       await pumpTikumApp(tester);
 

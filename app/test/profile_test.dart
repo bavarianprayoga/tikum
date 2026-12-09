@@ -102,6 +102,30 @@ void main() {
     expect(find.text('You and Nadia are now friends'), findsOneWidget);
   });
 
+  testWidgets('the friend count on Profile opens Friends, Back returns', (
+    tester,
+  ) async {
+    await _pump(tester, '/profile');
+
+    await tester.tap(find.textContaining('friend'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FriendsScreen), findsOneWidget);
+    expect(find.text('Search friends and people'), findsOneWidget);
+
+    // The header's Back, then the system Back, both land on Profile.
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FriendsScreen), findsNothing);
+    expect(find.byType(ProfileScreen), findsOneWidget);
+
+    await tester.tap(find.textContaining('friend'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(FriendsScreen), findsNothing);
+    expect(find.byType(ProfileScreen), findsOneWidget);
+  });
+
   testWidgets("Raka's profile shows 18 of 18 and Report Raka", (tester) async {
     await _pump(tester, '/user/u-raka');
 

@@ -18,8 +18,8 @@ import 'user_widgets.dart';
 const String profileSavedMessage = 'Profile saved';
 
 /// My profile (Figma 2a): profile pass, interests and the sessions I host.
-/// The header's settings icon opens Settings; the friends stat opens
-/// Friends.
+/// The header's settings icon opens Settings; the friends stat pushes
+/// Friends, so Back comes back here.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 

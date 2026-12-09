@@ -11,11 +11,28 @@ import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
+import '../../core/widgets/labels.dart';
 import '../participants/participant_avatars.dart';
+import '../users/friends_screen.dart';
 
-/// Inbox tab (Figma 7a Messages, 7b Requests): search, compose, the chat
-/// list sorted by last message with an "Archived" section, and message
-/// requests with Block / Delete / Accept.
+/// The Social tab's side: 0 Messages, 1 Friends. A provider, not widget
+/// state, so other screens can open the tab on Friends.
+class SocialSegmentNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void select(int segment) => state = segment;
+}
+
+final socialSegmentProvider = NotifierProvider<SocialSegmentNotifier, int>(
+  SocialSegmentNotifier.new,
+);
+
+/// Social tab ('/inbox'): search and a Messages · Friends switch. Messages
+/// is the chat list sorted by last message, with a "Message requests" row
+/// on top and an "Archived" section; Friends is [friendsListChildren], whose
+/// search also finds people who aren't friends yet. The search hint and the
+/// top-right button follow the switch.
 class InboxScreen extends ConsumerStatefulWidget {
   const InboxScreen({super.key});
 
@@ -24,68 +41,12 @@ class InboxScreen extends ConsumerStatefulWidget {
 }
 
 class _InboxScreenState extends ConsumerState<InboxScreen> {
-  int _segment = 0;
   String _query = '';
 
   bool _matches(String text) =>
       text.toLowerCase().contains(_query.trim().toLowerCase());
 
   void _open(ChatRoom c) => context.push('/chat/${c.id}');
-
-  // ------------------------------------------------------------ requests
-
-  Future<void> _delete(ChatRoom c) async {
-    final actions = ref.read(chatActionsProvider);
-    try {
-      // Declining is final (chats.md § PATCH /chats/{id}): no Undo.
-      await actions.respondToRequest(c.id, false);
-      if (!mounted) return;
-      showTikumToast(context, 'Message request deleted');
-    } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, e.message);
-    }
-  }
-
-  Future<void> _accept(ChatRoom c) async {
-    try {
-      await ref.read(chatActionsProvider).respondToRequest(c.id, true);
-      if (!mounted) return;
-      setState(() => _segment = 0);
-      _open(c);
-    } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, e.message);
-    }
-  }
-
-  void _confirmBlock(ChatRoom c) {
-    final name = c.request?.sender.firstName ?? c.title;
-    showTikumDialog<void>(
-      context,
-      builder: (dialogContext) => TikumDialog(
-        title: 'Block $name?',
-        body: "They can't message you or see your sessions.",
-        confirmLabel: 'Block',
-        onConfirm: () async {
-          Navigator.of(dialogContext).pop();
-          final userId = c.request?.sender.id ?? c.otherUser?.id;
-          if (userId == null) return;
-          try {
-            await ref.read(socialActionsProvider).block(userId);
-          } on TikumApiException catch (e) {
-            if (mounted) showTikumToast(context, e.message);
-            return;
-          }
-          // Their pending request goes with the block.
-          try {
-            await ref.read(chatActionsProvider).respondToRequest(c.id, false);
-          } on TikumApiException catch (_) {
-            // Already answered.
-          }
-          if (mounted) showTikumToast(context, '$name blocked');
-        },
-      ),
-    );
-  }
 
   // ------------------------------------------------------------ rows
 
@@ -143,15 +104,102 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     );
   }
 
+  /// "Message requests · From Andre and Nadia" row that opens
+  /// '/message-requests'. Shown only while requests are waiting.
+  Widget _requestsRow(List<ChatRoom> requests) {
+    final names = [
+      for (final c in requests.take(2)) c.request?.sender.firstName ?? c.title,
+    ];
+    final more = requests.length - names.length;
+    final from = more > 0
+        ? 'From ${names.join(', ')} and $more more'
+        : 'From ${names.join(' and ')}';
+    final colors = context.colors;
+    void open() => context.push('/message-requests');
+
+    return Semantics(
+      button: true,
+      label: 'Message requests. $from. ${requests.length} waiting',
+      onTap: open,
+      excludeSemantics: true,
+      child: Material(
+        color: colors.canvas,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(14)),
+          side: BorderSide(color: colors.borderStrong),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: open,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: colors.surfaceMuted,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const TikumIcon(TikumIcons.mail, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      const Text('Message requests', style: TikumText.title16),
+                      Text(
+                        from,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TikumText.body14.copyWith(
+                          color: colors.inkMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TikumBadge(requests.length),
+                const SizedBox(width: 4),
+                TikumIcon(
+                  TikumIcons.chevronRight,
+                  size: 20,
+                  color: colors.inkSubtle,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _loading() => const Padding(
     padding: EdgeInsets.symmetric(vertical: 32),
     child: Center(child: CircularProgressIndicator(color: TikumColors.accent)),
   );
 
-  List<Widget> _messages(AsyncValue<List<ChatRoom>> async, String meId) {
+  List<Widget> _messages(
+    AsyncValue<List<ChatRoom>> async,
+    List<ChatRoom> requests,
+    String meId,
+  ) {
+    final top = [
+      if (requests.isNotEmpty) ...[
+        _requestsRow(requests),
+        const SizedBox(height: 8),
+      ],
+    ];
     final chats = async.value;
     if (chats == null) {
       return [
+        ...top,
         if (async.hasError)
           const TikumEmptyState(
             icon: TikumIcons.alert,
@@ -170,6 +218,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final archived = shown.where((c) => c.isArchived).toList();
     if (shown.isEmpty) {
       return [
+        ...top,
         TikumEmptyState(
           icon: TikumIcons.chat,
           title: _query.trim().isEmpty
@@ -182,6 +231,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       ];
     }
     return [
+      ...top,
       for (final c in active) ...[_row(c, meId), const SizedBox(height: 8)],
       if (archived.isNotEmpty) ...[
         const SizedBox(height: 12),
@@ -195,68 +245,26 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     ];
   }
 
-  List<Widget> _requests(AsyncValue<List<ChatRoom>> async) {
-    final requests = async.value;
-    if (requests == null) {
-      return [
-        if (async.hasError)
-          const TikumEmptyState(
-            icon: TikumIcons.alert,
-            title: "Couldn't load your message requests",
-          )
-        else
-          _loading(),
-      ];
-    }
-    final shown = [
-      for (final c in requests)
-        if (_query.trim().isEmpty ||
-            _matches(c.title) ||
-            _matches(c.request?.message ?? ''))
-          c,
-    ];
-    return [
-      Text(
-        "Senders won't know you've read their message until you reply.",
-        style: TikumText.body13.copyWith(color: context.colors.inkMuted),
-      ),
-      const SizedBox(height: 12),
-      if (shown.isEmpty)
-        const TikumEmptyState(
-          icon: TikumIcons.mail,
-          title: 'No message requests',
-          body: "Messages from people who aren't your friends show up here.",
-        ),
-      for (final c in shown) ...[
-        TikumRequestCard(
-          key: ValueKey('request-${c.id}'),
-          name: c.request?.sender.name ?? c.title,
-          initials: c.request?.sender.initials ?? initialsOf(c.title),
-          avatarColor: avatarColorFor(c.request?.sender.id ?? c.id),
-          attendedText: c.request?.attendedText ?? '',
-          time: chatAgoLabel(c.lastMessageAt ?? c.createdAt),
-          message: c.request?.message ?? c.preview,
-          contextLine: c.request?.context,
-          onBlock: () => _confirmBlock(c),
-          onDelete: () => _delete(c),
-          onAccept: () => _accept(c),
-        ),
-        const SizedBox(height: 8),
-      ],
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     final chats = ref.watch(chatsProvider);
-    final requests = ref.watch(chatRequestsProvider);
+    final requests = ref.watch(chatRequestsProvider).value ?? const [];
     final meId = ref.watch(meProvider).value?.id ?? '';
-    final requestCount = requests.value?.length ?? 0;
+    final friendRequestCount =
+        ref.watch(friendRequestsProvider).value?.length ?? 0;
+    final segment = ref.watch(socialSegmentProvider);
+    final onMessages = segment == 0;
+    // The search field is new per side, so its text goes with the switch.
+    ref.listen(socialSegmentProvider, (_, _) => setState(() => _query = ''));
 
     // Pull to refresh (architecture.md § Data freshness).
     return RefreshIndicator(
       onRefresh: () {
-        ref.invalidate(chatRequestsProvider);
+        ref
+          ..invalidate(chatRequestsProvider)
+          ..invalidate(friendRequestsProvider)
+          ..invalidate(friendsListProvider)
+          ..invalidate(userSearchProvider);
         return ref.refresh(chatsProvider.future);
       },
       child: ListView(
@@ -267,30 +275,41 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             children: [
               Expanded(
                 child: TikumSearchField(
-                  hint: 'Search chats',
+                  // A new field per side, so the other side's text doesn't carry.
+                  key: ValueKey(segment),
+                  hint: onMessages
+                      ? 'Search chats'
+                      : 'Search friends and people',
                   onChanged: (value) => setState(() => _query = value),
                 ),
               ),
               const SizedBox(width: 4),
-              TikumIconButton(
-                icon: TikumIcons.compose,
-                semanticLabel: 'New message',
-                onPressed: () => context.push('/new-message'),
-              ),
+              if (onMessages)
+                TikumIconButton(
+                  icon: TikumIcons.compose,
+                  semanticLabel: 'New message',
+                  onPressed: () => context.push('/new-message'),
+                )
+              else
+                TikumIconButton(
+                  icon: TikumIcons.userPlus,
+                  semanticLabel: 'Add friends',
+                  onPressed: () => context.push('/friends/add'),
+                ),
             ],
           ),
           const SizedBox(height: 12),
           TikumSegmentedControl(
-            segments: const ['Messages', 'Requests'],
-            selectedIndex: _segment,
-            badges: [null, requestCount > 0 ? requestCount : null],
-            onChanged: (i) => setState(() => _segment = i),
+            segments: const ['Messages', 'Friends'],
+            selectedIndex: segment,
+            badges: [null, friendRequestCount > 0 ? friendRequestCount : null],
+            onChanged: ref.read(socialSegmentProvider.notifier).select,
           ),
-          const SizedBox(height: 12),
-          if (_segment == 0)
-            ..._messages(chats, meId)
-          else
-            ..._requests(requests),
+          if (onMessages) ...[
+            const SizedBox(height: 12),
+            ..._messages(chats, requests, meId),
+          ] else
+            ...friendsListChildren(context, ref, _query),
         ],
       ),
     );

@@ -12,10 +12,10 @@ The UI says "session" everywhere, including the Sessions tab. "Activity" names o
 
 | Element | Contents |
 | --- | --- |
-| Bottom bar | Home, Discover, Create, Inbox, Sessions. While notifications are unread, the Home icon shows a dot, so they're noticed from the other tabs. |
+| Bottom bar | Home, Discover, Create, Social, Sessions. While notifications are unread, the Home icon shows a dot, so they're noticed from the other tabs. |
 | Top bar | Home only: Profile and Notifications (with the unread badge). The other tabs and their sub-screens show their title and their own actions. |
 | Notifications | Three tabs ([api/notifications.md](../backend/api/notifications.md)). **Sessions:** invitations, approvals, changes, cancellations and reminders; items that need an answer are grouped under "Needs your action". **Friends:** friend requests (Decline, Accept) and accepted requests. **System:** account and safety notices (report reviewed, password changed, message request removed, terms updated). |
-| Inbox | Messages only. Notifications never appear in the Inbox, and chat messages never appear in Notifications ([notifications.md § Chat messages](../backend/notifications.md#chat-messages)). |
+| Social | Messages and friends. Notifications never appear in Social, and chat messages never appear in Notifications ([notifications.md § Chat messages](../backend/notifications.md#chat-messages)). |
 
 Each kind of information has exactly one place.
 
@@ -27,7 +27,7 @@ Each kind of information has exactly one place.
 | Your tickets | The next two sessions the user hosts, joined or asked to join that haven't ended, as ticket rows with the day on the stub, other than the one under Happening now: a preview of the Sessions tab. Before there are any, a blank ticket with Explore sessions. |
 | Browse by category | One small ticket per category; tapping one opens it in Discover. |
 | Recommended | Sessions in the user's interest categories. Without interests (skipped at onboarding), the interests banner instead. |
-| Friends' sessions | Sessions a friend hosts or joined. While the user has no friends, a Find friends card instead. |
+| Friends' sessions | Sessions a friend hosts or joined. While the user has no friends, a Find friends card instead, which opens Add friends. |
 | From hosts you've joined | New sessions by hosts whose sessions the user joined before, also when they aren't friends. |
 | Popular near you | Last: popular sessions nearby as ticket rows, up to 5, leaving out Recommended's sessions, so Home is never empty. |
 
@@ -95,12 +95,13 @@ On an ended session the user hosted, the main button is Host again. It opens Cre
 
 Maps show the Google logo. The area can only be changed to one of the 6 nearest the pin, never searched country-wide, so a venue can't be saved in an area far from its pin ([sessions.md § POST /sessions](../backend/api/sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)). On a published session, a new location is an important change ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)).
 
-## Inbox
+## Social
 
-- Two tabs: Messages and Requests (with an unread count).
-- **Messages:** direct messages, group chats and session chats. Archived session chats sit in an Archived section at the bottom.
+- Two tabs: Messages and Friends (with the number of pending friend requests). The search hint and the top-right button follow the tab: Search chats and New message, or Search friends and people and Add friends.
+- **Messages:** a Message requests row on top while requests wait, then direct messages, group chats and session chats. Archived session chats sit in an Archived section at the bottom.
 - **New message:** search your friends by name or username, or New group chat with several friends at once. Group chats don't belong to a session, and members can add their friends.
-- **Requests:** messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
+- **Message requests** (opened from that row): messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
+- **Friends:** friend requests (Decline, Accept), then all friends with their next session and a chat button. From two characters, the search also lists People: everyone else who matches by username or name (GET /users), each with Add, Requested or Accept, as on Add friends. The friend count on Profile opens the same list as a page of its own, so Back returns to Profile.
 - A media message without a caption is previewed as "Photo", "Video" or "N items".
 - A system message is previewed without names: "You joined the session" for the user's own, "Someone joined the session" for others.
 
@@ -149,7 +150,7 @@ A reschedule and an important edit both leave the old session with status `resch
 | Old session: line under the date | Rescheduled to Fri 21 Nov | Replaced by a new session |
 | New session: link back | Rescheduled from Sat 8 Nov › | Replaces an earlier session › |
 | Archived chat banner | Karaoke Night was rescheduled to Fri 21 Nov. | Sunday Badminton was replaced by a new session. |
-| Inbox Archived row | Read-only · moved to a new session | Read-only · moved to a new session |
+| Social Archived row | Read-only · moved to a new session | Read-only · moved to a new session |
 
 The banner of a replaced session says what changed, e.g. "Dimas changed the venue to GOR Cilandak." (`replacement_changes`). Both versions offer View new session; participants also get View chat (read-only), as on a cancelled session. The invitation text follows the same rule ([notifications.md § Content templates](../backend/notifications.md#content-templates)).
 
@@ -173,10 +174,11 @@ Data: [chats.md](../backend/api/chats.md).
 
 ## Profile and friends
 
-- **Own profile** with Edit profile: name, username, photo, interests.
+- **Own profile** with Edit profile: name, username, photo, interests. The friend count opens the Friends page.
 - **Other user's profile:** attendance ("attended 12 of 13"), the friend button, Report and Block.
 - **Friend button:** Add friend → Requested (tap again to cancel the request); Accept request when the other person sent one; Friends, which opens an "Unfriend Raka?" dialog. Unfriending, declining and cancelling aren't announced to the other person.
-- **Friends page:** search, Friend requests (Decline, Accept), and all friends with their next session. + opens Add friends: search by name or username, and People from your sessions, each with Add (Requested once sent).
+- **Friends page** (from the friend count on Profile): search, then the same list as [Social → Friends](#social), People search included, with + for Add friends. Back returns to Profile.
+- **Add friends** (from Social → Friends, the Friends page, or Find friends on Home): search by name or username, and People from your sessions, each with Add (Requested once sent).
 
 Data: [social.md](../backend/api/social.md).
 

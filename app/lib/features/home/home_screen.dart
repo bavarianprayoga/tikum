@@ -402,7 +402,7 @@ class _FindFriends extends StatelessWidget {
                   variant: TikumButtonVariant.secondary,
                   size: TikumButtonSize.small,
                   expand: false,
-                  onPressed: () => context.push('/friends'),
+                  onPressed: () => context.push('/friends/add'),
                 ),
               ],
             ),
