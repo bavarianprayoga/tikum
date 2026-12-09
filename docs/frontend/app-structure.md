@@ -118,6 +118,7 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 | --- | --- |
 | Location | Venue, then the address, kecamatan, city · distance, and the host's location note. Tapping it opens Google Maps: at the place for a searched venue (`place_id`), at the coordinates for a dropped pin ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)). |
 | Slots | Joined of maximum, reserved spots included: "4/6 joined · incl. 1 reserved · min 4". |
+| Host | "Hosted by Raka" with the host's attendance and hosting record. Tapping it opens their profile. |
 | Participants | Avatars and a caption ("You, Raka and 6 others"). Tapping opens the participant list for anyone who can see the session: the joined people, host first with a Host tag, each with their attendance record, a Message button and their profile on tap, then the reserved spots. The host's list is [Manage participants](#manage-participants), which adds requests and Invite friends. |
 | Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
 | Join | Join and Request to join open a confirmation page first, for free and paid sessions alike: the date and time, the venue, the fee (for Split total, the range and the share once you join) and a confirm button. After the host rejects a request, the page says "Raka declined your request" instead of offering Request to join; an invitation from the host still lets the user join. |

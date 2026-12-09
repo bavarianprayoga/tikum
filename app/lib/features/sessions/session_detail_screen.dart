@@ -18,7 +18,7 @@ import '../../core/widgets/labels.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
 import '../users/report_sheet.dart';
-import '../users/user_widgets.dart' show TappableRow;
+import '../users/user_widgets.dart' show TappableRow, openUserProfile;
 import 'host_session_view.dart';
 import 'location_screens.dart' show sessionLocationRow;
 
@@ -587,7 +587,7 @@ class _SessionDetailBody extends ConsumerWidget {
         spacing: 14,
         children: [
           ..._topNotices(context, s, v, replacement),
-          _ticket(s, v),
+          _ticket(context, s, v),
           TikumFeeSummary(
             label: feeSummaryLabel(s),
             amount: feeSummaryAmount(s),
@@ -821,7 +821,7 @@ class _SessionDetailBody extends ConsumerWidget {
     return [?notice];
   }
 
-  Widget _ticket(Session s, _View v) {
+  Widget _ticket(BuildContext context, Session s, _View v) {
     return TikumSessionTicket(
       categoryName: s.categoryLabel,
       categoryColor: TikumColors.category(s.category.slug),
@@ -840,6 +840,7 @@ class _SessionDetailBody extends ConsumerWidget {
           icon: TikumIcons.user,
           title: hostedByLabel(s),
           detail: hostStatsLabel(s),
+          onTap: s.isHost ? null : () => openUserProfile(context, s.host.id),
         ),
       ],
       filled: s.takenCount,

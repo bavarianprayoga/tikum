@@ -468,33 +468,52 @@ void main() {
     });
   });
 
+  /// The session page on a router with the participant list and a stand-in
+  /// profile page, which shows "profile <id>".
+  Future<void> pumpRouted(WidgetTester tester, String id) async {
+    final router = GoRouter(
+      initialLocation: '/session/$id',
+      routes: [
+        GoRoute(
+          path: '/session/:id',
+          builder: (context, state) =>
+              SessionDetailScreen(sessionId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/session/:id/participants',
+          builder: (context, state) =>
+              ManageParticipantsScreen(sessionId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/user/:id',
+          builder: (context, state) =>
+              Text('profile ${state.pathParameters['id']}'),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(_testApi())],
+        child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('s4: tapping the host opens their profile', (tester) async {
+    await pumpRouted(tester, 's4');
+
+    await tester.ensureVisible(find.text('Hosted by Tika'));
+    await tester.tap(find.text('Hosted by Tika'));
+    await tester.pumpAndSettle();
+    expect(find.text('profile u-tika'), findsOneWidget);
+  });
+
   // participation.md § GET /sessions/{id}/participants: `joined` is for
   // anyone who can see the session, not only the host.
   group('participant list', () {
     Future<void> openList(WidgetTester tester, String id) async {
-      final router = GoRouter(
-        initialLocation: '/session/$id',
-        routes: [
-          GoRoute(
-            path: '/session/:id',
-            builder: (context, state) =>
-                SessionDetailScreen(sessionId: state.pathParameters['id']!),
-          ),
-          GoRoute(
-            path: '/session/:id/participants',
-            builder: (context, state) => ManageParticipantsScreen(
-              sessionId: state.pathParameters['id']!,
-            ),
-          ),
-        ],
-      );
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [apiProvider.overrideWithValue(_testApi())],
-          child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await pumpRouted(tester, id);
       // The label is followed by the section's own text (title, count,
       // caption), which screen readers read with it.
       final section = find.bySemanticsLabel(RegExp('^See all participants'));
