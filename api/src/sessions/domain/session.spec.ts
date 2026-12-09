@@ -309,10 +309,6 @@ describe('Session', () => {
       ['a fee_amount decrease', { feeAmount: 400000 }],
       ['a switch to free', { feeType: 'free', feeAmount: 0 }],
       ['a reserved_slots increase up to available_slots', { reservedSlots: 7 }],
-      [
-        'a confirmation_deadline before it passed',
-        { confirmationDeadline: at(40) },
-      ],
       ['unchanged values', { ...OPEN, confirmationDeadline: at(47) }],
     ])('saves %s as regular', (_case, patch) => {
       const session = stored();
@@ -342,6 +338,11 @@ describe('Session', () => {
         ['min_participants'],
       ],
       ['a reserved_slots decrease', { reservedSlots: 0 }, ['reserved_slots']],
+      [
+        'an earlier confirmation_deadline',
+        { confirmationDeadline: at(40) },
+        ['confirmation_deadline'],
+      ],
       [
         'the venue and time fields',
         {
@@ -394,12 +395,21 @@ describe('Session', () => {
       );
     });
 
+    it('saves a later confirmation_deadline before it passed as regular', () => {
+      const session = stored({ confirmationDeadline: at(24) });
+      expect(
+        importantFields(session, { confirmationDeadline: at(40) }),
+      ).toEqual([]);
+      expect(session.toState().confirmationDeadline).toEqual(at(40));
+    });
+
     it('refuses a deadline change once the deadline passed, but not other regular edits', () => {
-      const late = { ...RULES, now: at(47.5) };
+      const late = { ...RULES, now: at(30) };
+      const session = () => stored({ confirmationDeadline: at(24) });
       expect(() =>
-        stored().update({ confirmationDeadline: at(46) }, late),
+        session().update({ confirmationDeadline: at(40) }, late),
       ).toThrow(DeadlinePassed);
-      expect(() => stored().update({ name: 'Renamed' }, late)).not.toThrow();
+      expect(() => session().update({ name: 'Renamed' }, late)).not.toThrow();
     });
 
     it('confirms an open session past its deadline when an edit reaches the minimum', () => {
@@ -429,7 +439,10 @@ describe('Session', () => {
         deadlineMoved: false,
       });
       expect(
-        stored().update({ confirmationDeadline: at(40) }, RULES),
+        stored({ confirmationDeadline: at(24) }).update(
+          { confirmationDeadline: at(40) },
+          RULES,
+        ),
       ).toMatchObject({ changed: true, deadlineMoved: true });
       expect(
         stored().update({ reservedSlots: 2 }, { ...RULES, now: at(47.5) }),
@@ -438,12 +451,16 @@ describe('Session', () => {
 
     it('sets the default deadline for the time left when an edit sends null', () => {
       const deadline = (now: Date) => {
-        const session = stored();
+        const session = stored({ confirmationDeadline: at(10) });
         session.update({ confirmationDeadline: null }, { ...RULES, now });
         return session.toState().confirmationDeadline;
       };
       expect(deadline(NOW)).toEqual(at(24));
       expect(deadline(at(1))).toEqual(at(47));
+      // A default earlier than the stored deadline is an earlier deadline.
+      expect(importantFields(stored(), { confirmationDeadline: null })).toEqual(
+        ['confirmation_deadline'],
+      );
     });
 
     it.each([

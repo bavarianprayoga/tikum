@@ -63,7 +63,10 @@ export class SessionJobsService implements OnApplicationBootstrap {
       if (outcome === null) return;
       if (outcome !== 'already_confirmed')
         await this.sessions.update(trx, session);
-      const requesters = await this.sessions.expirePending(trx, session.id);
+      const { requesters, invitees } = await this.sessions.expirePending(
+        trx,
+        session.id,
+      );
       const notice = { session: session.toNotice(), actorId: null };
       await this.notifications.notify(
         trx,
@@ -79,7 +82,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
           );
           return;
         case 'cancelled':
-          await this.cancelBySystem(trx, session);
+          await this.cancelBySystem(trx, session, invitees);
           return;
         case 'under_minimum':
           await this.notifications.notify(
@@ -103,7 +106,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
       ))!;
       if (!session.cancelAtStart(new Date(data.expected_at))) return;
       await this.sessions.update(trx, session);
-      await this.cancelBySystem(trx, session);
+      await this.cancelBySystem(trx, session, []);
     });
   }
 
@@ -167,10 +170,20 @@ export class SessionJobsService implements OnApplicationBootstrap {
   /**
    * A system cancellation (`cancel_reason = 'under_minimum'`): the chat is
    * archived without a system message, and the joined participants, the host
-   * among them, and any remaining requesters get `session_cancelled`.
+   * among them, any remaining requesters and the pending invitees get
+   * `session_cancelled`. `expiredInvitees`: those whose invitation the
+   * deadline job expired just before.
    */
-  private async cancelBySystem(trx: Executor, session: Session) {
-    const requesters = await this.sessions.close(trx, session, null);
+  private async cancelBySystem(
+    trx: Executor,
+    session: Session,
+    expiredInvitees: readonly string[],
+  ) {
+    const { requesters, invitees } = await this.sessions.close(
+      trx,
+      session,
+      null,
+    );
     const joined = await this.sessions.participantIds(
       trx,
       session.id,
@@ -184,7 +197,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
         session: session.toNotice(),
         actorId: null,
       },
-      [...joined, ...requesters],
+      [...joined, ...requesters, ...expiredInvitees, ...invitees],
     );
   }
 }

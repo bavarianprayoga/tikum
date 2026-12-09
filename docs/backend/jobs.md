@@ -106,16 +106,16 @@ Delivery jobs check the notification or message row, and skip it when it's gone 
 Tabel 3.39 ("Pemeriksaan tenggat konfirmasi"). Request expiry runs first, in the same transaction, so the minimum check counts the final participants: the deadline is when the count becomes final. At `confirmation_deadline`, for a session in `open`:
 
 1. Pending participations become `expired`. Each requester gets `request_expired`.
-2. Pending invitations become `expired` (no notification).
+2. Pending invitations become `expired`. Their invitees are told only if the session is auto-cancelled below (`session_cancelled`): an invitee hears of a cancellation or a reschedule, not of the other changes.
 3. Then, with `filled = joined_count + reserved_slots`:
 
 | Condition | Result | Notifications |
 | --- | --- | --- |
 | `filled ≥ min_participants` | `status = confirmed` | Joined participants and host: `session_updated` ("… is confirmed") |
-| below minimum, `auto_cancel = true` | `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message ([chats.md § System messages](api/chats.md#system-messages)) | Joined participants and host: `session_cancelled` |
+| below minimum, `auto_cancel = true` | `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message ([chats.md § System messages](api/chats.md#system-messages)) | Joined participants, host and the invitees of step 2: `session_cancelled` |
 | below minimum, `auto_cancel = false` | stays `open` | Host: `under_minimum` (needs action: reschedule or cancel; with no action by the start, [`session-start`](#session-start) cancels) |
 
-After the deadline nobody can join ([participation.md](api/participation.md)), so `filled` only rises through the host's regular edits (more `reserved_slots`, a lower `min_participants`). Participants can still leave until the start, which lowers it; a `confirmed` session stays `confirmed` ([participation.md § POST /sessions/{id}/leave](api/participation.md#post-sessionsidleave)). A regular edit on an `open` session after its deadline that brings `filled` to the minimum confirms the session in the same transaction. The joined participants then get the confirmation `session_updated` instead of the edit's, and the host, who made the edit, gets none. If that edit lands before the deadline job runs (the job is retrying, or the edit came within the polling interval), the job finds the session `confirmed` and runs steps 1 and 2 only, so the pending requests still expire.
+After the deadline nobody can join ([participation.md](api/participation.md)), so `filled` only rises through the host's regular edits (more `reserved_slots`, a lower `min_participants`). Participants can still leave until the start, as an absence on their attendance record, which lowers it; a `confirmed` session stays `confirmed` ([participation.md § POST /sessions/{id}/leave](api/participation.md#post-sessionsidleave)). A regular edit on an `open` session after its deadline that brings `filled` to the minimum confirms the session in the same transaction. The joined participants then get the confirmation `session_updated` instead of the edit's, and the host, who made the edit, gets none. If that edit lands before the deadline job runs (the job is retrying, or the edit came within the polling interval), the job finds the session `confirmed` and runs steps 1 and 2 only, so the pending requests still expire.
 
 ### `session-start`
 

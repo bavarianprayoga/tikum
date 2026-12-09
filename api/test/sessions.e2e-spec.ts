@@ -767,6 +767,7 @@ describe('Sessions (e2e)', () => {
       const host = await onboarded();
       const requester = await onboarded();
       const joined = await onboarded();
+      const invitee = await onboarded();
       const session = await create(host);
       await db
         .insertInto('participations')
@@ -789,7 +790,7 @@ describe('Sessions (e2e)', () => {
         .insertInto('invitations')
         .values({
           session_id: session.id,
-          user_id: requester.id,
+          user_id: invitee.id,
           source: 'friend',
           status: 'pending',
         })
@@ -852,9 +853,10 @@ describe('Sessions (e2e)', () => {
         },
       ]);
 
-      // Joined participants and the former requester; not the host, who acted.
+      // Joined participants, the former requester and the former invitee;
+      // not the host, who acted.
       await expect(notificationsOf(session.id)).resolves.toEqual(
-        [requester, joined]
+        [requester, joined, invitee]
           .map((u) => ({
             user_id: u.id,
             actor_id: host.id,
@@ -1090,6 +1092,31 @@ describe('Sessions (e2e)', () => {
       await expect(deliveryJobs(session.id)).resolves.toEqual(delivered);
     });
 
+    it('shows an invitee their invitation as expired after the deadline', async () => {
+      const { session, data } = await pastDeadline({ min_participants: 2 });
+      const guest = await onboarded();
+      await db
+        .insertInto('invitations')
+        .values({
+          session_id: session.id,
+          user_id: guest.id,
+          source: 'friend',
+          status: 'pending',
+        })
+        .execute();
+      await jobs.confirmationDeadline(data);
+
+      await as(guest)
+        .get(`/v1/sessions/${session.id}`)
+        .expect(200)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({
+            status: 'confirmed',
+            my_invitation: { status: 'expired' },
+          }),
+        );
+    });
+
     it('only expires requests when an edit confirmed the session before the deadline job ran', async () => {
       const { requester, session, data } = await pastDeadline({
         min_participants: 2,
@@ -1132,6 +1159,16 @@ describe('Sessions (e2e)', () => {
       const { host, joined, session, data } = await pastDeadline({
         auto_cancel: true,
       });
+      const invitee = await onboarded();
+      await db
+        .insertInto('invitations')
+        .values({
+          session_id: session.id,
+          user_id: invitee.id,
+          source: 'friend',
+          status: 'pending',
+        })
+        .execute();
       await jobs.confirmationDeadline(data);
 
       await expect(statusOf(session.id)).resolves.toEqual({
@@ -1155,9 +1192,10 @@ describe('Sessions (e2e)', () => {
       const cancelled = (await notificationsOf(session.id)).filter(
         (n) => n.type === 'session_cancelled',
       );
+      // The invitee whose invitation the deadline expired is told too.
       expect(cancelled).toEqual(
         byUser(
-          [host, joined].map((u) => ({
+          [host, joined, invitee].map((u) => ({
             user_id: u.id,
             actor_id: null,
             type: 'session_cancelled',
@@ -1969,6 +2007,25 @@ describe('Sessions (e2e)', () => {
           .expect(({ body }) =>
             expect(body.my_participation_status).toBe('left'),
           );
+        // A leave from the deadline on is an absence, which counts once the
+        // session goes ahead.
+        await expect(participationOf(late.id, joined)).resolves.toMatchObject([
+          { status: 'left', attended: false },
+        ]);
+        const record = async () =>
+          (await as(joined).get('/v1/me').expect(200)).body as {
+            attended_count: number;
+            attendance_recorded_count: number;
+          };
+        await expect(record()).resolves.toMatchObject({
+          attended_count: 0,
+          attendance_recorded_count: 0,
+        });
+        await setSession(late.id, { status: 'confirmed' });
+        await expect(record()).resolves.toMatchObject({
+          attended_count: 0,
+          attendance_recorded_count: 1,
+        });
       });
     });
 
@@ -2083,8 +2140,14 @@ describe('Sessions (e2e)', () => {
         ])
           await setSession((await create(host)).id, values);
         // As a participant elsewhere: attended 1 of 2 recorded; unrecorded
-        // and the host's own marks don't count.
-        for (const attended of [true, false, null]) {
+        // marks, the host's own marks and a late leave's absence on a
+        // session that was then cancelled don't count.
+        for (const [attended, status] of [
+          [true, 'finished'],
+          [false, 'confirmed'],
+          [null, 'finished'],
+          [false, 'cancelled'],
+        ] as const) {
           const elsewhere = await create(other);
           await participate(elsewhere.id, host, 'joined');
           await db
@@ -2093,6 +2156,12 @@ describe('Sessions (e2e)', () => {
             .where('session_id', '=', elsewhere.id)
             .where('user_id', '=', host.id)
             .execute();
+          await setSession(
+            elsewhere.id,
+            status === 'cancelled'
+              ? { status, cancel_reason: 'Rain' }
+              : { status },
+          );
         }
         const session = await create(host);
         await db

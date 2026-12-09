@@ -109,7 +109,7 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
 | `message_permission` | `everyone` \| `friends` \| `nobody` | Who may start a direct message with this user. |
 | `interests` | Category[] | From `user_interests`. Empty when skipped at onboarding. |
 | `hosted_count` | integer | *Computed.* Finished sessions hosted. |
-| `attended_count` / `attendance_recorded_count` | integer | *Computed.* Attendance record shown as "attended 12 of 13": participations (not as host) where `attended = true` / where `attended is not null`. |
+| `attended_count` / `attendance_recorded_count` | integer | *Computed.* Attendance record shown as "attended 12 of 13": participations (not as host) in sessions that went ahead (`confirmed` or `finished`) where `attended = true` / where `attended is not null`. A leave after the deadline is an absence (`attended = false`, [participation.md § POST /sessions/{id}/leave](participation.md#post-sessionsidleave)); it doesn't count when the session is then cancelled or rescheduled. |
 | `friends_count` | integer | *Computed.* |
 | `unread_notification_count` | integer | *Computed.* Home tab dot and the bell badge. Unread notifications the feed shows: those from an actor blocked either way don't count ([notifications.md § GET /notifications](notifications.md#get-notifications)). |
 | `unread_chat_count` | integer | *Computed.* Rooms in the Messages tab (`GET /chats?filter=active`: the caller is a member, not archived, `request_status` not `declined`, not an incoming pending request) with at least one `text` message from another member sent after the caller's `last_read_at` (any, when it's `null`). Muted rooms count. |
@@ -251,7 +251,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `distance_km` | number? | From the request's `lat`/`lng`, else from the centre of the caller's home district, else `null`. `null` for ended, cancelled and rescheduled sessions. |
 | `is_host` | boolean | |
 | `my_participation_status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` \| null | The caller's `participations.status`. The host reads `joined`, except on a draft (`null`: drafts have no participations). |
-| `my_invitation` | Invitation? | The caller's latest invitation to this session (by `sent_at`), when it's `pending` or `declined` and the session is still joinable (`open` or `confirmed`, `now < start_time`). |
+| `my_invitation` | Invitation? | The caller's latest invitation to this session (by `sent_at`), when it's `pending`, `declined` or `expired` and the session is still joinable (`open` or `confirmed`, `now < start_time`). |
 | `friends_going` | ProfileSummary[] | Up to 3 of the caller's friends with status `joined` (the host included), by `joined_at`. |
 | `friends_going_count` | integer | All of them. |
 | `participants_preview` | ProfileSummary[] | Up to 6 joined participants for the avatar stack: the caller first when joined, then the host, then by `joined_at`. |
