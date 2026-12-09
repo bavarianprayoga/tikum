@@ -566,11 +566,12 @@ describe('Reschedule (e2e)', () => {
     await expect(membersOf(newRoom.id)).resolves.toEqual(byId([host, joined]));
   });
 
-  it('replaces the session for an important edit, expiring pending requests and invitations without inviting them', async () => {
+  it('replaces the session for an important edit, expiring pending requests and inviting the joined participants and pending invitees', async () => {
     const host = await onboarded('Lina');
     const joined = await onboarded();
     const requester = await onboarded();
     const invitee = await onboarded();
+    const blockedInvitee = await onboarded();
     const left = await onboarded();
     const old = await create(host);
     await participate(old.id, joined, 'joined');
@@ -578,13 +579,16 @@ describe('Reschedule (e2e)', () => {
     await participate(old.id, left, 'left');
     await db
       .insertInto('invitations')
-      .values({
-        session_id: old.id,
-        user_id: invitee.id,
-        source: 'friend',
-        status: 'pending',
-      })
+      .values(
+        [invitee, blockedInvitee].map((user) => ({
+          session_id: old.id,
+          user_id: user.id,
+          source: 'friend',
+          status: 'pending',
+        })),
+      )
       .execute();
+    await block(blockedInvitee, host);
 
     // The venue fields of the rejected PATCH, with the same start.
     const venue = {
@@ -619,22 +623,36 @@ describe('Reschedule (e2e)', () => {
         { user_id: left.id, status: 'left' },
       ]),
     );
-    await expect(invitationsOf(old.id)).resolves.toEqual([
-      { user_id: invitee.id, source: 'friend', status: 'expired' },
-    ]);
-    await expect(invitationsOf(replacement.id)).resolves.toEqual([
-      { user_id: joined.id, source: 'reschedule', status: 'pending' },
-    ]);
-    // Only the joined participant hears of it: no request_expired.
+    const byUser = (a: { user_id: string }, b: { user_id: string }) =>
+      a.user_id.localeCompare(b.user_id);
+    await expect(invitationsOf(old.id)).resolves.toEqual(
+      [invitee, blockedInvitee]
+        .map((user) => ({
+          user_id: user.id,
+          source: 'friend',
+          status: 'expired',
+        }))
+        .sort(byUser),
+    );
+    await expect(invitationsOf(replacement.id)).resolves.toEqual(
+      [
+        { user_id: joined.id, source: 'reschedule', status: 'pending' },
+        { user_id: invitee.id, source: 'reschedule', status: 'pending' },
+      ].sort(byUser),
+    );
+    // The joined participant and the invitee hear of it, not the invitee
+    // blocked either way with the host: no request_expired.
     await expect(notificationsOf(old.id)).resolves.toEqual([]);
-    await expect(notificationsOf(replacement.id)).resolves.toEqual([
-      {
-        user_id: joined.id,
-        actor_id: host.id,
-        type: 'invitation',
-        content: 'Lina replaced Badminton Doubles with a new session.',
-      },
-    ]);
+    await expect(notificationsOf(replacement.id)).resolves.toEqual(
+      [joined, invitee]
+        .map((user) => ({
+          user_id: user.id,
+          actor_id: host.id,
+          type: 'invitation',
+          content: 'Lina replaced Badminton Doubles with a new session.',
+        }))
+        .sort(byUser),
+    );
     await expect(participationsOf(replacement.id)).resolves.toEqual([
       { user_id: host.id, status: 'joined' },
     ]);

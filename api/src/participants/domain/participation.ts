@@ -113,9 +113,9 @@ export class Participation {
 
   /**
    * `POST /sessions/{id}/leave`, after `Session.checkLeave`: a joined
-   * participant leaves before the start with a `reason` (`left`); a pending
-   * request is withdrawn (the row is deleted); any other status changes
-   * nothing.
+   * participant leaves before the start with a `reason` (`left`), recorded
+   * as absent (`attended = false`) from the deadline on; a pending request
+   * is withdrawn (the row is deleted); any other status changes nothing.
    */
   leave(session: Session, now: Date, reason: string | undefined): LeaveOutcome {
     switch (this.state.status) {
@@ -130,6 +130,7 @@ export class Participation {
           ]);
         const priceRose = session.release(now);
         this.state.status = 'left';
+        if (session.isPastDeadline(now)) this.state.attended = false;
         return { change: 'left', priceRose };
       }
       case 'pending':

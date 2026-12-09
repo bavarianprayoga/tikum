@@ -161,7 +161,7 @@ export class SessionsService {
     session.cancel(reason, now);
     await this.sessions.update(trx, session);
     // Read as they expire: they're notified with the joined participants.
-    const requesters = await this.sessions.close(trx, session, {
+    const { requesters, invitees } = await this.sessions.close(trx, session, {
       event: 'cancelled',
       senderId: session.hostId,
     });
@@ -178,15 +178,15 @@ export class SessionsService {
         session: session.toNotice(),
         actorId: session.hostId,
       },
-      [...joined, ...requesters],
+      [...joined, ...requesters, ...invitees],
     );
   }
 
   /**
    * `POST /sessions/{id}/reschedule` (UC-07): a replacement published as by
    * `POST /sessions`, with the old fields merged with `fields`; the old
-   * session `rescheduled` and closed; its joined participants invited to
-   * the replacement. Order of checks: `404` / `403 NOT_HOST`, `409
+   * session `rescheduled` and closed; its joined participants and pending
+   * invitees invited to the replacement. Order of checks: `404` / `403 NOT_HOST`, `409
    * SESSION_NOT_RESCHEDULABLE`, `400 VALIDATION_FAILED`, then the area rule
    * when `fields` sends the place, pin or area.
    */
@@ -237,12 +237,12 @@ export class SessionsService {
       await this.sessions.insert(trx, replacement, session.id);
       await this.publish(trx, replacement, rules.now);
       await this.sessions.update(trx, session);
+      const invitees = await this.sessions.rescheduleInvitees(trx, session);
       // The requesters whose request expires aren't notified (UC-07).
       await this.sessions.close(trx, session, {
         event: 'rescheduled',
         senderId: userId,
       });
-      const invitees = await this.sessions.rescheduleInvitees(trx, session);
       if (invitees.length > 0)
         await this.invitations.insertInvitations(
           trx,

@@ -783,6 +783,11 @@ export class Session {
     return this.state.joinedCount + this.state.reservedSlots;
   }
 
+  /** The confirmation deadline has passed: a leave from now on counts as an absence (participation.md). */
+  isPastDeadline(now: Date): boolean {
+    return now >= this.state.confirmationDeadline!;
+  }
+
   /** `open` or `confirmed`, and not started: the session can still be edited, cancelled or rescheduled. */
   isBeforeStart(now: Date): boolean {
     return (
@@ -862,8 +867,11 @@ export class Session {
         case 'coverPhotoPath':
         case 'locationNote':
         case 'autoCancel':
-        case 'confirmationDeadline':
           return false;
+        // An earlier deadline closes joining and leaving without an absence
+        // sooner than participants planned for.
+        case 'confirmationDeadline':
+          return (after as Date) < (before as Date);
         case 'maxParticipants':
           return (after as number) < (before as number);
         case 'feeAmount':

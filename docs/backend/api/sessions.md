@@ -187,7 +187,7 @@ The API classifies each changed field. A change participants didn't agree to (wh
 | Change | Classification | Source |
 | --- | --- | --- |
 | `name`, `description` | regular | UC-06 |
-| `custom_category` | regular | In place, like the name; an [open item](../../README.md#open-items) |
+| `custom_category` | regular | In place, like the name |
 | `cover_photo_path` | regular | Not listed in UC-06; cosmetic |
 | `location_note` | regular | Not listed in UC-06; doesn't move the venue |
 | `max_participants` increase | regular | UC-06 |
@@ -201,7 +201,8 @@ The API classifies each changed field. A change participants didn't agree to (wh
 | `reserved_slots` increase (up to `available_slots`) | regular | UC-06 |
 | `reserved_slots` decrease | **important** | UC-06 (can drop the session below its minimum or raise a Split total share) |
 | `auto_cancel` | regular | UC-06 |
-| `confirmation_deadline` | regular, while the current deadline hasn't passed (`409 DEADLINE_PASSED` after). New value: `now < deadline ≤ start_time − 1 h`. | UC-06 |
+| `confirmation_deadline` later | regular, while the current deadline hasn't passed (`409 DEADLINE_PASSED` after). New value: `now < deadline ≤ start_time − 1 h`. | UC-06 |
+| `confirmation_deadline` earlier | **important** | Not listed in UC-06. Joining, and leaving without an absence ([participation.md § POST /sessions/{id}/leave](participation.md#post-sessionsidleave)), would close sooner than participants planned for, so only a reschedule, which invites them again, sets an earlier one. |
 | `category_id`, `start_time`, `end_time`, `place_id`, `place_name`, `address`, `location`, `area_id`, `privacy` | **important** | UC-06 |
 
 Fields sent with their current value count as unchanged.
@@ -212,7 +213,7 @@ Fields sent with their current value count as unchanged.
 | `min_participants` decrease | Classified by the `fee_type` the session has after the edit. |
 | Switch to `free` | Send `"fee_amount": 0` with it; `fee_type = free` with another amount fails on `fee_amount`. |
 | `reserved_slots` increase beyond `available_slots` | `400 VALIDATION_FAILED` on `reserved_slots`: the stored rule is `reserved_slots ≤ max_participants − joined_count`. |
-| `confirmation_deadline: null` | The default for the time left before `start_time`, as on creation ([Validation](#validation-for-status-open-uc-04-alternate-flow-2a)). |
+| `confirmation_deadline: null` | The default for the time left before `start_time`, as on creation ([Validation](#validation-for-status-open-uc-04-alternate-flow-2a)), classified as later or earlier than the current deadline. |
 | `status` | Only `"open"`, and only on a draft. On a published session `400 VALIDATION_FAILED` unless it equals the current status. |
 
 **Effects of a regular edit**, in one transaction: update the row and `updated_at`. Notify joined participants (not the host) and pending requesters with `session_updated`. An edit that changes nothing (every field sent with its current value) notifies nobody. A changed deadline moves the deadline job and the deadline reminder ([jobs.md § Idempotency](../jobs.md#idempotency)). On an `open` session whose deadline has passed, an edit that brings `joined_count + reserved_slots` up to `min_participants` (more reserved spots, a lower minimum) also confirms it, and the joined participants get the confirmation `session_updated` in place of the edit's ([jobs.md](../jobs.md#session-confirmation-deadline)).
@@ -243,7 +244,7 @@ UC-06 S-2. Host only.
 1. `status = cancelled`, `cancel_reason = reason`.
 2. The session chat becomes read-only: `chat_rooms.is_archived = true`.
 3. Pending participations become `expired`, and pending invitations become `expired`.
-4. Notify joined participants (not the host) and the former pending requesters with `session_cancelled`.
+4. Notify joined participants (not the host), the former pending requesters and the former pending invitees with `session_cancelled`.
 5. Insert a `cancelled` system message in the session chat, sender the host ([chats.md § System messages](chats.md#system-messages)).
 
 Scheduled jobs find the session cancelled and do nothing.
@@ -252,7 +253,7 @@ Scheduled jobs find the session cancelled and do nothing.
 
 ## `POST /sessions/{id}/reschedule`
 
-UC-07. Replaces the session with a new one and invites its participants. Host only. It's reached in two ways:
+UC-07. Replaces the session with a new one and invites its participants and pending invitees. Host only. It's reached in two ways:
 
 - **Under the minimum** ([jobs.md § session-confirmation-deadline](../jobs.md#session-confirmation-deadline)): the body carries the new times only. The sheet edits `start_time`, `end_time`, `confirmation_deadline` and `auto_cancel`.
 - **Important edit** (UC-06 S-3, [§ Published sessions](#published-sessions)): the body carries the edited fields from the rejected `PATCH`.
@@ -290,7 +291,7 @@ A draft fails check 2. So does a session that was already rescheduled: the statu
 2. Insert the new session: the merged fields, `status = open`, `rescheduled_from_id = old.id`.
 3. Publish it as `POST /sessions` does: the host's participation (`joined`), the new session chat (`created_by` the host) and the host's membership, then the confirmation deadline, start and end jobs and the reminders still ahead ([jobs.md](../jobs.md)), then `session_recommended` to the users it suits ([notifications.md § Recommendations](../notifications.md#recommendations)).
 4. Old session: `status = rescheduled`. Old pending participations and pending invitations become `expired`; the requesters whose request expired aren't notified. Old chat: `is_archived = true`, still readable, with one `rescheduled` system message, sender the host, no subject ([chats.md § System messages](chats.md#system-messages)).
-5. For each participant who was `joined` in the old session, except the host and anyone blocked either way with the host: insert an invitation (`source = reschedule`, `status = pending`, `sent_at = now()`) to the new session and notify them with `invitation` (actor the host, `session_id` the new session, [notifications.md § Content templates](../notifications.md#content-templates)). Blocked participants are skipped because the new session is hidden from them ([§ Visibility](#visibility)), and the feed would hide the notification anyway ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)).
+5. For each participant who was `joined` in the old session and each user whose invitation to it was `pending` (read before step 4 expires it), except the host and anyone blocked either way with the host: insert an invitation (`source = reschedule`, `status = pending`, `sent_at = now()`) to the new session and notify them with `invitation` (actor the host, `session_id` the new session, [notifications.md § Content templates](../notifications.md#content-templates)). Blocked participants are skipped because the new session is hidden from them ([§ Visibility](#visibility)), and the feed would hide the notification anyway ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)).
 
 The old session's jobs find it `rescheduled` and do nothing ([jobs.md § Idempotency](../jobs.md#idempotency)), and its `under_minimum` notification no longer needs action. The new session is open to new participants as well, which improves its chance of reaching the minimum. Invitees must accept to join, even when they agreed in chat; accepting joins directly, as for friend invitations ([participation.md § PATCH /invitations/{id}](participation.md#patch-invitationsid)).
 

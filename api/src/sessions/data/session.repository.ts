@@ -19,6 +19,12 @@ const RECOMMENDATION_METRES = 10_000;
 /** The most `session_recommended` a user gets in 24 hours. */
 const RECOMMENDATIONS_PER_DAY = 2;
 
+/** The users whose pending request or invitation `expirePending` expired. */
+export interface Expired {
+  requesters: string[];
+  invitees: string[];
+}
+
 function point(location: LatLng | null) {
   return location === null
     ? null
@@ -338,9 +344,9 @@ export class SessionRepository {
   /**
    * Pending participations and pending invitations become `expired`, in lock
    * order (participations before the chat room). Returns the requesters
-   * whose participation expired.
+   * whose participation expired and the invitees whose invitation expired.
    */
-  async expirePending(db: Executor, sessionId: string): Promise<string[]> {
+  async expirePending(db: Executor, sessionId: string): Promise<Expired> {
     const requesters = await db
       .updateTable('participations')
       .set({ status: 'expired' })
@@ -348,19 +354,24 @@ export class SessionRepository {
       .where('status', '=', 'pending')
       .returning('user_id')
       .execute();
-    await db
+    const invitees = await db
       .updateTable('invitations')
       .set({ status: 'expired' })
       .where('session_id', '=', sessionId)
       .where('status', '=', 'pending')
+      .returning('user_id')
       .execute();
-    return requesters.map((r) => r.user_id);
+    return {
+      requesters: requesters.map((r) => r.user_id),
+      invitees: invitees.map((r) => r.user_id),
+    };
   }
 
   /**
-   * Joined participants other than the host who aren't blocked either way
-   * with the host: those a reschedule invites to the replacement, which is
-   * hidden across a block (sessions.md § POST /sessions/{id}/reschedule).
+   * Joined participants other than the host, and pending invitees, who
+   * aren't blocked either way with the host: those a reschedule invites to
+   * the replacement, which is hidden across a block (sessions.md § POST
+   * /sessions/{id}/reschedule). Read before `close` expires the invitations.
    */
   async rescheduleInvitees(db: Executor, session: Session): Promise<string[]> {
     const rows = await db
@@ -370,6 +381,14 @@ export class SessionRepository {
       .where('status', '=', 'joined')
       .where('user_id', '<>', session.hostId)
       .where((eb) => eb.not(blockedEitherWay('user_id', session.hostId)))
+      .union(
+        db
+          .selectFrom('invitations')
+          .select('user_id')
+          .where('session_id', '=', session.id)
+          .where('status', '=', 'pending')
+          .where((eb) => eb.not(blockedEitherWay('user_id', session.hostId))),
+      )
       .execute();
     return rows.map((r) => r.user_id);
   }
@@ -381,15 +400,15 @@ export class SessionRepository {
    * expire, then the session chat is archived. The host's cancellation or
    * reschedule adds the `cancelled` or `rescheduled` system message, sent by
    * the host (`message`). A system cancellation (`message` `null`) adds
-   * none: it has no sender (chats.md § System messages). Returns the
-   * requesters whose participation expired.
+   * none: it has no sender (chats.md § System messages). Returns who
+   * `expirePending` expired.
    */
   async close(
     db: Executor,
     session: Session,
     message: { event: 'cancelled' | 'rescheduled'; senderId: string } | null,
-  ): Promise<string[]> {
-    const requesters = await this.expirePending(db, session.id);
+  ): Promise<Expired> {
+    const expired = await this.expirePending(db, session.id);
     const room = await db
       .updateTable('chat_rooms')
       .set({ is_archived: true })
@@ -406,6 +425,6 @@ export class SessionRepository {
           event: message.event,
         })
         .execute();
-    return requesters;
+    return expired;
   }
 }

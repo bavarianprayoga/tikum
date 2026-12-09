@@ -40,9 +40,9 @@ Settings types are the push toggles in [Settings](../frontend/app-structure.md#s
 | `request_expired` | sessions | `session_updates` | Requester | Still pending at the deadline | yes | — |
 | `session_updated` | sessions | `session_updates` | Joined participants and pending requesters; at confirmation, the host too, unless the host's edit confirmed it | A regular edit that changes a field; the session is confirmed | yes | — |
 | `price_changed` | sessions | `session_updates` | Remaining joined participants, the host included | Someone leaves a `split_total` session and `fee_per_person.current` rises | yes | — |
-| `session_cancelled` | sessions | `session_updates` | Joined participants and pending requesters; on a system cancellation, the host too | The host cancels or deletes their account; auto-cancel at the deadline; cancellation at start | yes | — |
+| `session_cancelled` | sessions | `session_updates` | Joined participants, pending requesters and pending invitees; on a system cancellation, the host too | The host cancels or deletes their account; auto-cancel at the deadline; cancellation at start | yes | — |
 | `under_minimum` | sessions | `session_updates` | Host | Deadline passed below the minimum, `auto_cancel` off | yes | Until the host reschedules or cancels, or the session starts |
-| `invitation` | sessions | `invitations` | Invitee | The host invites a friend; a reschedule invites old participants | yes | While the invitation is `pending` and valid |
+| `invitation` | sessions | `invitations` | Invitee | The host invites a friend; a reschedule invites old participants and pending invitees | yes | While the invitation is `pending` and valid |
 | `session_reminder` | sessions | `reminders` | Host and joined participants; the deadline and attendance reminders the host only | [Reminder jobs](jobs.md#session-reminder) | yes | — |
 | `session_recommended` | sessions | `recommendations` | Users it suits ([§ Recommendations](#recommendations)) | A session is published: created open, a draft published, or a reschedule's replacement | yes | — |
 | `friend_request` | friends | `invitations` | Addressee | A friend request is sent | yes | While the request is `pending` |
