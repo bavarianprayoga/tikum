@@ -22,13 +22,17 @@ runtime:
       value: "200"
     - expression: res.body.sections.length
       operator: eq
-      value: "3"
-    - expression: res.body.sections[0].items
-      operator: isArray
+      value: "4"
+    - expression: res.body.sections[0].key
+      operator: eq
+      value: "'recommended'"
     - expression: res.body.sections[1].key
       operator: eq
-      value: "'friends'"
+      value: "'popular_nearby'"
     - expression: res.body.sections[2].key
+      operator: eq
+      value: "'friends'"
+    - expression: res.body.sections[3].key
       operator: eq
       value: "'hosts_joined'"
 
@@ -40,11 +44,11 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  The Home tab: [`GET /home`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#get-home), items are [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session) objects. The optional `lat`/`lng` is the origin for `distance_km` and `popular_nearby`; without it the caller's home district centre is used. The first section is `recommended` when the caller has interests (the `.env` user picks some in **Account → Create my profile**), otherwise `popular_nearby`. The caller's own sessions are never feed candidates, so the sections only fill with other users' sessions.
+  The Home tab: [`GET /home`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/sessions.md#get-home), items are [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session) objects. The optional `lat`/`lng` is the origin for `distance_km` and `popular_nearby`; without it the caller's home district centre is used. A caller with interests gets `recommended`, then `popular_nearby` without `recommended`'s items; a caller without gets `popular_nearby` first and no `recommended`. The assertions expect the first case: the `.env` user picks interests in **Account → Create my profile**. The caller's own sessions are never feed candidates, so the sections only fill with other users' sessions.
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 200 | | `{ happening_now: Session \| null, sections: [{ key, items }] }`, always three sections |
+  | 200 | | `{ happening_now: Session \| null, sections: [{ key, items }] }`, four sections with interests, three without |
   | 400 | `VALIDATION_FAILED` | Only one of `lat`/`lng`, an unknown parameter |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |
