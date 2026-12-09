@@ -426,7 +426,8 @@ describe('Discovery (e2e)', () => {
       const recommendedNear = await create(host, {
         location: FAR,
         category_id: 4,
-        start: new Date(Date.now() + HOUR),
+        // Soon, so it's among the first 10 by start_time (at least 1 h ahead).
+        start: new Date(Date.now() + 2 * HOUR),
       });
       await fill(recommendedNear.id, 5);
       const otherNear = await create(host, { location: FAR, category_id: 6 });
