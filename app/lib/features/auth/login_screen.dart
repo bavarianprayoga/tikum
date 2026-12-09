@@ -56,7 +56,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       footer: TikumAuthFooter(
         prompt: "Don't have an account?",
         link: 'Sign up',
-        onLink: () => context.go('/signup'),
+        onLink: () => context.go(withCurrentQuery(context, '/signup')),
       ),
       children: [
         const Align(alignment: Alignment.centerLeft, child: TikumLogo()),

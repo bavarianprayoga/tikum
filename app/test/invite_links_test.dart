@@ -1,14 +1,19 @@
 import 'dart:async' show unawaited;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/router.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/auth/auth_state.dart';
+import 'package:tikum/features/auth/onboarding_screen.dart';
 import 'package:tikum/features/home/home_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
+import 'package:tikum/main.dart';
 
+import 'auth_state_test.dart' show FakeGateway;
 import 'test_app.dart';
 
 void main() {
@@ -22,6 +27,82 @@ void main() {
       authRedirect(const AuthState(signedIn: true), Uri.parse(login!)),
       '/s/s17',
     );
+  });
+
+  test('signing up from a link keeps it through onboarding', () {
+    const newAccount = AuthState(signedIn: true, needsOnboarding: true);
+    expect(
+      authRedirect(newAccount, Uri.parse('/signup?from=%2Fs%2Fs17')),
+      '/onboarding?from=%2Fs%2Fs17',
+    );
+    // A new Google account on Login, and a link opened before onboarding.
+    expect(
+      authRedirect(newAccount, Uri.parse('/login?from=%2Fs%2Fs17')),
+      '/onboarding?from=%2Fs%2Fs17',
+    );
+    expect(
+      authRedirect(newAccount, Uri.parse('/s/s17')),
+      '/onboarding?from=%2Fs%2Fs17',
+    );
+    expect(authRedirect(newAccount, Uri.parse('/home')), '/onboarding');
+    expect(
+      authRedirect(newAccount, Uri.parse('/onboarding?from=%2Fs%2Fs17')),
+      isNull,
+    );
+  });
+
+  testWidgets('Login and Sign up keep the link when switching', (tester) async {
+    await pumpTikumApp(tester, signedIn: false);
+    _router(tester).go('/login?from=%2Fs%2Fs19');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Sign up'));
+    await tester.pumpAndSettle();
+    expect(_location(tester), '/signup?from=%2Fs%2Fs19');
+
+    await tester.tap(find.text('Log in').last);
+    await tester.pumpAndSettle();
+    expect(_location(tester), '/login?from=%2Fs%2Fs19');
+  });
+
+  testWidgets('onboarding from a link ends on the session, with Home under', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1236, 2751);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: tikumRetry,
+        overrides: [
+          apiProvider.overrideWithValue(fileBackedApi()),
+          authProvider.overrideWith(
+            () => AuthNotifier(
+              const AuthState(signedIn: true, needsOnboarding: true),
+              // A username the sample data doesn't have yet.
+              FakeGateway()..metadataUsername = 'link.newcomer',
+            ),
+          ),
+          fixedLocation(),
+        ],
+        child: const TikumApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    _router(tester).go('/s/s19');
+    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(_location(tester), '/onboarding?from=%2Fs%2Fs19');
+
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SessionDetailScreen), findsOneWidget);
+    expect(find.text('Coffee Cupping'), findsWidgets);
+
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
   });
 
   testWidgets('/s/<id> opens the session, and its host can cancel it', (
@@ -99,3 +180,6 @@ void main() {
 
 GoRouter _router(WidgetTester tester) =>
     GoRouter.of(tester.element(find.byType(Scaffold).first));
+
+String _location(WidgetTester tester) =>
+    _router(tester).routerDelegate.currentConfiguration.uri.toString();

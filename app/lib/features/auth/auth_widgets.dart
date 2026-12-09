@@ -1,8 +1,16 @@
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/tikum_api.dart' show connectionErrorMessage;
 import '../../core/theme.dart';
+
+/// [path] with the current page's query, so switching between Login and
+/// Sign up keeps `?from=`: the link opened signed out (`authRedirect`).
+String withCurrentQuery(BuildContext context, String path) {
+  final query = GoRouterState.of(context).uri.query;
+  return query.isEmpty ? path : '$path?$query';
+}
 
 /// One auth request at a time: [submitting] is true while it runs (pass
 /// `submitting ? null : handler` to the buttons), and a failure that is not

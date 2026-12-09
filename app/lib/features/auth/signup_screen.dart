@@ -67,7 +67,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
       footer: TikumAuthFooter(
         prompt: 'Already have an account?',
         link: 'Log in',
-        onLink: () => context.go('/login'),
+        onLink: () => context.go(withCurrentQuery(context, '/login')),
       ),
       children: [
         const Align(alignment: Alignment.centerLeft, child: TikumLogo()),

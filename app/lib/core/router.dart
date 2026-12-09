@@ -62,7 +62,7 @@ String? authRedirect(AuthState auth, Uri uri) {
   }
   final onAuthPage = path == '/splash' || _authRoutes.contains(path);
   final from = onAuthPage
-      ? _inAppLink(uri.queryParameters['from'])
+      ? inAppLink(uri.queryParameters['from'])
       // Path and query only: a deep link's uri can carry its scheme and host.
       : (path == '/home' || path == '/onboarding'
             ? null
@@ -77,7 +77,9 @@ String? authRedirect(AuthState auth, Uri uri) {
     return _authRoutes.contains(path) ? null : _withFrom('/login', from);
   }
   if (auth.needsOnboarding) {
-    return path == '/onboarding' ? null : '/onboarding';
+    // Keeps the link (signing up from it, or a new Google account) so
+    // onboarding can end there instead of Home.
+    return path == '/onboarding' ? null : _withFrom('/onboarding', from);
   }
   return onAuthPage ? from ?? '/home' : null;
 }
@@ -87,7 +89,7 @@ String _withFrom(String path, String? from) =>
 
 /// [from] when it is a path inside the app (never another host, never an
 /// auth page), else null.
-String? _inAppLink(String? from) {
+String? inAppLink(String? from) {
   if (from == null || !from.startsWith('/') || from.startsWith('//')) {
     return null;
   }

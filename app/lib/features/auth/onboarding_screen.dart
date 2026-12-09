@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/providers.dart';
+import '../../core/router.dart' show inAppLink;
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
@@ -61,12 +62,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _close();
   }
 
+  /// Pushed from the Home banner: back there. Otherwise on to the link that
+  /// led to sign-up (`?from=`, router.dart), or Home.
   void _close() {
     if (!mounted) return;
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/home');
+      final from = GoRouterState.of(context).uri.queryParameters['from'];
+      context.go(inAppLink(from) ?? '/home');
     }
   }
 
