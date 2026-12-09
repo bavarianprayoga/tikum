@@ -31,7 +31,7 @@ Each kind of information has exactly one place.
 | From hosts you've joined | New sessions by hosts whose sessions the user joined before, also when they aren't friends. |
 | Popular near you | Last: popular sessions nearby as ticket rows, up to 5, leaving out Recommended's sessions, so Home is never empty. |
 
-Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions`](../backend/api/me.md#get-mesessions) for Your tickets. Empty sections are hidden, except Your tickets and Friends' sessions as above.
+Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions`](../backend/api/me.md#get-mesessions) `scope=upcoming` for Your tickets, a page of 10 at a time until three sessions that haven't ended turn up. Empty sections are hidden, except Your tickets and Friends' sessions as above.
 
 ## Discover
 

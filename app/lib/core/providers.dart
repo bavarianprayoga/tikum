@@ -339,6 +339,29 @@ Future<List<Session>> _allMySessions(TikumApi api, String scope) async {
   return sessions;
 }
 
+/// Home's Your tickets: GET /me/sessions?scope=upcoming, a page at a time
+/// until 3 sessions that haven't ended turn up (Home shows 2 and leaves
+/// out the one under Happening now). Today's ended and cancelled sessions
+/// come first in that scope, so a page can hold fewer.
+final yourTicketsProvider = FutureProvider<List<Session>>((ref) async {
+  final api = ref.watch(apiProvider);
+  final tickets = <Session>[];
+  String? cursor;
+  do {
+    final json = await api.get(
+      '/me/sessions',
+      query: {'scope': 'upcoming', 'limit': '10', 'cursor': ?cursor},
+    );
+    tickets.addAll(
+      asItems(json)
+          .map(Session.fromJson)
+          .where((s) => s.isUpcoming || s.isOngoing),
+    );
+    cursor = nextCursorOf(json);
+  } while (tickets.length < 3 && cursor != null);
+  return tickets.take(3).toList();
+});
+
 // ---------------------------------------------------------------- actions
 
 /// Join / leave / invitation answers. Each call goes through [TikumApi] and
@@ -396,6 +419,7 @@ class SessionActions {
     _ref.invalidate(sessionProvider(sessionId));
     _ref.invalidate(homeFeedProvider);
     _ref.invalidate(mySessionsProvider);
+    _ref.invalidate(yourTicketsProvider);
     _ref.invalidate(sessionSearchProvider);
     // "Needs your action" lists pending invitations.
     _ref.invalidate(notificationsProvider);
@@ -724,6 +748,7 @@ class HostActions {
     _ref.invalidate(participantsProvider(sessionId));
     _ref.invalidate(friendsProvider(sessionId));
     _ref.invalidate(mySessionsProvider);
+    _ref.invalidate(yourTicketsProvider);
     _ref.invalidate(homeFeedProvider);
     _ref.invalidate(draftsProvider);
     _ref.invalidate(sessionSearchProvider);

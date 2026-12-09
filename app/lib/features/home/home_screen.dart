@@ -40,7 +40,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final feed = ref.watch(homeFeedProvider);
-    final mine = ref.watch(mySessionsProvider).value;
+    final tickets = ref.watch(yourTicketsProvider).value;
     final categories = ref.watch(categoriesProvider).value;
     final meAsync = ref.watch(meProvider);
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
@@ -67,8 +67,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ];
         final children = <Widget>[
           if (data.happeningNow case final now?) _HappeningNow(now),
-          if (mine != null)
-            _YourTickets(_nextTickets(mine, except: data.happeningNow?.id)),
+          if (tickets != null)
+            _YourTickets(
+              [
+                for (final s in tickets)
+                  if (s.id != data.happeningNow?.id) s,
+              ].take(2).toList(),
+            ),
           if (categories != null && categories.isNotEmpty)
             _CategoryStubs(categories),
           if (!hasInterests) const _InterestsBanner(),
@@ -86,7 +91,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         return RefreshIndicator(
           onRefresh: () => Future.wait([
             ref.refresh(homeFeedProvider.future),
-            ref.refresh(mySessionsProvider.future),
+            ref.refresh(yourTicketsProvider.future),
           ]),
           child: ListView.separated(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -100,16 +105,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 }
-
-/// My next two sessions that haven't ended, other than [except] (the one
-/// Happening now shows). [mine] is sorted by start time.
-List<Session> _nextTickets(List<Session> mine, {String? except}) => [
-  for (final s in mine)
-    if (s.id != except &&
-        (listStatusOf(s) == TikumListStatus.upcoming ||
-            listStatusOf(s) == TikumListStatus.ongoing))
-      s,
-].take(2).toList();
 
 class _HappeningNow extends ConsumerWidget {
   const _HappeningNow(this.session);
