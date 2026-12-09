@@ -1,9 +1,11 @@
 import 'dart:async' show unawaited;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/copy_feedback.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/router.dart';
 import 'package:tikum/core/widgets/icon.dart';
@@ -129,6 +131,56 @@ void main() {
     await tester.tap(find.text('Cancel session'));
     await tester.pumpAndSettle();
     expect(find.text('Cancel Coffee Cupping?'), findsOneWidget);
+  });
+
+  group('"Link copied" shows only below Android 13', () {
+    Future<void> copyLink(WidgetTester tester, int? sdkInt) async {
+      resetSystemConfirmsCopy();
+      addTearDown(resetSystemConfirmsCopy);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => null, // Clipboard.setData
+      );
+      messenger.setMockMethodCallHandler(
+        deviceChannel,
+        sdkInt == null ? null : (call) async => sdkInt,
+      );
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+        messenger.setMockMethodCallHandler(deviceChannel, null);
+      });
+
+      await pumpTikumApp(tester);
+      _router(tester).go('/s/s19');
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is TikumIcon && w.icon == TikumIcons.more,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy link'));
+      await tester.pump();
+      // Past the version lookup's timeout, inside the toast's 4 s.
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('Android 12 (API 32) shows it', (tester) async {
+      await copyLink(tester, 32);
+      expect(find.text('Link copied'), findsOneWidget);
+    });
+
+    testWidgets('Android 13 (API 33) confirms the copy itself', (tester) async {
+      await copyLink(tester, 33);
+      expect(find.text('Link copied'), findsNothing);
+    });
+
+    testWidgets('an unknown version shows it', (tester) async {
+      await copyLink(tester, null);
+      expect(find.text('Link copied'), findsOneWidget);
+    });
   });
 
   group('back from a session opened by a link goes Home', () {

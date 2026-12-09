@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/copy_feedback.dart';
 import '../../core/format.dart';
 import '../../core/models/models.dart' show Session;
 import '../../core/providers.dart';
@@ -565,8 +566,11 @@ Future<void> _shareInvite(BuildContext context, Session s) async {
   }
 }
 
+/// Copies the link. Android 13+ confirms the copy itself, so "Link copied"
+/// shows only below API 33.
 Future<void> _copyInvite(BuildContext context, Session s) async {
   await Clipboard.setData(ClipboardData(text: inviteLink(s)));
+  if (await systemConfirmsCopy()) return;
   if (context.mounted) _toast(context, 'Link copied');
 }
 
