@@ -191,8 +191,22 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       ),
       GoRoute(
         path: '/session/:id',
-        builder: (context, state) =>
-            SessionDetailScreen(sessionId: state.pathParameters['id']!),
+        // A link (tikum://app/s/<id>, or the login it led to) opens the
+        // session with nothing under it: back then goes Home instead of
+        // closing the app. The header's back arrow and the system back both
+        // land here through Navigator.maybePop.
+        builder: (context, state) => PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, result) {
+            if (didPop) return;
+            if (context.canPop()) {
+              context.pop(result);
+            } else {
+              context.go('/home');
+            }
+          },
+          child: SessionDetailScreen(sessionId: state.pathParameters['id']!),
+        ),
       ),
       // Invite links: tikum://app/s/<id>, from the API's /s/<id> page.
       GoRoute(
