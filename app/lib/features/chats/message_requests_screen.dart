@@ -50,16 +50,19 @@ class MessageRequestsScreen extends ConsumerWidget {
           Navigator.of(dialogContext).pop();
           final userId = c.request?.sender.id ?? c.otherUser?.id;
           if (userId == null) return;
+          // Read before the awaits: the decline still runs if the user
+          // leaves this screen while the block is in flight.
+          final social = ref.read(socialActionsProvider);
+          final chats = ref.read(chatActionsProvider);
           try {
-            await ref.read(socialActionsProvider).block(userId);
+            await social.block(userId);
           } on TikumApiException catch (e) {
             if (context.mounted) showTikumToast(context, e.message);
             return;
           }
-          if (!context.mounted) return;
           // Their pending request goes with the block.
           try {
-            await ref.read(chatActionsProvider).respondToRequest(c.id, false);
+            await chats.respondToRequest(c.id, false);
           } on TikumApiException catch (_) {
             // Already answered.
           }
