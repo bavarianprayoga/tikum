@@ -324,6 +324,7 @@ const _groups = <(String, List<_Frame>)>[
       _Frame.push('2c Other profile: Raka', '/user/u-raka'),
       _Frame.push('2c Lina requested', '/user/u-lina'),
       _Frame.push('2c Unfriend dialog', '/user/u-raka', hint: 'Tap "Friends"'),
+      _Frame.push('2d Friends', '/friends'),
       _Frame.push('2e Settings', '/settings'),
       _Frame.push('2f Change password', '/settings/password'),
       _Frame.push(

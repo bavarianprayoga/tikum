@@ -114,7 +114,7 @@ Screens by route, so a bug report can name the file:
 | `/inbox`, `/message-requests`, `/chat/:id`, `/new-message` | Social, message requests, chat, new message | `features/chats/*` |
 | `/notifications` | Notifications | `features/notifications/notifications_screen.dart` |
 | `/profile`, `/profile/edit`, `/user/:id` | Own profile, edit profile, someone else's profile | `features/users/profile_screen.dart`, `edit_profile_screen.dart`, `other_profile_screen.dart` |
-| `/friends/add` | Add friends | `features/users/add_friends_screen.dart` |
+| `/friends`, `/friends/add` | Friends (from Profile), add friends | `features/users/friends_screen.dart`, `add_friends_screen.dart` |
 | `/settings/…` | Settings, change password, blocked users, help, terms | `features/users/settings_screen.dart` and its neighbours |
 
 **Finding the code for something on screen:** search the repository for the exact text you see (VS Code: Ctrl+Shift+F, e.g. `Show sessions`). The screen's file is almost always the first hit.
@@ -175,7 +175,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 ### 6. Friends, profiles and safety
 
 - [ ] Add friend → Requested → the other account accepts (from the profile, Notifications → Friends or Social → Friends) → both show Friends. Cancelling, declining and unfriending aren't announced to the other person.
-- [ ] Tapping the friend count on your profile opens Social → Friends.
+- [ ] Tapping the friend count on your profile opens the Friends page with the same list as Social → Friends, and Back returns to your profile.
 - [ ] Another user's profile shows attendance ("attended 12 of 13"), the friend button, Report and Block.
 - [ ] Block a user: they disappear from search and can't message you. Unblock in Settings → Blocked users.
 - [ ] Report a session, a host, a message and a user: each sends without an error.

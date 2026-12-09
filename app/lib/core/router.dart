@@ -28,6 +28,7 @@ import '../features/users/add_friends_screen.dart';
 import '../features/users/blocked_users_screen.dart';
 import '../features/users/change_password_screen.dart';
 import '../features/users/edit_profile_screen.dart';
+import '../features/users/friends_screen.dart';
 import '../features/users/help_screen.dart';
 import '../features/users/other_profile_screen.dart';
 import '../features/users/profile_screen.dart';
@@ -229,6 +230,10 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       GoRoute(
         path: '/message-requests',
         builder: (context, state) => const MessageRequestsScreen(),
+      ),
+      GoRoute(
+        path: '/friends',
+        builder: (context, state) => const FriendsScreen(),
       ),
       GoRoute(
         path: '/friends/add',

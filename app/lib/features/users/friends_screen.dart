@@ -1,17 +1,61 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart' show Friendship;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
 import '../chats/chat_navigation.dart';
 import '../participants/participant_avatars.dart';
 import 'user_widgets.dart';
+
+/// Friends ('/friends', Figma 2d), pushed over Profile from its friend
+/// count, so Back returns to Profile: search, then [friendsListChildren],
+/// the same list as the Social tab's Friends side.
+class FriendsScreen extends ConsumerStatefulWidget {
+  const FriendsScreen({super.key});
+
+  @override
+  ConsumerState<FriendsScreen> createState() => _FriendsScreenState();
+}
+
+class _FriendsScreenState extends ConsumerState<FriendsScreen> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final count =
+        ref.watch(meProvider).value?.friendsCount ??
+        ref.watch(friendsListProvider).value?.length;
+    return Scaffold(
+      appBar: TikumPageHeader(
+        title: 'Friends',
+        subtitle: count == null
+            ? null
+            : '$count ${count == 1 ? 'friend' : 'friends'}',
+        actionIcon: TikumIcons.userPlus,
+        onAction: () => context.push('/friends/add'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          TikumSearchField(
+            hint: 'Search friends',
+            onChanged: (v) => setState(() => _query = v),
+          ),
+          ...friendsListChildren(context, ref, _query),
+        ],
+      ),
+    );
+  }
+}
 
 /// Pending friend requests with Decline / Accept, then all friends with a
 /// chat button, both filtered by [query] (name or @username). A row opens
