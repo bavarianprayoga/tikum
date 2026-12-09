@@ -185,7 +185,7 @@ Data: [social.md](../backend/api/social.md).
 | Section | Contents |
 | --- | --- |
 | Account | Email, Change password |
-| Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). When location is off, its centre is the origin for distance and for popular sessions nearby. |
+| Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). When location is off, its centre is the origin for distance and for popular sessions nearby. Picked on a map (`/settings/home-area`): the user moves the map under the pin, searches a place or uses the current location, and the kecamatan of the nearest area (`GET /areas/nearby`) is saved. The point itself isn't saved. |
 | Push notifications | Session updates, Reminders, Messages, Invitations & friend requests, Recommendations ([me.md § Notification settings](../backend/api/me.md#notification-settings)) |
 | Display | Text size, Theme. Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark. |
 | Privacy & safety | Who can message me, Blocked users (Unblock) |
