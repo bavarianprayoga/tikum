@@ -129,7 +129,7 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 | Replacement link | "Rescheduled from Sat 8 Nov ›" or "Replaces an earlier session ›" ([below](#rescheduled-or-replaced)). |
 | Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. An expired invitation shows "Your invitation expired" above the usual Join while the session can still be joined, else "This invitation has expired". Joined and hosted sessions show neither. |
 | Host actions | Edit session (before the start, not once cancelled or rescheduled), Manage participants, Cancel session (a reason is required and shown to participants; the chat becomes read-only), Reschedule (under the minimum after the deadline), Host again (after the end). |
-| Options | Add to calendar (hosted or joined, until the session ends), Share invite link and Copy invite link (neither on Friend only sessions), Cancel session (host, until the start), Report session (not for the host; can also hide the session), Report host. |
+| Options | Add to calendar (hosted or joined, until the session ends), Share link and Copy link (neither on Friend only sessions), Cancel session (host, until the start), Report session (not for the host; can also hide the session), Report host. |
 
 Add to calendar and the invite link run on the device ([architecture.md § Calendar and share](architecture.md#calendar-and-share)).
 
