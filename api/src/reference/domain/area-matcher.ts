@@ -19,7 +19,7 @@ export interface City {
 
 /** Prefixes Google and Kemendagri put before a name; the longer forms first. */
 const PREFIX =
-  /^(?:kota administrasi\s+|kota adm\.\s*|kota\s+|kabupaten\s+|kab\.\s*|kecamatan\s+|kec\.\s*)/;
+  /^(?:kota administrasi\s+|kota adm\.\s*|kota\s+|kabupaten administrasi\s+|kab\.\s*adm\.\s*|kabupaten\s+|kab\.\s*|kecamatan\s+|kec\.\s*)/;
 
 /**
  * Finds the `areas` row for a Google address (docs/backend/api/reference-data.md
