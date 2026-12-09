@@ -12,6 +12,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/profile_widgets.dart';
+import '../chats/inbox_screen.dart';
 import 'user_widgets.dart';
 
 /// Toast after saving the edit profile form.
@@ -19,7 +20,7 @@ const String profileSavedMessage = 'Profile saved';
 
 /// My profile (Figma 2a): profile pass, interests and the sessions I host.
 /// The header's settings icon opens Settings; the friends stat opens
-/// Friends.
+/// Social on Friends.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -96,7 +97,7 @@ class _ProfileBody extends ConsumerWidget {
               ),
             ],
             onStatTap: (i) {
-              if (i == 2) context.push('/friends');
+              if (i == 2) openSocialFriends(context, ref);
             },
           ),
           if (me.interests.isNotEmpty)

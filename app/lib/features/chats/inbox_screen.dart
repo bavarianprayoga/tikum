@@ -15,6 +15,25 @@ import '../../core/widgets/labels.dart';
 import '../participants/participant_avatars.dart';
 import '../users/friends_screen.dart';
 
+/// The Social tab's side: 0 Messages, 1 Friends. A provider, not widget
+/// state, so other screens can open the tab on Friends.
+class SocialSegmentNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void select(int segment) => state = segment;
+}
+
+final socialSegmentProvider = NotifierProvider<SocialSegmentNotifier, int>(
+  SocialSegmentNotifier.new,
+);
+
+/// Switches to the Social tab on Friends (Profile's friend count).
+void openSocialFriends(BuildContext context, WidgetRef ref) {
+  ref.read(socialSegmentProvider.notifier).select(1);
+  context.go('/inbox');
+}
+
 /// Social tab ('/inbox'): search and a Messages · Friends switch. Messages
 /// is the chat list sorted by last message, with a "Message requests" row
 /// on top and an "Archived" section; Friends is [friendsListChildren]. The
@@ -27,7 +46,6 @@ class InboxScreen extends ConsumerStatefulWidget {
 }
 
 class _InboxScreenState extends ConsumerState<InboxScreen> {
-  int _segment = 0;
   String _query = '';
 
   bool _matches(String text) =>
@@ -239,7 +257,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final meId = ref.watch(meProvider).value?.id ?? '';
     final friendRequestCount =
         ref.watch(friendRequestsProvider).value?.length ?? 0;
-    final onMessages = _segment == 0;
+    final segment = ref.watch(socialSegmentProvider);
+    final onMessages = segment == 0;
+    // The search field is new per side, so its text goes with the switch.
+    ref.listen(socialSegmentProvider, (_, _) => setState(() => _query = ''));
 
     // Pull to refresh (architecture.md § Data freshness).
     return RefreshIndicator(
@@ -259,7 +280,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               Expanded(
                 child: TikumSearchField(
                   // A new field per side, so the other side's text doesn't carry.
-                  key: ValueKey(_segment),
+                  key: ValueKey(segment),
                   hint: onMessages ? 'Search chats' : 'Search friends',
                   onChanged: (value) => setState(() => _query = value),
                 ),
@@ -282,12 +303,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           const SizedBox(height: 12),
           TikumSegmentedControl(
             segments: const ['Messages', 'Friends'],
-            selectedIndex: _segment,
+            selectedIndex: segment,
             badges: [null, friendRequestCount > 0 ? friendRequestCount : null],
-            onChanged: (i) => setState(() {
-              _segment = i;
-              _query = '';
-            }),
+            onChanged: ref.read(socialSegmentProvider.notifier).select,
           ),
           if (onMessages) ...[
             const SizedBox(height: 12),

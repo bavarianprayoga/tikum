@@ -8,9 +8,9 @@ import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
+import 'package:tikum/features/chats/inbox_screen.dart';
 import 'package:tikum/features/notifications/notifications_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
-import 'package:tikum/features/users/friends_screen.dart';
 import 'package:tikum/features/users/other_profile_screen.dart';
 import 'package:tikum/features/users/profile_screen.dart';
 import 'package:tikum/features/users/settings_screen.dart';
@@ -44,8 +44,8 @@ Future<void> _pump(WidgetTester tester, String location) async {
             OtherProfileScreen(userId: state.pathParameters['id']!),
       ),
       GoRoute(
-        path: '/friends',
-        builder: (context, state) => const FriendsScreen(),
+        path: '/inbox',
+        builder: (context, state) => const Scaffold(body: InboxScreen()),
       ),
       GoRoute(
         path: '/settings',
@@ -100,6 +100,18 @@ void main() {
 
     expect(find.text('Accept'), findsNothing);
     expect(find.text('You and Nadia are now friends'), findsOneWidget);
+  });
+
+  testWidgets('the friend count on Profile opens Social on Friends', (
+    tester,
+  ) async {
+    await _pump(tester, '/profile');
+
+    await tester.tap(find.textContaining('friend'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(InboxScreen), findsOneWidget);
+    expect(find.text('Search friends'), findsOneWidget);
   });
 
   testWidgets("Raka's profile shows 18 of 18 and Report Raka", (tester) async {
