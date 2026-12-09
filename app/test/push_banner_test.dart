@@ -53,9 +53,8 @@ Future<_FakePush> _openChat(WidgetTester tester, String chatId) async {
   await tester.pumpAndSettle();
   // Opened the way the Inbox opens a chat: pushed over the shell.
   unawaited(
-    GoRouter.of(
-      tester.element(find.byType(Navigator).first),
-    ).push('/chat/$chatId'),
+    GoRouter.of(tester.element(find.byType(Navigator).first))
+        .push('/chat/$chatId'),
   );
   await tester.pumpAndSettle();
   expect(find.byKey(ValueKey('chat-$chatId')), findsOneWidget);
@@ -63,9 +62,7 @@ Future<_FakePush> _openChat(WidgetTester tester, String chatId) async {
 }
 
 void main() {
-  testWidgets('a push for the chat that is open shows nothing', (
-    tester,
-  ) async {
+  testWidgets('a push for the chat that is open shows nothing', (tester) async {
     final push = await _openChat(tester, 'c-s1');
 
     push.show(_message('c-s1'));
