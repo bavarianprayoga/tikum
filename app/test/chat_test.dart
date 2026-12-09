@@ -10,6 +10,7 @@ import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/inbox_screen.dart';
+import 'package:tikum/features/chats/message_requests_screen.dart';
 
 /// Fixtures are read synchronously from disk (flutter test runs in the
 /// package root), so loading completes inside the fake-async test zone.
@@ -27,6 +28,10 @@ Future<void> _pump(WidgetTester tester, String location) async {
       GoRoute(
         path: '/inbox',
         builder: (context, state) => const Scaffold(body: InboxScreen()),
+      ),
+      GoRoute(
+        path: '/message-requests',
+        builder: (context, state) => const MessageRequestsScreen(),
       ),
       GoRoute(
         path: '/chat/:id',
@@ -89,13 +94,14 @@ void main() {
     expect(find.text('✓ Sent'), findsWidgets);
   });
 
-  testWidgets("Requests shows Andre's request and Delete removes it", (
+  testWidgets("Message requests shows Andre's request and Delete removes it", (
     tester,
   ) async {
     await _pump(tester, '/inbox');
 
-    await tester.tap(find.text('Requests'));
+    await tester.tap(find.text('Message requests'));
     await tester.pumpAndSettle();
+    expect(find.byType(MessageRequestsScreen), findsOneWidget);
     expect(find.text('Hi! Is Board Game Night still open?'), findsOneWidget);
 
     await tester.tap(
@@ -108,6 +114,21 @@ void main() {
 
     expect(find.text('Hi! Is Board Game Night still open?'), findsNothing);
     expect(find.text('Message request deleted'), findsOneWidget);
+  });
+
+  testWidgets('Friends shows friend requests and all friends', (tester) async {
+    await _pump(tester, '/inbox');
+    expect(find.text('Search chats'), findsOneWidget);
+
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Search friends'), findsOneWidget);
+    expect(find.text('Message requests'), findsNothing);
+    // Nadia's pending request (f-5), then Raka among the accepted friends.
+    expect(find.byKey(const ValueKey('friend-request-f-5')), findsOneWidget);
+    expect(find.text('Accept'), findsOneWidget);
+    expect(find.byKey(const ValueKey('friend-u-raka')), findsOneWidget);
   });
 
   testWidgets('the archived Karaoke Night chat is read-only', (tester) async {

@@ -230,12 +230,13 @@ const _groups = <(String, List<_Frame>)>[
   (
     'Chat',
     [
-      _Frame.tab('7a Inbox: Messages', '/inbox'),
-      _Frame.tab('7b Inbox: Requests', '/inbox', hint: 'Tap "Requests"'),
-      _Frame.tab(
+      _Frame.tab('7a Social: Messages', '/inbox'),
+      _Frame.tab('7c Social: Friends', '/inbox', hint: 'Tap "Friends"'),
+      _Frame.push('7b Message requests', '/message-requests'),
+      _Frame.push(
         '7b Request deleted',
-        '/inbox',
-        hint: 'Tap "Requests", then "Delete" on Andre',
+        '/message-requests',
+        hint: 'Tap "Delete" on Andre',
       ),
       _Frame.push('12a Session chat', '/chat/c-s1'),
       _Frame.push(

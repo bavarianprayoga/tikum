@@ -16,9 +16,8 @@ import '../chats/chat_navigation.dart';
 import '../participants/participant_avatars.dart';
 import 'user_widgets.dart';
 
-/// Friends ('/friends', Figma 2d): search, pending friend requests with
-/// Decline / Accept, and all friends with a chat button. A row opens the
-/// person's profile.
+/// Friends ('/friends', Figma 2d), opened from a profile: search, then
+/// [friendsListChildren]. The Social tab's Friends side shows the same list.
 class FriendsScreen extends ConsumerStatefulWidget {
   const FriendsScreen({super.key});
 
@@ -29,135 +28,11 @@ class FriendsScreen extends ConsumerStatefulWidget {
 class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   String _query = '';
 
-  bool _matches(String name, String username) {
-    final q = _query.trim().toLowerCase().replaceFirst('@', '');
-    if (q.isEmpty) return true;
-    return name.toLowerCase().contains(q) || username.toLowerCase().contains(q);
-  }
-
-  /// DELETE /friends/{id}. The API can't bring a declined request back, so
-  /// there is no Undo.
-  void _decline(Friendship r) {
-    runWithToast(
-      context,
-      () => ref.read(socialActionsProvider).declineOrRemoveFriend(r.id),
-      message: 'Friend request declined',
-    );
-  }
-
-  void _accept(Friendship r) {
-    runWithToast(
-      context,
-      () => ref.read(socialActionsProvider).acceptFriend(r.id),
-      message: 'You and ${r.user.firstName} are now friends',
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final me = ref.watch(meProvider).value;
-    final friendsAsync = ref.watch(friendsListProvider);
-    final requests = [
-      for (final r in ref.watch(friendRequestsProvider).value ?? const [])
-        if (_matches(r.user.name, r.user.username)) r,
-    ];
-    final friends = friendsAsync.value;
-
-    final children = <Widget>[
-      TikumSearchField(
-        hint: 'Search friends',
-        onChanged: (v) => setState(() => _query = v),
-      ),
-      if (requests.isNotEmpty) ...[
-        const SizedBox(height: 20),
-        TikumSectionTitle('Friend requests · ${requests.length}'),
-        const SizedBox(height: 4),
-        for (final r in requests)
-          TappableRow(
-            key: ValueKey('friend-request-${r.id}'),
-            onTap: () => openUserProfile(context, r.user.id),
-            child: TikumUserRow(
-              initials: r.user.initials,
-              avatarColor: avatarColorFor(r.user.id),
-              name: r.user.name,
-              subtitle: '@${r.user.username}',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 8,
-                children: [
-                  RowButton(
-                    label: 'Decline',
-                    maxWidth: 90,
-                    onPressed: () => _decline(r),
-                  ),
-                  RowButton(
-                    label: 'Accept',
-                    variant: TikumButtonVariant.primary,
-                    maxWidth: 90,
-                    onPressed: () => _accept(r),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
-      const SizedBox(height: 20),
-      const TikumSectionTitle('All friends'),
-      const SizedBox(height: 4),
-    ];
-
-    if (friends == null) {
-      children.add(
-        friendsAsync.hasError
-            ? const TikumEmptyState(
-                icon: TikumIcons.alert,
-                title: "Couldn't load your friends",
-              )
-            : const Padding(
-                padding: EdgeInsets.symmetric(vertical: 32),
-                child: Center(
-                  child: CircularProgressIndicator(color: TikumColors.accent),
-                ),
-              ),
-      );
-    } else {
-      final shown = [
-        for (final f in friends)
-          if (_matches(f.user.name, f.user.username)) f,
-      ];
-      if (shown.isEmpty) {
-        children.add(
-          TikumEmptyState(
-            icon: TikumIcons.users,
-            title: _query.trim().isEmpty
-                ? 'No friends yet'
-                : 'No friends match "${_query.trim()}"',
-          ),
-        );
-      }
-      for (final f in shown) {
-        final user = f.user;
-        children.add(
-          TappableRow(
-            key: ValueKey('friend-${user.id}'),
-            onTap: () => openUserProfile(context, user.id),
-            child: TikumUserRow(
-              initials: user.initials,
-              avatarColor: avatarColorFor(user.id),
-              name: user.name,
-              subtitle: f.nextSessionLabel,
-              trailing: TikumIconButton(
-                icon: TikumIcons.chat,
-                semanticLabel: 'Message ${user.firstName}',
-                onPressed: () => openDirectChat(context, ref, user.id),
-              ),
-            ),
-          ),
-        );
-      }
-    }
-
-    final count = me?.friendsCount ?? friends?.length;
+    final count =
+        ref.watch(meProvider).value?.friendsCount ??
+        ref.watch(friendsListProvider).value?.length;
     return Scaffold(
       appBar: TikumPageHeader(
         title: 'Friends',
@@ -167,8 +42,142 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: children,
+        children: [
+          TikumSearchField(
+            hint: 'Search friends',
+            onChanged: (v) => setState(() => _query = v),
+          ),
+          ...friendsListChildren(context, ref, _query),
+        ],
       ),
     );
   }
+}
+
+/// Pending friend requests with Decline / Accept, then all friends with a
+/// chat button, both filtered by [query] (name or @username). A row opens
+/// the person's profile.
+List<Widget> friendsListChildren(
+  BuildContext context,
+  WidgetRef ref,
+  String query,
+) {
+  bool matches(String name, String username) {
+    final q = query.trim().toLowerCase().replaceFirst('@', '');
+    if (q.isEmpty) return true;
+    return name.toLowerCase().contains(q) || username.toLowerCase().contains(q);
+  }
+
+  // DELETE /friends/{id}. The API can't bring a declined request back, so
+  // there is no Undo.
+  void decline(Friendship r) => runWithToast(
+    context,
+    () => ref.read(socialActionsProvider).declineOrRemoveFriend(r.id),
+    message: 'Friend request declined',
+  );
+
+  void accept(Friendship r) => runWithToast(
+    context,
+    () => ref.read(socialActionsProvider).acceptFriend(r.id),
+    message: 'You and ${r.user.firstName} are now friends',
+  );
+
+  final friendsAsync = ref.watch(friendsListProvider);
+  final requests = [
+    for (final r in ref.watch(friendRequestsProvider).value ?? const [])
+      if (matches(r.user.name, r.user.username)) r,
+  ];
+  final friends = friendsAsync.value;
+
+  final children = <Widget>[
+    if (requests.isNotEmpty) ...[
+      const SizedBox(height: 20),
+      TikumSectionTitle('Friend requests · ${requests.length}'),
+      const SizedBox(height: 4),
+      for (final r in requests)
+        TappableRow(
+          key: ValueKey('friend-request-${r.id}'),
+          onTap: () => openUserProfile(context, r.user.id),
+          child: TikumUserRow(
+            initials: r.user.initials,
+            avatarColor: avatarColorFor(r.user.id),
+            name: r.user.name,
+            subtitle: '@${r.user.username}',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                RowButton(
+                  label: 'Decline',
+                  maxWidth: 90,
+                  onPressed: () => decline(r),
+                ),
+                RowButton(
+                  label: 'Accept',
+                  variant: TikumButtonVariant.primary,
+                  maxWidth: 90,
+                  onPressed: () => accept(r),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ],
+    const SizedBox(height: 20),
+    const TikumSectionTitle('All friends'),
+    const SizedBox(height: 4),
+  ];
+
+  if (friends == null) {
+    children.add(
+      friendsAsync.hasError
+          ? const TikumEmptyState(
+              icon: TikumIcons.alert,
+              title: "Couldn't load your friends",
+            )
+          : const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: Center(
+                child: CircularProgressIndicator(color: TikumColors.accent),
+              ),
+            ),
+    );
+    return children;
+  }
+
+  final shown = [
+    for (final f in friends)
+      if (matches(f.user.name, f.user.username)) f,
+  ];
+  if (shown.isEmpty) {
+    children.add(
+      TikumEmptyState(
+        icon: TikumIcons.users,
+        title: query.trim().isEmpty
+            ? 'No friends yet'
+            : 'No friends match "${query.trim()}"',
+      ),
+    );
+  }
+  for (final f in shown) {
+    final user = f.user;
+    children.add(
+      TappableRow(
+        key: ValueKey('friend-${user.id}'),
+        onTap: () => openUserProfile(context, user.id),
+        child: TikumUserRow(
+          initials: user.initials,
+          avatarColor: avatarColorFor(user.id),
+          name: user.name,
+          subtitle: f.nextSessionLabel,
+          trailing: TikumIconButton(
+            icon: TikumIcons.chat,
+            semanticLabel: 'Message ${user.firstName}',
+            onPressed: () => openDirectChat(context, ref, user.id),
+          ),
+        ),
+      ),
+    );
+  }
+  return children;
 }

@@ -12,6 +12,7 @@ import '../features/auth/set_password_screen.dart';
 import '../features/auth/signup_screen.dart';
 import '../features/chats/chat_screen.dart';
 import '../features/chats/inbox_screen.dart';
+import '../features/chats/message_requests_screen.dart';
 import '../features/chats/media_viewer_screen.dart';
 import '../features/chats/new_message_screen.dart';
 import '../features/discover/category_screen.dart';
@@ -227,6 +228,10 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
         ),
       ),
       GoRoute(
+        path: '/message-requests',
+        builder: (context, state) => const MessageRequestsScreen(),
+      ),
+      GoRoute(
         path: '/friends',
         builder: (context, state) => const FriendsScreen(),
       ),
@@ -360,7 +365,7 @@ class _AppShell extends ConsumerWidget {
       0 => me == null ? 'Home' : greeting(me.firstName),
       1 => slug == null ? 'Discover' : _categoryName(ref, slug),
       2 => 'Create',
-      3 => 'Inbox',
+      3 => 'Social',
       _ => 'Sessions',
     };
 

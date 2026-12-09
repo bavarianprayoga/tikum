@@ -12,10 +12,10 @@ The UI says "session" everywhere, including the Sessions tab. "Activity" names o
 
 | Element | Contents |
 | --- | --- |
-| Bottom bar | Home, Discover, Create, Inbox, Sessions. While notifications are unread, the Home icon shows a dot, so they're noticed from the other tabs. |
+| Bottom bar | Home, Discover, Create, Social, Sessions. While notifications are unread, the Home icon shows a dot, so they're noticed from the other tabs. |
 | Top bar | Home only: Profile and Notifications (with the unread badge). The other tabs and their sub-screens show their title and their own actions. |
 | Notifications | Three tabs ([api/notifications.md](../backend/api/notifications.md)). **Sessions:** invitations, approvals, changes, cancellations and reminders; items that need an answer are grouped under "Needs your action". **Friends:** friend requests (Decline, Accept) and accepted requests. **System:** account and safety notices (report reviewed, password changed, message request removed, terms updated). |
-| Inbox | Messages only. Notifications never appear in the Inbox, and chat messages never appear in Notifications ([notifications.md § Chat messages](../backend/notifications.md#chat-messages)). |
+| Social | Messages and friends. Notifications never appear in Social, and chat messages never appear in Notifications ([notifications.md § Chat messages](../backend/notifications.md#chat-messages)). |
 
 Each kind of information has exactly one place.
 
@@ -92,12 +92,13 @@ On an ended session the user hosted, the main button is Host again. It opens Cre
 
 Maps show the Google logo. The area can only be changed to one of the 6 nearest the pin, never searched country-wide, so a venue can't be saved in an area far from its pin ([sessions.md § POST /sessions](../backend/api/sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)). On a published session, a new location is an important change ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)).
 
-## Inbox
+## Social
 
-- Two tabs: Messages and Requests (with an unread count).
-- **Messages:** direct messages, group chats and session chats. Archived session chats sit in an Archived section at the bottom.
+- Two tabs: Messages and Friends (with the number of pending friend requests). The search hint and the top-right button follow the tab: Search chats and New message, or Search friends and Add friends.
+- **Messages:** a Message requests row on top while requests wait, then direct messages, group chats and session chats. Archived session chats sit in an Archived section at the bottom.
 - **New message:** search your friends by name or username, or New group chat with several friends at once. Group chats don't belong to a session, and members can add their friends.
-- **Requests:** messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
+- **Message requests** (opened from that row): messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
+- **Friends:** friend requests (Decline, Accept), then all friends with their next session and a chat button. Profile → Friends shows the same list.
 - A media message without a caption is previewed as "Photo", "Video" or "N items".
 - A system message is previewed without names: "You joined the session" for the user's own, "Someone joined the session" for others.
 
@@ -144,7 +145,7 @@ A reschedule and an important edit both leave the old session with status `resch
 | Old session: line under the date | Rescheduled to Fri 21 Nov | Replaced by a new session |
 | New session: link back | Rescheduled from Sat 8 Nov › | Replaces an earlier session › |
 | Archived chat banner | Karaoke Night was rescheduled to Fri 21 Nov. | Sunday Badminton was replaced by a new session. |
-| Inbox Archived row | Read-only · moved to a new session | Read-only · moved to a new session |
+| Social Archived row | Read-only · moved to a new session | Read-only · moved to a new session |
 
 The banner of a replaced session says what changed, e.g. "Dimas changed the venue to GOR Cilandak." (`replacement_changes`). Both versions offer View new session; participants also get View chat (read-only), as on a cancelled session. The invitation text follows the same rule ([notifications.md § Content templates](../backend/notifications.md#content-templates)).
 

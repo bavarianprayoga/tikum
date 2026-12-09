@@ -327,7 +327,7 @@ void main() {
     await openTab('Sessions');
     expectLight('My sessions');
 
-    await openTab('Inbox');
+    await openTab('Social');
     expect(find.text('Search chats'), findsOneWidget);
     expectLight('Chats');
 

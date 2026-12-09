@@ -335,7 +335,7 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// Bottom tab bar: Home, Discover, Create, Inbox, Sessions (indices 0-4).
+/// Bottom tab bar: Home, Discover, Create, Social, Sessions (indices 0-4).
 /// Includes bottom safe-area padding. Each tab is one tappable area with
 /// Semantics(button, selected, label).
 class TikumTabBar extends StatelessWidget {
@@ -354,7 +354,7 @@ class TikumTabBar extends StatelessWidget {
     (TikumIcons.home, 'Home'),
     (TikumIcons.discover, 'Discover'),
     (TikumIcons.create, 'Create'),
-    (TikumIcons.inbox, 'Inbox'),
+    (TikumIcons.inbox, 'Social'),
     (TikumIcons.sessions, 'Sessions'),
   ];
 
