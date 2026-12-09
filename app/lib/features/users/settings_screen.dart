@@ -388,15 +388,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               trailing: TikumSettingsTrailing.none,
               onTap: _confirmLogOut,
             ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TikumTextButton(
-                label: 'Delete account',
-                icon: TikumIcons.trash,
-                tone: TikumTone.alert,
-                onPressed: _confirmDelete,
-              ),
+            // Lined up with Log out, in the alert colour.
+            TikumSettingsRow(
+              icon: TikumIcons.trash,
+              label: 'Delete account',
+              trailing: TikumSettingsTrailing.none,
+              tone: TikumTone.alert,
+              onTap: _confirmDelete,
             ),
           ],
         ),

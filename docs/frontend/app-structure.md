@@ -193,6 +193,7 @@ Data: [social.md](../backend/api/social.md).
 - **Forgot password?** on Log in opens Reset password (1d): an email field and Send reset link, with the line "Open the link on this phone." Sending goes back to Log in with the toast "Reset link sent. Check your email." (1e).
 - **Set new password** opens when the email's link opens the app: New password and Confirm new password, with the sign-up rule. Update password signs in and goes to Home. An expired or used link opens 1d instead, with "That link expired or was already used", to send a new one ([architecture.md § Authentication](architecture.md#authentication)).
 - **Choose interests** follows sign-up. It can be skipped, and interests can be changed later in Edit profile.
+- **Choose a username** comes before Choose interests on a Google sign-up, which has no username yet. It can't be skipped; Continue checks the rule ([me.md § POST /me](../backend/api/me.md#post-me)), and Back on Choose interests returns to it. A username `POST /me` refuses (taken or invalid) brings the user back to this step with the error, after an email sign-up too.
 - **Invite link while logged out:** Log in or Sign up first (there is no guest view), then the session page. After Sign up, Choose interests comes first. Without Tikum installed, the link opens the Play Store, and the person taps the link again after installing ([architecture.md § Invite links and deep links](architecture.md#invite-links-and-deep-links)).
 
 ## Cards and rows

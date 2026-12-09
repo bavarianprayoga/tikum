@@ -64,7 +64,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
     final muted = TikumText.body14.copyWith(color: context.colors.inkMuted);
     return TikumAuthFrame(
       footer: TikumAuthFooter(
-        prompt: 'Remembered it?',
+        prompt: 'Remember your password?',
         link: 'Log in',
         onLink: _back,
       ),
