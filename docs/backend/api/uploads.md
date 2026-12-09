@@ -11,7 +11,7 @@ sequenceDiagram
     API->>API: authorise path, pick object name
     API->>Storage: createSignedUploadUrl(path)
     API-->>App: 201 {bucket, path, token, signed_url, expires_at}
-    App->>Storage: photo uploadBinaryToSignedUrl(path, token, bytes), video streamed PUT to the same URL
+    App->>Storage: photo uploadBinaryToSignedUrl(path, token, bytes), video streamed PUT to the same endpoint
     App->>API: PATCH /v1/me {photo_path} / PATCH /v1/sessions/{id} {cover_photo_path} / POST /v1/chats/{id}/messages {attachments}
     API->>Storage: verify the object exists
     API-->>App: 200 / 201
