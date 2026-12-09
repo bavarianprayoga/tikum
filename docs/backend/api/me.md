@@ -75,7 +75,7 @@ Partial update. Every field is optional.
 | `photo_path` | A path in the `avatars` bucket under `{caller id}/`, obtained from [`POST /uploads`](uploads.md) and already uploaded. `null` removes the photo. |
 | `home_district_code` | Existing district, or `null`. |
 | `message_permission` | `everyone` \| `friends` \| `nobody` |
-| `interest_category_ids` | Replaces the whole set. `[]` clears it, so Home falls back to popular nearby. |
+| `interest_category_ids` | Replaces the whole set. `[]` clears it, so Home sends `popular_nearby` without `recommended`. |
 
 **Effects:** after commit, a replaced or removed avatar object is deleted from Storage.
 
