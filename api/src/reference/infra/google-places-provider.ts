@@ -35,10 +35,11 @@ export const DETAILS_FIELD_MASK =
  */
 export const LOCATION_FIELD_MASK = 'addressComponents,location';
 
-// Response shapes of the documented REST APIs. Places (New) answers in the
-// proto3 JSON mapping, which omits every empty field (an empty string or
-// list, a 0, an unset message). Every Place Details field is optional;
-// a suggestion always has `placeId` and `structuredFormat.mainText.text`.
+// Response shapes of the documented REST APIs. JSON omits empty fields
+// (proto3 JSON mapping), hence the optional arrays. Google also leaves out a
+// suggestion's `secondaryText` ("Indonesia") and an address component's
+// `types` (GOR Pinguin Bintaro's first component, "18, Blok"), observed
+// 9 Dec 2026.
 
 /** https://developers.google.com/maps/documentation/places/web-service/reference/rest/v1/places/autocomplete */
 interface AutocompleteResponse {
@@ -47,7 +48,7 @@ interface AutocompleteResponse {
       placeId: string;
       structuredFormat: {
         mainText: { text: string };
-        secondaryText?: { text?: string };
+        secondaryText?: { text: string };
       };
     };
   }[];
@@ -55,12 +56,12 @@ interface AutocompleteResponse {
 
 /** https://developers.google.com/maps/documentation/places/web-service/reference/rest/v1/places */
 interface PlaceResponse {
-  id?: string;
-  displayName?: { text?: string };
-  formattedAddress?: string;
-  addressComponents?: { longText?: string; types?: string[] }[];
-  location?: { latitude?: number; longitude?: number };
-  googleMapsUri?: string;
+  id: string;
+  displayName: { text: string };
+  formattedAddress: string;
+  addressComponents?: { longText: string; types?: string[] }[];
+  location: { latitude: number; longitude: number };
+  googleMapsUri: string;
 }
 
 type LocationResponse = Pick<PlaceResponse, 'addressComponents' | 'location'>;
@@ -83,23 +84,17 @@ interface UpstreamResponse {
 
 /** Levels 2–4 of an Indonesian address; RT, RW and street numbers are ignored. */
 function administrativeAreas(
-  components: readonly { name?: string; types?: string[] }[],
+  components: readonly { name: string; types?: string[] }[],
 ): AdministrativeAreas {
   const level = (n: number) =>
-    components.find(
-      (c) => c.name && c.types?.includes(`administrative_area_level_${n}`),
-    )?.name ?? null;
+    components.find((c) => c.types?.includes(`administrative_area_level_${n}`))
+      ?.name ?? null;
   return { city: level(2), district: level(3), kelurahan: level(4) };
 }
 
-/** A place without a location can't be pinned or matched: `PlaceNotFound`. */
 function placeLocation(place: LocationResponse): PlaceLocation {
-  if (!place.location) throw new PlaceNotFound();
   return {
-    location: {
-      lat: place.location.latitude ?? 0,
-      lng: place.location.longitude ?? 0,
-    },
+    location: { lat: place.location.latitude, lng: place.location.longitude },
     areas: administrativeAreas(
       (place.addressComponents ?? []).map((c) => ({
         name: c.longText,
@@ -176,11 +171,11 @@ export class GooglePlacesProvider
       await this.placeDetails(placeId, sessionToken, DETAILS_FIELD_MASK),
     ) as PlaceResponse;
     return {
+      placeId: place.id,
+      name: place.displayName.text,
+      address: place.formattedAddress,
+      googleMapsUri: place.googleMapsUri,
       ...placeLocation(place),
-      placeId: place.id ?? placeId,
-      name: place.displayName?.text ?? place.formattedAddress ?? '',
-      address: place.formattedAddress ?? '',
-      googleMapsUri: place.googleMapsUri ?? '',
     };
   }
 

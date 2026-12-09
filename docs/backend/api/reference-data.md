@@ -107,7 +107,7 @@ Suggestions while the host types (screen 6f).
 | `session_token` | Required UUID (Google accepts at most 36 URL-safe characters; a v4 UUID is its recommendation). The app generates one per search and reuses it for the `GET /places/{place_id}` call that ends the search, so Google bills the search as one session ([session tokens](https://developers.google.com/maps/documentation/places/web-service/place-session-tokens)). |
 | `lat`, `lng` | Optional bias point (the current location), both or neither. Without them the API uses the centre of the caller's home district; without a home district, no bias. |
 
-Upstream: Autocomplete (New), `POST https://places.googleapis.com/v1/places:autocomplete` with `input`, `sessionToken`, `includedRegionCodes: ["id"]`, `languageCode: "id"` and, when there is a bias point, a 30 km `locationBias.circle` ([Autocomplete (New)](https://developers.google.com/maps/documentation/places/web-service/place-autocomplete)). Items map `suggestions[].placePrediction`: `placeId`, `structuredFormat.mainText.text` and `structuredFormat.secondaryText.text` (`""` when Google sends none). Google omits `suggestions` when nothing matches, and the API answers `items: []`.
+Upstream: Autocomplete (New), `POST https://places.googleapis.com/v1/places:autocomplete` with `input`, `sessionToken`, `includedRegionCodes: ["id"]`, `languageCode: "id"` and, when there is a bias point, a 30 km `locationBias.circle` ([Autocomplete (New)](https://developers.google.com/maps/documentation/places/web-service/place-autocomplete)). Items map `suggestions[].placePrediction`: `placeId`, `structuredFormat.mainText.text` and `structuredFormat.secondaryText.text` (`""` when Google sends none, as for "Indonesia"). Google omits `suggestions` when nothing matches, and the API answers `items: []`.
 
 ```json
 {
@@ -147,8 +147,6 @@ Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{pla
 }
 ```
 
-Google leaves out empty fields, so any of them can be missing. Without a `displayName`, `name` is the address; a missing `formattedAddress` or `googleMapsUri` reads `""`. A place without a `location` is `404 NOT_FOUND`: it can't be pinned or matched to an area.
-
 **Area matching**, implemented in `AreaMatcher`. Which areas the kelurahan is matched against depends on the endpoint:
 
 | Endpoint | Candidates | Rule | Why |
@@ -156,7 +154,7 @@ Google leaves out empty fields, so any of them can be missing. Without a `displa
 | `GET /places/{place_id}` | The areas of the city named by level 2 | Steps 1–5 | Google's level 2 carries the city type (`Kota`, `Kabupaten`). |
 | [`GET /places/reverse-geocode`](#get-placesreverse-geocode) | `nearby_areas`, the 6 areas nearest the pin | Steps 1, 2, 4, 5 (step 3 skipped) | For a dropped pin the host can only save one of those 6 (`AREA_NOT_NEAR_PIN`, [sessions.md § Validation](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)). |
 
-1. Read levels 2 (city or regency), 3 (kecamatan) and 4 (kelurahan). From Google: `addressComponents` whose `types` contains `administrative_area_level_N`; the name is `longText`, or `long_name` from Geocoding. Ignore RT, RW and street numbers.
+1. Read levels 2 (city or regency), 3 (kecamatan) and 4 (kelurahan). From Google: `addressComponents` whose `types` contains `administrative_area_level_N` (a component can come without `types`, like "18, Blok" at GOR Pinguin Bintaro); the name is `longText`, or `long_name` from Geocoding. Ignore RT, RW and street numbers.
 2. Normalise names: lowercase; strip a leading `Kecamatan`, `Kec.`, `Kota Administrasi`, `Kota Adm.`, `Kota`, `Kabupaten`, `Kab.`; strip spaces and punctuation. `Kota Administrasi` is the unabbreviated `Kota Adm.` (Kemendagri's spelling for the Jakarta cities).
 3. Match the city by name and type (`kota` or `kabupaten`, `districts.city_type`). Without the type, Kota Tangerang and Kabupaten Tangerang look the same. The type comes from the level-2 prefix (`Kota`, `Kota Adm.`, `Kota Administrasi` → `kota`; `Kabupaten`, `Kab.` → `kabupaten`); a level-2 name without one of these prefixes can't be typed and matches nothing.
 4. Match the kelurahan within that city (or among `nearby_areas` for a dropped pin). If two share a name, use the kecamatan to choose; if the kecamatan doesn't single one out, there is no match.
@@ -168,7 +166,7 @@ Data access: the API lists the distinct (`city`, `city_type`) pairs of `district
 
 `name` and `address` pre-fill editable fields. Google content other than `place_id` isn't cached server-side: the [Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies) allow storing `place_id` indefinitely and coordinates for up to 30 days, and other content not at all. Sessions store what the host confirmed. Tikum runs for testing only; a real launch would have to check how host-edited names and addresses count, and re-fetch details by `place_id` where needed.
 
-**Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`, `404 NOT_FOUND` (Google answers HTTP 404 `NOT_FOUND` for an obsolete place id, [Place IDs](https://developers.google.com/maps/documentation/places/web-service/place-id), and HTTP 400 `INVALID_ARGUMENT` "The provided Place ID: … is not valid" for an id it never issued, observed 29 Nov 2026; an invalid key is also a 400, so the API logs that body as a warning), or a place without a `location`, `502 UPSTREAM_UNAVAILABLE` (timeout, network error, any other non-2xx answer).
+**Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`, `404 NOT_FOUND` (Google answers HTTP 404 `NOT_FOUND` for an obsolete place id, [Place IDs](https://developers.google.com/maps/documentation/places/web-service/place-id), and HTTP 400 `INVALID_ARGUMENT` "The provided Place ID: … is not valid" for an id it never issued, observed 29 Nov 2026; an invalid key is also a 400, so the API logs that body as a warning), `502 UPSTREAM_UNAVAILABLE` (timeout, network error, any other non-2xx answer).
 
 ## `GET /places/reverse-geocode`
 
