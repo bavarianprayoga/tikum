@@ -72,14 +72,14 @@ Copy addressed to the other participants leaves the host out, e.g. "The 7 partic
 ### Drafts
 
 - Close (X) or back after changing any field opens "Leave without creating?" with Save as draft and Delete. Tapping outside the dialog returns to the form. With no changes, Close leaves directly.
-- With saved drafts, + on the bottom bar opens a sheet: New session at the top, then the drafts, newest edited first. Each shows its name (or "Untitled session"), category, start time and when it was last edited, with a delete icon (with Undo). Without drafts, + opens Create directly.
+- With saved drafts, + on the bottom bar opens a sheet: New session at the top, then the drafts, newest edited first. Each shows its name (or "Untitled session"), category, start time and when it was last edited, with a delete icon. Deleting closes the sheet and offers Undo; when it fails, the sheet stays open with the error. Without drafts, + opens Create directly.
 - A draft whose start time has passed opens with the date and time cleared. Creating the session removes the draft.
 
 Data: [`GET /me/sessions`](../backend/api/me.md#get-mesessions) with `scope=drafts`, [`DELETE /sessions/{id}`](../backend/api/sessions.md#delete-sessionsid).
 
 ### Host again
 
-On an ended session the user hosted, the main button is Host again. It opens Create pre-filled with everything except participants: name, category, activity, cover photo, location, description, fee, minimum and maximum, reserved spots, privacy, auto-cancel, and the confirmation deadline as the same time before the start. The start moves to the same weekday and time in the first week that is at least 1 hour away. Nobody is invited. Weekly hosts use it in place of recurring sessions.
+On an ended session the user hosted, the main button is Host again. It opens Create pre-filled with everything except participants: name, category, activity, cover photo, location, description, fee, minimum and maximum, reserved spots, privacy, auto-cancel, and the confirmation deadline as the same time before the start, or the default when that time has already passed. The start moves to the same weekday and time in the first week that is at least 1 hour away. Nobody is invited. Weekly hosts use it in place of recurring sessions.
 
 ### Location picker
 
@@ -96,9 +96,10 @@ Maps show the Google logo. The area can only be changed to one of the 6 nearest 
 
 - Two tabs: Messages and Requests (with an unread count).
 - **Messages:** direct messages, group chats and session chats. Archived session chats sit in an Archived section at the bottom.
-- **New message:** search by name or username, or New group chat with several friends at once. Group chats don't belong to a session, and members can add their friends.
+- **New message:** search your friends by name or username, or New group chat with several friends at once. Group chats don't belong to a session, and members can add their friends.
 - **Requests:** messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
 - A media message without a caption is previewed as "Photo", "Video" or "N items".
+- A system message is previewed without names: "You joined the session" for the user's own, "Someone joined the session" for others.
 
 Data: [chats.md](../backend/api/chats.md).
 
@@ -118,10 +119,10 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 | Location | Venue, then the address, kecamatan, city · distance, and the host's location note. Tapping it opens Google Maps: at the place for a searched venue (`place_id`), at the coordinates for a dropped pin ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)). |
 | Slots | Joined of maximum, reserved spots included: "4/6 joined · incl. 1 reserved · min 4". |
 | Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
-| Join | Join and Request to join open a confirmation page first, for free and paid sessions alike: the date and time, the venue, the fee (for Split total, the range and the current share) and a confirm button. |
+| Join | Join and Request to join open a confirmation page first, for free and paid sessions alike: the date and time, the venue, the fee (for Split total, the range and the share once you join) and a confirm button. After the host rejects a request, the page says "Raka declined your request" instead of offering Request to join; an invitation from the host still lets the user join. |
 | Leave | Until the start, after the deadline too. Leave asks for a reason, which is required and goes to the host; any reason works, "misclick" included. After the deadline the dialog warns that leaving counts as an absence on the attendance record. Cancel request needs none. After the start, the button becomes Contact host. |
 | Replacement link | "Rescheduled from Sat 8 Nov ›" or "Replaces an earlier session ›" ([below](#rescheduled-or-replaced)). |
-| Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. |
+| Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. An expired invitation shows "Your invitation expired" above the usual Join while the session can still be joined, else "This invitation has expired". Joined and hosted sessions show neither. |
 | Host actions | Edit session (before the start, not once cancelled or rescheduled), Manage participants, Cancel session (a reason is required and shown to participants; the chat becomes read-only), Reschedule (under the minimum after the deadline), Host again (after the end). |
 | Options | Add to calendar (hosted or joined, until the session ends), Share invite link and Copy invite link (neither on Friend only sessions), Cancel session (host, until the start), Report session (not for the host; can also hide the session), Report host. |
 
@@ -129,7 +130,7 @@ Add to calendar and the invite link run on the device ([architecture.md § Calen
 
 **Reschedule sheet.** Only the new start and end time, the confirmation deadline and auto-cancel, with "This creates a new session and invites existing participants." Everything else is copied, and any other change goes through Edit session ([sessions.md § POST /sessions/{id}/reschedule](../backend/api/sessions.md#post-sessionsidreschedule)).
 
-**Edit session.** An important change shows a "Create a new session?" dialog explaining that the change creates a new session. On confirm, the new session is created from the edited details and the old participants are invited ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)).
+**Edit session.** An important change shows a "Create a new session?" dialog explaining that the change creates a new session. On confirm, the new session is created from the edited details and the old participants are invited ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)). Closing Edit session with unsaved changes asks "Discard changes?" with Keep editing and Discard.
 
 ### Rescheduled or replaced
 
@@ -143,16 +144,16 @@ A reschedule and an important edit both leave the old session with status `resch
 | Old session: line under the date | Rescheduled to Fri 21 Nov | Replaced by a new session |
 | New session: link back | Rescheduled from Sat 8 Nov › | Replaces an earlier session › |
 | Archived chat banner | Karaoke Night was rescheduled to Fri 21 Nov. | Sunday Badminton was replaced by a new session. |
-| Inbox Archived row | Read-only · rescheduled to Sun 16 Nov | Read-only · replaced by a new session |
+| Inbox Archived row | Read-only · moved to a new session | Read-only · moved to a new session |
 
-The banner of a replaced session says what changed, e.g. "Dimas changed the venue to GOR Cilandak." (`replacement_changes`). Both versions offer View new session and View chat (read-only). The invitation text follows the same rule ([notifications.md § Content templates](../backend/notifications.md#content-templates)).
+The banner of a replaced session says what changed, e.g. "Dimas changed the venue to GOR Cilandak." (`replacement_changes`). Both versions offer View new session; participants also get View chat (read-only), as on a cancelled session. The invitation text follows the same rule ([notifications.md § Content templates](../backend/notifications.md#content-templates)).
 
 ## Manage participants
 
-- **Requests** (Request sessions): Approve and Reject until the confirmation deadline ("Approve before Sat 22 Nov, 09:00"), each with the requester's attendance record. Requests still pending at the deadline expire.
+- **Requests** (Request sessions): Approve and Reject until the confirmation deadline ("Approve before Sat 22 Nov, 09:00"), each with the requester's attendance record. Requests still pending at the deadline expire: from then on, Approve is off and the list says "Requests expired at the deadline". A join request under "Needs your action" in Notifications follows the same rule.
 - **Invite friends**, with the invite link. The link follows the privacy: on Open sessions it joins, on Request sessions it sends a request ("People who open it still need your approval"), and Friend only sessions have no link.
 - **Reserved spots** are listed under Joined ("1 reserved spot") and changed in Edit session.
-- **Mark attendance** from the start until 48 hours after the end: the joined participants A–Z with Check all, all checked as came by default, so the host unchecks the no-shows. The reminder at the end opens it ([jobs.md § session-reminder](../backend/jobs.md#session-reminder)).
+- **Mark attendance** on a confirmed or finished session, from the start until 48 hours after the end: the joined participants A–Z with Check all, all checked as came by default, so the host unchecks the no-shows. The reminder at the end opens it ([jobs.md § session-reminder](../backend/jobs.md#session-reminder)).
 
 Data: [participation.md](../backend/api/participation.md).
 

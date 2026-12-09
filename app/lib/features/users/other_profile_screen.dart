@@ -222,7 +222,7 @@ class _ProfileBody extends ConsumerWidget {
               Expanded(
                 child: TikumStat(
                   value: '${p.friendsCount}',
-                  label: 'friends',
+                  label: p.friendsCount == 1 ? 'friend' : 'friends',
                   card: true,
                 ),
               ),

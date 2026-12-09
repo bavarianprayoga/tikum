@@ -110,6 +110,14 @@ void main() {
     expect(find.text('Message'), findsOneWidget);
   });
 
+  // BB-TM-01: Dita's sample profile has one friend.
+  testWidgets('a profile with one friend says "1 friend"', (tester) async {
+    await _pump(tester, '/user/u-dita');
+
+    expect(find.text('friend'), findsOneWidget);
+    expect(find.text('friends'), findsNothing);
+  });
+
   testWidgets('the report sheet enables Submit only after a reason', (
     tester,
   ) async {

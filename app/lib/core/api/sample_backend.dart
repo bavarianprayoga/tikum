@@ -199,15 +199,13 @@ const List<String> _sessionColumns = [
 /// session data from answers in the API's JSON shape (docs/backend/api).
 class SampleBackend {
   SampleBackend({Future<String> Function(String key)? loadAsset})
-    : _loadAsset = loadAsset ?? rootBundle.loadString {
-    // ponytail: global pin; it goes away with this class when the real API
-    // client replaces it, and the app falls back to the device clock.
-    tikumClock = () => sampleNow;
-  }
+    : _loadAsset = loadAsset ?? rootBundle.loadString;
 
   /// The sample data is written around one fixed moment: Friday 14 November
   /// 2025, 19:30 Asia/Jakarta = 12:30 UTC (the Figma calendar shows "Today,
-  /// Fri 14 Nov").
+  /// Fri 14 Nov"). Sample mode (main.dart) and the tests
+  /// (flutter_test_config.dart) set [tikumClock] to it; live mode, which
+  /// also builds this class, keeps the device clock.
   static final DateTime sampleNow = DateTime.utc(2025, 11, 14, 12, 30);
 
   final Future<String> Function(String key) _loadAsset;
@@ -1124,7 +1122,29 @@ class SampleBackend {
     if (current == 'joined' || current == 'pending') {
       throw const TikumApiException(409, 'You already joined or requested.');
     }
+    // A pending invitation joins as Accept & join does, past the friend
+    // and rejected checks (participation.md § POST /sessions/{id}/join).
+    final invitation = _invitations
+        .where(
+          (i) =>
+              i['session_id'] == id &&
+              i['user_id'] == _meId &&
+              i['status'] == 'pending',
+        )
+        .firstOrNull;
+    if (invitation != null) {
+      return _patchInvitation(invitation['id'] as String, const {
+        'status': 'accepted',
+      });
+    }
     _checkJoinable(row);
+    if (current == 'rejected') {
+      throw const TikumApiException(
+        409,
+        'The host declined your request to join.',
+        code: 'REQUEST_REJECTED',
+      );
+    }
 
     final String status;
     switch (row['privacy']) {
@@ -1666,6 +1686,7 @@ class SampleBackend {
       'max_participants' || 'reserved_slots' => n(after) < n(before),
       'min_participants' =>
         n(after) > n(before) || after['fee_type'] == 'split_total',
+      'confirmation_deadline' => _t(after[key]).isBefore(_t(before[key])),
       _ => _newSessionColumns.contains(key),
     };
   }
@@ -1689,7 +1710,8 @@ class SampleBackend {
   ///
   /// Creates a new session copied from the old one with
   /// rescheduled_from_id, marks the old one rescheduled, and invites every
-  /// previous participant except the host (source reschedule).
+  /// previous participant except the host, and every pending invitee
+  /// (source reschedule).
   _Row _reschedule(String id, _Row body) {
     final old = _hostRow(id);
     _checkActive(old);
@@ -1731,11 +1753,16 @@ class SampleBackend {
     _validateForPublish(row);
 
     old['status'] = 'rescheduled';
+    final pending = [
+      for (final inv in _invitations)
+        if (inv['session_id'] == id && inv['status'] == 'pending')
+          inv['user_id'] as String,
+    ];
     _expirePendingInvitations(id);
     _sessions.add(row);
     _addHostParticipation(row);
     final newId = row['id'] as String;
-    for (final userId in _joinedUserIds(id)) {
+    for (final userId in {..._joinedUserIds(id), ...pending}) {
       if (userId == old['host_id']) continue;
       _invitations.add({
         'id': 'inv-new-${_nextId++}',
@@ -1828,7 +1855,7 @@ class SampleBackend {
         code: 'VALIDATION_FAILED',
       );
     }
-    if (row['status'] == 'draft' || _isInactive(row)) {
+    if (row['status'] != 'confirmed' && row['status'] != 'finished') {
       throw const TikumApiException(
         409,
         "This session didn't take place.",

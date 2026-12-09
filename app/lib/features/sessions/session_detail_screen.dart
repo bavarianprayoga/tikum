@@ -84,6 +84,7 @@ enum _View {
   requested,
   invited,
   invitationExpired,
+  rejected,
   full,
   canJoin,
   closed,
@@ -97,7 +98,13 @@ _View _viewOf(Session s) {
   if (s.isJoined) return _View.joined;
   if (s.isPending) return _View.requested;
   if (s.isInvited) return _View.invited;
-  if (s.myInvitation?.isExpired ?? false) return _View.invitationExpired;
+  // An expired invitation takes over only when the session can't be joined
+  // the normal way; otherwise Join stays, with a short notice.
+  final joinable = s.canJoin && (!s.isFriendOnly || s.host.isFriend);
+  if (s.hasExpiredInvitation && !joinable) {
+    return _View.invitationExpired;
+  }
+  if (s.isRejected) return _View.rejected;
   if (s.isFull) return _View.full;
   if (s.canJoin) return _View.canJoin;
   return _View.closed;
@@ -151,13 +158,7 @@ List<(String, TikumTagStyle)> _tags(Session s, _View v) {
 }
 
 String _calendarDetail(Session s, _View v) {
-  if (v == _View.rescheduledOld) {
-    if (s.isReplaced) return 'Replaced by a new session';
-    final to = s.rescheduledTo;
-    return to == null
-        ? 'Rescheduled'
-        : 'Rescheduled to ${dayLabel(to.startTime)}';
-  }
+  if (v == _View.rescheduledOld) return rescheduledLabel(s);
   if (v == _View.cancelled) return 'Cancelled';
   if (v == _View.ended) return 'Ended at ${timeLabel(s.endTime)}';
   if ((v == _View.invited || v == _View.invitationExpired) &&
@@ -413,7 +414,9 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
 
     return TikumDialog(
       title: 'Leave ${s.name}?',
-      body: s.isRequestPrivacy
+      body: s.isPastDeadline
+          ? 'Leaving now counts as an absence on your attendance record.'
+          : s.isRequestPrivacy
           ? "You'd need to request again to rejoin."
           : "You can join again before the deadline if there's space.",
       cancelLabel: 'Stay',
@@ -527,10 +530,11 @@ Future<void> _addToCalendar(BuildContext context, Session s) async {
     startDate: s.startTime,
     endDate: s.endTime,
   );
-  try {
-    await cal.Add2Calendar.addEvent2Cal(event);
-  } catch (_) {
-    if (context.mounted) _toast(context, "Couldn't open the calendar");
+  // false when no calendar app takes the insert intent.
+  final opened = await cal.Add2Calendar.addEvent2Cal(event)
+      .catchError((Object _) => false);
+  if (!opened && context.mounted) {
+    _toast(context, "Couldn't open the calendar");
   }
 }
 
@@ -633,7 +637,9 @@ class _SessionDetailBody extends ConsumerWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: TikumTextButton(
-              label: 'Rescheduled from ${dayLabel(from.startTime)}  ›',
+              label: s.isReplacement
+                  ? 'Replaces an earlier session  ›'
+                  : 'Rescheduled from ${dayLabel(from.startTime)}  ›',
               onPressed: () => _openSession(context, from.id),
             ),
           ),
@@ -700,7 +706,23 @@ class _SessionDetailBody extends ConsumerWidget {
             title: 'This session was cancelled',
             body: reason == null
                 ? 'The host cancelled it.'
-                : 'Reason: ${reason.toLowerCase()}.',
+                : reasonLine(reason),
+          ),
+        ];
+      case _View.rejected:
+        return [
+          TikumNotice(
+            title: '$host declined your request',
+            body: 'Look for another ${_activityName(s)} session.',
+          ),
+        ];
+      case _View.canJoin:
+        if (!s.hasExpiredInvitation) return const [];
+        return const [
+          TikumNotice(
+            tone: TikumTone.neutral,
+            icon: TikumIcons.mail,
+            title: 'Your invitation expired',
           ),
         ];
       case _View.full:
@@ -883,13 +905,22 @@ class _SessionActionBar extends ConsumerWidget {
           primaryLabel: 'Manage',
           onPrimary: () => _toast(context, 'Host tools come in milestone 3'),
         );
+      // The session chat is for members (UC-08 alternate flow 2a), so a
+      // non-member of a session that won't take place gets no action bar.
       case _View.rescheduledOld:
       case _View.cancelled:
+        if (!s.isJoined) return const SizedBox.shrink();
         return TikumActionBar(
           primaryLabel: 'View chat (read-only)',
           onPrimary: chat,
         );
       case _View.ended:
+        if (!s.isJoined) {
+          return TikumActionBar(
+            primaryLabel: 'Contact host',
+            onPrimary: contactHost,
+          );
+        }
         return TikumActionBar(
           secondaryLabel: 'Chat',
           onSecondary: chat,
@@ -926,6 +957,7 @@ class _SessionActionBar extends ConsumerWidget {
           onPrimary: () => _accept(context, actions, s),
         );
       case _View.invitationExpired:
+      case _View.rejected:
         return TikumActionBar(
           primaryLabel: 'Find other sessions',
           onPrimary: () => context.go('/discover'),
@@ -977,6 +1009,10 @@ class _JoinConfirmScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(sessionProvider(sessionId)).value;
     final request = s?.isRequestPrivacy ?? false;
+    // Split total: the share once the user is one more participant.
+    final joinShare = s != null && s.isSplitTotal
+        ? currentSplitShare(s, joinedCount: s.joinedCount + 1)
+        : null;
     return Scaffold(
       appBar: TikumPageHeader(
         title: request ? 'Request to join' : 'Join session',
@@ -999,8 +1035,12 @@ class _JoinConfirmScreen extends ConsumerWidget {
                   ),
                   sessionLocationRow(s, areaLine: _venueDetail(s)),
                   TikumFeeSummary(
-                    label: feeSummaryLabel(s),
-                    amount: feeSummaryAmount(s),
+                    label: joinShare == null
+                        ? feeSummaryLabel(s)
+                        : 'Your share once you join',
+                    amount: joinShare == null
+                        ? feeSummaryAmount(s)
+                        : '${formatRupiahShort(joinShare)} / person',
                     detail: feeSummaryDetail(s),
                   ),
                   if (request)

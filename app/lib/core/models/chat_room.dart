@@ -70,6 +70,17 @@ class MessagePreview {
     return '${mediaTypes.length} items';
   }
 
+  /// [text] of a system message I sent: "You joined the session".
+  String? get myEventText => switch (event) {
+    'group_created' => 'You created the group',
+    'member_added' => 'You added someone',
+    'joined_session' => 'You joined the session',
+    'left_session' => 'You left the session',
+    'rescheduled' => 'You rescheduled the session',
+    'cancelled' => 'You cancelled the session',
+    _ => null,
+  };
+
   Json toJson() => {
     'id': id,
     'sender_id': senderId,
@@ -248,26 +259,27 @@ class ChatRoom {
     }
   }
 
-  /// Archived Inbox row line: "Read-only · rescheduled".
+  /// Archived Inbox row line: "Read-only · cancelled". A reschedule and a
+  /// replacement read alike: the room doesn't say which one it was
+  /// (app-structure.md § Rescheduled or replaced).
   String? get archivedNote {
     if (!isArchived) return null;
     return switch (session?.status) {
-      'rescheduled' => 'Read-only · rescheduled',
+      'rescheduled' => 'Read-only · moved to a new session',
       'cancelled' => 'Read-only · cancelled',
       _ => 'Read-only',
     };
   }
 
-  /// "You: See you at 7!", "See you at 7!", "Photo".
+  /// "You: See you at 7!", "See you at 7!", "Photo", "You joined the
+  /// session", "Someone joined the session".
   String get preview {
     final m = lastMessage;
     if (m == null) return '';
-    final mine =
-        meId != null &&
-        m.senderId == meId &&
-        m.event == null &&
-        m.unsentAt == null;
-    return mine ? 'You: ${m.text}' : m.text;
+    final mine = meId != null && m.senderId == meId && m.unsentAt == null;
+    if (!mine) return m.text;
+    if (m.event == null) return 'You: ${m.text}';
+    return m.myEventText ?? m.text;
   }
 
   /// The RequestCard of a message request to me.

@@ -105,6 +105,17 @@ void main() {
       );
       expect(cancelReasonLabel(withReason('Court flooded.')), 'Court flooded.');
       expect(listNoteOf(withReason(null)), 'Cancelled');
+      // BB-02-08: the host's own text stays as written.
+      expect(
+        listNoteOf(withReason('Lapangan tutup')),
+        'Cancelled · Lapangan tutup',
+      );
+    });
+
+    test('a cancel reason gets a period unless it ends in punctuation', () {
+      expect(reasonLine('Lapangan tutup'), 'Reason: Lapangan tutup.');
+      expect(reasonLine('Hujan deras!'), 'Reason: Hujan deras!');
+      expect(reasonLine('Under minimum'), 'Reason: Under minimum.');
     });
   });
 
@@ -935,6 +946,7 @@ void main() {
           {'reserved_slots': 0},
           {'start_time': '2025-11-23T10:00:00+07:00'},
           {'fee_type': 'split_total', 'fee_amount': 240000},
+          {'confirmation_deadline': '2025-11-21T10:00:00+07:00'},
         ]) {
           await expectLater(
             edit(body),
@@ -1324,8 +1336,9 @@ void main() {
             .toList(),
         ['Padel for Beginners · 13 Nov', 'Futsal 5v5 · 8 Nov'],
       );
+      // D3 = C: one line for a reschedule and a replacement alike.
       expect(archived.map((c) => c.archivedNote).toSet(), {
-        'Read-only · rescheduled',
+        'Read-only · moved to a new session',
       });
       expect(list.map((c) => c.id), isNot(contains('c-s5')));
       expect(list.map((c) => c.id), isNot(contains('c-dm-andre')));
@@ -1333,6 +1346,32 @@ void main() {
         api.get('/chats', query: const {'filter': 'nope'}),
         apiError(400),
       );
+    });
+
+    // D2 = B: my own system events say "You", others' stay unnamed.
+    test('system event previews say "You" for my own events', () {
+      String preview(String senderId, String event) => ChatRoom(
+        id: 'c-test',
+        type: 'session',
+        createdAt: DateTime.utc(2025, 11, 14),
+        meId: me,
+        lastMessage: MessagePreview(
+          id: 'm-test',
+          senderId: senderId,
+          sentAt: DateTime.utc(2025, 11, 14),
+          event: event,
+        ),
+      ).preview;
+
+      expect(preview(me, 'joined_session'), 'You joined the session');
+      expect(preview(me, 'left_session'), 'You left the session');
+      expect(preview(me, 'group_created'), 'You created the group');
+      expect(preview(me, 'member_added'), 'You added someone');
+      expect(preview(me, 'rescheduled'), 'You rescheduled the session');
+      expect(preview(me, 'cancelled'), 'You cancelled the session');
+      expect(preview('u-raka', 'joined_session'), 'Someone joined the session');
+      expect(preview('u-raka', 'member_added'), 'Someone was added');
+      expect(preview('u-raka', 'cancelled'), 'Session cancelled');
     });
 
     test('Board Game Night messages match the Figma chat', () async {

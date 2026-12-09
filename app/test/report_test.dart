@@ -12,11 +12,12 @@ import 'package:tikum/main.dart';
 import 'test_app.dart';
 
 /// Records the requests on live routes and answers them from the sample
-/// backend.
+/// backend; with [refuseReports] set, POST /reports throws it.
 class _RecordingTransport implements ApiTransport {
-  _RecordingTransport(this._backend);
+  _RecordingTransport(this._backend, {this.refuseReports});
 
   final SampleBackend _backend;
+  final TikumApiException? refuseReports;
   final calls = <(String, String, Object?)>[];
 
   @override
@@ -25,19 +26,25 @@ class _RecordingTransport implements ApiTransport {
     String path, {
     Map<String, String>? query,
     Object? body,
-  }) {
+  }) async {
     calls.add((method, path, body));
+    if (refuseReports != null && method == 'POST' && path == '/reports') {
+      throw refuseReports!;
+    }
     return _backend.handle(method, path, query: query, body: body);
   }
 }
 
 /// Opens Raka's profile and the report sheet, with requests recorded.
-Future<_RecordingTransport> _openReport(WidgetTester tester) async {
+Future<_RecordingTransport> _openReport(
+  WidgetTester tester, {
+  TikumApiException? refuseReports,
+}) async {
   tester.view.physicalSize = const Size(1236, 2751);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final backend = fileBackedBackend();
-  final transport = _RecordingTransport(backend);
+  final transport = _RecordingTransport(backend, refuseReports: refuseReports);
   await tester.pumpWidget(
     ProviderScope(
       retry: tikumRetry,
@@ -87,4 +94,32 @@ void main() {
       expect(find.text(reportSentMessage), findsOneWidget);
     });
   }
+
+  testWidgets('a refused report shows the error in the sheet', (tester) async {
+    await _openReport(
+      tester,
+      refuseReports: const TikumApiException(
+        400,
+        'Some details need fixing.',
+        code: 'VALIDATION_FAILED',
+      ),
+    );
+    await tester.tap(find.text('Something else'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit report'));
+    await tester.pumpAndSettle();
+
+    final sheet = find.byType(ReportSheet);
+    expect(sheet, findsOneWidget);
+    expect(
+      find.descendant(
+        of: sheet,
+        matching: find.text('Some details need fixing.'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(reportSentMessage), findsNothing);
+    // The page's toast would be painted under the sheet.
+    expect(find.byType(SnackBar), findsNothing);
+  });
 }

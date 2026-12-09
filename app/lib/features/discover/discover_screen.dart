@@ -68,25 +68,33 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   @override
   Widget build(BuildContext context) {
     final keyword = _keyword;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        TikumSearchField(
-          controller: _search,
-          onSubmitted: _submit,
-          onChanged: _onChanged,
-          onFilterTap: keyword == null ? null : _openFilters,
-        ),
-        const SizedBox(height: 16),
-        if (keyword == null)
-          const _CategoryList()
-        else
-          _SearchResults(
-            keyword: keyword,
-            query: _filters.copyWith(q: keyword),
-            onBrowseCategories: _browseCategories,
+    final query = _filters.copyWith(q: keyword);
+    // Pull to refresh (architecture.md § Data freshness).
+    return RefreshIndicator(
+      onRefresh: () => keyword == null
+          ? ref.refresh(categoriesProvider.future)
+          : ref.refresh(sessionSearchProvider(query).future),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          TikumSearchField(
+            controller: _search,
+            onSubmitted: _submit,
+            onChanged: _onChanged,
+            onFilterTap: keyword == null ? null : _openFilters,
           ),
-      ],
+          const SizedBox(height: 16),
+          if (keyword == null)
+            const _CategoryList()
+          else
+            _SearchResults(
+              keyword: keyword,
+              query: query,
+              onBrowseCategories: _browseCategories,
+            ),
+        ],
+      ),
     );
   }
 }

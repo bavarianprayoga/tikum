@@ -90,7 +90,10 @@ class _ProfileBody extends ConsumerWidget {
                 'attended',
               ),
               ('${me.hostedCount ?? 0}', 'hosted'),
-              ('${me.friendsCount ?? 0}', 'friends'),
+              (
+                '${me.friendsCount ?? 0}',
+                me.friendsCount == 1 ? 'friend' : 'friends',
+              ),
             ],
             onStatTap: (i) {
               if (i == 2) context.push('/friends');

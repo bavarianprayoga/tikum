@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/clock.dart';
 import 'package:tikum/core/models/json.dart';
 import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/main.dart';
 
@@ -71,40 +73,49 @@ Future<void> _pumpNotifications(
   await tester.pumpAndSettle();
 }
 
+/// Adds a pending request from Raka to s19, which the signed-in user hosts,
+/// to "Needs your action" (notifications.md: refs.requester_id on
+/// join_request). Call it before moving the clock: the request is built on
+/// the first action notification of the sample's 14 Nov.
+Future<_RecordingTransport> _joinRequestTransport(SampleBackend backend) async {
+  const needsAction = {'tab': 'sessions', 'needs_action': 'true'};
+  final template = asJsonList(
+    asJson(
+      await backend.handle('GET', '/notifications', query: needsAction),
+    )['items'],
+  ).first;
+  final request = {
+    ...template,
+    'id': 'n-s19-request',
+    'type': 'join_request',
+    'content': 'Raka asked to join.',
+    'is_read': false,
+    'session': {...asJson(template['session']), 'id': 's19'},
+    'refs': {'requester_id': 'u-raka'},
+  };
+  return _RecordingTransport(
+    backend,
+    edit: (path, query, answer) {
+      if (path != '/notifications' ||
+          query?['tab'] != 'sessions' ||
+          query?['needs_action'] != 'true') {
+        return null;
+      }
+      final json = asJson(answer);
+      return {
+        ...json,
+        'items': [request, ...asJsonList(json['items'])],
+      };
+    },
+  );
+}
+
 void main() {
   testWidgets('a join request needing action offers Approve and Reject', (
     tester,
   ) async {
     final backend = fileBackedBackend();
-    // A pending request from Raka to s19, which the signed-in user hosts
-    // (notifications.md: refs.requester_id on join_request).
-    final transport = _RecordingTransport(
-      backend,
-      edit: (path, query, answer) {
-        if (path != '/notifications' ||
-            query?['tab'] != 'sessions' ||
-            query?['needs_action'] != 'true') {
-          return null;
-        }
-        final json = asJson(answer);
-        final items = asJsonList(json['items']);
-        return {
-          ...json,
-          'items': [
-            {
-              ...items.first,
-              'id': 'n-s19-request',
-              'type': 'join_request',
-              'content': 'Raka asked to join.',
-              'is_read': false,
-              'session': {...asJson(items.first['session']), 'id': 's19'},
-              'refs': {'requester_id': 'u-raka'},
-            },
-            ...items,
-          ],
-        };
-      },
-    );
+    final transport = await _joinRequestTransport(backend);
     await _pumpNotifications(tester, transport, backend);
 
     final card = find.byKey(const ValueKey('action-n-s19-request'));
@@ -126,6 +137,42 @@ void main() {
       (c) => c.$1 == 'PATCH' && c.$2 == '/sessions/s19/participants/u-raka',
     );
     expect(patch.$4, {'status': 'joined'});
+  });
+
+  // As on Manage participants: s19's deadline is Sat 22 Nov 09:00 Jakarta
+  // = 02:00 UTC; pending requests expire then.
+  testWidgets('after the deadline a join request can only be rejected', (
+    tester,
+  ) async {
+    final backend = fileBackedBackend();
+    final transport = await _joinRequestTransport(backend);
+    debugTikumNowOverride = DateTime.utc(2025, 11, 22, 2, 30);
+    addTearDown(() => debugTikumNowOverride = null);
+    await _pumpNotifications(tester, transport, backend);
+
+    final card = find.byKey(const ValueKey('action-n-s19-request'));
+    TikumButton button(String label) => tester.widget<TikumButton>(
+      find.descendant(
+        of: card,
+        matching: find.widgetWithText(TikumButton, label),
+      ),
+    );
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.textContaining('Approve before'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.text('Requests expired at the deadline'),
+      ),
+      findsOneWidget,
+    );
+    expect(button('Approve').onPressed, isNull);
+    expect(button('Reject').onPressed, isNotNull);
   });
 
   testWidgets('the list loads the next page of notifications (next_cursor)', (

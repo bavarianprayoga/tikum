@@ -1,5 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/api/tikum_api.dart';
+import 'package:tikum/core/clock.dart';
 
 import 'test_app.dart';
 
@@ -87,6 +89,28 @@ void main() {
       final api = TikumApi(backend: fileBackedBackend());
       expect(await api.put('/me/device-token', body: {'token': 't1'}), isNull);
       expect(await api.delete('/me/device-token/t1'), isNull);
+    });
+
+    // BB-04-01: building the live client used to pin "now" to the sample
+    // data's 14 Nov 2025. flutter_test_config.dart pins the sample clock for
+    // every test, so this one puts the device clock back, as main() leaves
+    // it in live mode.
+    test('live mode follows the device clock', () {
+      final sampleClock = tikumClock;
+      addTearDown(() => tikumClock = sampleClock);
+      tikumClock = () => DateTime.now().toUtc();
+      final container = ProviderContainer(
+        overrides: [
+          apiTransportProvider.overrideWithValue(RecordingTransport()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      expect(container.read(apiProvider).live, isA<RecordingTransport>());
+      expect(
+        tikumNow().difference(DateTime.now().toUtc()).abs(),
+        lessThan(const Duration(minutes: 1)),
+      );
     });
   });
 }

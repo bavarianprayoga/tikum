@@ -354,8 +354,15 @@ class Session {
   bool get isPending => myParticipationStatus == 'pending';
   bool get hasLeft => myParticipationStatus == 'left';
 
+  /// The host rejected my request. Only an invitation lets me in then
+  /// (participation.md § POST /sessions/{id}/join, check 6).
+  bool get isRejected => myParticipationStatus == 'rejected';
+
   /// A pending invitation for me.
   bool get isInvited => myInvitation?.isPending ?? false;
+
+  /// My invitation expired (at the deadline, or when the session filled).
+  bool get hasExpiredInvitation => myInvitation?.isExpired ?? false;
 
   /// I can still leave (or cancel my request): until the start, the
   /// deadline included. A pending request expires at the deadline anyway.
@@ -366,6 +373,7 @@ class Session {
       !isHost &&
       !isJoined &&
       !isPending &&
+      (!isRejected || isInvited) &&
       !isInactive &&
       !isEnded &&
       !isPastDeadline &&

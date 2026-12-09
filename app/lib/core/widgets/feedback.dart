@@ -306,6 +306,25 @@ void showTikumToast(
   );
 }
 
+/// A failed action's message inside a sheet, where a toast would hide
+/// behind it. Screen readers announce it when it appears.
+class TikumErrorLine extends StatelessWidget {
+  const TikumErrorLine(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        message,
+        style: TikumText.body13.copyWith(color: TikumColors.alert),
+      ),
+    );
+  }
+}
+
 class TikumEmptyState extends StatelessWidget {
   const TikumEmptyState({
     super.key,

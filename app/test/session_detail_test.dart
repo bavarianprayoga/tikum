@@ -1,11 +1,16 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/models/models.dart' show Session, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
 /// Fixtures are read synchronously from disk (flutter test runs in the
@@ -16,10 +21,40 @@ TikumApi _testApi() => TikumApi(
   ),
 );
 
-Future<void> _pumpDetail(WidgetTester tester, String id) async {
+/// [_testApi] with [edit] applied to the rows of each fixture list, named
+/// by file ("participations", "invitations", ...).
+TikumApi _editedApi(void Function(String name, List<Object?> rows) edit) =>
+    TikumApi(
+      backend: SampleBackend(
+        loadAsset: (key) async {
+          final data = jsonDecode(File(key).readAsStringSync());
+          if (data is! List<Object?>) return jsonEncode(data);
+          edit(key.split('/').last.replaceAll('.json', ''), data);
+          return jsonEncode(data);
+        },
+      ),
+    );
+
+Map<String, Object?> _row(List<Object?> rows, String id) =>
+    rows.cast<Map<String, Object?>>().firstWhere((r) => r['id'] == id);
+
+Map<String, Object?> _invitation(String sessionId, String status) => {
+  'id': 'inv-test-$sessionId',
+  'session_id': sessionId,
+  'user_id': 'u-alvin',
+  'source': 'friend',
+  'status': status,
+  'sent_at': '2025-11-14T08:00:00+07:00',
+};
+
+Future<void> _pumpDetail(
+  WidgetTester tester,
+  String id, {
+  TikumApi? api,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [apiProvider.overrideWithValue(_testApi())],
+      overrides: [apiProvider.overrideWithValue(api ?? _testApi())],
       child: MaterialApp(
         theme: tikumTheme(),
         home: SessionDetailScreen(sessionId: id),
@@ -27,6 +62,40 @@ Future<void> _pumpDetail(WidgetTester tester, String id) async {
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Answers live routes from the sample backend, but refuses every
+/// invitation answer with 409, as the API does for an expired invitation.
+/// After that, GET /sessions/{id} has no `my_invitation`.
+class _ExpiredInvitationTransport implements ApiTransport {
+  _ExpiredInvitationTransport(this._backend);
+
+  final SampleBackend _backend;
+  final gets = <String>[];
+  bool _refused = false;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (method == 'PATCH' && path.startsWith('/invitations/')) {
+      _refused = true;
+      throw const TikumApiException(
+        409,
+        'This invitation has expired.',
+        code: 'INVITATION_EXPIRED',
+      );
+    }
+    if (method == 'GET') gets.add(path);
+    final json = await _backend.handle(method, path, query: query, body: body);
+    if (_refused && method == 'GET' && path.startsWith('/sessions/')) {
+      return {...json! as Map<String, Object?>, 'my_invitation': null};
+    }
+    return json;
+  }
 }
 
 void main() {
@@ -92,6 +161,61 @@ void main() {
     expect(find.text('Accept & join'), findsNothing);
   });
 
+  // BB-03-04: the page reads the session again after a refusal.
+  testWidgets('s4: a refused Accept & join reloads the page', (tester) async {
+    final backend = SampleBackend(
+      loadAsset: (key) async => File(key).readAsStringSync(),
+    );
+    final transport = _ExpiredInvitationTransport(backend);
+    await _pumpDetail(
+      tester,
+      's4',
+      api: TikumApi(backend: backend, live: transport),
+    );
+    expect(find.text('INVITED'), findsOneWidget);
+    expect(transport.gets.where((p) => p == '/sessions/s4'), hasLength(1));
+
+    await tester.tap(find.text('Accept & join'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This invitation has expired.'), findsOneWidget);
+    expect(transport.gets.where((p) => p == '/sessions/s4'), hasLength(2));
+    expect(find.text('INVITED'), findsNothing);
+    expect(find.text('Accept & join'), findsNothing);
+  });
+
+  // BB-KL-01: add_2_calendar answers false when no calendar app takes the
+  // insert intent.
+  testWidgets('s11: Add to calendar says when no calendar opens', (
+    tester,
+  ) async {
+    const channel = MethodChannel('add_2_calendar');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var opened = true;
+    messenger.setMockMethodCallHandler(channel, (call) async => opened);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await _pumpDetail(tester, 's11');
+
+    Future<void> addToCalendar() async {
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is TikumIcon && w.icon == TikumIcons.more,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add to calendar'));
+      await tester.pumpAndSettle();
+    }
+
+    await addToCalendar();
+    expect(find.text("Couldn't open the calendar"), findsNothing);
+
+    opened = false;
+    await addToCalendar();
+    expect(find.text("Couldn't open the calendar"), findsOneWidget);
+  });
+
   testWidgets('s4-full: shows the full notice', (tester) async {
     await _pumpDetail(tester, 's4-full');
 
@@ -100,5 +224,245 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Full'), findsOneWidget);
+  });
+
+  // BB-02-08 / UC-08 2a: the chat is for members only.
+  group('cancelled or rescheduled session', () {
+    testWidgets('a member sees View chat and the built-in reason', (
+      tester,
+    ) async {
+      await _pumpDetail(tester, 's20');
+
+      expect(find.text('Reason: Under minimum.'), findsOneWidget);
+      expect(find.text('View chat (read-only)'), findsOneWidget);
+    });
+
+    testWidgets('a non-member sees no chat and the reason as written', (
+      tester,
+    ) async {
+      final api = _editedApi((name, rows) {
+        if (name == 'sessions') {
+          _row(rows, 's20')['cancel_reason'] = 'Lapangan tutup';
+        }
+        if (name == 'participations') {
+          rows.removeWhere(
+            (r) =>
+                (r as Map)['user_id'] == 'u-alvin' &&
+                (r['session_id'] == 's20' || r['session_id'] == 's5'),
+          );
+        }
+      });
+      await _pumpDetail(tester, 's20', api: api);
+
+      expect(find.text('This session was cancelled'), findsOneWidget);
+      expect(find.text('Reason: Lapangan tutup.'), findsOneWidget);
+      expect(find.text('View chat (read-only)'), findsNothing);
+
+      await _pumpDetail(tester, 's5', api: api);
+      expect(find.text('This session was rescheduled'), findsOneWidget);
+      expect(find.text('View chat (read-only)'), findsNothing);
+    });
+
+    testWidgets('a reason ending in punctuation gets no extra period', (
+      tester,
+    ) async {
+      final api = _editedApi((name, rows) {
+        if (name == 'sessions') {
+          _row(rows, 's20')['cancel_reason'] = 'Hujan deras!';
+        }
+      });
+      await _pumpDetail(tester, 's20', api: api);
+
+      expect(find.text('Reason: Hujan deras!'), findsOneWidget);
+    });
+  });
+
+  // The chat is for members only, on an ended session too. s21 Chess
+  // Meetup ended on Thu 13 Nov.
+  group('ended session', () {
+    testWidgets('a member gets Chat and Contact host', (tester) async {
+      await _pumpDetail(tester, 's21');
+
+      expect(find.text('Chat'), findsOneWidget);
+      expect(find.text('Contact host'), findsOneWidget);
+    });
+
+    testWidgets('a non-member gets Contact host and no Chat', (tester) async {
+      final api = _editedApi((name, rows) {
+        if (name == 'participations') {
+          rows.removeWhere(
+            (r) =>
+                (r as Map)['user_id'] == 'u-alvin' && r['session_id'] == 's21',
+          );
+        }
+      });
+      await _pumpDetail(tester, 's21', api: api);
+
+      expect(find.text('Chat'), findsNothing);
+      expect(find.text('Contact host'), findsOneWidget);
+    });
+  });
+
+  // BB-02-07: participation.md § POST /sessions/{id}/join, check 6.
+  group('rejected requester', () {
+    void reject(String name, List<Object?> rows) {
+      if (name == 'participations') {
+        rows.add({
+          'id': 'p-test-rejected',
+          'session_id': 's15',
+          'user_id': 'u-alvin',
+          'status': 'rejected',
+          'joined_at': null,
+          'attended': null,
+        });
+      }
+    }
+
+    testWidgets('sees the host declined and no Request to join', (
+      tester,
+    ) async {
+      await _pumpDetail(tester, 's15', api: _editedApi(reject));
+
+      expect(find.text('Raka declined your request'), findsOneWidget);
+      expect(find.text('Request to join'), findsNothing);
+    });
+
+    testWidgets('can still accept a pending invitation', (tester) async {
+      final api = _editedApi((name, rows) {
+        reject(name, rows);
+        if (name == 'invitations') rows.add(_invitation('s15', 'pending'));
+      });
+      await _pumpDetail(tester, 's15', api: api);
+
+      expect(find.text('Accept & join'), findsOneWidget);
+      expect(find.text('Raka declined your request'), findsNothing);
+    });
+
+    testWidgets('with an expired invitation sees the expired view', (
+      tester,
+    ) async {
+      final api = _editedApi((name, rows) {
+        reject(name, rows);
+        if (name == 'invitations') rows.add(_invitation('s15', 'expired'));
+      });
+      await _pumpDetail(tester, 's15', api: api);
+
+      expect(find.text('This invitation has expired'), findsOneWidget);
+      expect(find.text('Raka declined your request'), findsNothing);
+    });
+
+    test('the sample join refuses them unless they are invited', () async {
+      await expectLater(
+        _editedApi(reject).post('/sessions/s15/join'),
+        throwsA(
+          isA<TikumApiException>()
+              .having((e) => e.statusCode, 'statusCode', 409)
+              .having((e) => e.code, 'code', 'REQUEST_REJECTED'),
+        ),
+      );
+
+      final invited = _editedApi((name, rows) {
+        reject(name, rows);
+        if (name == 'invitations') rows.add(_invitation('s15', 'pending'));
+      });
+      final joined = Session.fromJson(
+        asJson(await invited.post('/sessions/s15/join')),
+      );
+      expect(joined.myParticipationStatus, 'joined');
+      expect(joined.myInvitation?.status, 'accepted');
+    });
+  });
+
+  // BB-02-13 (D1 = A): Rp500.000, min 5, 5 taken (2 joined + 3 reserved).
+  testWidgets('Join confirmation shows the split share once you join', (
+    tester,
+  ) async {
+    final api = _editedApi((name, rows) {
+      if (name == 'sessions') {
+        _row(rows, 's14')
+          ..['fee_amount'] = 500000
+          ..['min_participants'] = 5
+          ..['max_participants'] = 10
+          ..['reserved_slots'] = 3;
+      }
+    });
+    await _pumpDetail(tester, 's14', api: api);
+
+    // The page shows the current share.
+    expect(find.text('Rp100k / person'), findsOneWidget);
+    await tester.tap(find.text('Request to join'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your share once you join'), findsOneWidget);
+    expect(find.text('Rp83.3k / person'), findsOneWidget);
+    expect(find.text('Rp50k–100k for 5–10 people.'), findsOneWidget);
+  });
+
+  // app-structure.md § Rescheduled or replaced: New session, link back.
+  group('link back to the old session', () {
+    testWidgets('a new start says "Rescheduled from"', (tester) async {
+      await _pumpDetail(tester, 's10');
+
+      expect(find.text('Rescheduled from Thu 13 Nov  ›'), findsOneWidget);
+    });
+
+    testWidgets('the same start says "Replaces an earlier session"', (
+      tester,
+    ) async {
+      await _pumpDetail(tester, 's24');
+      await tester.tap(find.text('Accept & join'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Replaces an earlier session  ›'), findsOneWidget);
+      expect(find.textContaining('Rescheduled from'), findsNothing);
+    });
+  });
+
+  group('expired invitation', () {
+    testWidgets('a joinable session keeps Join with a short notice', (
+      tester,
+    ) async {
+      final api = _editedApi((name, rows) {
+        if (name == 'invitations') rows.add(_invitation('s26', 'expired'));
+      });
+      await _pumpDetail(tester, 's26', api: api);
+
+      expect(find.text('Your invitation expired'), findsOneWidget);
+      expect(find.textContaining('Join · '), findsOneWidget);
+      expect(find.text('This invitation has expired'), findsNothing);
+    });
+
+    testWidgets('a session past its deadline shows the expired view', (
+      tester,
+    ) async {
+      await _pumpDetail(tester, 's10-expired');
+
+      expect(find.text('This invitation has expired'), findsOneWidget);
+      expect(find.text('Find other sessions'), findsOneWidget);
+      expect(find.text('Your invitation expired'), findsNothing);
+    });
+
+    testWidgets('a full session shows the expired view', (tester) async {
+      final api = _editedApi((name, rows) {
+        if (name == 'invitations') rows.add(_invitation('s4-full', 'expired'));
+      });
+      await _pumpDetail(tester, 's4-full', api: api);
+
+      expect(find.text('This invitation has expired'), findsOneWidget);
+      expect(find.text('Full'), findsNothing);
+    });
+
+    testWidgets('joining after it expired shows the joined view', (
+      tester,
+    ) async {
+      final api = _editedApi((name, rows) {
+        if (name == 'invitations') rows.add(_invitation('s11', 'expired'));
+      });
+      await _pumpDetail(tester, 's11', api: api);
+
+      expect(find.text('Leave session'), findsOneWidget);
+      expect(find.text('This invitation has expired'), findsNothing);
+      expect(find.text('Your invitation expired'), findsNothing);
+    });
   });
 }

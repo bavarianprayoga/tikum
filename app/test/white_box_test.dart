@@ -76,6 +76,27 @@ void main() {
     test('AJ-7b an open session with a free spot can be joined', () {
       expect(_session().canJoin, isTrue);
     });
+
+    test('AJ-8a a rejected requester cannot join', () {
+      expect(
+        _session({'my_participation_status': 'rejected'}).canJoin,
+        isFalse,
+      );
+    });
+
+    test('AJ-8b a rejected requester with a pending invitation can join', () {
+      final invited = _session({
+        'my_participation_status': 'rejected',
+        'my_invitation': {
+          'id': 'inv-white-box',
+          'session_id': 's-white-box',
+          'source': 'friend',
+          'status': 'pending',
+          'sent_at': '2025-11-14T08:00:00Z',
+        },
+      });
+      expect(invited.canJoin, isTrue);
+    });
   });
 
   group('white-box: Session.canLeave (AL)', () {

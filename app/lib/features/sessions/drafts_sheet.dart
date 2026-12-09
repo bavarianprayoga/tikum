@@ -34,46 +34,58 @@ Future<void> showCreateEntry(BuildContext context, WidgetRef ref) async {
       onOpen: (id) => router.push(
         Uri(path: '/create/new', queryParameters: {'draft': id}).toString(),
       ),
-      onDelete: (draft) => _deleteDraft(context, actions, draft),
+      // The sheet closes after a delete, so the toast isn't hidden behind
+      // it. DELETE answers 204: Undo posts the draft again from its fields.
+      onDeleted: (body) {
+        if (!context.mounted) return;
+        showTikumToast(
+          context,
+          'Draft deleted',
+          actionLabel: 'Undo',
+          onAction: () => actions.restoreDraft(body),
+        );
+      },
     ),
   );
 }
 
-Future<void> _deleteDraft(
-  BuildContext context,
-  HostActions actions,
-  Session draft,
-) async {
-  try {
-    // DELETE answers 204: Undo posts the draft again from its own fields.
-    final body = draft.toBody();
-    await actions.deleteDraft(draft.id);
-    if (!context.mounted) return;
-    showTikumToast(
-      context,
-      'Draft deleted',
-      actionLabel: 'Undo',
-      onAction: () => actions.restoreDraft(body),
-    );
-  } on TikumApiException catch (e) {
-    if (!context.mounted) return;
-    showTikumToast(context, e.message);
-  }
-}
-
-class _CreateEntrySheet extends ConsumerWidget {
+class _CreateEntrySheet extends ConsumerStatefulWidget {
   const _CreateEntrySheet({
     required this.onNew,
     required this.onOpen,
-    required this.onDelete,
+    required this.onDeleted,
   });
 
   final VoidCallback onNew;
   final ValueChanged<String> onOpen;
-  final ValueChanged<Session> onDelete;
+
+  /// After a delete, with the deleted draft's body for Undo.
+  final ValueChanged<Map<String, Object?>> onDeleted;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CreateEntrySheet> createState() => _CreateEntrySheetState();
+}
+
+class _CreateEntrySheetState extends ConsumerState<_CreateEntrySheet> {
+  String? _error;
+
+  Future<void> _delete(Session draft) async {
+    final body = draft.toBody();
+    final onDeleted = widget.onDeleted;
+    setState(() => _error = null);
+    try {
+      await ref.read(hostActionsProvider).deleteDraft(draft.id);
+    } on TikumApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+      return;
+    }
+    // Undo is offered even if the sheet was dismissed meanwhile.
+    if (mounted) Navigator.of(context).pop();
+    onDeleted(body);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final drafts = ref.watch(draftsProvider).value ?? const <Session>[];
 
     return TikumSheet(
@@ -84,7 +96,7 @@ class _CreateEntrySheet extends ConsumerWidget {
           label: 'New session',
           onPressed: () {
             Navigator.of(context).pop();
-            onNew();
+            widget.onNew();
           },
         ),
         if (drafts.isNotEmpty) ...[
@@ -115,9 +127,9 @@ class _CreateEntrySheet extends ConsumerWidget {
                           : null,
                       onTap: () {
                         Navigator.of(context).pop();
-                        onOpen(drafts[i].id);
+                        widget.onOpen(drafts[i].id);
                       },
-                      onDelete: () => onDelete(drafts[i]),
+                      onDelete: () => _delete(drafts[i]),
                     ),
                   ],
                 ],
@@ -125,6 +137,7 @@ class _CreateEntrySheet extends ConsumerWidget {
             ),
           ),
         ],
+        if (_error case final error?) TikumErrorLine(error),
       ],
     );
   }

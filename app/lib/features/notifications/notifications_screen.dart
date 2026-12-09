@@ -227,9 +227,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     ].join(' · ');
     final underMinimum = n.isUnderMinimum;
     // A host's join request: Approve or Reject the requester, as on Manage
-    // participants (app-structure.md § Requests).
+    // participants (app-structure.md § Requests). Pending requests expire
+    // at the deadline, so only Reject stays.
     final requesterId = n.type == 'join_request' ? n.refs.requesterId : null;
     if (requesterId != null) {
+      final expired = s.isPastDeadline;
       return TikumActionCard(
         key: ValueKey('action-${n.id}'),
         categoryName: s.categoryLabel,
@@ -244,11 +246,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         filled: s.takenCount,
         max: s.maxParticipants,
         minLabel: 'min ${s.minParticipants}',
-        note: 'Approve before ${dayTimeLabel(s.confirmationDeadline)}',
+        note: expired
+            ? 'Requests expired at the deadline'
+            : 'Approve before ${dayTimeLabel(s.confirmationDeadline)}',
         secondaryLabel: 'Reject',
         onSecondary: () => _answerRequest(n, s, requesterId, approve: false),
         primaryLabel: 'Approve',
-        onPrimary: () => _answerRequest(n, s, requesterId, approve: true),
+        onPrimary: expired
+            ? null
+            : () => _answerRequest(n, s, requesterId, approve: true),
         onTap: () {
           _markRead(n.id, n.isRead);
           _openSession(s.id);
