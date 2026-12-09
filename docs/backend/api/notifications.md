@@ -4,7 +4,7 @@ The in-app notification feed (Fungsi 9, [app-structure.md § Navigation](../../f
 
 **Implementation status.** Every endpoint on this page is implemented in `api/src/notifications/` ([architecture.md § Module layout](../architecture.md#module-layout)). The feed shows every row the session and participation endpoints and the session jobs create ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)), the friend notifications the friendship endpoints create, and the System notifications from [`POST /me/password-changed`](me.md#post-mepassword-changed) and the developer commands ([README § Developer commands](../../../README.md#developer-commands)).
 
-Chat messages aren't notifications. They live in the Inbox, and only produce push ([notifications.md § Chat messages](../notifications.md#chat-messages)).
+Chat messages aren't notifications. They live in Social, and only produce push ([notifications.md § Chat messages](../notifications.md#chat-messages)).
 
 ## `GET /notifications`
 

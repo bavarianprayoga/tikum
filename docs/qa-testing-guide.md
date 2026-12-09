@@ -95,7 +95,7 @@ app/lib/
     ├── discover/          Discover tab, category pages, the filter sheet
     ├── sessions/          Create, edit, drafts, location picker, session page, Sessions tab
     ├── participants/      Manage participants, invite friends, mark attendance
-    ├── chats/             Inbox, chat screen, media viewer, new message and group
+    ├── chats/             Social tab, message requests, chat screen, media viewer, new message and group
     ├── notifications/     Notifications screen
     └── users/             Profiles, friends, settings, blocked users, report sheet
 ```
@@ -111,7 +111,7 @@ Screens by route, so a bug report can name the file:
 | `/create`, `/create/new`, `/create/location…` | Create session, drafts sheet, location picker | `features/sessions/create_session_screen.dart`, `drafts_sheet.dart`, `location_screens.dart` |
 | `/session/:id` | Session page (participant and host view) | `features/sessions/session_detail_screen.dart`, `host_session_view.dart` |
 | `/sessions` | Sessions tab | `features/sessions/my_sessions_screen.dart` |
-| `/inbox`, `/chat/:id`, `/new-message` | Inbox, chat, new message | `features/chats/*` |
+| `/inbox`, `/message-requests`, `/chat/:id`, `/new-message` | Social, message requests, chat, new message | `features/chats/*` |
 | `/notifications` | Notifications | `features/notifications/notifications_screen.dart` |
 | `/profile`, `/profile/edit`, `/user/:id` | Own profile, edit profile, someone else's profile | `features/users/profile_screen.dart`, `edit_profile_screen.dart`, `other_profile_screen.dart` |
 | `/friends`, `/friends/add` | Friends, add friends | `features/users/friends_screen.dart`, `add_friends_screen.dart` |
@@ -155,7 +155,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 ### 4. Find and join (as the joiner account)
 
-- [ ] Join the Open session: the slot count goes up, the session appears in the Sessions tab and its chat appears in the Inbox.
+- [ ] Join the Open session: the slot count goes up, the session appears in the Sessions tab and its chat appears in Social.
 - [ ] Request to join the Request session: it shows as pending. As the host, approve it in Manage participants.
 - [ ] The Friend only session doesn't show on Home or in search, and can't be joined, until the two accounts are friends (step 6).
 - [ ] Join and Request to join open a confirmation popup first, on free and paid sessions. Cancel joins nothing.
@@ -174,15 +174,15 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 ### 6. Friends, profiles and safety
 
-- [ ] Add friend → Requested → the other account accepts (from the profile or Notifications → Friends) → both show Friends. Cancelling, declining and unfriending aren't announced to the other person.
+- [ ] Add friend → Requested → the other account accepts (from the profile, Notifications → Friends or Social → Friends) → both show Friends. Cancelling, declining and unfriending aren't announced to the other person.
 - [ ] Another user's profile shows attendance ("attended 12 of 13"), the friend button, Report and Block.
 - [ ] Block a user: they disappear from search and can't message you. Unblock in Settings → Blocked users.
 - [ ] Report a session, a host, a message and a user: each sends without an error.
 
-### 7. Chat and Inbox
+### 7. Chat and Social
 
 - [ ] Session chat: with the chat open on both devices, messages arrive on the other one without refreshing.
-- [ ] A message from a non-friend lands in Requests with Accept, Delete and Block.
+- [ ] A message from a non-friend shows up under the Message requests row at the top of Social, with Accept, Delete and Block.
 - [ ] Photos and videos: up to 10 items per message, a caption under the media, and the full-screen viewer with Save ([app-structure § Chat](frontend/app-structure.md#chat)).
 - [ ] Send a video of up to 1 minute, recorded or chosen. A longer one is refused. The tray shows a spinner while it's compressed, then its poster and length. In the chat, tapping it opens the viewer, which plays it.
 - [ ] In the viewer, someone else's photo or video has Report in its options, and your own has only Save or share.
@@ -192,7 +192,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 ### 8. Notifications and settings
 
 - [ ] Notifications has Sessions, Friends and System tabs. Items that need an answer sit under "Needs your action". The Home icon shows a dot while anything is unread.
-- [ ] Chat messages never appear in Notifications, and notifications never appear in the Inbox.
+- [ ] Chat messages never appear in Notifications, and notifications never appear in Social.
 - [ ] Settings → Display: Text size and Theme change the whole app at once and stay after restarting the app.
 - [ ] Home area, the push notification toggles, Who can message me and Change password all save.
 - [ ] Android Settings → Apps → tikum → Notifications lists five notification channels (Android may call them categories): Session updates, Reminders, Invitations, Messages, Recommendations.

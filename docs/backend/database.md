@@ -143,7 +143,7 @@ A direct room per pair of users is unique, but no column carries the pair. The A
 
 PK (`chat_room_id`, `user_id`). `chat_room_id` FK on delete cascade. `is_muted` boolean not null default false. `joined_at` not null default now(). `last_read_at` timestamptz null.
 
-Index: (`user_id`) for the Inbox. The PK serves the RLS policy's lookup.
+Index: (`user_id`) for the chat list. The PK serves the RLS policy's lookup.
 
 ### `messages`
 
@@ -254,7 +254,7 @@ Summarised from the tables above. Every foreign key used in a join or a cascade 
 | Feed and search | `sessions (status, start_time)`, GiST `sessions (location)`, trigram GIN on `sessions (name)`, `(place_name)`, `(custom_category)` |
 | Nearest area, district filter | GiST `areas (center)`, `areas (district_code)` |
 | Capacity and membership | unique `participations (session_id, user_id)`, `participations (session_id, status)`, `participations (user_id, status)` |
-| Inbox and history | `chat_members (user_id)`, `messages (chat_room_id, sent_at desc, id desc)` |
+| Chat list and history | `chat_members (user_id)`, `messages (chat_room_id, sent_at desc, id desc)` |
 | Notifications | `notifications (user_id, sent_at desc)`, partial unread |
 | Friend pairs | unique `(least, greatest)` on `friendships` |
 

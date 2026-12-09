@@ -44,7 +44,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  The signed-in user's Messages tab: [`GET /chats`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#get-chats), items [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom). Run **Send message** first: the room with the latest text message comes first, and the caller's own message leaves it read. `filter=archived` lists archived session chats, `filter=requests` incoming message requests that say something.
+  The signed-in user's chat list (Social → Messages): [`GET /chats`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#get-chats), items [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom). Run **Send message** first: the room with the latest text message comes first, and the caller's own message leaves it read. `filter=archived` lists archived session chats, `filter=requests` incoming message requests that say something.
 
   | Status | `code` | When |
   | --- | --- | --- |

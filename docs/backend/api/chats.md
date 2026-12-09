@@ -1,6 +1,6 @@
 # Chats
 
-Session chats, direct messages, group chats and message requests. Thesis: UC-08 (Mengirim pesan sesi), Fungsi 8. Screens: [app-structure.md § Inbox](../../frontend/app-structure.md#inbox) and [§ Chat](../../frontend/app-structure.md#chat). Response objects: [ChatRoom](objects.md#chatroom), [Message](objects.md#message).
+Session chats, direct messages, group chats and message requests. Thesis: UC-08 (Mengirim pesan sesi), Fungsi 8. Screens: [app-structure.md § Social](../../frontend/app-structure.md#social) and [§ Chat](../../frontend/app-structure.md#chat). Response objects: [ChatRoom](objects.md#chatroom), [Message](objects.md#message).
 
 Sending goes through the API. Receiving while the chat is open goes through Supabase Realtime ([realtime.md](../realtime.md)). Push for closed apps is sent by the API ([notifications.md](../notifications.md#chat-messages)).
 
@@ -103,7 +103,7 @@ Any combination of:
 
 | Field | Who | Rules |
 | --- | --- | --- |
-| `request_status` | The recipient of a pending request | `accepted` or `declined`. Delete in the Requests tab is `declined`. After that the sender gets `403 MESSAGE_REQUEST_DECLINED` and the room leaves the recipient's lists. |
+| `request_status` | The recipient of a pending request | `accepted` or `declined`. Delete on the Message requests screen is `declined`. After that the sender gets `403 MESSAGE_REQUEST_DECLINED` and the room leaves the recipient's lists. |
 | `is_muted` | Any member, for themself | Muted rooms send no push. They're still counted as unread. |
 | `name` | Any member of a `group` | 1–50 characters. |
 

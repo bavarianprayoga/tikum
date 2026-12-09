@@ -59,7 +59,7 @@ Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared res
 
 | Method | Path | Purpose | Source | Serves |
 | --- | --- | --- | --- | --- |
-| `GET` | [`/chats`](chats.md#get-chats) | Inbox: messages, archived, requests | 3.38 | UC-08, Fungsi 8 |
+| `GET` | [`/chats`](chats.md#get-chats) | Social → Messages: messages, archived, requests | 3.38 | UC-08, Fungsi 8 |
 | `POST` | [`/chats`](chats.md#post-chats) | Start a direct message or group chat | 3.38 | Fungsi 8 |
 | `GET` | [`/chats/{id}`](chats.md#get-chatsid) | Room detail with members | 3.38 | UC-08, Fungsi 8 |
 | `PATCH` | [`/chats/{id}`](chats.md#patch-chatsid) | Accept or decline a request, mute, rename | 3.38 | Fungsi 8 |
