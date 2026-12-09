@@ -338,10 +338,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
     if (compressed.sizeBytes > maxChatMediaBytes) {
       uploader.discard(compressed);
-      showTikumToast(context, 'This video is over 50 MB, even compressed');
+      showTikumToast(context, 'This video is still over 50 MB');
       return null;
     }
-    return compressed;
+    // Re-encoding can nudge the length (60.4 s measures 61 s): the checked
+    // original's goes with it, so the API's 1–60 never refuses it.
+    return PickedVideo(
+      path: compressed.path,
+      thumbnail: compressed.thumbnail,
+      durationMs: video.durationMs,
+      width: compressed.width,
+      height: compressed.height,
+      sizeBytes: compressed.sizeBytes,
+    );
   }
 
   /// Deletes a compressed video's file once it leaves the tray.

@@ -14,7 +14,6 @@ export 'api/sample_backend.dart'
     show
         maxAttachmentsPerMessage,
         isStartTooSoon,
-        maxVideoSeconds,
         reportTargetError,
         startTooSoonMessage,
         tooManyAttachmentsMessage,

@@ -102,5 +102,14 @@ void main() {
     expect(find.text('Sample text'), findsNothing);
     expect(find.text('What we store'), findsOneWidget);
     expect(find.textContaining('only if you allow it'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'Other users see your name, username, photo, interests, when you '
+        "joined, your friend count, the sessions you're hosting and your "
+        'attendance record (sessions hosted and attended). Your email and '
+        'home area stay private.',
+      ),
+      findsOneWidget,
+    );
   });
 }

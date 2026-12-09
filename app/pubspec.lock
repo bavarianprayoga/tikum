@@ -1254,10 +1254,10 @@ packages:
     dependency: "direct main"
     description:
       name: v_video_compressor
-      sha256: "72d7af1674e97cf8bdacd8ea179320610b565c9c8d7571e8b121c0d114a2b26d"
+      sha256: b8aa1944b15337ac5eecb203014d72a512dd7e78780b7c5d77685ec86cf867b9
       url: "https://pub.dev"
     source: hosted
-    version: "4.0.0"
+    version: "3.0.1"
   vector_graphics:
     dependency: transitive
     description:
@@ -1404,4 +1404,4 @@ packages:
     version: "2.1.1"
 sdks:
   dart: ">=3.14.0 <4.0.0"
-  flutter: ">=3.50.0"
+  flutter: ">=3.47.0"
