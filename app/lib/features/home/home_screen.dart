@@ -9,12 +9,18 @@ import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/image.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
 import '../discover/browse_session_card.dart';
+import '../sessions/my_sessions_screen.dart';
+
+const _radius14 = BorderRadius.all(Radius.circular(14));
 
 /// 4a Home (interests set) / 4b Home (no interests: banner + popular near you).
+/// Your tickets and the category stubs lead, so Home has something to show
+/// before the user has friends or joined sessions.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -34,6 +40,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final feed = ref.watch(homeFeedProvider);
+    final mine = ref.watch(mySessionsProvider).value;
+    final categories = ref.watch(categoriesProvider).value;
     final meAsync = ref.watch(meProvider);
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
     final nearDevice = ref.watch(currentLocationProvider) != null;
@@ -50,20 +58,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       data: (data) {
         final hasInterests =
             me?.hasInterests ?? (data.section('recommended') != null);
+        // Popular near you goes last, under the sections about the user's
+        // interests and people.
+        final sections = [
+          for (final s in data.sections)
+            if (s.key != 'popular_nearby') s,
+          ?data.section('popular_nearby'),
+        ];
         final children = <Widget>[
           if (data.happeningNow case final now?) _HappeningNow(now),
+          if (mine != null)
+            _YourTickets(_nextTickets(mine, except: data.happeningNow?.id)),
+          if (categories != null && categories.isNotEmpty)
+            _CategoryStubs(categories),
           if (!hasInterests) const _InterestsBanner(),
-          for (final section in data.sections)
+          for (final section in sections)
             if (section.sessions.isNotEmpty)
               _HomeSectionView(
                 section,
                 homeDistrict: me?.homeDistrict?.name,
                 nearDevice: nearDevice,
-              ),
+              )
+            else if (section.key == 'friends' && me?.friendsCount == 0)
+              const _FindFriends(),
         ];
         // Pull to refresh (architecture.md § Data freshness).
         return RefreshIndicator(
-          onRefresh: () => ref.refresh(homeFeedProvider.future),
+          onRefresh: () => Future.wait([
+            ref.refresh(homeFeedProvider.future),
+            ref.refresh(mySessionsProvider.future),
+          ]),
           child: ListView.separated(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
@@ -76,6 +100,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 }
+
+/// My next two sessions that haven't ended, other than [except] (the one
+/// Happening now shows). [mine] is sorted by start time.
+List<Session> _nextTickets(List<Session> mine, {String? except}) => [
+  for (final s in mine)
+    if (s.id != except &&
+        (listStatusOf(s) == TikumListStatus.upcoming ||
+            listStatusOf(s) == TikumListStatus.ongoing))
+      s,
+].take(2).toList();
 
 class _HappeningNow extends ConsumerWidget {
   const _HappeningNow(this.session);
@@ -106,6 +140,195 @@ class _HappeningNow extends ConsumerWidget {
           onTap: () => openSession(context, s),
         ),
       ],
+    );
+  }
+}
+
+/// My next sessions as ticket rows, or a blank ticket before there are any.
+class _YourTickets extends StatelessWidget {
+  const _YourTickets(this.sessions);
+
+  final List<Session> sessions;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        const TikumSectionHeader('Your tickets'),
+        if (sessions.isEmpty)
+          const _BlankTicket()
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              for (final s in sessions) SessionRow(s, standalone: true),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// A ticket row with nothing on it yet: a muted stub, the tear line and a way
+/// to Discover. Laid out like TikumSessionListRow.
+class _BlankTicket extends StatelessWidget {
+  const _BlankTicket();
+
+  static const double _stubWidth = 84;
+  static const double _perforation = 14;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Material(
+      color: colors.surface,
+      borderRadius: _radius14,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              _stubWidth + _perforation + 4,
+              14,
+              12,
+              14,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('No tickets yet', style: TikumText.title16),
+                const SizedBox(height: 4),
+                Text(
+                  'Sessions you join or host show up here.',
+                  style: TikumText.body12.copyWith(color: colors.inkMuted),
+                ),
+                const SizedBox(height: 10),
+                TikumButton(
+                  label: 'Explore sessions',
+                  size: TikumButtonSize.small,
+                  expand: false,
+                  onPressed: () => context.go('/discover'),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: _stubWidth,
+            child: ColoredBox(
+              color: colors.surfaceMuted,
+              child: Center(
+                child: TikumIcon(
+                  TikumIcons.ticket,
+                  size: 28,
+                  color: colors.inkMuted,
+                ),
+              ),
+            ),
+          ),
+          const Positioned(
+            left: _stubWidth,
+            top: 0,
+            bottom: 0,
+            width: _perforation,
+            child: TikumPerforation(vertical: true),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One small ticket per category, opening that category in Discover.
+class _CategoryStubs extends StatelessWidget {
+  const _CategoryStubs(this.categories);
+
+  final List<Category> categories;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        const TikumSectionHeader('Browse by category'),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          child: Row(
+            spacing: 10,
+            children: [for (final c in categories) _CategoryStub(c)],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Category photo under a band of the category colour, the tear line, the
+/// name in the stub lettering.
+class _CategoryStub extends StatelessWidget {
+  const _CategoryStub(this.category);
+
+  final Category category;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = category;
+    final colors = context.colors;
+    return SizedBox(
+      width: 104,
+      child: Material(
+        color: colors.surface,
+        borderRadius: _radius14,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => context.go('/discover/category/${c.slug}'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 56,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    tikumImage(c.imagePath, fit: BoxFit.cover),
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      right: 0,
+                      height: 6,
+                      child: ColoredBox(color: TikumColors.category(c.slug)),
+                    ),
+                  ],
+                ),
+              ),
+              const TikumPerforation(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    c.name.toUpperCase(),
+                    maxLines: 1,
+                    style: TikumText.tag12.copyWith(
+                      fontSize: 13,
+                      letterSpacing: 13 * 0.03,
+                      color: colors.ink,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -148,6 +371,53 @@ class _InterestsBanner extends StatelessWidget {
   }
 }
 
+/// In place of an empty Friends' sessions while the user has no friends.
+class _FindFriends extends StatelessWidget {
+  const _FindFriends();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        const TikumSectionHeader("Friends' sessions"),
+        Material(
+          color: colors.surface,
+          borderRadius: _radius14,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+            child: Row(
+              spacing: 12,
+              children: [
+                TikumIcon(
+                  TikumIcons.userPlus,
+                  size: 24,
+                  color: colors.inkMuted,
+                ),
+                Expanded(
+                  child: Text(
+                    'Add friends to see the sessions they join.',
+                    style: TikumText.body13.copyWith(color: colors.inkMuted),
+                  ),
+                ),
+                TikumButton(
+                  label: 'Find friends',
+                  variant: TikumButtonVariant.secondary,
+                  size: TikumButtonSize.small,
+                  expand: false,
+                  onPressed: () => context.push('/friends'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _HomeSectionView extends StatelessWidget {
   const _HomeSectionView(
     this.section, {
@@ -163,6 +433,10 @@ class _HomeSectionView extends StatelessWidget {
   /// The device's location is known, so the feed is measured from it.
   final bool nearDevice;
 
+  /// Popular near you is a list of ticket rows, the others carousels.
+  static const _rowsSection = 'popular_nearby';
+  static const _maxRows = 5;
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -176,18 +450,28 @@ class _HomeSectionView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
+        if (section.key == _rowsSection)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
             children: [
-              for (final s in section.sessions)
-                BrowseSessionCard(s, width: 240),
+              for (final s in section.sessions.take(_maxRows))
+                SessionRow(s, standalone: true),
             ],
+          )
+        else
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
+              children: [
+                for (final s in section.sessions)
+                  BrowseSessionCard(s, width: 240),
+              ],
+            ),
           ),
-        ),
       ],
     );
   }

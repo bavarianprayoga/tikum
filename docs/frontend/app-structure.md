@@ -24,11 +24,14 @@ Each kind of information has exactly one place.
 | Section | Contents |
 | --- | --- |
 | Happening now | Only while a session the user hosts or joined is ongoing: that session's card with Open chat. |
-| Recommended | Sessions in the user's interest categories. Without interests (skipped at onboarding), popular sessions nearby, so Home is never empty. |
-| Friends' sessions | Sessions a friend hosts or joined. |
+| Your tickets | The next two sessions the user hosts, joined or asked to join that haven't ended, as ticket rows with the day on the stub, other than the one under Happening now: a preview of the Sessions tab. Before there are any, a blank ticket with Explore sessions. |
+| Browse by category | One small ticket per category; tapping one opens it in Discover. |
+| Recommended | Sessions in the user's interest categories. Without interests (skipped at onboarding), the interests banner instead. |
+| Friends' sessions | Sessions a friend hosts or joined. While the user has no friends, a Find friends card instead. |
 | From hosts you've joined | New sessions by hosts whose sessions the user joined before, also when they aren't friends. |
+| Popular near you | Last: popular sessions nearby as ticket rows, up to 5, leaving out Recommended's sessions, so Home is never empty. |
 
-Data: [`GET /home`](../backend/api/sessions.md#get-home). Empty sections are hidden.
+Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions`](../backend/api/me.md#get-mesessions) for Your tickets. Empty sections are hidden, except Your tickets and Friends' sessions as above.
 
 ## Discover
 

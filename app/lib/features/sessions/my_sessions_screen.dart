@@ -140,16 +140,20 @@ class _GroupView extends StatelessWidget {
           title: relativeDayTitle(group.sample),
           date: relativeDaySubtitle(group.sample),
         ),
-        for (final s in group.sessions) _SessionRow(s),
+        for (final s in group.sessions) SessionRow(s),
       ],
     );
   }
 }
 
-class _SessionRow extends StatelessWidget {
-  const _SessionRow(this.session);
+/// A session as a ticket row. [standalone] rows have no day header above
+/// them (Home), so an upcoming one shows its day under the time, and the
+/// location line shows the distance instead of the category.
+class SessionRow extends StatelessWidget {
+  const SessionRow(this.session, {super.key, this.standalone = false});
 
   final Session session;
+  final bool standalone;
 
   @override
   Widget build(BuildContext context) {
@@ -158,12 +162,18 @@ class _SessionRow extends StatelessWidget {
     return TikumSessionListRow(
       status: status,
       timeLabel: timeLabel(s.startTime),
-      untilLabel: status == TikumListStatus.ended
-          ? timeRangeLabel(s.startTime, s.endTime)
-          : 'to ${timeLabel(s.endTime)}',
+      untilLabel: switch (status) {
+        TikumListStatus.ended => timeRangeLabel(s.startTime, s.endTime),
+        TikumListStatus.upcoming when standalone => relativeDayTitle(
+          s.startTime,
+        ),
+        _ => 'to ${timeLabel(s.endTime)}',
+      },
       title: s.name,
       isHost: s.isHost,
-      locationLine: '${s.categoryLabel} · ${s.placeName} · ${s.area.name}',
+      locationLine: standalone
+          ? '${s.placeName} · ${distanceAreaLabel(s)}'
+          : '${s.categoryLabel} · ${s.placeName} · ${s.area.name}',
       filled: s.takenCount,
       max: s.maxParticipants,
       reservedLabel: s.reservedSlots > 0 ? '${s.reservedSlots} reserved' : null,
