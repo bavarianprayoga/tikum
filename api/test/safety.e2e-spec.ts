@@ -804,6 +804,10 @@ describe('Blocks and reports (e2e)', () => {
           ['details'],
         ],
         [
+          { session_id: session.id, reason: 'something_else', details: '   ' },
+          ['details'],
+        ],
+        [
           { user_id: user.id, reason: 'something_else', hide_session: true },
           ['hide_session'],
         ],
@@ -831,21 +835,21 @@ describe('Blocks and reports (e2e)', () => {
           expect.objectContaining({ path }),
         );
       }
-      // details at the limit is fine.
+      // details at the limit is fine once trimmed, and is stored trimmed.
       await as(caller)
         .post('/v1/reports', {
           session_id: session.id,
           reason: 'something_else',
-          details: 'x'.repeat(500),
+          details: ` ${'x'.repeat(500)}\n`,
         })
         .expect(201);
       expect(
         await db
           .selectFrom('reports')
-          .select('id')
+          .select('details')
           .where('reporter_id', '=', caller.id)
           .execute(),
-      ).toHaveLength(1);
+      ).toEqual([{ details: 'x'.repeat(500) }]);
     });
   });
 
