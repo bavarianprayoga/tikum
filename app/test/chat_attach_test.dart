@@ -68,12 +68,14 @@ PickedVideo _video({
 
 /// The device picker returns two photos (one from the camera), or [next];
 /// compressing gives a 720p `small-` file of a quarter of the size, once
-/// [hold] completes; uploads land in the message's folder (uploads.md:
-/// chat_media) once [holdUpload] completes, except the [failUploadAt]th
-/// one, which throws [uploadFailure].
+/// [hold] completes, measuring [compressedMs] when set; uploads land in
+/// the message's folder (uploads.md: chat_media) once [holdUpload]
+/// completes, except the [failUploadAt]th one, which throws
+/// [uploadFailure].
 class _FakeUploader implements MediaUploader {
   List<PickedMedia>? next;
   Completer<void>? hold;
+  int? compressedMs;
   Completer<void>? holdUpload;
   int failUploadAt = 0;
   Object uploadFailure = const TikumApiException(
@@ -110,7 +112,7 @@ class _FakeUploader implements MediaUploader {
     return PickedVideo(
       path: 'small-${video.path}',
       thumbnail: video.thumbnail,
-      durationMs: video.durationMs,
+      durationMs: compressedMs ?? video.durationMs,
       width: 1280,
       height: 720,
       sizeBytes: video.sizeBytes ~/ 4,
@@ -356,6 +358,29 @@ void main() {
         'width': 1280,
         'height': 720,
       },
+    ]);
+  });
+
+  // Re-encoding can nudge the length: the checked original's is sent, as
+  // the API refuses duration_seconds over 60.
+  testWidgets('a video that passed the minute check is sent with its '
+      'original length', (tester) async {
+    final (transport, uploader) = await _pumpChat(tester);
+    uploader
+      ..next = [_video(seconds: 60)]
+      ..compressedMs = 61000;
+
+    await _chooseFromLibrary(tester);
+    expect(_inTray('Video 1, 1:00'), findsOneWidget);
+    await tester.tap(_sendButton);
+    await tester.pumpAndSettle();
+
+    expect(_sentMessage(transport)['attachments'], [
+      allOf(
+        containsPair('duration_seconds', 60),
+        containsPair('width', 1280),
+        containsPair('height', 720),
+      ),
     ]);
   });
 
