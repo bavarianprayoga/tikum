@@ -10,6 +10,7 @@ import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/models/models.dart' show Session, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/feedback.dart' show TikumDialog;
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
@@ -98,6 +99,31 @@ class _ExpiredInvitationTransport implements ApiTransport {
   }
 }
 
+/// Answers like the sample backend, but refuses every join with 409, as the
+/// API does when the session filled up meanwhile.
+class _FullTransport implements ApiTransport {
+  _FullTransport(this._backend);
+
+  final SampleBackend _backend;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (method == 'POST' && path.endsWith('/join')) {
+      throw const TikumApiException(
+        409,
+        'This session is full.',
+        code: 'SESSION_FULL',
+      );
+    }
+    return _backend.handle(method, path, query: query, body: body);
+  }
+}
+
 void main() {
   testWidgets('s11: Leave session shows the split-total price change', (
     tester,
@@ -135,14 +161,26 @@ void main() {
     await tester.tap(find.text('Request to join'));
     await tester.pumpAndSettle();
 
-    // The confirmation page; Back joins nothing.
-    expect(find.text('The host reviews requests'), findsOneWidget);
-    Navigator.of(tester.element(find.text('The host reviews requests'))).pop();
+    // The confirmation popup over the page; Cancel joins nothing.
+    final popup = find.byType(TikumDialog);
+    expect(popup, findsOneWidget);
+    expect(
+      find.descendant(
+        of: popup,
+        matching: find.textContaining('The host reviews requests'),
+      ),
+      findsOneWidget,
+    );
+    // The popup scrolls when it is taller than the screen.
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+    expect(popup, findsNothing);
     expect(find.text('Request to join'), findsOneWidget);
 
     await tester.tap(find.text('Request to join'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Send request'));
     await tester.tap(find.text('Send request'));
     await tester.pumpAndSettle();
 
@@ -393,9 +431,49 @@ void main() {
     await tester.tap(find.text('Request to join'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Your share once you join'), findsOneWidget);
-    expect(find.text('Rp83.3k / person'), findsOneWidget);
-    expect(find.text('Rp50k–100k for 5–10 people.'), findsOneWidget);
+    Finder inPopup(String text) => find.descendant(
+      of: find.byType(TikumDialog),
+      matching: find.text(text),
+    );
+    expect(inPopup('Your share once you join'), findsOneWidget);
+    expect(inPopup('Rp83.3k / person'), findsOneWidget);
+    expect(inPopup('Rp50k–100k for 5–10 people.'), findsOneWidget);
+  });
+
+  testWidgets('s26: Join opens a popup and joins on confirm', (tester) async {
+    await _pumpDetail(tester, 's26');
+
+    await tester.tap(find.textContaining('Join · '));
+    await tester.pumpAndSettle();
+    expect(find.byType(TikumDialog), findsOneWidget);
+
+    await tester.tap(find.text('Join session'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TikumDialog), findsNothing);
+    expect(find.textContaining('You joined'), findsOneWidget);
+    expect(find.textContaining('Join · '), findsNothing);
+  });
+
+  testWidgets('s26: a refused join closes the popup and says why', (
+    tester,
+  ) async {
+    final backend = SampleBackend(
+      loadAsset: (key) async => File(key).readAsStringSync(),
+    );
+    await _pumpDetail(
+      tester,
+      's26',
+      api: TikumApi(backend: backend, live: _FullTransport(backend)),
+    );
+
+    await tester.tap(find.textContaining('Join · '));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Join session'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TikumDialog), findsNothing);
+    expect(find.text('This session is full.'), findsOneWidget);
+    expect(find.textContaining('You joined'), findsNothing);
   });
 
   // app-structure.md § Rescheduled or replaced: New session, link back.
