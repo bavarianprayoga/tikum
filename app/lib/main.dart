@@ -31,10 +31,12 @@ import 'core/providers.dart'
         sessionSearchProvider,
         textScaleProvider,
         themeModeFor,
-        themeProvider;
+        themeProvider,
+        yourTicketsProvider;
 import 'core/router.dart';
 import 'core/theme.dart';
-import 'core/widgets/feedback.dart' show showTikumToast;
+import 'core/widgets/feedback.dart' show showTikumBanner;
+import 'core/widgets/icon.dart' show TikumIcons;
 import 'features/auth/auth_gateway.dart';
 import 'features/auth/auth_state.dart';
 import 'firebase_options.dart';
@@ -133,6 +135,7 @@ class _TikumAppState extends ConsumerState<TikumApp> {
       if (!ref.read(authProvider).signedIn) return;
       ref.invalidate(homeFeedProvider);
       ref.invalidate(mySessionsProvider);
+      ref.invalidate(yourTicketsProvider);
       ref.invalidate(sessionSearchProvider);
       ref.invalidate(chatsProvider);
       ref.invalidate(chatRequestsProvider);
@@ -177,28 +180,33 @@ class _TikumAppState extends ConsumerState<TikumApp> {
     unawaited(_router.push(location));
   }
 
-  /// A push in the foreground: refresh the badge and lists, then a toast
-  /// unless the user is already on that chat or session.
+  /// A push in the foreground: refresh the badge and lists, then a banner
+  /// at the top unless the user is already on that chat or session.
   void _showPush(PushMessage message) {
+    final isMessage = message.data['type'] == 'message';
     ref.invalidate(notificationsProvider);
     ref.invalidate(meProvider);
-    if (message.data['type'] == 'message') ref.invalidate(chatsProvider);
+    if (isMessage) ref.invalidate(chatsProvider);
     final route = pushRoute(message.data);
+    // The top-most route, a pushed chat included (currentConfiguration.uri
+    // stays on the screen underneath). state throws before the first route.
     if (route != null &&
-        route == _router.routerDelegate.currentConfiguration.uri.path) {
+        _router.routerDelegate.currentConfiguration.isNotEmpty &&
+        Uri.parse(route).path == _router.state.matchedLocation) {
       return;
     }
-    final context = _router.routerDelegate.navigatorKey.currentContext;
-    final text = [
+    final overlay = _router.routerDelegate.navigatorKey.currentState?.overlay;
+    final lines = [
       message.title,
       message.body,
-    ].whereType<String>().where((s) => s.isNotEmpty).join(': ');
-    if (context == null || text.isEmpty) return;
-    showTikumToast(
-      context,
-      text,
-      actionLabel: route == null ? null : 'View',
-      onAction: route == null ? null : () => _openPush(route),
+    ].whereType<String>().where((s) => s.isNotEmpty).toList();
+    if (overlay == null || lines.isEmpty) return;
+    showTikumBanner(
+      overlay,
+      title: lines.first,
+      body: lines.length > 1 ? lines[1] : null,
+      icon: isMessage ? TikumIcons.chat : TikumIcons.bell,
+      onTap: route == null ? null : () => _openPush(route),
     );
   }
 

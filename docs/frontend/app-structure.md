@@ -24,11 +24,14 @@ Each kind of information has exactly one place.
 | Section | Contents |
 | --- | --- |
 | Happening now | Only while a session the user hosts or joined is ongoing: that session's card with Open chat. |
-| Recommended | Sessions in the user's interest categories. Without interests (skipped at onboarding), popular sessions nearby, so Home is never empty. |
-| Friends' sessions | Sessions a friend hosts or joined. |
+| Your tickets | The next two sessions the user hosts, joined or asked to join that haven't ended, as ticket rows with the day on the stub, other than the one under Happening now: a preview of the Sessions tab. Before there are any, a blank ticket with Explore sessions. |
+| Browse by category | One small ticket per category; tapping one opens it in Discover. |
+| Recommended | Sessions in the user's interest categories. Without interests (skipped at onboarding), the interests banner instead. |
+| Friends' sessions | Sessions a friend hosts or joined. While the user has no friends, a Find friends card instead. |
 | From hosts you've joined | New sessions by hosts whose sessions the user joined before, also when they aren't friends. |
+| Popular near you | Last: popular sessions nearby as ticket rows, up to 5, leaving out Recommended's sessions, so Home is never empty. |
 
-Data: [`GET /home`](../backend/api/sessions.md#get-home). Empty sections are hidden.
+Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions`](../backend/api/me.md#get-mesessions) `scope=upcoming` for Your tickets, a page of 10 at a time until three sessions that haven't ended turn up. Empty sections are hidden, except Your tickets and Friends' sessions as above.
 
 ## Discover
 
@@ -119,8 +122,10 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 | --- | --- |
 | Location | Venue, then the address, kecamatan, city · distance, and the host's location note. Tapping it opens Google Maps: at the place for a searched venue (`place_id`), at the coordinates for a dropped pin ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)). |
 | Slots | Joined of maximum, reserved spots included: "4/6 joined · incl. 1 reserved · min 4". |
+| Host | "Hosted by Raka" with the host's attendance and hosting record. Tapping it opens their profile. |
+| Participants | Avatars and a caption ("You, Raka and 6 others"). Tapping opens the participant list for anyone who can see the session: the joined people, host first with a Host tag, each with their attendance record, a Message button and their profile on tap, then the reserved spots. The host's list is [Manage participants](#manage-participants), which adds requests and Invite friends. |
 | Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
-| Join | Join and Request to join open a confirmation page first, for free and paid sessions alike: the date and time, the venue, the fee (for Split total, the range and the share once you join) and a confirm button. After the host rejects a request, the page says "Raka declined your request" instead of offering Request to join; an invitation from the host still lets the user join. |
+| Join | Join and Request to join open a confirmation popup over the session page first, for free and paid sessions alike: "Join `<name>`?" (or "Request to join `<name>`?" with a note that the host reviews requests), the date and time, the venue, the fee (for Split total, the range and the share once you join), Cancel and a confirm button. After the host rejects a request, the page says "Raka declined your request" instead of offering Request to join; an invitation from the host still lets the user join. |
 | Leave | Until the start, after the deadline too. Leave asks for a reason, which is required and goes to the host; any reason works, "misclick" included. After the deadline the dialog warns that leaving counts as an absence on the attendance record. Cancel request needs none. After the start, the button becomes Contact host. |
 | Replacement link | "Rescheduled from Sat 8 Nov ›" or "Replaces an earlier session ›" ([below](#rescheduled-or-replaced)). |
 | Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. An expired invitation shows "Your invitation expired" above the usual Join while the session can still be joined, else "This invitation has expired". Joined and hosted sessions show neither. |
@@ -181,7 +186,7 @@ Data: [social.md](../backend/api/social.md).
 | Section | Contents |
 | --- | --- |
 | Account | Email, Change password |
-| Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). When location is off, its centre is the origin for distance and for popular sessions nearby. |
+| Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). When location is off, its centre is the origin for distance and for popular sessions nearby. Picked on a map (`/settings/home-area`): the user moves the map under the pin, searches a place or uses the current location, and the kecamatan of the nearest area (`GET /areas/nearby`) is saved. The point itself isn't saved. |
 | Push notifications | Session updates, Reminders, Messages, Invitations & friend requests, Recommendations ([me.md § Notification settings](../backend/api/me.md#notification-settings)) |
 | Display | Text size, Theme. Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark. |
 | Privacy & safety | Who can message me, Blocked users (Unblock) |

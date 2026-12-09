@@ -339,6 +339,29 @@ Future<List<Session>> _allMySessions(TikumApi api, String scope) async {
   return sessions;
 }
 
+/// Home's Your tickets: GET /me/sessions?scope=upcoming, a page at a time
+/// until 3 sessions that haven't ended turn up (Home shows 2 and leaves
+/// out the one under Happening now). Today's ended and cancelled sessions
+/// come first in that scope, so a page can hold fewer.
+final yourTicketsProvider = FutureProvider<List<Session>>((ref) async {
+  final api = ref.watch(apiProvider);
+  final tickets = <Session>[];
+  String? cursor;
+  do {
+    final json = await api.get(
+      '/me/sessions',
+      query: {'scope': 'upcoming', 'limit': '10', 'cursor': ?cursor},
+    );
+    tickets.addAll(
+      asItems(json)
+          .map(Session.fromJson)
+          .where((s) => s.isUpcoming || s.isOngoing),
+    );
+    cursor = nextCursorOf(json);
+  } while (tickets.length < 3 && cursor != null);
+  return tickets.take(3).toList();
+});
+
 // ---------------------------------------------------------------- actions
 
 /// Join / leave / invitation answers. Each call goes through [TikumApi] and
@@ -396,6 +419,7 @@ class SessionActions {
     _ref.invalidate(sessionProvider(sessionId));
     _ref.invalidate(homeFeedProvider);
     _ref.invalidate(mySessionsProvider);
+    _ref.invalidate(yourTicketsProvider);
     _ref.invalidate(sessionSearchProvider);
     // "Needs your action" lists pending invitations.
     _ref.invalidate(notificationsProvider);
@@ -507,16 +531,15 @@ final pinLookupProvider = FutureProvider.family<PinLookup, GeoPoint>((
 });
 
 /// GET /areas/nearby: the 6 areas nearest a pin, nearest first (the "Area
-/// for this pin" sheet; a session's area must be one of them).
-final areasNearbyProvider = FutureProvider.family<List<Area>, GeoPoint>((
-  ref,
-  point,
-) async {
-  final json = await ref
-      .watch(apiProvider)
-      .get('/areas/nearby', query: geoPointQuery(point));
-  return asItems(json).map(Area.fromJson).toList();
-});
+/// for this pin" sheet, where a session's area must be one of them, and the
+/// home area map). Auto-dispose: every spot the pin stops at is a new key.
+final areasNearbyProvider = FutureProvider.autoDispose
+    .family<List<Area>, GeoPoint>((ref, point) async {
+      final json = await ref
+          .watch(apiProvider)
+          .get('/areas/nearby', query: geoPointQuery(point));
+      return asItems(json).map(Area.fromJson).toList();
+    });
 
 /// Host actions: create, drafts, edit, reschedule, cancel, requests,
 /// attendance and invitations. Each call goes through [TikumApi] and then
@@ -724,6 +747,7 @@ class HostActions {
     _ref.invalidate(participantsProvider(sessionId));
     _ref.invalidate(friendsProvider(sessionId));
     _ref.invalidate(mySessionsProvider);
+    _ref.invalidate(yourTicketsProvider);
     _ref.invalidate(homeFeedProvider);
     _ref.invalidate(draftsProvider);
     _ref.invalidate(sessionSearchProvider);

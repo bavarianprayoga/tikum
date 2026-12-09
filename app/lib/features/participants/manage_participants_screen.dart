@@ -17,9 +17,10 @@ import '../chats/chat_navigation.dart';
 import '../users/user_widgets.dart' show TappableRow, openUserProfile;
 import 'participant_avatars.dart';
 
-/// Participants of a session I host (Figma 11a, 11a full, 11d approve,
-/// 11e reject with Undo): join requests, joined people with the host first,
-/// and reserved spots.
+/// Participants of a session (Figma 11a, 11a full, 11d approve, 11e reject
+/// with Undo): joined people with the host first, and reserved spots. The
+/// host also gets join requests and Invite friends; the API sends requests
+/// to the host only.
 class ManageParticipantsScreen extends ConsumerWidget {
   const ManageParticipantsScreen({super.key, required this.sessionId});
 
@@ -55,10 +56,12 @@ class ManageParticipantsScreen extends ConsumerWidget {
             : '${session.name} · ${dayTimeLabel(session.startTime)}',
       ),
       body: body,
-      bottomNavigationBar: TikumActionBar(
-        primaryLabel: 'Invite friends',
-        onPrimary: () => context.push('/session/$sessionId/invite'),
-      ),
+      bottomNavigationBar: session?.isHost == true
+          ? TikumActionBar(
+              primaryLabel: 'Invite friends',
+              onPrimary: () => context.push('/session/$sessionId/invite'),
+            )
+          : null,
     );
   }
 }
@@ -109,6 +112,10 @@ class _ParticipantsBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final actions = ref.read(hostActionsProvider);
+    final meId = ref.watch(meProvider).value?.id;
+    // The host knows their own row without waiting for /me.
+    bool isMe(ParticipantEntry e) =>
+        e.id == meId || (e.isHost && session.isHost);
     final p = participants;
     final requests = p.requests;
     final full = p.isFull;
@@ -158,20 +165,16 @@ class _ParticipantsBody extends ConsumerWidget {
           for (final j in p.joined)
             TappableRow(
               key: ValueKey('joined-${j.id}'),
-              onTap: j.isHost && session.isHost
-                  ? null
-                  : () => openUserProfile(context, j.id),
+              onTap: isMe(j) ? null : () => openUserProfile(context, j.id),
               child: TikumUserRow(
                 initials: j.user.initials,
-                avatarColor: j.isHost && session.isHost
-                    ? selfAvatarColor
-                    : avatarColorFor(j.id),
-                name: j.isHost && session.isHost
-                    ? '${j.user.name} (you)'
-                    : j.user.name,
+                avatarColor: isMe(j) ? selfAvatarColor : avatarColorFor(j.id),
+                name: isMe(j) ? '${j.user.name} (you)' : j.user.name,
                 subtitle: j.subtitle,
                 trailing: j.isHost
                     ? const TikumTag('HOST')
+                    : isMe(j)
+                    ? null
                     : TikumIconButton(
                         icon: TikumIcons.chat,
                         semanticLabel: 'Message ${j.user.firstName}',

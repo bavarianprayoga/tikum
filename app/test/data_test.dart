@@ -549,6 +549,7 @@ void main() {
       expect(feed.happeningNow?.isOngoing, isTrue);
       expect(feed.sections.map((s) => s.key).toList(), [
         'recommended',
+        'popular_nearby',
         'friends',
         'hosts_joined',
       ]);

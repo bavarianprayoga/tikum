@@ -4,13 +4,16 @@ import 'dart:io';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/models/models.dart' show Session, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/feedback.dart' show TikumDialog;
 import 'package:tikum/core/widgets/icon.dart';
+import 'package:tikum/features/participants/manage_participants_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
 /// Fixtures are read synchronously from disk (flutter test runs in the
@@ -98,6 +101,31 @@ class _ExpiredInvitationTransport implements ApiTransport {
   }
 }
 
+/// Answers like the sample backend, but refuses every join with 409, as the
+/// API does when the session filled up meanwhile.
+class _FullTransport implements ApiTransport {
+  _FullTransport(this._backend);
+
+  final SampleBackend _backend;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (method == 'POST' && path.endsWith('/join')) {
+      throw const TikumApiException(
+        409,
+        'This session is full.',
+        code: 'SESSION_FULL',
+      );
+    }
+    return _backend.handle(method, path, query: query, body: body);
+  }
+}
+
 void main() {
   testWidgets('s11: Leave session shows the split-total price change', (
     tester,
@@ -135,14 +163,28 @@ void main() {
     await tester.tap(find.text('Request to join'));
     await tester.pumpAndSettle();
 
-    // The confirmation page; Back joins nothing.
-    expect(find.text('The host reviews requests'), findsOneWidget);
-    Navigator.of(tester.element(find.text('The host reviews requests'))).pop();
+    // The confirmation popup over the page; Cancel joins nothing.
+    final popup = find.byType(TikumDialog);
+    expect(popup, findsOneWidget);
+    expect(
+      find.descendant(
+        of: popup,
+        matching: find.textContaining(
+          'reviews your profile and attendance before the deadline.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    // The popup scrolls when it is taller than the screen.
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+    expect(popup, findsNothing);
     expect(find.text('Request to join'), findsOneWidget);
 
     await tester.tap(find.text('Request to join'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Send request'));
     await tester.tap(find.text('Send request'));
     await tester.pumpAndSettle();
 
@@ -393,9 +435,49 @@ void main() {
     await tester.tap(find.text('Request to join'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Your share once you join'), findsOneWidget);
-    expect(find.text('Rp83.3k / person'), findsOneWidget);
-    expect(find.text('Rp50k–100k for 5–10 people.'), findsOneWidget);
+    Finder inPopup(String text) => find.descendant(
+      of: find.byType(TikumDialog),
+      matching: find.text(text),
+    );
+    expect(inPopup('Your share once you join'), findsOneWidget);
+    expect(inPopup('Rp83.3k / person'), findsOneWidget);
+    expect(inPopup('Rp50k–100k for 5–10 people.'), findsOneWidget);
+  });
+
+  testWidgets('s26: Join opens a popup and joins on confirm', (tester) async {
+    await _pumpDetail(tester, 's26');
+
+    await tester.tap(find.textContaining('Join · '));
+    await tester.pumpAndSettle();
+    expect(find.byType(TikumDialog), findsOneWidget);
+
+    await tester.tap(find.text('Join session'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TikumDialog), findsNothing);
+    expect(find.textContaining('You joined'), findsOneWidget);
+    expect(find.textContaining('Join · '), findsNothing);
+  });
+
+  testWidgets('s26: a refused join closes the popup and says why', (
+    tester,
+  ) async {
+    final backend = SampleBackend(
+      loadAsset: (key) async => File(key).readAsStringSync(),
+    );
+    await _pumpDetail(
+      tester,
+      's26',
+      api: TikumApi(backend: backend, live: _FullTransport(backend)),
+    );
+
+    await tester.tap(find.textContaining('Join · '));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Join session'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TikumDialog), findsNothing);
+    expect(find.text('This session is full.'), findsOneWidget);
+    expect(find.textContaining('You joined'), findsNothing);
   });
 
   // app-structure.md § Rescheduled or replaced: New session, link back.
@@ -463,6 +545,107 @@ void main() {
       expect(find.text('Leave session'), findsOneWidget);
       expect(find.text('This invitation has expired'), findsNothing);
       expect(find.text('Your invitation expired'), findsNothing);
+    });
+  });
+
+  /// The session page on a router with the participant list and a stand-in
+  /// profile page, which shows "profile <id>".
+  Future<void> pumpRouted(WidgetTester tester, String id) async {
+    final router = GoRouter(
+      initialLocation: '/session/$id',
+      routes: [
+        GoRoute(
+          path: '/session/:id',
+          builder: (context, state) =>
+              SessionDetailScreen(sessionId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/session/:id/participants',
+          builder: (context, state) =>
+              ManageParticipantsScreen(sessionId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/user/:id',
+          builder: (context, state) =>
+              Text('profile ${state.pathParameters['id']}'),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(_testApi())],
+        child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('s4: tapping the host opens their profile', (tester) async {
+    await pumpRouted(tester, 's4');
+
+    await tester.ensureVisible(find.text('Hosted by Tika'));
+    await tester.tap(find.text('Hosted by Tika'));
+    await tester.pumpAndSettle();
+    expect(find.text('profile u-tika'), findsOneWidget);
+  });
+
+  // participation.md § GET /sessions/{id}/participants: `joined` is for
+  // anyone who can see the session, not only the host.
+  group('participant list', () {
+    Future<void> openList(WidgetTester tester, String id) async {
+      await pumpRouted(tester, id);
+      // The label is followed by the section's own text (title, count,
+      // caption), which screen readers read with it.
+      final section = find.bySemanticsLabel(RegExp('^See all participants'));
+      await tester.ensureVisible(section);
+      await tester.tap(section);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('s11: a participant sees everyone who joined', (tester) async {
+      await openList(tester, 's11');
+
+      expect(find.text('Joined · 8 of 10'), findsOneWidget);
+      for (final name in [
+        'Raka Pratama',
+        'Rizky',
+        'Sinta',
+        'Tomi',
+        'Wulan',
+        'Dita Wulandari',
+        'Iko',
+      ]) {
+        expect(find.text(name), findsOneWidget, reason: name);
+      }
+      expect(find.text('Alvin Wijaya (you)'), findsOneWidget);
+      expect(find.text('HOST'), findsOneWidget);
+      expect(find.bySemanticsLabel('Message Rizky'), findsOneWidget);
+      expect(find.bySemanticsLabel('Message Alvin'), findsNothing);
+      // Inviting is the host's.
+      expect(find.text('Invite friends'), findsNothing);
+    });
+
+    testWidgets('s4: a visitor sees all 12 names', (tester) async {
+      await openList(tester, 's4');
+
+      expect(find.text('Joined · 12 of 30'), findsOneWidget);
+      for (final name in [
+        'Tika',
+        'Dimas',
+        'Maya',
+        'Nina',
+        'Putri',
+        'Rani',
+        'Rizky',
+        'Sinta',
+        'Tomi',
+        'Wulan',
+        'Ayu',
+        'Bayu',
+      ]) {
+        expect(find.text(name), findsOneWidget, reason: name);
+      }
+      expect(find.textContaining('(you)'), findsNothing);
     });
   });
 }

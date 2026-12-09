@@ -944,12 +944,14 @@ class SampleBackend {
           {
             'key': 'recommended',
             'items': list(const ['s2', 's3']),
-          }
-        else
-          {
-            'key': 'popular_nearby',
-            'items': list(const ['s2', 's10']),
           },
+        // After recommended it leaves out recommended's items.
+        {
+          'key': 'popular_nearby',
+          'items': list(
+            _interestIds.isNotEmpty ? const ['s10'] : const ['s2', 's10'],
+          ),
+        },
         {
           'key': 'friends',
           'items': list(const ['s4', 's6']),
