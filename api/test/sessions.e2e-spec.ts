@@ -1090,6 +1090,31 @@ describe('Sessions (e2e)', () => {
       await expect(deliveryJobs(session.id)).resolves.toEqual(delivered);
     });
 
+    it('shows an invitee their invitation as expired after the deadline', async () => {
+      const { session, data } = await pastDeadline({ min_participants: 2 });
+      const guest = await onboarded();
+      await db
+        .insertInto('invitations')
+        .values({
+          session_id: session.id,
+          user_id: guest.id,
+          source: 'friend',
+          status: 'pending',
+        })
+        .execute();
+      await jobs.confirmationDeadline(data);
+
+      await as(guest)
+        .get(`/v1/sessions/${session.id}`)
+        .expect(200)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({
+            status: 'confirmed',
+            my_invitation: { status: 'expired' },
+          }),
+        );
+    });
+
     it('only expires requests when an edit confirmed the session before the deadline job ran', async () => {
       const { requester, session, data } = await pastDeadline({
         min_participants: 2,

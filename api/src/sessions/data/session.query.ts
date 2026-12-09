@@ -387,8 +387,8 @@ export class SessionQuery {
           when s.host_id = ${userId}::uuid and s.status <> 'draft' then 'joined'
           else (select mp.status from participations mp where mp.session_id = s.id and mp.user_id = ${userId}::uuid)
         end`.as('my_participation_status'),
-          // The latest invitation, while it's pending or declined and the
-          // session can still be joined.
+          // The latest invitation, while it's pending, declined or expired
+          // and the session can still be joined.
           jsonObjectFrom(
             eb
               .selectFrom('invitations as i')
@@ -407,7 +407,7 @@ export class SessionQuery {
                 limit 1
               )`,
               )
-              .where('i.status', 'in', ['pending', 'declined'])
+              .where('i.status', 'in', ['pending', 'declined', 'expired'])
               .where('s.status', 'in', ['open', 'confirmed'])
               .where(sql<boolean>`s.start_time > now()`),
           ).as('my_invitation'),

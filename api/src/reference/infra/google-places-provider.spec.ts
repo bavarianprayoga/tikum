@@ -131,6 +131,69 @@ describe('GooglePlacesProvider', () => {
     });
   });
 
+  // GOR Pinguin Bintaro's answer on 9 Dec 2026 (BB-04-15): its first
+  // address component, "18, Blok", has no `types`.
+  it('skips an address component without types', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(200, {
+        id: 'ChIJt-bWFF3waS4RD7HZ6MnbzJI',
+        displayName: { text: 'GOR Pinguin Bintaro' },
+        formattedAddress:
+          '18, Blok, Jl. Pinguin 4 Blok CJ No.16, RW.8, Pd. Betung, Kec. Pd. Aren, Kota Tangerang Selatan, Banten 15221',
+        addressComponents: [
+          { longText: '18, Blok' },
+          { longText: '16', types: ['street_number'] },
+          {
+            longText: 'Pondok Betung',
+            types: ['administrative_area_level_4', 'political'],
+          },
+          {
+            longText: 'Kecamatan Pondok Aren',
+            types: ['administrative_area_level_3', 'political'],
+          },
+          {
+            longText: 'Kota Tangerang Selatan',
+            types: ['administrative_area_level_2', 'political'],
+          },
+        ],
+        location: { latitude: -6.2689222, longitude: 106.7488862 },
+        googleMapsUri: 'https://maps.google.com/?cid=10578071285027942671',
+      }),
+    );
+
+    await expect(
+      provider.details('ChIJt-bWFF3waS4RD7HZ6MnbzJI', null),
+    ).resolves.toMatchObject({
+      name: 'GOR Pinguin Bintaro',
+      areas: {
+        city: 'Kota Tangerang Selatan',
+        district: 'Kecamatan Pondok Aren',
+        kelurahan: 'Pondok Betung',
+      },
+    });
+  });
+
+  // "Indonesia" comes back without `secondaryText` (9 Dec 2026).
+  it('reads a suggestion without secondary text', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(200, {
+        suggestions: [
+          {
+            placePrediction: {
+              placeId: 'ChIJ1',
+              structuredFormat: { mainText: { text: 'Indonesia' } },
+            },
+          },
+        ],
+      }),
+    );
+    await expect(
+      provider.autocomplete('Indonesia', SESSION, null),
+    ).resolves.toEqual([
+      { placeId: 'ChIJ1', primaryText: 'Indonesia', secondaryText: '' },
+    ]);
+  });
+
   it('locates a place on the Essentials fields only, without a session token', async () => {
     fetchMock.mockResolvedValueOnce(
       json(200, {
