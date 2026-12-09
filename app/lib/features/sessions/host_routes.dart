@@ -5,7 +5,8 @@ import '../participants/manage_participants_screen.dart';
 import '../participants/mark_attendance_screen.dart';
 import 'edit_session_screen.dart';
 
-/// Host screens of one session (milestone 3). Top-level routes, spread into
+/// Host screens of one session (milestone 3), and Participants, which
+/// everyone who can see the session opens. Top-level routes, spread into
 /// the router's route list next to '/session/:id'.
 final List<RouteBase> hostRoutes = [
   GoRoute(
