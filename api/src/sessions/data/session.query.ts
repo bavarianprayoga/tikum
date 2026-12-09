@@ -72,14 +72,17 @@ export function hostedCount(userRef: string) {
 /**
  * The attendance record of the profile `userRef` names, as `attended_count`
  * / `attendance_recorded_count` of [Me](docs/backend/api/objects.md#me):
- * participations in other people's sessions with `attended = true`.
+ * participations in other people's sessions that went ahead (`confirmed`
+ * or `finished`) with `attended = true`. A late leave's absence on a session
+ * later cancelled or rescheduled doesn't count.
  */
 export function attendedCount(userRef: string) {
   const user = sql.ref(userRef);
   return sql<number>`(
     select count(*)::int from participations ap
     join sessions hs on hs.id = ap.session_id
-    where ap.user_id = ${user} and hs.host_id <> ap.user_id and ap.attended
+    where ap.user_id = ${user} and hs.host_id <> ap.user_id
+      and hs.status in ('confirmed', 'finished') and ap.attended
   )`;
 }
 
@@ -89,7 +92,8 @@ export function recordedCount(userRef: string) {
   return sql<number>`(
     select count(*)::int from participations ap
     join sessions hs on hs.id = ap.session_id
-    where ap.user_id = ${user} and hs.host_id <> ap.user_id and ap.attended is not null
+    where ap.user_id = ${user} and hs.host_id <> ap.user_id
+      and hs.status in ('confirmed', 'finished') and ap.attended is not null
   )`;
 }
 

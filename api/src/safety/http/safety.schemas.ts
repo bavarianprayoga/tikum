@@ -33,7 +33,7 @@ export const createReportSchema = z
     session_id: z.uuid().optional(),
     user_id: z.uuid().optional(),
     reason: z.string(),
-    details: z.string().max(500).optional(),
+    details: z.string().trim().min(1).max(500).optional(),
     hide_session: z.boolean().default(false),
     block_user: z.boolean().default(false),
   })

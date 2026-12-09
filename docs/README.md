@@ -85,7 +85,6 @@ Product questions still open. The page that depends on each one links here.
 | Topic | Open question | Current behaviour |
 | --- | --- | --- |
 | Drafts | How long drafts are kept. | Kept until published or deleted ([sessions.md § DELETE /sessions/{id}](backend/api/sessions.md#delete-sessionsid)). |
-| Others activity | Whether changing a session's activity (`custom_category`) should create a new session. | Saved in place, like the name ([sessions.md § Published sessions](backend/api/sessions.md#published-sessions)). |
 | Map view | Whether Discover needs a map, or the list is enough. | List only ([app-structure.md § Discover](frontend/app-structure.md#discover)). |
 | Parties | An age limit or content rules for Entertainment's parties, or drop them from the category. | No rule ([reference-data.md § Category rules](backend/api/reference-data.md#category-rules)). |
 | From hosts you've joined | A hide or mute option for a host in that Home section. | None ([sessions.md § GET /home](backend/api/sessions.md#get-home)). |

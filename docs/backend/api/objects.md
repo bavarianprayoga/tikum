@@ -109,7 +109,7 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
 | `message_permission` | `everyone` \| `friends` \| `nobody` | Who may start a direct message with this user. |
 | `interests` | Category[] | From `user_interests`. Empty when skipped at onboarding. |
 | `hosted_count` | integer | *Computed.* Finished sessions hosted. |
-| `attended_count` / `attendance_recorded_count` | integer | *Computed.* Attendance record shown as "attended 12 of 13": participations (not as host) where `attended = true` / where `attended is not null`. |
+| `attended_count` / `attendance_recorded_count` | integer | *Computed.* Attendance record shown as "attended 12 of 13": participations (not as host) in sessions that went ahead (`confirmed` or `finished`) where `attended = true` / where `attended is not null`. A leave after the deadline is an absence (`attended = false`, [participation.md § POST /sessions/{id}/leave](participation.md#post-sessionsidleave)); it doesn't count when the session is then cancelled or rescheduled. |
 | `friends_count` | integer | *Computed.* |
 | `unread_notification_count` | integer | *Computed.* Home tab dot and the bell badge. Unread notifications the feed shows: those from an actor blocked either way don't count ([notifications.md § GET /notifications](notifications.md#get-notifications)). |
 | `unread_chat_count` | integer | *Computed.* Rooms in the Messages tab (`GET /chats?filter=active`: the caller is a member, not archived, `request_status` not `declined`, not an incoming pending request) with at least one `text` message from another member sent after the caller's `last_read_at` (any, when it's `null`). Muted rooms count. |

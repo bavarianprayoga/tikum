@@ -151,16 +151,18 @@ describe('Participation', () => {
       change: 'left',
       priceRose: true,
     });
-    expect(joined.status).toBe('left');
+    expect(joined.toState()).toMatchObject({ status: 'left', attended: null });
     expect(open.toState().joinedCount).toBe(5);
-    // After the deadline too, until the start.
+    // After the deadline too, until the start, recorded as absent.
+    const late = stored('joined');
     expect(
-      stored('joined').leave(
+      late.leave(
         session({ joinedCount: 5, confirmationDeadline: at(-1) }),
         NOW,
         'Got sick',
       ),
     ).toEqual({ change: 'left', priceRose: false });
+    expect(late.toState()).toMatchObject({ status: 'left', attended: false });
 
     const staying = stored('joined');
     expect(codeOf(() => staying.leave(session(), NOW, undefined))).toBe(

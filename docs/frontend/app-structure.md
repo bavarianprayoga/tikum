@@ -119,7 +119,7 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 | Slots | Joined of maximum, reserved spots included: "4/6 joined · incl. 1 reserved · min 4". |
 | Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
 | Join | Join and Request to join open a confirmation page first, for free and paid sessions alike: the date and time, the venue, the fee (for Split total, the range and the current share) and a confirm button. |
-| Leave | Until the start, after the deadline too. Leave asks for a reason, which is required and goes to the host; any reason works, "misclick" included. Cancel request needs none. After the start, the button becomes Contact host. |
+| Leave | Until the start, after the deadline too. Leave asks for a reason, which is required and goes to the host; any reason works, "misclick" included. After the deadline the dialog warns that leaving counts as an absence on the attendance record. Cancel request needs none. After the start, the button becomes Contact host. |
 | Replacement link | "Rescheduled from Sat 8 Nov ›" or "Replaces an earlier session ›" ([below](#rescheduled-or-replaced)). |
 | Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. |
 | Host actions | Edit session (before the start, not once cancelled or rescheduled), Manage participants, Cancel session (a reason is required and shown to participants; the chat becomes read-only), Reschedule (under the minimum after the deadline), Host again (after the end). |
