@@ -1,16 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Logo/I Mark (Figma "Logo" page), 160 units scaled to 54dp in the 108dp
-     adaptive-icon canvas: the same 75% of the visible tile as Logo/I App icon. -->
+<!-- Logo/I Mark (Figma "Logo" page) on the 108dp adaptive-icon canvas.
+     The mark is radially symmetric around its dot (80, 89): every arrow tail
+     ends about 77.5 units from it. So the dot sits at the canvas centre
+     (54, 54) and all three arrows keep the same margin in any launcher mask.
+     At scale 0.38 that radius is 29.5dp, inside the 33dp safe zone.
+     The legacy mipmap PNGs use the same geometry on the 72dp visible tile. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:scaleX="0.3375"
-        android:scaleY="0.3375"
-        android:translateX="27"
-        android:translateY="27">
+        android:scaleX="0.38"
+        android:scaleY="0.38"
+        android:translateX="23.6"
+        android:translateY="20.18">
         <path android:fillColor="#F3EFE0" android:pathData="M73.5 53.5V18C73.5 14.4101 76.4101 11.5 80 11.5C83.5899 11.5 86.5 14.4101 86.5 18V53.5C86.5 57.0899 83.5899 60 80 60C76.4101 60 73.5 57.0899 73.5 53.5Z" />
         <path android:fillColor="#F3EFE0" android:pathData="M90.2534 34.0533C92.7917 31.5152 96.9074 31.5154 99.4458 34.0533C101.984 36.5918 101.984 40.7083 99.4458 43.2467L84.5962 58.0963C82.0578 60.6347 77.9422 60.6346 75.4038 58.0963L60.5532 43.2467C58.0148 40.7083 58.0148 36.5918 60.5532 34.0533C63.0916 31.5149 67.2082 31.5149 69.7466 34.0533L79.9995 44.3072L90.2534 34.0533Z" />
         <path android:fillColor="#F3EFE0" android:pathData="M105.11 103.5C106.905 100.391 110.881 99.3254 113.99 101.12L144.74 118.87C147.849 120.665 148.915 124.641 147.12 127.75C145.325 130.859 141.35 131.924 138.241 130.13L107.49 112.38C104.381 110.585 103.316 106.609 105.11 103.5Z" />
