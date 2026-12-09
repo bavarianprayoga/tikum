@@ -54,7 +54,7 @@ dependencies:
   url_launcher: ^6.3.3
   geolocator: ^14.2.0
   video_player: ^2.14.1
-  v_video_compressor: ^4.0.0
+  v_video_compressor: 3.0.1
 
 dev_dependencies:
   flutter_test:
