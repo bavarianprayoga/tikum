@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart' show textSizeLabel;
 import '../../core/models/models.dart'
-    show Me, NotificationSetting, isNotificationEnabled;
+    show Area, Me, NotificationSetting, isNotificationEnabled;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -134,16 +134,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  /// A map pin ('/settings/home-area'); its nearest area's kecamatan is saved.
   Future<void> _pickHomeArea(Me me) async {
-    final districts = await ref.read(districtsProvider.future);
-    if (!mounted) return;
-    final picked = await _choose(
-      title: 'Home area',
-      subtitle: 'Used for distance when location is off.',
-      options: [for (final d in districts) (d.code, d.nameWithCity)],
-      current: me.homeDistrict?.code ?? '',
-    );
-    if (picked == null || picked == me.homeDistrict?.code || !mounted) return;
+    final area = await context.push<Area>('/settings/home-area');
+    final picked = area?.districtCode;
+    if (picked == null || picked.isEmpty) return;
+    if (picked == me.homeDistrict?.code || !mounted) return;
     await _run(() => _actions.updateProfile(homeDistrictCode: picked));
   }
 

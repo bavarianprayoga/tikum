@@ -444,6 +444,213 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
   }
 }
 
+// ---------------------------------------------------------- Home area
+
+/// Home area on a map (Settings, not in Figma): the user moves the map
+/// under the pin, or searches a place, and the kecamatan of the nearest
+/// area (GET /areas/nearby) is shown. Pops with that [Area]; Settings saves
+/// its [Area.districtCode] as `home_district_code`. Only the kecamatan is
+/// saved, never the point.
+class HomeAreaMapScreen extends ConsumerStatefulWidget {
+  const HomeAreaMapScreen({super.key});
+
+  @override
+  ConsumerState<HomeAreaMapScreen> createState() => _HomeAreaMapScreenState();
+}
+
+class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
+  GoogleMapController? _map;
+  late GeoPoint _center;
+  Area? _area;
+
+  /// Counts lookups, so an answer that comes after a newer one is dropped.
+  int _lookups = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _center = ref.read(currentLocationProvider) ?? _defaultPoint;
+    _lookUp(_center);
+  }
+
+  @override
+  void dispose() {
+    _map?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _lookUp(GeoPoint point) async {
+    final lookup = ++_lookups;
+    try {
+      final areas = await ref.read(areasNearbyProvider(point).future);
+      if (mounted && lookup == _lookups) {
+        setState(() => _area = areas.firstOrNull);
+      }
+    } on TikumApiException catch (e) {
+      if (mounted) showTikumToast(context, e.message);
+    }
+  }
+
+  /// Without Google Maps (no key) the camera doesn't move, so the spot is
+  /// looked up here instead of on the camera stop.
+  void _moveTo(GeoPoint point) {
+    _center = point;
+    _map?.animateCamera(CameraUpdate.newLatLng(_latLng(point)));
+    _lookUp(point);
+  }
+
+  Future<void> _useCurrentLocation() async {
+    final point = await _currentLocation(context, ref);
+    if (point != null && mounted) _moveTo(point);
+  }
+
+  Future<void> _openSearch() async {
+    final result = await context.push<PickedLocation>(
+      '/create/location/search',
+    );
+    final point = result?.location;
+    if (mounted && point != null) _moveTo(point);
+  }
+
+  Widget _mapView(BuildContext context) {
+    // See LocationMapScreen._mapView: on web the map would take the clicks
+    // meant for the search screen pushed over it.
+    final onTop = ModalRoute.of(context)?.isCurrent ?? true;
+    if (!Env.hasMaps || !onTop) {
+      _map = null;
+      return const TikumMapView(showAttribution: false);
+    }
+    return GoogleMap(
+      initialCameraPosition: CameraPosition(target: _latLng(_center), zoom: 14),
+      onMapCreated: (c) => _map = c,
+      onCameraMove: (p) =>
+          _center = (lat: p.target.latitude, lng: p.target.longitude),
+      onCameraIdle: () => _lookUp(_center),
+      myLocationButtonEnabled: false,
+      zoomControlsEnabled: false,
+      mapToolbarEnabled: false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final area = _area;
+    final muted13 = TikumText.body13.copyWith(color: context.colors.inkMuted);
+
+    return Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          _mapView(context),
+          IgnorePointer(
+            child: Center(
+              child: Transform.translate(
+                offset: Offset(
+                  0,
+                  TikumMapPin.height / 2 - TikumMapPin.tipOffset.dy,
+                ),
+                child: const TikumMapPin(),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: PointerInterceptor(
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(13, 8, 16, 0),
+                  child: TikumMapSearchBar(
+                    onBack: () => context.pop(),
+                    onTap: _openSearch,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: PointerInterceptor(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 13, 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (!Env.hasMaps) _googleLabel(),
+                        const Spacer(),
+                        TikumIconButton(
+                          icon: TikumIcons.locate,
+                          semanticLabel: 'Use current location',
+                          onPressed: _useCurrentLocation,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Material(
+                    color: context.colors.surface,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(20),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        20,
+                        16,
+                        28 + MediaQuery.of(context).padding.bottom,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 4,
+                        children: [
+                          Text(
+                            'Home area',
+                            style: TikumText.body12Medium.copyWith(
+                              color: context.colors.inkMuted,
+                            ),
+                          ),
+                          Text(
+                            area == null
+                                ? 'Finding the area…'
+                                : '${area.district}, ${area.city}',
+                            style: TikumText.title18Bold,
+                          ),
+                          Text(
+                            'Used for distance when location is off. Only '
+                            'the area is saved, not the spot.',
+                            style: muted13,
+                          ),
+                          const SizedBox(height: 10),
+                          TikumButton(
+                            label: 'Set as home area',
+                            onPressed: area == null
+                                ? null
+                                : () => context.pop(area),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ---------------------------------------------------------------- 6f
 
 /// Place search (6f): Google Places through the API, one session token per

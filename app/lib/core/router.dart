@@ -256,6 +256,10 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
         builder: (context, state) => const TermsScreen(),
       ),
       GoRoute(
+        path: '/settings/home-area',
+        builder: (context, state) => const HomeAreaMapScreen(),
+      ),
+      GoRoute(
         path: '/create/new',
         builder: (context, state) {
           final params = state.uri.queryParameters;
