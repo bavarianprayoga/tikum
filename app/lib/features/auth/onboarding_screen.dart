@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
 import 'auth_state.dart';
@@ -14,6 +15,10 @@ import 'auth_state.dart';
 /// has no profile yet (redirect), where Continue and Skip create the profile
 /// with POST /me, and from the Home "Choose interests" banner (pushed),
 /// where Continue saves the interests with PATCH /me.
+///
+/// Without a username yet (a Google sign-up, me.md) it starts with a
+/// Username step, which can't be skipped; the interests come after it. A
+/// username POST /me refuses goes back to that step with the error.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -26,11 +31,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _selected = <int>{};
   bool _saving = false;
 
-  /// Shown after `409 USERNAME_TAKEN`, pre-filled with the username tried,
-  /// and from the start when sign-up stored none (a Google sign-up picks it
-  /// here, me.md).
+  /// Set when there is a Username step: from the start when sign-up stored
+  /// none, and after `409 USERNAME_TAKEN` or an invalid username, pre-filled
+  /// with the one tried.
   TextEditingController? _username;
   String? _usernameError;
+
+  /// Whether the Username step is showing.
+  bool _onUsernameStep = false;
 
   @override
   void initState() {
@@ -38,6 +46,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (ref.read(authProvider).needsOnboarding &&
         ref.read(authProvider.notifier).onboardingProfile.username.isEmpty) {
       _username = TextEditingController();
+      _onUsernameStep = true;
     }
   }
 
@@ -61,6 +70,35 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
+  /// The username as POST /me takes it: lowercase, without @.
+  String? get _typedUsername =>
+      _username?.text.trim().replaceFirst('@', '').toLowerCase();
+
+  /// The Username step's Continue: checks the rule here; availability is
+  /// checked by POST /me at the end.
+  void _confirmUsername() {
+    final username = _typedUsername ?? '';
+    final error = username.isEmpty
+        ? usernameRequiredMessage
+        : !isValidUsername(username)
+        ? invalidUsernameMessage
+        : null;
+    setState(() {
+      _usernameError = error;
+      if (error == null) _onUsernameStep = false;
+    });
+    if (error == null) FocusScope.of(context).unfocus();
+  }
+
+  /// Back to the Username step with [error]. Call inside setState.
+  void _showUsernameStep(String error) {
+    _username ??= TextEditingController(
+      text: ref.read(authProvider.notifier).onboardingProfile.username,
+    );
+    _usernameError = error;
+    _onUsernameStep = true;
+  }
+
   /// Skip: without a profile it is created without interests.
   void _skip() {
     if (ref.read(authProvider).needsOnboarding) {
@@ -76,16 +114,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final me = ref.read(meProvider.notifier);
     final createsProfile = ref.read(authProvider).needsOnboarding;
     final draft = auth.onboardingProfile;
-    final username = _username?.text.trim().replaceFirst('@', '');
-    if (createsProfile && (username ?? draft.username).isEmpty) {
-      setState(() => _usernameError = 'Choose a username');
+    final username = _typedUsername ?? draft.username;
+    if (createsProfile && username.isEmpty) {
+      setState(() => _showUsernameStep(usernameRequiredMessage));
       return;
     }
     setState(() => _saving = true);
     try {
       if (createsProfile) {
         await me.create(
-          username: username ?? draft.username,
+          username: username,
           name: draft.name,
           interestCategoryIds: categoryIds,
         );
@@ -97,12 +135,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       setState(() {
         _saving = false;
         if (e.code == 'USERNAME_TAKEN' || e.message == usernameTakenError) {
-          _username ??= TextEditingController(text: draft.username);
-          _usernameError = e.message;
+          _showUsernameStep(e.message);
         } else if (e.code == 'VALIDATION_FAILED' &&
             e.issues.any((i) => i.path.firstOrNull == 'username')) {
-          _username ??= TextEditingController(text: draft.username);
-          _usernameError = invalidUsernameMessage;
+          _showUsernameStep(invalidUsernameMessage);
         } else {
           showTikumToast(context, e.message);
         }
@@ -121,6 +157,76 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Back on the interests goes to the Username step, when there is one.
+    final backToUsername = _username != null && !_onUsernameStep;
+    return PopScope(
+      canPop: !backToUsername,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && backToUsername && !_saving) {
+          setState(() => _onUsernameStep = true);
+        }
+      },
+      child: _onUsernameStep
+          ? _usernameStep(context)
+          : _interestsStep(context, backToUsername: backToUsername),
+    );
+  }
+
+  Widget _usernameStep(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ListView(
+                // The interests step's top, below its Skip row.
+                padding: const EdgeInsets.fromLTRB(16, 56, 16, 24),
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text('Choose a username', style: TikumText.title24),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'People find and mention you by it. You can change it '
+                    'later in Edit profile.',
+                    style: TikumText.body14.copyWith(
+                      color: context.colors.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  TikumTextField(
+                    label: 'Username',
+                    hint: '@username',
+                    controller: _username,
+                    errorText: _usernameError,
+                    textInputAction: TextInputAction.done,
+                    onChanged: (_) {
+                      if (_usernameError != null) {
+                        setState(() => _usernameError = null);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + bottomInset),
+              child: TikumButton(
+                label: 'Continue',
+                onPressed: _saving ? null : _confirmUsername,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _interestsStep(BuildContext context, {required bool backToUsername}) {
     final categories = ref.watch(categoriesProvider);
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
@@ -130,27 +236,52 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Align(
-              alignment: Alignment.centerRight,
-              child: Semantics(
-                button: true,
-                child: InkWell(
-                  onTap: _saving ? null : _skip,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
+            Row(
+              children: [
+                // Like TikumPageHeader's back.
+                if (backToUsername)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Semantics(
+                      button: true,
+                      label: 'Back',
+                      excludeSemantics: true,
+                      child: InkWell(
+                        onTap: _saving
+                            ? null
+                            : () => setState(() => _onUsernameStep = true),
+                        customBorder: const CircleBorder(),
+                        child: const SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Center(
+                            child: TikumIcon(TikumIcons.chevronLeft),
+                          ),
+                        ),
+                      ),
                     ),
-                    child: Text(
-                      'Skip',
-                      style: TikumText.body15Medium.copyWith(
-                        color: context.colors.inkMuted,
+                  ),
+                const Spacer(),
+                Semantics(
+                  button: true,
+                  child: InkWell(
+                    onTap: _saving ? null : _skip,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      child: Text(
+                        'Skip',
+                        style: TikumText.body15Medium.copyWith(
+                          color: context.colors.inkMuted,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
             Expanded(
               child: ListView(
@@ -200,20 +331,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 ],
               ),
             ),
-            if (_username case final username?)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: TikumTextField(
-                  label: 'Username',
-                  controller: username,
-                  errorText: _usernameError,
-                  onChanged: (_) {
-                    if (_usernameError != null) {
-                      setState(() => _usernameError = null);
-                    }
-                  },
-                ),
-              ),
             Padding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + bottomInset),
               child: TikumButton(

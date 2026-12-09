@@ -46,7 +46,7 @@ Creates the caller's `profiles` row: sign-up writes `auth.users` only, and the A
 
 An unknown `home_district_code` or category id is a `400 VALIDATION_FAILED` with one `custom` issue on `home_district_code` or `interest_category_ids`. The foreign keys and the unique index on `lower(username)` decide these cases and `PROFILE_EXISTS` inside the insert, so concurrent requests can't pass a pre-check together. `username` may be sent in any case; it's stored and returned lowercase.
 
-Username availability is checked here, not on the sign-up form. On `USERNAME_TAKEN` the app keeps the user on onboarding and asks for another one. Google sign-ups pick their username on the same onboarding screen.
+Username availability is checked here, not on the sign-up form. On `USERNAME_TAKEN` the app keeps the user on onboarding and asks for another one. Google sign-ups pick their username on onboarding, on a step of its own before the interests.
 
 ## `GET /me`
 

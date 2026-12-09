@@ -132,7 +132,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Log out (Settings), log back in: you land on Home with your data.
 - [ ] Log in → Forgot password? → your email → Send reset link: Log in shows "Reset link sent. Check your email." Open the email on the same phone ([Get the app running](#get-the-app-running), Password reset email) and tap the link: the app opens Set new password. A weak password is refused. A good one signs you in on Home, and it works after logging out and in again ([app-structure § Sign-in and onboarding](frontend/app-structure.md#sign-in-and-onboarding)).
 - [ ] Log out and tap the same reset link again: the app opens Reset password with "That link expired or was already used", and a new link can be sent from there.
-- [ ] Continue with Google opens the account picker and signs you in. Closing the picker does nothing.
+- [ ] Continue with Google opens the account picker and signs you in. Closing the picker does nothing. A first Google sign-in asks for a username on its own step (no Skip), then for interests.
 - [ ] Turn off Wi-Fi and data, then try to log in: a connection error appears, and the button works again afterwards.
 
 ### 2. Home and Discover
