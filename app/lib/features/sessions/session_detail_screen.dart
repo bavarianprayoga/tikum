@@ -485,12 +485,12 @@ List<Widget> _optionRows(
     if (!s.isFriendOnly) ...[
       TikumSheetActionRow(
         icon: TikumIcons.link,
-        label: 'Share invite link',
+        label: 'Share link',
         onTap: then(() => _shareInvite(context, s)),
       ),
       TikumSheetActionRow(
         icon: TikumIcons.copy,
-        label: 'Copy invite link',
+        label: 'Copy link',
         onTap: then(() => _copyInvite(context, s)),
       ),
     ],
@@ -567,7 +567,7 @@ Future<void> _shareInvite(BuildContext context, Session s) async {
 
 Future<void> _copyInvite(BuildContext context, Session s) async {
   await Clipboard.setData(ClipboardData(text: inviteLink(s)));
-  if (context.mounted) _toast(context, 'Invite link copied');
+  if (context.mounted) _toast(context, 'Link copied');
 }
 
 void _openSession(BuildContext context, String id) =>

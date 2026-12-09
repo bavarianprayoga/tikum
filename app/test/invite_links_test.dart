@@ -122,7 +122,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Add to calendar'), findsOneWidget);
-    expect(find.text('Copy invite link'), findsOneWidget);
+    expect(find.text('Share link'), findsOneWidget);
+    expect(find.text('Copy link'), findsOneWidget);
 
     // s19 is a normal upcoming session: the only Cancel is in the sheet.
     await tester.tap(find.text('Cancel session'));
