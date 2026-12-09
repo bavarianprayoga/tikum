@@ -11,7 +11,7 @@ sequenceDiagram
     API->>API: authorise path, pick object name
     API->>Storage: createSignedUploadUrl(path)
     API-->>App: 201 {bucket, path, token, signed_url, expires_at}
-    App->>Storage: uploadToSignedUrl(path, token, bytes)
+    App->>Storage: photo uploadBinaryToSignedUrl(path, token, bytes), video streamed PUT to the same URL
     App->>API: PATCH /v1/me {photo_path} / PATCH /v1/sessions/{id} {cover_photo_path} / POST /v1/chats/{id}/messages {attachments}
     API->>Storage: verify the object exists
     API-->>App: 200 / 201
@@ -55,7 +55,7 @@ The API picks the object name, so clients can't overwrite each other's files or 
 }
 ```
 
-The URL is valid for 2 hours (fixed by Supabase, [createSignedUploadUrl](https://supabase.com/docs/reference/javascript/storage-from-createsigneduploadurl)). The app uploads with `supabase.storage.from(bucket).uploadToSignedUrl(path, token, file)` ([Dart reference](https://pub.dev/documentation/supabase_flutter/latest/supabase_flutter/StorageFileApi/uploadToSignedUrl.html)). Size and type limits are enforced by the bucket configuration, so an oversized file fails at Storage, not at the API.
+The URL is valid for 2 hours (fixed by Supabase, [createSignedUploadUrl](https://supabase.com/docs/reference/javascript/storage-from-createsigneduploadurl)). The app uploads a photo with `supabase.storage.from(bucket).uploadBinaryToSignedUrl(path, token, bytes)` ([Dart reference](https://pub.dev/documentation/supabase_flutter/latest/supabase_flutter/StorageFileApi/uploadBinaryToSignedUrl.html)), and a video as a raw `PUT` streamed from its file to the same `/object/upload/sign/{bucket}/{path}?token=` endpoint, so the whole video is never in memory ([frontend architecture.md § Uploads](../../frontend/architecture.md#uploads)). Both build that URL from the app's own Supabase URL, `path` and `token`: `signed_url` carries the API's `SUPABASE_URL`, `127.0.0.1` locally, which a phone can't reach. Size and type limits are enforced by the bucket configuration, so an oversized file fails at Storage, not at the API.
 
 **Errors:** `403 NOT_HOST`, `404 NOT_FOUND` (room or session not visible), `409 SESSION_NOT_EDITABLE` (`session_cover` on a session that is neither a draft nor editable), `409 CHAT_ARCHIVED`, `403 MESSAGE_NOT_ALLOWED`, `403 MESSAGE_REQUEST_DECLINED`, `400 VALIDATION_FAILED` (unsupported `content_type` for the purpose, missing extra field).
 
