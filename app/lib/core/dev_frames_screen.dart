@@ -125,9 +125,9 @@ const _groups = <(String, List<_Frame>)>[
       _Frame.session('9f Leave dialog', 's11', hint: 'Tap "Leave session"'),
       _Frame.session('9k Options sheet', 's11', hint: 'Tap the more button'),
       _Frame.session(
-        '9z Share invite link',
+        '9z Share link',
         's11',
-        hint: 'More, then Share invite link opens the Android share sheet',
+        hint: 'More, then Share link opens the Android share sheet',
       ),
       _Frame.session(
         '9aa Add to calendar',

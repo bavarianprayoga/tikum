@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -25,5 +27,19 @@ class MainActivity : FlutterActivity() {
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannels(channels)
         }
+    }
+
+    // The Android version for lib/core/copy_feedback.dart: Android 13+ shows
+    // its own copy confirmation, so the app skips its "Link copied" toast.
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tikum/device")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "sdkInt") {
+                    result.success(Build.VERSION.SDK_INT)
+                } else {
+                    result.notImplemented()
+                }
+            }
     }
 }
