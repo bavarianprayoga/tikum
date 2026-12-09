@@ -29,7 +29,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Kecamatan for the Home area picker and the Area filter: [`GET /areas/districts`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-areasdistricts), items are [District](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#district) objects. `q` is an optional case-insensitive prefix of the kecamatan name; `pondok` finds Pondok Aren in the seed. Needs a token but no profile, because `POST /me` takes `home_district_code`.
+  Kecamatan for the Home area picker and the Area filter: [`GET /areas/districts`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-areasdistricts), items are [District](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#district) objects. `q` is an optional case-insensitive prefix of the kecamatan name; `pondok` finds Pondok Aren among others. Needs a token but no profile, because `POST /me` takes `home_district_code`.
 
   | Status | `code` | When |
   | --- | --- | --- |
