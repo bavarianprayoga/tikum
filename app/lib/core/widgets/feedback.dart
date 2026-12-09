@@ -1,3 +1,5 @@
+import 'dart:async' show Timer, unawaited;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
@@ -304,6 +306,223 @@ void showTikumToast(
             ),
     ),
   );
+}
+
+/// The banner on screen, replaced by the next one.
+OverlayEntry? _banner;
+
+/// Heads-up banner for a push that arrives in the foreground: drops in
+/// under the status bar over everything (dialogs and sheets included), so
+/// it never covers the chat composer. Ink fill like the toast, an accent
+/// disc with [icon], [title] on one line and [body] on up to two. Tap opens
+/// it ([onTap]), a swipe up dismisses it, and it hides by itself after 4 s
+/// (10 s with a screen reader on). A new banner replaces the current one.
+void showTikumBanner(
+  OverlayState overlay, {
+  required String title,
+  String? body,
+  TikumIcons icon = TikumIcons.bell,
+  VoidCallback? onTap,
+}) {
+  if (_banner case final old? when old.mounted) old.remove();
+  late final OverlayEntry entry;
+  void close() {
+    if (entry.mounted) entry.remove();
+    if (_banner == entry) _banner = null;
+  }
+
+  entry = OverlayEntry(
+    builder: (_) => _TikumBanner(
+      title: title,
+      body: body,
+      icon: icon,
+      onTap: onTap,
+      onClosed: close,
+    ),
+  );
+  _banner = entry;
+  overlay.insert(entry);
+}
+
+class _TikumBanner extends StatefulWidget {
+  const _TikumBanner({
+    required this.title,
+    required this.body,
+    required this.icon,
+    required this.onTap,
+    required this.onClosed,
+  });
+
+  final String title;
+  final String? body;
+  final TikumIcons icon;
+  final VoidCallback? onTap;
+  final VoidCallback onClosed;
+
+  @override
+  State<_TikumBanner> createState() => _TikumBannerState();
+}
+
+class _TikumBannerState extends State<_TikumBanner>
+    with SingleTickerProviderStateMixin {
+  // Exit faster than enter; ease-out in, ease-in out.
+  late final _motion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+    reverseDuration: const Duration(milliseconds: 180),
+  )..forward();
+  late final _curve = CurvedAnimation(
+    parent: _motion,
+    curve: Curves.easeOutQuart,
+    reverseCurve: Curves.easeInCubic,
+  );
+  late final _slide = Tween(
+    begin: const Offset(0, -1.4),
+    end: Offset.zero,
+  ).animate(_curve);
+  Timer? _timer;
+  bool _closing = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _timer ??= Timer(
+      MediaQuery.accessibleNavigationOf(context)
+          ? const Duration(seconds: 10)
+          : const Duration(seconds: 4),
+      _hide,
+    );
+  }
+
+  Future<void> _hide() async {
+    if (_closing) return;
+    _closing = true;
+    _timer?.cancel();
+    await _motion.reverse();
+    // Replaced or swiped away meanwhile: already closed.
+    if (mounted) widget.onClosed();
+  }
+
+  void _open() {
+    if (_closing) return;
+    widget.onTap?.call();
+    unawaited(_hide());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _curve.dispose();
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final body = widget.body;
+    final card = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x59000000), // black 35%
+            offset: Offset(0, 8),
+            blurRadius: 24,
+          ),
+        ],
+      ),
+      child: Material(
+        color: colors.ink,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _open,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                      color: TikumColors.accent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: TikumIcon(
+                      widget.icon,
+                      size: 20,
+                      color: TikumColors.onColor,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TikumText.body14SemiBold.copyWith(
+                            color: colors.onInk,
+                          ),
+                        ),
+                        if (body != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            body,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            // Tinted from the text colour, not a grey.
+                            style: TikumText.body13.copyWith(
+                              color: colors.onInk.withValues(alpha: 0.72),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Positioned(
+      top: MediaQuery.paddingOf(context).top + 8,
+      left: 12,
+      right: 12,
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        button: widget.onTap != null,
+        // The swipe for screen readers.
+        onDismiss: _hide,
+        child: Dismissible(
+          key: const ValueKey('tikum-banner'),
+          direction: DismissDirection.up,
+          resizeDuration: null,
+          onDismissed: (_) {
+            _closing = true;
+            widget.onClosed();
+          },
+          child: FadeTransition(
+            opacity: _curve,
+            child: reduceMotion
+                ? card
+                : SlideTransition(position: _slide, child: card),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A failed action's message inside a sheet, where a toast would hide
