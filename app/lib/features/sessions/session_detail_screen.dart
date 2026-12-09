@@ -1017,8 +1017,8 @@ class _JoinConfirmDialog extends ConsumerWidget {
     return TikumDialog(
       title: request ? 'Request to join ${s.name}?' : 'Join ${s.name}?',
       body: request
-          ? 'The host reviews requests. ${s.host.firstName} sees your '
-                'profile and attendance, and answers before the deadline.'
+          ? '${s.host.firstName} reviews your profile and attendance '
+                'before the deadline.'
           : null,
       confirmLabel: request ? 'Send request' : 'Join session',
       confirmVariant: TikumButtonVariant.primary,

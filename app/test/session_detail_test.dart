@@ -167,7 +167,9 @@ void main() {
     expect(
       find.descendant(
         of: popup,
-        matching: find.textContaining('The host reviews requests'),
+        matching: find.textContaining(
+          'reviews your profile and attendance before the deadline.',
+        ),
       ),
       findsOneWidget,
     );
