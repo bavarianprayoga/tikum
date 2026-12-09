@@ -277,10 +277,7 @@ void main() {
     await _chooseFromLibrary(tester);
 
     expect(uploader.compressed, hasLength(1));
-    expect(
-      find.text('This video is over 50 MB, even compressed'),
-      findsOneWidget,
-    );
+    expect(find.text('This video is still over 50 MB'), findsOneWidget);
     expect(_inTray(RegExp('^Video')), findsNothing);
     expect(uploader.discarded, ['small-clip.mp4']); // its file is deleted
   });

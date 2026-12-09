@@ -338,7 +338,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
     if (compressed.sizeBytes > maxChatMediaBytes) {
       uploader.discard(compressed);
-      showTikumToast(context, 'This video is over 50 MB, even compressed');
+      showTikumToast(context, 'This video is still over 50 MB');
       return null;
     }
     // Re-encoding can nudge the length (60.4 s measures 61 s): the checked
