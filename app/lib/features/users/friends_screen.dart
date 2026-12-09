@@ -37,7 +37,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     return Scaffold(
       appBar: TikumPageHeader(
         title: 'Friends',
-        subtitle: count == null ? null : '$count friends',
+        subtitle: count == null
+            ? null
+            : '$count ${count == 1 ? 'friend' : 'friends'}',
         actionIcon: TikumIcons.userPlus,
         onAction: () => context.push('/friends/add'),
       ),
