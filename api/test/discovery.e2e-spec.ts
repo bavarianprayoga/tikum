@@ -420,6 +420,25 @@ describe('Discovery (e2e)', () => {
       expect(ids(first.items)).not.toContain(otherCategory.id);
     });
 
+    it('sends popular_nearby after recommended for a caller with interests, without the recommended items', async () => {
+      const caller = await onboarded({ interest_category_ids: [4] });
+      const host = await onboarded();
+      const recommendedNear = await create(host, {
+        location: FAR,
+        category_id: 4,
+        start: new Date(Date.now() + HOUR),
+      });
+      await fill(recommendedNear.id, 5);
+      const otherNear = await create(host, { location: FAR, category_id: 6 });
+
+      const [recommended, popular] = (await home(caller, FAR)).sections;
+      expect(recommended.key).toBe('recommended');
+      expect(ids(recommended.items)).toContain(recommendedNear.id);
+      expect(popular.key).toBe('popular_nearby');
+      expect(ids(popular.items)).toContain(otherNear.id);
+      expect(ids(popular.items)).not.toContain(recommendedNear.id);
+    });
+
     it('sends popular_nearby without interests: within 10 km of the origin by joined_count, or anywhere without one', async () => {
       const host = await onboarded();
       const far = await create(host, { location: FAR, category_id: 6 });
