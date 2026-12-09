@@ -26,8 +26,11 @@ mixin SubmitOnce<T extends StatefulWidget> on State<T> {
   }
 }
 
-/// Logo/I Mark + Logo/D Wordmark (Figma "Logo" page), spaced like
-/// Logo/I Lockup scaled to a 56px mark: gap 7, wordmark 25 tall, centred.
+/// Logo/I Mark + Logo/D Wordmark (Figma "Logo" page): mark 48, gap 9,
+/// wordmark 28, centred. At this ratio the mark's ink is about 1.4x the
+/// wordmark's ascender height and the strokes are close in weight (3.9 vs
+/// 4.5px). The purple dot also lines up with the middle of the x-height.
+/// Figma's Logo/I Lockup (56 / 7 / 25) made the mark too big for the text.
 /// The arrows and letters take the theme's ink; the dots stay accent purple.
 class TikumLogo extends StatelessWidget {
   const TikumLogo({super.key});
@@ -42,9 +45,9 @@ class TikumLogo extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SvgPicture.asset('assets/brand/mark.svg', height: 56, theme: ink),
-          const SizedBox(width: 7),
-          SvgPicture.asset('assets/brand/wordmark.svg', height: 25, theme: ink),
+          SvgPicture.asset('assets/brand/mark.svg', height: 48, theme: ink),
+          const SizedBox(width: 9),
+          SvgPicture.asset('assets/brand/wordmark.svg', height: 28, theme: ink),
         ],
       ),
     );
