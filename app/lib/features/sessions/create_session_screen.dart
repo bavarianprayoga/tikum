@@ -452,16 +452,14 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       // tapping Create again can't publish a second one.
       final coverError = await _tryAttachCover(session);
       if (!mounted) return;
-      context.go('/session/${session.id}');
-      showTikumToast(
-        context,
-        coverError ??
-            (session.isFriendOnly
-                // Friend-only sessions have no link to share.
-                ? 'Session created. Invite friends from Manage participants '
-                      'to fill your slots.'
-                : 'Session created. Share the invite link to fill your slots.'),
-      );
+      if (coverError == null) {
+        // The host view plays the published moment and its toast offers
+        // Share or Invite friends.
+        context.go('/session/${session.id}?created=1');
+      } else {
+        context.go('/session/${session.id}');
+        showTikumToast(context, coverError);
+      }
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() {

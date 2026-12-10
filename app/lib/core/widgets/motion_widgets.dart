@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../motion.dart';
+import '../theme.dart';
 
 /// After the next frame (so a new error line is laid out), scrolls the first
 /// field whose `hasError` is true into view, 10% down the visible area (the
@@ -164,6 +165,107 @@ class TikumCountTicker extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A value that crossfades when it changes (short): the new one rises 4 px
+/// into place while the old one fades out upwards. Under reduced motion it
+/// only fades.
+class TikumValueSwitcher extends StatelessWidget {
+  const TikumValueSwitcher({
+    super.key,
+    required this.value,
+    required this.child,
+  });
+
+  /// What [child] shows; a change of it starts the crossfade.
+  final Object? value;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final key = ValueKey<Object?>(value);
+    final rise = TikumMotion.reduced(context) ? 0.0 : 4.0;
+    return AnimatedSwitcher(
+      duration: TikumMotion.fadeOf(context, TikumMotion.short),
+      switchInCurve: TikumMotion.enter,
+      switchOutCurve: TikumMotion.exit,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [...previous, ?current],
+      ),
+      transitionBuilder: (child, animation) {
+        final incoming = child.key == key;
+        final from = incoming ? rise : -rise;
+        return FadeTransition(
+          opacity: animation,
+          child: AnimatedBuilder(
+            animation: animation,
+            child: child,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(0, from * (1 - animation.value)),
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: KeyedSubtree(key: key, child: child),
+    );
+  }
+}
+
+/// Builds with `flashing` true for [duration] after [value] changes (never
+/// on the first build), so a picker can tint its border when its value
+/// moves (e.g. End after picking Start).
+class TikumChangeFlash extends StatefulWidget {
+  const TikumChangeFlash({
+    super.key,
+    required this.value,
+    required this.builder,
+  });
+
+  final Object? value;
+  final Widget Function(BuildContext context, bool flashing) builder;
+
+  /// How long the tint stays.
+  static const duration = Duration(milliseconds: 400);
+
+  /// The tint: #B7A3F0 in dark mode, Accent in light mode.
+  static Color tintOf(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? const Color(0xFFB7A3F0)
+      : TikumColors.accent;
+
+  @override
+  State<TikumChangeFlash> createState() => _TikumChangeFlashState();
+}
+
+class _TikumChangeFlashState extends State<TikumChangeFlash>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _flash = AnimationController(
+    vsync: this,
+    duration: TikumChangeFlash.duration,
+  )..addStatusListener(_onStatus);
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(TikumChangeFlash oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The build that follows reads isAnimating.
+    if (widget.value != oldWidget.value) _flash.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _flash.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _flash.isAnimating);
 }
 
 /// Fades [child] in from 8 px below once, on first build, after

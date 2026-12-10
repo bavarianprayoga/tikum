@@ -28,7 +28,16 @@ class TikumTextField extends StatefulWidget {
     this.obscureText = false,
     this.textInputAction,
     this.semanticLabel,
+    this.highlightColor,
+    this.fieldWrapper,
   });
+
+  /// Border colour while set (a picker whose value just moved); an error
+  /// or focus wins over it.
+  final Color? highlightColor;
+
+  /// Wraps the inner input, e.g. to crossfade a picker's value.
+  final Widget Function(Widget field)? fieldWrapper;
 
   final String? label;
 
@@ -92,6 +101,9 @@ class _TikumTextFieldState extends State<TikumTextField> {
     } else if (focused) {
       borderColor = context.colors.ink;
       borderWidth = 1.5;
+    } else if (widget.highlightColor != null) {
+      borderColor = widget.highlightColor!;
+      borderWidth = 1;
     } else {
       borderColor = context.colors.border;
       borderWidth = 1;
@@ -144,6 +156,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
     if (name != null && !isButton) {
       field = Semantics(label: name, child: field);
     }
+    field = widget.fieldWrapper?.call(field) ?? field;
 
     Widget box = AnimatedContainer(
       duration: const Duration(milliseconds: 120),
@@ -548,42 +561,52 @@ class TikumChip extends StatelessWidget {
         ? const EdgeInsets.symmetric(horizontal: 11, vertical: 5)
         : const EdgeInsets.symmetric(horizontal: 14, vertical: 7);
 
+    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: stroke),
+    );
+
     return Semantics(
       button: true,
       selected: selected,
       enabled: onTap != null,
-      child: Material(
-        color: fill,
+      // The fill and label colour fade (short) when the chip is ticked.
+      child: AnimatedContainer(
+        duration: fade,
+        curve: TikumMotion.standard,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: stroke),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: padding,
-            // Text line height 18 gives 32px (medium) and 28px (small) bars.
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icon != null) ...[
-                  TikumIcon(icon!, size: 16, color: labelColor),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: baseStyle.copyWith(
-                      color: labelColor,
-                      height: 18 / 13,
+        decoration: ShapeDecoration(color: fill, shape: shape),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: shape,
+            child: Padding(
+              padding: padding,
+              // Text line height 18 gives 32px (medium) and 28px (small) bars.
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[
+                    TikumIcon(icon!, size: 16, color: labelColor),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: AnimatedDefaultTextStyle(
+                      duration: fade,
+                      curve: TikumMotion.standard,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DefaultTextStyle.of(context).style.merge(
+                        baseStyle.copyWith(color: labelColor, height: 18 / 13),
+                      ),
+                      child: Text(label),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
