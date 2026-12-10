@@ -24,6 +24,10 @@ export const MAX_ATTACHMENTS = 10;
 /** Video length in seconds (chats.md § POST /chats/{id}/messages). */
 export const MAX_VIDEO_SECONDS = 60;
 
+/** The reactions a member can pick (chats.md § Reactions), as `message_reactions.emoji` checks them. */
+export const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
+export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
+
 export interface MessageAttachmentState {
   filePath: string;
   mediaType: MediaType;
@@ -39,6 +43,8 @@ export interface MessageState {
   senderId: string;
   kind: MessageKind;
   content: string | null;
+  /** The quoted message of a reply. */
+  replyToId: string | null;
   unsentAt: Date | null;
   attachments: MessageAttachment[];
 }
@@ -147,6 +153,7 @@ export class Message {
     chatRoomId: string;
     senderId: string;
     content: string | null;
+    replyToId?: string | null;
     attachments: MessageAttachmentState[];
   }): Message {
     const content = fields.content?.trim() ?? '';
@@ -175,6 +182,7 @@ export class Message {
       senderId: fields.senderId,
       kind: 'text',
       content: content || null,
+      replyToId: fields.replyToId ?? null,
       unsentAt: null,
       attachments: fields.attachments.map((attachment, i) =>
         MessageAttachment.create(attachment, ['attachments', i]),
@@ -184,6 +192,41 @@ export class Message {
 
   get id(): string {
     return this.state.id;
+  }
+
+  get replyToId(): string | null {
+    return this.state.replyToId;
+  }
+
+  /**
+   * A reply's `reply_to_id` (chats.md § Replies): a text message of the
+   * same room that isn't unsent. `quoted` is what the id found in the room,
+   * `null` for nothing.
+   */
+  static checkQuotable(quoted: Message | null): void {
+    if (
+      !quoted ||
+      quoted.state.kind !== 'text' ||
+      quoted.state.unsentAt !== null
+    )
+      throw new ValidationFailed([
+        {
+          path: ['reply_to_id'],
+          code: 'custom',
+          message: 'reply_to_id is not a message of this chat you can reply to',
+        },
+      ]);
+  }
+
+  /** Reactions (chats.md § Reactions) go on text messages that aren't unsent; `404` otherwise. */
+  checkReactable(): void {
+    if (this.state.kind !== 'text' || this.state.unsentAt !== null)
+      throw new MessageNotFound();
+  }
+
+  /** "Delete for me" (chats.md § POST /chats/{id}/messages/{message_id}/hide) takes text messages; `404` for system lines. */
+  checkHideable(): void {
+    if (this.state.kind !== 'text') throw new MessageNotFound();
   }
 
   /** The Storage paths of the attachments' files and video thumbnails, in `chat-media`. */
@@ -201,8 +244,8 @@ export class Message {
   /**
    * A send with an `id` that's already stored as this message
    * (conventions.md § Idempotency and retries): a retry when it's the same
-   * sender's identical text and attachments, in the same order, in the
-   * same room, else `409 MESSAGE_ID_CONFLICT`.
+   * sender's identical text, reply and attachments, in the same order, in
+   * the same room, else `409 MESSAGE_ID_CONFLICT`.
    */
   checkRetry(sent: Message): void {
     const a = this.state;
@@ -212,6 +255,7 @@ export class Message {
       a.chatRoomId !== b.chatRoomId ||
       a.senderId !== b.senderId ||
       a.content !== b.content ||
+      a.replyToId !== b.replyToId ||
       a.attachments.length !== b.attachments.length ||
       !a.attachments.every((x, i) => x.equals(b.attachments[i]))
     )

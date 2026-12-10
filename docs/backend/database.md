@@ -159,7 +159,21 @@ System messages are the centred event lines in a chat ("Bima joined the session"
 
 `check (kind = 'text' or content is null)`: a system message carries no text, the app renders the line from `event`, `sender_id` and `subject_id`. `sender_id` is the actor.
 
-Index: (`chat_room_id`, `sent_at` desc, `id` desc) for history pages and last-message lookups.
+`reply_to_id` uuid null, FK → `messages(id) on delete set null`, `check (kind = 'text' or reply_to_id is null)`: the quoted message of a reply ([chats.md § Replies](api/chats.md#replies)). The API checks it's a text message of the same room that isn't unsent.
+
+Indexes: (`chat_room_id`, `sent_at` desc, `id` desc) for history pages and last-message lookups; partial (`reply_to_id`) where not null, for the foreign key.
+
+### `message_reactions`
+
+(`message_id`, `user_id`) PK: one reaction per member per message. `message_id` FK on delete cascade, `user_id` FK → `profiles`. `emoji` text not null, check in (👍, ❤️, 😂, 😮, 😢, 🙏). `reacted_at` timestamptz not null default now(). Index: (`user_id`). [chats.md § Reactions](api/chats.md#reactions).
+
+### `message_hides`
+
+Delete for me: (`message_id`, `user_id`) PK, `message_id` FK on delete cascade, `user_id` FK → `profiles`, `hidden_at` timestamptz not null default now(). Index: (`user_id`). The message is left out for that user only ([chats.md](api/chats.md#post-chatsidmessagesmessage_idhide)).
+
+### `chat_room_changes`
+
+`chat_room_id` PK, FK → `chat_rooms` on delete cascade. `changed_at` timestamptz not null default now(). One row per room, upserted by the API when a reaction changes or a member reads new messages: a Realtime signal for changes that don't touch `messages` ([realtime.md](realtime.md)).
 
 ### `message_attachments`
 
@@ -199,7 +213,7 @@ PK (`user_id`, `type`). `type` check in (`session_updates`, `reminders`, `messag
 
 ## Row level security
 
-RLS is enabled on every table with no policies, so the `anon` and `authenticated` roles (PostgREST and the app's keys) can't read or write anything. The single exception is `messages`, which members read through Realtime (thesis §3.3.4a, after Tabel 3.36). The migration that creates the chat tables also adds `messages` to the `supabase_realtime` publication ([realtime.md § Database setup](realtime.md#database-setup)):
+RLS is enabled on every table with no policies, so the `anon` and `authenticated` roles (PostgREST and the app's keys) can't read or write anything. The exceptions are `messages` and `chat_room_changes`, which members read through Realtime (thesis §3.3.4a, after Tabel 3.36). The migration that creates the chat tables also adds `messages` to the `supabase_realtime` publication ([realtime.md § Database setup](realtime.md#database-setup)):
 
 ```sql
 create schema private;
@@ -240,6 +254,8 @@ create policy "members read messages"
 | `stable` | The result doesn't change within a statement. |
 | `(select auth.uid())` | Evaluated once per statement instead of once per row ([Supabase: RLS performance](https://supabase.com/docs/guides/database/postgres/row-level-security#rls-performance-recommendations)). |
 | Explicit `grant select` | Doesn't depend on the project's default privileges (`api.auto_expose_new_tables`). Other tables keep whatever the defaults grant, and RLS without a policy returns no rows from them. |
+
+`chat_room_changes` (migration `add_message_replies_reactions_hides`) has the same `grant select`, a policy "members read their rooms' changes" with the same `using (private.is_chat_member(chat_room_id))`, and its own line in the publication. `message_reactions` and `message_hides` have no policy: the app reads them through the API.
 
 `chat_members` itself keeps RLS on with no policy. The integration tests check this path as `authenticated` with `request.jwt.claims` set, the way PostgREST and Realtime evaluate policies (`api/test/integration/messages-rls.integration-spec.ts`).
 

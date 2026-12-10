@@ -36,6 +36,7 @@ const text = (
   fields: Partial<{
     chatRoomId: string;
     senderId: string;
+    replyToId: string;
     attachments: MessageAttachmentState[];
   }> = {},
 ) =>
@@ -59,6 +60,7 @@ const stored = (
     senderId: SENDER,
     kind: 'text',
     content: 'Parking is behind the hall.',
+    replyToId: null,
     unsentAt: null,
     ...state,
     attachments: (state.attachments ?? []).map((a) =>
@@ -173,8 +175,55 @@ describe('Message.checkRetry', () => {
         stored({ kind: 'system', content: null }),
         text('Parking is behind the hall.'),
       ],
+      [stored(), text('Parking is behind the hall.', { replyToId: OTHER })],
+      [stored({ replyToId: OTHER }), text('Parking is behind the hall.')],
     ] as const)
       expect(() => message.checkRetry(sent)).toThrow(MessageIdConflict);
+  });
+
+  it('accepts the same reply', () => {
+    expect(() =>
+      stored({ replyToId: OTHER }).checkRetry(
+        text('Parking is behind the hall.', { replyToId: OTHER }),
+      ),
+    ).not.toThrow();
+  });
+});
+
+describe('replies, reactions and Delete for me', () => {
+  it('quotes a text message that is still there', () => {
+    expect(() => Message.checkQuotable(stored())).not.toThrow();
+    expect(() =>
+      Message.checkQuotable(stored({ content: null, attachments: [PHOTO] })),
+    ).not.toThrow();
+    for (const quoted of [
+      null,
+      stored({ unsentAt: new Date(), content: null }),
+      stored({ kind: 'system', content: null }),
+    ])
+      expect(issuePaths(() => Message.checkQuotable(quoted))).toEqual([
+        ['reply_to_id'],
+      ]);
+  });
+
+  it('reacts to text messages that are still there, else 404', () => {
+    expect(() => stored().checkReactable()).not.toThrow();
+    expect(() =>
+      stored({ unsentAt: new Date(), content: null }).checkReactable(),
+    ).toThrow(MessageNotFound);
+    expect(() =>
+      stored({ kind: 'system', content: null }).checkReactable(),
+    ).toThrow(MessageNotFound);
+  });
+
+  it('hides any text message, unsent ones too, but not system lines', () => {
+    expect(() => stored().checkHideable()).not.toThrow();
+    expect(() =>
+      stored({ unsentAt: new Date(), content: null }).checkHideable(),
+    ).not.toThrow();
+    expect(() =>
+      stored({ kind: 'system', content: null }).checkHideable(),
+    ).toThrow(MessageNotFound);
   });
 });
 

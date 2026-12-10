@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Res,
 } from '@nestjs/common';
@@ -33,12 +34,14 @@ import {
   listMessagesQuerySchema,
   listMessagesResponseSchema,
   messageIdParamSchema,
+  reactSchema,
   sendMessageSchema,
   updateChatSchema,
   type AddMembersBody,
   type CreateChatBody,
   type ListChatsQuery,
   type ListMessagesQuery,
+  type ReactBody,
   type SendMessageBody,
   type UpdateChatBody,
 } from './chat.schemas.js';
@@ -152,6 +155,7 @@ export class ChatsController {
     const { message, created, media } = await this.chats.send(user.id, id, {
       id: body.id,
       content: body.content ?? null,
+      replyToId: body.reply_to_id ?? null,
       attachments: body.attachments.map((a) => ({
         filePath: a.file_path,
         mediaType: a.media_type,
@@ -173,6 +177,38 @@ export class ChatsController {
     @Param('message_id', { schema: messageIdParamSchema }) messageId: string,
   ): Promise<void> {
     await this.chats.unsend(user.id, id, messageId);
+  }
+
+  @Put(':id/messages/:message_id/reaction')
+  @HttpCode(204)
+  async react(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('message_id', { schema: messageIdParamSchema }) messageId: string,
+    @Body({ schema: reactSchema }) body: ReactBody,
+  ): Promise<void> {
+    await this.chats.react(user.id, id, messageId, body.emoji);
+  }
+
+  @Delete(':id/messages/:message_id/reaction')
+  @HttpCode(204)
+  async unreact(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('message_id', { schema: messageIdParamSchema }) messageId: string,
+  ): Promise<void> {
+    await this.chats.unreact(user.id, id, messageId);
+  }
+
+  /** "Delete for me". */
+  @Post(':id/messages/:message_id/hide')
+  @HttpCode(204)
+  async hide(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('message_id', { schema: messageIdParamSchema }) messageId: string,
+  ): Promise<void> {
+    await this.chats.hide(user.id, id, messageId);
   }
 
   @Post(':id/read')

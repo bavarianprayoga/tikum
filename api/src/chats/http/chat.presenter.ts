@@ -22,7 +22,12 @@ import {
   type ChatRoomType,
   type RequestStatus,
 } from '../domain/chat-room.js';
-import type { MediaType, MessageKind } from '../domain/message.js';
+import {
+  REACTION_EMOJIS,
+  type MediaType,
+  type MessageKind,
+  type ReactionEmoji,
+} from '../domain/message.js';
 
 /** Timestamps arrive as `Date` from columns and as strings from JSON subqueries. */
 function iso(value: Date | string): string;
@@ -86,6 +91,21 @@ export const messageSchema = z
     event: z.string().nullable(),
     subject: profileSummarySchema.nullable(),
     content: z.string().nullable(),
+    reply_to: z
+      .strictObject({
+        id: z.uuid(),
+        sender: profileSummarySchema,
+        content: z.string().nullable(),
+        media_types: z.array(mediaTypeSchema),
+        unsent_at: timestampSchema.nullable(),
+      })
+      .nullable(),
+    reactions: z.array(
+      z.strictObject({
+        emoji: z.enum(REACTION_EMOJIS),
+        users: z.array(profileSummarySchema),
+      }),
+    ),
     sent_at: timestampSchema,
     unsent_at: timestampSchema.nullable(),
     attachments: z.array(
@@ -168,6 +188,26 @@ export function presentChatRoomDetail(
 }
 
 /**
+ * Reactions by emoji (objects.md § Message): the most chosen first, ties
+ * by the earliest reaction; each emoji's users in the order they reacted.
+ * `rows` come oldest first.
+ */
+export function groupReactions<U>(
+  rows: { emoji: string; user: U }[],
+): { emoji: ReactionEmoji; users: U[] }[] {
+  const groups = new Map<string, U[]>();
+  for (const row of rows) {
+    const users = groups.get(row.emoji);
+    if (users) users.push(row.user);
+    else groups.set(row.emoji, [row.user]);
+  }
+  // A stable sort keeps the first-reacted order among equal counts.
+  return [...groups]
+    .map(([emoji, users]) => ({ emoji: emoji as ReactionEmoji, users }))
+    .sort((a, b) => b.users.length - a.users.length);
+}
+
+/**
  * [Message](docs/backend/api/objects.md#message). `media` holds the signed
  * URLs of the response's attachments, from one batched call.
  */
@@ -185,6 +225,17 @@ export function presentMessage(
     event: message.event,
     subject: message.subject && presentProfileSummary(message.subject, uploads),
     content: message.content,
+    reply_to: message.reply_to && {
+      id: message.reply_to.id,
+      sender: presentProfileSummary(message.reply_to.sender, uploads),
+      content: message.reply_to.content,
+      media_types: message.reply_to.media_types as MediaType[],
+      unsent_at: iso(message.reply_to.unsent_at),
+    },
+    reactions: groupReactions(message.reactions).map((group) => ({
+      emoji: group.emoji,
+      users: group.users.map((u) => presentProfileSummary(u, uploads)),
+    })),
     sent_at: iso(message.sent_at),
     unsent_at: iso(message.unsent_at),
     attachments: message.attachments.map((attachment) => ({

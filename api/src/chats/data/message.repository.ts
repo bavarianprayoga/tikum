@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
 import type { PushedChatMessage } from '../../notifications/domain/push.js';
@@ -7,6 +8,7 @@ import {
   MessageAttachment,
   type MediaType,
   type MessageKind,
+  type ReactionEmoji,
 } from '../domain/message.js';
 
 function toMessage(row: {
@@ -15,6 +17,7 @@ function toMessage(row: {
   sender_id: string;
   kind: string;
   content: string | null;
+  reply_to_id: string | null;
   unsent_at: Date | null;
   attachments: {
     file_path: string;
@@ -31,6 +34,7 @@ function toMessage(row: {
     senderId: row.sender_id,
     kind: row.kind as MessageKind,
     content: row.content,
+    replyToId: row.reply_to_id,
     unsentAt: row.unsent_at,
     attachments: row.attachments.map((a) =>
       MessageAttachment.fromPersistence({
@@ -75,7 +79,7 @@ export class MessageRepository {
    * nothing.
    */
   async insert(db: Executor, message: Message): Promise<Date | null> {
-    const { id, chatRoomId, senderId, content, attachments } =
+    const { id, chatRoomId, senderId, content, replyToId, attachments } =
       message.toState();
     const row = await db
       .insertInto('messages')
@@ -85,6 +89,7 @@ export class MessageRepository {
         sender_id: senderId,
         kind: 'text',
         content,
+        reply_to_id: replyToId,
       })
       .onConflict((oc) => oc.column('id').doNothing())
       .returning('sent_at')
@@ -237,6 +242,54 @@ export class MessageRepository {
       .execute();
   }
 
+  /**
+   * Sets the user's reaction to the message (one per member, replacing
+   * another emoji). Returns whether it changed.
+   */
+  async react(
+    db: Executor,
+    messageId: string,
+    userId: string,
+    emoji: ReactionEmoji,
+  ): Promise<boolean> {
+    const row = await db
+      .insertInto('message_reactions')
+      .values({ message_id: messageId, user_id: userId, emoji })
+      .onConflict((oc) =>
+        oc
+          .columns(['message_id', 'user_id'])
+          .doUpdateSet({ emoji, reacted_at: sql`now()` })
+          .where('message_reactions.emoji', '<>', emoji),
+      )
+      .returning('message_id')
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  /** Removes the user's reaction. Returns whether there was one. */
+  async unreact(
+    db: Executor,
+    messageId: string,
+    userId: string,
+  ): Promise<boolean> {
+    const rows = await db
+      .deleteFrom('message_reactions')
+      .where('message_id', '=', messageId)
+      .where('user_id', '=', userId)
+      .returning('message_id')
+      .execute();
+    return rows.length > 0;
+  }
+
+  /** "Delete for me": hides the message from the user only. Repeating it changes nothing. */
+  async hide(db: Executor, messageId: string, userId: string): Promise<void> {
+    await db
+      .insertInto('message_hides')
+      .values({ message_id: messageId, user_id: userId })
+      .onConflict((oc) => oc.columns(['message_id', 'user_id']).doNothing())
+      .execute();
+  }
+
   private select(db: Executor) {
     return db
       .selectFrom('messages')
@@ -246,6 +299,7 @@ export class MessageRepository {
         'sender_id',
         'kind',
         'content',
+        'reply_to_id',
         'unsent_at',
         jsonArrayFrom(
           eb

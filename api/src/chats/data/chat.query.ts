@@ -71,6 +71,14 @@ export function hasUnread(viewerId: string) {
   return sql<boolean>`exists (select 1 ${unreadMessages(viewerId)})`;
 }
 
+/** `true` unless the viewer deleted message `alias` for themselves (`message_hides`). */
+function notHiddenFrom(alias: 'msg' | 't', viewerId: string) {
+  return sql<boolean>`not exists (
+    select 1 from message_hides h
+    where h.message_id = ${sql.ref(`${alias}.id`)} and h.user_id = ${viewerId}::uuid
+  )`;
+}
+
 type ProfileExpressions = ExpressionBuilder<
   Database & { u: Database['profiles'] },
   'u'
@@ -167,6 +175,7 @@ export class ChatQuery {
     const direction = page.after ? 'asc' : 'desc';
     let query = this.selectMessages(db, viewerId)
       .where('msg.chat_room_id', '=', roomId)
+      .where(notHiddenFrom('msg', viewerId))
       .orderBy('msg.sent_at', direction)
       .orderBy('msg.id', direction);
     if (page.before)
@@ -221,6 +230,7 @@ export class ChatQuery {
               )`.as('media_types'),
             ])
             .whereRef('t.chat_room_id', '=', 'r.id')
+            .where(notHiddenFrom('t', viewerId))
             .orderBy('t.sent_at', 'desc')
             .orderBy('t.id', 'desc')
             .limit(1)
@@ -303,6 +313,49 @@ export class ChatQuery {
       )
         .$notNull()
         .as('sender'),
+      // The quoted message of a reply, as it is now (unsent: no content).
+      jsonObjectFrom(
+        eb
+          .selectFrom('messages as q')
+          .select((q) => [
+            'q.id',
+            jsonObjectFrom(
+              q
+                .selectFrom('profiles as u')
+                .select(profileSummary(viewerId))
+                .whereRef('u.id', '=', 'q.sender_id'),
+            )
+              .$notNull()
+              .as('sender'),
+            'q.content',
+            sql<string[]>`array(
+              select a.media_type from message_attachments a
+              where a.message_id = q.id
+              order by a.position
+            )`.as('media_types'),
+            'q.unsent_at',
+          ])
+          .whereRef('q.id', '=', 'msg.reply_to_id'),
+      ).as('reply_to'),
+      // Each member's reaction, oldest first; the presenter groups them.
+      jsonArrayFrom(
+        eb
+          .selectFrom('message_reactions as x')
+          .select((x) => [
+            'x.emoji',
+            jsonObjectFrom(
+              x
+                .selectFrom('profiles as u')
+                .select(profileSummary(viewerId))
+                .whereRef('u.id', '=', 'x.user_id'),
+            )
+              .$notNull()
+              .as('user'),
+          ])
+          .whereRef('x.message_id', '=', 'msg.id')
+          .orderBy('x.reacted_at')
+          .orderBy('x.user_id'),
+      ).as('reactions'),
       jsonObjectFrom(
         eb
           .selectFrom('profiles as u')
