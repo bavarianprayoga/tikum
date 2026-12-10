@@ -458,6 +458,42 @@ class TikumChatRow extends StatelessWidget {
 // Media thumb
 // ---------------------------------------------------------------------------
 
+/// Hero tag shared by a message's photo [index] in the chat and in the
+/// media viewer, so the photo flies between them.
+String chatMediaHeroTag(String messageId, int index) =>
+    'chat-media-$messageId-$index';
+
+/// Flies the viewer's image both ways (the destination on push, the source
+/// on pop), so the cover-fit thumb doesn't jump to the contain-fit photo
+/// when the flight lands.
+Widget chatMediaHeroShuttle(
+  BuildContext flightContext,
+  Animation<double> animation,
+  HeroFlightDirection direction,
+  BuildContext fromHeroContext,
+  BuildContext toHeroContext,
+) {
+  final viewer = direction == HeroFlightDirection.push
+      ? toHeroContext
+      : fromHeroContext;
+  return (viewer.widget as Hero).child;
+}
+
+/// [child] as the [Hero] of a chat photo; no flight under reduced motion
+/// (the viewer route then only fades).
+Widget chatMediaHero({
+  required BuildContext context,
+  required Object tag,
+  required Widget child,
+}) => HeroMode(
+  enabled: !TikumMotion.reduced(context),
+  child: Hero(
+    tag: tag,
+    flightShuttleBuilder: chatMediaHeroShuttle,
+    child: child,
+  ),
+);
+
 /// Cover image with rounded corners. Videos add a centred play circle
 /// (unless [showPlayIcon] is false) and a bottom-left duration pill.
 class TikumMediaThumb extends StatelessWidget {
@@ -471,6 +507,7 @@ class TikumMediaThumb extends StatelessWidget {
     this.height = 180,
     this.radius = 12,
     this.showPlayIcon = true,
+    this.heroTag,
   });
 
   final String imagePath;
@@ -482,8 +519,19 @@ class TikumMediaThumb extends StatelessWidget {
   final double width, height, radius;
   final bool showPlayIcon;
 
+  /// [chatMediaHeroTag] of this photo, so it flies into the media viewer;
+  /// null = no Hero.
+  final Object? heroTag;
+
   @override
   Widget build(BuildContext context) {
+    final tag = heroTag;
+    final thumb = _thumb();
+    if (tag == null) return thumb;
+    return chatMediaHero(context: context, tag: tag, child: thumb);
+  }
+
+  Widget _thumb() {
     final inset = width < 100 ? 4.0 : 6.0;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
@@ -557,6 +605,7 @@ class TikumChatBubble extends StatelessWidget {
     this.onMediaTap,
     this.onLongPress,
     this.pending = false,
+    this.mediaHeroId,
   });
 
   final bool isMe;
@@ -573,6 +622,10 @@ class TikumChatBubble extends StatelessWidget {
   /// My message before the server confirmed it: 60% opacity and a
   /// "Sending…" caption in place of the time.
   final bool pending;
+
+  /// The message's id: its photos fly into the media viewer under
+  /// [chatMediaHeroTag]. Null = no Hero (e.g. a pending message).
+  final String? mediaHeroId;
 
   static const double _mediaWidth = 232;
   static const _bubbleRadius = BorderRadius.all(Radius.circular(16));
@@ -601,6 +654,11 @@ class TikumChatBubble extends StatelessWidget {
               durationLabel: item.durationLabel,
               width: width,
               height: height,
+              // The viewer plays videos in place of a still, so only
+              // photos fly.
+              heroTag: mediaHeroId == null || item.isVideo
+                  ? null
+                  : chatMediaHeroTag(mediaHeroId!, index),
             ),
             Material(
               type: MaterialType.transparency,

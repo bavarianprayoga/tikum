@@ -836,6 +836,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         avatarColor: avatarColorFor(m.sender.id),
         media: media,
         pending: m.pending,
+        mediaHeroId: m.pending ? null : m.id,
         onMediaTap: media.isEmpty || m.pending
             ? null
             : (i) => context.push('/chat/${widget.chatId}/media/${m.id}/$i'),

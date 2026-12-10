@@ -327,10 +327,14 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       ),
       GoRoute(
         path: '/chat/:id/media/:messageId/:index',
-        builder: (context, state) => MediaViewerScreen(
-          chatId: state.pathParameters['id']!,
-          messageId: state.pathParameters['messageId']!,
-          index: int.tryParse(state.pathParameters['index'] ?? '') ?? 0,
+        pageBuilder: (context, state) => mediaViewerPage(
+          context,
+          key: state.pageKey,
+          child: MediaViewerScreen(
+            chatId: state.pathParameters['id']!,
+            messageId: state.pathParameters['messageId']!,
+            index: int.tryParse(state.pathParameters['index'] ?? '') ?? 0,
+          ),
         ),
       ),
       GoRoute(
