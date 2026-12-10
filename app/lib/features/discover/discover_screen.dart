@@ -11,6 +11,8 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
+import '../sessions/my_sessions_screen.dart'
+    show FirstLoadFadeIn, FirstLoadReveal;
 import 'browse_session_card.dart';
 import 'filter_sheet.dart';
 
@@ -31,6 +33,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   /// Filters for the keyword search (without q).
   SessionQuery _filters = const SessionQuery();
 
+  /// The categories fade in on their first load; the results on the first
+  /// load of each search from the categories (later queries crossfade).
+  final _categoriesReveal = FirstLoadReveal();
+  var _resultsReveal = FirstLoadReveal();
+
   @override
   void dispose() {
     _search.dispose();
@@ -50,6 +57,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       setState(() {
         _keyword = null;
         _filters = const SessionQuery();
+        _resultsReveal = FirstLoadReveal();
       });
     }
   }
@@ -60,6 +68,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     setState(() {
       _keyword = null;
       _filters = const SessionQuery();
+      _resultsReveal = FirstLoadReveal();
     });
   }
 
@@ -104,11 +113,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             switchOutCurve: TikumMotion.exit,
             layoutBuilder: _topAlignedLayout,
             child: keyword == null
-                ? const _CategoryList(key: ValueKey('categories'))
+                ? _CategoryList(
+                    key: const ValueKey('categories'),
+                    reveal: _categoriesReveal,
+                  )
                 : _SearchResults(
                     key: const ValueKey('results'),
                     keyword: keyword,
                     query: query,
+                    reveal: _resultsReveal,
                     onBrowseCategories: _browseCategories,
                   ),
           ),
@@ -132,7 +145,9 @@ Widget _topAlignedLayout(Widget? current, List<Widget> previous) => Stack(
 );
 
 class _CategoryList extends ConsumerWidget {
-  const _CategoryList({super.key});
+  const _CategoryList({super.key, required this.reveal});
+
+  final FirstLoadReveal reveal;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -152,20 +167,27 @@ class _CategoryList extends ConsumerWidget {
             title: "Couldn't load categories",
             body: 'Try again in a moment.',
           ),
-          data: (list) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
-            children: [
-              for (final c in list)
-                TikumCategoryTile(
-                  label: c.name,
-                  activities: c.activities ?? '',
-                  imagePath: c.imagePath,
-                  categoryColor: TikumColors.category(c.slug),
-                  onTap: () => context.go('/discover/category/${c.slug}'),
-                ),
-            ],
-          ),
+          data: (list) {
+            reveal.shown();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                for (final (i, c) in list.indexed)
+                  FirstLoadFadeIn.wrap(
+                    i,
+                    reveal: reveal,
+                    child: TikumCategoryTile(
+                      label: c.name,
+                      activities: c.activities ?? '',
+                      imagePath: c.imagePath,
+                      categoryColor: TikumColors.category(c.slug),
+                      onTap: () => context.go('/discover/category/${c.slug}'),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -178,11 +200,13 @@ class _SearchResults extends ConsumerWidget {
     super.key,
     required this.keyword,
     required this.query,
+    required this.reveal,
     required this.onBrowseCategories,
   });
 
   final String keyword;
   final SessionQuery query;
+  final FirstLoadReveal reveal;
   final VoidCallback onBrowseCategories;
 
   @override
@@ -199,29 +223,33 @@ class _SearchResults extends ConsumerWidget {
         body: searchErrorBody(error),
       ),
       data: (data) {
+        reveal.shown();
         final noun = data.total == 1 ? 'session' : 'sessions';
+        final children = <Widget>[
+          Text('${data.total} $noun for “$keyword”', style: muted),
+          if (data.sessions.isEmpty)
+            TikumEmptyState(
+              icon: TikumIcons.search,
+              title: 'No sessions found',
+              body: 'Try a different word, a wider distance, or another date.',
+              action: TikumButton(
+                label: 'Browse categories',
+                variant: TikumButtonVariant.secondary,
+                size: TikumButtonSize.medium,
+                expand: false,
+                onPressed: onBrowseCategories,
+              ),
+            )
+          else
+            for (final s in data.sessions)
+              BrowseSessionCard(s, heroTag: sessionHeroTag('search', s.id)),
+        ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,
           children: [
-            Text('${data.total} $noun for “$keyword”', style: muted),
-            if (data.sessions.isEmpty)
-              TikumEmptyState(
-                icon: TikumIcons.search,
-                title: 'No sessions found',
-                body:
-                    'Try a different word, a wider distance, or another date.',
-                action: TikumButton(
-                  label: 'Browse categories',
-                  variant: TikumButtonVariant.secondary,
-                  size: TikumButtonSize.medium,
-                  expand: false,
-                  onPressed: onBrowseCategories,
-                ),
-              )
-            else
-              for (final s in data.sessions)
-                BrowseSessionCard(s, heroTag: sessionHeroTag('search', s.id)),
+            for (final (i, child) in children.indexed)
+              FirstLoadFadeIn.wrap(i, reveal: reveal, child: child),
           ],
         );
       },

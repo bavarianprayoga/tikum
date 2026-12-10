@@ -29,6 +29,9 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  /// The list fades in on the first load only.
+  final _reveal = FirstLoadReveal();
+
   @override
   void initState() {
     super.initState();
@@ -59,6 +62,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       ),
       data: (data) {
+        _reveal.shown();
         final hasInterests =
             me?.hasInterests ?? (data.section('recommended') != null);
         // Popular near you goes last, under the sections about the user's
@@ -101,7 +105,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             itemCount: children.length,
             separatorBuilder: (context, index) => const SizedBox(height: 20),
-            itemBuilder: (context, index) => children[index],
+            itemBuilder: (context, index) => FirstLoadFadeIn.wrap(
+              index,
+              reveal: _reveal,
+              child: children[index],
+            ),
           ),
         );
       },

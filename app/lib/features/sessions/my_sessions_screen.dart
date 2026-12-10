@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/ticket.dart';
 import '../discover/browse_session_card.dart';
@@ -34,6 +35,64 @@ final hasPastSessionsProvider = Provider<bool>((ref) {
   final today = jakartaDay(tikumNow());
   return list.any((s) => jakartaDay(s.startTime).isBefore(today));
 });
+
+/// Whether a list still owes its first-load fade (#6). Held in the screen's
+/// state; [shown] is called from the list's data build, so only children
+/// that mount in that frame fade in.
+class FirstLoadReveal {
+  bool _revealed = false;
+  bool _scheduled = false;
+
+  /// True until the frame of the first data build has ended.
+  bool get animate => !_revealed;
+
+  /// The list has data on screen: stop fading children in after this frame.
+  void shown() {
+    if (_revealed || _scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revealed = true);
+  }
+}
+
+/// The child at [index] of a list: the first [count] fade in from 8 px
+/// below, 40 ms apart ([TikumStaggeredFadeIn]), when they mount during the
+/// list's first data build. Whether to fade is decided once, as the child
+/// mounts, so a rebuild mid-fade lets it finish, and a child that mounts
+/// later (a refresh, scrolled back into view) shows at once.
+class FirstLoadFadeIn extends StatefulWidget {
+  const FirstLoadFadeIn._({
+    required this.index,
+    required this.reveal,
+    required this.child,
+  });
+
+  static const count = 5;
+
+  /// [child], wrapped when it is one of the first [count].
+  static Widget wrap(
+    int index, {
+    required FirstLoadReveal reveal,
+    required Widget child,
+  }) => index < count
+      ? FirstLoadFadeIn._(index: index, reveal: reveal, child: child)
+      : child;
+
+  final int index;
+  final FirstLoadReveal reveal;
+  final Widget child;
+
+  @override
+  State<FirstLoadFadeIn> createState() => _FirstLoadFadeInState();
+}
+
+class _FirstLoadFadeInState extends State<FirstLoadFadeIn> {
+  late final bool _animate = widget.reveal.animate;
+
+  @override
+  Widget build(BuildContext context) => _animate
+      ? TikumStaggeredFadeIn(index: widget.index, child: widget.child)
+      : widget.child;
+}
 
 /// Row status from the session's state and the sample clock.
 TikumListStatus listStatusOf(Session s) {
@@ -82,6 +141,9 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
 
   /// Bumped on every toggle, so a stale scroll's end changes nothing.
   var _pastGeneration = 0;
+
+  /// The upcoming days fade in on the first load only.
+  final _reveal = FirstLoadReveal();
 
   @override
   void dispose() {
@@ -143,6 +205,7 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
         ),
       ),
       data: (list) {
+        _reveal.shown();
         final today = jakartaDay(tikumNow());
         final past = <_DayGroup>[];
         final upcoming = <_DayGroup>[];
@@ -203,7 +266,11 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
                   itemCount: upcoming.length,
                   separatorBuilder: (context, index) =>
                       const SizedBox(height: 22),
-                  itemBuilder: (context, index) => _GroupView(upcoming[index]),
+                  itemBuilder: (context, index) => FirstLoadFadeIn.wrap(
+                    index,
+                    reveal: _reveal,
+                    child: _GroupView(upcoming[index]),
+                  ),
                 ),
               ),
             ],
