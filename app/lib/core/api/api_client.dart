@@ -54,6 +54,7 @@ const Map<String, String> apiErrorCopy = {
   'CHAT_ARCHIVED': 'This chat is archived and read-only.',
   'ALREADY_FRIENDS': "You're already friends.",
   'UPSTREAM_UNAVAILABLE': "Maps aren't responding. Try again in a moment.",
+  'TOO_MANY_REQUESTS': 'Too many tries. Wait a minute and try again.',
 };
 
 /// The Tikum API over HTTP (docs/frontend/architecture.md § API client).
@@ -170,6 +171,7 @@ class ApiClient implements ApiTransport {
               message: issue['message'] as String?,
             ),
       ],
+      suggestion: json['suggestion'] as String?,
     );
   }
 }

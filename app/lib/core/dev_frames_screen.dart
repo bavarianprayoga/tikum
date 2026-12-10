@@ -50,21 +50,27 @@ const _groups = <(String, List<_Frame>)>[
     'Auth',
     [
       _Frame.auth('1a Login', 'Log out, then open the app'),
-      _Frame.auth('1a Login: error', 'Log out, then submit a short password'),
+      _Frame.auth(
+        '1a Login: error',
+        'Log out, continue with alvin@mail.com, then submit a short password',
+      ),
       _Frame.auth(
         '1e Reset link sent',
-        'Log out, tap "Forgot password?", then "Send reset link"',
+        'On the password page, tap "Forgot password?", then "Send reset link"',
       ),
-      _Frame.auth('1b Sign up', 'Log out, then tap "Sign up"'),
+      _Frame.auth('1b Sign up', 'Log out, then continue with a new email'),
       _Frame.auth(
         '1b Sign up: error',
-        'On Sign up, use a taken username or a short password',
+        'On Create a password, use a short password or two different ones',
       ),
       _Frame.auth(
-        '1c Onboarding: interests',
-        'Sign up, or tap "Choose interests" on Home',
+        '1c Onboarding',
+        'Sign up, or tap "Choose interests" on Home for the interests',
       ),
-      _Frame.auth('1d Reset password', 'Log out, tap "Forgot password?"'),
+      _Frame.auth(
+        '1d Reset password',
+        'On the password page, tap "Forgot password?"',
+      ),
     ],
   ),
   (
@@ -74,7 +80,7 @@ const _groups = <(String, List<_Frame>)>[
       _Frame.tab(
         '4b Home (no interests)',
         '/home',
-        hint: 'Skip onboarding after sign up',
+        hint: 'Skip the interests after sign up',
       ),
       _Frame.tab('5a Discover', '/discover'),
       _Frame.tab('5b Category: Sports', '/discover/category/sports'),

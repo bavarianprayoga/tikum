@@ -63,7 +63,7 @@ class MeNotifier extends AsyncNotifier<Me> {
     ref.invalidate(homeFeedProvider);
   }
 
-  /// POST /me: creates the profile at the end of onboarding (me.md §
+  /// POST /me: creates the profile on onboarding's first step (me.md §
   /// POST /me). Throws [TikumApiException] (`409 USERNAME_TAKEN`).
   Future<Me> create({
     required String username,

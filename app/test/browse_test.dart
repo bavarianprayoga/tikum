@@ -45,33 +45,49 @@ void main() {
     await pumpTikumApp(tester, signedIn: false);
 
     await tester.enterText(_textField(0), 'alvin@mail.com');
-    await tester.enterText(_textField(1), 'abcde');
+    await tester.tap(find.widgetWithText(TikumButton, 'Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter your password'), findsOneWidget);
+
+    await tester.enterText(_textField(0), 'abcde');
     await tester.tap(find.widgetWithText(TikumButton, 'Log in'));
     await tester.pumpAndSettle();
 
-    expect(find.text(wrongLoginMessage), findsOneWidget);
+    expect(find.text(wrongPasswordMessage), findsOneWidget);
     expect(find.byType(TikumTabBar), findsNothing);
   });
 
-  testWidgets('sign up with a taken username shows the error', (tester) async {
+  testWidgets('the email picks the next step', (tester) async {
     await pumpTikumApp(tester, signedIn: false);
+    final continueButton = find.widgetWithText(TikumButton, 'Continue');
 
-    await tester.tap(find.text('Sign up'));
+    await tester.enterText(_textField(0), 'alvin');
+    await tester.tap(continueButton);
     await tester.pumpAndSettle();
-    expect(find.text('Create your account'), findsOneWidget);
+    expect(find.text(invalidEmailMessage), findsOneWidget);
 
-    await tester.enterText(_textField(0), 'Alvin Wijaya');
-    await tester.enterText(_textField(1), 'alvin');
-    await tester.enterText(_textField(2), 'alvin@mail.com');
-    await tester.enterText(_textField(3), 'secret123');
-    await tester.enterText(_textField(4), 'secret123');
-    final button = find.widgetWithText(TikumButton, 'Sign up');
-    await tester.ensureVisible(button);
+    await tester.enterText(_textField(0), 'google@mail.com');
+    await tester.tap(continueButton);
     await tester.pumpAndSettle();
-    await tester.tap(button);
-    await tester.pumpAndSettle();
+    expect(find.text(googleAccountMessage), findsOneWidget);
 
-    expect(find.text(usernameTakenMessage), findsOneWidget);
+    await tester.enterText(_textField(0), 'new@mail.com');
+    await tester.tap(continueButton);
+    await tester.pumpAndSettle();
+    expect(find.text('new@mail.com'), findsOneWidget);
+    await tester.enterText(_textField(0), 'secret123');
+    await tester.enterText(_textField(1), 'secret12');
+    await tester.tap(find.widgetWithText(TikumButton, 'Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text(passwordMismatchMessage), findsOneWidget);
+
+    // Back returns to the email with nothing typed kept.
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(continueButton, findsOneWidget);
+    await tester.tap(continueButton);
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(_textField(0)).controller.text, '');
   });
 
   testWidgets('searching "padel" on Discover shows two sessions', (
@@ -88,30 +104,6 @@ void main() {
 
     expect(find.text('2 sessions for “padel”'), findsOneWidget);
     expect(find.text('Padel Fun Match'), findsOneWidget);
-  });
-
-  // A field's error sits above Sign up, which a short screen scrolled to.
-  testWidgets('a sign-up field error is scrolled into view', (tester) async {
-    await pumpTikumApp(tester, signedIn: false);
-    tester.view.physicalSize = const Size(1080, 1500); // 360 x 500
-    await tester.tap(find.text('Sign up'));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(_textField(0), 'Alvin Wijaya');
-    await tester.enterText(_textField(1), 'alvin');
-    await tester.enterText(_textField(2), 'alvin@mail.com');
-    await tester.enterText(_textField(3), 'secret123');
-    await tester.enterText(_textField(4), 'secret123');
-    final button = find.widgetWithText(TikumButton, 'Sign up');
-    await tester.ensureVisible(button);
-    await tester.pumpAndSettle();
-    expect(tester.getRect(_textField(1)).bottom, lessThan(0));
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-
-    final error = tester.getRect(find.text(usernameTakenMessage));
-    expect(error.top, greaterThanOrEqualTo(0));
-    expect(error.bottom, lessThanOrEqualTo(500));
   });
 
   // Audit B4: the categories page shows no filters, so clearing the

@@ -15,11 +15,13 @@ const String resetLinkExpiredMessage = 'That link expired or was already used';
 
 /// 1d Reset password. Sending shows the 1e "Reset link sent" toast and goes
 /// back to Login. [expired]: opened by a reset link that expired or was used
-/// (`/reset-password?expired=1`).
+/// (`/reset-password?expired=1`). [email]: the one Enter your password had
+/// (`?email=`), filled in.
 class ResetPasswordScreen extends ConsumerStatefulWidget {
-  const ResetPasswordScreen({super.key, this.expired = false});
+  const ResetPasswordScreen({super.key, this.expired = false, this.email = ''});
 
   final bool expired;
+  final String email;
 
   @override
   ConsumerState<ResetPasswordScreen> createState() =>
@@ -28,7 +30,7 @@ class ResetPasswordScreen extends ConsumerStatefulWidget {
 
 class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
     with SubmitOnce<ResetPasswordScreen> {
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.email);
   String? _error;
 
   /// Goes back only once the link was really sent.

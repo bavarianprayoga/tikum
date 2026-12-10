@@ -13,8 +13,6 @@ import 'package:tikum/core/location.dart';
 import 'package:tikum/core/models/models.dart' show GeoPoint;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/inputs.dart';
-import 'package:tikum/core/widgets/profile_widgets.dart'
-    show TikumSettingsRow, pushNotificationRows;
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/auth/onboarding_screen.dart';
 import 'package:tikum/features/home/home_screen.dart';
@@ -49,8 +47,13 @@ class _RecordingTransport implements ApiTransport {
 }
 
 /// Records what onboarding's Notifications step passes to
-/// [PushService.askPermissionInOnboarding].
+/// [PushService.askPermissionInOnboarding]; Android answers [granted].
 class _FakePush implements PushService {
+  _FakePush({this.allowed = false, this.granted = true});
+
+  /// Whether notifications are allowed already (below Android 13).
+  final bool allowed;
+  final bool granted;
   final asks = <bool>[];
 
   @override
@@ -63,17 +66,25 @@ class _FakePush implements PushService {
   Future<void> stop() async {}
 
   @override
-  Future<void> askPermissionInOnboarding({required bool ask}) async =>
-      asks.add(ask);
+  Future<bool> notificationsAllowed() async => allowed;
+
+  @override
+  Future<bool> askPermissionInOnboarding({required bool ask}) async {
+    asks.add(ask);
+    return ask && granted;
+  }
 }
 
 /// Tebet's centre in the sample areas.
 const GeoPoint _tebet = (lat: -6.234, lng: 106.853);
 
-Finder _usernameField() => find.descendant(
-  of: find.widgetWithText(TikumTextField, 'Username'),
+Finder _field(String label) => find.descendant(
+  of: find.widgetWithText(TikumTextField, label),
   matching: find.byType(TextField),
 );
+
+String _text(WidgetTester tester, String label) =>
+    tester.widget<TextField>(_field(label)).controller!.text;
 
 /// Signed in without a profile, so the app opens on onboarding.
 Future<void> _pumpOnboarding(
@@ -110,43 +121,85 @@ Future<void> _pumpOnboarding(
 }
 
 void main() {
-  test('sign-up checks the username and name rules of POST /me', () async {
-    final gateway = FakeGateway();
-    final container = ProviderContainer(
-      overrides: [
-        authProvider.overrideWith(
-          () => AuthNotifier(const AuthState(), gateway),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
-    final auth = container.read(authProvider.notifier);
+  testWidgets('the username follows the name until it is edited, and '
+      'Continue checks both and creates the profile (me.md)', (tester) async {
+    final transport = _RecordingTransport(fileBackedBackend());
+    await _pumpOnboarding(tester, FakeGateway(), transport);
 
-    for (final bad in ['ab', 'raka-p', '_raka', 'a' * 31]) {
-      final errors = await auth.signUp(
-        'Raka',
-        bad,
-        'raka@mail.com',
-        'secret12',
-        'secret12',
-      );
-      expect(errors.username, invalidUsernameMessage, reason: bad);
-    }
-    final errors = await auth.signUp(
-      'R' * 51,
-      'raka.p',
-      'raka@mail.com',
-      'secret12',
-      'secret12',
+    // Google's name is filled in, with a username from it; no Skip.
+    expect(find.text('What should we call you?'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 1 of 5'), findsOneWidget);
+    expect(find.text('Skip'), findsNothing);
+    expect(_text(tester, 'Name'), 'Dita');
+    expect(_text(tester, 'Username'), 'dita');
+
+    await tester.enterText(_field('Name'), 'Dita Wulandari');
+    expect(_text(tester, 'Username'), 'ditawulandari');
+
+    await tester.enterText(_field('Name'), '');
+    await tester.enterText(_field('Username'), 'd');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text(nameRequiredMessage), findsOneWidget);
+    expect(find.text(invalidUsernameMessage), findsOneWidget);
+
+    // An edited username stays as it is.
+    await tester.enterText(_field('Username'), '@Dita.New');
+    await tester.enterText(_field('Name'), 'Dita W');
+    expect(_text(tester, 'Username'), '@Dita.New');
+    expect(
+      transport.calls.where((c) => c.$1 == 'POST' && c.$2 == '/me'),
+      isEmpty,
     );
-    expect(errors.name, nameTooLongMessage);
-    expect(gateway.calls, isEmpty);
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    final post = transport.calls.singleWhere(
+      (c) => c.$1 == 'POST' && c.$2 == '/me',
+    );
+    expect(post.$3, containsPair('username', 'dita.new'));
+    expect(post.$3, containsPair('name', 'Dita W'));
+
+    // The profile exists: no Back to it.
+    expect(find.text('What are you into?'), findsOneWidget);
+    expect(find.bySemanticsLabel('Back'), findsNothing);
   });
 
-  testWidgets('a username POST /me refuses opens the Username field', (
+  testWidgets('a taken username comes back with a free one filled in', (
     tester,
   ) async {
-    final gateway = FakeGateway()..metadataUsername = 'raka-p';
+    final transport = _RecordingTransport(fileBackedBackend())
+      ..postMeFailure = const TikumApiException(
+        409,
+        usernameTakenError,
+        code: 'USERNAME_TAKEN',
+        suggestion: 'dita27',
+      );
+    await _pumpOnboarding(tester, FakeGateway(), transport);
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('What should we call you?'), findsOneWidget);
+    expect(_text(tester, 'Username'), 'dita27');
+    expect(find.text('@dita is taken so here is a free one.'), findsOneWidget);
+
+    // It no longer follows the name.
+    await tester.enterText(_field('Name'), 'Dita W');
+    expect(_text(tester, 'Username'), 'dita27');
+
+    transport.postMeFailure = null;
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    final post = transport.calls.lastWhere(
+      (c) => c.$1 == 'POST' && c.$2 == '/me',
+    );
+    expect(post.$3, containsPair('username', 'dita27'));
+    expect(find.text('What are you into?'), findsOneWidget);
+  });
+
+  testWidgets('a username POST /me refuses shows on the Username field', (
+    tester,
+  ) async {
     final transport = _RecordingTransport(fileBackedBackend())
       ..postMeFailure = const TikumApiException(
         400,
@@ -156,100 +209,18 @@ void main() {
           ApiIssue(path: ['username'], code: 'invalid_format'),
         ],
       );
-    await _pumpOnboarding(tester, gateway, transport);
-    expect(_usernameField(), findsNothing);
+    await _pumpOnboarding(tester, FakeGateway(), transport);
 
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-
-    expect(_usernameField(), findsOneWidget);
-    expect(find.text('raka-p'), findsOneWidget);
+    expect(find.text('What should we call you?'), findsOneWidget);
     expect(find.text(invalidUsernameMessage), findsOneWidget);
   });
 
-  testWidgets('a Google sign-up without a username picks one on onboarding '
-      '(me.md)', (tester) async {
-    tester.view.physicalSize = const Size(1236, 2751);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    final gateway = FakeGateway()..metadataUsername = null;
+  testWidgets('interests, the picked area and display, each saved as the '
+      'step is left', (tester) async {
     final transport = _RecordingTransport(fileBackedBackend());
-
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: tikumRetry,
-        overrides: [
-          apiProvider.overrideWithValue(
-            TikumApi(backend: fileBackedBackend(), live: transport),
-          ),
-          authProvider.overrideWith(
-            () => AuthNotifier(
-              const AuthState(signedIn: true, needsOnboarding: true),
-              gateway,
-            ),
-          ),
-          fixedLocation(),
-        ],
-        child: const TikumApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(OnboardingScreen), findsOneWidget);
-
-    // The Username step comes first, without Skip.
-    expect(find.text('Choose a username'), findsOneWidget);
-    expect(_usernameField(), findsOneWidget);
-    expect(find.text('Skip'), findsNothing);
-    expect(find.text('What are you into?'), findsNothing);
-
-    // An empty username stays on the step.
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-    expect(find.text(usernameRequiredMessage), findsOneWidget);
-    expect(find.text('What are you into?'), findsNothing);
-
-    // So does one that breaks the rule.
-    await tester.enterText(_usernameField(), 'd');
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-    expect(find.text(invalidUsernameMessage), findsOneWidget);
-
-    // Then the interests, which Back leaves for the Username step.
-    await tester.enterText(_usernameField(), 'Dita.W');
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-    expect(find.text('What are you into?'), findsOneWidget);
-    expect(find.text('Skip'), findsOneWidget);
-    expect(_usernameField(), findsNothing);
-
-    await tester.tap(find.bySemanticsLabel('Back'));
-    await tester.pumpAndSettle();
-    expect(find.text('Dita.W'), findsOneWidget);
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-
-    // Nothing is sent before the interests' Continue.
-    expect(
-      transport.calls.where((c) => c.$1 == 'POST' && c.$2 == '/me'),
-      isEmpty,
-    );
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-
-    final post = transport.calls.singleWhere(
-      (c) => c.$1 == 'POST' && c.$2 == '/me',
-    );
-    expect((post.$3! as Map)['username'], 'dita.w');
-  });
-
-  testWidgets('after the interests: home area, notifications and display, '
-      'each saved as the step is left', (tester) async {
-    final transport = _RecordingTransport(fileBackedBackend());
-    await _pumpOnboarding(
-      tester,
-      FakeGateway()..metadataUsername = 'new.one',
-      transport,
-    );
+    await _pumpOnboarding(tester, FakeGateway(), transport);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(OnboardingScreen)),
     );
@@ -262,15 +233,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent('POST', '/me'), hasLength(1));
 
-    // Location: nothing chosen yet, so Continue does nothing.
-    expect(find.text('Where are you?'), findsOneWidget);
-    expect(find.bySemanticsLabel('Step 2 of 4'), findsOneWidget);
+    // No interests picked on a new profile: nothing to send.
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    expect(find.text('Where are you?'), findsOneWidget);
+    expect(sent('PATCH', '/me'), isEmpty);
 
-    // The second choice opens the search at once.
-    await tester.tap(find.text('Set my area myself'));
+    // Location: no Skip; the area can be picked without asking.
+    expect(find.text('Where are you?'), findsOneWidget);
+    expect(find.text('Skip'), findsNothing);
+    await tester.tap(find.text('Pick my area instead'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'kebayoran');
     await tester.pumpAndSettle();
@@ -279,34 +250,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('picked-area')), findsOneWidget);
     expect(find.text('Kebayoran Lama'), findsOneWidget);
-    expect(find.text('Change'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(sent('PATCH', '/me'), [
       {'home_district_code': '31.74.05'},
     ]);
 
-    // Notifications: only the changed toggles are sent.
-    expect(find.text('Stay in the loop'), findsOneWidget);
-    for (final type in ['recommendations', 'messages']) {
-      await tester.ensureVisible(find.byKey(ValueKey('setting-$type')));
-      await tester.tap(find.byKey(ValueKey('setting-$type')));
-      await tester.pumpAndSettle();
-    }
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-    final put = sent('PUT', '/me/notification-settings').single! as Map;
-    expect(
-      put['items'],
-      unorderedEquals([
-        {'type': 'messages', 'is_enabled': false},
-        {'type': 'recommendations', 'is_enabled': true},
-      ]),
-    );
-
-    // Display applies each choice at once.
+    // No push here (sample data, web): straight to Display, which applies
+    // each choice at once.
     expect(find.text('Make it comfortable'), findsOneWidget);
-    expect(find.text('Futsal Friday Kickabout'), findsNothing);
+    expect(find.bySemanticsLabel('Step 5 of 5'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Light'));
     await tester.pumpAndSettle();
     expect(container.read(themeProvider), 'light');
@@ -314,121 +267,135 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(textSizeProvider), 'large');
 
+    // Back goes to the location, Continue there sends the same area again
+    // as nothing.
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(sent('PATCH', '/me'), hasLength(1));
+
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 
-  testWidgets('live location asks for the permission on its step; Home '
-      "doesn't ask", (tester) async {
+  testWidgets('Allow location access asks for the permission; Home '
+      "doesn't ask again", (tester) async {
     final asks = <bool>[];
-    final location = currentLocationProvider.overrideWith(
-      () => CurrentLocation(({ask = true}) async {
-        asks.add(ask);
-        return ask ? _tebet : null;
-      }),
-    );
     await _pumpOnboarding(
       tester,
-      FakeGateway()..metadataUsername = 'new.one',
+      FakeGateway(),
       _RecordingTransport(fileBackedBackend()),
-      location: location,
+      location: currentLocationProvider.overrideWith(
+        () => CurrentLocation(({ask = true}) async {
+          asks.add(ask);
+          return ask ? _tebet : null;
+        }),
+      ),
     );
-    expect(asks, isEmpty);
-
-    await tester.tap(find.text('Skip'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Use my live location'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    expect(asks, [true]);
-    expect(find.text('Stay in the loop'), findsOneWidget);
-
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip'));
+    expect(asks, isEmpty);
+
+    await tester.tap(find.text('Allow location access'));
+    await tester.pumpAndSettle();
+    expect(asks, [true]);
+    expect(find.text('Make it comfortable'), findsOneWidget);
+
+    await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(asks, [true]); // Home uses the location read on the step
   });
 
-  testWidgets('skipping the location, Home reads it without asking', (
-    tester,
-  ) async {
-    final asks = <bool>[];
-    await _pumpOnboarding(
-      tester,
-      FakeGateway()..metadataUsername = 'new.one',
-      _RecordingTransport(fileBackedBackend()),
-      location: currentLocationProvider.overrideWith(
-        () => CurrentLocation(({ask = true}) async {
-          asks.add(ask);
-          return null;
-        }),
-      ),
-    );
-    for (var step = 0; step < 4; step++) {
-      await tester.tap(find.text('Skip'));
-      await tester.pumpAndSettle();
-    }
-    expect(find.byType(HomeScreen), findsOneWidget);
-    expect(asks, [false]);
+  testWidgets('a denied location shows the area search', (tester) async {
+    final transport = _RecordingTransport(fileBackedBackend());
+    await _pumpOnboarding(tester, FakeGateway(), transport);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Allow location access'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pick your area instead.'), findsOneWidget);
+    expect(find.text('Allow location access'), findsNothing);
+
+    // Continue waits for an area.
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Where are you?'), findsOneWidget);
+    expect(transport.calls.where((c) => c.$1 == 'PATCH'), isEmpty);
   });
 
   group('the notification permission', () {
-    Future<_FakePush> openNotifications(WidgetTester tester) async {
-      final push = _FakePush();
+    /// Through the location with an allowed one, to Notifications.
+    Future<void> toNotifications(WidgetTester tester, _FakePush push) async {
       await _pumpOnboarding(
         tester,
-        FakeGateway()..metadataUsername = 'new.one',
+        FakeGateway(),
         _RecordingTransport(fileBackedBackend()),
+        location: fixedLocation(_tebet),
         overrides: [pushServiceProvider.overrideWithValue(push)],
       );
-      for (var step = 0; step < 2; step++) {
-        await tester.tap(find.text('Skip'));
-        await tester.pumpAndSettle();
-      }
-      expect(find.text('Stay in the loop'), findsOneWidget);
-      return push;
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Allow location access'));
+      await tester.pumpAndSettle();
     }
 
-    testWidgets('is asked on Continue', (tester) async {
-      final push = await openNotifications(tester);
-      expect(
-        find.text('Android asks for permission when you continue.'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Continue'));
+    testWidgets('granted goes on to Display', (tester) async {
+      final push = _FakePush();
+      await toNotifications(tester, push);
+      expect(find.bySemanticsLabel('Step 4 of 5'), findsOneWidget);
+      await tester.tap(find.text('Turn on notifications'));
       await tester.pumpAndSettle();
       expect(push.asks, [true]);
+      expect(find.text('Make it comfortable'), findsOneWidget);
+
+      // Back from Display returns to it.
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Stay in the loop'), findsOneWidget);
     });
 
-    testWidgets('is not asked with every toggle off', (tester) async {
-      final push = await openNotifications(tester);
-      for (final (type, _, _, _) in pushNotificationRows) {
-        final row = find.byKey(ValueKey('setting-$type'));
-        if (tester.widget<TikumSettingsRow>(row).toggleValue) {
-          await tester.ensureVisible(row);
-          await tester.tap(row);
-          await tester.pumpAndSettle();
-        }
-      }
-      expect(
-        find.text('Android asks for permission when you continue.'),
-        findsNothing,
-      );
+    testWidgets('denied warns, then Continue', (tester) async {
+      final push = _FakePush(granted: false);
+      await toNotifications(tester, push);
+      await tester.tap(find.text('Turn on notifications'));
+      await tester.pumpAndSettle();
+      expect(push.asks, [true]);
+      expect(find.text("You won't hear when a session changes."), findsOne);
+      expect(find.text('Skip'), findsNothing);
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(push.asks, [false]);
+      expect(find.text('Make it comfortable'), findsOneWidget);
     });
 
     testWidgets('is not asked on Skip', (tester) async {
-      final push = await openNotifications(tester);
+      final push = _FakePush();
+      await toNotifications(tester, push);
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
       expect(push.asks, [false]);
       expect(find.text('Make it comfortable'), findsOneWidget);
+    });
+
+    testWidgets('is left out when Android allows them already', (tester) async {
+      final push = _FakePush(allowed: true);
+      await toNotifications(tester, push);
+      expect(push.asks, isEmpty);
+      expect(find.text('Make it comfortable'), findsOneWidget);
+
+      // Back from Display skips it too.
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Where are you?'), findsOneWidget);
     });
   });
 
@@ -461,28 +428,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Where are you?'), findsNothing);
     expect(find.byType(HomeScreen), findsOneWidget);
-  });
-
-  testWidgets('a taken username goes back to the Username step', (
-    tester,
-  ) async {
-    final gateway = FakeGateway()..metadataUsername = null;
-    final transport = _RecordingTransport(fileBackedBackend())
-      ..postMeFailure = const TikumApiException(
-        409,
-        usernameTakenError,
-        code: 'USERNAME_TAKEN',
-      );
-    await _pumpOnboarding(tester, gateway, transport);
-
-    await tester.enterText(_usernameField(), 'raka');
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Choose a username'), findsOneWidget);
-    expect(find.text('raka'), findsOneWidget);
-    expect(find.text(usernameTakenError), findsOneWidget);
   });
 }
