@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/format.dart' show sentAgoLabel;
 import '../../core/models/models.dart' show Friendship;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -58,10 +59,11 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   }
 }
 
-/// Pending friend requests with Decline / Accept, then all friends with a
-/// chat button, both filtered by [query] (name or @username). From 2
-/// characters, [_people] adds everyone else who matches; "All friends"
-/// then shows only when a friend matches. A row opens the person's profile.
+/// Pending friend requests with Decline / Accept, the requests I sent with
+/// Cancel, then all friends with a chat button, all filtered by [query]
+/// (name or @username). From 2 characters, [_people] adds everyone else who
+/// matches; "All friends" then shows only when a friend matches. A row
+/// opens the person's profile.
 List<Widget> friendsListChildren(
   BuildContext context,
   WidgetRef ref,
@@ -87,11 +89,30 @@ List<Widget> friendsListChildren(
     message: 'You and ${r.user.firstName} are now friends',
   );
 
+  // DELETE /friends/{id} once "Cancel friend request?" is confirmed.
+  Future<void> cancel(Friendship r) async {
+    if (!await confirmCancelFriendRequest(context, r.user.firstName) ||
+        !context.mounted) {
+      return;
+    }
+    await runWithToast(
+      context,
+      () => ref.read(socialActionsProvider).declineOrRemoveFriend(r.id),
+      message: 'Friend request cancelled',
+    );
+  }
+
   final friendsAsync = ref.watch(friendsListProvider);
   final allRequests =
       ref.watch(friendRequestsProvider).value ?? const <Friendship>[];
   final requests = [
     for (final r in allRequests)
+      if (matches(r.user.name, r.user.username)) r,
+  ];
+  final allSent =
+      ref.watch(outgoingFriendRequestsProvider).value ?? const <Friendship>[];
+  final sent = [
+    for (final r in allSent)
       if (matches(r.user.name, r.user.username)) r,
   ];
   final friends = friendsAsync.value;
@@ -134,6 +155,28 @@ List<Widget> friendsListChildren(
                   onPressed: () => accept(r),
                 ),
               ],
+            ),
+          ),
+        ),
+    ],
+    // GET /friends?status=outgoing: still waiting for the other person.
+    if (sent.isNotEmpty) ...[
+      const SizedBox(height: 20),
+      TikumSectionTitle('Sent requests · ${sent.length}'),
+      const SizedBox(height: 4),
+      for (final r in sent)
+        TappableRow(
+          key: ValueKey('sent-request-${r.id}'),
+          onTap: () => openUserProfile(context, r.user.id),
+          child: TikumUserRow(
+            initials: r.user.initials,
+            avatarColor: avatarColorFor(r.user.id),
+            name: r.user.name,
+            subtitle: '@${r.user.username} · ${sentAgoLabel(r.createdAt)}',
+            trailing: RowButton(
+              label: 'Cancel',
+              maxWidth: 90,
+              onPressed: () => cancel(r),
             ),
           ),
         ),
@@ -190,8 +233,13 @@ List<Widget> friendsListChildren(
       _people(
         ref,
         query.trim(),
-        requesterIds: {for (final r in allRequests) r.user.id},
-        foundAny: requests.isNotEmpty || (shown?.isNotEmpty ?? false),
+        pendingIds: {
+          for (final r in [...allRequests, ...allSent]) r.user.id,
+        },
+        foundAny:
+            requests.isNotEmpty ||
+            sent.isNotEmpty ||
+            (shown?.isNotEmpty ?? false),
       ),
     );
   }
@@ -204,12 +252,12 @@ const _loading = Padding(
 );
 
 /// People: what GET /users?q= finds besides friends and people whose
-/// request is already under Friend requests ([requesterIds]), each with
-/// Add / Requested / Accept ([PersonRow]).
+/// request is already under Friend requests or Sent requests
+/// ([pendingIds]), each with Add / Accept ([PersonRow]).
 List<Widget> _people(
   WidgetRef ref,
   String query, {
-  required Set<String> requesterIds,
+  required Set<String> pendingIds,
   required bool foundAny,
 }) {
   final async = ref.watch(userSearchProvider(query));
@@ -232,7 +280,7 @@ List<Widget> _people(
   }
   final others = [
     for (final e in people)
-      if (!e.isFriend && !requesterIds.contains(e.id)) e,
+      if (!e.isFriend && !pendingIds.contains(e.id)) e,
   ];
   if (others.isEmpty) {
     children.add(
