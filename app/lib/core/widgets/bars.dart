@@ -465,11 +465,16 @@ class TikumTabBar extends StatelessWidget {
     required this.currentIndex,
     required this.onTap,
     this.showHomeDot = false,
+    this.createBusy = false,
   });
 
   final int currentIndex;
   final ValueChanged<int> onTap;
   final bool showHomeDot;
+
+  /// The Create tab is opening (its drafts load): the "+" becomes a
+  /// spinner.
+  final bool createBusy;
 
   static const _tabs = [
     (TikumIcons.home, 'Home'),
@@ -545,10 +550,24 @@ class TikumTabBar extends StatelessWidget {
           color: TikumColors.accent,
           borderRadius: BorderRadius.circular(24),
         ),
-        child: const TikumIcon(
-          TikumIcons.create,
-          size: 22,
-          color: TikumColors.onColor,
+        child: AnimatedSwitcher(
+          duration: TikumMotion.fadeOf(context, TikumMotion.short),
+          child: createBusy
+              ? const SizedBox(
+                  key: ValueKey('create-busy'),
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: TikumColors.onColor,
+                  ),
+                )
+              : const TikumIcon(
+                  TikumIcons.create,
+                  key: ValueKey('create-icon'),
+                  size: 22,
+                  color: TikumColors.onColor,
+                ),
         ),
       );
     } else {

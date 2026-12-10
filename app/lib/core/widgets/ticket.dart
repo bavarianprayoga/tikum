@@ -2,10 +2,12 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
 import 'image.dart';
 import 'labels.dart';
+import 'motion_widgets.dart';
 import 'pressable.dart';
 
 /// Photo title colour (pure white on a darkened photo).
@@ -150,7 +152,12 @@ class _PerforationPainter extends CustomPainter {
 /// One hole per slot (max 10 holes; above 10 slots the holes fill
 /// proportionally). [minLabel] / [reservedLabel] are shown after a " · ",
 /// e.g. minLabel "min 4", reservedLabel "1 reserved".
-class TikumSlotMeter extends StatelessWidget {
+///
+/// When [filled] grows by one (same [max]), the newly filled hole is
+/// "punched": it shrinks to half and springs back over
+/// [TikumMotion.signature] while its fill comes in, and the count rolls.
+/// Each hole is a [ScaleTransition] keyed `slot-hole-<index>`.
+class TikumSlotMeter extends StatefulWidget {
   const TikumSlotMeter({
     super.key,
     required this.filled,
@@ -169,34 +176,107 @@ class TikumSlotMeter extends StatelessWidget {
   final bool showIcon;
 
   @override
+  State<TikumSlotMeter> createState() => _TikumSlotMeterState();
+}
+
+int _holeCount(int max) => max <= 0 ? 0 : math.min(max, 10);
+
+int _filledHoles(int filled, int max) => max <= 10
+    ? math.max(0, math.min(filled, _holeCount(max)))
+    : math.max(0, math.min((filled * 10 / max).round(), 10));
+
+class _TikumSlotMeterState extends State<TikumSlotMeter>
+    with SingleTickerProviderStateMixin {
+  static const _fill = Duration(milliseconds: 120);
+  static const _whole = AlwaysStoppedAnimation<double>(1);
+
+  late final AnimationController _punch = AnimationController(
+    vsync: this,
+    duration: TikumMotion.signature,
+    value: 1,
+  );
+
+  /// 1 → 0.5 → 1: a quick press, then the hole springs back.
+  late final Animation<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween<double>(
+        begin: 1,
+        end: 0.5,
+      ).chain(CurveTween(curve: TikumMotion.standard)),
+      weight: 30,
+    ),
+    TweenSequenceItem(
+      tween: Tween<double>(
+        begin: 0.5,
+        end: 1,
+      ).chain(CurveTween(curve: TikumMotion.enter)),
+      weight: 70,
+    ),
+  ]).animate(_punch);
+
+  /// The hole being punched.
+  int? _punched;
+
+  @override
+  void didUpdateWidget(TikumSlotMeter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.max != oldWidget.max || widget.filled != oldWidget.filled + 1) {
+      return;
+    }
+    final before = _filledHoles(oldWidget.filled, oldWidget.max);
+    final after = _filledHoles(widget.filled, widget.max);
+    if (after <= before || TikumMotion.reduced(context)) return;
+    _punched = after - 1;
+    _punch.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _punch.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final holes = max <= 0 ? 0 : math.min(max, 10);
-    final filledHoles = max <= 10
-        ? math.max(0, math.min(filled, holes))
-        : math.max(0, math.min((filled * 10 / max).round(), 10));
-    final holeSize = small ? 8.0 : 10.0;
-    final stroke = small ? 1.0 : 1.2;
+    final filled = widget.filled;
+    final max = widget.max;
+    final minLabel = widget.minLabel;
+    final reservedLabel = widget.reservedLabel;
+    final holes = _holeCount(max);
+    final filledHoles = _filledHoles(filled, max);
+    final holeSize = widget.small ? 8.0 : 10.0;
+    final stroke = widget.small ? 1.0 : 1.2;
+    final fill = TikumMotion.of(context, _fill);
     final muted = TikumText.mono11.copyWith(color: context.colors.inkMuted);
 
     final semantic = StringBuffer('$filled of $max spots taken');
     if (minLabel != null) semantic.write(', $minLabel');
     if (reservedLabel != null) semantic.write(', $reservedLabel');
 
-    final count = Text.rich(
-      TextSpan(
+    final hasRest = minLabel != null || reservedLabel != null;
+    Widget count({required bool bounded}) {
+      final rest = Text.rich(
+        TextSpan(
+          children: [
+            if (minLabel != null) TextSpan(text: ' · $minLabel', style: muted),
+            if (reservedLabel != null)
+              TextSpan(text: ' · $reservedLabel', style: muted),
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+      return Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          TextSpan(
-            text: '$filled/$max',
+          TikumCountTicker(
+            '$filled/$max',
             style: TikumText.mono11.copyWith(fontWeight: FontWeight.w500),
           ),
-          if (minLabel != null) TextSpan(text: ' · $minLabel', style: muted),
-          if (reservedLabel != null)
-            TextSpan(text: ' · $reservedLabel', style: muted),
+          if (hasRest) bounded ? Flexible(child: rest) : rest,
         ],
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
+      );
+    }
 
     return Semantics(
       label: semantic.toString(),
@@ -207,16 +287,28 @@ class TikumSlotMeter extends StatelessWidget {
         builder: (context, constraints) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (showIcon) ...[
+            if (widget.showIcon) ...[
               const TikumIcon(TikumIcons.user, size: 14),
               const SizedBox(width: 6),
             ],
             for (var i = 0; i < holes; i++) ...[
               if (i > 0) const SizedBox(width: 2),
-              _Hole(size: holeSize, stroke: stroke, filled: i < filledHoles),
+              ScaleTransition(
+                key: ValueKey('slot-hole-$i'),
+                scale: i == _punched ? _scale : _whole,
+                child: _Hole(
+                  size: holeSize,
+                  stroke: stroke,
+                  filled: i < filledHoles,
+                  duration: fill,
+                ),
+              ),
             ],
             const SizedBox(width: 6),
-            if (constraints.hasBoundedWidth) Flexible(child: count) else count,
+            if (constraints.hasBoundedWidth)
+              Flexible(child: count(bounded: true))
+            else
+              count(bounded: false),
           ],
         ),
       ),
@@ -225,15 +317,24 @@ class TikumSlotMeter extends StatelessWidget {
 }
 
 class _Hole extends StatelessWidget {
-  const _Hole({required this.size, required this.stroke, required this.filled});
+  const _Hole({
+    required this.size,
+    required this.stroke,
+    required this.filled,
+    required this.duration,
+  });
 
   final double size;
   final double stroke;
   final bool filled;
 
+  /// How long a fill change takes.
+  final Duration duration;
+
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return AnimatedContainer(
+      duration: duration,
       width: size,
       height: size,
       decoration: BoxDecoration(
@@ -730,6 +831,7 @@ class TikumSessionTicket extends StatelessWidget {
                               size: 10,
                               stroke: 1.2,
                               filled: i < filledHoles,
+                              duration: Duration.zero,
                             ),
                           ],
                         ],

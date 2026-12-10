@@ -1,5 +1,6 @@
 import 'package:add_2_calendar/add_2_calendar.dart' as cal;
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/copy_feedback.dart';
 import '../../core/format.dart';
 import '../../core/models/models.dart' show Session;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -277,80 +279,17 @@ Color _avatarColor(String userId) {
 
 // ---------------------------------------------------------------- actions
 
-/// Runs [action] and shows [message] as a toast, or the API error.
-Future<void> _run(
-  BuildContext context,
-  Future<Object?> Function() action,
-  String message, {
-  String? actionLabel,
-  VoidCallback? onAction,
-}) => runOnce(() async {
-  try {
-    await action();
-    if (!context.mounted) return;
-    showTikumToast(
-      context,
-      message,
-      actionLabel: actionLabel,
-      onAction: onAction,
-    );
-  } on TikumApiException catch (e) {
-    if (!context.mounted) return;
-    showTikumToast(context, e.message);
-  }
-});
-
 void _toast(BuildContext context, String message) =>
     showTikumToast(context, message);
 
-/// Join and Request to join confirm in [_JoinConfirmDialog] first. The page
-/// joins once it closes, so the outcome toasts on the page, like Block.
-Future<void> _openJoinConfirm(
-  BuildContext context,
-  SessionActions actions,
-  Session s,
-) async {
-  final confirmed = await showTikumDialog<bool>(
-    context,
-    builder: (_) => _JoinConfirmDialog(session: s),
-  );
-  if (confirmed != true || !context.mounted) return;
-  await _run(
-    context,
-    () => actions.join(s.id),
-    s.isRequestPrivacy ? 'Request sent' : 'You joined ${s.name}',
-  );
-}
-
-void _cancelRequest(BuildContext context, SessionActions actions, Session s) {
-  _run(context, () => actions.leave(s.id), 'Request cancelled');
-}
-
-void _accept(BuildContext context, SessionActions actions, Session s) {
-  final invitation = s.myInvitation;
-  if (invitation == null) return;
-  _run(
-    context,
-    () => actions.respondToInvitation(invitation.id, 'accepted', s.id),
-    'You joined ${s.name}',
-  );
-}
-
-void _decline(BuildContext context, SessionActions actions, Session s) {
-  final invitation = s.myInvitation;
-  if (invitation == null) return;
-  _run(
-    context,
-    () => actions.respondToInvitation(invitation.id, 'declined', s.id),
-    'Invitation declined',
-    actionLabel: 'Undo',
-    onAction: () {
-      // Undo re-opens the invitation.
-      actions
-          .respondToInvitation(invitation.id, 'pending', s.id)
-          .catchError((Object _) => s);
-    },
-  );
+/// Waits for the session's refetch after an action, so the page never shows
+/// the state from before it. A failed refetch keeps the old data.
+Future<void> _settled(WidgetRef ref, String sessionId) async {
+  try {
+    await ref.read(sessionProvider(sessionId).future);
+  } catch (_) {
+    // The page shows its error or the old data.
+  }
 }
 
 Future<void> _confirmLeave(BuildContext context, Session s) async {
@@ -402,6 +341,9 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
       await ref
           .read(sessionActionsProvider)
           .leave(widget.session.id, reason: reason);
+      // Busy until the page has the new state, so it never shows the old
+      // Leave bar after the dialog closes.
+      await _settled(ref, widget.session.id);
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on TikumApiException catch (e) {
@@ -438,7 +380,8 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
           : "You can join again before the deadline if there's space.",
       cancelLabel: 'Stay',
       confirmLabel: 'Leave',
-      onConfirm: _saving ? null : _submit,
+      onConfirm: _submit,
+      confirmBusy: _saving,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -599,25 +542,52 @@ class _SessionDetailBody extends ConsumerWidget {
 
     final hideDetails = v == _View.invited && _invitedByReschedule(s);
 
+    final middle = <Widget>[
+      TikumFeeSummary(
+        label: feeSummaryLabel(s),
+        amount: feeSummaryAmount(s),
+        detail: feeSummaryDetail(s),
+      ),
+      if (!hideDetails) ...[_participants(context, s, me?.id), _about(s)],
+    ];
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
-          ..._topNotices(context, s, v, replacement),
-          _ticket(context, s, v),
-          TikumFeeSummary(
-            label: feeSummaryLabel(s),
-            amount: feeSummaryAmount(s),
-            detail: feeSummaryDetail(s),
+          // The notice slots stay in the tree (keyed), so a notice grows in
+          // and folds away and the ticket moves smoothly.
+          Column(
+            key: const ValueKey('top-notices'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _NoticeSlot(
+                switchKey: v,
+                padding: const EdgeInsets.only(bottom: 14),
+                children: _topNotices(context, s, v, replacement),
+              ),
+              _ticket(context, s, v),
+            ],
           ),
-          if (!hideDetails) ...[_participants(context, s, me?.id), _about(s)],
-          ..._bottomNotices(
-            s,
-            v,
-            me?.attendedCount,
-            me?.attendanceRecordedCount,
+          ...middle.take(middle.length - 1),
+          Column(
+            key: const ValueKey('bottom-notices'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              middle.last,
+              _NoticeSlot(
+                switchKey: v,
+                padding: const EdgeInsets.only(top: 14),
+                children: _bottomNotices(
+                  s,
+                  v,
+                  me?.attendedCount,
+                  me?.attendanceRecordedCount,
+                ),
+              ),
+            ],
           ),
           if (!s.isHost)
             Align(
@@ -929,21 +899,209 @@ class _SessionDetailBody extends ConsumerWidget {
   }
 }
 
+// ---------------------------------------------------------------- notices
+
+/// The top or bottom notices. A new notice grows in (medium, enter) while it
+/// fades in (150 ms); a notice that goes folds away while it fades out, so
+/// what sits below moves smoothly. [padding] is the gap to the neighbour,
+/// only while there is a notice.
+class _NoticeSlot extends StatelessWidget {
+  const _NoticeSlot({
+    required this.switchKey,
+    required this.padding,
+    required this.children,
+  });
+
+  /// A change crossfades the notices.
+  final Object switchKey;
+  final EdgeInsets padding;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget child = children.isEmpty
+        ? const SizedBox(key: ValueKey('no-notice'), width: double.infinity)
+        : Padding(
+            key: ValueKey(switchKey),
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 14,
+              children: children,
+            ),
+          );
+    return TikumAnimatedSize(
+      duration: TikumMotion.of(context, TikumMotion.medium),
+      curve: TikumMotion.enter,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: TikumMotion.fadeOf(context, TikumMotion.short),
+        // Sized by the incoming notice only, so the size animation starts
+        // right away; the leaving one fades out under the clip.
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            for (final p in previous)
+              Positioned(top: 0, left: 0, right: 0, child: p),
+            ?current,
+          ],
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
 // ---------------------------------------------------------------- action bar
 
-class _SessionActionBar extends ConsumerWidget {
+/// The bottom bar. An action keeps its button busy until the session's
+/// refetch arrives, then the bar for the new state fades through (out
+/// 100 ms, in 200 ms).
+class _SessionActionBar extends ConsumerStatefulWidget {
   const _SessionActionBar({required this.session});
 
   final Session session;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = session;
+  ConsumerState<_SessionActionBar> createState() => _SessionActionBarState();
+}
+
+class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
+  static const _fadeIn = Duration(milliseconds: 200);
+  static const _fadeOut = Duration(milliseconds: 100);
+
+  /// The running action's button, and the view it was tapped in.
+  ({_View view, bool primary})? _busy;
+
+  /// Runs [action], waits for the refetch, then toasts [message] (or the API
+  /// error). [haptic]: a light tap once the user has joined.
+  Future<void> _act(
+    bool primary,
+    Future<Session> Function() action,
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+    bool haptic = false,
+  }) => runOnce(() async {
+    final s = widget.session;
+    setState(() => _busy = (view: _viewOf(s), primary: primary));
+    try {
+      final result = await action();
+      await _settled(ref, s.id);
+      if (!mounted) return;
+      if (haptic && result.isJoined) HapticFeedback.lightImpact();
+      showTikumToast(
+        context,
+        message,
+        actionLabel: actionLabel,
+        onAction: onAction,
+      );
+    } on TikumApiException catch (e) {
+      await _settled(ref, s.id);
+      if (!mounted) return;
+      showTikumToast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  });
+
+  /// Join and Request to join confirm in [_JoinConfirmDialog] first. The
+  /// page joins once it closes, so the outcome toasts on the page.
+  Future<void> _join(SessionActions actions, Session s) async {
+    final confirmed = await showTikumDialog<bool>(
+      context,
+      builder: (_) => _JoinConfirmDialog(session: s),
+    );
+    if (confirmed != true || !mounted) return;
+    await _act(
+      true,
+      () => actions.join(s.id),
+      s.isRequestPrivacy ? 'Request sent' : 'You joined ${s.name}',
+      haptic: true,
+    );
+  }
+
+  void _cancelRequest(SessionActions actions, Session s) {
+    _act(true, () => actions.leave(s.id), 'Request cancelled');
+  }
+
+  void _accept(SessionActions actions, Session s) {
+    final invitation = s.myInvitation;
+    if (invitation == null) return;
+    _act(
+      true,
+      () => actions.respondToInvitation(invitation.id, 'accepted', s.id),
+      'You joined ${s.name}',
+      haptic: true,
+    );
+  }
+
+  void _decline(SessionActions actions, Session s) {
+    final invitation = s.myInvitation;
+    if (invitation == null) return;
+    _act(
+      false,
+      () => actions.respondToInvitation(invitation.id, 'declined', s.id),
+      'Invitation declined',
+      actionLabel: 'Undo',
+      onAction: () {
+        // Undo re-opens the invitation.
+        actions
+            .respondToInvitation(invitation.id, 'pending', s.id)
+            .catchError((Object _) => s);
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final view = _viewOf(widget.session);
+    final busy = _busy?.view == view ? _busy : null;
+    final key = ValueKey(view);
+    return AnimatedSwitcher(
+      duration: TikumMotion.fadeOf(context, _fadeIn),
+      reverseDuration: TikumMotion.fadeOf(context, _fadeOut),
+      switchInCurve: TikumMotion.enter,
+      switchOutCurve: TikumMotion.exit,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.bottomCenter,
+        children: [...previous, ?current],
+      ),
+      transitionBuilder: (child, animation) {
+        // The leaving bar takes no taps.
+        final leaving = child.key != key;
+        return FadeTransition(
+          opacity: animation,
+          child: IgnorePointer(
+            ignoring: leaving,
+            child: ExcludeSemantics(excluding: leaving, child: child),
+          ),
+        );
+      },
+      child: KeyedSubtree(
+        key: key,
+        child: _bar(
+          context,
+          view,
+          primaryBusy: busy?.primary == true,
+          secondaryBusy: busy?.primary == false,
+        ),
+      ),
+    );
+  }
+
+  Widget _bar(
+    BuildContext context,
+    _View view, {
+    required bool primaryBusy,
+    required bool secondaryBusy,
+  }) {
+    final s = widget.session;
     final actions = ref.read(sessionActionsProvider);
     void chat() => openSessionChat(context, ref, s.id);
     void contactHost() => openDirectChat(context, ref, s.host.id);
 
-    switch (_viewOf(s)) {
+    switch (view) {
       case _View.host:
         return TikumActionBar(
           secondaryLabel: 'Chat',
@@ -991,16 +1149,17 @@ class _SessionActionBar extends ConsumerWidget {
       case _View.requested:
         return TikumActionBar(
           primaryLabel: 'Cancel request',
-          onPrimary: s.canLeave
-              ? () => _cancelRequest(context, actions, s)
-              : null,
+          onPrimary: s.canLeave ? () => _cancelRequest(actions, s) : null,
+          primaryBusy: primaryBusy,
         );
       case _View.invited:
         return TikumActionBar(
           secondaryLabel: 'Decline',
-          onSecondary: () => _decline(context, actions, s),
+          onSecondary: () => _decline(actions, s),
           primaryLabel: 'Accept & join',
-          onPrimary: () => _accept(context, actions, s),
+          onPrimary: () => _accept(actions, s),
+          primaryBusy: primaryBusy,
+          secondaryBusy: secondaryBusy,
         );
       case _View.invitationExpired:
       case _View.rejected:
@@ -1015,7 +1174,8 @@ class _SessionActionBar extends ConsumerWidget {
           primaryLabel: s.isRequestPrivacy
               ? 'Request to join'
               : joinButtonLabel(s),
-          onPrimary: () => _openJoinConfirm(context, actions, s),
+          onPrimary: () => _join(actions, s),
+          primaryBusy: primaryBusy,
         );
       case _View.closed:
         return const TikumActionBar(

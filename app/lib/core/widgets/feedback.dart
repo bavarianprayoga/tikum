@@ -39,6 +39,7 @@ class TikumDialog extends StatelessWidget {
     this.child,
     this.tertiaryLabel,
     this.onTertiary,
+    this.confirmBusy = false,
   });
 
   final String title, confirmLabel, cancelLabel;
@@ -46,6 +47,9 @@ class TikumDialog extends StatelessWidget {
   final VoidCallback? onConfirm, onCancel, onTertiary;
   final TikumButtonVariant confirmVariant;
   final Widget? child;
+
+  /// Shows the confirm action running ([TikumButton.busy]).
+  final bool confirmBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -101,6 +105,7 @@ class TikumDialog extends StatelessWidget {
                               label: confirmLabel,
                               variant: confirmVariant,
                               onPressed: onConfirm,
+                              busy: confirmBusy,
                             ),
                           ),
                         ],
@@ -755,12 +760,17 @@ class TikumActionBar extends StatelessWidget {
     this.primaryVariant = TikumButtonVariant.primary,
     this.secondaryLabel,
     this.onSecondary,
+    this.primaryBusy = false,
+    this.secondaryBusy = false,
   });
 
   final String primaryLabel;
   final String? secondaryLabel;
   final VoidCallback? onPrimary, onSecondary;
   final TikumButtonVariant primaryVariant;
+
+  /// Shows that button's action running ([TikumButton.busy]).
+  final bool primaryBusy, secondaryBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -782,6 +792,7 @@ class TikumActionBar extends StatelessWidget {
                   label: secondaryLabel!,
                   variant: TikumButtonVariant.secondary,
                   onPressed: onSecondary,
+                  busy: secondaryBusy,
                 ),
               ),
               const SizedBox(width: 12),
@@ -791,6 +802,7 @@ class TikumActionBar extends StatelessWidget {
                 label: primaryLabel,
                 variant: primaryVariant,
                 onPressed: onPrimary,
+                busy: primaryBusy,
               ),
             ),
           ],

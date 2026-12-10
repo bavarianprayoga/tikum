@@ -360,7 +360,7 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
 }
 
 /// Top bar + tab bar around the five tab screens.
-class _AppShell extends ConsumerWidget {
+class _AppShell extends ConsumerStatefulWidget {
   const _AppShell({required this.navigationShell, required this.location});
 
   final StatefulNavigationShell navigationShell;
@@ -368,13 +368,22 @@ class _AppShell extends ConsumerWidget {
   /// Current path, e.g. "/discover/category/sports".
   final String location;
 
+  @override
+  ConsumerState<_AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<_AppShell> {
+  /// The Create tab's drafts are loading: its "+" shows a spinner.
+  var _openingCreate = false;
+
   String? get _categorySlug {
+    final location = widget.location;
     if (!location.startsWith(_categoryPrefix)) return null;
     final slug = location.substring(_categoryPrefix.length).split('/').first;
     return slug.isEmpty ? null : slug;
   }
 
-  String _categoryName(WidgetRef ref, String slug) {
+  String _categoryName(String slug) {
     final categories = ref.watch(categoriesProvider);
     if (categories.hasValue) {
       for (final c in categories.requireValue) {
@@ -384,8 +393,25 @@ class _AppShell extends ConsumerWidget {
     return slug;
   }
 
+  void _createOpened() {
+    if (mounted && _openingCreate) setState(() => _openingCreate = false);
+  }
+
+  Future<void> _openCreate() async {
+    // showCreateEntry's runOnce already stops a second sheet; this only
+    // keeps a second tap from clearing the first tap's spinner.
+    if (_openingCreate) return;
+    setState(() => _openingCreate = true);
+    try {
+      await showCreateEntry(context, ref, onLoaded: _createOpened);
+    } finally {
+      _createOpened();
+    }
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final navigationShell = widget.navigationShell;
     final index = navigationShell.currentIndex;
     final meAsync = ref.watch(meProvider);
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
@@ -393,7 +419,7 @@ class _AppShell extends ConsumerWidget {
 
     final String title = switch (index) {
       0 => me == null ? 'Home' : greeting(me.firstName),
-      1 => slug == null ? 'Discover' : _categoryName(ref, slug),
+      1 => slug == null ? 'Discover' : _categoryName(slug),
       2 => 'Create',
       3 => 'Social',
       _ => 'Sessions',
@@ -410,7 +436,8 @@ class _AppShell extends ConsumerWidget {
             : null,
         onProfile: index == 0 ? () => context.push('/profile') : null,
         onBack: slug == null ? null : () => context.go('/discover'),
-        onPast: index == 4
+        // No Past pill when there is nothing before today.
+        onPast: index == 4 && ref.watch(hasPastSessionsProvider)
             ? () => ref.read(showPastProvider.notifier).toggle()
             : null,
         pastSelected: index == 4 && ref.watch(showPastProvider),
@@ -418,9 +445,10 @@ class _AppShell extends ConsumerWidget {
       body: navigationShell,
       bottomNavigationBar: TikumTabBar(
         currentIndex: index,
+        createBusy: _openingCreate,
         onTap: (i) {
           if (i == 2) {
-            showCreateEntry(context, ref);
+            _openCreate();
             return;
           }
           navigationShell.goBranch(i, initialLocation: i == index);

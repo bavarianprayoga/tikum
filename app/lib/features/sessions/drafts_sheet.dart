@@ -12,8 +12,14 @@ import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/labels.dart';
 
 /// The Create tab (Figma 6j): a sheet with "New session" and the drafts, or
-/// the create form directly when there are no drafts.
-Future<void> showCreateEntry(BuildContext context, WidgetRef ref) async {
+/// the create form directly when there are no drafts. [onLoaded] runs once
+/// the drafts have loaded (or failed to), just before the sheet or form
+/// opens.
+Future<void> showCreateEntry(
+  BuildContext context,
+  WidgetRef ref, {
+  VoidCallback? onLoaded,
+}) async {
   final router = GoRouter.of(context);
   var drafts = const <Session>[];
   // A second tap on the tab while the drafts load would open a second
@@ -25,6 +31,7 @@ Future<void> showCreateEntry(BuildContext context, WidgetRef ref) async {
       // Opens the form, as with no drafts.
     }
   });
+  onLoaded?.call();
   if (!first || !context.mounted) return;
   if (drafts.isEmpty) {
     router.push('/create/new');

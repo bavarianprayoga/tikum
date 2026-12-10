@@ -9,6 +9,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import 'browse_session_card.dart';
+import 'discover_screen.dart' show KeepPreviousResults;
 import 'filter_sheet.dart';
 
 /// 5b Category (one screen per category; the shell top bar shows its name
@@ -160,11 +161,10 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          result.when(
-            // Reloads when the location arrives: keep the results meanwhile.
-            skipLoadingOnReload: true,
-            loading: () => const BrowseLoading(),
-            error: (error, _) => TikumEmptyState(
+          KeepPreviousResults(
+            queryKey: _query.copyWith(categoryId: categoryId),
+            result: result,
+            error: (error) => TikumEmptyState(
               icon: TikumIcons.alert,
               title: "Couldn't load sessions",
               body: searchErrorBody(error),

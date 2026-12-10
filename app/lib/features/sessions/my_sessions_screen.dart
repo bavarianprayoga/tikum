@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/clock.dart';
 import '../../core/format.dart';
 import '../../core/models/session.dart';
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/feedback.dart';
@@ -24,6 +25,15 @@ class ShowPastNotifier extends Notifier<bool> {
 final showPastProvider = NotifierProvider<ShowPastNotifier, bool>(
   ShowPastNotifier.new,
 );
+
+/// Whether I have a session before today (Jakarta day): the Past pill only
+/// shows when there is something to unfold. False while loading.
+final hasPastSessionsProvider = Provider<bool>((ref) {
+  final list = ref.watch(mySessionsProvider).value;
+  if (list == null) return false;
+  final today = jakartaDay(tikumNow());
+  return list.any((s) => jakartaDay(s.startTime).isBefore(today));
+});
 
 /// Row status from the session's state and the sample clock.
 TikumListStatus listStatusOf(Session s) {
@@ -49,13 +59,79 @@ String? listNoteOf(Session s) {
 
 /// 8a / 8b / 8c Sessions tab: my joined and hosted sessions grouped by
 /// Jakarta day.
-class MySessionsScreen extends ConsumerWidget {
+///
+/// The list is centred on the first upcoming day (Today), so turning Past
+/// on builds the past days upward above it without moving Today, then
+/// scrolls up just enough to show the most recent past day. Turning it off
+/// scrolls back to Today before the past days go.
+class MySessionsScreen extends ConsumerStatefulWidget {
   const MySessionsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MySessionsScreen> createState() => _MySessionsScreenState();
+}
+
+class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
+  final _controller = ScrollController();
+  final _centerKey = GlobalKey(debugLabel: 'sessions-center');
+  final _recentPastKey = GlobalKey(debugLabel: 'sessions-recent-past');
+
+  /// Past days are built (also while scrolling back to Today after the
+  /// pill was turned off).
+  late bool _pastVisible = ref.read(showPastProvider);
+
+  /// Bumped on every toggle, so a stale scroll's end changes nothing.
+  var _pastGeneration = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _pastChanged(bool on) {
+    final generation = ++_pastGeneration;
+    if (on) {
+      setState(() => _pastVisible = true);
+      // After the past days are laid out above Today.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || generation != _pastGeneration) return;
+        final target = _recentPastKey.currentContext;
+        if (target == null) return;
+        Scrollable.ensureVisible(
+          target,
+          duration: TikumMotion.of(context, TikumMotion.medium),
+          curve: TikumMotion.enter,
+        );
+      });
+    } else {
+      _hidePast(generation);
+    }
+  }
+
+  Future<void> _hidePast(int generation) async {
+    if (_controller.hasClients && _controller.position.pixels < 0) {
+      final duration = TikumMotion.exitOf(context, TikumMotion.medium);
+      if (duration == Duration.zero) {
+        _controller.jumpTo(0);
+      } else {
+        await _controller.animateTo(
+          0,
+          duration: duration,
+          curve: TikumMotion.exit,
+        );
+      }
+    }
+    if (!mounted || generation != _pastGeneration) return;
+    setState(() => _pastVisible = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<bool>(showPastProvider, (previous, next) {
+      if (previous != next) _pastChanged(next);
+    });
     final sessions = ref.watch(mySessionsProvider);
-    final showPast = ref.watch(showPastProvider);
 
     return sessions.when(
       loading: () => const BrowseLoading(layout: BrowseLoadingLayout.rows),
@@ -79,16 +155,9 @@ class MySessionsScreen extends ConsumerWidget {
             target.add(_DayGroup(day, s.startTime, [s]));
           }
         }
+        final showPast = _pastVisible && past.isNotEmpty;
 
-        final children = <Widget>[
-          if (showPast && past.isNotEmpty) ...[
-            for (final g in past) _GroupView(g),
-            const TikumDivider(),
-          ],
-          for (final g in upcoming) _GroupView(g),
-        ];
-
-        if (children.isEmpty) {
+        if (upcoming.isEmpty && !showPast) {
           return const Center(
             child: TikumEmptyState(
               icon: TikumIcons.sessions,
@@ -98,15 +167,46 @@ class MySessionsScreen extends ConsumerWidget {
           );
         }
 
+        // Before the centre the list grows upward: its first child sits
+        // right above Today. Most recent day first, after the divider.
+        final pastChildren = <Widget>[
+          if (showPast) ...[
+            const Padding(
+              padding: EdgeInsets.only(bottom: 14),
+              child: TikumDivider(),
+            ),
+            for (var i = past.length - 1; i >= 0; i--)
+              Padding(
+                key: i == past.length - 1 ? _recentPastKey : null,
+                padding: const EdgeInsets.only(bottom: 22),
+                child: _GroupView(past[i]),
+              ),
+          ],
+        ];
+
         // Pull to refresh (architecture.md § Data freshness).
         return RefreshIndicator(
           onRefresh: () => ref.refresh(mySessionsProvider.future),
-          child: ListView.separated(
+          child: CustomScrollView(
+            controller: _controller,
+            center: _centerKey,
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            itemCount: children.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 22),
-            itemBuilder: (context, index) => children[index],
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverList.list(children: pastChildren),
+              ),
+              SliverPadding(
+                key: _centerKey,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                sliver: SliverList.separated(
+                  itemCount: upcoming.length,
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: 22),
+                  itemBuilder: (context, index) => _GroupView(upcoming[index]),
+                ),
+              ),
+            ],
           ),
         );
       },
