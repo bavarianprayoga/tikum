@@ -1593,11 +1593,8 @@ void main() {
       expect(tika.unreadCount, 0);
       expect(await container.read(unreadChatsCountProvider.future), 4);
 
+      // send doesn't refresh: the chat's outbox does (chat_attach_test.dart).
       final sent = await actions.send('c-dm-tika', 'Yes, see you there!');
-      final after = await container.read(
-        chatMessagesProvider('c-dm-tika').future,
-      );
-      expect(after.last.id, sent.id);
       await actions.unsend('c-dm-tika', sent.id);
       expect(
         (await container.read(chatMessagesProvider('c-dm-tika').future))
