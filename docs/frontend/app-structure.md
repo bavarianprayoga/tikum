@@ -185,12 +185,14 @@ Data: [social.md](../backend/api/social.md).
 
 ## Settings
 
+A row with choices (Text size, Theme, Who can message me) opens a sheet of options. Tapping one saves it and closes the sheet; a swipe down or a tap outside keeps the current one.
+
 | Section | Contents |
 | --- | --- |
 | Account | Email, Change password |
 | Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). When location is off, its centre is the origin for distance and for popular sessions nearby. Picked on a map (`/settings/home-area`): the user moves the map under the pin, searches a place or uses the current location, and the kecamatan of the nearest area (`GET /areas/nearby`) is saved. The point itself isn't saved. |
 | Push notifications | Session updates, Reminders, Messages, Invitations & friend requests, Recommendations ([me.md § Notification settings](../backend/api/me.md#notification-settings)) |
-| Display | Text size, Theme. Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark. |
+| Display | Text size, Theme. Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark. Onboarding's Display step sets them too. |
 | Privacy & safety | Who can message me, Blocked users (Unblock) |
 | About | Help & feedback, Terms & privacy policy |
 | | Log out, Delete account ([me.md § DELETE /me](../backend/api/me.md#delete-me)) |
@@ -200,7 +202,13 @@ Data: [social.md](../backend/api/social.md).
 - **Log in:** email and password. **Sign up:** name, username, email and password. Both offer Continue with Google.
 - **Forgot password?** on Log in opens Reset password (1d): an email field and Send reset link, with the line "Open the link on this phone." Sending goes back to Log in with the toast "Reset link sent. Check your email." (1e).
 - **Set new password** opens when the email's link opens the app: New password and Confirm new password, with the sign-up rule. Update password signs in and goes to Home. An expired or used link opens 1d instead, with "That link expired or was already used", to send a new one ([architecture.md § Authentication](architecture.md#authentication)).
-- **Choose interests** follows sign-up. It can be skipped, and interests can be changed later in Edit profile.
+- **Onboarding** follows sign-up, one step per page with dots at the top. Each step has Skip, and everything can be changed later in Settings (interests in Edit profile).
+  1. **Choose interests** ("What are you into?"). Continue or Skip creates the profile with `POST /me`; the steps after it save as they're left. Back from a later step returns here, and Continue then saves the interests with `PATCH /me`.
+  2. **Location** ("Where are you?"): Use my live location (Continue asks for the location permission and reads the position; without one it stays, with "Couldn't get your location") or Set my area myself, which shows a search over the kecamatan list at once ([`GET /areas/districts`](../backend/api/reference-data.md#get-areasdistricts)). The picked one shows with Change, and Continue saves it as the Home area (`PATCH /me`).
+  3. **Notifications** ("Stay in the loop"): the Settings toggles, starting from a new profile's defaults. Continue saves the changed ones (`PUT /me/notification-settings`) and, when any is on, asks for the notification permission. Skip keeps the defaults and doesn't ask.
+  4. **Display** ("Make it comfortable"): Theme (Dark, Light, Same as device) and Text size (Small to Extra large), applied as they're tapped. Get started (or Skip) goes to Home.
+
+  The Home banner's Choose interests opens step 1 alone, where Continue saves and goes back.
 - **Choose a username** comes before Choose interests on a Google sign-up, which has no username yet. It can't be skipped; Continue checks the rule ([me.md § POST /me](../backend/api/me.md#post-me)), and Back on Choose interests returns to it. A username `POST /me` refuses (taken or invalid) brings the user back to this step with the error, after an email sign-up too.
 - **Invite link while logged out:** Log in or Sign up first (there is no guest view), then the session page. After Sign up, Choose interests comes first. Without Tikum installed, the link opens the Play Store, and the person taps the link again after installing ([architecture.md § Invite links and deep links](architecture.md#invite-links-and-deep-links)).
 
