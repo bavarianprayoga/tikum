@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' show RefreshIndicator, Scaffold;
+import 'package:tikum/core/api/push.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
@@ -22,6 +23,10 @@ class _RecordingTransport implements ApiTransport {
   final SampleBackend _backend;
   final paths = <String>[];
 
+  /// The `status` of each GET /friends: null (friends), `incoming` or
+  /// `outgoing`.
+  final friendStatuses = <String?>[];
+
   @override
   Future<Object?> request(
     String method,
@@ -29,12 +34,41 @@ class _RecordingTransport implements ApiTransport {
     Map<String, String>? query,
     Object? body,
   }) {
-    if (method == 'GET') paths.add(path);
+    if (method == 'GET') {
+      paths.add(path);
+      if (path == '/friends') friendStatuses.add(query?['status']);
+    }
     return _backend.handle(method, path, query: query, body: body);
   }
+
+  /// How often each friend list has loaded: friends, requests to me,
+  /// requests I sent.
+  (int, int, int) get friendLoads => (
+    friendStatuses.where((s) => s == null).length,
+    friendStatuses.where((s) => s == 'incoming').length,
+    friendStatuses.where((s) => s == 'outgoing').length,
+  );
 }
 
-Future<_RecordingTransport> _pumpHome(WidgetTester tester) async {
+/// Hands the test the `show` callback main.dart passes to
+/// [PushService.start].
+class _FakePush implements PushService {
+  late void Function(PushMessage message) show;
+
+  @override
+  Future<void> start({
+    required void Function(String location) open,
+    required void Function(PushMessage message) show,
+  }) async => this.show = show;
+
+  @override
+  Future<void> stop() async {}
+}
+
+Future<_RecordingTransport> _pumpHome(
+  WidgetTester tester, {
+  PushService? push,
+}) async {
   tester.view.physicalSize = const Size(1236, 2751);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
@@ -51,6 +85,7 @@ Future<_RecordingTransport> _pumpHome(WidgetTester tester) async {
           () => AuthNotifier(const AuthState(signedIn: true)),
         ),
         fixedLocation(),
+        if (push != null) pushServiceProvider.overrideWithValue(push),
       ],
       child: const TikumApp(),
     ),
@@ -118,6 +153,68 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_homeLoads(transport), 2);
+  });
+
+  // The other person accepts or declines from their own phone, so Social →
+  // Friends loads friends, requests to me and requests I sent again.
+  group('Social → Friends', () {
+    Future<_RecordingTransport> openFriends(
+      WidgetTester tester, {
+      PushService? push,
+    }) async {
+      final transport = await _pumpHome(tester, push: push);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TikumTabBar),
+          matching: find.text('Social'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Friends'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sent requests · 1'), findsOneWidget);
+      return transport;
+    }
+
+    void expectReloaded(_RecordingTransport t, (int, int, int) before) {
+      final (friends, requests, sent) = before;
+      expect(t.friendLoads, (friends + 1, requests + 1, sent + 1));
+    }
+
+    testWidgets('loads the friend lists again when pulled down', (
+      tester,
+    ) async {
+      final transport = await openFriends(tester);
+      final before = transport.friendLoads;
+      await _pullDown(tester);
+      expectReloaded(transport, before);
+    });
+
+    testWidgets('loads them again when the app returns to the foreground', (
+      tester,
+    ) async {
+      final transport = await openFriends(tester);
+      final before = transport.friendLoads;
+      _resume(tester);
+      await tester.pumpAndSettle();
+      expectReloaded(transport, before);
+    });
+
+    testWidgets('loads them again when a friend_accepted push arrives', (
+      tester,
+    ) async {
+      final push = _FakePush();
+      final transport = await openFriends(tester, push: push);
+      final before = transport.friendLoads;
+      push.show(
+        const PushMessage(
+          title: 'Lina accepted your friend request',
+          data: {'type': 'friend_accepted'},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expectReloaded(transport, before);
+    });
   });
 
   // BB-01-08: the Discover lists load again too.
