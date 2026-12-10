@@ -4,8 +4,10 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/format.dart';
+import '../../core/links.dart';
 import '../../core/models/models.dart'
     show ChatMessage, ChatRoom, MessageAttachment, NewAttachment, Session;
 import '../../core/api/chat_live.dart';
@@ -21,6 +23,7 @@ import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../participants/participant_avatars.dart';
 import '../users/report_sheet.dart';
+import 'session_link_preview.dart';
 
 const _white = Color(0xFFFFFFFF);
 const _black40 = Color(0x66000000);
@@ -723,6 +726,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// Not on screen when the chat opened: sent here or just arrived.
   bool _isNew(String id) => !(_initialIds?.contains(id) ?? true);
 
+  /// An invite link opens the session here; any other address opens in
+  /// the browser (or the app Android picks for it).
+  void _openLink(Uri uri) {
+    final id = inviteLinkSessionId(uri);
+    if (id != null) {
+      context.push('/session/$id');
+      return;
+    }
+    unawaited(_launch(uri));
+  }
+
+  Future<void> _launch(Uri uri) async {
+    final opened = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    ).catchError((Object _) => false);
+    if (!opened && mounted) showTikumToast(context, "Couldn't open the link");
+  }
+
+  /// The session card under a message with an invite link (the first one
+  /// in [text]).
+  Widget? _linkPreview(String messageId, String text) {
+    for (final link in findLinks(text)) {
+      final id = inviteLinkSessionId(link.uri);
+      if (id != null) {
+        return SessionLinkPreview(id, heroSurface: 'chat-$messageId');
+      }
+    }
+    return null;
+  }
+
   Widget _message(ChatRoom room, ChatMessage m) {
     final key = _isNew(m.id) ? null : ValueKey(m.id);
     final Widget row;
@@ -745,6 +779,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ? null
             : (i) => context.push('/chat/${widget.chatId}/media/${m.id}/$i'),
         onLongPress: () => _openMessageSheet(room, m),
+        onLinkTap: _openLink,
+        linkPreview: m.hasText ? _linkPreview(m.id, m.text) : null,
       );
     }
     return _row(m.id, row);
@@ -773,6 +809,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         onMediaTap: o.isFailed ? (_) => _openOutgoingSheet(o) : null,
         onTap: o.isFailed ? open : null,
         onLongPress: open,
+        onLinkTap: _openLink,
+        linkPreview: _linkPreview(o.id, o.text),
       ),
     );
   }

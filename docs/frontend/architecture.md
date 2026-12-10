@@ -167,6 +167,7 @@ An invite link opens the session page and follows the session's privacy ([partic
 | Opening the app | The browser opens the API's `/s/{id}` page, with an "Open in Tikum" button (`intent://app/s/{id}#Intent;scheme=tikum;package=com.tikum.tikum;end`) that a second intent filter, `tikum://app/s/`, takes. Without the app, Chrome opens its Play Store listing. No deferred deep linking: after installing, the person taps the link again. The page shows nothing about the session. |
 | Logged out | Keep the pending link, run log in or sign-up and onboarding, then open it. |
 | Routing | `go_router` route `/s/:id` redirects to `/session/:id`, which calls `GET /v1/sessions/{id}`. |
+| In a chat | `inviteLinkSessionId` (`core/format.dart`) recognises a link with the same scheme, host and port as `inviteLink`, plus the path `/s/{id}`. Tapping it pushes `/session/{id}` without leaving the app. The card under the message comes from `sessionProvider`, the same `GET /v1/sessions/{id}`. Other addresses go to `url_launcher` (`LaunchMode.externalApplication`). |
 
 `/s/{id}` is the API's only route outside the `/v1` prefix (`app.setup.ts`). Opening links straight in the app needs the page and `assetlinks.json` on a host that is public on port 443, such as a domain, which would also keep the Tailscale machine name out of shared links.
 

@@ -9,8 +9,31 @@ import 'models/session.dart';
 /// The invite link of [session]; the id keeps it unique and stable when
 /// the session is renamed. Against the API it's on the API's own host, which
 /// serves the page behind it (architecture.md § Invite links and deep links).
-String inviteLink(Session session) =>
-    '${Env.live ? Env.apiUrl : 'https://tikum.app'}/s/${session.id}';
+String inviteLink(Session session) => '$_inviteOrigin/s/${session.id}';
+
+String get _inviteOrigin => Env.live ? Env.apiUrl : 'https://tikum.app';
+
+/// The session id in an [inviteLink], or null when [uri] is any other
+/// address (another host or port, or another path).
+String? inviteLinkSessionId(Uri uri) {
+  final origin = Uri.parse(_inviteOrigin);
+  if (uri.scheme != origin.scheme ||
+      uri.host.toLowerCase() != origin.host.toLowerCase() ||
+      uri.port != origin.port) {
+    return null;
+  }
+  List<String> parts(Uri u) => [
+    for (final s in u.pathSegments)
+      if (s.isNotEmpty) s,
+  ];
+  final base = parts(origin);
+  final path = parts(uri);
+  if (path.length != base.length + 2 || path[base.length] != 's') return null;
+  for (var i = 0; i < base.length; i++) {
+    if (path[i] != base[i]) return null;
+  }
+  return path.last;
+}
 
 const List<String> _weekdays = [
   'Mon',
