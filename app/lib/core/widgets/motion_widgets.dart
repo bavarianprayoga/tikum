@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../motion.dart';
@@ -12,10 +13,14 @@ class TikumCollapsible extends StatelessWidget {
     super.key,
     required this.collapsed,
     required this.child,
+    this.onEnd,
   });
 
   final bool collapsed;
   final Widget child;
+
+  /// Called when a fold or a grow finishes.
+  final VoidCallback? onEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +38,7 @@ class TikumCollapsible extends StatelessWidget {
                 ? TikumMotion.exitOf(context, TikumMotion.medium)
                 : TikumMotion.of(context, TikumMotion.medium),
             curve: collapsed ? TikumMotion.exit : TikumMotion.enter,
+            onEnd: onEnd,
             child: child,
             builder: (context, factor, child) => ClipRect(
               child: Align(
@@ -123,5 +129,436 @@ class TikumStaggeredFadeIn extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// A column of keyed children that animates its changes.
+///
+/// A child whose key disappears stays on screen (same element, same State)
+/// for [removeHold], then folds away with [TikumCollapsible]'s timing. A new
+/// key grows in. A key whose index changed slides from where it was (FLIP,
+/// medium, enter). Under reduced motion the hold is kept, so a confirmation
+/// stays readable, but every fold, grow and slide is instant.
+class TikumAnimatedColumn extends StatefulWidget {
+  const TikumAnimatedColumn({
+    super.key,
+    required this.children,
+    this.removeHold = Duration.zero,
+    this.crossAxisAlignment = CrossAxisAlignment.stretch,
+  });
+
+  /// Every child must have a non-null, unique [Key].
+  final List<Widget> children;
+
+  /// How long a removed child stays fully visible before it folds.
+  final Duration removeHold;
+
+  final CrossAxisAlignment crossAxisAlignment;
+
+  @override
+  State<TikumAnimatedColumn> createState() => _TikumAnimatedColumnState();
+}
+
+class _TikumAnimatedColumnState extends State<TikumAnimatedColumn>
+    with TickerProviderStateMixin {
+  List<_SlotData> _slots = [];
+
+  /// Visual positions from before a reorder, read again after the next
+  /// layout to start the slides.
+  Map<Key, Offset>? _pendingFrom;
+
+  @override
+  void initState() {
+    super.initState();
+    _assertKeys();
+    _slots = [
+      for (final c in widget.children) _SlotData(c.key!, c, _Mover(this)),
+    ];
+  }
+
+  @override
+  void didUpdateWidget(TikumAnimatedColumn oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _assertKeys();
+    final reduced = TikumMotion.reduced(context);
+    final before = reduced ? null : _positions();
+    final oldIndex = {for (var i = 0; i < _slots.length; i++) _slots[i].key: i};
+    _sync(grow: !reduced);
+    if (before == null) return;
+    final from = <Key, Offset>{};
+    for (var i = 0; i < _slots.length; i++) {
+      final key = _slots[i].key;
+      final was = oldIndex[key];
+      final pos = before[key];
+      if (was != null && was != i && pos != null) from[key] = pos;
+    }
+    if (from.isEmpty) return;
+    _pendingFrom = from;
+    // Make sure the host lays out this frame so the slides start before
+    // the new order is painted.
+    context.findRenderObject()?.markNeedsLayout();
+  }
+
+  @override
+  void dispose() {
+    for (final s in _slots) {
+      s.hold?.dispose();
+      s.mover.controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _assertKeys() {
+    assert(
+      widget.children.every((c) => c.key != null),
+      'Every TikumAnimatedColumn child needs a Key.',
+    );
+    assert(
+      widget.children.map((c) => c.key).toSet().length ==
+          widget.children.length,
+      'TikumAnimatedColumn children need unique keys.',
+    );
+  }
+
+  /// Merges the new children into the slots. Leaving slots stay right after
+  /// the kept slot that preceded them.
+  void _sync({required bool grow}) {
+    final byKey = {for (final s in _slots) s.key: s};
+    final newKeys = {for (final c in widget.children) c.key!};
+    final leading = <_SlotData>[];
+    final after = <Key, List<_SlotData>>{};
+    Key? anchor;
+    for (final s in _slots) {
+      if (newKeys.contains(s.key)) {
+        anchor = s.key;
+      } else if (_leave(s)) {
+        (anchor == null ? leading : after.putIfAbsent(anchor, () => [])).add(s);
+      }
+    }
+    final next = <_SlotData>[...leading];
+    for (final c in widget.children) {
+      final key = c.key!;
+      final s = byKey[key];
+      if (s == null) {
+        next.add(_SlotData(key, c, _Mover(this), grow: grow));
+      } else {
+        s.child = c;
+        if (s.leaving) _revive(s);
+        next.add(s);
+      }
+      next.addAll(after[key] ?? const []);
+    }
+    for (final s in _slots) {
+      if (!next.contains(s)) _disposeLater(s);
+    }
+    _slots = next;
+  }
+
+  /// Starts [s] leaving. Returns false when it should be dropped right away.
+  bool _leave(_SlotData s) {
+    if (s.leaving) return true;
+    final hold = widget.removeHold;
+    final fold = TikumMotion.exitOf(context, TikumMotion.medium);
+    if (hold == Duration.zero && fold == Duration.zero) return false;
+    s.leaving = true;
+    if (hold == Duration.zero) {
+      s.collapsed = true;
+      return true;
+    }
+    final controller = AnimationController(vsync: this, duration: hold);
+    s.hold = controller;
+    controller.addStatusListener((status) {
+      if (status != AnimationStatus.completed || s.hold != controller) return;
+      s.hold = null;
+      controller.dispose();
+      if (!mounted) return;
+      if (TikumMotion.exitOf(context, TikumMotion.medium) == Duration.zero) {
+        _remove(s);
+      } else {
+        setState(() => s.collapsed = true);
+      }
+    });
+    controller.forward();
+    return true;
+  }
+
+  void _revive(_SlotData s) {
+    s.hold?.dispose();
+    s.hold = null;
+    s.leaving = false;
+    s.collapsed = false;
+  }
+
+  void _onFoldEnd(_SlotData s) {
+    if (s.leaving && s.collapsed) _remove(s);
+  }
+
+  void _remove(_SlotData s) {
+    if (!mounted || !_slots.contains(s)) return;
+    setState(() => _slots.remove(s));
+    _disposeLater(s);
+  }
+
+  /// The slot's render box detaches in the next build, so its controller is
+  /// disposed after that frame.
+  void _disposeLater(_SlotData s) {
+    s.hold?.dispose();
+    s.hold = null;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => s.mover.controller.dispose(),
+    );
+  }
+
+  /// Current visual position of every slot, relative to the column.
+  Map<Key, Offset>? _positions() {
+    final host = context.findRenderObject();
+    if (host is! RenderBox || !host.hasSize) return null;
+    final map = <Key, Offset>{};
+    _visitSlots(host, (r, offset) => map[r.slotKey] = offset + r.mover.offset);
+    return map;
+  }
+
+  static void _visitSlots(
+    RenderObject host,
+    void Function(_RenderFlip slot, Offset offset) visit,
+  ) {
+    host.visitChildren((flex) {
+      flex.visitChildren((c) {
+        if (c is _RenderFlip) {
+          visit(c, (c.parentData! as BoxParentData).offset);
+        }
+      });
+    });
+  }
+
+  /// Runs during the host's layout, after the column placed its children
+  /// and before anything is painted.
+  void _afterLayout(RenderBox host) {
+    final from = _pendingFrom;
+    if (from == null) return;
+    _pendingFrom = null;
+    _visitSlots(host, (r, offset) {
+      final old = from[r.slotKey];
+      if (old == null) return;
+      final delta = old - offset;
+      if (delta.distance < 0.5) return;
+      r.mover.start = delta;
+      r.mover.controller
+        ..duration = TikumMotion.medium
+        ..forward(from: 0);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _FlipHost(
+      onLayout: _afterLayout,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: widget.crossAxisAlignment,
+        children: [
+          for (final s in _slots)
+            _Slot(
+              key: ValueKey<Key>(s.key),
+              slotKey: s.key,
+              mover: s.mover,
+              collapsed: s.collapsed,
+              grow: s.grow,
+              onFoldEnd: () => _onFoldEnd(s),
+              child: s.child,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SlotData {
+  _SlotData(this.key, this.child, this.mover, {this.grow = false});
+
+  final Key key;
+  Widget child;
+  final _Mover mover;
+
+  /// Whether the slot grows in when it first builds.
+  final bool grow;
+  bool leaving = false;
+  bool collapsed = false;
+  AnimationController? hold;
+}
+
+/// The FLIP offset of one slot: [start] scaled down to zero as [controller]
+/// runs from 0 to 1.
+class _Mover {
+  _Mover(TickerProvider vsync)
+    : controller = AnimationController(vsync: vsync, value: 1);
+
+  final AnimationController controller;
+  Offset start = Offset.zero;
+
+  Offset get offset =>
+      start * (1 - TikumMotion.enter.transform(controller.value));
+}
+
+class _Slot extends StatefulWidget {
+  const _Slot({
+    super.key,
+    required this.slotKey,
+    required this.mover,
+    required this.collapsed,
+    required this.grow,
+    required this.onFoldEnd,
+    required this.child,
+  });
+
+  final Key slotKey;
+  final _Mover mover;
+  final bool collapsed;
+  final bool grow;
+  final VoidCallback onFoldEnd;
+  final Widget child;
+
+  @override
+  State<_Slot> createState() => _SlotState();
+}
+
+class _SlotState extends State<_Slot> {
+  late bool _entered = !widget.grow;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_entered) {
+      // Build once folded, then open, so TikumCollapsible animates the grow.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _entered = true);
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(_Slot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.collapsed && !_entered) {
+      // Removed before it started growing: there is no fold to wait for.
+      _entered = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onFoldEnd();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _FlipTranslate(
+      slotKey: widget.slotKey,
+      mover: widget.mover,
+      child: TikumCollapsible(
+        collapsed: widget.collapsed || !_entered,
+        onEnd: widget.onFoldEnd,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Calls [onLayout] right after its child (the column) is laid out.
+class _FlipHost extends SingleChildRenderObjectWidget {
+  const _FlipHost({required this.onLayout, super.child});
+
+  final ValueChanged<RenderBox> onLayout;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFlipHost(onLayout);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFlipHost renderObject) {
+    renderObject.onLayout = onLayout;
+  }
+}
+
+class _RenderFlipHost extends RenderProxyBox {
+  _RenderFlipHost(this.onLayout);
+
+  ValueChanged<RenderBox> onLayout;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onLayout(this);
+  }
+}
+
+/// Paints (and hit-tests) its child shifted by the slot's FLIP offset,
+/// without a rebuild per frame.
+class _FlipTranslate extends SingleChildRenderObjectWidget {
+  const _FlipTranslate({
+    required this.slotKey,
+    required this.mover,
+    super.child,
+  });
+
+  final Key slotKey;
+  final _Mover mover;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFlip(slotKey, mover);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFlip renderObject) {
+    renderObject
+      ..slotKey = slotKey
+      ..mover = mover;
+  }
+}
+
+class _RenderFlip extends RenderProxyBox {
+  _RenderFlip(this.slotKey, this._mover);
+
+  Key slotKey;
+
+  _Mover get mover => _mover;
+  _Mover _mover;
+  set mover(_Mover value) {
+    if (identical(value, _mover)) return;
+    if (attached) _mover.controller.removeListener(markNeedsPaint);
+    _mover = value;
+    if (attached) _mover.controller.addListener(markNeedsPaint);
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _mover.controller.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _mover.controller.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset + _mover.offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return result.addWithPaintOffset(
+      offset: _mover.offset,
+      position: position,
+      hitTest: (result, position) =>
+          super.hitTestChildren(result, position: position),
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final o = _mover.offset;
+    transform.translateByDouble(o.dx, o.dy, 0, 1);
   }
 }
