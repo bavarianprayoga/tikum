@@ -100,7 +100,7 @@ Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared res
 | `POST` | [`/uploads`](uploads.md#post-uploads) | Signed upload URL for a photo or video | 3.38 | UC-04, UC-08, Fungsi 1, 8 |
 | `GET` | [`/health`](conventions.md#health-check) | Liveness and database check, no auth | added | — |
 
-Outside `/v1`, without auth: `GET /s/{id}`, the [invite link page](conventions.md#invite-link-page) an invite link opens.
+Outside `/v1`, without auth: `GET /s/{id}`, the [invite link page](conventions.md#invite-link-page) an invite link opens, and `GET /s/category/{file}`, the category photos of its link preview.
 
 ## Not served by the API
 

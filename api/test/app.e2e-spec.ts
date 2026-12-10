@@ -45,6 +45,31 @@ describe('App (e2e)', () => {
     return request(app.getHttpServer()).get('/s/%3Cscript%3E').expect(400);
   });
 
+  it('GET /s/:id of an unknown session names none and has no preview', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/s/0b6f3c1e-8a2d-4c5e-9f10-2a3b4c5d6e7f')
+      .expect(200);
+    expect(res.text).toContain('Someone shared a Tikum session with you');
+    expect(res.text).not.toContain('og:');
+  });
+
+  it('GET /s/category/:file serves a category photo, cached for a day', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/s/category/sports.jpg')
+      .expect(200)
+      .expect('Content-Type', 'image/jpeg')
+      .expect('Cache-Control', 'public, max-age=86400');
+    expect((res.body as Buffer).subarray(0, 2)).toEqual(
+      Buffer.from([0xff, 0xd8]),
+    );
+  });
+
+  it('GET /s/category/:file serves only the category photos', () => {
+    return request(app.getHttpServer())
+      .get('/s/category/..%2F..%2Fpackage.json')
+      .expect(400);
+  });
+
   it('an unknown route answers 404 NOT_FOUND with the error body', () => {
     return request(app.getHttpServer()).get('/v1/nope').expect(404, {
       statusCode: 404,
