@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,9 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
+import 'package:tikum/core/widgets/profile_widgets.dart';
 import 'package:tikum/features/notifications/notifications_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 import 'package:tikum/features/users/friends_screen.dart';
@@ -26,7 +29,11 @@ TikumApi _testApi() => TikumApi(
 
 /// The milestone-5 screens behind a small router, with the app's text
 /// scale applied as in main.dart.
-Future<void> _pump(WidgetTester tester, String location) async {
+Future<void> _pump(
+  WidgetTester tester,
+  String location, {
+  TikumApi? api,
+}) async {
   final router = GoRouter(
     initialLocation: location,
     routes: [
@@ -60,7 +67,7 @@ Future<void> _pump(WidgetTester tester, String location) async {
   );
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [apiProvider.overrideWithValue(_testApi())],
+      overrides: [apiProvider.overrideWithValue(api ?? _testApi())],
       child: MaterialApp.router(
         theme: tikumTheme(),
         routerConfig: router,
@@ -70,6 +77,26 @@ Future<void> _pump(WidgetTester tester, String location) async {
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Answers from the sample backend; once [holdGets] is set, GET
+/// /me/notification-settings waits for it.
+class _HeldSettings implements ApiTransport {
+  _HeldSettings(this._backend);
+
+  final SampleBackend _backend;
+  Completer<void>? holdGets;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (method == 'GET') await holdGets?.future;
+    return _backend.handle(method, path, query: query, body: body);
+  }
 }
 
 TikumButton _button(WidgetTester tester, String label) =>
@@ -182,5 +209,34 @@ void main() {
       MediaQuery.textScalerOf(tester.element(settings)).scale(10),
       closeTo(11.5, 0.001),
     );
+  });
+
+  // Audit B7: the pending value was dropped when the PUT answered, while
+  // the list was still being reloaded with the old value.
+  testWidgets('a push toggle keeps its new value while the list reloads', (
+    tester,
+  ) async {
+    final backend = SampleBackend(
+      loadAsset: (key) async => File(key).readAsStringSync(),
+    );
+    final transport = _HeldSettings(backend);
+    await _pump(
+      tester,
+      '/settings',
+      api: TikumApi(backend: backend, live: transport),
+    );
+    final row = find.byKey(const ValueKey('setting-session_updates'));
+    bool shown() => tester.widget<TikumSettingsRow>(row).toggleValue;
+    final before = shown();
+
+    final hold = transport.holdGets = Completer<void>();
+    await tester.tap(row);
+    await tester.pump();
+    await tester.pump();
+    expect(shown(), !before);
+
+    hold.complete();
+    await tester.pumpAndSettle();
+    expect(shown(), !before);
   });
 }

@@ -13,7 +13,6 @@ import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
-import '../../core/widgets/image.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 
@@ -255,22 +254,11 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     final path = _photoPath == widget.me.photoPath
         ? widget.me.photoUrl
         : _photoPath;
-    if (path == null) {
-      return TikumAvatar(
-        initialsOf(_name.text.trim().isEmpty ? widget.me.name : _name.text),
-        size: 88,
-        isSelf: true,
-      );
-    }
-    return ClipOval(
-      child: tikumImage(
-        path,
-        width: 88,
-        height: 88,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) =>
-            TikumAvatar(widget.me.initials, size: 88, isSelf: true),
-      ),
+    return TikumAvatar(
+      initialsOf(_name.text.trim().isEmpty ? widget.me.name : _name.text),
+      size: 88,
+      isSelf: true,
+      photoUrl: path,
     );
   }
 

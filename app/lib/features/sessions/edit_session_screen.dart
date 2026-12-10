@@ -338,6 +338,15 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     return e.isEmpty;
   }
 
+  /// Typing in a field clears its error, and those checked against it, as
+  /// in Create. Rebuilds either way: the NEW SESSION hints follow the text.
+  void _edited(List<String> keys) => setState(
+    () => _errors = {
+      for (final MapEntry(:key, :value) in _errors.entries)
+        if (!keys.contains(key)) key: value,
+    },
+  );
+
   // ------------------------------------------------------------ save
 
   Future<void> _save() async {
@@ -577,6 +586,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                 hint: 'e.g. Badminton Doubles',
                 controller: _name,
                 errorText: e['name'],
+                onChanged: (_) => _edited(['name']),
               ),
               TikumTextField(
                 label: 'Description',
@@ -596,7 +606,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                       ? hint('fee_amount')
                       : null,
                   errorText: e['price'],
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => _edited(['price']),
                 ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -608,7 +618,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                       keyboardType: TextInputType.number,
                       helperText: hint('min_participants'),
                       errorText: e['min'],
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) => _edited(['min']),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -619,7 +629,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                       keyboardType: TextInputType.number,
                       helperText: hint('max_participants'),
                       errorText: e['max'],
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) => _edited(['max', 'min', 'reserved']),
                     ),
                   ),
                 ],
@@ -630,7 +640,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                 keyboardType: TextInputType.number,
                 helperText: hint('reserved_slots'),
                 errorText: e['reserved'],
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => _edited(['reserved']),
               ),
               TikumToggleRow(
                 label: 'Auto-cancel if under minimum',

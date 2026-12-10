@@ -749,6 +749,7 @@ class TikumProfilePass extends StatelessWidget {
   const TikumProfilePass({
     super.key,
     required this.initials,
+    this.photoUrl,
     required this.name,
     required this.username,
     required this.onEditProfile,
@@ -757,6 +758,7 @@ class TikumProfilePass extends StatelessWidget {
   });
 
   final String initials;
+  final String? photoUrl;
   final String name;
   final String username;
   final VoidCallback? onEditProfile;
@@ -805,7 +807,12 @@ class TikumProfilePass extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    TikumAvatar(initials, size: 72, isSelf: true),
+                    TikumAvatar(
+                      initials,
+                      size: 72,
+                      isSelf: true,
+                      photoUrl: photoUrl,
+                    ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(

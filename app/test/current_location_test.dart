@@ -10,6 +10,7 @@ import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/location.dart';
 import 'package:tikum/core/models/models.dart';
 import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/host_widgets.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/home/home_screen.dart';
@@ -56,14 +57,19 @@ class _RecordingTransport implements ApiTransport {
       if (p == path) q,
   ];
 
+  /// GET /home and GET /places/reverse-geocode wait for these to complete.
+  Completer<void>? holdHome, holdPin;
+
   @override
   Future<Object?> request(
     String method,
     String path, {
     Map<String, String>? query,
     Object? body,
-  }) {
+  }) async {
     if (method == 'GET') gets.add((path, query ?? const {}));
+    if (path == '/home') await holdHome?.future;
+    if (path == '/places/reverse-geocode') await holdPin?.future;
     return _backend.handle(method, path, query: query, body: body);
   }
 }
@@ -219,7 +225,15 @@ void main() {
     expect(find.text('Happening now'), findsOneWidget);
     expect(transport.queriesOf('/home'), [isNot(contains('lat'))]);
 
+    // Audit B3: the first feed stays on screen while it reloads.
+    final hold = transport.holdHome = Completer<void>();
     position.complete(_here);
+    await tester.pump();
+    await tester.pump();
+    expect(transport.queriesOf('/home'), hasLength(2));
+    expect(find.text('Happening now'), findsOneWidget);
+
+    hold.complete();
     await tester.pumpAndSettle();
 
     expect(find.text('Happening now'), findsOneWidget);
@@ -289,6 +303,30 @@ void main() {
 
     expect(_venueSheet(tester).placeName, 'Dropped pin');
     expect(_venueSheet(tester).address, address);
+  });
+
+  // Audit B5: until the new spot's address is back, the sheet still shows
+  // the old one, which Use would save.
+  testWidgets('Use this location waits for the moved pin to be looked up', (
+    tester,
+  ) async {
+    final transport = await _pumpApp(tester, fixedLocation(_here));
+    unawaited(_router(tester).push('/create/location', extra: _venue));
+    await tester.pumpAndSettle();
+    TikumButton use() =>
+        tester.widget(find.widgetWithText(TikumButton, 'Use this location'));
+    expect(use().onPressed, isNotNull);
+
+    final hold = transport.holdPin = Completer<void>();
+    await tester.tap(find.bySemanticsLabel('Use current location'));
+    await tester.pump();
+    expect(_venueSheet(tester).placeName, 'GOR Bintaro');
+    expect(use().onPressed, isNull);
+
+    hold.complete();
+    await tester.pumpAndSettle();
+    expect(_venueSheet(tester).placeName, 'Dropped pin');
+    expect(use().onPressed, isNotNull);
   });
 
   testWidgets('Use current location reads again after Home found nothing', (

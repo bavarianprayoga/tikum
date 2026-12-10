@@ -37,12 +37,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   void _submit(String text) {
     final q = text.trim();
-    setState(() => _keyword = q.isEmpty ? null : q);
+    if (q.isEmpty) return _onChanged(q);
+    setState(() => _keyword = q);
   }
 
+  /// Clearing the keyword goes back to the categories, where nothing shows
+  /// the filters: they go too, so the next search starts without them.
   void _onChanged(String text) {
     if (text.trim().isEmpty && _keyword != null) {
-      setState(() => _keyword = null);
+      setState(() {
+        _keyword = null;
+        _filters = const SessionQuery();
+      });
     }
   }
 
@@ -158,6 +164,8 @@ class _SearchResults extends ConsumerWidget {
     final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     return result.when(
+      // Reloads when the location arrives: keep the results meanwhile.
+      skipLoadingOnReload: true,
       loading: () => const BrowseLoading(),
       error: (error, _) => TikumEmptyState(
         icon: TikumIcons.alert,

@@ -412,7 +412,11 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       showTikumToast(
         context,
         coverError ??
-            'Session created. Share the invite link to fill your slots.',
+            (session.isFriendOnly
+                // Friend-only sessions have no link to share.
+                ? 'Session created. Invite friends from Manage participants '
+                      'to fill your slots.'
+                : 'Session created. Share the invite link to fill your slots.'),
       );
     } on TikumApiException catch (e) {
       if (!mounted) return;

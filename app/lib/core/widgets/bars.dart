@@ -25,7 +25,8 @@ class _AlertDot extends StatelessWidget {
 /// Main-tab top bar. Includes top safe-area padding. onNotifications != null
 /// shows the bell and onProfile != null the avatar, 48px tap targets with
 /// semantic labels "Notifications" / "Profile". onBack != null shows the back
-/// chevron; onPast != null shows the Past pill.
+/// chevron; onPast != null shows the Past pill, a toggle that is on while
+/// [showingPast].
 class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   const TikumTopBar({
     super.key,
@@ -36,10 +37,11 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
     this.onProfile,
     this.onBack,
     this.onPast,
+    this.showingPast = false,
   });
 
   final String title, initials;
-  final bool unread;
+  final bool unread, showingPast;
   final VoidCallback? onNotifications, onProfile, onBack, onPast;
 
   @override
@@ -94,7 +96,10 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                   const SizedBox(width: 16),
                   Semantics(
                     button: true,
+                    toggled: showingPast,
                     label: 'Past',
+                    // excludeSemantics drops the GestureDetector's action.
+                    onTap: onPast,
                     excludeSemantics: true,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -405,7 +410,12 @@ class TikumTabBar extends StatelessWidget {
   Widget _buildTab(BuildContext context, int index) {
     final (icon, label) = _tabs[index];
     final active = index == currentIndex;
-    final iconColor = active ? TikumColors.accent : context.colors.inkSubtle;
+    // The accent is 2.3:1 on the dark bar; the light purple reaches 7.5:1.
+    // In light mode the accent already passes (7.1:1 on white).
+    final activeColor = Theme.of(context).brightness == Brightness.dark
+        ? TikumPalette.light.accentOnInk
+        : TikumColors.accent;
+    final iconColor = active ? activeColor : context.colors.inkSubtle;
 
     final Widget iconBox;
     if (icon == TikumIcons.create) {
@@ -464,9 +474,7 @@ class TikumTabBar extends StatelessWidget {
                 style:
                     (active ? TikumText.body12SemiBold : TikumText.body12Medium)
                         .copyWith(
-                          color: active
-                              ? TikumColors.accent
-                              : context.colors.inkMuted,
+                          color: active ? activeColor : context.colors.inkMuted,
                         ),
               ),
             ],

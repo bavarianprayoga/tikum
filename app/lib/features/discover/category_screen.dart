@@ -161,6 +161,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
           ),
           const SizedBox(height: 12),
           result.when(
+            // Reloads when the location arrives: keep the results meanwhile.
+            skipLoadingOnReload: true,
             loading: () => const BrowseLoading(),
             error: (error, _) => TikumEmptyState(
               icon: TikumIcons.alert,

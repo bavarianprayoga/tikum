@@ -46,7 +46,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
     final nearDevice = ref.watch(currentLocationProvider) != null;
 
+    // The feed reloads once the location arrives: keep the old one on
+    // screen meanwhile.
     return feed.when(
+      skipLoadingOnReload: true,
       loading: () => const BrowseLoading(),
       error: (error, _) => const Center(
         child: TikumEmptyState(

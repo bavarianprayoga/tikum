@@ -98,8 +98,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   late final ChatActions _actions;
 
   /// Messages unsent on screen whose DELETE waits for the Undo toast to
-  /// pass (chats.md: unsending is final, so Undo delays the request).
-  final Map<String, Timer> _unsending = {};
+  /// close (chats.md: unsending is final, so Undo delays the request).
+  final Set<String> _unsending = {};
 
   /// Removes the Realtime channel of this chat (null on sample data).
   void Function()? _unwatch;
@@ -130,10 +130,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void dispose() {
     _unwatch?.call();
     // Leaving the chat sends the unsends still waiting.
-    for (final e in _unsending.entries) {
-      e.value.cancel();
-      _actions.unsend(widget.chatId, e.key).catchError((Object _) {});
+    for (final id in _unsending) {
+      _actions.unsend(widget.chatId, id).catchError((Object _) {});
     }
+    _unsending.clear();
     // Compressed videos still in the tray aren't needed any more. A send in
     // flight (the tray is locked) still uploads them and discards them.
     if (!_sending) _devicePicked.forEach(_discard);
@@ -157,7 +157,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _send() async {
-    final text = _text.text.trim();
+    final typed = _text.text;
+    final text = typed.trim();
     final items = List<NewAttachment>.of(_picked);
     final device = List<PickedMedia>.of(_devicePicked);
     if (text.isEmpty && items.isEmpty && device.isEmpty) return;
@@ -199,7 +200,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       // Closed meanwhile: the finally discards the videos.
       if (!mounted) return;
       device.forEach(_discard);
-      _text.clear();
+      // The field stays open during uploads: keep what was typed after Send.
+      final now = _text.text;
+      if (now.startsWith(typed)) _text.text = now.substring(typed.length);
       setState(() {
         _picked.clear();
         _devicePicked.clear();
@@ -376,26 +379,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _unsend(ChatMessage m) async {
-    final actions = ref.read(chatActionsProvider);
-    void send() {
-      if (_unsending.remove(m.id) == null) return;
-      actions.unsend(widget.chatId, m.id).catchError((Object e) {
-        if (!mounted) return;
-        setState(() {});
-        if (e is TikumApiException) showTikumToast(context, e.message);
-      });
-    }
-
-    setState(() => _unsending[m.id] = Timer(const Duration(seconds: 4), send));
-    showTikumToast(
+    setState(() => _unsending.add(m.id));
+    final reason = await showTikumToast(
       context,
       'Message unsent',
       actionLabel: 'Undo',
-      onAction: () {
-        _unsending.remove(m.id)?.cancel();
-        if (mounted) setState(() {});
-      },
     );
+    // Gone: the chat was left meanwhile and dispose sent it.
+    if (!_unsending.remove(m.id)) return;
+    if (reason == SnackBarClosedReason.action) {
+      if (mounted) setState(() {});
+      return;
+    }
+    // Timed out, swiped away or replaced by another toast.
+    _actions.unsend(widget.chatId, m.id).catchError((Object e) {
+      if (!mounted) return;
+      setState(() {});
+      if (e is TikumApiException) showTikumToast(context, e.message);
+    });
   }
 
   void _openMessageSheet(ChatRoom room, ChatMessage m) {
@@ -717,7 +718,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final meId = ref.watch(meProvider).value?.id ?? '';
     final room = roomAsync.value;
     final messages = messagesAsync.value
-        ?.where((m) => !_unsending.containsKey(m.id))
+        ?.where((m) => !_unsending.contains(m.id))
         .toList();
 
     final Widget body;
