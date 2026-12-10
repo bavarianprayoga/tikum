@@ -368,7 +368,9 @@ Tables `chat_rooms` and the caller's `chat_members` row.
   "last_message": {
     "id": "b7d0…",
     "sender_id": "…",
+    "sender_name": "Kevin",
     "event": null,
+    "subject_name": null,
     "content": "Hi, is the 21 Nov session still on?",
     "media_types": [],
     "sent_at": "2026-11-14T10:05:00.000Z",
@@ -391,7 +393,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `is_archived` | boolean | Read-only. Session chats of cancelled or rescheduled sessions. |
 | `is_muted` | boolean | The caller's `chat_members.is_muted`. |
 | `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`, all of them when it's `null`. System messages don't count; unsent text messages do. |
-| `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". |
+| `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `sender_name` and `subject_name` are the `profiles.name` of the sender and of the subject (the added person of `member_added`), so the Inbox can write "Bima joined the session"; `null` when there is none or the profile is gone. `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". |
 
 `GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id:
 
@@ -405,7 +407,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 
 ## Message
 
-Tables `messages` and `message_attachments`.
+Tables `messages`, `message_attachments` and `message_reactions`. A message the caller deleted for themselves (`message_hides`) isn't returned to them.
 
 ```json
 {
@@ -416,6 +418,16 @@ Tables `messages` and `message_attachments`.
   "event": null,
   "subject": null,
   "content": "Parking is behind the hall.",
+  "reply_to": {
+    "id": "5c2a…",
+    "sender": { "id": "…", "username": "sari", "name": "Sari", "photo_path": null, "photo_url": null, "is_friend": true },
+    "content": "Where do we park?",
+    "media_types": [],
+    "unsent_at": null
+  },
+  "reactions": [
+    { "emoji": "👍", "users": [{ "id": "…", "username": "sari", "name": "Sari", "photo_path": null, "photo_url": null, "is_friend": true }] }
+  ],
   "sent_at": "2026-11-14T10:05:00.000Z",
   "unsent_at": null,
   "attachments": [
@@ -442,6 +454,8 @@ Tables `messages` and `message_attachments`.
 | `event` | string? | System messages only: `group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`. `null` for text messages. |
 | `subject` | ProfileSummary? | *Computed* from `subject_id`. The second person of a `member_added` event (who was added). `null` otherwise. |
 | `content` | string? | ≤ 4000 characters. `null` for attachment-only messages, unsent messages and system messages. |
+| `reply_to` | object? | *Computed* from `reply_to_id`: the quoted message of a reply as it is now, with its `id`, `sender`, `content`, `media_types` (as on MessagePreview) and `unsent_at`. Once it's unsent, `content` is `null` and `unsent_at` is set. `null` for other messages ([chats.md § Replies](chats.md#replies)). |
+| `reactions` | Reaction[] | *Computed.* One entry per emoji, the most chosen first (ties: the earliest reaction first), each with its `users` in the order they reacted. A member has at most one reaction per message. Empty when there are none ([chats.md § Reactions](chats.md#reactions)). |
 | `unsent_at` | timestamp? | Set when the sender unsends. `content` and `attachments` are then empty. |
 | `attachments` | Attachment[] | At most 10, in the order they were sent (`message_attachments.position`). |
 | `attachments[].media_type` | `photo` \| `video` | |

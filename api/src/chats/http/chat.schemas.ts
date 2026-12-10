@@ -4,6 +4,7 @@ import {
   cursorSchema,
   limitSchema,
 } from '../../common/pagination.js';
+import { REACTION_EMOJIS } from '../domain/message.js';
 import { chatRoomSchema, messageSchema } from './chat.presenter.js';
 
 // docs/backend/api/chats.md. Request schemas are strict
@@ -98,6 +99,8 @@ export const listMessagesQuerySchema = z
 export const sendMessageSchema = z.strictObject({
   id: z.uuidv4(),
   content: z.string().optional(),
+  /** A reply's quoted message, checked against the room (`Message.checkQuotable`). */
+  reply_to_id: z.uuid().optional(),
   attachments: z
     .array(
       z.strictObject({
@@ -115,6 +118,11 @@ export const sendMessageSchema = z.strictObject({
     .default([]),
 });
 
+/** `PUT /chats/{id}/messages/{message_id}/reaction`. */
+export const reactSchema = z.strictObject({
+  emoji: z.enum(REACTION_EMOJIS),
+});
+
 /** `GET /chats`. */
 export const listChatsResponseSchema = cursorPageSchema(chatRoomSchema);
 
@@ -127,3 +135,4 @@ export type UpdateChatBody = z.infer<typeof updateChatSchema>;
 export type AddMembersBody = z.infer<typeof addMembersSchema>;
 export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
 export type SendMessageBody = z.infer<typeof sendMessageSchema>;
+export type ReactBody = z.infer<typeof reactSchema>;

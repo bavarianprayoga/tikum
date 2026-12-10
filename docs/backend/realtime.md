@@ -1,6 +1,6 @@
 # Realtime
 
-New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.36, UC-08 step 6). Nothing else is realtime in v1. Lists (Social, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
+New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.36, UC-08 step 6). Reactions and read receipts, which change no `messages` row, arrive the same way through `public.chat_room_changes` ([Reactions and reads](#reactions-and-reads)). Nothing else is realtime in v1. Lists (Social, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
 
 Push (FCM) covers closed apps only and can't carry chat on its own: it stores nothing, Android may delay or reorder deliveries, and a message is limited to 4 KB ([FCM: message options](https://firebase.google.com/docs/cloud-messaging/concept-options)). The database is the source of truth for messages, and a tapped push opens the chat, which loads from the API.
 
@@ -36,6 +36,16 @@ alter publication supabase_realtime add table public.messages;
 
 The default replica identity (primary key) is enough: Tikum subscribes to `INSERT` and `UPDATE`, and `UPDATE` payloads carry the full new row. `DELETE` isn't used (unsend is an `UPDATE`).
 
+### Reactions and reads
+
+A reaction lives in `message_reactions` and a read in `chat_members.last_read_at`, so neither changes a `messages` row. Publishing those tables would show members data they shouldn't see (who muted the room, or a request's recipient reading before they reply), and Postgres Changes can't filter `DELETE` events by room. Instead the API upserts one row per room in `chat_room_changes` (`chat_room_id`, `changed_at`) in the same transaction, when a reaction is set, changed or removed, and when `POST /chats/{id}/read` reads others' new messages ([chats.md § POST /chats/{id}/read](api/chats.md#post-chatsidread)). The migration `add_message_replies_reactions_hides` publishes the table with a members-only select policy like the one on `messages`:
+
+```sql
+alter publication supabase_realtime add table public.chat_room_changes;
+```
+
+The row says only that something in the room changed. A read that finds nothing new touches nothing, so two open chats marking the room read don't keep waking each other.
+
 ([Supabase: Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes), [Realtime authorization](https://supabase.com/docs/guides/realtime/authorization))
 
 ## Subscribing from the app
@@ -49,6 +59,18 @@ final channel = supabase
       event: PostgresChangeEvent.all,
       schema: 'public',
       table: 'messages',
+      filter: PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'chat_room_id',
+        value: roomId,
+      ),
+      callback: (_) => onChange(),
+    )
+    // Reactions and reads (same filter).
+    .onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: 'chat_room_changes',
       filter: PostgresChangeFilter(
         type: PostgresChangeFilterType.eq,
         column: 'chat_room_id',
@@ -70,7 +92,7 @@ supabase.removeChannel(channel);
 
 ### Handling events
 
-In v1 the payload is only a signal, and every event is handled the same way. On each `INSERT` or `UPDATE` in the room, the chat screen marks the room read and reloads it:
+In v1 the payload is only a signal, and every event is handled the same way. On each `INSERT` or `UPDATE` in the room, of `messages` or `chat_room_changes`, the chat screen marks the room read and reloads it:
 
 1. `POST /v1/chats/{room}/read`.
 2. `GET /v1/chats/{room}`, for the members and read receipts.

@@ -71,6 +71,14 @@ export function hasUnread(viewerId: string) {
   return sql<boolean>`exists (select 1 ${unreadMessages(viewerId)})`;
 }
 
+/** `true` unless the viewer deleted message `alias` for themselves (`message_hides`). */
+function notHiddenFrom(alias: 'msg' | 't', viewerId: string) {
+  return sql<boolean>`not exists (
+    select 1 from message_hides h
+    where h.message_id = ${sql.ref(`${alias}.id`)} and h.user_id = ${viewerId}::uuid
+  )`;
+}
+
 type ProfileExpressions = ExpressionBuilder<
   Database & { u: Database['profiles'] },
   'u'
@@ -167,6 +175,7 @@ export class ChatQuery {
     const direction = page.after ? 'asc' : 'desc';
     let query = this.selectMessages(db, viewerId)
       .where('msg.chat_room_id', '=', roomId)
+      .where(notHiddenFrom('msg', viewerId))
       .orderBy('msg.sent_at', direction)
       .orderBy('msg.id', direction);
     if (page.before)
@@ -202,6 +211,18 @@ export class ChatQuery {
               't.content',
               't.sent_at',
               't.unsent_at',
+              // For the Inbox line of a system message: "Bima joined the
+              // session". Null once the profile is gone.
+              sql<
+                string | null
+              >`(select u.name from profiles u where u.id = t.sender_id)`.as(
+                'sender_name',
+              ),
+              sql<
+                string | null
+              >`(select u.name from profiles u where u.id = t.subject_id)`.as(
+                'subject_name',
+              ),
               sql<string[]>`array(
                 select a.media_type from message_attachments a
                 where a.message_id = t.id
@@ -209,6 +230,7 @@ export class ChatQuery {
               )`.as('media_types'),
             ])
             .whereRef('t.chat_room_id', '=', 'r.id')
+            .where(notHiddenFrom('t', viewerId))
             .orderBy('t.sent_at', 'desc')
             .orderBy('t.id', 'desc')
             .limit(1)
@@ -231,6 +253,8 @@ export class ChatQuery {
         'lm.sent_at as last_message_sent_at',
         'lm.unsent_at as last_message_unsent_at',
         'lm.media_types as last_message_media_types',
+        'lm.sender_name as last_message_sender_name',
+        'lm.subject_name as last_message_subject_name',
         // Cursor key with the columns' full microsecond precision.
         sql<string>`to_char(coalesce(lm.sent_at, r.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
           'sort_key',
@@ -289,6 +313,49 @@ export class ChatQuery {
       )
         .$notNull()
         .as('sender'),
+      // The quoted message of a reply, as it is now (unsent: no content).
+      jsonObjectFrom(
+        eb
+          .selectFrom('messages as q')
+          .select((q) => [
+            'q.id',
+            jsonObjectFrom(
+              q
+                .selectFrom('profiles as u')
+                .select(profileSummary(viewerId))
+                .whereRef('u.id', '=', 'q.sender_id'),
+            )
+              .$notNull()
+              .as('sender'),
+            'q.content',
+            sql<string[]>`array(
+              select a.media_type from message_attachments a
+              where a.message_id = q.id
+              order by a.position
+            )`.as('media_types'),
+            'q.unsent_at',
+          ])
+          .whereRef('q.id', '=', 'msg.reply_to_id'),
+      ).as('reply_to'),
+      // Each member's reaction, oldest first; the presenter groups them.
+      jsonArrayFrom(
+        eb
+          .selectFrom('message_reactions as x')
+          .select((x) => [
+            'x.emoji',
+            jsonObjectFrom(
+              x
+                .selectFrom('profiles as u')
+                .select(profileSummary(viewerId))
+                .whereRef('u.id', '=', 'x.user_id'),
+            )
+              .$notNull()
+              .as('user'),
+          ])
+          .whereRef('x.message_id', '=', 'msg.id')
+          .orderBy('x.reacted_at')
+          .orderBy('x.user_id'),
+      ).as('reactions'),
       jsonObjectFrom(
         eb
           .selectFrom('profiles as u')

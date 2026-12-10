@@ -633,7 +633,7 @@ void main() {
 
     await tester.longPress(find.text('Wrong chat'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Unsend message'));
+    await tester.tap(find.text('Unsend for everyone'));
     await tester.pumpAndSettle(); // the toast is in: its 4 s start now
     await tester.pump(const Duration(seconds: 5)); // Undo passes
     await tester.pumpAndSettle();
@@ -653,7 +653,7 @@ void main() {
       find.text("Yes, there's parking in front. See you at 7!"),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Unsend message'));
+    await tester.tap(find.text('Unsend for everyone'));
     await tester.pump();
     expect(find.text('Message unsent'), findsOneWidget);
     transport.calls.clear();
@@ -670,7 +670,7 @@ void main() {
       find.text("Yes, there's parking in front. See you at 7!"),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Unsend message'));
+    await tester.tap(find.text('Unsend for everyone'));
     await tester.pumpAndSettle(); // the toast is in: its 4 s start now
   }
 

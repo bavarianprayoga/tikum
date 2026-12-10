@@ -65,11 +65,45 @@ describe('messages RLS (Realtime path)', () => {
       expect(rows).toEqual([]);
     }));
 
+  it('a member reads the change signals of their rooms only', () =>
+    rolledBack(async (trx) => {
+      const raka = await createUser(trx, 'raka');
+      const bima = await createUser(trx, 'bima');
+      const sari = await createUser(trx, 'sari');
+      const rakaRoom = await createRoom(trx, [raka, bima]);
+      const otherRoom = await createRoom(trx, [bima, sari]);
+      await trx
+        .insertInto('chat_room_changes')
+        .values([{ chat_room_id: rakaRoom }, { chat_room_id: otherRoom }])
+        .execute();
+
+      await actAs(trx, raka);
+      const rows = await trx
+        .selectFrom('chat_room_changes')
+        .select('chat_room_id')
+        .execute();
+
+      expect(rows).toEqual([{ chat_room_id: rakaRoom }]);
+    }));
+
   it('authenticated reads nothing from tables without a policy', () =>
     rolledBack(async (trx) => {
       const raka = await createUser(trx, 'raka');
       const bima = await createUser(trx, 'bima');
-      await createRoom(trx, [raka, bima]);
+      const room = await createRoom(trx, [raka, bima]);
+      const message = await trx
+        .selectFrom('messages')
+        .select('id')
+        .where('chat_room_id', '=', room)
+        .executeTakeFirstOrThrow();
+      await trx
+        .insertInto('message_reactions')
+        .values({ message_id: message.id, user_id: bima, emoji: '👍' })
+        .execute();
+      await trx
+        .insertInto('message_hides')
+        .values({ message_id: message.id, user_id: raka })
+        .execute();
 
       await actAs(trx, raka);
 
@@ -78,6 +112,12 @@ describe('messages RLS (Realtime path)', () => {
       );
       expect(
         await trx.selectFrom('chat_members').selectAll().execute(),
+      ).toEqual([]);
+      expect(
+        await trx.selectFrom('message_reactions').selectAll().execute(),
+      ).toEqual([]);
+      expect(
+        await trx.selectFrom('message_hides').selectAll().execute(),
       ).toEqual([]);
     }));
 });

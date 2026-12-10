@@ -42,6 +42,7 @@ import {
   Message,
   MessageNotFound,
   type MessageAttachmentState,
+  type ReactionEmoji,
 } from './domain/message.js';
 
 export type NewChat =
@@ -234,6 +235,7 @@ export class ChatsService implements OnApplicationBootstrap {
     fields: {
       id: string;
       content: string | null;
+      replyToId: string | null;
       attachments: MessageAttachmentState[];
     },
   ): Promise<{ message: MessageView; created: boolean; media: SignedUrls }> {
@@ -242,6 +244,7 @@ export class ChatsService implements OnApplicationBootstrap {
       chatRoomId: roomId,
       senderId: callerId,
       content: fields.content,
+      replyToId: fields.replyToId,
       attachments: fields.attachments,
     });
     await this.uploads.checkChatMedia(
@@ -261,6 +264,10 @@ export class ChatsService implements OnApplicationBootstrap {
       });
       const stored = await this.messages.find(trx, message.id);
       if (stored) return this.retried(trx, callerId, stored, message);
+      if (message.replyToId !== null)
+        Message.checkQuotable(
+          await this.messages.findInRoom(trx, roomId, message.replyToId),
+        );
       const sentAt = await this.messages.insert(trx, message);
       if (sentAt === null)
         return this.retried(
@@ -306,6 +313,62 @@ export class ChatsService implements OnApplicationBootstrap {
   }
 
   /**
+   * `PUT /chats/{id}/messages/{message_id}/reaction`: the caller's reaction,
+   * replacing their earlier one. Like sending: not in an archived room, and
+   * not in a direct room with a block or a declined request. A change
+   * touches the room's `chat_room_changes` row for Realtime.
+   */
+  react(
+    callerId: string,
+    roomId: string,
+    messageId: string,
+    emoji: ReactionEmoji,
+  ): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      const { room } = await this.lock(trx, roomId, callerId);
+      const message = await this.messages.findInRoom(trx, roomId, messageId);
+      if (!message) throw new MessageNotFound();
+      message.checkReactable();
+      room.checkSend({
+        blocked:
+          room.type === 'direct' &&
+          (await this.rooms.blockedWithOthers(trx, roomId, callerId)),
+      });
+      if (await this.messages.react(trx, messageId, callerId, emoji))
+        await this.rooms.touch(trx, roomId);
+    });
+  }
+
+  /** `DELETE /chats/{id}/messages/{message_id}/reaction`: not in an archived room. `204` also without a reaction. */
+  unreact(callerId: string, roomId: string, messageId: string): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      const { room } = await this.lock(trx, roomId, callerId);
+      if (!(await this.messages.findInRoom(trx, roomId, messageId)))
+        throw new MessageNotFound();
+      room.checkWritable();
+      if (await this.messages.unreact(trx, messageId, callerId))
+        await this.rooms.touch(trx, roomId);
+    });
+  }
+
+  /**
+   * `POST /chats/{id}/messages/{message_id}/hide` ("Delete for me"): any
+   * text message of the room, archived rooms too. The others keep it.
+   */
+  async hide(
+    callerId: string,
+    roomId: string,
+    messageId: string,
+  ): Promise<void> {
+    if (!(await this.rooms.isMember(this.db, roomId, callerId)))
+      throw new ChatNotFound();
+    const message = await this.messages.findInRoom(this.db, roomId, messageId);
+    if (!message) throw new MessageNotFound();
+    message.checkHideable();
+    await this.messages.hide(this.db, messageId, callerId);
+  }
+
+  /**
    * `chat-message-push` (notifications.md § Chat messages): a message that
    * is gone or unsent sends nothing, and a pending message request pushes
    * its first message only, as "Kevin wants to send you a message".
@@ -323,10 +386,18 @@ export class ChatsService implements OnApplicationBootstrap {
     );
   }
 
-  /** `POST /chats/{id}/read`. Archived rooms too. */
-  async markRead(callerId: string, roomId: string): Promise<void> {
-    if (!(await this.rooms.markRead(this.db, roomId, callerId)))
-      throw new ChatNotFound();
+  /**
+   * `POST /chats/{id}/read`. Archived rooms too. Reading others' new
+   * messages touches the room's `chat_room_changes` row, so their read
+   * receipts update through Realtime; reading nothing new doesn't, or two
+   * open chats would keep waking each other.
+   */
+  markRead(callerId: string, roomId: string): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      const read = await this.rooms.markRead(trx, roomId, callerId);
+      if (!read) throw new ChatNotFound();
+      if (read.readNew) await this.rooms.touch(trx, roomId);
+    });
   }
 
   /**

@@ -43,6 +43,13 @@ class _ChatStore {
   final List<_Row> messages;
   final List<_Row> attachments;
 
+  /// `message_reactions` rows (`message_id`, `user_id`, `emoji`), oldest
+  /// first.
+  final List<_Row> reactions = [];
+
+  /// `message_hides` rows (`message_id`, `user_id`): Delete for me.
+  final List<_Row> hides = [];
+
   String get _me => _b._meId;
 
   DateTime _t(Object? value) => DateTime.parse(value as String);
@@ -81,6 +88,18 @@ class _ChatStore {
         return null; // 204
       case ('DELETE', ['chats', final id, 'messages', final messageId]):
         return _unsend(id, messageId);
+      case (
+        'PUT',
+        ['chats', final id, 'messages', final messageId, 'reaction'],
+      ):
+        return _react(id, messageId, body['emoji']);
+      case (
+        'DELETE',
+        ['chats', final id, 'messages', final messageId, 'reaction'],
+      ):
+        return _unreact(id, messageId);
+      case ('POST', ['chats', final id, 'messages', final messageId, 'hide']):
+        return _hide(id, messageId);
     }
     throw TikumApiException(404, 'Not found: $path');
   }
@@ -139,6 +158,40 @@ class _ChatStore {
 
   List<_Row> _attachmentsOf(String messageId) =>
       attachments.where((a) => a['message_id'] == messageId).toList();
+
+  /// Deleted for me (`message_hides`).
+  bool _hiddenFromMe(_Row m) =>
+      hides.any((h) => h['message_id'] == m['id'] && h['user_id'] == _me);
+
+  /// A message of the room ([kind] text unless null), or 404.
+  _Row _messageIn(String roomId, String messageId, {bool textOnly = true}) {
+    final m = messages
+        .where(
+          (x) =>
+              x['id'] == messageId &&
+              x['chat_room_id'] == roomId &&
+              (!textOnly || x['kind'] != 'system'),
+        )
+        .firstOrNull;
+    if (m == null) {
+      throw TikumApiException(
+        404,
+        'Not found: /chats/$roomId/messages/$messageId',
+        code: 'NOT_FOUND',
+      );
+    }
+    return m;
+  }
+
+  void _checkWritable(_Row room) {
+    if (_archived(room)) {
+      throw const TikumApiException(
+        409,
+        'This chat is archived and read-only.',
+        code: 'CHAT_ARCHIVED',
+      );
+    }
+  }
 
   /// A direct chat with a request_status whose first message was sent by
   /// the other person: a message request to me.
@@ -231,6 +284,50 @@ class _ChatStore {
     };
   }
 
+  /// Message `reply_to`: the quoted message as it is now.
+  _Row? _quoteJson(_Row m) {
+    final quoted = messages
+        .where((x) => x['id'] == m['reply_to_id'])
+        .firstOrNull;
+    if (quoted == null) return null;
+    final unsent = quoted['unsent_at'] != null;
+    return {
+      'id': quoted['id'],
+      'sender': _b._summaryJson(quoted['sender_id'] as String),
+      'content': unsent ? null : quoted['content'],
+      'media_types': unsent
+          ? const <String>[]
+          : [
+              for (final a in _attachmentsOf(quoted['id'] as String))
+                a['media_type'] as String,
+            ],
+      'unsent_at': quoted['unsent_at'],
+    };
+  }
+
+  /// Message `reactions`: by emoji, the most chosen first (ties: the
+  /// earliest), users in the order they reacted.
+  List<_Row> _reactionsJson(String messageId) {
+    final groups = <String, List<String>>{};
+    for (final r in reactions.where((r) => r['message_id'] == messageId)) {
+      (groups[r['emoji'] as String] ??= []).add(r['user_id'] as String);
+    }
+    final list = groups.entries.toList();
+    // List.sort isn't stable: the first-reacted order breaks ties.
+    final order = {for (var i = 0; i < list.length; i++) list[i].key: i};
+    list.sort((a, b) {
+      final c = b.value.length.compareTo(a.value.length);
+      return c != 0 ? c : order[a.key]!.compareTo(order[b.key]!);
+    });
+    return [
+      for (final e in list)
+        {
+          'emoji': e.key,
+          'users': [for (final u in e.value) _b._summaryJson(u)],
+        },
+    ];
+  }
+
   /// Message (objects.md § Message).
   _Row _messageJson(_Row m) {
     final id = m['id'] as String;
@@ -244,6 +341,8 @@ class _ChatStore {
       'kind': isSystem ? 'system' : 'text',
       'event': _event(m),
       'subject': subject == null ? null : _b._summaryJson(subject),
+      'reply_to': _quoteJson(m),
+      'reactions': _reactionsJson(id),
       'content': isSystem || unsent ? null : m['content'],
       'sent_at': m['sent_at'],
       'unsent_at': m['unsent_at'],
@@ -257,10 +356,13 @@ class _ChatStore {
   _Row _previewJson(_Row m) {
     final unsent = m['unsent_at'] != null;
     final isSystem = m['kind'] == 'system';
+    final subject = _subjectId(m);
     return {
       'id': m['id'],
       'sender_id': m['sender_id'],
+      'sender_name': _b._summaryJson(m['sender_id'] as String)['name'],
       'event': _event(m),
+      'subject_name': subject == null ? null : _b._summaryJson(subject)['name'],
       'content': isSystem || unsent ? null : m['content'],
       'media_types': unsent
           ? const <String>[]
@@ -277,8 +379,12 @@ class _ChatStore {
   /// and POST /chats/{id}/members.
   _Row _roomJson(_Row room, {bool withMembers = false}) {
     final id = room['id'] as String;
-    // The latest message, unsent ones included (their content is null).
-    final last = _roomMessages(id, includeUnsent: true).lastOrNull;
+    // The latest message, unsent ones included (their content is null),
+    // not one I deleted for me.
+    final last = _roomMessages(
+      id,
+      includeUnsent: true,
+    ).where((m) => !_hiddenFromMe(m)).lastOrNull;
     final otherId = room['type'] == 'direct' ? _otherId(room) : null;
     final session = _session(room);
     final roomMembers = _membersOf(id);
@@ -630,7 +736,10 @@ class _ChatStore {
   /// newest first, `after` pages oldest first.
   _Row _messagesPage(String id, Map<String, String> params) {
     _room(id);
-    final all = _roomMessages(id, includeUnsent: true);
+    final all = _roomMessages(
+      id,
+      includeUnsent: true,
+    ).where((m) => !_hiddenFromMe(m)).toList();
     final before = params['before'];
     final after = params['after'];
     if (before != null && after != null) {
@@ -758,12 +867,32 @@ class _ChatStore {
         code: 'MESSAGE_REQUEST_DECLINED',
       );
     }
+    final replyToId = body['reply_to_id'];
+    if (replyToId != null) {
+      final quoted = messages
+          .where(
+            (x) =>
+                x['id'] == replyToId &&
+                x['chat_room_id'] == id &&
+                x['kind'] != 'system' &&
+                x['unsent_at'] == null,
+          )
+          .firstOrNull;
+      if (quoted == null) {
+        throw const TikumApiException(
+          400,
+          "You can't reply to that message.",
+          code: 'VALIDATION_FAILED',
+        );
+      }
+    }
     final now = _nowIso();
     final message = <String, Object?>{
       'id': messageId,
       'chat_room_id': id,
       'sender_id': _me,
       'content': content.isEmpty ? null : content,
+      'reply_to_id': replyToId,
       'sent_at': now,
       'unsent_at': null,
       'kind': 'text',
@@ -814,5 +943,65 @@ class _ChatStore {
       attachments.removeWhere((a) => a['message_id'] == messageId);
     }
     return null; // 204
+  }
+
+  /// PUT /chats/{id}/messages/{message_id}/reaction {emoji}: one per
+  /// member, replacing another emoji (chats.md § Reactions). 204.
+  Object? _react(String id, String messageId, Object? emoji) {
+    if (emoji is! String || !reactionEmojis.contains(emoji)) {
+      throw const TikumApiException(
+        400,
+        'Pick one of the six reactions.',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    final room = _room(id);
+    final m = _messageIn(id, messageId);
+    if (m['unsent_at'] != null) {
+      throw TikumApiException(
+        404,
+        'Not found: /chats/$id/messages/$messageId',
+        code: 'NOT_FOUND',
+      );
+    }
+    _checkWritable(room);
+    if (room['request_status'] == 'declined') {
+      throw const TikumApiException(
+        403,
+        'This message request was declined.',
+        code: 'MESSAGE_REQUEST_DECLINED',
+      );
+    }
+    final mine = reactions
+        .where((r) => r['message_id'] == messageId && r['user_id'] == _me)
+        .firstOrNull;
+    if (mine == null) {
+      reactions.add({'message_id': messageId, 'user_id': _me, 'emoji': emoji});
+    } else if (mine['emoji'] != emoji) {
+      // A new emoji counts as a new reaction (`reacted_at = now()`).
+      reactions
+        ..remove(mine)
+        ..add({'message_id': messageId, 'user_id': _me, 'emoji': emoji});
+    }
+    return null;
+  }
+
+  /// DELETE /chats/{id}/messages/{message_id}/reaction. 204.
+  Object? _unreact(String id, String messageId) {
+    final room = _room(id);
+    _messageIn(id, messageId, textOnly: false);
+    _checkWritable(room);
+    reactions.removeWhere(
+      (r) => r['message_id'] == messageId && r['user_id'] == _me,
+    );
+    return null;
+  }
+
+  /// POST /chats/{id}/messages/{message_id}/hide: Delete for me. 204.
+  Object? _hide(String id, String messageId) {
+    _room(id);
+    final m = _messageIn(id, messageId);
+    if (!_hiddenFromMe(m)) hides.add({'message_id': messageId, 'user_id': _me});
+    return null;
   }
 }

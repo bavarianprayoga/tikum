@@ -109,7 +109,7 @@ Maps show the Google logo. The area can only be changed to one of the 6 nearest 
 - **Message requests** (opened from that row): messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
 - **Friends:** friend requests (Decline, Accept), then all friends with their next session and a chat button. From two characters, the search also lists People: everyone else who matches by username or name (GET /users), each with Add, Requested or Accept, as on Add friends. The friend count on Profile opens the same list as a page of its own, so Back returns to Profile.
 - A media message without a caption is previewed as "Photo", "Video" or "N items".
-- A system message is previewed without names: "You joined the session" for the user's own, "Someone joined the session" for others.
+- A system message is previewed with the first name from `last_message.sender_name`: "You joined the session" for the user's own, "Bima joined the session" for others, "Bima added Sari to the group" with `subject_name`. "Someone" stands in when the profile is gone.
 
 Data: [chats.md](../backend/api/chats.md).
 
@@ -175,8 +175,12 @@ Data: [participation.md](../backend/api/participation.md).
 - **Photos and videos** (direct, group and session chats): the attach button left of the message field opens a sheet with Take photo or video (then Take photo or Record video) and Choose photos or videos (the system photo picker, so Tikum never reads the whole gallery). Picked items appear in a tray above the field, where each can be removed or more added, and the field becomes an optional caption. Up to 10 items per message, photos and videos mixed. Videos are MP4 of up to 1 minute: a longer one is refused, and the rest are compressed in the tray, which shows a spinner meanwhile. A video still over 50 MB is refused. In the chat, the media sits in the bubble with the caption below it; videos show their poster frame, a play button and their length. Tapping opens a full-screen viewer, which plays videos, with Save, plus Report for other people's media.
 - **Sending:** a message shows at once as Sending… and the field clears, so the next one can be written right away. Messages go out in the order written. One that fails shows Not sent: tap it to Send again or Delete message.
 - **Links:** web addresses in a message (`http://`, `https://`, `www.`) are underlined. Tapping one opens it outside Tikum, usually in the browser. A Tikum invite link opens the session page in the app instead. Under its bubble it also gets the session card from Home and Discover, which opens the session too. A shimmering card of the same size shows while it loads. When the session can't be loaded, there is no card and only the link remains. A long press on a link opens the message options, as on the rest of the bubble.
-- **Message options:** Copy text; Report message on other people's messages.
-- **Chat options:** Report and Block. Direct messages also have View profile and Mute conversation.
+- **Replies:** swipe a message to the right (or Reply in its options) to quote it: "Replying to Tika" shows above the field, with an X to drop it. The reply carries the quote at the top of its bubble, and tapping the quote scrolls to the quoted message and tints it for a moment. A quote whose message was unsent later says "Message unsent".
+- **Reactions:** a long press shows 👍 ❤️ 😂 😮 😢 🙏 above the message options. Each person has one reaction per message: another emoji replaces it, the same one removes it. Reactions sit under the bubble as pills with their counts, mine outlined in Accent; tapping them lists who reacted, and my own row removes mine.
+- **Read receipts:** my messages say ✓ Sent, then ✓✓ Read once someone has read them; in group and session chats, ✓✓ Read by 2. Message info (in my messages' options) lists who has read it and who hasn't yet. Reactions and reads update live in an open chat.
+- **Message options:** reactions, Reply, Copy text, Message info (mine), Unsend for everyone (mine), Delete for me, and Report message on other people's messages. Delete for me hides the message from me only, with Undo on its toast, like unsend.
+- **People:** tapping someone's avatar or name opens their profile in a direct chat; in a group or session chat it offers View profile and Send message. The header (avatar and title) opens the other person's profile in a direct chat and the member list otherwise, where a tap opens a profile.
+- **Chat options:** Report and Block. Direct messages also have View profile and Mute conversation; group and session chats have View members.
 
 Data: [chats.md](../backend/api/chats.md).
 

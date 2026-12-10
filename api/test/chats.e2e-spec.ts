@@ -558,7 +558,9 @@ describe('Chats (e2e)', () => {
           last_message: {
             id: expect.any(String),
             sender_id: sender.id,
+            sender_name: 'Kevin',
             event: null,
+            subject_name: null,
             content: 'Saw you at badminton.',
             media_types: [],
             sent_at: expect.any(String),
@@ -705,7 +707,9 @@ describe('Chats (e2e)', () => {
         request_status: null,
         last_message: expect.objectContaining({
           sender_id: caller.id,
+          sender_name: 'Bima',
           event: 'group_created',
+          subject_name: null,
           content: null,
         }),
       });
@@ -792,9 +796,9 @@ describe('Chats (e2e)', () => {
     });
 
     it('adds friends with one member_added line each, skips members, and stops at 50', async () => {
-      const caller = await onboarded();
+      const caller = await onboarded('Bima Sakti');
       const member = await onboarded();
-      const newcomer = await onboarded();
+      const newcomer = await onboarded('Sari');
       const stranger = await onboarded();
       for (const f of [member, newcomer]) await befriend(caller, f);
       const room = await group(caller, [member]);
@@ -824,9 +828,12 @@ describe('Chats (e2e)', () => {
       // The member_added line is now the room's last message.
       const after = await list(member);
       expect(after.items.map((r) => r.id)).toEqual([room.id, pair.id]);
+      // With the names, for the Inbox's "Bima added Sari to the group".
       expect(after.items[0].last_message).toMatchObject({
         sender_id: caller.id,
+        sender_name: 'Bima Sakti',
         event: 'member_added',
+        subject_name: 'Sari',
         content: null,
       });
 
@@ -846,7 +853,7 @@ describe('Chats (e2e)', () => {
         kind: 'system',
         event: 'member_added',
         content: null,
-        sender: summary(newcomer, false),
+        sender: summary(newcomer, false, 'Sari'),
         subject: summary(stranger, false),
         attachments: [],
       });
@@ -1149,6 +1156,8 @@ describe('Chats (e2e)', () => {
         event: null,
         subject: null,
         content: 'm5',
+        reply_to: null,
+        reactions: [],
         sent_at: sent[4].sent_at,
         unsent_at: null,
         attachments: [],
@@ -1895,6 +1904,248 @@ describe('Chats (e2e)', () => {
     });
   });
 
+  describe('replies, reactions and Delete for me', () => {
+    const changedAt = async (roomId: string) =>
+      (
+        await db
+          .selectFrom('chat_room_changes')
+          .select('changed_at')
+          .where('chat_room_id', '=', roomId)
+          .executeTakeFirst()
+      )?.changed_at;
+
+    const messageOf = async (
+      caller: TestUser,
+      roomId: string,
+      id: string,
+    ): Promise<Record<string, unknown> | undefined> => {
+      const { body } = await as(caller)
+        .get(`/v1/chats/${roomId}/messages`)
+        .expect(200);
+      return body.items.find((m: { id: string }) => m.id === id);
+    };
+
+    it('quotes the replied message as it is now, and checks reply_to_id', async () => {
+      const caller = await onboarded('Bima');
+      const friend = await onboarded('Sari');
+      await befriend(caller, friend);
+      const crew = await group(caller, [friend]);
+      const quoted = await send(friend, crew.id, 'Bring the rackets?');
+      const id = randomUUID();
+      const { body: reply } = await as(caller)
+        .post(`/v1/chats/${crew.id}/messages`, {
+          id,
+          content: 'Yes, two.',
+          reply_to_id: quoted.id,
+        })
+        .expect(201);
+      expect(reply).toMatchObject({
+        reply_to: {
+          id: quoted.id,
+          sender: summary(friend, true, 'Sari'),
+          content: 'Bring the rackets?',
+          media_types: [],
+          unsent_at: null,
+        },
+        reactions: [],
+      });
+      // A retry must name the same quote.
+      await as(caller)
+        .post(`/v1/chats/${crew.id}/messages`, {
+          id,
+          content: 'Yes, two.',
+          reply_to_id: quoted.id,
+        })
+        .expect(200);
+      await as(caller)
+        .post(`/v1/chats/${crew.id}/messages`, { id, content: 'Yes, two.' })
+        .expect(409)
+        .expect(code('MESSAGE_ID_CONFLICT'));
+
+      // Unsending the quoted message empties the quote.
+      await as(friend)
+        .delete(`/v1/chats/${crew.id}/messages/${quoted.id}`)
+        .expect(204);
+      expect((await messageOf(friend, crew.id, id))!.reply_to).toMatchObject({
+        id: quoted.id,
+        content: null,
+        unsent_at: expect.any(String),
+      });
+
+      // Not unsent ones, system lines, nor other rooms' messages.
+      const system = await db
+        .selectFrom('messages')
+        .select('id')
+        .where('chat_room_id', '=', crew.id)
+        .where('kind', '=', 'system')
+        .executeTakeFirstOrThrow();
+      const pair = await direct(caller, friend);
+      const elsewhere = await send(caller, pair.id);
+      for (const target of [quoted.id, system.id, elsewhere.id, randomUUID()]) {
+        const { body } = await as(caller)
+          .post(`/v1/chats/${crew.id}/messages`, {
+            id: randomUUID(),
+            content: 'x',
+            reply_to_id: target,
+          })
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(body.issues).toEqual([
+          expect.objectContaining({ path: ['reply_to_id'] }),
+        ]);
+      }
+    });
+
+    it('keeps one reaction per member, groups them by emoji and signals the change', async () => {
+      const caller = await onboarded('Bima');
+      const friends = await Promise.all(
+        ['Sari', 'Raka'].map((name) => onboarded(name)),
+      );
+      for (const f of friends) await befriend(caller, f);
+      const crew = await group(caller, friends);
+      const message = await send(caller, crew.id);
+      const url = `/v1/chats/${crew.id}/messages/${message.id}/reaction`;
+      const [sari, raka] = friends;
+
+      await as(sari).put(url, { emoji: '❤️' }).expect(204);
+      const first = await changedAt(crew.id);
+      expect(first).toBeInstanceOf(Date);
+      await as(raka).put(url, { emoji: '👍' }).expect(204);
+      await as(caller).put(url, { emoji: '👍' }).expect(204);
+      // As Sari sees them: the most chosen first, users in the order they
+      // reacted, is_friend relative to her.
+      expect((await messageOf(sari, crew.id, message.id))!.reactions).toEqual([
+        {
+          emoji: '👍',
+          users: [summary(raka, false, 'Raka'), summary(caller, true, 'Bima')],
+        },
+        { emoji: '❤️', users: [summary(sari, false, 'Sari')] },
+      ]);
+
+      // Another emoji replaces the member's reaction; the same one changes nothing.
+      await as(raka).put(url, { emoji: '❤️' }).expect(204);
+      const changed = await changedAt(crew.id);
+      expect(changed!.getTime()).toBeGreaterThan(first!.getTime());
+      await as(raka).put(url, { emoji: '❤️' }).expect(204);
+      expect(await changedAt(crew.id)).toEqual(changed);
+      expect(
+        (await messageOf(caller, crew.id, message.id))!.reactions,
+      ).toMatchObject([
+        { emoji: '❤️', users: [{ id: sari.id }, { id: raka.id }] },
+        { emoji: '👍', users: [{ id: caller.id }] },
+      ]);
+
+      await as(caller).delete(url).expect(204);
+      await as(caller).delete(url).expect(204);
+      expect(
+        (await messageOf(caller, crew.id, message.id))!.reactions,
+      ).toMatchObject([{ emoji: '❤️', users: [{}, {}] }]);
+
+      // Only the six, and only on messages that are there.
+      await as(sari)
+        .put(url, { emoji: '🔥' })
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+      const system = await db
+        .selectFrom('messages')
+        .select('id')
+        .where('chat_room_id', '=', crew.id)
+        .where('kind', '=', 'system')
+        .executeTakeFirstOrThrow();
+      const unsent = await send(sari, crew.id);
+      await as(sari)
+        .delete(`/v1/chats/${crew.id}/messages/${unsent.id}`)
+        .expect(204);
+      for (const target of [system.id, unsent.id, randomUUID()])
+        await as(caller)
+          .put(`/v1/chats/${crew.id}/messages/${target}/reaction`, {
+            emoji: '👍',
+          })
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+    });
+
+    it('refuses reactions where sending is refused', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const pair = await direct(caller, friend);
+      const message = await send(friend, pair.id);
+      await block(caller, friend);
+      await as(friend)
+        .put(`/v1/chats/${pair.id}/messages/${message.id}/reaction`, {
+          emoji: '👍',
+        })
+        .expect(403)
+        .expect(code('MESSAGE_NOT_ALLOWED'));
+
+      const session = await createSession(caller);
+      const chat = await sessionRoom(session.id);
+      const line = await send(caller, chat);
+      await as(caller)
+        .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Rain' })
+        .expect(200);
+      const url = `/v1/chats/${chat}/messages/${line.id}/reaction`;
+      await as(caller)
+        .put(url, { emoji: '👍' })
+        .expect(409)
+        .expect(code('CHAT_ARCHIVED'));
+      await as(caller).delete(url).expect(409).expect(code('CHAT_ARCHIVED'));
+    });
+
+    it('hides a message from the caller only, in the list and the Inbox', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const pair = await direct(caller, friend);
+      const kept = await send(friend, pair.id, 'See you at 7');
+      const hidden = await send(friend, pair.id, 'Typo');
+      const hide = (id: string, by = caller) =>
+        as(by).post(`/v1/chats/${pair.id}/messages/${id}/hide`);
+
+      await hide(hidden.id).expect(204);
+      await hide(hidden.id).expect(204);
+      expect(await messageOf(caller, pair.id, hidden.id)).toBeUndefined();
+      expect(await messageOf(caller, pair.id, kept.id)).toBeDefined();
+      expect(await messageOf(friend, pair.id, hidden.id)).toBeDefined();
+      const inbox = async (who: TestUser) =>
+        (await list(who)).items.find((r) => r.id === pair.id)!.last_message;
+      expect(await inbox(caller)).toMatchObject({ id: kept.id });
+      expect(await inbox(friend)).toMatchObject({ id: hidden.id });
+
+      const crew = await group(caller, [friend]);
+      const system = await db
+        .selectFrom('messages')
+        .select('id')
+        .where('chat_room_id', '=', crew.id)
+        .where('kind', '=', 'system')
+        .executeTakeFirstOrThrow();
+      await as(caller)
+        .post(`/v1/chats/${crew.id}/messages/${system.id}/hide`)
+        .expect(404)
+        .expect(code('NOT_FOUND'));
+      await hide(randomUUID()).expect(404).expect(code('NOT_FOUND'));
+      const outsider = await onboarded();
+      await hide(kept.id, outsider).expect(404).expect(code('NOT_FOUND'));
+    });
+
+    it('signals a read only when it reads new messages', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const pair = await direct(caller, friend);
+      await send(caller, pair.id);
+      // Reading my own message changes nobody's receipts.
+      await as(caller).post(`/v1/chats/${pair.id}/read`).expect(204);
+      expect(await changedAt(pair.id)).toBeUndefined();
+      await as(friend).post(`/v1/chats/${pair.id}/read`).expect(204);
+      const read = await changedAt(pair.id);
+      expect(read).toBeInstanceOf(Date);
+      await as(friend).post(`/v1/chats/${pair.id}/read`).expect(204);
+      expect(await changedAt(pair.id)).toEqual(read);
+    });
+  });
+
   describe('membership', () => {
     it('answers 404 on every room route for non-members', async () => {
       const caller = await onboarded();
@@ -1916,6 +2167,14 @@ describe('Chats (e2e)', () => {
           content: 'x',
         }),
         as(outsider).delete(`/v1/chats/${room.id}/messages/${message.id}`),
+        as(outsider).put(
+          `/v1/chats/${room.id}/messages/${message.id}/reaction`,
+          { emoji: '👍' },
+        ),
+        as(outsider).delete(
+          `/v1/chats/${room.id}/messages/${message.id}/reaction`,
+        ),
+        as(outsider).post(`/v1/chats/${room.id}/messages/${message.id}/hide`),
         as(outsider).post(`/v1/chats/${room.id}/read`),
         as(caller).get(`/v1/chats/${randomUUID()}`),
       ])

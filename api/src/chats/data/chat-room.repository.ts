@@ -232,20 +232,56 @@ export class ChatRoomRepository {
       .execute();
   }
 
-  /** `POST /chats/{id}/read`: read up to now. `false` when the user isn't a member. */
+  /**
+   * `POST /chats/{id}/read`: read up to now, under the member row's lock.
+   * `readNew` says others' text messages were unread until now, which
+   * changes their read receipts. `null` when the user isn't a member.
+   */
   async markRead(
     db: Executor,
     roomId: string,
     userId: string,
-  ): Promise<boolean> {
-    const rows = await db
+  ): Promise<{ readNew: boolean } | null> {
+    const member = await db
+      .selectFrom('chat_members')
+      .select('last_read_at')
+      .where('chat_room_id', '=', roomId)
+      .where('user_id', '=', userId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!member) return null;
+    const since = member.last_read_at;
+    const unread = await db
+      .selectFrom('messages')
+      .select('id')
+      .where('chat_room_id', '=', roomId)
+      .where('kind', '=', 'text')
+      .where('sender_id', '<>', userId)
+      .$if(since !== null, (q) => q.where('sent_at', '>', since!))
+      .limit(1)
+      .executeTakeFirst();
+    await db
       .updateTable('chat_members')
       .set({ last_read_at: sql`now()` })
       .where('chat_room_id', '=', roomId)
       .where('user_id', '=', userId)
-      .returning('user_id')
       .execute();
-    return rows.length === 1;
+    return { readNew: unread !== undefined };
+  }
+
+  /**
+   * Touches the room's `chat_room_changes` row, which Realtime passes to the
+   * members with the chat open (realtime.md): a reaction changed, or
+   * someone read new messages. Taken last, after any room or member lock.
+   */
+  async touch(db: Executor, roomId: string): Promise<void> {
+    await db
+      .insertInto('chat_room_changes')
+      .values({ chat_room_id: roomId })
+      .onConflict((oc) =>
+        oc.column('chat_room_id').doUpdateSet({ changed_at: sql`now()` }),
+      )
+      .execute();
   }
 
   private async load(

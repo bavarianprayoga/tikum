@@ -9,7 +9,8 @@ import 'package:flutter/rendering.dart'
         RenderObjectWithChildMixin,
         RenderParagraph,
         RenderProxyBox;
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
+import 'package:flutter/services.dart'
+    show HapticFeedback, SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 import '../links.dart';
@@ -578,6 +579,10 @@ class TikumMediaThumb extends StatelessWidget {
 /// With [onLinkTap], web addresses in [text] are underlined and open on a
 /// tap ([TikumLinkText]). [linkPreview] (a session card for an invite link)
 /// sits under the bubble, at most as wide as a bubble can be.
+///
+/// A reply shows its [quote] at the top of the bubble; [reactions] sit
+/// under it as pills, one tap target ([onReactionsTap]). [onAvatarTap]
+/// makes others' avatar and name open their profile.
 class TikumChatBubble extends StatelessWidget {
   const TikumChatBubble({
     super.key,
@@ -597,6 +602,11 @@ class TikumChatBubble extends StatelessWidget {
     this.mediaHeroId,
     this.onLinkTap,
     this.linkPreview,
+    this.quote,
+    this.reactions = const [],
+    this.onReactionsTap,
+    this.onAvatarTap,
+    this.avatarLabel,
   });
 
   final bool isMe;
@@ -621,6 +631,19 @@ class TikumChatBubble extends StatelessWidget {
 
   final ValueChanged<Uri>? onLinkTap;
   final Widget? linkPreview;
+
+  /// The message this one replies to.
+  final TikumQuote? quote;
+
+  /// By emoji, as the screen orders them.
+  final List<TikumReactionCount> reactions;
+  final VoidCallback? onReactionsTap;
+
+  /// Others' messages: opens the sender's profile (or a sheet for it).
+  final VoidCallback? onAvatarTap;
+
+  /// What the avatar announces, e.g. "Bima's profile".
+  final String? avatarLabel;
 
   static const double _mediaWidth = 232;
   static const _bubbleRadius = BorderRadius.all(Radius.circular(16));
@@ -717,14 +740,41 @@ class TikumChatBubble extends StatelessWidget {
       color: isMe ? colors.onInk : colors.ink,
     );
 
+    final quoted = quote;
     final Widget inner;
     if (media.isEmpty) {
+      final body = TikumLinkText(
+        text ?? '',
+        style: textStyle,
+        onTap: onLinkTap,
+      );
       inner = ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          child: TikumLinkText(text ?? '', style: textStyle, onTap: onLinkTap),
-        ),
+        child: quoted == null
+            ? Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                child: body,
+              )
+            // As wide as the wider of the quote and the text.
+            : IntrinsicWidth(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 9),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _QuoteBox(quote: quoted, onDark: isMe),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                        child: body,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
       );
     } else {
       final mediaWidth = math.max(0.0, math.min(_mediaWidth, maxWidth - 8));
@@ -736,6 +786,14 @@ class TikumChatBubble extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (quoted != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: SizedBox(
+                    width: mediaWidth,
+                    child: _QuoteBox(quote: quoted, onDark: isMe),
+                  ),
+                ),
               _mediaLayout(mediaWidth),
               if (_hasText)
                 Padding(
@@ -780,6 +838,18 @@ class TikumChatBubble extends StatelessWidget {
                   child: linkPreview,
                 ),
               );
+        final reacted = reactions.isEmpty
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxBubble),
+                  child: TikumReactionPills(
+                    reactions: reactions,
+                    onTap: onReactionsTap,
+                  ),
+                ),
+              );
 
         if (isMe) {
           return Align(
@@ -794,6 +864,7 @@ class TikumChatBubble extends StatelessWidget {
                   curve: TikumMotion.enter,
                   child: bubble,
                 ),
+                ?reacted,
                 ?preview,
                 const SizedBox(height: 3),
                 if (pending)
@@ -825,29 +896,57 @@ class TikumChatBubble extends StatelessWidget {
           );
         }
 
+        Widget avatar = TikumAvatar(initials, size: 28, color: avatarColor);
+        Widget? name = senderName == null
+            ? null
+            : Text(
+                senderName!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TikumText.body11.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: context.colors.inkMuted,
+                ),
+              );
+        final openProfile = onAvatarTap;
+        if (openProfile != null) {
+          avatar = Semantics(
+            container: true,
+            button: true,
+            label: avatarLabel ?? 'Profile',
+            onTap: openProfile,
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: openProfile,
+              child: avatar,
+            ),
+          );
+          // The avatar announces the person already.
+          if (name != null) {
+            name = ExcludeSemantics(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: openProfile,
+                child: name,
+              ),
+            );
+          }
+        }
+
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TikumAvatar(initials, size: 28, color: avatarColor),
+            avatar,
             const SizedBox(width: 8),
             Flexible(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (senderName != null) ...[
-                    Text(
-                      senderName!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TikumText.body11.copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: context.colors.inkMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                  ],
+                  if (name != null) ...[name, const SizedBox(height: 3)],
                   bubble,
+                  ?reacted,
                   ?preview,
                   const SizedBox(height: 3),
                   Text(time, style: meta),
@@ -857,6 +956,402 @@ class TikumChatBubble extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Replies and reactions
+// ---------------------------------------------------------------------------
+
+/// The quoted message of a reply: who wrote it and its text ("Photo",
+/// "Message unsent"). [onTap] jumps to it.
+class TikumQuote {
+  const TikumQuote({required this.name, required this.text, this.onTap});
+
+  /// "Bima", or "You" for my own message.
+  final String name;
+  final String text;
+  final VoidCallback? onTap;
+}
+
+/// One emoji under a message: how many chose it, and whether I did.
+class TikumReactionCount {
+  const TikumReactionCount(this.emoji, this.count, {this.mine = false});
+
+  final String emoji;
+  final int count;
+  final bool mine;
+}
+
+/// [TikumQuote] in a bubble: an accent bar, the name and up to two lines.
+class _QuoteBox extends StatelessWidget {
+  const _QuoteBox({required this.quote, required this.onDark});
+
+  final TikumQuote quote;
+
+  /// In my (Ink) bubble.
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final fill = onDark
+        ? colors.onInk.withValues(alpha: 0.14)
+        : colors.ink.withValues(alpha: 0.06);
+    final ink = onDark ? colors.onInk : colors.ink;
+    final muted = onDark
+        ? colors.onInk.withValues(alpha: 0.72)
+        : colors.inkMuted;
+    final tap = quote.onTap;
+    return Semantics(
+      container: true,
+      button: tap != null,
+      label: 'Reply to ${quote.name}: ${quote.text}',
+      onTap: tap,
+      excludeSemantics: true,
+      // A long press still reaches the bubble's message sheet.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: tap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: fill,
+              border: const Border(
+                left: BorderSide(color: TikumColors.accent, width: 3),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(9, 6, 10, 7),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    quote.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TikumText.body12.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                    ),
+                  ),
+                  Text(
+                    quote.text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TikumText.body12.copyWith(color: muted),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The reactions under a bubble: a pill per emoji with its count, mine
+/// outlined in Accent. The whole row is one tap target (who reacted).
+class TikumReactionPills extends StatelessWidget {
+  const TikumReactionPills({super.key, required this.reactions, this.onTap});
+
+  final List<TikumReactionCount> reactions;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final label = [for (final r in reactions) '${r.emoji} ${r.count}']
+        .join(', ');
+    return Semantics(
+      button: onTap != null,
+      label: 'Reactions: $label',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (final r in reactions)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: r.mine
+                      ? TikumColors.accent.withValues(alpha: 0.12)
+                      : colors.surface,
+                  border: Border.all(
+                    color: r.mine ? TikumColors.accent : colors.border,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    r.count > 1 ? '${r.emoji} ${r.count}' : r.emoji,
+                    style: TikumText.body12.copyWith(color: colors.ink),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The reactions to pick from, in a row (top of the message sheet).
+/// [selected] is mine, tinted; picking it again removes it.
+class TikumReactionPicker extends StatelessWidget {
+  const TikumReactionPicker({
+    super.key,
+    required this.emojis,
+    this.selected,
+    required this.onPick,
+  });
+
+  final List<String> emojis;
+  final String? selected;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          for (final e in emojis)
+            Semantics(
+              button: true,
+              selected: e == selected,
+              label: e == selected ? 'Remove reaction $e' : 'React with $e',
+              onTap: () => onPick(e),
+              excludeSemantics: true,
+              child: Material(
+                color: e == selected
+                    ? TikumColors.accent.withValues(alpha: 0.16)
+                    : colors.surfaceMuted,
+                shape: CircleBorder(
+                  side: e == selected
+                      ? const BorderSide(color: TikumColors.accent)
+                      : BorderSide.none,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => onPick(e),
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Center(
+                      child: Text(
+                        e,
+                        style: const TextStyle(fontSize: 24, height: 1.2),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Swipe a message right to reply. It follows the finger up to 72 px while
+/// a reply icon fades in; let go past [trigger] (a light tick marks it) to
+/// reply, then it springs back. Without [onReply] it doesn't move, and the
+/// tree stays the same, so a bubble keeps its state when replying becomes
+/// possible (the outbox's copy giving way to the stored one).
+class TikumSwipeToReply extends StatefulWidget {
+  const TikumSwipeToReply({super.key, required this.child, this.onReply});
+
+  final Widget child;
+  final VoidCallback? onReply;
+
+  static const double trigger = 56;
+  static const double _max = 72;
+
+  @override
+  State<TikumSwipeToReply> createState() => _TikumSwipeToReplyState();
+}
+
+class _TikumSwipeToReplyState extends State<TikumSwipeToReply>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _dx = AnimationController(
+    vsync: this,
+    upperBound: TikumSwipeToReply._max,
+  );
+  bool _armed = false;
+
+  @override
+  void dispose() {
+    _dx.dispose();
+    super.dispose();
+  }
+
+  void _update(DragUpdateDetails details) {
+    _dx.value = (_dx.value + details.delta.dx).clamp(
+      0.0,
+      TikumSwipeToReply._max,
+    );
+    final armed = _dx.value >= TikumSwipeToReply.trigger;
+    if (armed && !_armed) HapticFeedback.selectionClick();
+    _armed = armed;
+  }
+
+  void _end([DragEndDetails? _]) {
+    if (_armed) widget.onReply?.call();
+    _armed = false;
+    final duration = TikumMotion.of(context, TikumMotion.short);
+    if (duration == Duration.zero) {
+      _dx.value = 0;
+    } else {
+      _dx.animateTo(0, duration: duration, curve: TikumMotion.standard);
+    }
+  }
+
+  @override
+  void didUpdateWidget(TikumSwipeToReply oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onReply == null) {
+      _armed = false;
+      if (_dx.value != 0) _dx.value = 0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onReply != null;
+    final colors = context.colors;
+    // Reply is in the message sheet too, for screen readers.
+    return GestureDetector(
+      excludeFromSemantics: true,
+      onHorizontalDragUpdate: enabled ? _update : null,
+      onHorizontalDragEnd: enabled ? _end : null,
+      onHorizontalDragCancel: enabled ? _end : null,
+      child: AnimatedBuilder(
+        animation: _dx,
+        child: widget.child,
+        builder: (context, child) {
+          final dx = _dx.value;
+          final shown = (dx / TikumSwipeToReply.trigger).clamp(0.0, 1.0);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                child: ExcludeSemantics(
+                  child: Center(
+                    child: Opacity(
+                      opacity: shown,
+                      child: Transform.scale(
+                        scale: 0.6 + 0.4 * shown,
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: colors.surfaceMuted,
+                          ),
+                          child: TikumIcon(
+                            TikumIcons.reply,
+                            size: 16,
+                            color: colors.ink,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Transform.translate(offset: Offset(dx, 0), child: child),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// "Replying to Bima" above the composer's field, with a close button.
+class _ReplyBar extends StatelessWidget {
+  const _ReplyBar({required this.quote, this.onCancel});
+
+  final TikumQuote quote;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(3, 0, 3, 8),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceMuted,
+            border: const Border(
+              left: BorderSide(color: TikumColors.accent, width: 3),
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  label: 'Replying to ${quote.name}: ${quote.text}',
+                  excludeSemantics: true,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Replying to ${quote.name}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TikumText.body12.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: colors.ink,
+                          ),
+                        ),
+                        Text(
+                          quote.text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TikumText.body13.copyWith(
+                            color: colors.inkMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              _IconTap(
+                label: 'Cancel reply',
+                onTap: onCancel,
+                child: TikumIcon(TikumIcons.x, size: 18, color: colors.ink),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1093,6 +1588,8 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
     this.onMore,
     this.media = false,
     this.onDownload,
+    this.onTitleTap,
+    this.titleTapLabel,
   });
 
   final String title;
@@ -1100,6 +1597,11 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
   final Widget? avatar;
   final VoidCallback? onBack, onMore, onDownload;
   final bool media;
+
+  /// The avatar and title as one tap target, e.g. the other person's
+  /// profile; [titleTapLabel] says where it goes ("View profile").
+  final VoidCallback? onTitleTap;
+  final String? titleTapLabel;
 
   @override
   Size get preferredSize => const Size.fromHeight(62);
@@ -1118,6 +1620,59 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
       );
     }
     return _header(context);
+  }
+
+  /// The avatar, title and subtitle; tappable with [onTitleTap].
+  Widget _titleBlock(BuildContext context) {
+    final block = Row(
+      children: [
+        if (!media && avatar != null) ...[
+          ExcludeSemantics(child: avatar!),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TikumText.title16Bold.copyWith(fontSize: 17),
+                ),
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TikumText.body12.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final tap = onTitleTap;
+    if (tap == null || media) return block;
+    return Semantics(
+      button: true,
+      hint: titleTapLabel,
+      onTap: tap,
+      child: InkWell(
+        onTap: tap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: block,
+        ),
+      ),
+    );
   }
 
   Widget _header(BuildContext context) {
@@ -1144,36 +1699,7 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
                     onTap: onBack ?? () => Navigator.of(context).maybePop(),
                     child: const TikumIcon(TikumIcons.chevronLeft),
                   ),
-                  if (!media && avatar != null) ...[
-                    ExcludeSemantics(child: avatar!),
-                    const SizedBox(width: 12),
-                  ],
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TikumText.title16Bold.copyWith(fontSize: 17),
-                          ),
-                        ),
-                        if (subtitle != null)
-                          Text(
-                            subtitle!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TikumText.body12.copyWith(
-                              color: context.colors.inkMuted,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: _titleBlock(context)),
                   if (media)
                     _IconTap(
                       label: 'Download',
@@ -1295,7 +1821,8 @@ class TikumPinnedSession extends StatelessWidget {
 // Composer
 // ---------------------------------------------------------------------------
 
-/// Message composer. Includes bottom safe-area padding. Send is enabled when
+/// Message composer. Includes bottom safe-area padding, which gives way to
+/// the keyboard (10 above and below the field while it's open). Send is enabled when
 /// the [controller] has text or [attachments] is not empty, and at most
 /// [maxAttachments] items are attached. [readOnly] shows the lock line instead.
 class TikumComposer extends StatelessWidget {
@@ -1314,6 +1841,8 @@ class TikumComposer extends StatelessWidget {
     this.readOnlyLabel = 'Archived chat · read-only',
     this.uploadProgress,
     this.uploadLabel,
+    this.replyTo,
+    this.onCancelReply,
   });
 
   final TextEditingController? controller;
@@ -1335,6 +1864,10 @@ class TikumComposer extends StatelessWidget {
 
   /// The field's hint while uploading, e.g. "Uploading 1 of 2…".
   final String? uploadLabel;
+
+  /// The message being replied to: "Replying to Bima" above the field.
+  final TikumQuote? replyTo;
+  final VoidCallback? onCancelReply;
 
   static final _noText = ValueNotifier<TextEditingValue>(
     TextEditingValue.empty,
@@ -1396,10 +1929,20 @@ class TikumComposer extends StatelessWidget {
     final colors = context.colors;
     final hint =
         uploadLabel ?? (attachments.isEmpty ? 'Message' : 'Add a caption');
+    final quote = replyTo;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Like the tray, it grows open upwards from the input row.
+        TikumAnimatedSize(
+          duration: TikumMotion.of(context, TikumMotion.medium),
+          curve: TikumMotion.enter,
+          alignment: Alignment.bottomCenter,
+          child: quote != null
+              ? _ReplyBar(quote: quote, onCancel: onCancelReply)
+              : const SizedBox(width: double.infinity),
+        ),
         // The tray grows open upwards from the input row, so the field
         // doesn't jump (motion #26).
         TikumAnimatedSize(
@@ -1506,10 +2049,21 @@ class TikumComposer extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final inset = MediaQuery.of(context).padding.bottom;
-    final bottom = inset + 12 > 28 ? inset + 12 : 28.0;
+  Widget build(BuildContext context) => _BottomInsets(
+    builder: (context, systemBar, keyboard) =>
+        _build(context, _bottomSpace(systemBar, keyboard)),
+  );
 
+  /// The space under the field: 28, or the system bar plus 12, with the
+  /// keyboard closed. As the keyboard rises it takes that space until 10
+  /// are left, the same as above the field, so the field holds still
+  /// until the keyboard reaches it and then rides on it.
+  static double _bottomSpace(double systemBar, double keyboard) {
+    final rest = systemBar + 12 > 28 ? systemBar + 12 : 28.0;
+    return rest - keyboard > 10 ? rest - keyboard : 10.0;
+  }
+
+  Widget _build(BuildContext context, double bottom) {
     final content = DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: context.colors.border)),
@@ -1541,6 +2095,61 @@ class TikumComposer extends StatelessWidget {
             ),
     );
   }
+}
+
+/// The system bar under the app and the on-screen keyboard, in logical
+/// pixels, for [builder]. A resizing Scaffold takes the keyboard out of
+/// its body's MediaQuery and shrinks the system bar by it, so both are read
+/// from the view, again on each metrics change.
+class _BottomInsets extends StatefulWidget {
+  const _BottomInsets({required this.builder});
+
+  final Widget Function(BuildContext context, double systemBar, double keyboard)
+  builder;
+
+  @override
+  State<_BottomInsets> createState() => _BottomInsetsState();
+}
+
+class _BottomInsetsState extends State<_BottomInsets>
+    with WidgetsBindingObserver {
+  var _systemBar = 0.0, _keyboard = 0.0;
+
+  void _read() {
+    final view = View.of(context);
+    _systemBar = view.viewPadding.bottom / view.devicePixelRatio;
+    _keyboard = view.viewInsets.bottom / view.devicePixelRatio;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _read();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final before = (_systemBar, _keyboard);
+    _read();
+    if ((_systemBar, _keyboard) != before) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _systemBar, _keyboard);
 }
 
 /// 64x64 attachment preview with a remove button at the top-right.

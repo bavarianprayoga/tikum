@@ -804,7 +804,8 @@ final chatProvider = FutureProvider.family<ChatRoom, String>((ref, id) async {
 
 /// GET /chats/{id}/messages, every page (`before` = next_cursor), oldest
 /// first. Unsent messages are left out. My messages get `read` once another
-/// member's `last_read_at` reaches them.
+/// member's `last_read_at` reaches them, and in group and session chats
+/// the number of members who have.
 final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
   ref,
   id,
@@ -827,12 +828,17 @@ final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
   final messages = [
     for (final j in items.reversed) ChatMessage.fromJson(j, meId: meId),
   ];
+  ChatMessage withStatus(ChatMessage m) {
+    final readers = room.readersOf(m.sentAt, meId).length;
+    return m.withStatus(
+      readers > 0 ? 'read' : 'sent',
+      readers: room.isDirect ? null : readers,
+    );
+  }
+
   return [
     for (final m in messages)
-      if (!m.isUnsent)
-        m.isMine
-            ? m.withStatus(room.readByOthers(m.sentAt, meId) ? 'read' : 'sent')
-            : m,
+      if (!m.isUnsent) m.isMine ? withStatus(m) : m,
   ];
 });
 
@@ -859,15 +865,16 @@ class ChatActions {
   /// attachments are uploaded under it before [send].
   static String newMessageId() => const Uuid().v4();
 
-  /// POST /chats/{id}/messages {id, content, attachments}. [text] is the
-  /// message or the caption. A retry with the same [messageId] returns the
-  /// stored message instead of a duplicate. Doesn't refresh: see
-  /// [ChatOutbox].
+  /// POST /chats/{id}/messages {id, content, attachments, reply_to_id}.
+  /// [text] is the message or the caption. A retry with the same
+  /// [messageId] returns the stored message instead of a duplicate.
+  /// Doesn't refresh: see [ChatOutbox].
   Future<ChatMessage> send(
     String chatId,
     String text, [
     List<NewAttachment> attachments = const [],
     String? messageId,
+    String? replyToId,
   ]) async {
     final content = text.trim();
     final json = await _api.post(
@@ -877,6 +884,7 @@ class ChatActions {
         if (content.isNotEmpty) 'content': content,
         if (attachments.isNotEmpty)
           'attachments': [for (final a in attachments) a.toJson()],
+        'reply_to_id': ?replyToId,
       },
     );
     final meId = _ref.read(meProvider).value?.id;
@@ -893,6 +901,29 @@ class ChatActions {
   /// The screen's Undo delays this call instead of reverting it.
   Future<void> unsend(String chatId, String messageId) async {
     await _api.delete('/chats/$chatId/messages/$messageId');
+    _refresh(chatId);
+  }
+
+  /// PUT /chats/{id}/messages/{message_id}/reaction {emoji}: my one
+  /// reaction, replacing another emoji.
+  Future<void> react(String chatId, String messageId, String emoji) async {
+    await _api.put(
+      '/chats/$chatId/messages/$messageId/reaction',
+      body: {'emoji': emoji},
+    );
+    _refresh(chatId);
+  }
+
+  /// DELETE /chats/{id}/messages/{message_id}/reaction.
+  Future<void> unreact(String chatId, String messageId) async {
+    await _api.delete('/chats/$chatId/messages/$messageId/reaction');
+    _refresh(chatId);
+  }
+
+  /// POST /chats/{id}/messages/{message_id}/hide: Delete for me (final).
+  /// The screen's Undo delays this call, as for [unsend].
+  Future<void> hide(String chatId, String messageId) async {
+    await _api.post('/chats/$chatId/messages/$messageId/hide');
     _refresh(chatId);
   }
 
@@ -966,6 +997,7 @@ class OutgoingMessage {
     required this.attachments,
     required this.device,
     required this.writtenAt,
+    this.replyTo,
     this.status = OutgoingStatus.sending,
     this.error,
     Map<PickedMedia, String>? uploaded,
@@ -976,6 +1008,9 @@ class OutgoingMessage {
   /// duplicate the message.
   final String id;
   final String text;
+
+  /// The message this one replies to.
+  final MessageQuote? replyTo;
 
   /// Sample-mode picks, sent as they are.
   final List<NewAttachment> attachments;
@@ -1011,6 +1046,7 @@ class OutgoingMessage {
         attachments: attachments,
         device: device,
         writtenAt: writtenAt,
+        replyTo: replyTo,
         status: status,
         error: error,
         uploaded: newId == null ? uploaded : null,
@@ -1042,10 +1078,12 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
 
   /// [attachments] are sample-mode picks; [device] media are uploaded
   /// first, and each compressed video's file is deleted once it's sent.
+  /// [replyTo] makes it a reply.
   void send(
     String text, [
     List<NewAttachment> attachments = const [],
     List<PickedMedia> device = const [],
+    MessageQuote? replyTo,
   ]) {
     state = [
       ...state,
@@ -1055,6 +1093,7 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
         attachments: attachments,
         device: device,
         writtenAt: tikumNow(),
+        replyTo: replyTo,
       ),
     ];
     unawaited(_drain());
@@ -1178,7 +1217,9 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
         progress.done();
       }
       if (!_current) return;
-      await ref.read(chatActionsProvider).send(chatId, o.text, items, o.id);
+      await ref
+          .read(chatActionsProvider)
+          .send(chatId, o.text, items, o.id, o.replyTo?.id);
       _discardVideos(o, uploader);
       if (_current) _replace(o, o._as(OutgoingStatus.sent));
     } on TikumApiException catch (e) {

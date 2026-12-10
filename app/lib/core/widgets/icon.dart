@@ -50,6 +50,7 @@ enum TikumIcons {
   pin('pin'),
   plus('plus'),
   repeat('repeat'),
+  reply('reply'),
   search('search'),
   send('send'),
   sessions('sessions'),

@@ -43,6 +43,11 @@ export interface ChatMembers {
   user_id: string;
 }
 
+export interface ChatRoomChanges {
+  changed_at: Generated<Timestamp>;
+  chat_room_id: string;
+}
+
 export interface ChatRooms {
   created_at: Generated<Timestamp>;
   created_by: string;
@@ -99,12 +104,26 @@ export interface MessageAttachments {
   width: number | null;
 }
 
+export interface MessageHides {
+  hidden_at: Generated<Timestamp>;
+  message_id: string;
+  user_id: string;
+}
+
+export interface MessageReactions {
+  emoji: string;
+  message_id: string;
+  reacted_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface Messages {
   chat_room_id: string;
   content: string | null;
   event: string | null;
   id: Generated<string>;
   kind: Generated<string>;
+  reply_to_id: string | null;
   sender_id: string;
   sent_at: Generated<Timestamp>;
   subject_id: string | null;
@@ -209,12 +228,15 @@ export interface DB {
   blocks: Blocks;
   categories: Categories;
   chat_members: ChatMembers;
+  chat_room_changes: ChatRoomChanges;
   chat_rooms: ChatRooms;
   device_tokens: DeviceTokens;
   districts: Districts;
   friendships: Friendships;
   invitations: Invitations;
   message_attachments: MessageAttachments;
+  message_hides: MessageHides;
+  message_reactions: MessageReactions;
   messages: Messages;
   notification_settings: NotificationSettings;
   notifications: Notifications;

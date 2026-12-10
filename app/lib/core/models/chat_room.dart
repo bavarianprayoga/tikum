@@ -1,4 +1,5 @@
 import '../format.dart' show dayLabel, dayTimeLabel;
+import 'chat_message.dart' show mediaSummary;
 import 'json.dart';
 import 'profile_summary.dart';
 import 'session_summary.dart';
@@ -9,7 +10,9 @@ class MessagePreview {
     required this.id,
     required this.senderId,
     required this.sentAt,
+    this.senderName,
     this.event,
+    this.subjectName,
     this.content,
     this.mediaTypes = const [],
     this.unsentAt,
@@ -18,7 +21,9 @@ class MessagePreview {
   factory MessagePreview.fromJson(Json json) => MessagePreview(
     id: json['id'] as String,
     senderId: json['sender_id'] as String,
+    senderName: json['sender_name'] as String?,
     event: json['event'] as String?,
+    subjectName: json['subject_name'] as String?,
     content: json['content'] as String?,
     mediaTypes: [
       for (final t in json['media_types'] as List<Object?>? ?? const [])
@@ -31,6 +36,10 @@ class MessagePreview {
   final String id;
   final String senderId;
 
+  /// The sender's and a `member_added` subject's full names; null when the
+  /// profile is gone.
+  final String? senderName, subjectName;
+
   /// The system message's event; null for text messages.
   final String? event;
 
@@ -42,38 +51,36 @@ class MessagePreview {
   final DateTime sentAt;
   final DateTime? unsentAt;
 
-  /// "See you at 7!", "Photo", "3 photos", "Session rescheduled".
+  /// "See you at 7!", "Photo", "3 photos", "Bima joined the session",
+  /// "Session rescheduled". "Someone" stands in for a missing name.
   String get text {
     if (unsentAt != null) return 'Message unsent';
+    final who = _firstName(senderName) ?? 'Someone';
     switch (event) {
       case 'group_created':
-        return 'Group created';
+        return '$who created the group';
       case 'member_added':
-        return 'Someone was added';
+        final added = _firstName(subjectName);
+        return added == null
+            ? '$who added someone'
+            : '$who added $added to the group';
       case 'joined_session':
-        return 'Someone joined the session';
+        return '$who joined the session';
       case 'left_session':
-        return 'Someone left the session';
+        return '$who left the session';
       case 'rescheduled':
         return 'Session rescheduled';
       case 'cancelled':
         return 'Session cancelled';
     }
     final c = content?.trim() ?? '';
-    if (c.isNotEmpty) return c;
-    if (mediaTypes.isEmpty) return '';
-    final photos = mediaTypes.where((t) => t == 'photo').length;
-    final videos = mediaTypes.length - photos;
-    if (mediaTypes.length == 1) return photos == 1 ? 'Photo' : 'Video';
-    if (videos == 0) return '$photos photos';
-    if (photos == 0) return '$videos videos';
-    return '${mediaTypes.length} items';
+    return c.isNotEmpty ? c : mediaSummary(mediaTypes);
   }
 
   /// [text] of a system message I sent: "You joined the session".
   String? get myEventText => switch (event) {
     'group_created' => 'You created the group',
-    'member_added' => 'You added someone',
+    'member_added' => 'You added ${_firstName(subjectName) ?? 'someone'}',
     'joined_session' => 'You joined the session',
     'left_session' => 'You left the session',
     'rescheduled' => 'You rescheduled the session',
@@ -81,10 +88,17 @@ class MessagePreview {
     _ => null,
   };
 
+  static String? _firstName(String? name) {
+    final first = name?.trim().split(RegExp(r'\s+')).first ?? '';
+    return first.isEmpty ? null : first;
+  }
+
   Json toJson() => {
     'id': id,
     'sender_id': senderId,
+    'sender_name': senderName,
     'event': event,
+    'subject_name': subjectName,
     'content': content,
     'media_types': mediaTypes,
     'sent_at': timeToJson(sentAt),
@@ -272,7 +286,7 @@ class ChatRoom {
   }
 
   /// "You: See you at 7!", "See you at 7!", "Photo", "You joined the
-  /// session", "Someone joined the session".
+  /// session", "Bima joined the session".
   String get preview {
     final m = lastMessage;
     if (m == null) return '';
@@ -294,10 +308,16 @@ class ChatRoom {
   }
 
   /// Members' read positions: has someone else read up to [sentAt]?
-  bool readByOthers(DateTime sentAt, String myId) => memberRows.any(
-    (m) =>
-        m.user.id != myId &&
-        m.lastReadAt != null &&
-        !m.lastReadAt!.isBefore(sentAt),
-  );
+  bool readByOthers(DateTime sentAt, String myId) =>
+      readersOf(sentAt, myId).isNotEmpty;
+
+  /// The other members whose `last_read_at` reaches [sentAt], in member
+  /// order (Message info's "Read by").
+  List<ProfileSummary> readersOf(DateTime sentAt, String myId) => [
+    for (final m in memberRows)
+      if (m.user.id != myId &&
+          m.lastReadAt != null &&
+          !m.lastReadAt!.isBefore(sentAt))
+        m.user,
+  ];
 }
