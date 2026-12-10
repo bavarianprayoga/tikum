@@ -54,32 +54,24 @@ class AuthState {
       Object.hash(signedIn, needsOnboarding, initializing, settingPassword);
 }
 
-/// Errors returned by [AuthNotifier.signUp]: per field, and [form] for the
-/// rest (shown as a toast). All null = success.
-class SignUpErrors {
-  const SignUpErrors({
-    this.name,
-    this.username,
-    this.email,
+/// What [AuthNotifier.signUp] returned: errors on [password] and [confirm],
+/// [form] for the rest (shown as a toast), or success. On success the app is
+/// signed in, or with [codeSent] Supabase emailed a code to confirm the
+/// email first.
+class SignUpResult {
+  const SignUpResult({
     this.password,
     this.confirm,
     this.form,
+    this.codeSent = false,
   });
 
-  final String? name;
-  final String? username;
-  final String? email;
   final String? password;
   final String? confirm;
   final String? form;
+  final bool codeSent;
 
-  bool get isEmpty =>
-      name == null &&
-      username == null &&
-      email == null &&
-      password == null &&
-      confirm == null &&
-      form == null;
+  bool get failed => password != null || confirm != null || form != null;
 }
 
 /// Errors returned by [AuthNotifier.changePassword]: [current] and [next]
@@ -101,8 +93,7 @@ bool isStrongPassword(String password) =>
     RegExp('[A-Za-z]').hasMatch(password) &&
     RegExp('[0-9]').hasMatch(password);
 
-const String wrongLoginMessage =
-    'Wrong email or password. Try again or reset your password.';
+const String wrongPasswordMessage = 'Wrong password. Try again or reset it.';
 const String usernameTakenMessage = 'This username is taken. Try another one.';
 const String weakPasswordMessage =
     'Use at least 8 characters, with a letter and a number.';
@@ -121,14 +112,30 @@ final RegExp _usernamePattern = RegExp(r'^[a-z0-9][a-z0-9._]{2,29}$');
 /// Whether [username] (lowercase, without @) passes POST /me's rule.
 bool isValidUsername(String username) => _usernamePattern.hasMatch(username);
 
+/// The username onboarding offers for [name]: its letters and digits in
+/// lowercase, up to 30 ("Alvin Wijaya" → `alvinwijaya`). Empty when fewer
+/// than 3 are left.
+String usernameFromName(String name) {
+  final letters = name.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+  if (letters.length < 3) return '';
+  return letters.length > 30 ? letters.substring(0, 30) : letters;
+}
+
 /// POST /me's name limit (me.md: ≤ 50 characters).
 const String nameTooLongMessage = 'Use 50 characters or fewer.';
 const String emailTakenMessage =
     'An account with this email already exists. Log in instead.';
-const String confirmEmailMessage =
-    'Check your email to confirm your account, then log in.';
 const String emailNotConfirmedMessage =
-    'Confirm your email first. Check your inbox for the link.';
+    'Confirm your email first. Check your inbox for the code.';
+
+/// The email has an account that only signs in with Google
+/// (POST /accounts/lookup `google`).
+const String googleAccountMessage = 'This account signs in with Google.';
+const String codeRequiredMessage = 'Enter the 6-digit code.';
+const String invalidCodeMessage = 'That code is wrong or expired.';
+const String rateLimitedMessage =
+    'Too many tries. Wait a minute and try again.';
+const String codeResentMessage = 'New code sent.';
 const String authFailedMessage = 'Something went wrong. Try again.';
 const String googleUnavailableMessage =
     "Google sign-in isn't available yet. Use your email and password.";
@@ -137,10 +144,9 @@ const String googleUnavailableMessage =
 /// `additional_redirect_urls`, the manifest's intent filter).
 const String authCallbackUrl = 'tikum://auth-callback';
 
-/// The sample profile (assets/sample/me.json) that onboarding creates with
-/// `POST /me` on sample data.
+/// The name onboarding pre-fills on sample data: the sample profile's
+/// (assets/sample/me.json).
 const String sampleProfileName = 'Alvin Wijaya';
-const String sampleProfileUsername = 'alvin';
 
 /// A plausible email (name@domain.tld); the auth server has the final say.
 bool isValidEmail(String email) =>
@@ -181,13 +187,13 @@ class AuthNotifier extends Notifier<AuthState> {
     if (!isValidEmail(email)) return invalidEmailMessage;
     final gateway = _gateway;
     if (gateway == null) {
-      if (password.length < 8) return wrongLoginMessage;
+      if (password.length < 8) return wrongPasswordMessage;
     } else {
       try {
         await gateway.signIn(email.trim(), password);
       } on AuthFailure catch (failure) {
         return switch (failure) {
-          AuthFailure.invalidCredentials => wrongLoginMessage,
+          AuthFailure.invalidCredentials => wrongPasswordMessage,
           AuthFailure.emailNotConfirmed => emailNotConfirmedMessage,
           AuthFailure.network => connectionErrorMessage,
           _ => authFailedMessage,
@@ -198,63 +204,94 @@ class AuthNotifier extends Notifier<AuthState> {
     return null;
   }
 
-  /// Returns the errors; on success signs in and asks for onboarding. Against
-  /// the API the username is checked when onboarding creates the profile
-  /// (`POST /me`, `409 USERNAME_TAKEN`); sample data takes "alvin" as taken.
-  Future<SignUpErrors> signUp(
-    String name,
-    String username,
+  /// Creates the account after the password check here. On success it
+  /// signs in and asks for onboarding, or, when the project confirms emails,
+  /// returns [SignUpResult.codeSent] for the code step
+  /// ([verifySignUpCode]). Signs in on sample data.
+  Future<SignUpResult> signUp(
     String email,
     String password,
     String confirm,
   ) async {
-    final handle = username.trim().replaceFirst('@', '').toLowerCase();
-    final strong = isStrongPassword(password);
-    final gateway = _gateway;
-    final local = SignUpErrors(
-      name: name.trim().isEmpty
-          ? nameRequiredMessage
-          : name.trim().length > 50
-          ? nameTooLongMessage
-          : null,
-      username: handle.isEmpty
-          ? usernameRequiredMessage
-          : !isValidUsername(handle)
-          ? invalidUsernameMessage
-          : gateway == null && handle == 'alvin'
-          ? usernameTakenMessage
-          : null,
-      email: isValidEmail(email) ? null : invalidEmailMessage,
-      password: strong ? null : weakPasswordMessage,
+    final local = SignUpResult(
+      password: isStrongPassword(password) ? null : weakPasswordMessage,
       confirm: confirm == password ? null : passwordMismatchMessage,
     );
-    if (!local.isEmpty) return local;
+    if (local.failed) return local;
+    final gateway = _gateway;
     if (gateway != null) {
       try {
-        final signedIn = await gateway.signUp(
-          name: name.trim(),
-          username: handle,
-          email: email.trim(),
-          password: password,
-        );
-        if (!signedIn) return const SignUpErrors(form: confirmEmailMessage);
+        if (!await gateway.signUp(email: email.trim(), password: password)) {
+          return const SignUpResult(codeSent: true);
+        }
       } on AuthFailure catch (failure) {
         return switch (failure) {
-          AuthFailure.emailTaken => const SignUpErrors(
-            email: emailTakenMessage,
-          ),
-          AuthFailure.weakPassword => const SignUpErrors(
+          AuthFailure.emailTaken => const SignUpResult(form: emailTakenMessage),
+          AuthFailure.weakPassword => const SignUpResult(
             password: weakPasswordMessage,
           ),
-          AuthFailure.network => const SignUpErrors(
+          AuthFailure.rateLimited => const SignUpResult(
+            form: rateLimitedMessage,
+          ),
+          AuthFailure.network => const SignUpResult(
             form: connectionErrorMessage,
           ),
-          _ => const SignUpErrors(form: authFailedMessage),
+          _ => const SignUpResult(form: authFailedMessage),
         };
       }
     }
     state = const AuthState(signedIn: true, needsOnboarding: true);
-    return const SignUpErrors();
+    return const SignUpResult();
+  }
+
+  /// The code step after [signUp]: confirms [email] with [code], which signs
+  /// in, then sets [password] again. Supabase keeps the first password of an
+  /// earlier unconfirmed sign-up with the same email, so this makes the
+  /// password the one the person who owns the inbox chose. A retry after
+  /// that second call failed skips the used code. Returns the error message,
+  /// or null on success, which asks for onboarding.
+  Future<String?> verifySignUpCode(
+    String email,
+    String code,
+    String password,
+  ) async {
+    final digits = code.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(digits)) return codeRequiredMessage;
+    final gateway = _gateway;
+    if (gateway != null) {
+      try {
+        if (!gateway.hasSession) {
+          await gateway.verifySignUpCode(email: email.trim(), code: digits);
+        }
+        await gateway.setPassword(password);
+      } on AuthFailure catch (failure) {
+        if (failure != AuthFailure.samePassword) {
+          return switch (failure) {
+            AuthFailure.invalidCode => invalidCodeMessage,
+            AuthFailure.rateLimited => rateLimitedMessage,
+            AuthFailure.network => connectionErrorMessage,
+            _ => authFailedMessage,
+          };
+        }
+      }
+    }
+    state = const AuthState(signedIn: true, needsOnboarding: true);
+    return null;
+  }
+
+  /// Emails a new sign-up code. Returns the error message, or null when it
+  /// was sent. Supabase sends one a minute per address.
+  Future<String?> resendSignUpCode(String email) async {
+    try {
+      await _gateway?.resendSignUpCode(email.trim());
+    } on AuthFailure catch (failure) {
+      return switch (failure) {
+        AuthFailure.rateLimited => rateLimitedMessage,
+        AuthFailure.network => connectionErrorMessage,
+        _ => authFailedMessage,
+      };
+    }
+    return null;
   }
 
   /// Returns the error message, or null on success or when the person closed
@@ -392,18 +429,12 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(needsOnboarding: false);
   }
 
-  /// The name and username for `POST /me` at the end of onboarding: what
-  /// sign-up stored in `user_metadata` against the API, the sample
-  /// profile's on sample data.
-  ({String name, String username}) get onboardingProfile {
+  /// The name onboarding pre-fills: Google's for a Google sign-up, none
+  /// after an email sign-up, the sample profile's on sample data.
+  String get onboardingName {
     final gateway = _gateway;
-    if (gateway == null) {
-      return (name: sampleProfileName, username: sampleProfileUsername);
-    }
-    return (
-      name: gateway.metadataName ?? '',
-      username: gateway.metadataUsername ?? '',
-    );
+    if (gateway == null) return sampleProfileName;
+    return gateway.metadataName ?? '';
   }
 
   /// The API answered `403 PROFILE_REQUIRED` or `404 PROFILE_NOT_FOUND`:

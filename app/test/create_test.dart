@@ -7,6 +7,7 @@ import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/inputs.dart';
+import 'package:tikum/core/widgets/motion_widgets.dart';
 import 'package:tikum/features/sessions/create_session_screen.dart';
 
 import 'test_app.dart';
@@ -140,7 +141,7 @@ void main() {
     for (final (label, value, error) in [
       ('Min participants', '1', 'The minimum must be at least 2.'),
       ('Max participants', '101', 'The maximum is 100.'),
-      ('Session name *', 'x' * 81, 'Use 80 characters or fewer.'),
+      ('Session name', 'x' * 81, 'Use 80 characters or fewer.'),
     ]) {
       testWidgets('$label $value', (tester) async {
         await pumpTikumApp(tester);
@@ -158,7 +159,7 @@ void main() {
       await tester.ensureVisible(find.text('Per person'));
       await tester.tap(find.text('Per person'));
       await tester.pumpAndSettle();
-      await tester.enterText(_field('Price per person *'), '500');
+      await tester.enterText(_field('Price per person'), '500');
       await submit(tester);
       expect(find.text('Enter a price of at least Rp1.000.'), findsOneWidget);
     });
@@ -166,9 +167,8 @@ void main() {
     testWidgets('Others without an activity', (tester) async {
       await pumpTikumApp(tester);
       await _openNewForm(tester);
-      await tester.tap(find.text('Choose a category'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Others').last);
+      await tester.ensureVisible(find.text('Others'));
+      await tester.tap(find.text('Others'));
       await tester.pumpAndSettle();
       await submit(tester);
       expect(find.text('Name the activity, e.g. Camping'), findsOneWidget);
@@ -184,7 +184,7 @@ void main() {
     await tester.tap(find.text('Split total'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(_field('Total cost *'), 'Rp400k');
+    await tester.enterText(_field('Total cost'), 'Rp400k');
     await tester.enterText(_field('Min participants'), '4');
     await tester.enterText(_field('Max participants'), '8');
     await tester.pumpAndSettle();
@@ -194,5 +194,124 @@ void main() {
       find.text('The final price follows the final participant count.'),
       findsOneWidget,
     );
+  });
+
+  // app-structure.md § Create session: one page, required fields first and
+  // the rarely changed ones folded under More options.
+  group('the one-page form', () {
+    Finder whenLine(String text) => find.textContaining(text);
+
+    testWidgets('has no "required" line and labels the optional fields', (
+      tester,
+    ) async {
+      await pumpTikumApp(tester);
+      await _openNewForm(tester);
+
+      expect(find.textContaining('Fields marked'), findsNothing);
+      expect(find.text('Description (optional)'), findsOneWidget);
+      expect(find.bySemanticsLabel('Cover photo'), findsOneWidget);
+    });
+
+    testWidgets('date and length chips set the start and the end', (
+      tester,
+    ) async {
+      await pumpTikumApp(tester);
+      await _openNewForm(tester);
+      // The sample "now" is Fri 14 Nov 2025, 19:30; the default start is
+      // tomorrow 19:00 for 2 hours.
+      expect(whenLine('Sat 15 Nov, 19:00–21:00'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('3 h'));
+      await tester.tap(find.text('3 h'));
+      await tester.pumpAndSettle();
+      expect(whenLine('Sat 15 Nov, 19:00–22:00'), findsOneWidget);
+
+      // Another day keeps the time and the length.
+      await tester.tap(find.text('Today'));
+      await tester.pumpAndSettle();
+      expect(whenLine('Fri 14 Nov, 19:00–22:00'), findsOneWidget);
+
+      // Today 19:00 has passed.
+      await tester.tap(find.widgetWithText(TikumButton, 'Create session'));
+      await tester.pumpAndSettle();
+      expect(find.text(startTooSoonMessage), findsOneWidget);
+    });
+
+    testWidgets('− and + step the participant counts within their limits', (
+      tester,
+    ) async {
+      await pumpTikumApp(tester);
+      await _openNewForm(tester);
+      String text(String label) => tester
+          .widget<TikumTextField>(find.widgetWithText(TikumTextField, label))
+          .controller!
+          .text;
+
+      final fewer = find.bySemanticsLabel('Decrease Min participants');
+      await tester.ensureVisible(fewer);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(fewer);
+        await tester.pump();
+      }
+      // 4 -> 3 -> 2, and never under 2.
+      expect(text('Min participants'), '2');
+
+      await tester.tap(find.bySemanticsLabel('Increase Max participants'));
+      await tester.pump();
+      expect(text('Max participants'), '9');
+    });
+
+    testWidgets('privacy explains only the chosen option', (tester) async {
+      await pumpTikumApp(tester);
+      await _openNewForm(tester);
+      expect(find.text('Anyone can join.'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Request'));
+      await tester.tap(find.text('Request'));
+      await tester.pumpAndSettle();
+      expect(find.text('You approve each person.'), findsOneWidget);
+      expect(find.text('Anyone can join.'), findsNothing);
+    });
+
+    testWidgets('More options shows its values folded and opens on an error', (
+      tester,
+    ) async {
+      await pumpTikumApp(tester);
+      await _openNewForm(tester);
+      final summary = find.text(
+        '1 hour before start · Auto-cancel off · 0 reserved',
+      );
+      expect(summary, findsOneWidget);
+      bool folded() => tester
+          .widget<TikumCollapsible>(
+            find
+                .ancestor(
+                  of: find.widgetWithText(TikumTextField, 'Reserved spots'),
+                  matching: find.byType(TikumCollapsible),
+                )
+                .first,
+          )
+          .collapsed;
+      expect(folded(), isTrue);
+
+      await tester.ensureVisible(find.text('More options'));
+      await tester.tap(find.text('More options'));
+      await tester.pumpAndSettle();
+      expect(folded(), isFalse);
+      await tester.enterText(_field('Reserved spots'), '8');
+      await tester.tap(find.text('More options'));
+      await tester.pumpAndSettle();
+      expect(folded(), isTrue);
+
+      await tester.tap(find.widgetWithText(TikumButton, 'Create session'));
+      await tester.pumpAndSettle();
+      expect(folded(), isFalse);
+      expect(
+        find.text(
+          'Reserved spots must leave room for you and other participants.',
+        ),
+        findsOneWidget,
+      );
+    });
   });
 }

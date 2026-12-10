@@ -20,7 +20,7 @@ class FakeGateway implements AuthGateway {
   final calls = <String>[];
 
   @override
-  bool get hasSession => false;
+  bool hasSession = false;
 
   @override
   Stream<void> get sessionEnded => ended.stream;
@@ -33,17 +33,34 @@ class FakeGateway implements AuthGateway {
   }
 
   @override
-  Future<bool> signUp({
-    required String name,
-    required String username,
-    required String email,
-    required String password,
-  }) async {
-    calls.add('signUp $name $username $email');
+  Future<bool> signUp({required String email, required String password}) async {
+    calls.add('signUp $email');
     final f = failure;
     if (f != null) throw f;
+    hasSession = sessionOnSignUp;
     return sessionOnSignUp;
   }
+
+  @override
+  Future<void> verifySignUpCode({
+    required String email,
+    required String code,
+  }) async {
+    calls.add('verify $email $code');
+    final f = failure;
+    if (f != null) throw f;
+    hasSession = true;
+  }
+
+  @override
+  Future<void> resendSignUpCode(String email) async {
+    calls.add('resend $email');
+    final f = failure;
+    if (f != null) throw f;
+  }
+
+  /// What [setPassword] throws, apart from [failure].
+  AuthFailure? setPasswordFailure;
 
   /// What [signInWithGoogle] returns: `false` = the picker was closed.
   bool googlePicked = true;
@@ -87,15 +104,12 @@ class FakeGateway implements AuthGateway {
   @override
   Future<void> setPassword(String password) async {
     calls.add('setPassword');
-    final f = failure;
+    final f = failure ?? setPasswordFailure;
     if (f != null) throw f;
   }
 
   @override
   String? metadataName = 'Dita';
-
-  @override
-  String? metadataUsername = 'dita.w';
 }
 
 /// Supabase's auth client with its auth events in [events] and the calls
@@ -174,65 +188,98 @@ void main() {
 
     test('words a refused sign-in by its failure', () async {
       gateway.failure = AuthFailure.invalidCredentials;
-      expect(await notifier().signIn('a@b.c', 'x'), wrongLoginMessage);
+      expect(await notifier().signIn('a@b.c', 'x'), wrongPasswordMessage);
       gateway.failure = AuthFailure.network;
       expect(await notifier().signIn('a@b.c', 'x'), connectionErrorMessage);
       expect(state().signedIn, isFalse);
     });
 
-    test(
-      'signs up with the username without @ and asks for onboarding',
-      () async {
-        final errors = await notifier().signUp(
-          'Dio',
-          '@Dio_975',
-          'dio@example.com',
-          'secret12',
-          'secret12',
-        );
-        expect(errors.isEmpty, isTrue);
-        expect(gateway.calls, ['signUp Dio dio_975 dio@example.com']);
-        expect(state(), const AuthState(signedIn: true, needsOnboarding: true));
-      },
-    );
+    test('a sign-up with a session asks for onboarding', () async {
+      final result = await notifier().signUp(
+        ' dio@example.com ',
+        'secret12',
+        'secret12',
+      );
+      expect(result.failed || result.codeSent, isFalse);
+      expect(gateway.calls, ['signUp dio@example.com']);
+      expect(state(), const AuthState(signedIn: true, needsOnboarding: true));
+    });
 
     test('checks the password locally before calling Supabase', () async {
-      final errors = await notifier().signUp(
-        'Dio',
-        'dio',
-        'd@e.f',
-        'short',
-        'x',
-      );
-      expect(errors.password, weakPasswordMessage);
-      expect(errors.confirm, passwordMismatchMessage);
+      final result = await notifier().signUp('d@e.f', 'short', 'x');
+      expect(result.password, weakPasswordMessage);
+      expect(result.confirm, passwordMismatchMessage);
       expect(gateway.calls, isEmpty);
     });
 
-    test('puts a taken email on the email field', () async {
+    test('a refused sign-up says why', () async {
       gateway.failure = AuthFailure.emailTaken;
-      final errors = await notifier().signUp(
-        'Dio',
-        'dio',
-        'd@e.f',
-        'secret12',
-        'secret12',
+      expect(
+        (await notifier().signUp('d@e.f', 'secret12', 'secret12')).form,
+        emailTakenMessage,
       );
-      expect(errors.email, emailTakenMessage);
+      gateway.failure = AuthFailure.rateLimited;
+      expect(
+        (await notifier().signUp('d@e.f', 'secret12', 'secret12')).form,
+        rateLimitedMessage,
+      );
       expect(state().signedIn, isFalse);
     });
 
-    test('asks to confirm the email when sign-up starts no session', () async {
+    test('a sign-up without a session asks for the code, which signs in and '
+        'sets the password again', () async {
       gateway.sessionOnSignUp = false;
-      final errors = await notifier().signUp(
-        'Dio',
-        'dio',
-        'd@e.f',
-        'secret12',
-        'secret12',
-      );
-      expect(errors.form, confirmEmailMessage);
+      final result = await notifier().signUp('d@e.f', 'secret12', 'secret12');
+      expect(result.codeSent, isTrue);
       expect(state().signedIn, isFalse);
+
+      expect(
+        await notifier().verifySignUpCode('d@e.f', '12345', 'secret12'),
+        codeRequiredMessage,
+      );
+      gateway.failure = AuthFailure.invalidCode;
+      expect(
+        await notifier().verifySignUpCode('d@e.f', '123456', 'secret12'),
+        invalidCodeMessage,
+      );
+      expect(state().signedIn, isFalse);
+
+      gateway.failure = null;
+      // The password matches what an earlier sign-up set: Supabase says
+      // same_password, which is fine.
+      gateway.setPasswordFailure = AuthFailure.samePassword;
+      expect(
+        await notifier().verifySignUpCode('d@e.f', ' 123456 ', 'secret12'),
+        isNull,
+      );
+      expect(gateway.calls, [
+        'signUp d@e.f',
+        'verify d@e.f 123456',
+        'verify d@e.f 123456',
+        'setPassword',
+      ]);
+      expect(state(), const AuthState(signedIn: true, needsOnboarding: true));
+    });
+
+    test('a retry after the password failed skips the used code', () async {
+      gateway.sessionOnSignUp = false;
+      await notifier().signUp('d@e.f', 'secret12', 'secret12');
+      gateway.setPasswordFailure = AuthFailure.network;
+      expect(
+        await notifier().verifySignUpCode('d@e.f', '123456', 'secret12'),
+        connectionErrorMessage,
+      );
+      gateway.setPasswordFailure = null;
+      expect(
+        await notifier().verifySignUpCode('d@e.f', '123456', 'secret12'),
+        isNull,
+      );
+      expect(gateway.calls, [
+        'signUp d@e.f',
+        'verify d@e.f 123456',
+        'setPassword',
+        'setPassword',
+      ]);
     });
 
     test(
@@ -472,6 +519,16 @@ void main() {
     });
   });
 
+  test('the username from a name passes POST /me\'s rule or is empty', () {
+    expect(usernameFromName('Alvin Wijaya'), 'alvinwijaya');
+    expect(usernameFromName("D'Angelo Putra-2"), 'dangeloputra2');
+    expect(usernameFromName('Al'), '');
+    expect(usernameFromName('A' * 40), hasLength(30));
+    for (final name in ['Alvin Wijaya', "D'Angelo Putra-2", 'A' * 40]) {
+      expect(isValidUsername(usernameFromName(name)), isTrue);
+    }
+  });
+
   group('on sample data (no gateway)', () {
     setUp(() {
       container = ProviderContainer();
@@ -479,17 +536,14 @@ void main() {
     });
 
     test('keeps the in-memory rules', () async {
-      expect(await notifier().signIn('a@b.c', 'short'), wrongLoginMessage);
+      expect(await notifier().signIn('a@b.c', 'short'), wrongPasswordMessage);
       expect(await notifier().signIn('a@b.c', 'longenough'), isNull);
       expect(state().signedIn, isTrue);
-      final errors = await notifier().signUp(
-        'Alvin',
-        '@alvin',
-        'a@b.c',
-        'secret12',
-        'secret12',
+      expect(
+        (await notifier().signUp('a@b.c', 'secret12', 'secret12')).codeSent,
+        isFalse,
       );
-      expect(errors.username, usernameTakenMessage);
+      expect(state(), const AuthState(signedIn: true, needsOnboarding: true));
       expect(await notifier().signInWithGoogle(), isNull);
       expect(
         (await notifier().changePassword('short', 'abc12345')).current,

@@ -61,20 +61,22 @@ void main() {
     final gateway = FakeGateway();
     await _pump(tester, gateway);
 
+    // The sample profile's email has a password.
+    await tester.enterText(find.byType(TextField), 'alvin@mail.com');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Forgot password?'));
     await tester.pumpAndSettle();
     expect(find.byType(ResetPasswordScreen), findsOneWidget);
     expect(find.text('Open the link on this phone.'), findsOneWidget);
     expect(find.text(resetLinkExpiredMessage), findsNothing);
+    // The email typed on Login is filled in.
+    expect(find.text('alvin@mail.com'), findsOneWidget);
 
-    await tester.enterText(
-      find.widgetWithText(TikumTextField, 'Email'),
-      'dio@example.com',
-    );
     await tester.tap(find.text('Send reset link'));
     await tester.pumpAndSettle();
 
-    expect(gateway.calls, ['reset dio@example.com tikum://auth-callback']);
+    expect(gateway.calls, ['reset alvin@mail.com tikum://auth-callback']);
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.text(resetLinkSentMessage), findsOneWidget);
   });

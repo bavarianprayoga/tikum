@@ -101,7 +101,7 @@ Image URLs (avatars, covers, chat media) come from the API, which builds them fr
 | `API_URL` | API base URL, without the `/v1` prefix. |
 | `SUPABASE_URL` | Supabase API URL. |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable (client) API key. |
-| `GOOGLE_WEB_CLIENT_ID` | Optional. Google Cloud Web OAuth client id for "Continue with Google" ([architecture.md § Authentication](docs/frontend/architecture.md#authentication)). |
+| `GOOGLE_WEB_CLIENT_ID` | Optional. Google Cloud Web OAuth client id for "Sign in with Google" ([architecture.md § Authentication](docs/frontend/architecture.md#authentication)). |
 | `CONTACT_EMAIL` | Optional. Address behind Help → Contact us. Without it the row is hidden. |
 
 ## Running

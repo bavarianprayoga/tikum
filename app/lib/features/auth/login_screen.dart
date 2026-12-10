@@ -1,16 +1,42 @@
+import 'dart:async' show Timer;
+import 'dart:math' show max;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/models/models.dart' show asJson;
+import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
+import '../../core/widgets/feedback.dart';
 import '../../core/widgets/inputs.dart';
-import 'auth_frame.dart';
 import 'auth_state.dart';
 import 'auth_widgets.dart';
 import 'password_field.dart';
 
-/// 1a Login (error state), with "Forgot password?" to 1d.
+enum _Step { email, password, create, code }
+
+/// Seconds Supabase Auth waits before it sends another sign-up code to the
+/// same address (backend architecture.md § Hosting).
+const _resendSeconds = 60;
+
+/// 1a Sign in, one step at a time (app-structure.md § Sign-in and
+/// onboarding):
+///
+/// 1. The logo, Sign in with Google, and an email field.
+///    `POST /accounts/lookup` picks the next step: Enter your password for
+///    an account with a password, Create a password for a new one, or "This
+///    account signs in with Google" on the field.
+/// 2. Enter your password logs in, with Forgot password? (1d).
+/// 3. Create a password creates the account. When the project confirms
+///    emails, Check your email takes the 6-digit code Supabase sent, with
+///    Resend code once a minute.
+///
+/// A new account goes on to onboarding and a login to Home (router.dart).
+/// The route stays `/login` throughout, so `?from=` (a link opened while
+/// signed out) is kept.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -22,21 +48,139 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     with SubmitOnce<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
-  String? _error;
+  final _newPassword = TextEditingController();
+  final _confirm = TextEditingController();
+  final _code = TextEditingController();
+
+  _Step _step = _Step.email;
+
+  /// Whether the last step change went forward, for the slide direction.
+  bool _forward = true;
+
+  String? _emailError;
+  String? _passwordError;
+  String? _newPasswordError;
+  String? _confirmError;
+  String? _codeError;
+
+  /// Seconds until Resend code works again.
+  int _resendIn = 0;
+  Timer? _resendTimer;
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _email.dispose();
     _password.dispose();
+    _newPassword.dispose();
+    _confirm.dispose();
+    _code.dispose();
     super.dispose();
   }
+
+  String get _address => _email.text.trim();
+
+  void _goTo(_Step step) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _forward = step.index > _step.index;
+      _step = step;
+      if (step == _Step.email) {
+        // Another email may come next: nothing typed for this one stays.
+        for (final field in [_password, _newPassword, _confirm, _code]) {
+          field.clear();
+        }
+        _passwordError = _newPasswordError = _confirmError = _codeError = null;
+        _resendTimer?.cancel();
+        _resendIn = 0;
+      }
+    });
+  }
+
+  void _showError(String message) => showTikumToast(context, message);
+
+  /// Resend code waits [_resendSeconds] after a code was sent.
+  void _startResendWait() {
+    _resendTimer?.cancel();
+    setState(() => _resendIn = _resendSeconds);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      setState(() => _resendIn--);
+      if (_resendIn == 0) timer.cancel();
+    });
+  }
+
+  // ------------------------------------------------------------ actions
+
+  Future<void> _lookUp() => submit(() async {
+    if (!isValidEmail(_address)) {
+      setState(() => _emailError = invalidEmailMessage);
+      return;
+    }
+    final String account;
+    try {
+      final json = await ref
+          .read(apiProvider)
+          .post('/accounts/lookup', body: {'email': _address});
+      account = asJson(json)['account'] as String;
+    } on TikumApiException catch (e) {
+      if (mounted) _showError(e.message);
+      return;
+    }
+    if (!mounted) return;
+    switch (account) {
+      case 'password':
+        _goTo(_Step.password);
+      case 'google':
+        setState(() => _emailError = googleAccountMessage);
+      default:
+        _goTo(_Step.create);
+    }
+  }, onError: _showError);
 
   Future<void> _logIn() => submit(() async {
     final error = await ref
         .read(authProvider.notifier)
-        .signIn(_email.text.trim(), _password.text);
+        .signIn(_address, _password.text);
     // On success the router redirects to Home (or the link that was opened).
-    if (mounted) setState(() => _error = error);
+    if (mounted) setState(() => _passwordError = error);
+  }, onError: _showError);
+
+  Future<void> _signUp() => submit(() async {
+    final result = await ref
+        .read(authProvider.notifier)
+        .signUp(_address, _newPassword.text, _confirm.text);
+    if (!mounted) return;
+    setState(() {
+      _newPasswordError = result.password;
+      _confirmError = result.confirm;
+    });
+    final form = result.form;
+    if (form != null) _showError(form);
+    if (result.codeSent) {
+      _goTo(_Step.code);
+      _startResendWait();
+    }
+    // Signed in otherwise: the router opens onboarding.
+  }, onError: _showError);
+
+  Future<void> _verify() => submit(() async {
+    final error = await ref
+        .read(authProvider.notifier)
+        .verifySignUpCode(_address, _code.text, _newPassword.text);
+    if (mounted) setState(() => _codeError = error);
+  }, onError: _showError);
+
+  Future<void> _resend() => submit(() async {
+    final error = await ref
+        .read(authProvider.notifier)
+        .resendSignUpCode(_address);
+    if (!mounted) return;
+    if (error != null) {
+      _showError(error);
+    } else {
+      showTikumToast(context, codeResentMessage);
+      _startResendWait();
+    }
   }, onError: _showError);
 
   Future<void> _signInWithGoogle() => submit(() async {
@@ -44,53 +188,211 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     if (error != null && mounted) _showError(error);
   }, onError: _showError);
 
-  void _showError(String message) => setState(() => _error = message);
-
-  void _clearError(String _) {
-    if (_error != null) setState(() => _error = null);
-  }
+  // ------------------------------------------------------------ build
 
   @override
   Widget build(BuildContext context) {
-    return TikumAuthFrame(
-      footer: TikumAuthFooter(
-        prompt: "Don't have an account?",
-        link: 'Sign up',
-        onLink: () => context.go(withCurrentQuery(context, '/signup')),
+    return PopScope(
+      canPop: _step == _Step.email,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !submitting) _goTo(_Step.email);
+      },
+      child: TikumStepSwitcher(
+        forward: _forward,
+        child: KeyedSubtree(
+          key: ValueKey(_step),
+          child: switch (_step) {
+            _Step.email => _emailStep(context),
+            _Step.password => _passwordStep(context),
+            _Step.create => _createStep(context),
+            _Step.code => _codeStep(context),
+          },
+        ),
       ),
-      children: [
-        const Align(alignment: Alignment.centerLeft, child: TikumLogo()),
-        Semantics(
-          header: true,
-          child: Text('Log in', style: TikumText.title24),
-        ),
-        TikumTextField(
-          label: 'Email',
-          hint: 'you@example.com',
-          controller: _email,
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
-          onChanged: _clearError,
-        ),
-        TikumPasswordField(
-          label: 'Password',
-          hint: '••••••••',
-          controller: _password,
-          errorText: _error,
-          textInputAction: TextInputAction.done,
-          onChanged: _clearError,
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TikumTextButton(
-            label: 'Forgot password?',
-            onPressed: () => context.push('/reset-password'),
-          ),
-        ),
-        TikumButton(label: 'Log in', onPressed: submitting ? null : _logIn),
-        const TikumOrDivider(),
-        TikumGoogleButton(onPressed: submitting ? null : _signInWithGoogle),
-      ],
     );
   }
+
+  /// The logo in the middle, the ways in at the bottom; the column scrolls
+  /// when the keyboard is up.
+  Widget _emailStep(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              // 48 = the vertical padding.
+              constraints: BoxConstraints(
+                minHeight: max(0, constraints.maxHeight - 48),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox.shrink(),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(child: TikumLogo()),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 16,
+                    children: [
+                      TikumGoogleButton(
+                        onPressed: submitting ? null : _signInWithGoogle,
+                      ),
+                      const TikumOrDivider(),
+                      TikumTextField(
+                        label: 'Email',
+                        hint: 'you@example.com',
+                        controller: _email,
+                        errorText: _emailError,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.done,
+                        onChanged: (_) {
+                          if (_emailError != null) {
+                            setState(() => _emailError = null);
+                          }
+                        },
+                      ),
+                      TikumButton(
+                        label: 'Continue',
+                        onPressed: submitting ? null : _lookUp,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A step after the email: Back, a title, the email under it, then
+  /// [children].
+  Widget _stepPage(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required List<Widget> children,
+  }) {
+    return Scaffold(
+      appBar: TikumPageHeader(
+        title: '',
+        onLeading: submitting ? null : () => _goTo(_Step.email),
+      ),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 16,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(title, style: TikumText.title24),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TikumText.body14.copyWith(
+                      color: context.colors.inkMuted,
+                    ),
+                  ),
+                ],
+              ),
+              ...children,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _passwordStep(BuildContext context) => _stepPage(
+    context,
+    title: 'Enter your password',
+    subtitle: _address,
+    children: [
+      TikumPasswordField(
+        label: 'Password',
+        hint: '••••••••',
+        controller: _password,
+        errorText: _passwordError,
+        textInputAction: TextInputAction.done,
+        onChanged: (_) {
+          if (_passwordError != null) setState(() => _passwordError = null);
+        },
+      ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: TikumTextButton(
+          label: 'Forgot password?',
+          onPressed: () => context.push(
+            Uri(
+              path: '/reset-password',
+              queryParameters: {'email': _address},
+            ).toString(),
+          ),
+        ),
+      ),
+      TikumButton(label: 'Log in', onPressed: submitting ? null : _logIn),
+    ],
+  );
+
+  Widget _createStep(BuildContext context) => _stepPage(
+    context,
+    title: 'Create a password',
+    subtitle: _address,
+    children: [
+      TikumPasswordField(
+        label: 'Password',
+        hint: 'Create a password',
+        controller: _newPassword,
+        errorText: _newPasswordError,
+        helperText: 'At least 8 characters, with a letter and a number',
+        textInputAction: TextInputAction.next,
+      ),
+      TikumPasswordField(
+        label: 'Confirm password',
+        hint: 'Repeat the password',
+        controller: _confirm,
+        errorText: _confirmError,
+        textInputAction: TextInputAction.done,
+      ),
+      TikumButton(label: 'Continue', onPressed: submitting ? null : _signUp),
+    ],
+  );
+
+  Widget _codeStep(BuildContext context) => _stepPage(
+    context,
+    title: 'Check your email',
+    subtitle: 'Enter the 6-digit code we sent to $_address.',
+    children: [
+      TikumTextField(
+        label: 'Code',
+        hint: '123456',
+        controller: _code,
+        errorText: _codeError,
+        keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.done,
+        onChanged: (_) {
+          if (_codeError != null) setState(() => _codeError = null);
+        },
+      ),
+      TikumButton(label: 'Verify', onPressed: submitting ? null : _verify),
+      Center(
+        child: TikumTextButton(
+          label: _resendIn > 0 ? 'Resend code in $_resendIn s' : 'Resend code',
+          onPressed: submitting || _resendIn > 0 ? null : _resend,
+        ),
+      ),
+    ],
+  );
 }

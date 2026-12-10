@@ -22,7 +22,7 @@ abstract final class Env {
   static bool get hasMaps => mapsApiKey.isNotEmpty;
 
   /// The Google Cloud **Web** OAuth client ID, the one Supabase's Google
-  /// provider uses, for "Continue with Google". Empty: Google sign-in says
+  /// provider uses, for "Sign in with Google". Empty: Google sign-in says
   /// it isn't available.
   static const googleWebClientId = String.fromEnvironment(
     'GOOGLE_WEB_CLIENT_ID',

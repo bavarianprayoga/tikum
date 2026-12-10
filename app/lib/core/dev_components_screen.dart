@@ -912,9 +912,9 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       const TikumOrDivider(),
       TikumGoogleButton(onPressed: () => _toast('Google tapped')),
       TikumAuthFooter(
-        prompt: "Don't have an account?",
-        link: 'Sign up',
-        onLink: () => _toast('Sign up tapped'),
+        prompt: 'Remember your password?',
+        link: 'Log in',
+        onLink: () => _toast('Log in tapped'),
       ),
     ]);
   }

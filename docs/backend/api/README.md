@@ -8,6 +8,7 @@ Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared res
 
 | Method | Path | Purpose | Source | Serves |
 | --- | --- | --- | --- | --- |
+| `POST` | [`/accounts/lookup`](me.md#post-accountslookup) | What an email signs in with, before sign-in; no auth | added | Fungsi 1 |
 | `POST` | [`/me`](me.md#post-me) | Create the profile after sign-up (onboarding) | 3.38 | Fungsi 1 |
 | `GET` | [`/me`](me.md#get-me) | Own profile, settings, badges | 3.38 | Fungsi 1 |
 | `PATCH` | [`/me`](me.md#patch-me) | Edit profile, interests, home area, settings | 3.38 | Fungsi 1 |
@@ -109,7 +110,7 @@ Outside `/v1`, without auth: `GET /s/{id}`, the [invite link page](conventions.m
 
 | Function | Where it happens |
 | --- | --- |
-| Sign-up, sign-in, Continue with Google, password change and reset | Supabase Auth from the app ([frontend/architecture.md](../../frontend/architecture.md#authentication)) |
+| Sign-up, sign-in, Sign in with Google, password change and reset | Supabase Auth from the app ([frontend/architecture.md](../../frontend/architecture.md#authentication)) |
 | Receiving new chat messages live | Supabase Realtime ([realtime.md](../realtime.md)) |
 | Uploading file bytes | Supabase Storage with a signed URL ([storage.md](../storage.md)) |
 | Export to calendar (Fungsi 10), share invite link (Fungsi 6) | On the device, from data already loaded (thesis §3.3.4c) |

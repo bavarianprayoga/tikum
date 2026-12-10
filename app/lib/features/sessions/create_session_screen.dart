@@ -6,8 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart';
-import '../../core/format.dart'
-    show dayTimeLabel, formatRupiahShort, shortDateLabel;
+import '../../core/format.dart' show formatRupiahShort, shortDateLabel;
 import '../../core/api/media_uploader.dart';
 import '../../core/api/tikum_api.dart' show ApiIssue;
 import '../../core/models/models.dart'
@@ -24,13 +23,12 @@ import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
 import 'create_widgets.dart';
+import 'host_pickers.dart'
+    show deadlineHourOptions, deadlineLabel, pickDeadlineHours;
 import 'location_screens.dart';
 
 const List<String> _feeTypes = ['free', 'per_person', 'split_total'];
 const List<String> _privacies = ['open', 'request', 'friend_only'];
-
-/// Confirmation deadline options, in hours before the start.
-const List<int> _deadlineOptions = [1, 2, 3, 6, 12, 24];
 
 /// Bundled session photos offered as cover photos (the category photos are
 /// added from the categories list).
@@ -48,9 +46,6 @@ const List<String> _sessionImages = [
 ];
 
 const String _othersSlug = 'others';
-
-String _deadlineLabel(int hours) =>
-    hours == 1 ? '1 hour before start' : '$hours hours before start';
 
 /// Under a field the API refused (`400 VALIDATION_FAILED`); its own message
 /// is English for developers and isn't shown (conventions.md § Errors).
@@ -89,7 +84,9 @@ String? _blank(String text) {
 
 enum _LeaveChoice { save, delete, keep }
 
-/// Create session form (Figma 6a, 6b, 6c, 6i, 6l). With [draftId] it opens
+/// Create session: one page, the required fields first and the rarely
+/// changed ones folded under More options (app-structure.md § Create
+/// session; Figma 6a, 6b, 6c, 6i, 6l). With [draftId] it opens
 /// that draft and "Create session" publishes it; with [hostAgainId] it is
 /// prefilled from an ended session (6k).
 class CreateSessionScreen extends ConsumerStatefulWidget {
@@ -129,6 +126,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   /// Hours before the start the host picked; null until they pick one.
   int? _deadlineHours;
 
+  /// Whether More options (reserved spots, auto-cancel, deadline) is open.
+  bool _moreOpen = false;
+
   final Map<String, String> _errors = {};
 
   /// The fields that can show an error, in screen order, so submitting
@@ -141,10 +141,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       'start',
       'end',
       'location',
-      'price',
-      'total',
       'min',
       'max',
+      'price',
+      'total',
       'reserved',
       'deadline',
     ])
@@ -282,7 +282,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       final passed = _start
           .subtract(Duration(hours: hours))
           .isBefore(tikumNow());
-      _deadlineHours = _deadlineOptions.contains(hours) && !passed
+      _deadlineHours = deadlineHourOptions.contains(hours) && !passed
           ? hours
           : null;
     }
@@ -412,8 +412,12 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     if (_errors.containsKey(key)) setState(() => _errors.remove(key));
   }
 
-  /// Scrolls the first field with an error into view.
+  /// Scrolls the first field with an error into view, opening More options
+  /// when the error is in it.
   void _scrollToFirstError() {
+    if (_errors.containsKey('reserved') || _errors.containsKey('deadline')) {
+      setState(() => _moreOpen = true);
+    }
     final fee = _feeTypes[_feeIndex];
     unawaited(
       scrollToFirstError(context, [
@@ -510,96 +514,15 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     }
   }
 
-  Future<DateTime?> _pickDateTime(DateTime current) async {
-    final j = toJakarta(current);
-    final today = toJakarta(tikumNow());
-    final first = DateTime(today.year, today.month, today.day);
-    final last = first.add(const Duration(days: 365));
-    var initial = DateTime(j.year, j.month, j.day);
-    if (initial.isBefore(first)) initial = first;
-    if (initial.isAfter(last)) initial = last;
-
-    final date = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: first,
-      lastDate: last,
-    );
-    if (date == null || !mounted) return null;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: j.hour, minute: j.minute),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
-    );
-    if (time == null) return null;
-    return DateTime.utc(
-      date.year,
-      date.month,
-      date.day,
-      time.hour,
-      time.minute,
-    ).subtract(jakartaOffset);
-  }
-
-  Future<void> _pickStart() async {
-    final picked = await _pickDateTime(_start);
-    if (picked == null || !mounted) return;
+  /// A new start or end from the When fields.
+  void _setWhen(DateTime start, DateTime end) {
     setState(() {
-      var duration = _end.difference(_start);
-      if (duration <= Duration.zero) duration = const Duration(hours: 2);
-      _start = picked;
-      _end = picked.add(duration);
+      _start = start;
+      _end = end;
       _errors
         ..remove('start')
         ..remove('end')
         ..remove('deadline');
-    });
-  }
-
-  Future<void> _pickEnd() async {
-    final picked = await _pickDateTime(_end);
-    if (picked == null || !mounted) return;
-    setState(() {
-      _end = picked;
-      _errors.remove('end');
-    });
-  }
-
-  Future<void> _pickCategory() async {
-    List<models.Category> categories;
-    try {
-      categories = await ref.read(categoriesProvider.future);
-    } on Object {
-      return;
-    }
-    if (!mounted) return;
-    final picked = await showTikumSheet<models.Category>(
-      context,
-      builder: (sheetContext) => TikumSheet(
-        title: 'Choose a category',
-        showCancel: false,
-        children: [
-          _SheetList(
-            children: [
-              for (final c in categories)
-                TikumAreaRow(
-                  name: c.name,
-                  detail: c.activities,
-                  selected: c.id == _category?.id,
-                  onTap: () => Navigator.of(sheetContext).pop(c),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      _category = picked;
-      _errors.remove('category');
     });
   }
 
@@ -725,25 +648,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   }
 
   Future<void> _pickDeadline() async {
-    final picked = await showTikumSheet<int>(
-      context,
-      builder: (sheetContext) => TikumSheet(
-        title: 'Confirmation deadline',
-        showCancel: false,
-        children: [
-          _SheetList(
-            children: [
-              for (final h in _deadlineOptions)
-                TikumAreaRow(
-                  name: _deadlineLabel(h),
-                  selected: h == _deadlineHoursOrDefault,
-                  onTap: () => Navigator.of(sheetContext).pop(h),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
+    final picked = await pickDeadlineHours(context, _deadlineHoursOrDefault);
     if (picked == null || !mounted) return;
     setState(() {
       _deadlineHours = picked;
@@ -815,6 +720,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final muted11 = TikumText.body11.copyWith(color: context.colors.inkMuted);
     final location = _location;
     final cover = _cover;
+    final coverImage = _coverImage;
     final split = _feeIndex == 2 ? _splitRange() : null;
     final minForText = int.tryParse(_min.text.trim()) ?? 4;
 
@@ -824,49 +730,21 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          Text(
-            'Fields marked * are required',
-            style: TikumText.body12.copyWith(color: context.colors.inkMuted),
-          ),
-          SessionPickerField(
-            label: 'Cover photo (optional)',
-            value: cover == null && _coverImage == null ? null : 'Change photo',
-            hint: 'Add a photo',
-            leading: _coverImage != null
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: Image.memory(
-                      _coverImage!.bytes,
-                      width: 28,
-                      height: 28,
-                      fit: BoxFit.cover,
-                    ),
-                  )
-                : cover == null
-                ? TikumIcon(
-                    TikumIcons.image,
-                    size: 18,
-                    color: context.colors.inkMuted,
-                  )
-                : ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: Image.asset(
-                      cover,
-                      width: 28,
-                      height: 28,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: ColoredBox(color: context.colors.surfaceMuted),
-                      ),
-                    ),
-                  ),
+          _CoverHeader(
+            image: coverImage != null
+                ? MemoryImage(coverImage.bytes)
+                : cover != null
+                ? AssetImage(cover)
+                : switch (_category) {
+                    final c? => AssetImage(c.imagePath),
+                    null => null,
+                  },
+            chosen: cover != null || coverImage != null,
             onTap: _pickCover,
           ),
           TikumTextField(
             key: _fieldKeys['name'],
-            label: 'Session name *',
+            label: 'Session name',
             hint: 'e.g. Badminton Doubles',
             controller: _name,
             errorText: _errors['name'],
@@ -876,13 +754,14 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SessionPickerField(
+              SessionCategoryChips(
                 key: _fieldKeys['category'],
-                label: 'Category *',
-                value: _category?.name,
-                hint: 'Choose a category',
+                selected: _category,
                 errorText: _errors['category'],
-                onTap: _pickCategory,
+                onSelected: (c) => setState(() {
+                  _category = c;
+                  _errors.remove('category');
+                }),
               ),
               TikumReveal(
                 visible: _isOthers,
@@ -903,44 +782,83 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               ),
             ],
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: SessionPickerField(
-                  key: _fieldKeys['start'],
-                  label: 'Start time *',
-                  value: dayTimeLabel(_start),
-                  errorText: _errors['start'],
-                  onTap: _pickStart,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: SessionPickerField(
-                  key: _fieldKeys['end'],
-                  label: 'End time *',
-                  value: dayTimeLabel(_end),
-                  errorText: _errors['end'],
-                  onTap: _pickEnd,
-                ),
-              ),
-            ],
+          TikumTextField(
+            label: 'Description (optional)',
+            hint: 'What will you do and what should people bring?',
+            controller: _description,
+            multiline: true,
+          ),
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: TikumSectionTitle('When and where'),
+          ),
+          SessionWhenFields(
+            start: _start,
+            end: _end,
+            startKey: _fieldKeys['start'],
+            endKey: _fieldKeys['end'],
+            startError: _errors['start'],
+            endError: _errors['end'],
+            onChanged: _setWhen,
           ),
           SessionPickerField(
             key: _fieldKeys['location'],
-            label: 'Location *',
+            label: 'Location',
             value: location?.placeName,
             subValue: location?.area.name,
             hint: 'Search a place or drop a pin',
             errorText: _errors['location'],
             onTap: _pickLocation,
           ),
-          TikumTextField(
-            label: 'Description',
-            hint: 'What will you do and what should people bring?',
-            controller: _description,
-            multiline: true,
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: TikumSectionTitle('Who and cost'),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: SessionCountField(
+                  key: _fieldKeys['min'],
+                  label: 'Min participants',
+                  controller: _min,
+                  min: 2,
+                  max: 100,
+                  errorText: _errors['min'],
+                  onChanged: (_) => setState(() => _errors.remove('min')),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: SessionCountField(
+                  key: _fieldKeys['max'],
+                  label: 'Max participants',
+                  controller: _max,
+                  min: 2,
+                  max: 100,
+                  errorText: _errors['max'],
+                  onChanged: (_) => setState(() {
+                    _errors
+                      ..remove('max')
+                      ..remove('min')
+                      ..remove('reserved');
+                  }),
+                ),
+              ),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 5,
+            children: [
+              const SessionFormLabel('Privacy'),
+              TikumSegmentedControl(
+                segments: const ['Open', 'Request', 'Friend only'],
+                selectedIndex: _privacyIndex,
+                onChanged: (i) => setState(() => _privacyIndex = i),
+              ),
+              Text(privacyHint(_privacies[_privacyIndex]), style: muted11),
+            ],
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -966,7 +884,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                   padding: const EdgeInsets.only(top: 12),
                   child: TikumTextField(
                     key: _fieldKeys['price'],
-                    label: 'Price per person *',
+                    label: 'Price per person',
                     hint: 'Rp50k',
                     controller: _price,
                     keyboardType: TextInputType.number,
@@ -984,7 +902,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                     children: [
                       TikumTextField(
                         key: _fieldKeys['total'],
-                        label: 'Total cost *',
+                        label: 'Total cost',
                         hint: 'Rp400k',
                         controller: _total,
                         keyboardType: TextInputType.number,
@@ -1014,79 +932,44 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               ),
             ],
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const TikumDivider(),
+          SessionMoreOptions(
+            open: _moreOpen,
+            onToggle: () => setState(() => _moreOpen = !_moreOpen),
+            summary: moreOptionsSummary(
+              deadlineHours: _deadlineHoursOrDefault,
+              autoCancel: _autoCancel,
+              reserved: _reserved.text,
+            ),
             children: [
-              Expanded(
-                child: TikumTextField(
-                  key: _fieldKeys['min'],
-                  label: 'Min participants',
-                  controller: _min,
-                  keyboardType: TextInputType.number,
-                  errorText: _errors['min'],
-                  onChanged: (_) => setState(() => _errors.remove('min')),
-                ),
+              SessionCountField(
+                key: _fieldKeys['reserved'],
+                label: 'Reserved spots',
+                controller: _reserved,
+                min: 0,
+                max: 99,
+                helperText:
+                    'People joining outside Tikum count toward min and '
+                    'max.',
+                errorText: _errors['reserved'],
+                onChanged: (_) => setState(() => _errors.remove('reserved')),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TikumTextField(
-                  key: _fieldKeys['max'],
-                  label: 'Max participants',
-                  controller: _max,
-                  keyboardType: TextInputType.number,
-                  errorText: _errors['max'],
-                  onChanged: (_) => setState(() {
-                    _errors
-                      ..remove('max')
-                      ..remove('min')
-                      ..remove('reserved');
-                  }),
-                ),
+              TikumToggleRow(
+                label: 'Auto-cancel if under minimum',
+                description:
+                    'Cancel if fewer than $minForText have joined at the '
+                    'confirmation deadline',
+                value: _autoCancel,
+                onChanged: (v) => setState(() => _autoCancel = v),
+              ),
+              SessionPickerField(
+                key: _fieldKeys['deadline'],
+                label: 'Confirmation deadline',
+                value: deadlineLabel(_deadlineHoursOrDefault),
+                errorText: _errors['deadline'],
+                onTap: _pickDeadline,
               ),
             ],
-          ),
-          TikumTextField(
-            key: _fieldKeys['reserved'],
-            label: 'Reserved spots',
-            controller: _reserved,
-            keyboardType: TextInputType.number,
-            helperText:
-                'People joining outside Tikum count toward min and '
-                'max.',
-            errorText: _errors['reserved'],
-            onChanged: (_) => _clearError('reserved'),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 5,
-            children: [
-              const SessionFormLabel('Privacy'),
-              TikumSegmentedControl(
-                segments: const ['Open', 'Request', 'Friend only'],
-                selectedIndex: _privacyIndex,
-                onChanged: (i) => setState(() => _privacyIndex = i),
-              ),
-              Text(
-                'Open: anyone can join.  Request: you approve each person.  '
-                'Friend only: only your friends can see and join.',
-                style: muted11,
-              ),
-            ],
-          ),
-          TikumToggleRow(
-            label: 'Auto-cancel if under minimum',
-            description:
-                'Cancel if fewer than $minForText have joined at the '
-                'confirmation deadline',
-            value: _autoCancel,
-            onChanged: (v) => setState(() => _autoCancel = v),
-          ),
-          SessionPickerField(
-            key: _fieldKeys['deadline'],
-            label: 'Confirmation deadline',
-            value: _deadlineLabel(_deadlineHoursOrDefault),
-            errorText: _errors['deadline'],
-            onTap: _pickDeadline,
           ),
         ],
       ),
@@ -1094,28 +977,84 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   }
 }
 
-/// Option rows separated by dividers, scrollable when the sheet is short.
-class _SheetList extends StatelessWidget {
-  const _SheetList({required this.children});
+/// The cover as cards will show it: the chosen photo, else the category's
+/// default image, else a blank with a photo icon. Tapping opens the cover
+/// sheet.
+class _CoverHeader extends StatelessWidget {
+  const _CoverHeader({
+    required this.image,
+    required this.chosen,
+    required this.onTap,
+  });
 
-  final List<Widget> children;
+  final ImageProvider? image;
+  final bool chosen;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.6,
+    final colors = context.colors;
+    final blank = ColoredBox(
+      color: colors.surfaceMuted,
+      child: Center(
+        child: TikumIcon(TikumIcons.image, size: 28, color: colors.inkMuted),
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i > 0) const TikumDivider(),
-              children[i],
-            ],
-          ],
+    );
+    final image = this.image;
+    return Semantics(
+      button: true,
+      label: 'Cover photo',
+      value: chosen ? 'Chosen' : 'Default',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            height: 140,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (image == null)
+                  blank
+                else
+                  Image(
+                    image: image,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => blank,
+                  ),
+                Positioned(
+                  right: 10,
+                  bottom: 10,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 6,
+                        children: [
+                          TikumIcon(TikumIcons.camera, size: 16),
+                          Text(
+                            chosen ? 'Change photo' : 'Add a cover photo',
+                            style: TikumText.body13Medium,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

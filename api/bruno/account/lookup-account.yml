@@ -1,0 +1,41 @@
+info:
+  name: Look up an account
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: "{{baseUrl}}/accounts/lookup"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{authEmail}}"
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.account
+      operator: eq
+      value: "'password'"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The first sign-in screen's email check: [`POST /accounts/lookup`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#post-accountslookup). No authentication. Sends the signed-in `.env` user's email, which has a password, so it answers `password`.
+
+  | Status | Body | When |
+  | --- | --- | --- |
+  | 200 | `{"account":"none"}` | No account with a confirmed email (sign up) |
+  | 200 | `{"account":"password"}` | The account has a password (log in) |
+  | 200 | `{"account":"google"}` | The account only signs in with Google |
+  | 400 | `VALIDATION_FAILED` | `email` is missing or not an email address |
+  | 429 | `TOO_MANY_REQUESTS` | More than 30 requests in a minute from this address |

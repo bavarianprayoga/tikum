@@ -22,19 +22,26 @@ Version: pg-boss 12.38.2 (`^12.38.2` in `api/package.json`, the newest release a
 ```ts
 import { PgBoss } from 'pg-boss';
 
-const boss = new PgBoss({ connectionString: env.DATABASE_URL, schema: 'pgboss' });
+const boss = new PgBoss({ connectionString: env.DATABASE_URL, schema: 'pgboss', useListenNotify: true });
 boss.on('error', (err) => logger.error(err));
 await boss.start();
 
 for (const name of QUEUES) {
   await boss.createQueue(name, QUEUE_OPTIONS[name]);
 }
+await boss.updateQueue('notification-delivery', { notify: true }); // and chat-message-push, storage-orphans
 await boss.work('session-confirmation-deadline', { batchSize: 1 }, ([job]) => handlers.deadline(job));
 await boss.work('notification-delivery', { batchSize: 1, localConcurrency: 5, pollingIntervalSeconds: 0.5 }, ([job]) => handlers.deliver(job));
 // … one work() per queue
 ```
 
-Every worker takes one job per fetch, so each job retries on its own. A worker polls every 2 s by default, which would deliver one push per queue every 2 s. The two delivery queues therefore run 5 workers per process, each polling every 0.5 s, pg-boss's minimum ([pg-boss: workers](https://pgboss.io/api/workers)). A handler's error is logged as a warning with the queue and job id, then rethrown: pg-boss records failures in `pgboss.job.output` but doesn't log them.
+Every worker takes one job per fetch, so each job retries on its own. A worker polls every 2 s by default, which would deliver one push per queue every 2 s. The two delivery queues therefore run 5 workers per process ([pg-boss: workers](https://pgboss.io/api/workers)).
+
+The delivery queues and `storage-orphans` are `notify` queues. Their jobs are runnable when created, so the insert also runs `pg_notify` in the same transaction. The notification is delivered at commit and wakes that queue's workers at once. pg-boss's listener (`useListenNotify`) holds one dedicated connection outside the pool for this. It needs a session-pinned connection, which the session pooler on port 5432 provides; the transaction pooler doesn't. While the listener is up, these workers poll only every 30 s as a backstop (pg-boss's `notifyPollingIntervalSeconds` default). While it's down, the delivery workers fall back to every 0.5 s, pg-boss's minimum. `createQueue` leaves a queue that already exists unchanged, so `JobsService` also calls `updateQueue(name, { notify: true })`. The session queues can't use NOTIFY: their jobs are created with a future `startAfter`, and pg-boss sends no NOTIFY for those. Their workers poll every 30 s instead of pg-boss's default 2 s. A transition or reminder can therefore run up to 30 s after its instant, and the handlers allow for that: each one compares against `expected_at`, not the time it runs ([§ Idempotency](#idempotency)).
+
+Polling is the API's main database traffic, so it decides the hosted project's egress. Until 10 Dec 2026 the delivery queues polled without NOTIFY: 2 queues × 5 workers × every 0.5 s, plus 5 queues every 2 s, about 22 fetches/s. On hosted that was 15.7 M fetch queries in 8 days, which returned 106 jobs, and about 500 MB/day of shared-pooler egress. Now it's about 0.5 fetches/s: 10 delivery workers, `storage-orphans` and 4 session workers, each fetching every 30 s.
+
+A handler's error is logged as a warning with the queue and job id, then rethrown: pg-boss records failures in `pgboss.job.output` but doesn't log them.
 
 `JobsModule` owns the `PgBoss` instance. `JobsService.onModuleInit` starts it, creates the queues and registers the `storage-orphans` cron schedule; `schedule()` keeps one schedule per queue name, so each start rewrites the same row. `beforeApplicationShutdown` calls `stop({ graceful: true })`, which waits up to 30 s for running handlers. It runs before `onApplicationShutdown`, where `DatabaseModule` ends the Kysely pool the handlers write with ([NestJS: lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events)). Application services schedule jobs through the `JobScheduler` port (`src/jobs/job-scheduler.ts`, adapter `PgBossJobScheduler`), so domain code doesn't import pg-boss.
 

@@ -313,7 +313,7 @@ pnpm --filter api db:types
 | Local | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
 | Hosted API | Supavisor **session mode** (port 5432) or the direct connection. Not transaction mode (6543): pg-boss and long transactions with `FOR UPDATE` need a stable session. The direct connection is IPv6-only on Supabase, and the session pooler works over IPv4 ([Supabase: connecting to Postgres](https://supabase.com/docs/guides/database/connecting-to-postgres)). |
 
-The API holds two pools of up to 10 connections each: Kysely's `pg.Pool` and pg-boss's own, both on `DATABASE_URL`. pg-boss keeps its own because its schema migration runs multi-statement queries that Kysely returns no rows for; jobs are still created on Kysely's transaction through `fromKysely` ([jobs.md § Scheduling inside a transaction](jobs.md#scheduling-inside-a-transaction)).
+The API holds two pools of up to 10 connections each: Kysely's `pg.Pool` and pg-boss's own, both on `DATABASE_URL`. It also holds one more connection for pg-boss's LISTEN ([jobs.md § Setup](jobs.md#setup)), so it uses up to 21. pg-boss keeps its own because its schema migration runs multi-statement queries that Kysely returns no rows for; jobs are still created on Kysely's transaction through `fromKysely` ([jobs.md § Scheduling inside a transaction](jobs.md#scheduling-inside-a-transaction)).
 
 ## Seed data
 

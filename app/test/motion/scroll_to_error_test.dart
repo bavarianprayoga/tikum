@@ -9,7 +9,6 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/features/auth/auth_state.dart';
-import 'package:tikum/features/auth/signup_screen.dart';
 import 'package:tikum/features/sessions/create_session_screen.dart';
 import 'package:tikum/features/sessions/create_widgets.dart';
 import 'package:tikum/features/sessions/edit_session_screen.dart';
@@ -106,7 +105,7 @@ void main() {
   group('Submitting with errors scrolls to the first one', () {
     testWidgets('create scrolls the empty title into view', (tester) async {
       await _pump(tester, const CreateSessionScreen());
-      final name = find.widgetWithText(TikumTextField, 'Session name *');
+      final name = find.widgetWithText(TikumTextField, 'Session name');
       final scrollable = _scrollableOf(name);
       await _jumpToBottom(tester, scrollable);
       final bottom = _position(tester, scrollable).pixels;
@@ -143,30 +142,6 @@ void main() {
 
       expect(_visible(tester, name, scrollable), isTrue);
       expect(find.text('Give your session a name'), findsOneWidget);
-    });
-
-    testWidgets('sign-up scrolls to the first error with the keyboard up', (
-      tester,
-    ) async {
-      await _pump(
-        tester,
-        const SignupScreen(),
-        signedIn: false,
-        size: const Size(412, 700),
-      );
-      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-      await tester.pumpAndSettle();
-
-      final name = find.widgetWithText(TikumTextField, 'Name');
-      final scrollable = _scrollableOf(name);
-      await _jumpToBottom(tester, scrollable);
-      expect(_visible(tester, name, scrollable), isFalse);
-
-      await tester.tap(find.text('Sign up'));
-      await tester.pumpAndSettle();
-
-      expect(tester.widget<TikumTextField>(name).errorText, isNotNull);
-      expect(_visible(tester, name, scrollable), isTrue);
     });
 
     testWidgets('picker field error is announced and its border animates', (
@@ -216,7 +191,7 @@ void main() {
 
     testWidgets('reduced motion: the form jumps to the error', (tester) async {
       await _pump(tester, const CreateSessionScreen(), reduced: true);
-      final name = find.widgetWithText(TikumTextField, 'Session name *');
+      final name = find.widgetWithText(TikumTextField, 'Session name');
       final scrollable = _scrollableOf(name);
       await _jumpToBottom(tester, scrollable);
       final bottom = _position(tester, scrollable).pixels;
@@ -239,7 +214,7 @@ void main() {
             .widget<AnimatedContainer>(
               find
                   .descendant(
-                    of: find.widgetWithText(SessionPickerField, 'Category *'),
+                    of: find.widgetWithText(SessionPickerField, 'Location'),
                     matching: find.byType(AnimatedContainer),
                   )
                   .first,

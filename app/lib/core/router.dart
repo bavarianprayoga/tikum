@@ -9,7 +9,6 @@ import '../features/auth/login_screen.dart';
 import '../features/auth/onboarding_screen.dart';
 import '../features/auth/reset_password_screen.dart';
 import '../features/auth/set_password_screen.dart';
-import '../features/auth/signup_screen.dart';
 import '../features/chats/chat_screen.dart';
 import '../features/chats/inbox_screen.dart';
 import '../features/chats/message_requests_screen.dart';
@@ -43,7 +42,7 @@ import 'page_transitions.dart';
 import 'providers.dart';
 import 'widgets/bars.dart';
 
-const _authRoutes = {'/login', '/signup', '/reset-password', '/set-password'};
+const _authRoutes = {'/login', '/reset-password', '/set-password'};
 
 /// Where the sign-in state sends [uri] (null = stay). A link opened while
 /// signed out (or while the session is restored) goes to Login with
@@ -211,20 +210,13 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
         ),
       ),
       GoRoute(
-        path: '/signup',
-        pageBuilder: (context, state) => tikumFadeThroughPage(
-          context,
-          key: state.pageKey,
-          child: const SignupScreen(),
-        ),
-      ),
-      GoRoute(
         path: '/reset-password',
         pageBuilder: (context, state) => tikumFadeThroughPage(
           context,
           key: state.pageKey,
           child: ResetPasswordScreen(
             expired: state.uri.queryParameters['expired'] == '1',
+            email: state.uri.queryParameters['email'] ?? '',
           ),
         ),
       ),

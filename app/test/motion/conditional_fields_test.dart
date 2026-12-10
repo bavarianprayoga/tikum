@@ -10,7 +10,6 @@ import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/core/widgets/motion_widgets.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/sessions/create_session_screen.dart';
-import 'package:tikum/features/sessions/create_widgets.dart';
 import 'package:tikum/features/sessions/edit_session_screen.dart';
 
 import '../test_app.dart';
@@ -91,7 +90,7 @@ void main() {
   group('Fields that come and go', () {
     testWidgets('paid fields grow in and shrink out', (tester) async {
       await _pump(tester, const CreateSessionScreen());
-      final price = find.text('Price per person *');
+      final price = find.text('Price per person');
       expect(price, findsNothing);
 
       await _tapText(tester, 'Per person');
@@ -128,11 +127,7 @@ void main() {
       final activity = find.text('Activity');
       expect(activity, findsNothing);
 
-      final category = find.widgetWithText(SessionPickerField, 'Category *');
-      await tester.ensureVisible(category);
-      await tester.pumpAndSettle();
-      await tester.tap(category);
-      await tester.pumpAndSettle();
+      // Categories are chips on the form, no sheet.
       await _tapText(tester, 'Others');
       await tester.pump();
       final fold = _foldOf(activity);
@@ -153,7 +148,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final total = _editable(
-        find.widgetWithText(TikumTextField, 'Total cost *'),
+        find.widgetWithText(TikumTextField, 'Total cost'),
       );
       await tester.ensureVisible(total);
       await tester.pumpAndSettle();

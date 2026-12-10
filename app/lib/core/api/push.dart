@@ -65,11 +65,16 @@ abstract interface class PushService {
   /// throws, so it can't block signing out.
   Future<void> stop();
 
-  /// Onboarding's Notifications step: with [ask] (a notification is on)
-  /// asks for the permission now. Either way [start] doesn't ask again in
-  /// this app run, so a skip or a denial isn't followed by a second dialog
-  /// on Home. Never throws.
-  Future<void> askPermissionInOnboarding({required bool ask});
+  /// Whether Android lets Tikum show notifications already: always below
+  /// Android 13, where the permission comes with the install. Onboarding
+  /// leaves out its Notifications step then. Never throws.
+  Future<bool> notificationsAllowed();
+
+  /// Onboarding's Notifications step: with [ask] asks for the permission
+  /// now and returns whether it was granted. Either way [start] doesn't ask
+  /// again in this app run, so a skip or a denial isn't followed by a
+  /// second dialog on Home. Never throws.
+  Future<bool> askPermissionInOnboarding({required bool ask});
 }
 
 /// Set when the app runs against the API on Android (main.dart); null on
@@ -158,13 +163,25 @@ class FcmPushService implements PushService {
   }
 
   @override
-  Future<void> askPermissionInOnboarding({required bool ask}) async {
-    _permissionAsked = true;
-    if (!ask) return;
+  Future<bool> notificationsAllowed() async {
     try {
-      await inPermissionTurn(_messaging.requestPermission);
+      final settings = await _messaging.getNotificationSettings();
+      return settings.authorizationStatus == AuthorizationStatus.authorized;
+    } on Object catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> askPermissionInOnboarding({required bool ask}) async {
+    _permissionAsked = true;
+    if (!ask) return false;
+    try {
+      final settings = await inPermissionTurn(_messaging.requestPermission);
+      return settings.authorizationStatus == AuthorizationStatus.authorized;
     } on Object catch (_) {
       // No Play services: the app works without push.
+      return false;
     }
   }
 

@@ -305,7 +305,16 @@ The API runs as a Docker container on the team's arm64 Linux server, against the
 | Upload size | 50 MB per file | The `chat-media` bucket limit ([storage.md § Buckets](storage.md#buckets)). |
 | Inactivity | The project pauses after about a week without activity | Keep it active before the thesis defence, or upgrade for that month. The whole stack also runs locally. |
 
-Hosted Auth settings that live only in the dashboard: email confirmation is off, and both the Site URL and the Redirect URLs are `tikum://auth-callback`, the app's link for password reset emails. Tikum has no website, so a link sent without its own redirect, or with one that isn't allowed, opens the app as well ([Supabase: redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)). Auth emails go out through custom SMTP on a team Gmail account, because the built-in sender only delivers to members of the Supabase organisation ([Supabase: custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp)). The local stack keeps every email in its mail testing UI (port 54324).
+Hosted Auth settings that live only in the dashboard:
+
+- **Confirm email** is on. The Confirm signup template shows the 6-digit code (`{{ .Token }}`, Email OTP Length 6) instead of a link, and the app takes the code on its sign-up page ([Supabase: email templates](https://supabase.com/docs/guides/auth/auth-email-templates)). Without confirmation, anyone could sign up with someone else's address before its owner, and Supabase would later link the owner's Google sign-in to that account by email ([Supabase: identity linking](https://supabase.com/docs/guides/auth/auth-identity-linking)).
+- **Site URL and Redirect URLs** are both `tikum://auth-callback`, the app's link for password reset emails. Tikum has no website, so a link sent without its own redirect, or with one that isn't allowed, opens the app as well ([Supabase: redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)).
+- **Custom SMTP** on a team Gmail account, because the built-in sender only delivers to members of the Supabase organisation ([Supabase: custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp)). Gmail sends up to about 500 messages a day from a personal account.
+- **Rate limit for sending emails** raised from 30 to 100 per hour, for usability-test sessions where many people sign up at once. Sign-up codes, resent codes and password resets share it, project-wide. Supabase also sends at most one sign-up or reset email per address per minute, which the app's Resend code countdown follows ([Supabase: rate limits](https://supabase.com/docs/guides/auth/rate-limits)).
+
+The local stack keeps email confirmation off (`enable_confirmations` in `supabase/config.jsonc`), so a local sign-up starts a session at once, which the Bruno requests and the end-to-end tests rely on. It keeps every email in its mail testing UI (port 54324).
+
+The API is public through Tailscale Funnel on port 10000. Funnel forwards each request with `X-Forwarded-For` set to the caller's address, replacing any value the caller sent, and the API trusts that header only from loopback and private-network addresses (`trust proxy` = `loopback, uniquelocal` in `app.setup.ts`, [Express: behind proxies](https://expressjs.com/en/guide/behind-proxies.html)). The per-address limit of [`POST /accounts/lookup`](api/me.md#post-accountslookup) keys on it.
 
 ## Testing
 

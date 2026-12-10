@@ -20,6 +20,7 @@ class TikumTextField extends StatefulWidget {
     this.multiline = false,
     this.leadingIcon,
     this.trailingIcon,
+    this.trailing,
     this.tagLabel,
     this.readOnly = false,
     this.onTap,
@@ -54,6 +55,10 @@ class TikumTextField extends StatefulWidget {
   final bool obscureText;
   final TikumIcons? leadingIcon;
   final TikumIcons? trailingIcon;
+
+  /// Controls at the end of the box, at most 40 px tall (a count field's
+  /// − and +); in place of [trailingIcon].
+  final Widget? trailing;
   final VoidCallback? onTap;
   final ValueChanged<String>? onChanged;
   final TextInputType? keyboardType;
@@ -163,10 +168,13 @@ class _TikumTextFieldState extends State<TikumTextField> {
       constraints: BoxConstraints(minHeight: multi ? 64 : 42),
       // The stroke sits inside the 42px (or 64px) Figma box, so padding
       // shrinks as the stroke grows.
-      padding: EdgeInsets.symmetric(
-        horizontal: 12 - borderWidth,
-        vertical: 11 - borderWidth,
-      ),
+      // Controls fill the height, with 1 px for the stroke.
+      padding: widget.trailing == null
+          ? EdgeInsets.symmetric(
+              horizontal: 12 - borderWidth,
+              vertical: 11 - borderWidth,
+            )
+          : EdgeInsets.fromLTRB(12 - borderWidth, 1, 1, 1),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: borderColor, width: borderWidth),
@@ -181,7 +189,12 @@ class _TikumTextFieldState extends State<TikumTextField> {
             const SizedBox(width: 8),
           ],
           Expanded(child: field),
-          if (trailing != null) ...[const SizedBox(width: 8), icon(trailing)],
+          if (widget.trailing case final controls?)
+            controls
+          else if (trailing != null) ...[
+            const SizedBox(width: 8),
+            icon(trailing),
+          ],
         ],
       ),
     );

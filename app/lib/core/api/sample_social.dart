@@ -3,6 +3,10 @@ part of 'sample_backend.dart';
 /// PATCH /me: the username belongs to someone else (same text as sign-up).
 const String usernameTakenError = 'This username is taken. Try another one.';
 
+/// The email that only signs in with Google on sample data
+/// (POST /accounts/lookup).
+const String sampleGoogleEmail = 'google@mail.com';
+
 /// POST /reports without exactly one of message_id, session_id, user_id.
 const String reportTargetError =
     'A report needs exactly one message, session or user.';

@@ -29,23 +29,34 @@ const DELIVERY_QUEUE_OPTIONS = {
   retryDelay: 10,
   retryBackoff: true,
   expireInSeconds: 60,
+  notify: true,
 };
 const STORAGE_ORPHANS_QUEUE_OPTIONS = {
   retryLimit: 1,
   retryDelay: 600,
   retryBackoff: false,
   expireInSeconds: 1800,
+  notify: true,
 };
 
 /**
- * Delivery workers (jobs.md § Setup): 5 per queue and process, each polling
- * every 0.5 s (pg-boss's minimum), so a change that notifies many people
- * isn't delivered one job per 2-second poll.
+ * Delivery workers (jobs.md § Setup): 5 per queue and process, so a change
+ * that notifies many people isn't delivered one job at a time. A new job's
+ * NOTIFY wakes them, and they poll every 30 s (pg-boss's default for a
+ * `notify` queue) as a backstop. Every 0.5 s (pg-boss's minimum) applies only
+ * while the listener is down.
  */
 const DELIVERY_WORK_OPTIONS = {
   localConcurrency: 5,
   pollingIntervalSeconds: 0.5,
 };
+
+/**
+ * Session workers poll every 30 s: their jobs are due at a future instant,
+ * which no NOTIFY announces, and a transition up to 30 s late is acceptable
+ * (jobs.md § Setup).
+ */
+const SESSION_WORK_OPTIONS = { pollingIntervalSeconds: 30 };
 
 /**
  * Owns the `PgBoss` lifecycle and its workers. Modules that own a queue's
@@ -66,12 +77,17 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
     await this.boss.start();
     for (const name of SESSION_QUEUES)
       await this.boss.createQueue(name, SESSION_QUEUE_OPTIONS);
-    for (const name of DELIVERY_QUEUES)
+    // createQueue leaves a queue that exists as it is, so `notify` is also
+    // set on the queues created before it.
+    for (const name of DELIVERY_QUEUES) {
       await this.boss.createQueue(name, DELIVERY_QUEUE_OPTIONS);
+      await this.boss.updateQueue(name, { notify: true });
+    }
     await this.boss.createQueue(
       'storage-orphans',
       STORAGE_ORPHANS_QUEUE_OPTIONS,
     );
+    await this.boss.updateQueue('storage-orphans', { notify: true });
     // Daily at 03:00 WIB (jobs.md § Time zone). One schedule per queue name:
     // every start rewrites the same row instead of adding one (pg-boss: scheduling).
     await this.boss.schedule('storage-orphans', '0 3 * * *', null, {
@@ -92,9 +108,14 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
     handler: (data: T) => Promise<void>,
   ): Promise<void> {
     const delivery = (DELIVERY_QUEUES as readonly string[]).includes(queue);
+    const session = (SESSION_QUEUES as readonly string[]).includes(queue);
     await this.boss.work<T>(
       queue,
-      { batchSize: 1, ...(delivery && DELIVERY_WORK_OPTIONS) },
+      {
+        batchSize: 1,
+        ...(delivery && DELIVERY_WORK_OPTIONS),
+        ...(session && SESSION_WORK_OPTIONS),
+      },
       async ([job]) => {
         try {
           await handler(job.data);

@@ -39,11 +39,47 @@ export class UserNotFound extends DomainError {
   }
 }
 
+/**
+ * `409 USERNAME_TAKEN`. `POST /me` adds `suggestion`, a free username to
+ * offer instead, or `null` when none of [usernameCandidates] was free
+ * (me.md § POST /me).
+ */
 export class UsernameTaken extends DomainError {
-  constructor() {
-    super(409, 'USERNAME_TAKEN', 'The username is already in use');
+  constructor(suggestion?: string | null) {
+    super(
+      409,
+      'USERNAME_TAKEN',
+      'The username is already in use',
+      suggestion === undefined ? {} : { suggestion },
+    );
   }
 }
+
+/**
+ * The usernames `POST /me` checks for its suggestion (me.md § POST /me):
+ * [username] with 2, 3 and 4 random digits, five of each, shortest first.
+ * The username is cut so each candidate fits the 30-character limit.
+ */
+export function usernameCandidates(
+  username: string,
+  random: () => number = Math.random,
+): string[] {
+  const candidates: string[] = [];
+  for (const digits of [2, 3, 4]) {
+    const base = username.slice(0, 30 - digits);
+    const lowest = 10 ** (digits - 1);
+    for (let i = 0; i < 5; i++)
+      candidates.push(`${base}${lowest + Math.floor(random() * 9 * lowest)}`);
+  }
+  return candidates;
+}
+
+/**
+ * What an email address signs in with (me.md § POST /accounts/lookup):
+ * `none` without a confirmed account, `password` when the account has a
+ * password, `google` when it only has Google.
+ */
+export type AccountKind = 'none' | 'password' | 'google';
 
 /** How the sender of a new direct chat relates to its recipient. */
 export interface MessageSender {
