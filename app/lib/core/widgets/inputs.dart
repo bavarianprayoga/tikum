@@ -782,6 +782,7 @@ class _Segment extends StatelessWidget {
 
 /// Count pill drawn inline so inputs.dart does not depend on labels.dart.
 /// On the Accent (active) segment it uses the Ink tone to stay visible.
+/// One digit is a circle, more grow it into a pill.
 class _CountPill extends StatelessWidget {
   const _CountPill({required this.count, required this.onAccent});
 
@@ -793,21 +794,26 @@ class _CountPill extends StatelessWidget {
     final short = TikumMotion.of(context, TikumMotion.short);
     return AnimatedContainer(
       duration: short,
-      constraints: const BoxConstraints(minWidth: 20, minHeight: 18),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      alignment: Alignment.center,
+      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
         color: onAccent ? context.colors.ink : TikumColors.accent,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(9),
       ),
-      child: AnimatedDefaultTextStyle(
-        duration: short,
-        style: DefaultTextStyle.of(context).style.merge(
-          TikumText.body11Bold.copyWith(
-            color: onAccent ? context.colors.onInk : TikumColors.onColor,
+      // Not the container's own alignment: that fills the segment's height
+      // and stretches the circle into an oval.
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: AnimatedDefaultTextStyle(
+          duration: short,
+          style: DefaultTextStyle.of(context).style.merge(
+            TikumText.body11Bold.copyWith(
+              color: onAccent ? context.colors.onInk : TikumColors.onColor,
+            ),
           ),
+          child: Text('$count'),
         ),
-        child: Text('$count'),
       ),
     );
   }
