@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/config.dart';
+import '../../core/motion.dart';
 import '../../core/models/models.dart'
     show Area, GeoPoint, PlaceDetails, PlaceSuggestion, Session;
 import '../../core/providers.dart';
@@ -226,14 +227,27 @@ class _AreaSheet extends ConsumerWidget {
 
 // ---------------------------------------------------------------- 6e
 
+/// The camera callbacks of [LocationMapScreen]'s map: the camera starts
+/// moving, moves to a centre, and stops.
+typedef LocationMapCallbacks = ({
+  VoidCallback onMoveStarted,
+  ValueChanged<GeoPoint> onMove,
+  VoidCallback onIdle,
+});
+
 /// Full-screen map with the pin in the centre and the venue sheet (6e).
 /// With a Maps key the map is Google Maps: the host moves the map under the
-/// pin, and the spot is looked up once the map stops. Pops with the
-/// [PickedLocation] confirmed on the details screen.
+/// pin, and the spot is looked up once the map stops. The pin lifts while
+/// the map moves and settles when it stops. Pops with the [PickedLocation]
+/// confirmed on the details screen.
 class LocationMapScreen extends ConsumerStatefulWidget {
-  const LocationMapScreen({super.key, this.initial});
+  const LocationMapScreen({super.key, this.initial, this.mapBuilder});
 
   final PickedLocation? initial;
+
+  /// For tests: builds a stand-in for the map, which drives the camera
+  /// callbacks itself.
+  final Widget Function(LocationMapCallbacks map)? mapBuilder;
 
   @override
   ConsumerState<LocationMapScreen> createState() => _LocationMapScreenState();
@@ -245,6 +259,9 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
 
   /// The camera centre while the host moves the map.
   GeoPoint? _center;
+
+  /// The camera is moving: the pin is lifted.
+  bool _moving = false;
 
   /// Set before the app moves the camera itself (a searched place), so the
   /// stop that follows doesn't replace the place with a dropped pin.
@@ -312,7 +329,15 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     await _lookUp(point);
   }
 
+  void _onCameraMoveStarted() {
+    if (!_moving) setState(() => _moving = true);
+  }
+
+  void _onCameraMove(GeoPoint center) => _center = center;
+
   void _onCameraIdle() {
+    // The pin settles on every stop, also the ignored ones.
+    if (_moving) setState(() => _moving = false);
     if (_ignoreNextIdle) {
       _ignoreNextIdle = false;
       return;
@@ -354,12 +379,21 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
   }
 
   Widget _mapView(BuildContext context) {
+    final mapBuilder = widget.mapBuilder;
+    if (mapBuilder != null) {
+      return mapBuilder((
+        onMoveStarted: _onCameraMoveStarted,
+        onMove: _onCameraMove,
+        onIdle: _onCameraIdle,
+      ));
+    }
     // Only while this screen is on top: on web the map is an HTML element
     // that keeps taking clicks under the screens pushed over it (search,
     // details). Coming back builds a new map at the picked spot.
     final onTop = ModalRoute.of(context)?.isCurrent ?? true;
     if (!Env.hasMaps || !onTop) {
       _map = null; // the old map's controller goes with it
+      _moving = false; // and its move won't stop; the pin is built after
       return const TikumMapView(showAttribution: false);
     }
     return GoogleMap(
@@ -372,8 +406,9 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
         // Its first stop is the start position, not a move.
         _ignoreNextIdle = true;
       },
+      onCameraMoveStarted: _onCameraMoveStarted,
       onCameraMove: (p) =>
-          _center = (lat: p.target.latitude, lng: p.target.longitude),
+          _onCameraMove((lat: p.target.latitude, lng: p.target.longitude)),
       onCameraIdle: _onCameraIdle,
       myLocationButtonEnabled: false,
       zoomControlsEnabled: false,
@@ -397,7 +432,7 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
                   0,
                   TikumMapPin.height / 2 - TikumMapPin.tipOffset.dy,
                 ),
-                child: const TikumMapPin(),
+                child: TikumMapPin(lifted: _moving),
               ),
             ),
           ),
@@ -445,15 +480,18 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
                     ),
                   ),
                   if (picked != null)
-                    TikumVenueSheetBody(
-                      placeName: picked.placeName.isEmpty
-                          ? 'Dropped pin'
-                          : picked.placeName,
-                      address: picked.address.isEmpty ? null : picked.address,
-                      areaName: picked.area.name,
-                      areaDetail: areaDistrictCity(picked.area),
-                      onChangeArea: _lookingUp ? null : _changeArea,
-                      onUse: _lookingUp ? null : _use,
+                    _SlideUpOnce(
+                      child: TikumVenueSheetBody(
+                        placeName: picked.placeName.isEmpty
+                            ? 'Dropped pin'
+                            : picked.placeName,
+                        address: picked.address.isEmpty ? null : picked.address,
+                        areaName: picked.area.name,
+                        areaDetail: areaDistrictCity(picked.area),
+                        lookingUp: _lookingUp,
+                        onChangeArea: _changeArea,
+                        onUse: _use,
+                      ),
                     ),
                 ],
               ),
@@ -463,6 +501,52 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
       ),
     );
   }
+}
+
+/// Slides [child] up from below (medium, enter) when it's first built;
+/// later rebuilds don't replay it. Without motion it's there at once.
+class _SlideUpOnce extends StatefulWidget {
+  const _SlideUpOnce({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SlideUpOnce> createState() => _SlideUpOnceState();
+}
+
+class _SlideUpOnceState extends State<_SlideUpOnce>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(vsync: this);
+  late final Animation<Offset> _position = Tween(
+    begin: const Offset(0, 1),
+    end: Offset.zero,
+  ).animate(CurvedAnimation(parent: _controller, curve: TikumMotion.enter));
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final duration = TikumMotion.of(context, TikumMotion.medium);
+    if (duration == Duration.zero) {
+      _controller.value = 1;
+    } else {
+      _controller
+        ..duration = duration
+        ..forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SlideTransition(position: _position, child: widget.child);
 }
 
 // ---------------------------------------------------------- Home area

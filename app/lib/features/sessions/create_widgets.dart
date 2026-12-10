@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart' show Area;
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/icon.dart';
 
@@ -35,11 +36,14 @@ class SessionPickerField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasError = errorText != null;
+    final message = hasError ? errorText : helperText;
     final colors = context.colors;
     final textStyle = TikumText.body14.copyWith(height: 20 / 14);
     final shown = value ?? hint ?? '';
 
-    final box = Container(
+    final box = AnimatedContainer(
+      duration: TikumMotion.of(context, TikumMotion.short),
+      curve: TikumMotion.standard,
       constraints: const BoxConstraints(minHeight: 42),
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
       decoration: BoxDecoration(
@@ -100,15 +104,44 @@ class SessionPickerField extends StatelessWidget {
             child: box,
           ),
         ),
-        if (hasError || helperText != null) ...[
-          const SizedBox(height: 5),
-          Text(
-            hasError ? errorText! : helperText!,
-            style: TikumText.body11.copyWith(
-              color: hasError ? TikumColors.alert : colors.inkMuted,
+        // The message line grows in under the box, and a helper turns into
+        // an error in place (as in TikumTextField).
+        TikumAnimatedSize(
+          duration: TikumMotion.of(context, TikumMotion.short),
+          curve: TikumMotion.enter,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: TikumMotion.fadeOf(context, TikumMotion.short),
+            reverseDuration: TikumMotion.fadeOf(
+              context,
+              const Duration(milliseconds: 100),
             ),
+            layoutBuilder: (current, previous) => Stack(
+              alignment: AlignmentDirectional.topStart,
+              children: [...previous, ?current],
+            ),
+            child: message == null
+                ? const SizedBox(
+                    key: ValueKey('no-message'),
+                    width: double.infinity,
+                  )
+                : Padding(
+                    key: ValueKey('${hasError ? 'error' : 'helper'}:$message'),
+                    padding: const EdgeInsets.only(top: 5),
+                    // A new error is announced as soon as it appears.
+                    child: Semantics(
+                      container: true,
+                      liveRegion: hasError,
+                      child: Text(
+                        message,
+                        style: TikumText.body11.copyWith(
+                          color: hasError ? TikumColors.alert : colors.inkMuted,
+                        ),
+                      ),
+                    ),
+                  ),
           ),
-        ],
+        ),
       ],
     );
   }

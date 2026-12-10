@@ -39,6 +39,7 @@ import 'dev_frames_screen.dart';
 import 'format.dart' show greeting;
 import 'models/models.dart';
 import 'motion.dart';
+import 'page_transitions.dart';
 import 'providers.dart';
 import 'widgets/bars.dart';
 
@@ -101,6 +102,13 @@ String? inAppLink(String? from) {
 
 const _categoryPrefix = '/discover/category/';
 
+/// Set by [fadeInHomeOnce]; the shell's next page reads and clears it.
+var _homeFadesIn = false;
+
+/// Onboarding calls this just before it goes Home: the shell then fades in
+/// over [TikumMotion.signature] instead of the usual fade-through.
+void fadeInHomeOnce() => _homeFadesIn = true;
+
 /// Builds a new router. A function (not a global) so every test gets a fresh
 /// one. [auth] drives the sign-in redirects and refreshes the router when it
 /// changes; null = always signed in (no redirects).
@@ -119,10 +127,23 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
               currentIndex: navigationShell.currentIndex,
               children: children,
             ),
-        builder: (context, state, navigationShell) => _AppShell(
-          navigationShell: navigationShell,
-          location: state.uri.path,
-        ),
+        // Arriving from sign-in fades through; from onboarding, one
+        // signature-length fade. A launch shows the shell without one.
+        pageBuilder: (context, state, navigationShell) {
+          final fromOnboarding = _homeFadesIn;
+          _homeFadesIn = false;
+          return tikumFadeThroughPage(
+            context,
+            key: state.pageKey,
+            duration: fromOnboarding
+                ? TikumMotion.signature
+                : fadeThroughDuration,
+            child: _AppShell(
+              navigationShell: navigationShell,
+              location: state.uri.path,
+            ),
+          );
+        },
         branches: [
           StatefulShellBranch(
             routes: [
@@ -179,24 +200,49 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
         ],
       ),
       GoRoute(path: '/splash', builder: (context, state) => const Scaffold()),
-      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      // Sign-in and onboarding screens replace each other with a
+      // fade-through.
+      GoRoute(
+        path: '/login',
+        pageBuilder: (context, state) => tikumFadeThroughPage(
+          context,
+          key: state.pageKey,
+          child: const LoginScreen(),
+        ),
+      ),
       GoRoute(
         path: '/signup',
-        builder: (context, state) => const SignupScreen(),
+        pageBuilder: (context, state) => tikumFadeThroughPage(
+          context,
+          key: state.pageKey,
+          child: const SignupScreen(),
+        ),
       ),
       GoRoute(
         path: '/reset-password',
-        builder: (context, state) => ResetPasswordScreen(
-          expired: state.uri.queryParameters['expired'] == '1',
+        pageBuilder: (context, state) => tikumFadeThroughPage(
+          context,
+          key: state.pageKey,
+          child: ResetPasswordScreen(
+            expired: state.uri.queryParameters['expired'] == '1',
+          ),
         ),
       ),
       GoRoute(
         path: '/set-password',
-        builder: (context, state) => const SetPasswordScreen(),
+        pageBuilder: (context, state) => tikumFadeThroughPage(
+          context,
+          key: state.pageKey,
+          child: const SetPasswordScreen(),
+        ),
       ),
       GoRoute(
         path: '/onboarding',
-        builder: (context, state) => const OnboardingScreen(),
+        pageBuilder: (context, state) => tikumFadeThroughPage(
+          context,
+          key: state.pageKey,
+          child: const OnboardingScreen(),
+        ),
       ),
       GoRoute(
         path: '/session/:id',
@@ -291,12 +337,16 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       ),
       GoRoute(
         path: '/create/new',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final params = state.uri.queryParameters;
-          return CreateSessionScreen(
-            key: ValueKey(state.uri.toString()),
-            draftId: params['draft'],
-            hostAgainId: params['hostAgain'],
+          return tikumSheetPage(
+            context,
+            key: state.pageKey,
+            child: CreateSessionScreen(
+              key: ValueKey(state.uri.toString()),
+              draftId: params['draft'],
+              hostAgainId: params['hostAgain'],
+            ),
           );
         },
       ),

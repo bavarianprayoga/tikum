@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's dark canvas (TikumColors), shown while the app starts. -->
+    <color name="tikum_canvas">#0A0200</color>
+</resources>

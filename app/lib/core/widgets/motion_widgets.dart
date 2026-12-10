@@ -1,9 +1,84 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../motion.dart';
+
+/// After the next frame (so a new error line is laid out), scrolls the first
+/// field whose `hasError` is true into view, 10% down the visible area (the
+/// scroll view already sits above the keyboard). Long and enter; a jump
+/// under reduced motion. Does nothing when no field has an error.
+Future<void> scrollToFirstError(
+  BuildContext context,
+  List<(bool hasError, GlobalKey key)> fields,
+) async {
+  final first = fields.where((f) => f.$1).firstOrNull;
+  if (first == null) return;
+  final duration = TikumMotion.of(context, TikumMotion.long);
+  final frame = Completer<void>();
+  final binding = WidgetsBinding.instance;
+  binding.addPostFrameCallback((_) => frame.complete());
+  binding.ensureVisualUpdate();
+  await frame.future;
+  final target = first.$2.currentContext;
+  if (target == null || !target.mounted) return;
+  await Scrollable.ensureVisible(
+    target,
+    duration: duration,
+    curve: TikumMotion.enter,
+    alignment: 0.1,
+  );
+}
+
+/// A field that comes and goes: grows and fades in when [visible] turns
+/// true, folds away faster when it turns false ([TikumCollapsible] timing).
+/// While folding it keeps showing the child it had when last visible; once
+/// folded the child leaves the tree.
+class TikumReveal extends StatefulWidget {
+  const TikumReveal({super.key, required this.visible, required this.child});
+
+  final bool visible;
+  final Widget child;
+
+  @override
+  State<TikumReveal> createState() => _TikumRevealState();
+}
+
+class _TikumRevealState extends State<TikumReveal> {
+  /// The child shown while folding away; null once folded.
+  Widget? _leaving;
+
+  @override
+  void didUpdateWidget(TikumReveal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible) {
+      _leaving = null;
+    } else if (oldWidget.visible) {
+      _leaving = TikumMotion.reduced(context) ? null : oldWidget.child;
+    }
+  }
+
+  void _onEnd() {
+    if (widget.visible || _leaving == null) return;
+    // onEnd can fire while the tree builds (zero-length fold).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.visible) setState(() => _leaving = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TikumCollapsible(
+      collapsed: !widget.visible,
+      onEnd: _onEnd,
+      child: widget.visible
+          ? widget.child
+          : _leaving ?? const SizedBox(width: double.infinity),
+    );
+  }
+}
 
 /// Folds [child] away (height → 0 and fade) when [collapsed]; grows it back
 /// when false. The child stays mounted, so its state survives; while

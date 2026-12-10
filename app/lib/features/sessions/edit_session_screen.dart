@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +18,7 @@ import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
 import 'create_session_screen.dart' show sessionFieldErrors;
 import 'host_pickers.dart';
@@ -23,6 +26,10 @@ import 'location_screens.dart' show PickedLocation;
 
 const String _newTag = 'NEW SESSION';
 const String _newSessionHint = 'This change creates a new session';
+
+/// The "new session" line's colour in dark mode (Accent, lifted to read on
+/// the dark canvas); light mode uses Accent itself.
+const Color newSessionTintDark = Color(0xFFB7A3F0);
 const List<String> _feeTypes = ['free', 'per_person', 'split_total'];
 const List<String> _privacies = ['open', 'request', 'friend_only'];
 
@@ -115,6 +122,32 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
 
   Map<String, String> _errors = const {};
   bool _saving = false;
+
+  /// The fields that can show an error, in screen order, so saving scrolls
+  /// to the first one.
+  final Map<String, GlobalKey> _fieldKeys = {
+    for (final k in const [
+      'name',
+      'price',
+      'min',
+      'max',
+      'reserved',
+      'deadline',
+      'category',
+      'activity',
+      'start',
+      'end',
+      'location',
+    ])
+      k: GlobalKey(),
+  };
+
+  void _scrollToFirstError() => unawaited(
+    scrollToFirstError(context, [
+      for (final MapEntry(:key, :value) in _fieldKeys.entries)
+        (_errors.containsKey(key), value),
+    ]),
+  );
 
   /// Set once a save succeeds, so the pop that follows skips the discard
   /// dialog.
@@ -353,7 +386,10 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     FocusScope.of(context).unfocus();
     final newChanges = _newSessionChanges();
     final isNew = newChanges.isNotEmpty;
-    if (!_validate(newSession: isNew)) return;
+    if (!_validate(newSession: isNew)) {
+      _scrollToFirstError();
+      return;
+    }
 
     if (isNew) {
       final confirmed = await showTikumDialog<bool>(
@@ -411,6 +447,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       _saving = false;
       _errors = sessionFieldErrors(e.issues);
     });
+    _scrollToFirstError();
     showTikumToast(context, e.message);
   }
 
@@ -526,6 +563,25 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
 
   // ------------------------------------------------------------ build
 
+  /// "This change creates a new session" under a field: grows in when an
+  /// edit triggers it, tinted like the NEW SESSION tag. Hidden while the
+  /// field shows an error.
+  Widget _newSessionLine(bool visible) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return TikumReveal(
+      visible: visible,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 5),
+        child: Text(
+          _newSessionHint,
+          style: TikumText.body11.copyWith(
+            color: dark ? newSessionTintDark : TikumColors.accent,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _labelWithTag(String label) {
     return Row(
       children: [
@@ -548,8 +604,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     final minText = _min.text.trim();
     final minForText = minText.isEmpty ? '${_o.minParticipants}' : minText;
     final important = _newSessionChanges();
-    String? hint(String column) =>
-        important.containsKey(column) ? _newSessionHint : null;
+    bool isNew(String column) => important.containsKey(column);
 
     return PopScope(
       canPop: false,
@@ -582,65 +637,108 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                 child: TikumSectionTitle('Saved in place'),
               ),
               TikumTextField(
+                key: _fieldKeys['name'],
                 label: 'Session name',
                 hint: 'e.g. Badminton Doubles',
                 controller: _name,
                 errorText: e['name'],
                 onChanged: (_) => _edited(['name']),
               ),
-              TikumTextField(
-                label: 'Description',
-                hint: 'What will you do and what should people bring?',
-                controller: _description,
-                multiline: true,
-              ),
-              if (_feeType != 'free')
-                TikumTextField(
-                  label: _feeType == 'split_total'
-                      ? 'Total cost'
-                      : 'Price per person',
-                  hint: 'e.g. 50000',
-                  controller: _price,
-                  keyboardType: TextInputType.number,
-                  helperText: _feeType == _o.feeType
-                      ? hint('fee_amount')
-                      : null,
-                  errorText: e['price'],
-                  onChanged: (_) => _edited(['price']),
-                ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: TikumTextField(
-                      label: 'Min participants',
-                      controller: _min,
-                      keyboardType: TextInputType.number,
-                      helperText: hint('min_participants'),
-                      errorText: e['min'],
-                      onChanged: (_) => _edited(['min']),
-                    ),
+                  TikumTextField(
+                    label: 'Description',
+                    hint: 'What will you do and what should people bring?',
+                    controller: _description,
+                    multiline: true,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TikumTextField(
-                      label: 'Max participants',
-                      controller: _max,
-                      keyboardType: TextInputType.number,
-                      helperText: hint('max_participants'),
-                      errorText: e['max'],
-                      onChanged: (_) => _edited(['max', 'min', 'reserved']),
+                  TikumReveal(
+                    visible: _feeType != 'free',
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TikumTextField(
+                            key: _fieldKeys['price'],
+                            label: _feeType == 'split_total'
+                                ? 'Total cost'
+                                : 'Price per person',
+                            hint: 'e.g. 50000',
+                            controller: _price,
+                            keyboardType: TextInputType.number,
+                            errorText: e['price'],
+                            onChanged: (_) => _edited(['price']),
+                          ),
+                          _newSessionLine(
+                            _feeType == _o.feeType &&
+                                isNew('fee_amount') &&
+                                e['price'] == null,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ),
-              TikumTextField(
-                label: 'Reserved spots',
-                controller: _reserved,
-                keyboardType: TextInputType.number,
-                helperText: hint('reserved_slots'),
-                errorText: e['reserved'],
-                onChanged: (_) => _edited(['reserved']),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TikumTextField(
+                          key: _fieldKeys['min'],
+                          label: 'Min participants',
+                          controller: _min,
+                          keyboardType: TextInputType.number,
+                          errorText: e['min'],
+                          onChanged: (_) => _edited(['min']),
+                        ),
+                        _newSessionLine(
+                          isNew('min_participants') && e['min'] == null,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TikumTextField(
+                          key: _fieldKeys['max'],
+                          label: 'Max participants',
+                          controller: _max,
+                          keyboardType: TextInputType.number,
+                          errorText: e['max'],
+                          onChanged: (_) => _edited(['max', 'min', 'reserved']),
+                        ),
+                        _newSessionLine(
+                          isNew('max_participants') && e['max'] == null,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TikumTextField(
+                    key: _fieldKeys['reserved'],
+                    label: 'Reserved spots',
+                    controller: _reserved,
+                    keyboardType: TextInputType.number,
+                    errorText: e['reserved'],
+                    onChanged: (_) => _edited(['reserved']),
+                  ),
+                  _newSessionLine(
+                    isNew('reserved_slots') && e['reserved'] == null,
+                  ),
+                ],
               ),
               TikumToggleRow(
                 label: 'Auto-cancel if under minimum',
@@ -650,70 +748,103 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                 value: _autoCancel,
                 onChanged: (v) => setState(() => _autoCancel = v),
               ),
-              HostPickerField(
-                label: 'Confirmation deadline',
-                value: deadlineLabel(_deadlineHours),
-                helperText: hint('confirmation_deadline'),
-                errorText: e['deadline'],
-                onTap: _pickDeadline,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  KeyedSubtree(
+                    key: _fieldKeys['deadline'],
+                    child: HostPickerField(
+                      label: 'Confirmation deadline',
+                      value: deadlineLabel(_deadlineHours),
+                      errorText: e['deadline'],
+                      onTap: _pickDeadline,
+                    ),
+                  ),
+                  _newSessionLine(
+                    isNew('confirmation_deadline') && e['deadline'] == null,
+                  ),
+                ],
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: TikumDivider(),
               ),
               const TikumSectionTitle('Creates a new session'),
-              HostPickerField(
-                label: 'Category',
-                tagLabel: _newTag,
-                value: _category.name,
-                hint: 'Choose a category',
-                errorText: e['category'],
-                onTap: _pickCategory,
-              ),
-              if (_category.slug == 'others')
-                TikumTextField(
-                  label: 'Activity',
-                  hint: 'e.g. Camping',
-                  controller: _activity,
-                  helperText:
-                      'Shown instead of Others on cards and the session page. '
-                      'Saved in place.',
-                  errorText: e['activity'],
-                ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
+                  KeyedSubtree(
+                    key: _fieldKeys['category'],
                     child: HostPickerField(
-                      label: 'Start time',
+                      label: 'Category',
                       tagLabel: _newTag,
-                      value: dayTimeLabel(_start),
-                      errorText: e['start'],
-                      onTap: _pickStart,
+                      value: _category.name,
+                      hint: 'Choose a category',
+                      errorText: e['category'],
+                      onTap: _pickCategory,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: HostPickerField(
-                      label: 'End time',
-                      tagLabel: _newTag,
-                      value: dayTimeLabel(_end),
-                      errorText: e['end'],
-                      onTap: _pickEnd,
+                  TikumReveal(
+                    visible: _category.slug == 'others',
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: TikumTextField(
+                        key: _fieldKeys['activity'],
+                        label: 'Activity',
+                        hint: 'e.g. Camping',
+                        controller: _activity,
+                        helperText:
+                            'Shown instead of Others on cards and the '
+                            'session page. Saved in place.',
+                        errorText: e['activity'],
+                      ),
                     ),
                   ),
                 ],
               ),
-              HostPickerField(
-                label: 'Location',
-                tagLabel: _newTag,
-                value: _placeName,
-                hint: 'Search a place or drop a pin',
-                helperText: _area.id == Area.none.id
-                    ? null
-                    : _area.nameWithCity,
-                errorText: e['location'],
-                onTap: _pickLocation,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: KeyedSubtree(
+                      key: _fieldKeys['start'],
+                      child: HostPickerField(
+                        label: 'Start time',
+                        tagLabel: _newTag,
+                        value: dayTimeLabel(_start),
+                        errorText: e['start'],
+                        onTap: _pickStart,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: KeyedSubtree(
+                      key: _fieldKeys['end'],
+                      child: HostPickerField(
+                        label: 'End time',
+                        tagLabel: _newTag,
+                        value: dayTimeLabel(_end),
+                        errorText: e['end'],
+                        onTap: _pickEnd,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              KeyedSubtree(
+                key: _fieldKeys['location'],
+                child: HostPickerField(
+                  label: 'Location',
+                  tagLabel: _newTag,
+                  value: _placeName,
+                  hint: 'Search a place or drop a pin',
+                  helperText: _area.id == Area.none.id
+                      ? null
+                      : _area.nameWithCity,
+                  errorText: e['location'],
+                  onTap: _pickLocation,
+                ),
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

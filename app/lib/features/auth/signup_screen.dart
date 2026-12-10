@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/inputs.dart';
+import '../../core/widgets/motion_widgets.dart';
 import 'auth_frame.dart';
 import 'auth_state.dart';
 import 'auth_widgets.dart';
@@ -54,25 +57,15 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
         );
     if (!mounted) return;
     setState(() => _errors = errors);
-    final first = [
-      errors.name,
-      errors.username,
-      errors.email,
-      errors.password,
-      errors.confirm,
-    ].indexWhere((e) => e != null);
-    if (first >= 0) {
-      // After the frame that lays the error out.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final field = _fields[first].currentContext;
-        if (field != null && field.mounted) {
-          Scrollable.ensureVisible(
-            field,
-            duration: const Duration(milliseconds: 200),
-          );
-        }
-      });
-    }
+    unawaited(
+      scrollToFirstError(context, [
+        (errors.name != null, _fields[0]),
+        (errors.username != null, _fields[1]),
+        (errors.email != null, _fields[2]),
+        (errors.password != null, _fields[3]),
+        (errors.confirm != null, _fields[4]),
+      ]),
+    );
     final form = errors.form;
     if (form != null) _showError(form);
   }, onError: _showError);

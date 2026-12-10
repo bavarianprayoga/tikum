@@ -2,8 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/motion.dart';
 import '../../core/providers.dart';
-import '../../core/router.dart' show inAppLink;
+import '../../core/router.dart' show fadeInHomeOnce, inAppLink;
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
@@ -70,7 +71,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       context.pop();
     } else {
       final from = GoRouterState.of(context).uri.queryParameters['from'];
-      context.go(inAppLink(from) ?? '/home');
+      final target = inAppLink(from) ?? '/home';
+      if (Uri.parse(target).path == '/home') fadeInHomeOnce();
+      context.go(target);
     }
   }
 
@@ -170,9 +173,58 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           setState(() => _onUsernameStep = true);
         }
       },
-      child: _onUsernameStep
-          ? _usernameStep(context)
-          : _interestsStep(context, backToUsername: backToUsername),
+      child: _steps(
+        context,
+        _onUsernameStep
+            ? KeyedSubtree(
+                key: const ValueKey('username-step'),
+                child: _usernameStep(context),
+              )
+            : KeyedSubtree(
+                key: const ValueKey('interests-step'),
+                child: _interestsStep(context, backToUsername: backToUsername),
+              ),
+      ),
+    );
+  }
+
+  /// Username ↔ interests as a shared-axis move: the new step slides 30 dp
+  /// in from the right and fades in while the old one leaves to the left
+  /// (medium); Back runs it the other way.
+  Widget _steps(BuildContext context, Widget current) {
+    // Only the interests come after a step; the Username step is reached
+    // going back.
+    final sign = _onUsernameStep ? -1.0 : 1.0;
+    return AnimatedSwitcher(
+      duration: TikumMotion.of(context, TikumMotion.medium),
+      switchInCurve: TikumMotion.standard,
+      switchOutCurve: TikumMotion.standard,
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        fit: StackFit.expand,
+        children: [...previousChildren, ?currentChild],
+      ),
+      transitionBuilder: (child, animation) {
+        final incoming = child.key == current.key;
+        final dx = incoming ? sign * 30 : -sign * 30;
+        return IgnorePointer(
+          ignoring: !incoming,
+          child: ExcludeSemantics(
+            excluding: !incoming,
+            child: FadeTransition(
+              opacity: animation,
+              child: AnimatedBuilder(
+                animation: animation,
+                builder: (context, child) => Transform.translate(
+                  offset: Offset(dx * (1 - animation.value), 0),
+                  child: child,
+                ),
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+      child: current,
     );
   }
 
