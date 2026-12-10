@@ -75,9 +75,8 @@ void main() {
     // The message, and its quote in the reply.
     expect(find.text(_tikaAsks), findsNWidgets(2));
     final page = asJson(await api.get('/chats/c-dm-tika/messages'));
-    final reply = asJsonList(
-      page['items'],
-    ).firstWhere((m) => m['content'] == 'Yes, see you there!');
+    final reply = asJsonList(page['items'])
+        .firstWhere((m) => m['content'] == 'Yes, see you there!');
     expect(asJson(reply['reply_to'])['id'], 'm-dm-tika-3');
 
     // The quote scrolls to the quoted message and tints it.
@@ -89,8 +88,7 @@ void main() {
         .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
         .where((c) {
           final decoration = c.decoration;
-          return decoration is BoxDecoration &&
-              (decoration.color?.a ?? 0) > 0;
+          return decoration is BoxDecoration && (decoration.color?.a ?? 0) > 0;
         });
     expect(tinted, hasLength(1));
     await tester.pumpAndSettle(const Duration(seconds: 2));
@@ -144,9 +142,8 @@ void main() {
       findsOneWidget,
     );
     final page = asJson(await api.get('/chats/c-dm-tika/messages'));
-    final asked = asJsonList(
-      page['items'],
-    ).firstWhere((m) => m['id'] == 'm-dm-tika-3');
+    final asked = asJsonList(page['items'])
+        .firstWhere((m) => m['id'] == 'm-dm-tika-3');
     expect(asJsonList(asked['reactions']).single['emoji'], '👍');
 
     // Another emoji replaces it.
@@ -158,7 +155,10 @@ void main() {
       find.descendant(of: _pills, matching: find.text('❤️')),
       findsOneWidget,
     );
-    expect(find.descendant(of: _pills, matching: find.text('👍')), findsNothing);
+    expect(
+      find.descendant(of: _pills, matching: find.text('👍')),
+      findsNothing,
+    );
 
     // The pills list who reacted; my row removes mine.
     await tester.tap(_pills);
