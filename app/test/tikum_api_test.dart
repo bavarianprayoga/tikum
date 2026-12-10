@@ -54,6 +54,13 @@ void main() {
       );
       expect(matchesRoute(liveRoutes, 'DELETE', '/me/device-token'), isFalse);
     });
+
+    test('liveRoutes has the reaction and Delete for me routes', () {
+      const message = '/chats/c1/messages/m1';
+      expect(matchesRoute(liveRoutes, 'PUT', '$message/reaction'), isTrue);
+      expect(matchesRoute(liveRoutes, 'DELETE', '$message/reaction'), isTrue);
+      expect(matchesRoute(liveRoutes, 'POST', '$message/hide'), isTrue);
+    });
   });
 
   group('TikumApi', () {
