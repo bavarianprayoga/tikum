@@ -409,6 +409,7 @@ class _AppShell extends ConsumerWidget {
         onPast: index == 4
             ? () => ref.read(showPastProvider.notifier).toggle()
             : null,
+        pastSelected: index == 4 && ref.watch(showPastProvider),
       ),
       body: navigationShell,
       bottomNavigationBar: TikumTabBar(

@@ -26,7 +26,9 @@ class _AlertDot extends StatelessWidget {
 /// Main-tab top bar. Includes top safe-area padding. onNotifications != null
 /// shows the bell and onProfile != null the avatar, 48px tap targets with
 /// semantic labels "Notifications" / "Profile". onBack != null shows the back
-/// chevron; onPast != null shows the Past pill.
+/// chevron (the slot grows in and folds away); onPast != null shows the Past
+/// pill, filled Accent and toggled while [pastSelected]. A new [title]
+/// crossfades in; the bell's unread dot scales in and out.
 class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   const TikumTopBar({
     super.key,
@@ -37,10 +39,14 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
     this.onProfile,
     this.onBack,
     this.onPast,
+    this.pastSelected = false,
   });
 
   final String title, initials;
   final bool unread;
+
+  /// Whether the Past pill is on (past sessions shown).
+  final bool pastSelected;
   final VoidCallback? onNotifications, onProfile, onBack, onPast;
 
   @override
@@ -48,6 +54,9 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final short = TikumMotion.of(context, TikumMotion.short);
+    final hasBack = onBack != null;
+
     return Material(
       color: context.colors.canvas,
       child: SafeArea(
@@ -56,75 +65,20 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
           height: 56,
           // 48px tap boxes carry 12px (icon) / 8px (avatar) of built-in
           // spacing, so the outer padding is reduced to keep the Figma layout.
-          child: Padding(
+          child: AnimatedPadding(
+            duration: short,
+            curve: TikumMotion.standard,
             padding: EdgeInsets.only(
-              left: onBack != null ? 4 : 16,
+              left: hasBack ? 4 : 16,
               right: onProfile != null ? 8 : 16,
             ),
             child: Row(
               children: [
-                if (onBack != null) ...[
-                  Semantics(
-                    button: true,
-                    label: 'Back',
-                    excludeSemantics: true,
-                    child: InkWell(
-                      onTap: onBack,
-                      customBorder: const CircleBorder(),
-                      child: const SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Center(child: TikumIcon(TikumIcons.chevronLeft)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TikumText.title24,
-                    ),
-                  ),
-                ),
+                _backSlot(context, short),
+                Expanded(child: _title(context)),
                 if (onPast != null) ...[
                   const SizedBox(width: 16),
-                  Semantics(
-                    button: true,
-                    label: 'Past',
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onPast,
-                      child: SizedBox(
-                        height: 48,
-                        child: Center(
-                          child: Container(
-                            padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
-                            decoration: BoxDecoration(
-                              color: context.colors.surface,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: context.colors.borderStrong,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const TikumIcon(TikumIcons.history, size: 18),
-                                const SizedBox(width: 6),
-                                Text('Past', style: TikumText.body14Medium),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  _pastPill(context),
                   if (onNotifications != null) const SizedBox(width: 4),
                 ],
                 if (onNotifications != null)
@@ -146,12 +100,24 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                               clipBehavior: Clip.none,
                               children: [
                                 const TikumIcon(TikumIcons.bell),
-                                if (unread)
-                                  const Positioned(
-                                    top: 0,
-                                    right: 0,
-                                    child: _AlertDot(),
+                                // Stays mounted so it can scale in and out.
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: AnimatedScale(
+                                    scale: unread ? 1 : 0,
+                                    duration: short,
+                                    curve: TikumMotion.enter,
+                                    child: AnimatedOpacity(
+                                      opacity: unread ? 1 : 0,
+                                      duration: TikumMotion.of(
+                                        context,
+                                        TikumMotion.press,
+                                      ),
+                                      child: const _AlertDot(),
+                                    ),
                                   ),
+                                ),
                               ],
                             ),
                           ),
@@ -190,6 +156,158 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                     ),
                   ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The back chevron. Stays mounted so it can grow in and fold away; while
+  /// hidden it takes no width, no taps and is not read.
+  Widget _backSlot(BuildContext context, Duration duration) {
+    final hasBack = onBack != null;
+    return TikumAnimatedSize(
+      duration: duration,
+      curve: TikumMotion.standard,
+      alignment: Alignment.centerLeft,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        widthFactor: hasBack ? 1 : 0,
+        heightFactor: 1,
+        child: AnimatedOpacity(
+          opacity: hasBack ? 1 : 0,
+          duration: duration,
+          child: IgnorePointer(
+            ignoring: !hasBack,
+            child: ExcludeSemantics(
+              excluding: !hasBack,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    button: true,
+                    label: 'Back',
+                    excludeSemantics: true,
+                    child: InkWell(
+                      onTap: onBack,
+                      customBorder: const CircleBorder(),
+                      child: const SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Center(child: TikumIcon(TikumIcons.chevronLeft)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The title; a new one fades in while sliding 8 px into place.
+  Widget _title(BuildContext context) {
+    final key = ValueKey(title);
+    return AnimatedSwitcher(
+      duration: TikumMotion.of(context, TikumMotion.short),
+      switchInCurve: TikumMotion.enter,
+      switchOutCurve: TikumMotion.exit,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.centerLeft,
+        children: [...previous, ?current],
+      ),
+      transitionBuilder: (child, animation) {
+        // The new title comes in from the right, the old one leaves left.
+        final direction = child.key == key ? 1.0 : -1.0;
+        return FadeTransition(
+          opacity: animation,
+          child: AnimatedBuilder(
+            animation: animation,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(direction * 8 * (1 - animation.value), 0),
+              child: child,
+            ),
+            child: child,
+          ),
+        );
+      },
+      child: Semantics(
+        key: key,
+        header: true,
+        child: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TikumText.title24,
+        ),
+      ),
+    );
+  }
+
+  /// The Past pill: Accent and toggled while [pastSelected], its clock
+  /// turning back once. The ripple covers the whole 48 px tap box.
+  Widget _pastPill(BuildContext context) {
+    final colors = context.colors;
+    final short = TikumMotion.of(context, TikumMotion.short);
+    final content = pastSelected ? TikumColors.onColor : colors.ink;
+
+    return Semantics(
+      button: true,
+      toggled: pastSelected,
+      label: 'Past',
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onPast,
+          borderRadius: BorderRadius.circular(24),
+          child: SizedBox(
+            height: 48,
+            child: Center(
+              widthFactor: 1,
+              child: AnimatedContainer(
+                duration: short,
+                padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+                decoration: BoxDecoration(
+                  color: pastSelected ? TikumColors.accent : colors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: pastSelected
+                        ? TikumColors.accent
+                        : colors.borderStrong,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedRotation(
+                      turns: pastSelected ? -1 : 0,
+                      duration: TikumMotion.of(context, TikumMotion.long),
+                      curve: TikumMotion.standard,
+                      child: TikumIcon(
+                        TikumIcons.history,
+                        size: 18,
+                        color: content,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    AnimatedDefaultTextStyle(
+                      duration: short,
+                      style: DefaultTextStyle.of(context).style.merge(
+                        (pastSelected
+                                ? TikumText.body14SemiBold
+                                : TikumText.body14Medium)
+                            .copyWith(color: content),
+                      ),
+                      child: const Text('Past'),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
