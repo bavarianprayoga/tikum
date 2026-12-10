@@ -77,6 +77,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
   @override
   Widget build(BuildContext context) {
     final hasError = widget.errorText != null;
+    final message = hasError ? widget.errorText : widget.helperText;
     final focused = _focus.hasFocus;
     final multi = widget.multiline && !widget.obscureText;
     final trailing =
@@ -208,19 +209,43 @@ class _TikumTextFieldState extends State<TikumTextField> {
           const SizedBox(height: 5),
         ],
         box,
-        if (hasError || widget.helperText != null) ...[
-          const SizedBox(height: 5),
-          // A new error is announced as soon as it appears.
-          Semantics(
-            liveRegion: hasError,
-            child: Text(
-              hasError ? widget.errorText! : widget.helperText!,
-              style: TikumText.body11.copyWith(
-                color: hasError ? TikumColors.alert : colors.inkMuted,
-              ),
+        // The message line grows in under the field, and a helper turns
+        // into an error in place (crossfade, no jump).
+        TikumAnimatedSize(
+          duration: TikumMotion.of(context, TikumMotion.short),
+          curve: TikumMotion.enter,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: TikumMotion.fadeOf(context, TikumMotion.short),
+            reverseDuration: TikumMotion.fadeOf(
+              context,
+              const Duration(milliseconds: 100),
             ),
+            layoutBuilder: (current, previous) => Stack(
+              alignment: AlignmentDirectional.topStart,
+              children: [...previous, ?current],
+            ),
+            child: message == null
+                ? const SizedBox(
+                    key: ValueKey('no-message'),
+                    width: double.infinity,
+                  )
+                : Padding(
+                    key: ValueKey('${hasError ? 'error' : 'helper'}:$message'),
+                    padding: const EdgeInsets.only(top: 5),
+                    // A new error is announced as soon as it appears.
+                    child: Semantics(
+                      liveRegion: hasError,
+                      child: Text(
+                        message,
+                        style: TikumText.body11.copyWith(
+                          color: hasError ? TikumColors.alert : colors.inkMuted,
+                        ),
+                      ),
+                    ),
+                  ),
           ),
-        ],
+        ),
       ],
     );
   }

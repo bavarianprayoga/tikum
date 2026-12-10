@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
 
@@ -17,7 +18,8 @@ enum TikumTone { neutral, alert }
 const double _disabledOpacity = 0.4;
 
 /// Pill button. expand = fill parent width. onPressed null = disabled
-/// (whole button at 40% opacity).
+/// (whole button at 40% opacity). busy = working: a spinner replaces the
+/// label at the same size, taps are ignored, and the button is not dimmed.
 class TikumButton extends StatelessWidget {
   const TikumButton({
     super.key,
@@ -27,6 +29,7 @@ class TikumButton extends StatelessWidget {
     this.size = TikumButtonSize.large,
     this.icon,
     this.expand = true,
+    this.busy = false,
   });
 
   final String label;
@@ -35,6 +38,7 @@ class TikumButton extends StatelessWidget {
   final TikumButtonSize size;
   final TikumIcons? icon;
   final bool expand;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +87,26 @@ class TikumButton extends StatelessWidget {
           height: small ? 16 / 13 : 20 / 15,
         );
     final enabled = onPressed != null;
+    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
+
+    final labelRow = Row(
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (icon != null) ...[
+          TikumIcon(icon!, size: 18, color: labelColor),
+          const SizedBox(width: 6),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            style: textStyle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
 
     final button = Material(
       color: fill,
@@ -92,25 +116,43 @@ class TikumButton extends StatelessWidget {
         side: outlined ? BorderSide(color: colors.border) : BorderSide.none,
       ),
       child: InkWell(
-        onTap: onPressed,
+        onTap: busy ? null : onPressed,
         child: Padding(
           padding: padding,
-          child: Row(
-            mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
+          // The label stays laid out (just invisible) while busy, so the
+          // button keeps its idle size; the spinner floats over it.
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
             children: [
-              if (icon != null) ...[
-                TikumIcon(icon!, size: 18, color: labelColor),
-                const SizedBox(width: 6),
-              ],
-              Flexible(
-                child: Text(
-                  label,
-                  style: textStyle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              AnimatedOpacity(
+                opacity: busy ? 0 : 1,
+                duration: fade,
+                // The screen reader still hears the button's name.
+                alwaysIncludeSemantics: true,
+                child: labelRow,
               ),
+              if (busy)
+                Positioned.fill(
+                  child: ExcludeSemantics(
+                    child: OverflowBox(
+                      minWidth: 18,
+                      maxWidth: 18,
+                      minHeight: 18,
+                      maxHeight: 18,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: 1),
+                        duration: fade,
+                        builder: (context, value, child) =>
+                            Opacity(opacity: value, child: child),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: labelColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -119,8 +161,13 @@ class TikumButton extends StatelessWidget {
 
     return Semantics(
       button: true,
-      enabled: enabled,
-      child: Opacity(opacity: enabled ? 1 : _disabledOpacity, child: button),
+      enabled: enabled && !busy,
+      value: busy ? 'Loading' : null,
+      child: AnimatedOpacity(
+        opacity: enabled || busy ? 1 : _disabledOpacity,
+        duration: fade,
+        child: button,
+      ),
     );
   }
 }
