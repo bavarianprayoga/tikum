@@ -17,8 +17,11 @@ import '../chats/chat_navigation.dart';
 import '../users/user_widgets.dart' show TappableRow, openUserProfile;
 import 'participant_avatars.dart';
 
-/// Participants of a session (Figma 11a, 11a full, 11d approve, 11e reject
-/// with Undo): joined people with the host first, and reserved spots. The
+/// Participants of a session (Figma 11a, 11a full, 11d approve, 11e reject;
+/// Figma's Undo on reject is left out: a rejection is final, only a pending
+/// request can be answered, participation.md § PATCH
+/// /sessions/{id}/participants/{user_id}): joined people with the host
+/// first, and reserved spots. The
 /// host also gets join requests and Invite friends; the API sends requests
 /// to the host only.
 class ManageParticipantsScreen extends ConsumerWidget {

@@ -15,13 +15,17 @@ import '../../core/widgets/labels.dart';
 /// the create form directly when there are no drafts.
 Future<void> showCreateEntry(BuildContext context, WidgetRef ref) async {
   final router = GoRouter.of(context);
-  List<Session> drafts;
-  try {
-    drafts = await ref.read(draftsProvider.future);
-  } on Object {
-    drafts = const [];
-  }
-  if (!context.mounted) return;
+  var drafts = const <Session>[];
+  // A second tap on the tab while the drafts load would open a second
+  // sheet. Only the load is guarded: the sheet then covers the tab bar.
+  final first = await runOnce(() async {
+    try {
+      drafts = await ref.read(draftsProvider.future);
+    } on Object {
+      // Opens the form, as with no drafts.
+    }
+  });
+  if (!first || !context.mounted) return;
   if (drafts.isEmpty) {
     router.push('/create/new');
     return;

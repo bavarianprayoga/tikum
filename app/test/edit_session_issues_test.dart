@@ -96,6 +96,19 @@ void main() {
       expect(find.text('Some details need fixing.'), findsOneWidget);
       expect(_errorUnder('Max participants'), findsOneWidget);
       expect(_errorUnder('Location'), findsOneWidget);
+
+      // Audit B10: typing clears the field's error, as in Create.
+      await tester.enterText(
+        find.descendant(
+          of: find.widgetWithText(TikumTextField, 'Max participants'),
+          matching: find.byType(TextField),
+        ),
+        '9',
+      );
+      // The message line fades out (motion phase A).
+      await tester.pumpAndSettle();
+      expect(_errorUnder('Max participants'), findsNothing);
+      expect(_errorUnder('Location'), findsOneWidget);
     });
   }
 }

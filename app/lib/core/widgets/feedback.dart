@@ -274,8 +274,10 @@ class TikumSheetActionRow extends StatelessWidget {
 }
 
 /// Toast as a floating SnackBar (Ink fill, radius 12, 24px side margin,
-/// 16px above the bottom / tab bar).
-void showTikumToast(
+/// 16px above the bottom / tab bar). It hides by itself after 4 s, with an
+/// action too. Completes with why it closed: [SnackBarClosedReason.action]
+/// once the action was tapped.
+Future<SnackBarClosedReason> showTikumToast(
   BuildContext context,
   String message, {
   String? actionLabel,
@@ -284,28 +286,34 @@ void showTikumToast(
   final messenger = ScaffoldMessenger.of(context);
   final colors = context.colors;
   messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
-    SnackBar(
-      // SnackBar content does not inherit the page text colour.
-      content: Text(
-        message,
-        style: TikumText.body14Medium.copyWith(color: colors.onInk),
-      ),
-      backgroundColor: colors.ink,
-      behavior: SnackBarBehavior.floating,
-      elevation: 6,
-      margin: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      action: actionLabel == null
-          ? null
-          : SnackBarAction(
-              label: actionLabel,
-              textColor: colors.accentOnInk,
-              onPressed: onAction ?? () {},
-            ),
-    ),
-  );
+  return messenger
+      .showSnackBar(
+        SnackBar(
+          // A SnackBar with an action stays until tapped by default.
+          persist: false,
+          // SnackBar content does not inherit the page text colour.
+          content: Text(
+            message,
+            style: TikumText.body14Medium.copyWith(color: colors.onInk),
+          ),
+          backgroundColor: colors.ink,
+          behavior: SnackBarBehavior.floating,
+          elevation: 6,
+          margin: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          action: actionLabel == null
+              ? null
+              : SnackBarAction(
+                  label: actionLabel,
+                  textColor: colors.accentOnInk,
+                  onPressed: onAction ?? () {},
+                ),
+        ),
+      )
+      .closed;
 }
 
 /// The banner on screen, replaced by the next one.

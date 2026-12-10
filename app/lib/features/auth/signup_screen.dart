@@ -28,6 +28,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
   final _confirm = TextEditingController();
   SignUpErrors _errors = const SignUpErrors();
 
+  /// Name, username, email, password, confirm: the first field with an
+  /// error scrolls into view, as Sign up sits below them all.
+  final _fields = List.generate(5, (_) => GlobalKey());
+
   @override
   void dispose() {
     _name.dispose();
@@ -50,6 +54,25 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
         );
     if (!mounted) return;
     setState(() => _errors = errors);
+    final first = [
+      errors.name,
+      errors.username,
+      errors.email,
+      errors.password,
+      errors.confirm,
+    ].indexWhere((e) => e != null);
+    if (first >= 0) {
+      // After the frame that lays the error out.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final field = _fields[first].currentContext;
+        if (field != null && field.mounted) {
+          Scrollable.ensureVisible(
+            field,
+            duration: const Duration(milliseconds: 200),
+          );
+        }
+      });
+    }
     final form = errors.form;
     if (form != null) _showError(form);
   }, onError: _showError);
@@ -76,6 +99,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           child: Text('Create your account', style: TikumText.title24),
         ),
         TikumTextField(
+          key: _fields[0],
           label: 'Name',
           hint: 'Your full name',
           controller: _name,
@@ -83,6 +107,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           textInputAction: TextInputAction.next,
         ),
         TikumTextField(
+          key: _fields[1],
           label: 'Username',
           hint: '@username',
           controller: _username,
@@ -90,6 +115,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           textInputAction: TextInputAction.next,
         ),
         TikumTextField(
+          key: _fields[2],
           label: 'Email',
           hint: 'you@example.com',
           controller: _email,
@@ -98,6 +124,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           textInputAction: TextInputAction.next,
         ),
         TikumPasswordField(
+          key: _fields[3],
           label: 'Password',
           hint: 'Create a password',
           controller: _password,
@@ -106,6 +133,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           textInputAction: TextInputAction.next,
         ),
         TikumPasswordField(
+          key: _fields[4],
           label: 'Confirm password',
           hint: 'Repeat the password',
           controller: _confirm,

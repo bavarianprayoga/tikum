@@ -19,6 +19,9 @@ Future<void> _pumpTabBar(WidgetTester tester, int index) async {
   );
 }
 
+/// Active tab colour in dark mode (audit B12: light purple for contrast).
+final _activeDark = TikumPalette.light.accentOnInk;
+
 /// The accent indicator under the current tab.
 Rect _indicator(WidgetTester tester) => tester.getRect(
   find
@@ -110,10 +113,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     final mid = _labelColor(tester, 'Social');
     expect(mid, isNot(inactive));
-    expect(mid, isNot(TikumColors.accent));
+    expect(mid, isNot(_activeDark));
 
     await tester.pumpAndSettle();
-    expect(_labelColor(tester, 'Social'), TikumColors.accent);
+    expect(_labelColor(tester, 'Social'), _activeDark);
     expect(_labelColor(tester, 'Home'), inactive);
   });
 
@@ -127,7 +130,7 @@ void main() {
 
     await _pumpTabBar(tester, 3);
     expect(_indicator(tester).left, closeTo(_leftUnder(tester, 3), 0.5));
-    expect(_labelColor(tester, 'Social'), TikumColors.accent);
+    expect(_labelColor(tester, 'Social'), _activeDark);
   });
 
   testWidgets('fade-through keeps branch state and blocks hidden taps', (

@@ -259,6 +259,8 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
       button: true,
       toggled: pastSelected,
       label: 'Past',
+      // excludeSemantics drops the InkWell's action, so expose it here.
+      onTap: onPast,
       excludeSemantics: true,
       child: Material(
         type: MaterialType.transparency,
@@ -527,6 +529,11 @@ class TikumTabBar extends StatelessWidget {
     final (icon, label) = _tabs[index];
     final active = index == currentIndex;
     final colorDuration = TikumMotion.of(context, TikumMotion.short);
+    // The accent is 2.3:1 on the dark bar; the light purple reaches 7.5:1.
+    // In light mode the accent already passes (7.1:1 on white).
+    final activeColor = Theme.of(context).brightness == Brightness.dark
+        ? TikumPalette.light.accentOnInk
+        : TikumColors.accent;
 
     final Widget iconBox;
     if (icon == TikumIcons.create) {
@@ -557,7 +564,7 @@ class TikumTabBar extends StatelessWidget {
               children: [
                 TweenAnimationBuilder<Color?>(
                   tween: ColorTween(
-                    end: active ? TikumColors.accent : context.colors.inkSubtle,
+                    end: active ? activeColor : context.colors.inkSubtle,
                   ),
                   duration: colorDuration,
                   builder: (context, color, _) => TikumIcon(icon, color: color),
@@ -587,7 +594,7 @@ class TikumTabBar extends StatelessWidget {
               const SizedBox(height: 4),
               TweenAnimationBuilder<Color?>(
                 tween: ColorTween(
-                  end: active ? TikumColors.accent : context.colors.inkMuted,
+                  end: active ? activeColor : context.colors.inkMuted,
                 ),
                 duration: colorDuration,
                 builder: (context, color, _) => Text(

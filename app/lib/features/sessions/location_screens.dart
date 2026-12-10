@@ -250,6 +250,16 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
   /// stop that follows doesn't replace the place with a dropped pin.
   bool _ignoreNextIdle = false;
 
+  /// Numbers the spot lookups: only the latest one's answer is used, and
+  /// "Use this location" waits for it, so [_picked] is never a spot the map
+  /// has left.
+  int _lookups = 0;
+  int _answered = 0;
+  bool get _lookingUp => _answered != _lookups;
+
+  /// Drops the lookups still running ([_picked] was set another way).
+  void _dropLookups() => _answered = ++_lookups;
+
   @override
   void initState() {
     super.initState();
@@ -271,11 +281,19 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
   }
 
   Future<void> _lookUp(GeoPoint point) async {
+    final id = ++_lookups;
+    // From initState nothing is built yet (and no sheet shows).
+    if (_picked != null) setState(() {});
     try {
       final pin = await _pinAt(ref, point);
-      if (mounted) setState(() => _picked = pin);
+      if (mounted && id == _lookups) setState(() => _picked = pin);
     } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, e.message);
+      if (mounted && id == _lookups) showTikumToast(context, e.message);
+    } finally {
+      if (id == _lookups) {
+        _answered = id;
+        if (mounted) setState(() {});
+      }
     }
   }
 
@@ -308,7 +326,10 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
       '/create/location/search',
     );
     if (!mounted || result == null) return;
-    setState(() => _picked = result);
+    setState(() {
+      _dropLookups();
+      _picked = result;
+    });
     final location = result.location;
     if (location != null) _moveCamera(location);
   }
@@ -431,8 +452,8 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
                       address: picked.address.isEmpty ? null : picked.address,
                       areaName: picked.area.name,
                       areaDetail: areaDistrictCity(picked.area),
-                      onChangeArea: _changeArea,
-                      onUse: _use,
+                      onChangeArea: _lookingUp ? null : _changeArea,
+                      onUse: _lookingUp ? null : _use,
                     ),
                 ],
               ),
