@@ -54,12 +54,16 @@ class RowButton extends StatelessWidget {
     required this.onPressed,
     this.variant = TikumButtonVariant.secondary,
     this.maxWidth = 110,
+    this.busy = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final TikumButtonVariant variant;
   final double maxWidth;
+
+  /// Working: a spinner replaces the label ([TikumButton.busy]).
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +74,7 @@ class RowButton extends StatelessWidget {
         variant: variant,
         size: TikumButtonSize.small,
         expand: false,
+        busy: busy,
         onPressed: onPressed,
       ),
     );

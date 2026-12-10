@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart'
     show SystemUiOverlayStyle, Uint8List, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart' show CustomTransitionPage;
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
@@ -8,6 +9,7 @@ import 'package:video_player/video_player.dart';
 import '../../core/api/media_uploader.dart';
 import '../../core/format.dart';
 import '../../core/models/models.dart' show ChatMessage;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart' show TikumTone;
@@ -18,6 +20,28 @@ import '../../core/widgets/icon.dart';
 import '../users/report_sheet.dart';
 
 const _black = Color(0xFF000000);
+
+/// The route page of [MediaViewerScreen]: the viewer fades in (long) and
+/// out (medium) while the photo flies from its bubble ([chatMediaHero]).
+/// Under reduced motion there is no flight and the fade takes 100 ms.
+CustomTransitionPage<void> mediaViewerPage(
+  BuildContext context, {
+  LocalKey? key,
+  required Widget child,
+}) => CustomTransitionPage<void>(
+  key: key,
+  transitionDuration: TikumMotion.fadeOf(context, TikumMotion.long),
+  reverseTransitionDuration: TikumMotion.fadeOf(context, TikumMotion.medium),
+  transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+      FadeTransition(
+        opacity: CurvedAnimation(
+          parent: animation,
+          curve: TikumMotion.standard,
+        ),
+        child: child,
+      ),
+  child: child,
+);
 
 /// Full-screen photo / video of a message (Figma 12s other's, 12t own):
 /// black background, media header with download and more, the image fit
@@ -157,18 +181,22 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
                 return InteractiveViewer(
                   minScale: 1,
                   maxScale: 4,
-                  child: Center(
-                    child: Semantics(
-                      image: true,
-                      label: 'Photo ${i + 1} of ${m.attachments.length}',
-                      child: tikumImage(
-                        a.imagePath,
-                        fit: BoxFit.contain,
-                        errorBuilder: (context, error, stackTrace) =>
-                            ColoredBox(
-                              color: context.colors.surfaceMuted,
-                              child: const SizedBox(width: 240, height: 180),
-                            ),
+                  child: chatMediaHero(
+                    context: context,
+                    tag: chatMediaHeroTag(m.id, i),
+                    child: Center(
+                      child: Semantics(
+                        image: true,
+                        label: 'Photo ${i + 1} of ${m.attachments.length}',
+                        child: tikumImage(
+                          a.imagePath,
+                          fit: BoxFit.contain,
+                          errorBuilder: (context, error, stackTrace) =>
+                              ColoredBox(
+                                color: context.colors.surfaceMuted,
+                                child: const SizedBox(width: 240, height: 180),
+                              ),
+                        ),
                       ),
                     ),
                   ),

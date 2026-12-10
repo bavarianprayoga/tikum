@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../config.dart';
 import '../models/place.dart' show GeoPoint;
+import '../motion.dart';
 import '../theme.dart';
 import 'buttons.dart';
 import 'icon.dart';
@@ -435,9 +436,13 @@ class TikumMapView extends StatelessWidget {
 
 /// Accent teardrop pin (32x43, 2px Ink stroke, 12px Ink dot) with a 14x5
 /// black 50% shadow under the tip. Total 36x48. The tip touches the map at
-/// [tipOffset] from the widget's top-left.
+/// [tipOffset] from the widget's top-left. While [lifted] (the map under it
+/// moves) the pin rises [liftHeight] and its shadow shrinks to
+/// [liftedShadowScale] (short, standard); it settles back (medium, enter).
 class TikumMapPin extends StatelessWidget {
-  const TikumMapPin({super.key});
+  const TikumMapPin({super.key, this.lifted = false});
+
+  final bool lifted;
 
   static const double width = 36;
   static const double height = 48;
@@ -445,20 +450,50 @@ class TikumMapPin extends StatelessWidget {
   /// Point of the pin (centre of the shadow) in widget coordinates.
   static const Offset tipOffset = Offset(18, 45.5);
 
+  /// How far the pin rises while lifted.
+  static const double liftHeight = 8;
+
+  /// The shadow's scale while lifted.
+  static const double liftedShadowScale = 0.6;
+
   @override
   Widget build(BuildContext context) {
-    return const ExcludeSemantics(
+    final duration = TikumMotion.of(
+      context,
+      lifted ? TikumMotion.short : TikumMotion.medium,
+    );
+    final curve = lifted ? TikumMotion.standard : TikumMotion.enter;
+    return ExcludeSemantics(
       child: SizedBox(
         width: width,
         height: height,
-        child: CustomPaint(painter: _MapPinPainter()),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedScale(
+              scale: lifted ? liftedShadowScale : 1,
+              duration: duration,
+              curve: curve,
+              // About the shadow's centre, [tipOffset].
+              alignment: const Alignment(0, 2 * 45.5 / height - 1),
+              child: const CustomPaint(painter: _MapPinShadowPainter()),
+            ),
+            AnimatedSlide(
+              offset: Offset(0, lifted ? -liftHeight / height : 0),
+              duration: duration,
+              curve: curve,
+              child: const CustomPaint(painter: _MapPinPainter()),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _MapPinPainter extends CustomPainter {
-  const _MapPinPainter();
+/// The pin's 14x5 shadow under the tip.
+class _MapPinShadowPainter extends CustomPainter {
+  const _MapPinShadowPainter();
 
   // Black 50% (not a theme token; matches the Figma shadow).
   static const _shadow = Color(0x80000000);
@@ -470,10 +505,26 @@ class _MapPinPainter extends CustomPainter {
       size.width / TikumMapPin.width,
       size.height / TikumMapPin.height,
     );
-
     canvas.drawOval(
-      Rect.fromCenter(center: const Offset(18, 45.5), width: 14, height: 5),
+      Rect.fromCenter(center: TikumMapPin.tipOffset, width: 14, height: 5),
       Paint()..color = _shadow,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _MapPinShadowPainter oldDelegate) => false;
+}
+
+class _MapPinPainter extends CustomPainter {
+  const _MapPinPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(
+      size.width / TikumMapPin.width,
+      size.height / TikumMapPin.height,
     );
 
     // Head circle r=15 at (18,17) and tip at (18,43); with the 2px stroke the
@@ -696,7 +747,9 @@ class _TikumMapSearchBarState extends State<TikumMapSearchBar> {
 }
 
 /// Content of the venue bottom sheet: grabber, place name + address,
-/// divider, area with "Change", and "Use this location".
+/// divider, area with "Change", and "Use this location". While [lookingUp]
+/// the venue text dims to 40% and both actions are off; a new venue
+/// crossfades in (short).
 class TikumVenueSheetBody extends StatelessWidget {
   const TikumVenueSheetBody({
     super.key,
@@ -704,6 +757,7 @@ class TikumVenueSheetBody extends StatelessWidget {
     this.address,
     required this.areaName,
     this.areaDetail,
+    this.lookingUp = false,
     this.onChangeArea,
     this.onUse,
   });
@@ -712,6 +766,10 @@ class TikumVenueSheetBody extends StatelessWidget {
   final String? address;
   final String areaName;
   final String? areaDetail;
+
+  /// The spot under the pin is being looked up: [placeName] and [address]
+  /// are about to change.
+  final bool lookingUp;
   final VoidCallback? onChangeArea;
   final VoidCallback? onUse;
 
@@ -719,6 +777,9 @@ class TikumVenueSheetBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final muted13 = TikumText.body13.copyWith(color: context.colors.inkMuted);
+    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
+    final onChangeArea = lookingUp ? null : this.onChangeArea;
+    final onUse = lookingUp ? null : this.onUse;
 
     return Material(
       color: context.colors.surface,
@@ -743,14 +804,26 @@ class TikumVenueSheetBody extends StatelessWidget {
                 ),
               ),
             ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 4,
-              children: [
-                Text(placeName, style: TikumText.title18Bold),
-                if (address != null) Text(address!, style: muted13),
-              ],
+            AnimatedOpacity(
+              opacity: lookingUp ? 0.4 : 1,
+              duration: fade,
+              child: AnimatedSwitcher(
+                duration: fade,
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.topLeft,
+                  children: [...previous, ?current],
+                ),
+                child: Column(
+                  key: ValueKey((placeName, address)),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text(placeName, style: TikumText.title18Bold),
+                    if (address != null) Text(address!, style: muted13),
+                  ],
+                ),
+              ),
             ),
             const TikumDivider(),
             Column(

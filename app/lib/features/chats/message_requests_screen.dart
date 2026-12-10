@@ -18,25 +18,34 @@ import '../participants/participant_avatars.dart';
 class MessageRequestsScreen extends ConsumerWidget {
   const MessageRequestsScreen({super.key});
 
-  Future<void> _delete(BuildContext context, WidgetRef ref, ChatRoom c) async {
-    try {
-      // Declining is final (chats.md § PATCH /chats/{id}): no Undo.
-      await ref.read(chatActionsProvider).respondToRequest(c.id, false);
-      if (context.mounted) showTikumToast(context, 'Message request deleted');
-    } on TikumApiException catch (e) {
-      if (context.mounted) showTikumToast(context, e.message);
-    }
-  }
+  // runOnce: a second tap would send a second PATCH, whose 409 toast
+  // replaces the first one's.
+  Future<void> _delete(BuildContext context, WidgetRef ref, ChatRoom c) =>
+      runOnce(() async {
+        try {
+          // Declining is final (chats.md § PATCH /chats/{id}): no Undo.
+          await ref.read(chatActionsProvider).respondToRequest(c.id, false);
+          if (!context.mounted) return;
+          showTikumToast(context, 'Message request deleted');
+          // The row stays until the list reloads: still ignore taps.
+          await ref
+              .read(chatRequestsProvider.future)
+              .then((_) {}, onError: (Object _) {});
+        } on TikumApiException catch (e) {
+          if (context.mounted) showTikumToast(context, e.message);
+        }
+      });
 
-  Future<void> _accept(BuildContext context, WidgetRef ref, ChatRoom c) async {
-    try {
-      await ref.read(chatActionsProvider).respondToRequest(c.id, true);
-      // Back from the chat returns to the Social tab, not this list.
-      if (context.mounted) context.pushReplacement('/chat/${c.id}');
-    } on TikumApiException catch (e) {
-      if (context.mounted) showTikumToast(context, e.message);
-    }
-  }
+  Future<void> _accept(BuildContext context, WidgetRef ref, ChatRoom c) =>
+      runOnce(() async {
+        try {
+          await ref.read(chatActionsProvider).respondToRequest(c.id, true);
+          // Back from the chat returns to the Social tab, not this list.
+          if (context.mounted) context.pushReplacement('/chat/${c.id}');
+        } on TikumApiException catch (e) {
+          if (context.mounted) showTikumToast(context, e.message);
+        }
+      });
 
   void _confirmBlock(BuildContext context, WidgetRef ref, ChatRoom c) {
     final name = c.request?.sender.firstName ?? c.title;

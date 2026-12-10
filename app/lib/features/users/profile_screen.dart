@@ -81,6 +81,7 @@ class _ProfileBody extends ConsumerWidget {
         children: [
           TikumProfilePass(
             initials: me.initials,
+            photoUrl: me.photoUrl,
             name: me.name,
             username: '@${me.username}',
             onEditProfile: onEdit,

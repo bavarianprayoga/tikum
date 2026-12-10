@@ -7,13 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart' show initialsOf;
 import '../../core/models/models.dart' show Me;
 import '../../core/api/media_uploader.dart';
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
-import '../../core/widgets/image.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 
@@ -72,6 +72,13 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   /// A photo picked on the device (live), shown until saved.
   Uint8List? _photoBytes;
   bool _uploading = false;
+
+  /// The photo being uploaded, shown under the progress layer; null once
+  /// the upload ends (the previous photo shows again if it failed).
+  Uint8List? _pendingBytes;
+
+  /// How far the upload is, 0 to 1.
+  double _progress = 0;
   late final List<String> _initialInterests = [
     for (final c in widget.me.interests) c.slug,
   ];
@@ -175,18 +182,40 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     }
     final image = await uploader.pickImage();
     if (image == null || !mounted) return;
-    setState(() => _uploading = true);
+    // The picked photo shows at once under a dim layer with the upload's
+    // progress; a failed upload brings the previous photo back.
+    setState(() {
+      _uploading = true;
+      _pendingBytes = image.bytes;
+      _progress = 0;
+    });
+    void onProgress(int sent, int total) {
+      if (!mounted || total <= 0) return;
+      setState(() => _progress = (sent / total).clamp(0.0, 1.0));
+    }
+
     try {
-      final path = await uploader.upload(image, purpose: 'avatar');
+      final path = uploader is ProgressMediaUploader
+          ? await uploader.uploadWithProgress(
+              image,
+              purpose: 'avatar',
+              onProgress: onProgress,
+            )
+          : await uploader.upload(image, purpose: 'avatar');
       if (!mounted) return;
       setState(() {
         _photoPath = path;
         _photoBytes = image.bytes;
+        _pendingBytes = null;
+        _progress = 1;
         _uploading = false;
       });
     } on TikumApiException catch (e) {
       if (!mounted) return;
-      setState(() => _uploading = false);
+      setState(() {
+        _pendingBytes = null;
+        _uploading = false;
+      });
       showTikumToast(context, e.message);
     }
   }
@@ -245,6 +274,61 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   }
 
   Widget _photo() {
+    final pending = _pendingBytes;
+    final Widget image;
+    if (pending != null) {
+      image = ClipOval(
+        child: Image.memory(pending, width: 88, height: 88, fit: BoxFit.cover),
+      );
+    } else {
+      image = _savedPhoto();
+    }
+    return SizedBox(
+      width: 88,
+      height: 88,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          image,
+          // Appears at once while uploading, fades away (medium) after.
+          IgnorePointer(
+            child: AnimatedOpacity(
+              key: const ValueKey('photo-upload-layer'),
+              opacity: _uploading ? 1 : 0,
+              duration: _uploading
+                  ? Duration.zero
+                  : TikumMotion.fadeOf(context, TikumMotion.medium),
+              curve: TikumMotion.standard,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0x80000000),
+                ),
+                child: Center(
+                  child: SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: CircularProgressIndicator(
+                      value: _progress,
+                      strokeWidth: 3,
+                      color: TikumColors.onColor,
+                      backgroundColor: TikumColors.onColor.withValues(
+                        alpha: 0.3,
+                      ),
+                      semanticsLabel: 'Uploading photo',
+                      semanticsValue: '${(_progress * 100).round()}%',
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _savedPhoto() {
     final bytes = _photoBytes;
     if (bytes != null && _photoPath != null) {
       return ClipOval(
@@ -255,22 +339,11 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     final path = _photoPath == widget.me.photoPath
         ? widget.me.photoUrl
         : _photoPath;
-    if (path == null) {
-      return TikumAvatar(
-        initialsOf(_name.text.trim().isEmpty ? widget.me.name : _name.text),
-        size: 88,
-        isSelf: true,
-      );
-    }
-    return ClipOval(
-      child: tikumImage(
-        path,
-        width: 88,
-        height: 88,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) =>
-            TikumAvatar(widget.me.initials, size: 88, isSelf: true),
-      ),
+    return TikumAvatar(
+      initialsOf(_name.text.trim().isEmpty ? widget.me.name : _name.text),
+      size: 88,
+      isSelf: true,
+      photoUrl: path,
     );
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -20,6 +22,7 @@ import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/motion_widgets.dart';
 import 'create_widgets.dart';
 import 'location_screens.dart';
 
@@ -127,6 +130,26 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   int? _deadlineHours;
 
   final Map<String, String> _errors = {};
+
+  /// The fields that can show an error, in screen order, so submitting
+  /// scrolls to the first one. 'total' is the split total's price field.
+  final Map<String, GlobalKey> _fieldKeys = {
+    for (final k in const [
+      'name',
+      'category',
+      'activity',
+      'start',
+      'end',
+      'location',
+      'price',
+      'total',
+      'min',
+      'max',
+      'reserved',
+      'deadline',
+    ])
+      k: GlobalKey(),
+  };
   bool _loading = false;
   Object? _loadError;
   bool _busy = false;
@@ -389,6 +412,24 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     if (_errors.containsKey(key)) setState(() => _errors.remove(key));
   }
 
+  /// Scrolls the first field with an error into view.
+  void _scrollToFirstError() {
+    final fee = _feeTypes[_feeIndex];
+    unawaited(
+      scrollToFirstError(context, [
+        for (final MapEntry(:key, :value) in _fieldKeys.entries)
+          (
+            switch (key) {
+              'price' => fee == 'per_person' && _errors.containsKey('price'),
+              'total' => fee == 'split_total' && _errors.containsKey('price'),
+              _ => _errors.containsKey(key),
+            },
+            value,
+          ),
+      ]),
+    );
+  }
+
   Future<void> _create() async {
     if (_busy) return;
     final errors = _validate();
@@ -397,7 +438,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         ..clear()
         ..addAll(errors);
     });
-    if (errors.isNotEmpty) return;
+    if (errors.isNotEmpty) {
+      _scrollToFirstError();
+      return;
+    }
 
     setState(() => _busy = true);
     try {
@@ -408,18 +452,21 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       // tapping Create again can't publish a second one.
       final coverError = await _tryAttachCover(session);
       if (!mounted) return;
-      context.go('/session/${session.id}');
-      showTikumToast(
-        context,
-        coverError ??
-            'Session created. Share the invite link to fill your slots.',
-      );
+      if (coverError == null) {
+        // The host view plays the published moment and its toast offers
+        // Share or Invite friends.
+        context.go('/session/${session.id}?created=1');
+      } else {
+        context.go('/session/${session.id}');
+        showTikumToast(context, coverError);
+      }
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
         _errors.addAll(sessionFieldErrors(e.issues));
       });
+      _scrollToFirstError();
       showTikumToast(context, e.message);
     }
   }
@@ -818,6 +865,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             onTap: _pickCover,
           ),
           TikumTextField(
+            key: _fieldKeys['name'],
             label: 'Session name *',
             hint: 'e.g. Badminton Doubles',
             controller: _name,
@@ -825,29 +873,42 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             textInputAction: TextInputAction.next,
             onChanged: (_) => _clearError('name'),
           ),
-          SessionPickerField(
-            label: 'Category *',
-            value: _category?.name,
-            hint: 'Choose a category',
-            errorText: _errors['category'],
-            onTap: _pickCategory,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SessionPickerField(
+                key: _fieldKeys['category'],
+                label: 'Category *',
+                value: _category?.name,
+                hint: 'Choose a category',
+                errorText: _errors['category'],
+                onTap: _pickCategory,
+              ),
+              TikumReveal(
+                visible: _isOthers,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: TikumTextField(
+                    key: _fieldKeys['activity'],
+                    label: 'Activity',
+                    hint: 'e.g. Camping',
+                    helperText:
+                        'Shown instead of Others on cards and the session '
+                        'page',
+                    controller: _activity,
+                    errorText: _errors['activity'],
+                    onChanged: (_) => _clearError('activity'),
+                  ),
+                ),
+              ),
+            ],
           ),
-          if (_isOthers)
-            TikumTextField(
-              label: 'Activity',
-              hint: 'e.g. Camping',
-              helperText:
-                  'Shown instead of Others on cards and the session '
-                  'page',
-              controller: _activity,
-              errorText: _errors['activity'],
-              onChanged: (_) => _clearError('activity'),
-            ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: SessionPickerField(
+                  key: _fieldKeys['start'],
                   label: 'Start time *',
                   value: dayTimeLabel(_start),
                   errorText: _errors['start'],
@@ -857,6 +918,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: SessionPickerField(
+                  key: _fieldKeys['end'],
                   label: 'End time *',
                   value: dayTimeLabel(_end),
                   errorText: _errors['end'],
@@ -866,6 +928,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             ],
           ),
           SessionPickerField(
+            key: _fieldKeys['location'],
             label: 'Location *',
             value: location?.placeName,
             subValue: location?.area.name,
@@ -881,48 +944,82 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 5,
             children: [
-              const SessionFormLabel('Fee type'),
-              TikumSegmentedControl(
-                segments: const ['Free', 'Per person', 'Split total'],
-                selectedIndex: _feeIndex,
-                onChanged: (i) => setState(() {
-                  _feeIndex = i;
-                  _errors.remove('price');
-                }),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 5,
+                children: [
+                  const SessionFormLabel('Fee type'),
+                  TikumSegmentedControl(
+                    segments: const ['Free', 'Per person', 'Split total'],
+                    selectedIndex: _feeIndex,
+                    onChanged: (i) => setState(() {
+                      _feeIndex = i;
+                      _errors.remove('price');
+                    }),
+                  ),
+                ],
+              ),
+              TikumReveal(
+                visible: _feeIndex == 1,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: TikumTextField(
+                    key: _fieldKeys['price'],
+                    label: 'Price per person *',
+                    hint: 'Rp50k',
+                    controller: _price,
+                    keyboardType: TextInputType.number,
+                    errorText: _errors['price'],
+                    onChanged: (_) => _clearError('price'),
+                  ),
+                ),
+              ),
+              TikumReveal(
+                visible: _feeIndex == 2,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TikumTextField(
+                        key: _fieldKeys['total'],
+                        label: 'Total cost *',
+                        hint: 'Rp400k',
+                        controller: _total,
+                        keyboardType: TextInputType.number,
+                        errorText: _errors['price'],
+                        onChanged: (_) =>
+                            setState(() => _errors.remove('price')),
+                      ),
+                      // Only its appearance animates; the range follows
+                      // each keystroke.
+                      TikumReveal(
+                        visible: split != null,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: split == null
+                              ? const SizedBox.shrink()
+                              : TikumCallout(
+                                  title: split,
+                                  body:
+                                      'The final price follows the final '
+                                      'participant count.',
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
-          if (_feeIndex == 1)
-            TikumTextField(
-              label: 'Price per person *',
-              hint: 'Rp50k',
-              controller: _price,
-              keyboardType: TextInputType.number,
-              errorText: _errors['price'],
-              onChanged: (_) => _clearError('price'),
-            ),
-          if (_feeIndex == 2) ...[
-            TikumTextField(
-              label: 'Total cost *',
-              hint: 'Rp400k',
-              controller: _total,
-              keyboardType: TextInputType.number,
-              errorText: _errors['price'],
-              onChanged: (_) => setState(() => _errors.remove('price')),
-            ),
-            if (split != null)
-              TikumCallout(
-                title: split,
-                body: 'The final price follows the final participant count.',
-              ),
-          ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: TikumTextField(
+                  key: _fieldKeys['min'],
                   label: 'Min participants',
                   controller: _min,
                   keyboardType: TextInputType.number,
@@ -933,6 +1030,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: TikumTextField(
+                  key: _fieldKeys['max'],
                   label: 'Max participants',
                   controller: _max,
                   keyboardType: TextInputType.number,
@@ -948,6 +1046,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             ],
           ),
           TikumTextField(
+            key: _fieldKeys['reserved'],
             label: 'Reserved spots',
             controller: _reserved,
             keyboardType: TextInputType.number,
@@ -983,6 +1082,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             onChanged: (v) => setState(() => _autoCancel = v),
           ),
           SessionPickerField(
+            key: _fieldKeys['deadline'],
             label: 'Confirmation deadline',
             value: _deadlineLabel(_deadlineHoursOrDefault),
             errorText: _errors['deadline'],

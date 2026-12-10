@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import '../../core/page_transitions.dart';
 import '../participants/invite_friends_screen.dart';
 import '../participants/manage_participants_screen.dart';
 import '../participants/mark_attendance_screen.dart';
@@ -9,10 +10,14 @@ import 'edit_session_screen.dart';
 /// everyone who can see the session opens. Top-level routes, spread into
 /// the router's route list next to '/session/:id'.
 final List<RouteBase> hostRoutes = [
+  // Opens like a sheet, as Create does.
   GoRoute(
     path: '/session/:id/edit',
-    builder: (context, state) =>
-        EditSessionScreen(sessionId: state.pathParameters['id']!),
+    pageBuilder: (context, state) => tikumSheetPage(
+      context,
+      key: state.pageKey,
+      child: EditSessionScreen(sessionId: state.pathParameters['id']!),
+    ),
   ),
   GoRoute(
     path: '/session/:id/participants',

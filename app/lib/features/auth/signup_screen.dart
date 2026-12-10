@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/inputs.dart';
+import '../../core/widgets/motion_widgets.dart';
 import 'auth_frame.dart';
 import 'auth_state.dart';
 import 'auth_widgets.dart';
@@ -27,6 +30,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   SignUpErrors _errors = const SignUpErrors();
+
+  /// Name, username, email, password, confirm: the first field with an
+  /// error scrolls into view, as Sign up sits below them all.
+  final _fields = List.generate(5, (_) => GlobalKey());
 
   @override
   void dispose() {
@@ -50,6 +57,15 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
         );
     if (!mounted) return;
     setState(() => _errors = errors);
+    unawaited(
+      scrollToFirstError(context, [
+        (errors.name != null, _fields[0]),
+        (errors.username != null, _fields[1]),
+        (errors.email != null, _fields[2]),
+        (errors.password != null, _fields[3]),
+        (errors.confirm != null, _fields[4]),
+      ]),
+    );
     final form = errors.form;
     if (form != null) _showError(form);
   }, onError: _showError);
@@ -76,6 +92,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           child: Text('Create your account', style: TikumText.title24),
         ),
         TikumTextField(
+          key: _fields[0],
           label: 'Name',
           hint: 'Your full name',
           controller: _name,
@@ -83,6 +100,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           textInputAction: TextInputAction.next,
         ),
         TikumTextField(
+          key: _fields[1],
           label: 'Username',
           hint: '@username',
           controller: _username,
@@ -90,6 +108,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           textInputAction: TextInputAction.next,
         ),
         TikumTextField(
+          key: _fields[2],
           label: 'Email',
           hint: 'you@example.com',
           controller: _email,
@@ -98,6 +117,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           textInputAction: TextInputAction.next,
         ),
         TikumPasswordField(
+          key: _fields[3],
           label: 'Password',
           hint: 'Create a password',
           controller: _password,
@@ -106,6 +126,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           textInputAction: TextInputAction.next,
         ),
         TikumPasswordField(
+          key: _fields[4],
           label: 'Confirm password',
           hint: 'Repeat the password',
           controller: _confirm,

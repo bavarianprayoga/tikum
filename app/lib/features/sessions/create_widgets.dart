@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart' show Area;
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/motion_widgets.dart';
 
 /// Picker field of the create form and the location details (Figma 6a, 6h):
 /// the TikumTextField look (label, 42px box, chevron, error / helper line)
@@ -34,17 +36,32 @@ class SessionPickerField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A value that moves (End after picking Start) crossfades and tints the
+    // border briefly.
+    return TikumChangeFlash(value: value, builder: _build);
+  }
+
+  Widget _build(BuildContext context, bool flashing) {
     final hasError = errorText != null;
+    final message = hasError ? errorText : helperText;
     final colors = context.colors;
     final textStyle = TikumText.body14.copyWith(height: 20 / 14);
     final shown = value ?? hint ?? '';
 
-    final box = Container(
+    final box = AnimatedContainer(
+      duration: TikumMotion.of(context, TikumMotion.short),
+      curve: TikumMotion.standard,
       constraints: const BoxConstraints(minHeight: 42),
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: hasError ? TikumColors.alert : colors.border),
+        border: Border.all(
+          color: hasError
+              ? TikumColors.alert
+              : flashing
+              ? TikumChangeFlash.tintOf(context)
+              : colors.border,
+        ),
       ),
       child: Row(
         children: [
@@ -54,13 +71,16 @@ class SessionPickerField extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  shown,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: value == null
-                      ? textStyle.copyWith(color: colors.inkMuted)
-                      : textStyle,
+                TikumValueSwitcher(
+                  value: shown,
+                  child: Text(
+                    shown,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: value == null
+                        ? textStyle.copyWith(color: colors.inkMuted)
+                        : textStyle,
+                  ),
                 ),
                 if (subValue != null)
                   Text(
@@ -100,15 +120,44 @@ class SessionPickerField extends StatelessWidget {
             child: box,
           ),
         ),
-        if (hasError || helperText != null) ...[
-          const SizedBox(height: 5),
-          Text(
-            hasError ? errorText! : helperText!,
-            style: TikumText.body11.copyWith(
-              color: hasError ? TikumColors.alert : colors.inkMuted,
+        // The message line grows in under the box, and a helper turns into
+        // an error in place (as in TikumTextField).
+        TikumAnimatedSize(
+          duration: TikumMotion.of(context, TikumMotion.short),
+          curve: TikumMotion.enter,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: TikumMotion.fadeOf(context, TikumMotion.short),
+            reverseDuration: TikumMotion.fadeOf(
+              context,
+              const Duration(milliseconds: 100),
             ),
+            layoutBuilder: (current, previous) => Stack(
+              alignment: AlignmentDirectional.topStart,
+              children: [...previous, ?current],
+            ),
+            child: message == null
+                ? const SizedBox(
+                    key: ValueKey('no-message'),
+                    width: double.infinity,
+                  )
+                : Padding(
+                    key: ValueKey('${hasError ? 'error' : 'helper'}:$message'),
+                    padding: const EdgeInsets.only(top: 5),
+                    // A new error is announced as soon as it appears.
+                    child: Semantics(
+                      container: true,
+                      liveRegion: hasError,
+                      child: Text(
+                        message,
+                        style: TikumText.body11.copyWith(
+                          color: hasError ? TikumColors.alert : colors.inkMuted,
+                        ),
+                      ),
+                    ),
+                  ),
           ),
-        ],
+        ),
       ],
     );
   }

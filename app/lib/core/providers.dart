@@ -1,4 +1,5 @@
 import 'dart:async' show Zone, unawaited;
+import 'dart:math' show max;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
@@ -12,6 +13,7 @@ import 'api/media_uploader.dart'
         PickedImage,
         PickedMedia,
         PickedVideo,
+        ProgressMediaUploader,
         mediaUploaderProvider;
 import 'api/tikum_api.dart';
 import 'clock.dart' show jakartaIso, tikumNow;
@@ -1106,16 +1108,60 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
 
   Future<void> _deliver(OutgoingMessage o) async {
     final uploader = ref.read(mediaUploaderProvider);
+    final progress = ref.read(chatUploadProvider(chatId).notifier);
     try {
       final items = [...o.attachments];
       if (uploader != null) {
-        Future<String> upload(PickedMedia media) async =>
-            o.uploaded[media] ??= await uploader.upload(
-              media,
-              purpose: 'chat_media',
-              fields: {'chat_room_id': chatId, 'message_id': o.id},
-            );
-        for (final media in o.device) {
+        // Every file to upload, weighed by size; a video's poster is a file
+        // of its own. Send again counts the files already uploaded as done.
+        final files = [
+          for (final m in o.device)
+            ...switch (m) {
+              PickedImage() => <PickedMedia>[m],
+              PickedVideo() => <PickedMedia>[m, m.thumbnail],
+            },
+        ];
+        int size(PickedMedia m) => max(1, switch (m) {
+          PickedImage(:final bytes) => bytes.length,
+          PickedVideo(:final sizeBytes) => sizeBytes,
+        });
+        final total = files.fold(0, (sum, m) => sum + size(m));
+        var done = files
+            .where(o.uploaded.containsKey)
+            .fold(0, (sum, m) => sum + size(m));
+        final showProgress = files.any((m) => !o.uploaded.containsKey(m));
+        var label = '';
+        void report([double sending = 0]) {
+          if (showProgress) progress.report((done + sending) / total, label);
+        }
+
+        Future<String> upload(PickedMedia media) async {
+          final stored = o.uploaded[media];
+          if (stored != null) return stored;
+          final fields = {'chat_room_id': chatId, 'message_id': o.id};
+          final path = uploader is ProgressMediaUploader
+              ? await uploader.uploadWithProgress(
+                  media,
+                  purpose: 'chat_media',
+                  fields: fields,
+                  onProgress: (sent, of) =>
+                      report(of > 0 ? size(media) * sent / of : 0),
+                )
+              : await uploader.upload(
+                  media,
+                  purpose: 'chat_media',
+                  fields: fields,
+                );
+          o.uploaded[media] = path;
+          done += size(media);
+          report();
+          return path;
+        }
+
+        for (var i = 0; i < o.device.length; i++) {
+          final media = o.device[i];
+          label = 'Uploading ${i + 1} of ${o.device.length}…';
+          report();
           items.add(switch (media) {
             PickedImage() => NewAttachment.photo(await upload(media)),
             // Each video's poster frame goes into the same message folder.
@@ -1128,6 +1174,8 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
             ),
           });
         }
+        // Uploaded: the bar fades out while the message is posted.
+        progress.done();
       }
       if (!_current) return;
       await ref.read(chatActionsProvider).send(chatId, o.text, items, o.id);
@@ -1152,6 +1200,8 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
       // shows as not sent, the error is reported, and the queue goes on.
       if (_current) _replace(o, o._as(OutgoingStatus.failed));
       Zone.current.handleUncaughtError(e, stack);
+    } finally {
+      progress.done();
     }
   }
 
@@ -1171,6 +1221,40 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
 final chatOutboxProvider =
     NotifierProvider.family<ChatOutbox, List<OutgoingMessage>, String>(
       ChatOutbox.new,
+    );
+
+/// How far a chat's [ChatOutbox] is with uploading the device media of the
+/// message going out: the uploaded fraction (0–1) and the composer's hint,
+/// e.g. "Uploading 1 of 2…". Null while nothing uploads.
+typedef ChatUpload = ({double progress, String label});
+
+class ChatUploadNotifier extends Notifier<ChatUpload?> {
+  @override
+  ChatUpload? build() => null;
+
+  /// Steps of less than 1% within one file are skipped, so the composer
+  /// isn't rebuilt for every chunk sent.
+  void report(double progress, String label) {
+    if (!ref.mounted) return;
+    final value = progress.clamp(0.0, 1.0);
+    final shown = state;
+    if (shown != null &&
+        shown.label == label &&
+        value < 1 &&
+        (value - shown.progress).abs() < 0.01) {
+      return;
+    }
+    state = (progress: value, label: label);
+  }
+
+  void done() {
+    if (ref.mounted) state = null;
+  }
+}
+
+final chatUploadProvider =
+    NotifierProvider.family<ChatUploadNotifier, ChatUpload?, String>(
+      (_) => ChatUploadNotifier(),
     );
 
 // ---------------------------------------------------------------- notifications

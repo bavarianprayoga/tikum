@@ -40,7 +40,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  /// Toggle values changed here, shown before the PUT answers.
+  /// Toggle values changed here, shown until the list is reloaded after
+  /// the PUT.
   final Map<String, bool> _pending = {};
 
   SettingsActions get _actions => ref.read(settingsActionsProvider);
@@ -64,10 +65,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await _actions.updateSettings([
         NotificationSetting(type: type, isEnabled: value),
       ]);
+      // The PUT reloads the list: until then it still has the old value.
+      if (!mounted) return;
+      await ref
+          .read(notificationSettingsProvider.future)
+          .then((_) {}, onError: (Object _) {});
     } on TikumApiException catch (e) {
       if (mounted) showTikumToast(context, e.message);
     }
-    if (mounted) setState(() => _pending.remove(type));
+    // A later tap on the same toggle owns it now.
+    if (mounted && _pending[type] == value) {
+      setState(() => _pending.remove(type));
+    }
   }
 
   Widget _toggle(

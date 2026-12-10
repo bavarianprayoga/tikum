@@ -5,8 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/push.dart' show pushServiceProvider;
 import '../../core/models/models.dart'
     show District, NotificationSetting, notificationDefaults;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
-import '../../core/router.dart' show inAppLink;
+import '../../core/router.dart' show fadeInHomeOnce, inAppLink;
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
@@ -108,11 +109,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _Step.display => _Step.notifications,
   };
 
+  /// Whether the last step change went forward, for the slide direction.
+  bool _forward = true;
+
+  /// Call inside setState.
+  void _setStep(_Step step) {
+    _forward = step.index >= _step.index;
+    _step = step;
+  }
+
   void _goTo(_Step step) {
     FocusScope.of(context).unfocus();
     setState(() {
       _saving = false;
-      _step = step;
+      _setStep(step);
     });
   }
 
@@ -130,7 +140,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       context.pop();
     } else {
       final from = GoRouterState.of(context).uri.queryParameters['from'];
-      context.go(inAppLink(from) ?? '/home');
+      final target = inAppLink(from) ?? '/home';
+      if (Uri.parse(target).path == '/home') fadeInHomeOnce();
+      context.go(target);
     }
   }
 
@@ -167,7 +179,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         : null;
     setState(() {
       _usernameError = error;
-      if (error == null) _step = _Step.interests;
+      if (error == null) _setStep(_Step.interests);
     });
     if (error == null) FocusScope.of(context).unfocus();
   }
@@ -178,7 +190,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       text: ref.read(authProvider.notifier).onboardingProfile.username,
     );
     _usernameError = error;
-    _step = _Step.username;
+    _setStep(_Step.username);
   }
 
   // ------------------------------------------------------------ interests
@@ -320,13 +332,57 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && previous != null && !_saving) _goTo(previous);
       },
-      child: switch (_step) {
-        _Step.username => _usernameStep(context),
-        _Step.interests => _interestsStep(context),
-        _Step.location => _locationStep(context),
-        _Step.notifications => _notificationsStep(context),
-        _Step.display => _displayStep(context),
+      child: _steps(
+        context,
+        KeyedSubtree(
+          key: ValueKey(_step),
+          child: switch (_step) {
+            _Step.username => _usernameStep(context),
+            _Step.interests => _interestsStep(context),
+            _Step.location => _locationStep(context),
+            _Step.notifications => _notificationsStep(context),
+            _Step.display => _displayStep(context),
+          },
+        ),
+      ),
+    );
+  }
+
+  /// One step to the next as a shared-axis move: the new step slides 30 dp
+  /// in from the right and fades in while the old one leaves to the left
+  /// (medium); Back runs it the other way.
+  Widget _steps(BuildContext context, Widget current) {
+    final sign = _forward ? 1.0 : -1.0;
+    return AnimatedSwitcher(
+      duration: TikumMotion.of(context, TikumMotion.medium),
+      switchInCurve: TikumMotion.standard,
+      switchOutCurve: TikumMotion.standard,
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        fit: StackFit.expand,
+        children: [...previousChildren, ?currentChild],
+      ),
+      transitionBuilder: (child, animation) {
+        final incoming = child.key == current.key;
+        final dx = incoming ? sign * 30 : -sign * 30;
+        return IgnorePointer(
+          ignoring: !incoming,
+          child: ExcludeSemantics(
+            excluding: !incoming,
+            child: FadeTransition(
+              opacity: animation,
+              child: AnimatedBuilder(
+                animation: animation,
+                builder: (context, child) => Transform.translate(
+                  offset: Offset(dx * (1 - animation.value), 0),
+                  child: child,
+                ),
+                child: child,
+              ),
+            ),
+          ),
+        );
       },
+      child: current,
     );
   }
 

@@ -113,6 +113,38 @@ void main() {
     });
   }
 
+  // The Past pill is a toggle: a screen reader hears whether it's on.
+  testWidgets('the Past pill says whether past sessions are shown', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    await tester.tap(_inTabBar('Sessions'));
+    await tester.pumpAndSettle();
+    final past = find.bySemanticsLabel('Past');
+    expect(
+      tester.getSemantics(past),
+      matchesSemantics(
+        label: 'Past',
+        isButton: true,
+        hasToggledState: true,
+        hasTapAction: true,
+      ),
+    );
+
+    await tester.tap(past);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(past),
+      matchesSemantics(
+        label: 'Past',
+        isButton: true,
+        hasToggledState: true,
+        isToggled: true,
+        hasTapAction: true,
+      ),
+    );
+  });
+
   testWidgets('avatar opens Profile', (tester) async {
     await pumpTikumApp(tester);
 
