@@ -37,6 +37,7 @@ class TikumApiException implements Exception {
     this.code,
     this.detail,
     this.issues = const [],
+    this.suggestion,
   });
 
   final int statusCode;
@@ -51,6 +52,10 @@ class TikumApiException implements Exception {
 
   /// The invalid fields of a `VALIDATION_FAILED` answer.
   final List<ApiIssue> issues;
+
+  /// A free username `POST /me` offers with `USERNAME_TAKEN` (me.md §
+  /// POST /me), or null.
+  final String? suggestion;
 
   /// App-side code for a request to the API that got no answer.
   static const networkUnavailable = 'NETWORK_UNAVAILABLE';
@@ -76,6 +81,7 @@ abstract interface class ApiTransport {
 /// route at a time once their models match the API contract, so the others
 /// keep working on sample data (api-handoff § Order of work).
 const Set<String> liveRoutes = {
+  'POST /accounts/lookup',
   'GET /me',
   'POST /me',
   'PATCH /me',

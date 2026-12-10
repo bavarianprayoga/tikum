@@ -342,11 +342,17 @@ describe('Account (e2e)', () => {
       await as(first).post('/v1/me', { username, name: 'First' }).expect(201);
 
       const second = await user();
-      await as(second)
+      const { body } = await as(second)
         .post('/v1/me', { username: username.toUpperCase(), name: 'Second' })
-        .expect(409)
-        .expect(({ body }) => expect(body.code).toBe('USERNAME_TAKEN'));
+        .expect(409);
+      expect(body.code).toBe('USERNAME_TAKEN');
       await as(second).get('/v1/me').expect(404);
+
+      // The suggestion is the username plus digits, and free: it creates.
+      expect(body.suggestion).toMatch(new RegExp(`^${username}\\d{2,4}$`));
+      await as(second)
+        .post('/v1/me', { username: body.suggestion, name: 'Second' })
+        .expect(201);
     });
 
     it.each([
@@ -755,6 +761,69 @@ describe('Account (e2e)', () => {
           .expect(200);
         expect(body.items).toEqual([]);
       }
+    });
+  });
+
+  // Last in the file: the rate limit test uses up this address's requests.
+  describe('POST /accounts/lookup', () => {
+    /**
+     * An Auth user made through the admin API, deleted after the file. The
+     * admin API gives every user a password, so `withoutPassword` clears it
+     * as a Google sign-up leaves it.
+     */
+    async function authUser(
+      confirmed: boolean,
+      withoutPassword = false,
+    ): Promise<string> {
+      const email = `e2e-${randomUUID()}@example.com`;
+      const { id } = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+        method: 'POST',
+        headers: { apikey: SECRET_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          password: `pw-${randomUUID()}`,
+          email_confirm: confirmed,
+        }),
+      }).then((r) => r.json() as Promise<{ id: string }>);
+      users.push({ id, email, token: '' });
+      if (withoutPassword)
+        await sql`update auth.users set encrypted_password = '' where id = ${id}`.execute(
+          db,
+        );
+      return email;
+    }
+
+    const lookup = (email: string) =>
+      request(app.getHttpServer()).post('/v1/accounts/lookup').send({ email });
+
+    it('tells a password account, a Google-only one and none apart, without a token', async () => {
+      const password = await authUser(true);
+      const google = await authUser(true, true);
+      const unconfirmed = await authUser(false);
+
+      await lookup(` ${password.toUpperCase()} `)
+        .expect(200)
+        .expect(({ body }) => expect(body).toEqual({ account: 'password' }));
+      await lookup(google)
+        .expect(200)
+        .expect(({ body }) => expect(body).toEqual({ account: 'google' }));
+      // Signing up again sends the code to the same address.
+      await lookup(unconfirmed)
+        .expect(200)
+        .expect(({ body }) => expect(body).toEqual({ account: 'none' }));
+      await lookup('not-an-email')
+        .expect(400)
+        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
+    });
+
+    it('answers 429 TOO_MANY_REQUESTS after 30 requests a minute from one address', async () => {
+      const email = `e2e-${randomUUID()}@example.com`;
+      const statuses: number[] = [];
+      for (let i = 0; i < 31; i++) statuses.push((await lookup(email)).status);
+      expect(statuses).toContain(429);
+      await lookup(email)
+        .expect(429)
+        .expect(({ body }) => expect(body.code).toBe('TOO_MANY_REQUESTS'));
     });
   });
 });

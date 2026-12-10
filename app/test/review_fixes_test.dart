@@ -61,21 +61,10 @@ void main() {
     expect(container.read(apiProvider), isNot(same(first)));
   });
 
-  test('sign-up checks name and email; a reset needs a valid email', () async {
+  test('a reset needs a valid email', () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final auth = container.read(authProvider.notifier);
-
-    final errors = await auth.signUp(
-      '',
-      'newbie',
-      'not-an-email',
-      'secret123',
-      'secret123',
-    );
-    expect(errors.name, nameRequiredMessage);
-    expect(errors.email, invalidEmailMessage);
-    expect(container.read(authProvider).signedIn, isFalse);
 
     expect(await auth.sendPasswordReset(''), invalidEmailMessage);
     expect(await auth.sendPasswordReset('a@mail.com'), isNull);

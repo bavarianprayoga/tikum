@@ -1,11 +1,10 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/push.dart' show pushServiceProvider;
-import '../../core/models/models.dart'
-    show District, NotificationSetting, notificationDefaults;
-import '../../core/motion.dart';
+import '../../core/models/models.dart' show District;
 import '../../core/providers.dart';
 import '../../core/router.dart' show fadeInHomeOnce, inAppLink;
 import '../../core/theme.dart';
@@ -13,38 +12,33 @@ import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
-import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/rows.dart';
 import 'auth_state.dart';
+import 'auth_widgets.dart';
 
-enum _Step { username, interests, location, notifications, display }
+enum _Step { profile, interests, location, notifications, display }
 
-/// The steps after the username, with a dot each at the top.
-const _dotSteps = [
-  _Step.interests,
-  _Step.location,
-  _Step.notifications,
-  _Step.display,
-];
-
-/// Live location, or a home area the user picks.
-enum _LocationChoice { live, area }
-
-/// 1c Onboarding. Shown after sign up and when the account has no profile
-/// yet (redirect): interests, then where distances start from, push
-/// notifications and display. Each step can be skipped; changes in Settings
-/// later. Continue or Skip on the interests creates the profile with
-/// POST /me; the steps after it save as they go (PATCH /me,
-/// PUT /me/notification-settings, the device for display), and the last
-/// one leaves for Home. The location and notification permissions are
-/// asked on their steps, not when Home opens.
+/// 1c Onboarding (app-structure.md § Sign-in and onboarding). Shown after
+/// sign-up and whenever the account has no profile yet (redirect), one
+/// step per page with dots at the top:
+///
+/// 1. Name and username. The username follows the name until it's edited.
+///    Continue creates the profile with `POST /me`; a taken username comes
+///    back with a free one filled in. No Skip, and no Back to it after.
+/// 2. Interests, saved with `PATCH /me` when they changed.
+/// 3. Location: Allow location access asks for the permission. Without a
+///    position (denied, location off) the kecamatan search shows, and
+///    Continue saves the pick as the Home area (`PATCH /me`). Pick my area
+///    instead opens the search without asking. No Skip: distances need one
+///    or the other.
+/// 4. Notifications: Turn on notifications asks for the permission; a
+///    denial shows what the user misses and Continue. Left out when
+///    Android allows notifications already (below Android 13).
+/// 5. Display, applied on the device as it's tapped. Get started leaves
+///    for Home (or the link that led to sign-up).
 ///
 /// From the Home "Choose interests" banner (pushed) it's only the
-/// interests, where Continue saves them with PATCH /me.
-///
-/// Without a username yet (a Google sign-up, me.md) it starts with a
-/// Username step, which can't be skipped. A username POST /me refuses goes
-/// back to that step with the error.
+/// interests, where Continue saves them and goes back.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -53,76 +47,78 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  /// Category ids.
-  final _selected = <int>{};
-  bool _saving = false;
-
   /// Whether this is the onboarding of a new account (all the steps), not
   /// the interests from the Home banner.
   late final bool _newAccount = ref.read(authProvider).needsOnboarding;
 
-  /// Set once POST /me answered: the later steps save to the profile, and
-  /// the interests save with PATCH /me if the user goes back to them.
-  bool _profileCreated = false;
+  late _Step _step = _newAccount ? _Step.profile : _Step.interests;
 
-  /// Set when there is a Username step: from the start when sign-up stored
-  /// none, and after `409 USERNAME_TAKEN` or an invalid username, pre-filled
-  /// with the one tried.
-  TextEditingController? _username;
+  /// Whether the last step change went forward, for the slide direction.
+  bool _forward = true;
+
+  bool _saving = false;
+
+  // Profile: the name Google gave, and a username made from it.
+  final _name = TextEditingController();
+  final _username = TextEditingController();
+
+  /// Set once the user types in the username, which then stops following
+  /// the name.
+  bool _usernameEdited = false;
+  String? _nameError;
   String? _usernameError;
 
-  late _Step _step;
+  /// Under the username after `POST /me` filled in its suggestion.
+  String? _usernameNote;
 
-  _LocationChoice? _locationChoice;
+  /// Category ids.
+  final _selected = <int>{};
+
+  /// The interests the profile has, so an unchanged Continue sends nothing.
+  Set<int> _savedInterests = const {};
+
+  /// Set when the location wasn't granted or the user picks an area.
+  bool _pickingArea = false;
+  bool _locationDenied = false;
   District? _area;
   final _areaSearch = TextEditingController();
   String _areaQuery = '';
 
-  /// The Notifications step's toggles.
-  final Map<String, bool> _notify = {...notificationDefaults};
+  /// Whether the Notifications step was shown, for Back from Display.
+  bool _notificationsShown = false;
+  bool _notificationsDenied = false;
 
   @override
   void initState() {
     super.initState();
-    _step = _Step.interests;
-    if (_newAccount &&
-        ref.read(authProvider.notifier).onboardingProfile.username.isEmpty) {
-      _username = TextEditingController();
-      _step = _Step.username;
+    if (_newAccount) {
+      _name.text = ref.read(authProvider.notifier).onboardingName;
+      _username.text = usernameFromName(_name.text);
     }
   }
 
   @override
   void dispose() {
-    _username?.dispose();
+    _name.dispose();
+    _username.dispose();
     _areaSearch.dispose();
     super.dispose();
   }
 
-  /// The step Back goes to, or null on the first one.
+  /// The step Back goes to, or null where there is none.
   _Step? get _previous => switch (_step) {
-    _Step.username => null,
-    _Step.interests =>
-      _username != null && !_profileCreated ? _Step.username : null,
+    _Step.profile || _Step.interests => null,
     _Step.location => _Step.interests,
     _Step.notifications => _Step.location,
-    _Step.display => _Step.notifications,
+    _Step.display => _notificationsShown ? _Step.notifications : _Step.location,
   };
-
-  /// Whether the last step change went forward, for the slide direction.
-  bool _forward = true;
-
-  /// Call inside setState.
-  void _setStep(_Step step) {
-    _forward = step.index >= _step.index;
-    _step = step;
-  }
 
   void _goTo(_Step step) {
     FocusScope.of(context).unfocus();
     setState(() {
       _saving = false;
-      _setStep(step);
+      _forward = step.index >= _step.index;
+      _step = step;
     });
   }
 
@@ -162,89 +158,88 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
-  // ------------------------------------------------------------ username
+  // ------------------------------------------------------------ profile
 
-  /// The username as POST /me takes it: lowercase, without @.
-  String? get _typedUsername =>
-      _username?.text.trim().replaceFirst('@', '').toLowerCase();
+  void _nameChanged(String name) {
+    setState(() {
+      _nameError = null;
+      if (!_usernameEdited) {
+        _username.text = usernameFromName(name);
+        _usernameError = _usernameNote = null;
+      }
+    });
+  }
 
-  /// The Username step's Continue: checks the rule here; availability is
-  /// checked by POST /me after the interests.
-  void _confirmUsername() {
-    final username = _typedUsername ?? '';
-    final error = username.isEmpty
+  /// Checks POST /me's rules here, then creates the profile. A taken
+  /// username comes back with the API's suggestion in the field.
+  Future<void> _createProfile() async {
+    final name = _name.text.trim();
+    final username = _username.text.trim().replaceFirst('@', '').toLowerCase();
+    final nameError = name.isEmpty
+        ? nameRequiredMessage
+        : name.length > 50
+        ? nameTooLongMessage
+        : null;
+    final usernameError = username.isEmpty
         ? usernameRequiredMessage
         : !isValidUsername(username)
         ? invalidUsernameMessage
         : null;
-    setState(() {
-      _usernameError = error;
-      if (error == null) _setStep(_Step.interests);
-    });
-    if (error == null) FocusScope.of(context).unfocus();
-  }
-
-  /// Back to the Username step with [error]. Call inside setState.
-  void _showUsernameStep(String error) {
-    _username ??= TextEditingController(
-      text: ref.read(authProvider.notifier).onboardingProfile.username,
-    );
-    _usernameError = error;
-    _setStep(_Step.username);
-  }
-
-  // ------------------------------------------------------------ interests
-
-  /// Skip: a new account's profile is created without interests.
-  void _skipInterests() {
-    if (!_newAccount) {
-      _close();
-    } else if (_profileCreated) {
-      _goTo(_Step.location);
-    } else {
-      _saveInterests(const []);
-    }
-  }
-
-  Future<void> _saveInterests(List<int> categoryIds) async {
-    // Read before the await: the screen may be gone when the save answers.
-    final auth = ref.read(authProvider.notifier);
-    final me = ref.read(meProvider.notifier);
-    final createsProfile = _newAccount && !_profileCreated;
-    final draft = auth.onboardingProfile;
-    final username = _typedUsername ?? draft.username;
-    if (createsProfile && username.isEmpty) {
-      setState(() => _showUsernameStep(usernameRequiredMessage));
+    if (nameError != null || usernameError != null) {
+      setState(() {
+        _nameError = nameError;
+        _usernameError = usernameError;
+        _usernameNote = null;
+      });
       return;
     }
+    FocusScope.of(context).unfocus();
+    // Read before the await: the screen may be gone when the save answers.
+    final me = ref.read(meProvider.notifier);
     setState(() => _saving = true);
     try {
-      if (createsProfile) {
-        await me.create(
-          username: username,
-          name: draft.name,
-          interestCategoryIds: categoryIds,
-        );
-        _profileCreated = true;
-      } else {
-        await me.setInterests(categoryIds);
-      }
+      await me.create(username: username, name: name);
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _saving = false;
+        _usernameNote = null;
+        final suggestion = e.suggestion;
         if (e.code == 'USERNAME_TAKEN' || e.message == usernameTakenError) {
-          _showUsernameStep(e.message);
+          if (suggestion == null) {
+            _usernameError = usernameTakenMessage;
+          } else {
+            _username.text = suggestion;
+            _usernameEdited = true;
+            _usernameNote = '@$username is taken so here is a free one.';
+          }
         } else if (e.code == 'VALIDATION_FAILED' &&
             e.issues.any((i) => i.path.firstOrNull == 'username')) {
-          _showUsernameStep(invalidUsernameMessage);
+          _usernameError = invalidUsernameMessage;
         } else {
           showTikumToast(context, e.message);
         }
       });
       return;
     }
-    if (!mounted) return;
+    if (mounted) _goTo(_Step.interests);
+  }
+
+  // ------------------------------------------------------------ interests
+
+  void _skipInterests() => _newAccount ? _goTo(_Step.location) : _close();
+
+  Future<void> _saveInterests() async {
+    final selected = {..._selected};
+    if (_newAccount && setEquals(selected, _savedInterests)) {
+      _goTo(_Step.location);
+      return;
+    }
+    final saved = await _attempt(
+      () => ref.read(meProvider.notifier).setInterests(selected.toList()),
+    );
+    if (!saved || !mounted) return;
+    _savedInterests = selected;
     if (_newAccount) {
       _goTo(_Step.location);
     } else {
@@ -260,29 +255,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   // ------------------------------------------------------------ location
 
-  bool get _locationReady => switch (_locationChoice) {
-    _LocationChoice.live => true,
-    _LocationChoice.area => _area != null,
-    null => false,
-  };
-
-  /// Live: asks for the permission and reads the position, staying here
-  /// with a toast when there is none. Area: saves it as the home area.
-  Future<void> _saveLocation() async {
-    if (_locationChoice == _LocationChoice.live) {
-      setState(() => _saving = true);
-      final point = await ref
-          .read(currentLocationProvider.notifier)
-          .locate(ask: true);
-      if (!mounted) return;
-      if (point == null) {
-        setState(() => _saving = false);
-        showTikumToast(context, "Couldn't get your location");
-        return;
-      }
-      _goTo(_Step.notifications);
+  /// Asks for the permission and reads the position; without one, the area
+  /// search shows.
+  Future<void> _allowLocation() async {
+    setState(() => _saving = true);
+    final point = await ref
+        .read(currentLocationProvider.notifier)
+        .locate(ask: true);
+    if (!mounted) return;
+    if (point != null) {
+      await _toNotifications();
       return;
     }
+    setState(() {
+      _saving = false;
+      _pickingArea = true;
+      _locationDenied = true;
+    });
+  }
+
+  /// Saves the picked area as the Home area.
+  Future<void> _saveArea() async {
     final code = _area!.code;
     final saved = await _attempt(() async {
       if (ref.read(meProvider).value?.homeDistrict?.code == code) return;
@@ -290,35 +283,40 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           .read(settingsActionsProvider)
           .updateProfile(homeDistrictCode: code);
     });
-    if (saved && mounted) _goTo(_Step.notifications);
+    if (saved && mounted) await _toNotifications();
   }
 
   // ------------------------------------------------------------ notifications
 
-  bool get _anyNotification => _notify.values.any((on) => on);
-
-  /// Saves the toggles that differ from a new profile's, then asks for the
-  /// permission when one is on.
-  Future<void> _saveNotifications() async {
-    final changed = [
-      for (final MapEntry(key: type, value: on) in _notify.entries)
-        if (on != notificationDefaults[type])
-          NotificationSetting(type: type, isEnabled: on),
-    ];
-    final saved = await _attempt(() async {
-      if (changed.isEmpty) return;
-      await ref.read(settingsActionsProvider).updateSettings(changed);
-    });
-    if (!saved) return;
-    await ref
-        .read(pushServiceProvider)
-        ?.askPermissionInOnboarding(ask: _anyNotification);
-    if (mounted) _goTo(_Step.display);
+  /// The Notifications step, or Display when Android already allows
+  /// notifications or there's no push here (sample data, web).
+  Future<void> _toNotifications() async {
+    final push = ref.read(pushServiceProvider);
+    final allowed = push == null || await push.notificationsAllowed();
+    if (!mounted) return;
+    _notificationsShown = !allowed;
+    _goTo(allowed ? _Step.display : _Step.notifications);
   }
 
-  /// Skip keeps the defaults and doesn't ask for the permission now.
+  Future<void> _turnOnNotifications() async {
+    setState(() => _saving = true);
+    final granted = await ref
+        .read(pushServiceProvider)!
+        .askPermissionInOnboarding(ask: true);
+    if (!mounted) return;
+    if (granted) {
+      _goTo(_Step.display);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _notificationsDenied = true;
+    });
+  }
+
+  /// Skip doesn't ask, and push doesn't ask later in this run either.
   Future<void> _skipNotifications() async {
-    await ref.read(pushServiceProvider)?.askPermissionInOnboarding(ask: false);
+    await ref.read(pushServiceProvider)!.askPermissionInOnboarding(ask: false);
     if (mounted) _goTo(_Step.display);
   }
 
@@ -332,12 +330,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && previous != null && !_saving) _goTo(previous);
       },
-      child: _steps(
-        context,
-        KeyedSubtree(
+      child: TikumStepSwitcher(
+        forward: _forward,
+        child: KeyedSubtree(
           key: ValueKey(_step),
           child: switch (_step) {
-            _Step.username => _usernameStep(context),
+            _Step.profile => _profileStep(context),
             _Step.interests => _interestsStep(context),
             _Step.location => _locationStep(context),
             _Step.notifications => _notificationsStep(context),
@@ -348,105 +346,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  /// One step to the next as a shared-axis move: the new step slides 30 dp
-  /// in from the right and fades in while the old one leaves to the left
-  /// (medium); Back runs it the other way.
-  Widget _steps(BuildContext context, Widget current) {
-    final sign = _forward ? 1.0 : -1.0;
-    return AnimatedSwitcher(
-      duration: TikumMotion.of(context, TikumMotion.medium),
-      switchInCurve: TikumMotion.standard,
-      switchOutCurve: TikumMotion.standard,
-      layoutBuilder: (currentChild, previousChildren) => Stack(
-        fit: StackFit.expand,
-        children: [...previousChildren, ?currentChild],
-      ),
-      transitionBuilder: (child, animation) {
-        final incoming = child.key == current.key;
-        final dx = incoming ? sign * 30 : -sign * 30;
-        return IgnorePointer(
-          ignoring: !incoming,
-          child: ExcludeSemantics(
-            excluding: !incoming,
-            child: FadeTransition(
-              opacity: animation,
-              child: AnimatedBuilder(
-                animation: animation,
-                builder: (context, child) => Transform.translate(
-                  offset: Offset(dx * (1 - animation.value), 0),
-                  child: child,
-                ),
-                child: child,
-              ),
-            ),
-          ),
-        );
-      },
-      child: current,
-    );
-  }
-
-  Widget _usernameStep(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).padding.bottom;
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: ListView(
-                // The interests step's top, below its Skip row.
-                padding: const EdgeInsets.fromLTRB(16, 56, 16, 24),
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text('Choose a username', style: TikumText.title24),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'People find and mention you by it. You can change it '
-                    'later in Edit profile.',
-                    style: TikumText.body14.copyWith(
-                      color: context.colors.inkMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  TikumTextField(
-                    label: 'Username',
-                    hint: '@username',
-                    controller: _username,
-                    errorText: _usernameError,
-                    textInputAction: TextInputAction.done,
-                    onChanged: (_) {
-                      if (_usernameError != null) {
-                        setState(() => _usernameError = null);
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + bottomInset),
-              child: TikumButton(
-                label: 'Continue',
-                onPressed: _saving ? null : _confirmUsername,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// A step after the username: Back, the step dots and Skip on top, a
-  /// title and subtitle, [children] scrolling, and [button] at the bottom.
+  /// A step: Back, the step dots and Skip on top (each when there is one),
+  /// a title and subtitle, [children] scrolling, and [button] at the bottom.
   Widget _stepPage(
     BuildContext context, {
     required String title,
     required String subtitle,
-    required VoidCallback onSkip,
+    required VoidCallback? onSkip,
     required List<Widget> children,
     required Widget button,
   }) {
@@ -465,8 +371,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   if (_newAccount)
                     Center(
                       child: _StepDots(
-                        count: _dotSteps.length,
-                        current: _dotSteps.indexOf(_step),
+                        count: _Step.values.length,
+                        current: _step.index,
                       ),
                     ),
                   // Like TikumPageHeader's back.
@@ -492,29 +398,30 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         ),
                       ),
                     ),
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: Semantics(
-                      button: true,
-                      child: InkWell(
-                        onTap: _saving ? null : onSkip,
-                        borderRadius: BorderRadius.circular(8),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Center(
-                            child: Text(
-                              'Skip',
-                              style: TikumText.body15Medium.copyWith(
-                                color: context.colors.inkMuted,
+                  if (onSkip != null)
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      bottom: 0,
+                      child: Semantics(
+                        button: true,
+                        child: InkWell(
+                          onTap: _saving ? null : onSkip,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Center(
+                              child: Text(
+                                'Skip',
+                                style: TikumText.body15Medium.copyWith(
+                                  color: context.colors.inkMuted,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -547,6 +454,41 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
+  Widget _profileStep(BuildContext context) => _stepPage(
+    context,
+    title: 'What should we call you?',
+    subtitle: 'You can change both later in Edit profile.',
+    onSkip: null,
+    button: TikumButton(
+      label: 'Continue',
+      onPressed: _saving ? null : _createProfile,
+    ),
+    children: [
+      const SizedBox(height: 20),
+      TikumTextField(
+        label: 'Name',
+        hint: 'Your full name',
+        controller: _name,
+        errorText: _nameError,
+        textInputAction: TextInputAction.next,
+        onChanged: _nameChanged,
+      ),
+      const SizedBox(height: 16),
+      TikumTextField(
+        label: 'Username',
+        hint: '@username',
+        controller: _username,
+        errorText: _usernameError,
+        helperText: _usernameNote ?? 'People find and mention you by it.',
+        textInputAction: TextInputAction.done,
+        onChanged: (_) => setState(() {
+          _usernameEdited = true;
+          _usernameError = _usernameNote = null;
+        }),
+      ),
+    ],
+  );
+
   Widget _interestsStep(BuildContext context) {
     final categories = ref.watch(categoriesProvider);
     return _stepPage(
@@ -556,7 +498,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       onSkip: _skipInterests,
       button: TikumButton(
         label: 'Continue',
-        onPressed: _saving ? null : () => _saveInterests(_selected.toList()),
+        onPressed: _saving ? null : _saveInterests,
       ),
       children: [
         const SizedBox(height: 10),
@@ -591,45 +533,43 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  Widget _locationStep(BuildContext context) {
-    final choice = _locationChoice;
-    return _stepPage(
-      context,
-      title: 'Where are you?',
-      subtitle: 'We use it to show how far sessions are from you.',
-      onSkip: () => _goTo(_Step.notifications),
-      button: TikumButton(
-        label: 'Continue',
-        onPressed: _saving || !_locationReady ? null : _saveLocation,
-      ),
-      children: [
+  Widget _locationStep(BuildContext context) => _stepPage(
+    context,
+    title: 'Where are you?',
+    subtitle: 'We use it to show how far sessions are from you.',
+    onSkip: null,
+    button: _pickingArea
+        ? TikumButton(
+            label: 'Continue',
+            onPressed: _saving || _area == null ? null : _saveArea,
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              TikumButton(
+                label: 'Allow location access',
+                onPressed: _saving ? null : _allowLocation,
+              ),
+              Center(
+                child: TikumTextButton(
+                  label: 'Pick my area instead',
+                  onPressed: _saving
+                      ? null
+                      : () => setState(() => _pickingArea = true),
+                ),
+              ),
+            ],
+          ),
+    children: [
+      if (_pickingArea) ...[
         const SizedBox(height: 20),
-        _OptionCard(
-          key: const ValueKey('location-live'),
-          icon: TikumIcons.locate,
-          title: 'Use my live location',
-          description:
-              'Distances from where you are. Android asks for permission '
-              'next.',
-          selected: choice == _LocationChoice.live,
-          onTap: () => setState(() => _locationChoice = _LocationChoice.live),
-        ),
-        const SizedBox(height: 10),
-        _OptionCard(
-          key: const ValueKey('location-area'),
-          icon: TikumIcons.pin,
-          title: 'Set my area myself',
-          description: 'Distances start from the area you pick.',
-          selected: choice == _LocationChoice.area,
-          onTap: () => setState(() => _locationChoice = _LocationChoice.area),
-        ),
-        if (choice == _LocationChoice.area) ...[
-          const SizedBox(height: 16),
-          ..._areaPicker(context),
-        ],
+        if (_locationDenied) _note(context, 'Pick your area instead.'),
+        ..._areaPicker(context),
       ],
-    );
-  }
+    ],
+  );
 
   /// The picked area with Change, or a search over the kecamatan list
   /// (GET /areas/districts, which needs no profile).
@@ -749,48 +689,28 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     ),
   );
 
-  Widget _notificationsStep(BuildContext context) {
-    final asksPermission =
-        ref.watch(pushServiceProvider) != null && _anyNotification;
-    return _stepPage(
-      context,
-      title: 'Stay in the loop',
-      subtitle:
-          'Pick what Tikum notifies you about. You can change it later in '
-          'Settings.',
-      onSkip: _skipNotifications,
-      button: TikumButton(
-        label: 'Continue',
-        onPressed: _saving ? null : _saveNotifications,
-      ),
-      children: [
-        const SizedBox(height: 20),
-        TikumSettingsSection(
-          label: 'Push notifications',
-          children: [
-            for (final (type, icon, label, description) in pushNotificationRows)
-              TikumSettingsRow(
-                key: ValueKey('setting-$type'),
-                icon: icon,
-                label: label,
-                description: description,
-                trailing: TikumSettingsTrailing.toggle,
-                toggleValue: _notify[type] ?? false,
-                onChanged: (on) => setState(() => _notify[type] = on),
-              ),
-          ],
-        ),
-        if (asksPermission) ...[
-          const SizedBox(height: 12),
-          Text(
-            'Android asks for permission when you continue.',
-            textAlign: TextAlign.center,
-            style: TikumText.body13.copyWith(color: context.colors.inkMuted),
+  Widget _notificationsStep(BuildContext context) => _stepPage(
+    context,
+    title: 'Stay in the loop',
+    subtitle: 'Hear when a session changes or a friend messages you.',
+    onSkip: _notificationsDenied ? null : _skipNotifications,
+    button: _notificationsDenied
+        ? TikumButton(label: 'Continue', onPressed: () => _goTo(_Step.display))
+        : TikumButton(
+            label: 'Turn on notifications',
+            onPressed: _saving ? null : _turnOnNotifications,
           ),
-        ],
+    children: [
+      if (_notificationsDenied) ...[
+        const SizedBox(height: 20),
+        const TikumNotice(
+          title: "You won't hear when a session changes.",
+          tone: TikumTone.neutral,
+          icon: TikumIcons.bellOff,
+        ),
       ],
-    );
-  }
+    ],
+  );
 
   Widget _displayStep(BuildContext context) {
     final theme = ref.watch(themeProvider);
@@ -849,7 +769,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   );
 }
 
-/// One dot per step after the username; the current one is a bar.
+/// One dot per onboarding step; the current one is a bar.
 class _StepDots extends StatelessWidget {
   const _StepDots({required this.count, required this.current});
 
@@ -878,85 +798,6 @@ class _StepDots extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// A bordered choice with an icon, a title and a description; a radio on
-/// the right.
-class _OptionCard extends StatelessWidget {
-  const _OptionCard({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.description,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final TikumIcons icon;
-  final String title;
-  final String description;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Semantics(
-      inMutuallyExclusiveGroup: true,
-      checked: selected,
-      child: Material(
-        color: colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: selected ? TikumColors.accent : colors.border,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TikumIcon(icon, size: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: TikumText.body15Medium),
-                      const SizedBox(height: 2),
-                      Text(
-                        description,
-                        style: TikumText.body13.copyWith(
-                          color: colors.inkMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Container(
-                  width: 20,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: colors.surface,
-                    border: selected
-                        ? Border.all(color: colors.ink, width: 6)
-                        : Border.all(color: colors.border, width: 1.5),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

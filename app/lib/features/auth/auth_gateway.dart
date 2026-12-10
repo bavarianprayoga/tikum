@@ -12,6 +12,16 @@ enum AuthFailure implements Exception {
   emailTaken,
   weakPassword,
   emailNotConfirmed,
+
+  /// The sign-up code is wrong, expired or already used.
+  invalidCode,
+
+  /// Supabase Auth's email or request limit (backend architecture.md §
+  /// Hosting).
+  rateLimited,
+
+  /// The new password is the one the account has.
+  samePassword,
   network,
 
   /// Google sign-in isn't set up in this build (no `GOOGLE_WEB_CLIENT_ID`)
@@ -23,7 +33,8 @@ enum AuthFailure implements Exception {
 /// Sign-in through Supabase Auth (docs/frontend/architecture.md §
 /// Authentication). The sample mode has no gateway.
 abstract interface class AuthGateway {
-  /// Whether a stored session was restored at startup.
+  /// Whether there is a session: one restored at startup, or the one a
+  /// sign-up code started.
   bool get hasSession;
 
   /// Fires when the session ends without [signOut] here: the refresh token
@@ -45,17 +56,19 @@ abstract interface class AuthGateway {
   /// Throws [AuthFailure].
   Future<void> signIn(String email, String password);
 
-  /// Creates the account with the name and username in `user_metadata`, for
-  /// onboarding to pre-fill. Returns whether a session started: `false` when
-  /// the project asks to confirm the email first. Throws [AuthFailure].
-  Future<bool> signUp({
-    required String name,
-    required String username,
-    required String email,
-    required String password,
-  });
+  /// Creates the account. Returns whether a session started: `false` when
+  /// the project confirms the email first, and Supabase emailed a code.
+  /// Throws [AuthFailure].
+  Future<bool> signUp({required String email, required String password});
 
-  /// "Continue with Google": Google's account picker, then its ID token to
+  /// Confirms the email with the sign-up code, which starts the session.
+  /// Throws [AuthFailure].
+  Future<void> verifySignUpCode({required String email, required String code});
+
+  /// Emails a new sign-up code. Throws [AuthFailure].
+  Future<void> resendSignUpCode(String email);
+
+  /// "Sign in with Google": Google's account picker, then its ID token to
   /// Supabase Auth (architecture.md § Authentication). Returns `false` when
   /// the person closed the picker. Throws [AuthFailure].
   Future<bool> signInWithGoogle();
@@ -72,12 +85,9 @@ abstract interface class AuthGateway {
     required String newPassword,
   });
 
-  /// The name sign-up stored in `user_metadata`, for `POST /me`; null when
-  /// there is none (signed out, or not set at sign-up).
+  /// The name in `user_metadata`, which a Google sign-up brings, for
+  /// onboarding to pre-fill; null without one.
   String? get metadataName;
-
-  /// The username sign-up stored in `user_metadata`, for `POST /me`.
-  String? get metadataUsername;
 }
 
 /// [AuthGateway] and the API client's [AuthTokens] on `supabase_flutter`,
@@ -109,13 +119,8 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
   String? get accessToken => _auth.currentSession?.accessToken;
 
   @override
-  String? get metadataName => _metadata('name');
-
-  @override
-  String? get metadataUsername => _metadata('username');
-
-  String? _metadata(String key) {
-    final value = _auth.currentUser?.userMetadata?[key];
+  String? get metadataName {
+    final value = _auth.currentUser?.userMetadata?['name'];
     return value is String && value.trim().isNotEmpty ? value.trim() : null;
   }
 
@@ -124,21 +129,29 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
       _mapped(() => _auth.signInWithPassword(email: email, password: password));
 
   @override
-  Future<bool> signUp({
-    required String name,
-    required String username,
-    required String email,
-    required String password,
-  }) async {
+  Future<bool> signUp({required String email, required String password}) async {
     final response = await _mapped(
-      () => _auth.signUp(
-        email: email,
-        password: password,
-        data: {'name': name, 'username': username},
-      ),
+      () => _auth.signUp(email: email, password: password),
     );
     return response.session != null;
   }
+
+  /// `email`: `signup` is deprecated for verifyOTP (Supabase: verifyOtp).
+  @override
+  Future<void> verifySignUpCode({
+    required String email,
+    required String code,
+  }) => _mapped(
+    () => _auth.verifyOTP(
+      type: supabase.OtpType.email,
+      email: email,
+      token: code,
+    ),
+  );
+
+  @override
+  Future<void> resendSignUpCode(String email) =>
+      _mapped(() => _auth.resend(type: supabase.OtpType.signup, email: email));
 
   /// [GoogleSignIn.initialize] may run only once per app.
   Future<void>? _googleReady;
@@ -222,6 +235,10 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
         'email_exists' || 'user_already_exists' => AuthFailure.emailTaken,
         'weak_password' => AuthFailure.weakPassword,
         'email_not_confirmed' => AuthFailure.emailNotConfirmed,
+        'otp_expired' => AuthFailure.invalidCode,
+        'over_email_send_rate_limit' ||
+        'over_request_rate_limit' => AuthFailure.rateLimited,
+        'same_password' => AuthFailure.samePassword,
         _ => AuthFailure.unknown,
       };
     }

@@ -1285,6 +1285,60 @@
         ]
       }
     },
+    "/v1/accounts/lookup": {
+      "post": {
+        "operationId": "AccountsController_lookup",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "account": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "password",
+                        "google"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "account"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
     "/v1/sessions/{id}/join": {
       "post": {
         "operationId": "ParticipantsController_join",
@@ -4501,7 +4555,7 @@
   },
   "info": {
     "title": "Tikum API",
-    "description": "Contract and rules: docs/backend/api. Every route except GET /v1/health, the invite link page GET /s/{id} and its images GET /s/category/{file} needs a Supabase access token.",
+    "description": "Contract and rules: docs/backend/api. Every route except GET /v1/health, POST /v1/accounts/lookup, the invite link page GET /s/{id} and its images GET /s/category/{file} needs a Supabase access token.",
     "version": "1",
     "contact": {}
   },

@@ -33,11 +33,8 @@ void main() {
 
   test('signing up from a link keeps it through onboarding', () {
     const newAccount = AuthState(signedIn: true, needsOnboarding: true);
-    expect(
-      authRedirect(newAccount, Uri.parse('/signup?from=%2Fs%2Fs17')),
-      '/onboarding?from=%2Fs%2Fs17',
-    );
-    // A new Google account on Login, and a link opened before onboarding.
+    // A new account on Login (email or Google), and a link opened before
+    // onboarding.
     expect(
       authRedirect(newAccount, Uri.parse('/login?from=%2Fs%2Fs17')),
       '/onboarding?from=%2Fs%2Fs17',
@@ -53,18 +50,25 @@ void main() {
     );
   });
 
-  testWidgets('Login and Sign up keep the link when switching', (tester) async {
+  testWidgets('signing up on Login keeps the link for onboarding', (
+    tester,
+  ) async {
     await pumpTikumApp(tester, signedIn: false);
     _router(tester).go('/login?from=%2Fs%2Fs19');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Sign up'));
+    await tester.enterText(find.byType(EditableText), 'new@mail.com');
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    expect(_location(tester), '/signup?from=%2Fs%2Fs19');
-
-    await tester.tap(find.text('Log in').last);
-    await tester.pumpAndSettle();
+    expect(find.text('Create a password'), findsWidgets);
     expect(_location(tester), '/login?from=%2Fs%2Fs19');
+
+    await tester.enterText(find.byType(EditableText).at(0), 'secret123');
+    await tester.enterText(find.byType(EditableText).at(1), 'secret123');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(_location(tester), '/onboarding?from=%2Fs%2Fs19');
   });
 
   testWidgets('onboarding from a link ends on the session, with Home under', (
@@ -81,8 +85,8 @@ void main() {
           authProvider.overrideWith(
             () => AuthNotifier(
               const AuthState(signedIn: true, needsOnboarding: true),
-              // A username the sample data doesn't have yet.
-              FakeGateway()..metadataUsername = 'link.newcomer',
+              // A name whose username the sample data doesn't have yet.
+              FakeGateway()..metadataName = 'Link Newcomer',
             ),
           ),
           fixedLocation(),
@@ -96,11 +100,22 @@ void main() {
     expect(find.byType(OnboardingScreen), findsOneWidget);
     expect(_location(tester), '/onboarding?from=%2Fs%2Fs19');
 
-    // Interests, location, notifications and display.
-    for (var step = 0; step < 4; step++) {
-      await tester.tap(find.text('Skip'));
-      await tester.pumpAndSettle();
-    }
+    // Name, interests, the area (no push here, so no notifications) and
+    // display.
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pick my area instead'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'kebayoran');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('area-31.74.05')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
 
     expect(find.byType(SessionDetailScreen), findsOneWidget);
     expect(find.text('Coffee Cupping'), findsWidgets);

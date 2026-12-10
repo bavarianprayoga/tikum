@@ -6,6 +6,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { ParticipantsService } from '../participants/participants.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { DeviceTokenRepository } from './data/device-token.repository.js';
+import { AccountQuery } from './data/account.query.js';
 import { MeQuery, type MeView } from './data/me.query.js';
 import { NotificationSettingRepository } from './data/notification-setting.repository.js';
 import { ProfileRepository } from './data/profile.repository.js';
@@ -23,7 +24,10 @@ import {
 import {
   Profile,
   ProfileNotFound,
+  UsernameTaken,
   UserNotFound,
+  usernameCandidates,
+  type AccountKind,
   type NewProfile,
   type ProfilePatch,
 } from './domain/profile.js';
@@ -44,20 +48,37 @@ export class UsersService {
     private readonly participants: ParticipantsService,
     private readonly authAdmin: AuthAdmin,
     private readonly notifications: NotificationsService,
+    private readonly accounts: AccountQuery,
   ) {}
 
-  /** `POST /me`: the profile, its interests and the default notification settings. */
-  createProfile(userId: string, fields: NewProfile): Promise<MeView> {
+  /**
+   * `POST /me`: the profile, its interests and the default notification
+   * settings. A taken username answers with a free one to suggest, looked up
+   * after the failed transaction.
+   */
+  async createProfile(userId: string, fields: NewProfile): Promise<MeView> {
     const profile = Profile.create(userId, fields);
-    return this.db.transaction().execute(async (trx) => {
-      await this.profiles.insert(trx, profile);
-      await this.notificationSettings.upsert(
-        trx,
-        userId,
-        DEFAULT_NOTIFICATION_SETTINGS,
-      );
-      return (await this.me.find(trx, userId))!;
-    });
+    try {
+      return await this.db.transaction().execute(async (trx) => {
+        await this.profiles.insert(trx, profile);
+        await this.notificationSettings.upsert(
+          trx,
+          userId,
+          DEFAULT_NOTIFICATION_SETTINGS,
+        );
+        return (await this.me.find(trx, userId))!;
+      });
+    } catch (error) {
+      if (!(error instanceof UsernameTaken)) throw error;
+      const candidates = usernameCandidates(profile.toState().username);
+      const taken = await this.profiles.takenUsernames(this.db, candidates);
+      throw new UsernameTaken(candidates.find((c) => !taken.has(c)) ?? null);
+    }
+  }
+
+  /** `POST /accounts/lookup`. */
+  lookupAccount(email: string): Promise<AccountKind> {
+    return this.accounts.kind(this.db, email);
   }
 
   async getMe(userId: string): Promise<MeView> {

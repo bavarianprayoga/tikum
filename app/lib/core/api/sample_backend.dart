@@ -316,6 +316,8 @@ class SampleBackend {
     }
 
     switch ((method, segments)) {
+      case ('POST', ['accounts', 'lookup']):
+        return _lookupAccount(data);
       case ('GET', ['me']):
         return _meJson();
       case ('POST', ['me']):
@@ -805,9 +807,24 @@ class SampleBackend {
     return _meJson();
   }
 
+  /// POST /accounts/lookup {email} (me.md): the sample profile's email
+  /// (alvin@mail.com) has a password, [sampleGoogleEmail] only Google, any
+  /// other none.
+  _Row _lookupAccount(_Row body) {
+    final email = body['email'];
+    final address = email is String ? email.trim().toLowerCase() : '';
+    final account = address == _email?.toLowerCase()
+        ? 'password'
+        : address == sampleGoogleEmail
+        ? 'google'
+        : 'none';
+    return {'account': account};
+  }
+
   /// A username for POST / PATCH /me, lowercase without "@"; `409
-  /// USERNAME_TAKEN` when someone else has it.
-  String _checkUsername(Object? value) {
+  /// USERNAME_TAKEN` when someone else has it, with a suggestion (the
+  /// username plus 42) for POST /me ([suggest]).
+  String _checkUsername(Object? value, {bool suggest = false}) {
     var text = value is String ? value.trim().toLowerCase() : '';
     if (text.startsWith('@')) text = text.substring(1);
     if (text.isEmpty) {
@@ -818,10 +835,11 @@ class SampleBackend {
           p['id'] != _meId && (p['username'] as String?)?.toLowerCase() == text,
     );
     if (taken) {
-      throw const TikumApiException(
+      throw TikumApiException(
         409,
         usernameTakenError,
         code: 'USERNAME_TAKEN',
+        suggestion: suggest ? '${text}42' : null,
       );
     }
     return text;
@@ -867,7 +885,7 @@ class SampleBackend {
         code: 'VALIDATION_FAILED',
       );
     }
-    final username = _checkUsername(body['username']);
+    final username = _checkUsername(body['username'], suggest: true);
     final districtCode = body['home_district_code'] == null
         ? null
         : _checkDistrict(body['home_district_code']);

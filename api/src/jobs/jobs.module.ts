@@ -9,7 +9,9 @@ import { JobsService } from './jobs.service.js';
 /**
  * pg-boss with its own pool on `DATABASE_URL`: its schema migration runs
  * multi-statement queries, which Kysely returns no rows for
- * (docs/backend/jobs.md § Scheduling inside a transaction).
+ * (docs/backend/jobs.md § Scheduling inside a transaction). `useListenNotify`
+ * holds one more connection to LISTEN on, which the session pooler allows
+ * (jobs.md § Setup).
  */
 @Module({
   providers: [
@@ -20,6 +22,7 @@ import { JobsService } from './jobs.service.js';
         new PgBoss({
           connectionString: config.get('DATABASE_URL', { infer: true }),
           schema: 'pgboss',
+          useListenNotify: true,
         }),
     },
     JobsService,

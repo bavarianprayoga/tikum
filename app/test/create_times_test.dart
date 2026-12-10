@@ -84,14 +84,24 @@ Future<_Transport> _openCreate(
   return transport;
 }
 
-/// Picks [day] of the month shown for the start, keeping the time.
+/// Picks [day] of the month shown for the start with the "Pick date" chip,
+/// keeping the time and the length.
 Future<void> _pickStartDay(WidgetTester tester, String day) async {
-  await tester.tap(find.widgetWithText(SessionPickerField, 'Start time *'));
+  await tester.ensureVisible(find.text('Pick date'));
+  await tester.tap(find.text('Pick date'));
   await tester.pumpAndSettle();
   await tester.tap(find.text(day));
   await tester.tap(find.text('OK'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('OK'));
+}
+
+/// The line under Length: "Mon 17 Nov, 19:00–21:00".
+Finder _when(String startDayTime) => find.textContaining(startDayTime);
+
+/// Opens the More options fold (reserved spots, auto-cancel, deadline).
+Future<void> _openMore(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('More options'));
+  await tester.tap(find.text('More options'));
   await tester.pumpAndSettle();
 }
 
@@ -119,7 +129,7 @@ void main() {
         sourceStart: DateTime.utc(2026, 12, 7, 8),
       );
 
-      expect(find.text('Mon 14 Dec, 15:00'), findsOneWidget);
+      expect(_when('Mon 14 Dec, 15:00'), findsOneWidget);
       // 3 hours, as on the source, not the 24-hour default.
       expect(_deadlineField('3 hours before start'), findsOneWidget);
 
@@ -140,7 +150,7 @@ void main() {
         sourceStart: DateTime.utc(2026, 12, 7, 19, 30),
       );
 
-      expect(find.text('Tue 15 Dec, 02:30'), findsOneWidget);
+      expect(_when('Tue 15 Dec, 02:30'), findsOneWidget);
     });
 
     testWidgets("the default deadline when the source's would have passed", (
@@ -154,7 +164,7 @@ void main() {
         sourceStart: DateTime.utc(2026, 11, 30, 21),
       );
 
-      expect(find.text('Tue 8 Dec, 04:00'), findsOneWidget);
+      expect(_when('Tue 8 Dec, 04:00'), findsOneWidget);
       expect(_deadlineField('3 hours before start'), findsNothing);
       // The default for a start under 48 hours away.
       expect(_deadlineField('1 hour before start'), findsOneWidget);
@@ -172,7 +182,7 @@ void main() {
 
       await _pickStartDay(tester, '17');
 
-      expect(find.text('Mon 17 Nov, 19:00'), findsOneWidget);
+      expect(_when('Mon 17 Nov, 19:00'), findsOneWidget);
       expect(_deadlineField('24 hours before start'), findsOneWidget);
 
       // The body Create sends: Save as draft posts the same fields.
@@ -190,7 +200,7 @@ void main() {
 
       await _pickStartDay(tester, '16');
 
-      expect(find.text('Sun 16 Nov, 19:00'), findsOneWidget);
+      expect(_when('Sun 16 Nov, 19:00'), findsOneWidget);
       expect(_deadlineField('1 hour before start'), findsOneWidget);
     });
 
@@ -198,6 +208,7 @@ void main() {
       tester,
     ) async {
       await _openCreate(tester, '/create/new');
+      await _openMore(tester);
       final field = find.widgetWithText(
         SessionPickerField,
         'Confirmation deadline',
@@ -208,12 +219,9 @@ void main() {
       await tester.tap(find.text('3 hours before start'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(
-        find.widgetWithText(SessionPickerField, 'Start time *'),
-      );
       await _pickStartDay(tester, '17');
 
-      expect(find.text('Mon 17 Nov, 19:00'), findsOneWidget);
+      expect(_when('Mon 17 Nov, 19:00'), findsOneWidget);
       expect(_deadlineField('3 hours before start'), findsOneWidget);
     });
   });

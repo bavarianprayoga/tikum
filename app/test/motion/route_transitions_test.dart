@@ -7,12 +7,10 @@ import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/bars.dart';
-import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/auth/login_screen.dart';
 import 'package:tikum/features/auth/onboarding_screen.dart';
 import 'package:tikum/features/auth/reset_password_screen.dart';
-import 'package:tikum/features/auth/signup_screen.dart';
 import 'package:tikum/features/sessions/create_session_screen.dart';
 import 'package:tikum/features/sessions/host_routes.dart';
 import 'package:tikum/main.dart';
@@ -68,21 +66,23 @@ Future<void> _pumpApp(
   );
 }
 
-/// Signed in without a profile; [username] null = a Google sign-up, which
-/// starts on the Username step.
+/// Signed in without a profile, past the name page (which creates it) on
+/// the interests.
 Future<void> _pumpOnboarding(
   WidgetTester tester, {
-  String? username,
   bool reduced = false,
 }) async {
   await _pumpApp(
     tester,
     const AuthState(signedIn: true, needsOnboarding: true),
-    gateway: FakeGateway()..metadataUsername = username,
+    gateway: FakeGateway(),
     reduced: reduced,
   );
   await tester.pumpAndSettle();
   expect(find.byType(OnboardingScreen), findsOneWidget);
+  await tester.tap(find.text('Continue'));
+  await tester.pumpAndSettle();
+  expect(find.text(_interestsTitle), findsOneWidget);
 }
 
 GoRouter _router(WidgetTester tester, Finder on) =>
@@ -141,13 +141,8 @@ Future<void> _systemBack(WidgetTester tester) async {
   );
 }
 
-Finder _usernameField() => find.descendant(
-  of: find.widgetWithText(TikumTextField, 'Username'),
-  matching: find.byType(TextField),
-);
-
-const _usernameTitle = 'Choose a username';
 const _interestsTitle = 'What are you into?';
+const _locationTitle = 'Where are you?';
 
 double _left(WidgetTester tester, String text) =>
     tester.getTopLeft(find.text(text)).dx;
@@ -198,19 +193,18 @@ void main() {
       expect(login, findsOneWidget);
       expect(_route(tester, login).settings, isA<CustomTransitionPage<void>>());
 
-      _router(tester, login).go('/signup');
-      final signup = find.byType(SignupScreen);
-      await _pumpUntilFound(tester, signup);
-      final page =
-          _route(tester, signup).settings as CustomTransitionPage<void>;
+      _router(tester, login).go('/reset-password');
+      final reset = find.byType(ResetPasswordScreen);
+      await _pumpUntilFound(tester, reset);
+      final page = _route(tester, reset).settings as CustomTransitionPage<void>;
       expect(page.transitionDuration, const Duration(milliseconds: 300));
 
-      final opacities = await _sample(tester, () => _opacity(tester, signup));
+      final opacities = await _sample(tester, () => _opacity(tester, reset));
       // The new screen waits while the old one goes (90 ms), then fades in.
       expect(opacities.first, 0);
       expect(opacities.any((o) => o > 0 && o < 1), isTrue);
       await tester.pumpAndSettle();
-      expect(_opacity(tester, signup), 1);
+      expect(_opacity(tester, reset), 1);
       expect(login, findsNothing);
     });
 
@@ -239,67 +233,69 @@ void main() {
         isA<CustomTransitionPage<void>>(),
       );
 
-      await tester.enterText(_usernameField(), 'dita.w');
       await tester.tap(find.text('Continue'));
       await tester.pump();
       final forward = await _sample(
         tester,
-        () => _left(tester, _interestsTitle),
+        () => _left(tester, _locationTitle),
         frames: 8,
       );
       await tester.pumpAndSettle();
-      expect(find.text(_usernameTitle), findsNothing);
-      final interestsLeft = _left(tester, _interestsTitle);
+      expect(find.text(_interestsTitle), findsNothing);
+      final locationLeft = _left(tester, _locationTitle);
       // Comes in from the right.
-      expect(forward.any((x) => x > interestsLeft + 1), isTrue);
-      expect(forward.every((x) => x >= interestsLeft - 0.5), isTrue);
+      expect(forward.any((x) => x > locationLeft + 1), isTrue);
+      expect(forward.every((x) => x >= locationLeft - 0.5), isTrue);
 
       await tester.tap(find.bySemanticsLabel('Back'));
       await tester.pump();
       final back = await _sample(
         tester,
-        () => _left(tester, _usernameTitle),
+        () => _left(tester, _interestsTitle),
         frames: 8,
       );
       await tester.pumpAndSettle();
-      expect(find.text(_interestsTitle), findsNothing);
-      final usernameLeft = _left(tester, _usernameTitle);
+      expect(find.text(_locationTitle), findsNothing);
+      final interestsLeft = _left(tester, _interestsTitle);
       // Comes back in from the left.
-      expect(back.any((x) => x < usernameLeft - 1), isTrue);
-      expect(back.every((x) => x <= usernameLeft + 0.5), isTrue);
-      expect(_opacity(tester, find.text(_usernameTitle)), 1);
+      expect(back.any((x) => x < interestsLeft - 1), isTrue);
+      expect(back.every((x) => x <= interestsLeft + 0.5), isTrue);
+      expect(_opacity(tester, find.text(_interestsTitle)), 1);
     });
 
     testWidgets('system Back mid-step leaves no half-faded step', (
       tester,
     ) async {
       await _pumpOnboarding(tester);
-      final startLeft = _left(tester, _usernameTitle);
-      await tester.enterText(_usernameField(), 'dita.w');
+      final startLeft = _left(tester, _interestsTitle);
       await tester.tap(find.text('Continue'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text(_interestsTitle), findsOneWidget);
+      expect(find.text(_locationTitle), findsOneWidget);
 
       await _systemBack(tester);
       await tester.pumpAndSettle();
       expect(find.byType(OnboardingScreen), findsOneWidget);
-      expect(find.text(_interestsTitle), findsNothing);
-      expect(_opacity(tester, find.text(_usernameTitle)), 1);
-      expect(_left(tester, _usernameTitle), moreOrLessEquals(startLeft));
+      expect(find.text(_locationTitle), findsNothing);
+      expect(_opacity(tester, find.text(_interestsTitle)), 1);
+      expect(_left(tester, _interestsTitle), moreOrLessEquals(startLeft));
     });
 
     testWidgets('onboarding → Home fades once', (tester) async {
-      await _pumpOnboarding(tester, username: 'raka.p');
-      expect(find.text(_interestsTitle), findsOneWidget);
+      await _pumpOnboarding(tester);
 
-      // Past location and notifications to the last step's Get started.
+      // Past the location (no push here, so no notifications) to the last
+      // step's Get started.
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      for (var step = 0; step < 2; step++) {
-        await tester.tap(find.text('Skip'));
-        await tester.pumpAndSettle();
-      }
+      await tester.tap(find.text('Pick my area instead'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'kebayoran');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('area-31.74.05')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Get started'));
       final tabBar = find.byType(TikumTabBar);
       await _pumpUntilFound(tester, tabBar);
@@ -330,15 +326,14 @@ void main() {
       await _pumpApp(tester, const AuthState(), reduced: true);
       await tester.pumpAndSettle();
       final login = find.byType(LoginScreen);
-      _router(tester, login).go('/signup');
-      final signup = find.byType(SignupScreen);
-      await _pumpUntilFound(tester, signup);
+      _router(tester, login).go('/reset-password');
+      final reset = find.byType(ResetPasswordScreen);
+      await _pumpUntilFound(tester, reset);
       await tester.pump();
-      final page =
-          _route(tester, signup).settings as CustomTransitionPage<void>;
+      final page = _route(tester, reset).settings as CustomTransitionPage<void>;
       expect(page.transitionDuration, Duration.zero);
       expect(page.reverseTransitionDuration, Duration.zero);
-      expect(_opacity(tester, signup), 1);
+      expect(_opacity(tester, reset), 1);
       await tester.pumpAndSettle();
     });
 
@@ -361,12 +356,11 @@ void main() {
       tester,
     ) async {
       await _pumpOnboarding(tester, reduced: true);
-      await tester.enterText(_usernameField(), 'dita.w');
       await tester.tap(find.text('Continue'));
       await tester.pump();
       await tester.pump();
-      expect(find.text(_usernameTitle), findsNothing);
-      expect(_opacity(tester, find.text(_interestsTitle)), 1);
+      expect(find.text(_interestsTitle), findsNothing);
+      expect(_opacity(tester, find.text(_locationTitle)), 1);
       await tester.pumpAndSettle();
     });
   });
