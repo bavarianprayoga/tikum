@@ -2,21 +2,62 @@
 
 The caller's own profile and settings. Thesis: Fungsi 1 (Akun dan profil), Fungsi 9 (Notifikasi), Fungsi 11 (Riwayat).
 
-Sign-up and sign-in happen in Supabase Auth from the app. The API only sees the resulting access token. The flow from a fresh account to a usable one:
+Sign-up and sign-in happen in Supabase Auth from the app. The API only sees the resulting access token, apart from [`POST /accounts/lookup`](#post-accountslookup), which tells the entry screen what an email address signs in with. The flow from a new email address to a usable account:
 
 ```mermaid
 sequenceDiagram
     participant App
     participant Auth as Supabase Auth
     participant API
-    App->>Auth: signUp(email, password) / signInWithIdToken(google)
+    App->>API: POST /v1/accounts/lookup {email}
+    API-->>App: 200 {account: none}
+    App->>Auth: signUp(email, password)
+    Auth-->>App: user, no session (email confirmation on)
+    Auth-->>App: 6-digit code by email
+    App->>Auth: verifyOTP(email, code, type: email)
     Auth-->>App: session (access token, sub = user id)
+    App->>Auth: updateUser(password)
     App->>API: GET /v1/me
     API-->>App: 404 PROFILE_NOT_FOUND
-    App->>App: onboarding (name, username, interests)
+    App->>App: onboarding, name page (name, username)
     App->>API: POST /v1/me
     API-->>App: 201 Me
+    App->>App: interests, location, notifications, display
 ```
+
+A Google sign-in (`signInWithIdToken`) starts the session directly and joins at `GET /v1/me`. Leaving after the code and before `POST /me` leaves a signed-in user without a profile, so the next launch opens onboarding again (`404 PROFILE_NOT_FOUND`). Screens: [app-structure.md § Sign-in and onboarding](../../frontend/app-structure.md#sign-in-and-onboarding).
+
+## `POST /accounts/lookup`
+
+What an email address signs in with, for the app's email-first entry screen. Public: no token ([conventions.md § Authentication](conventions.md#authentication)). Not in Tabel 3.38: the thesis has separate sign-in and sign-up forms, which need no lookup.
+
+**Body**
+
+```json
+{ "email": "alvin@mail.com" }
+```
+
+| Field | Rules |
+| --- | --- |
+| `email` | Required. A valid address after trimming ([zod `z.email()`](https://zod.dev/api#emails)). Compared case-insensitively. |
+
+**Response** `200`
+
+```json
+{ "account": "password" }
+```
+
+| `account` | Meaning | Next screen in the app |
+| --- | --- | --- |
+| `none` | No `auth.users` row with this email and `email_confirmed_at` set. | Create a password |
+| `password` | A confirmed user with a password: an email sign-up, or a Google user who set one through a reset link. | Enter your password |
+| `google` | A confirmed user without a password (`encrypted_password` empty): a Google sign-up. | "This account signs in with Google." under the email field |
+
+An unconfirmed sign-up counts as `none`. Whoever owns the inbox can still create the account, and the emailed code proves ownership before a session starts. Supabase keeps the first password of an unconfirmed user on a repeated `signUp`, so the app sets the password again with `updateUser` after the code ([frontend/architecture.md § Authentication](../../frontend/architecture.md#authentication)).
+
+The answer reveals whether an address has an account (account enumeration, [OWASP WSTG-IDNT-04](https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/03-Identity_Management_Testing/04-Testing_for_Account_Enumeration_and_Guessable_User_Account)), the trade-off every email-first sign-in makes. The endpoint allows 30 requests per minute per client IP address ([`@nestjs/throttler`](https://docs.nestjs.com/security/rate-limiting), in memory per API process); more answer `429 TOO_MANY_REQUESTS`. The client address comes from `X-Forwarded-For`, which Express trusts only from loopback and private-network proxies (`trust proxy` = `loopback, uniquelocal`, [Express: behind proxies](https://expressjs.com/en/guide/behind-proxies.html)); Tailscale Funnel sets it to the caller's address and replaces any value the caller sent ([architecture.md § Hosting](../architecture.md#hosting)).
+
+**Responses:** `200`. `400 VALIDATION_FAILED`, `429 TOO_MANY_REQUESTS`.
 
 ## `POST /me`
 
@@ -46,7 +87,19 @@ Creates the caller's `profiles` row: sign-up writes `auth.users` only, and the A
 
 An unknown `home_district_code` or category id is a `400 VALIDATION_FAILED` with one `custom` issue on `home_district_code` or `interest_category_ids`. The foreign keys and the unique index on `lower(username)` decide these cases and `PROFILE_EXISTS` inside the insert, so concurrent requests can't pass a pre-check together. `username` may be sent in any case; it's stored and returned lowercase.
 
-Username availability is checked here, not on the sign-up form. On `USERNAME_TAKEN` the app keeps the user on onboarding and asks for another one. Google sign-ups pick their username on onboarding, on a step of its own before the interests.
+Username availability is checked here. `409 USERNAME_TAKEN` from `POST /me` adds `suggestion`: a free username built from the one sent, or `null`. The API tries the sent username with 2, 3 and then 4 random digits, five of each, cut so each fits 30 characters (`alvin` → `alvin47`), and returns the first one no profile has. The check runs after the failed insert, outside its transaction, so a concurrent sign-up can still take the suggestion; the next `POST /me` then answers `USERNAME_TAKEN` with a new one.
+
+```json
+{
+  "statusCode": 409,
+  "error": "Conflict",
+  "code": "USERNAME_TAKEN",
+  "message": "The username is already in use",
+  "suggestion": "alvin47"
+}
+```
+
+The app sends `POST /me` when the user leaves onboarding's name page, which has the name and a username made from it. On `USERNAME_TAKEN` it stays on the page with the suggestion filled in.
 
 ## `GET /me`
 

@@ -205,18 +205,22 @@ A row with choices (Text size, Theme, Who can message me) opens a sheet of optio
 
 ## Sign-in and onboarding
 
-- **Log in:** email and password. **Sign up:** name, username, email and password. Both offer Continue with Google.
-- **Forgot password?** on Log in opens Reset password (1d): an email field and Send reset link, with the line "Open the link on this phone." Sending goes back to Log in with the toast "Reset link sent. Check your email." (1e).
+- **Sign in (1a)** asks for the email first. The Tikum logo sits in the middle; at the bottom are Sign in with Google (white, with Google's G), an "or" divider, the email field and Continue. Continue asks [`POST /accounts/lookup`](../backend/api/me.md#post-accountslookup) what the address signs in with and opens the next page on the same `/login` route, so Back returns to the email:
+  - `password` → **Enter your password**, with Log in and Forgot password?.
+  - `none` → **Create a password**: Password and Confirm password with the sign-up rule (8+ characters with a letter and a number). Continue creates the account in Supabase Auth.
+  - `google` → "This account signs in with Google." under the email field.
+- **Check your email (1b)** follows Create a password when the project confirms emails (hosted): a 6-digit code field, Verify, and Resend code, which counts down from 60 s after each send. The code signs in. Locally, where confirmation is off, Create a password signs in at once ([architecture.md § Authentication](architecture.md#authentication)).
+- **Forgot password?** on Enter your password opens Reset password (1d) with the email filled in: an email field and Send reset link, with the line "Open the link on this phone." Sending goes back with the toast "Reset link sent. Check your email." (1e).
 - **Set new password** opens when the email's link opens the app: New password and Confirm new password, with the sign-up rule. Update password signs in and goes to Home. An expired or used link opens 1d instead, with "That link expired or was already used", to send a new one ([architecture.md § Authentication](architecture.md#authentication)).
-- **Onboarding** follows sign-up, one step per page with dots at the top. Each step has Skip, and everything can be changed later in Settings (interests in Edit profile).
-  1. **Choose interests** ("What are you into?"). Continue or Skip creates the profile with `POST /me`; the steps after it save as they're left. Back from a later step returns here, and Continue then saves the interests with `PATCH /me`.
-  2. **Location** ("Where are you?"): Use my live location (Continue asks for the location permission and reads the position; without one it stays, with "Couldn't get your location") or Set my area myself, which shows a search over the kecamatan list at once ([`GET /areas/districts`](../backend/api/reference-data.md#get-areasdistricts)). The picked one shows with Change, and Continue saves it as the Home area (`PATCH /me`).
-  3. **Notifications** ("Stay in the loop"): the Settings toggles, starting from a new profile's defaults. Continue saves the changed ones (`PUT /me/notification-settings`) and, when any is on, asks for the notification permission. Skip keeps the defaults and doesn't ask.
-  4. **Display** ("Make it comfortable"): Theme (Dark, Light, Same as device) and Text size (Small to Extra large), applied as they're tapped. Get started (or Skip) goes to Home.
+- **Onboarding (1c)** follows sign-up, email or Google, one step per page with dots at the top. It opens whenever the signed-in account has no profile yet, so leaving halfway resumes it on the next launch. Everything can be changed later in Settings.
+  1. **Name and username** ("What should we call you?"): Name, filled in from the Google profile on a Google sign-up, and Username, made from the name (its letters and digits in lowercase) until the user edits it. No Skip. Continue checks both rules, then creates the profile with `POST /me`. A taken username comes back with a free one filled in and the line "@name is taken so here is a free one." ([me.md § POST /me](../backend/api/me.md#post-me)). There is no Back to this step once the profile exists.
+  2. **Choose interests** ("What are you into?"), with Skip. Continue saves them with `PATCH /me` when they changed.
+  3. **Location** ("Where are you?"), without Skip: Allow location access asks for the location permission and reads the position. Granted, it goes on. Denied, or with location off, the kecamatan search appears ([`GET /areas/districts`](../backend/api/reference-data.md#get-areasdistricts)); Pick my area instead opens it without asking. The picked one shows with Change, and Continue saves it as the Home area (`PATCH /me`).
+  4. **Notifications** ("Stay in the loop"): Turn on notifications asks for the notification permission. Granted, it goes on. Denied, it shows "You won't hear when a session changes." and Continue. Skip doesn't ask. The step is left out when Android already allows notifications (below Android 13, where install grants them). The per-type toggles stay in Settings.
+  5. **Display** ("Make it comfortable"): Theme (Dark, Light, Same as device) and Text size (Small to Extra large), applied as they're tapped. Get started (or Skip) goes to Home.
 
-  The Home banner's Choose interests opens step 1 alone, where Continue saves and goes back.
-- **Choose a username** comes before Choose interests on a Google sign-up, which has no username yet. It can't be skipped; Continue checks the rule ([me.md § POST /me](../backend/api/me.md#post-me)), and Back on Choose interests returns to it. A username `POST /me` refuses (taken or invalid) brings the user back to this step with the error, after an email sign-up too.
-- **Invite link while logged out:** Log in or Sign up first (there is no guest view), then the session page. After Sign up, Choose interests comes first. Without Tikum installed, the link opens the Play Store, and the person taps the link again after installing ([architecture.md § Invite links and deep links](architecture.md#invite-links-and-deep-links)).
+  The Home banner's Choose interests opens step 2 alone, where Continue saves and goes back.
+- **Invite link while logged out:** sign in or sign up first (there is no guest view), then the session page. After a sign-up, onboarding comes first. Without Tikum installed, the link opens the Play Store, and the person taps the link again after installing ([architecture.md § Invite links and deep links](architecture.md#invite-links-and-deep-links)).
 
 ## Cards and rows
 

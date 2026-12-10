@@ -37,7 +37,7 @@ Every request goes through `TikumApi` (`app/lib/core/api/tikum_api.dart`). Which
 
 Known gaps in live mode. Note these as "known gap", not as bugs:
 
-- In a build without `GOOGLE_WEB_CLIENT_ID`, Continue with Google shows an "isn't available yet" message.
+- In a build without `GOOGLE_WEB_CLIENT_ID`, Sign in with Google shows an "isn't available yet" message.
 - Rejecting a request, unblocking, unfriending and declining a message request have no Undo, because the API can't reverse them. Unsending a message still has Undo.
 
 ## Get the app running
@@ -55,7 +55,7 @@ There are two ways. Ask the team which one to use.
 | Location search shows nothing | Place search needs a real `GOOGLE_MAPS_API_KEY` in `api/.env`. Without one, `/places/*` fails on purpose. Ask for the key or note it as "not testable". |
 | The location picker shows a drawing instead of a map | The map needs `MAPS_API_KEY`: in `app/env.json` for web, in `app/android/local.properties` for Android. Without it the drawing is expected. |
 | No push notifications | Push works on Android only, and the API needs `FIREBASE_SERVICE_ACCOUNT`. Allow notifications when Android 13+ asks. Without it, check the in-app Notifications screen instead. |
-| Sign-up email never arrives | Local email confirmation is off, so you're signed in straight away. |
+| Sign-up code never arrives | Local email confirmation is off, so Create a password signs you in straight away, with no code page. On the deployed backend the code comes from the team's Gmail account, so check spam; Resend code works once a minute. |
 | Password reset email | Locally it lands in the mail testing UI (`http://127.0.0.1:54324`), not in a real inbox. The link has to open on the phone that asked for it: run `adb reverse tcp:54321 tcp:54321` and `adb reverse tcp:54324 tcp:54324`, then open `http://127.0.0.1:54324` in the phone's browser and tap the link there. On the deployed backend the email comes from the team's Gmail account, so check spam. |
 | The reset link opens a web page instead of the app | The local stack reads the allowed redirect (`tikum://auth-callback`) when it starts. Run `pnpm exec supabase stop`, then `pnpm exec supabase start`, and send a new link. |
 | You want a clean start | `pnpm exec supabase db reset` wipes the local database and reapplies the migrations and seed data. |
@@ -90,7 +90,7 @@ app/lib/
 │   ├── format.dart        Dates, money (Rp), distances
 │   └── widgets/           Shared widgets: buttons, inputs, cards, rows, chat bubbles, icons
 └── features/              One folder per area of the app
-    ├── auth/              Log in, sign up, reset password, choose interests
+    ├── auth/              Sign in (email first), reset password, onboarding
     ├── home/              Home tab
     ├── discover/          Discover tab, category pages, the filter sheet
     ├── sessions/          Create, edit, drafts, location picker, session page, Sessions tab
@@ -104,8 +104,8 @@ Screens by route, so a bug report can name the file:
 
 | Route | Screen | File |
 | --- | --- | --- |
-| `/login`, `/signup`, `/reset-password`, `/set-password` | Log in, Sign up, Reset password, Set new password | `features/auth/*_screen.dart` |
-| `/onboarding` | Onboarding: interests, location, notifications, display | `features/auth/onboarding_screen.dart` |
+| `/login`, `/reset-password`, `/set-password` | Sign in (email, then password, Create a password or the code), Reset password, Set new password | `features/auth/*_screen.dart` |
+| `/onboarding` | Onboarding: name and username, interests, location, notifications, display | `features/auth/onboarding_screen.dart` |
 | `/home` | Home tab | `features/home/home_screen.dart` |
 | `/discover`, `/discover/category/:slug` | Discover, category list | `features/discover/discover_screen.dart`, `category_screen.dart` |
 | `/create`, `/create/new`, `/create/location…` | Create session, drafts sheet, location picker | `features/sessions/create_session_screen.dart`, `drafts_sheet.dart`, `location_screens.dart` |
@@ -127,13 +127,15 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 ### 1. Sign-in and onboarding
 
-- [ ] Sign up with name, username, email and password. Onboarding follows: interests, location, notifications, display, each with Skip. No permission dialog appears until you pick Use my live location, or Continue on notifications with a toggle on.
-- [ ] On the location step, Set my area myself shows a search at once; pick a kecamatan, and it shows as Home area in Settings. On display, tapping a theme or text size changes the app at once.
-- [ ] A wrong password, an unknown email, a taken username and a weak password (under 8 characters, or without a letter and a number) each show a clear message, not a crash.
+- [ ] Type a new email and Continue: Create a password opens. Create one; on the deployed backend, Check your email takes the 6-digit code from the email. Onboarding follows: name and username, interests, location, notifications (Android 13+ only), display.
+- [ ] On the name page, the username follows what you type as the name until you edit it. A username someone has comes back with a free one filled in.
+- [ ] No permission dialog appears until you tap Allow location access or Turn on notifications. Deny location: the kecamatan search appears, and Continue waits for a pick. Deny notifications: a warning line and Continue. The picked kecamatan shows as Home area in Settings. On display, tapping a theme or text size changes the app at once.
+- [ ] Close the app on the interests page after the name page and open it again: onboarding opens again, without the name page.
+- [ ] A wrong password, a malformed email, a weak password (under 8 characters, or without a letter and a number), two different passwords and a wrong code each show a clear message, not a crash. An email that signed up with Google says "This account signs in with Google."
 - [ ] Log out (Settings), log back in: you land on Home with your data.
-- [ ] Log in → Forgot password? → your email → Send reset link: Log in shows "Reset link sent. Check your email." Open the email on the same phone ([Get the app running](#get-the-app-running), Password reset email) and tap the link: the app opens Set new password. A weak password is refused. A good one signs you in on Home, and it works after logging out and in again ([app-structure § Sign-in and onboarding](frontend/app-structure.md#sign-in-and-onboarding)).
+- [ ] Your email → Continue → Forgot password? (the email is filled in) → Send reset link: the password page shows "Reset link sent. Check your email." Open the email on the same phone ([Get the app running](#get-the-app-running), Password reset email) and tap the link: the app opens Set new password. A weak password is refused. A good one signs you in on Home, and it works after logging out and in again ([app-structure § Sign-in and onboarding](frontend/app-structure.md#sign-in-and-onboarding)).
 - [ ] Log out and tap the same reset link again: the app opens Reset password with "That link expired or was already used", and a new link can be sent from there.
-- [ ] Continue with Google opens the account picker and signs you in. Closing the picker does nothing. A first Google sign-in asks for a username on its own step (no Skip), then for interests.
+- [ ] Sign in with Google opens the account picker and signs you in. Closing the picker does nothing. A first Google sign-in opens onboarding with the Google name filled in.
 - [ ] Turn off Wi-Fi and data, then try to log in: a connection error appears, and the button works again afterwards.
 
 ### 2. Home and Discover
