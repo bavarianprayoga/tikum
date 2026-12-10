@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'image.dart';
+import 'motion_widgets.dart';
 
 enum TikumTagStyle { strong, neutral, category, alert, accent, outline }
 
@@ -75,6 +77,8 @@ class TikumTag extends StatelessWidget {
 
 enum TikumBadgeTone { accent, ink }
 
+/// Count pill. It scales in when it first appears (short, enter) and its
+/// number rolls when it changes ([TikumCountTicker]).
 class TikumBadge extends StatelessWidget {
   const TikumBadge(this.count, {super.key, this.tone = TikumBadgeTone.accent});
 
@@ -84,7 +88,8 @@ class TikumBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isAccent = tone == TikumBadgeTone.accent;
-    return ConstrainedBox(
+    final duration = TikumMotion.of(context, TikumMotion.short);
+    final badge = ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 20, minHeight: 18),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -93,15 +98,24 @@ class TikumBadge extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          child: Text(
+          child: TikumCountTicker(
             '$count',
-            textAlign: TextAlign.center,
             style: TikumText.body11Bold.copyWith(
               color: isAccent ? TikumColors.onColor : context.colors.onInk,
             ),
           ),
         ),
       ),
+    );
+    return TweenAnimationBuilder<double>(
+      // Only a change of `end` replays the animation, so rebuilds (a new
+      // count) don't pop the badge again.
+      tween: Tween(begin: duration == Duration.zero ? 1.0 : 0.0, end: 1.0),
+      duration: duration,
+      curve: TikumMotion.enter,
+      child: badge,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
     );
   }
 }

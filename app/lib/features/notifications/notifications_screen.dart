@@ -11,6 +11,7 @@ import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
+import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/profile_widgets.dart';
 import '../participants/participant_avatars.dart';
 import '../sessions/host_session_view.dart'
@@ -150,21 +151,21 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   /// DELETE /friends/{id}: the API can't restore a declined request, so
   /// there is no Undo.
-  void _declineFriend(TikumNotification n) {
+  Future<bool> _declineFriend(TikumNotification n) async {
     final requestId = n.refs.friendshipId;
-    if (requestId == null) return;
-    runWithToast(
+    if (requestId == null) return false;
+    return runWithToast(
       context,
       () => ref.read(socialActionsProvider).declineOrRemoveFriend(requestId),
       message: 'Friend request declined',
     );
   }
 
-  void _acceptFriend(TikumNotification n) {
+  Future<bool> _acceptFriend(TikumNotification n) async {
     final requestId = n.refs.friendshipId;
-    if (requestId == null) return;
+    if (requestId == null) return false;
     final name = n.actor?.firstName ?? n.title;
-    runWithToast(
+    return runWithToast(
       context,
       () => ref.read(socialActionsProvider).acceptFriend(requestId),
       message: 'You and $name are now friends',
@@ -372,10 +373,33 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ];
     }
     if (data.tab == 'sessions') {
+      // An answered card folds away when the refetch drops it, and the
+      // cards below close the gap.
       return [
-        ..._section('Needs your action', [
-          for (final n in data.needsAction) _actionCard(n),
-        ]),
+        TikumAnimatedColumn(
+          key: const ValueKey('needs-action'),
+          children: [
+            if (data.needsAction.isNotEmpty)
+              Column(
+                key: const ValueKey('needs-action-title'),
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 20),
+                  Semantics(
+                    header: true,
+                    child: Text('Needs your action', style: TikumText.title18),
+                  ),
+                ],
+              ),
+            for (final n in data.needsAction)
+              Padding(
+                key: ValueKey('needs-action-${n.id}'),
+                padding: const EdgeInsets.only(top: 10),
+                child: _actionCard(n),
+              ),
+          ],
+        ),
         ..._section('Earlier', [for (final n in data.items) _card(n)]),
       ];
     }

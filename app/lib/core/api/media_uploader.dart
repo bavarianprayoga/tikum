@@ -111,11 +111,27 @@ abstract interface class MediaUploader {
 /// where screens keep their bundled sample pictures.
 final mediaUploaderProvider = Provider<MediaUploader?>((ref) => null);
 
+/// Bytes of one file sent so far, out of [total].
+typedef UploadProgress = void Function(int sent, int total);
+
+/// A [MediaUploader] that reports how far an upload is. Separate from
+/// [MediaUploader] so uploaders without progress (and test fakes) keep
+/// working; the chat checks for it.
+abstract interface class ProgressMediaUploader implements MediaUploader {
+  /// [MediaUploader.upload], calling [onProgress] as the file goes up.
+  Future<String> uploadWithProgress(
+    PickedMedia media, {
+    required String purpose,
+    Map<String, String> fields = const {},
+    UploadProgress? onProgress,
+  });
+}
+
 const _videoExtensions = {'mp4', 'm4v', 'mov', '3gp', 'webm', 'mkv'};
 
 /// [MediaUploader] on `image_picker`, `v_video_compressor` and
 /// `supabase_flutter`.
-class LiveMediaUploader implements MediaUploader {
+class LiveMediaUploader implements ProgressMediaUploader {
   LiveMediaUploader(this._ref) {
     // The package writes to app files dirs, which Android never clears:
     // this removes what a run that ended before [discard] left there.
@@ -283,6 +299,14 @@ class LiveMediaUploader implements MediaUploader {
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
+  }) => uploadWithProgress(media, purpose: purpose, fields: fields);
+
+  @override
+  Future<String> uploadWithProgress(
+    PickedMedia media, {
+    required String purpose,
+    Map<String, String> fields = const {},
+    UploadProgress? onProgress,
   }) async {
     final json = asJson(
       await _ref
@@ -304,6 +328,9 @@ class LiveMediaUploader implements MediaUploader {
     final token = json['token'] as String;
     switch (media) {
       case PickedImage(:final bytes, :final contentType):
+        // The Storage client reports no progress: a photo counts at its
+        // start and its end.
+        onProgress?.call(0, bytes.length);
         try {
           await Supabase.instance.client.storage
               .from(bucket)
@@ -320,8 +347,9 @@ class LiveMediaUploader implements MediaUploader {
             detail: e.message,
           );
         }
+        onProgress?.call(bytes.length, bytes.length);
       case PickedVideo():
-        await _uploadFile(bucket, path, token, File(media.path));
+        await _uploadFile(bucket, path, token, File(media.path), onProgress);
     }
     return path;
   }
@@ -333,15 +361,20 @@ class LiveMediaUploader implements MediaUploader {
     String bucket,
     String path,
     String token,
-    File file,
-  ) async {
+    File file, [
+    UploadProgress? onProgress,
+  ]) async {
     final client = Supabase.instance.client;
     final session = client.auth.currentSession;
+    final length = await file.length();
     try {
       await Dio(videoUploadOptions).put<void>(
         '${client.storage.url}/object/upload/sign/$bucket/$path',
         queryParameters: {'token': token},
         data: file.openRead(),
+        onSendProgress: onProgress == null
+            ? null
+            : (sent, total) => onProgress(sent, total > 0 ? total : length),
         options: Options(
           headers: {
             ...client.storage.headers,
@@ -349,7 +382,7 @@ class LiveMediaUploader implements MediaUploader {
             if (session != null)
               'Authorization': 'Bearer ${session.accessToken}',
             'content-type': 'video/mp4',
-            'content-length': await file.length(),
+            'content-length': length,
             'x-upsert': 'false',
           },
         ),

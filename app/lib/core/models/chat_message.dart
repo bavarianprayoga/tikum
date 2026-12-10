@@ -19,6 +19,7 @@ class ChatMessage {
     this.subject,
     this.status,
     this.isMine = false,
+    this.pending = false,
   });
 
   /// [meId], the signed-in user, decides [isMine].
@@ -76,6 +77,9 @@ class ChatMessage {
   /// Sent by the current user.
   final bool isMine;
 
+  /// Shown on Send, before the server has confirmed it (never from JSON).
+  final bool pending;
+
   bool get isSystem => kind == 'system';
   bool get isUnsent => unsentAt != null;
   bool get isRead => status == 'read';
@@ -123,6 +127,7 @@ class ChatMessage {
     subject: subject,
     status: status,
     isMine: isMine,
+    pending: pending,
   );
 
   Json toJson() => {

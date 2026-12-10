@@ -11,6 +11,8 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/motion_widgets.dart';
+import '../../core/widgets/profile_widgets.dart' show TikumAnswerButtons;
 import '../../core/widgets/rows.dart';
 import '../chats/chat_navigation.dart';
 import '../participants/participant_avatars.dart';
@@ -75,21 +77,21 @@ List<Widget> friendsListChildren(
 
   // DELETE /friends/{id}. The API can't bring a declined request back, so
   // there is no Undo.
-  void decline(Friendship r) => runWithToast(
+  Future<bool> decline(Friendship r) => runWithToast(
     context,
     () => ref.read(socialActionsProvider).declineOrRemoveFriend(r.id),
     message: 'Friend request declined',
   );
 
-  void accept(Friendship r) => runWithToast(
+  Future<bool> accept(Friendship r) => runWithToast(
     context,
     () => ref.read(socialActionsProvider).acceptFriend(r.id),
     message: 'You and ${r.user.firstName} are now friends',
   );
 
   final friendsAsync = ref.watch(friendsListProvider);
-  final allRequests =
-      ref.watch(friendRequestsProvider).value ?? const <Friendship>[];
+  final requestsAsync = ref.watch(friendRequestsProvider);
+  final allRequests = requestsAsync.value ?? const <Friendship>[];
   final requests = [
     for (final r in allRequests)
       if (matches(r.user.name, r.user.username)) r,
@@ -105,39 +107,42 @@ List<Widget> friendsListChildren(
   final searching = userSearchQuery(query) != null;
 
   final children = <Widget>[
-    if (requests.isNotEmpty) ...[
-      const SizedBox(height: 20),
-      TikumSectionTitle('Friend requests · ${requests.length}'),
-      const SizedBox(height: 4),
-      for (final r in requests)
-        TappableRow(
-          key: ValueKey('friend-request-${r.id}'),
-          onTap: () => openUserProfile(context, r.user.id),
-          child: TikumUserRow(
-            initials: r.user.initials,
-            avatarColor: avatarColorFor(r.user.id),
-            name: r.user.name,
-            subtitle: '@${r.user.username}',
-            trailing: Row(
+    // An answered request shows "Friends ✓" / "Declined ×", then folds
+    // away. Built once the requests have loaded (so they don't grow in),
+    // and anew per search, so filtering doesn't hold rows on screen.
+    if (requestsAsync.value != null)
+      TikumAnimatedColumn(
+        key: ValueKey('friend-requests-${query.trim()}'),
+        removeHold: TikumAnswerButtons.confirmHold,
+        children: [
+          if (requests.isNotEmpty)
+            Column(
+              key: const ValueKey('friend-requests-title'),
               mainAxisSize: MainAxisSize.min,
-              spacing: 8,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                RowButton(
-                  label: 'Decline',
-                  maxWidth: 90,
-                  onPressed: () => decline(r),
-                ),
-                RowButton(
-                  label: 'Accept',
-                  variant: TikumButtonVariant.primary,
-                  maxWidth: 90,
-                  onPressed: () => accept(r),
-                ),
+                const SizedBox(height: 20),
+                TikumSectionTitle('Friend requests · ${requests.length}'),
+                const SizedBox(height: 4),
               ],
             ),
-          ),
-        ),
-    ],
+          for (final r in requests)
+            TappableRow(
+              key: ValueKey('friend-request-${r.id}'),
+              onTap: () => openUserProfile(context, r.user.id),
+              child: TikumUserRow(
+                initials: r.user.initials,
+                avatarColor: avatarColorFor(r.user.id),
+                name: r.user.name,
+                subtitle: '@${r.user.username}',
+                trailing: TikumAnswerButtons(
+                  onDecline: () => decline(r),
+                  onAccept: () => accept(r),
+                ),
+              ),
+            ),
+        ],
+      ),
     // While searching, the section only shows when a friend matches.
     if (!searching || shown == null || shown.isNotEmpty) ...[
       const SizedBox(height: 20),

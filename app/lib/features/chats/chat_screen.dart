@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +18,7 @@ import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/motion_widgets.dart';
 import '../participants/participant_avatars.dart';
 import '../users/report_sheet.dart';
 
@@ -82,6 +84,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// the message is sent.
   final List<PickedMedia> _devicePicked = [];
   bool _sending = false;
+
+  /// While device media uploads: the uploaded fraction (0–1) and the
+  /// composer hint ("Uploading 1 of 2…"). Null otherwise.
+  double? _uploadProgress;
+  String? _uploadLabel;
+
+  /// Message ids loaded when the chat opened. Rows for any other id (sent
+  /// here or arriving) rise in, and fold away if their send fails.
+  Set<String>? _initialIds;
+
+  /// Pending messages this screen has shown; a failed one it never showed
+  /// (left over from an earlier visit) isn't shown at all.
+  final Set<String> _shownPending = {};
+
+  /// Pending messages whose send failed, folding away.
+  Set<String> _failed = const {};
 
   /// A picked video is being compressed; Send waits for it.
   bool _compressing = false;
@@ -173,13 +191,68 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       final messageId = _retryId ??= ChatActions.newMessageId();
       final uploader = ref.read(mediaUploaderProvider);
       if (uploader != null) {
-        Future<String> upload(PickedMedia media) async =>
-            _uploaded[media] ??= await uploader.upload(
-              media,
-              purpose: 'chat_media',
-              fields: {'chat_room_id': widget.chatId, 'message_id': messageId},
+        // Every file to upload; a video's poster is a file of its own.
+        final files = [
+          for (final m in device)
+            ...switch (m) {
+              PickedImage() => <PickedMedia>[m],
+              PickedVideo() => <PickedMedia>[m, m.thumbnail],
+            },
+        ];
+        int size(PickedMedia m) => math.max(1, switch (m) {
+          PickedImage(:final bytes) => bytes.length,
+          PickedVideo(:final sizeBytes) => sizeBytes,
+        });
+        final total = files.fold(0, (sum, m) => sum + size(m));
+        // A retry counts the files already uploaded as done.
+        var done = files
+            .where(_uploaded.containsKey)
+            .fold(0, (sum, m) => sum + size(m));
+        final showProgress = files.any((m) => !_uploaded.containsKey(m));
+        void report(double sending) {
+          if (!mounted || !showProgress) return;
+          final value = ((done + sending) / total).clamp(0.0, 1.0);
+          final shown = _uploadProgress;
+          if (shown != null && (value - shown).abs() < 0.01 && value < 1) {
+            return;
+          }
+          setState(() => _uploadProgress = value);
+        }
+
+        Future<String> upload(PickedMedia media) async {
+          final stored = _uploaded[media];
+          if (stored != null) return stored;
+          final fields = {
+            'chat_room_id': widget.chatId,
+            'message_id': messageId,
+          };
+          final path = uploader is ProgressMediaUploader
+              ? await uploader.uploadWithProgress(
+                  media,
+                  purpose: 'chat_media',
+                  fields: fields,
+                  onProgress: (sent, of) =>
+                      report(of > 0 ? size(media) * sent / of : 0),
+                )
+              : await uploader.upload(
+                  media,
+                  purpose: 'chat_media',
+                  fields: fields,
+                );
+          _uploaded[media] = path;
+          done += size(media);
+          report(0);
+          return path;
+        }
+
+        report(0);
+        for (var i = 0; i < device.length; i++) {
+          final media = device[i];
+          if (showProgress && mounted) {
+            setState(
+              () => _uploadLabel = 'Uploading ${i + 1} of ${device.length}…',
             );
-        for (final media in device) {
+          }
           items.add(switch (media) {
             PickedImage() => NewAttachment.photo(await upload(media)),
             // Each video's poster frame goes into the same message folder.
@@ -190,6 +263,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               width: media.width,
               height: media.height,
             ),
+          });
+        }
+        // Uploaded: the bar fades out while the message is posted.
+        if (mounted && _uploadProgress != null) {
+          setState(() {
+            _uploadProgress = null;
+            _uploadLabel = null;
           });
         }
       }
@@ -220,7 +300,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (mounted) showTikumToast(context, e.message);
     } finally {
       // Any other error (e.g. a file that can't be read) unlocks Send too.
-      if (mounted && _sending) setState(() => _sending = false);
+      if (mounted && (_sending || _uploadProgress != null)) {
+        setState(() {
+          _sending = false;
+          _uploadProgress = null;
+          _uploadLabel = null;
+        });
+      }
       // Closed meanwhile, sent or not: dispose left this send's videos here.
       // Still open, a failed send keeps them in the tray for the retry.
       if (!mounted) device.forEach(_discard);
@@ -653,23 +739,53 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  /// Forgets a failed pending message. After the frame: a fold that takes
+  /// no time (reduced motion) ends during a build, where providers can't
+  /// change.
+  void _dropPending(String id) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(pendingMessagesProvider(widget.chatId).notifier).remove(id);
+      }
+    });
+  }
+
   Widget _message(ChatRoom room, ChatMessage m) {
-    if (m.isSystem) return TikumSystemMessage(m.text, key: ValueKey(m.id));
-    final media = [for (final a in m.attachments) _attachmentItem(a)];
-    return TikumChatBubble(
-      key: ValueKey(m.id),
-      isMe: m.isMine,
-      senderName: m.isMine || room.isDirect ? null : m.sender.firstName,
-      text: m.hasText ? m.text : null,
-      time: timeLabel(m.sentAt),
-      status: m.isMine ? m.statusLabel : null,
-      initials: m.sender.initials,
-      avatarColor: avatarColorFor(m.sender.id),
-      media: media,
-      onMediaTap: media.isEmpty
-          ? null
-          : (i) => context.push('/chat/${widget.chatId}/media/${m.id}/$i'),
-      onLongPress: () => _openMessageSheet(room, m),
+    final key = ValueKey(m.id);
+    final isNew = !(_initialIds?.contains(m.id) ?? true);
+    final Widget row;
+    if (m.isSystem) {
+      row = TikumSystemMessage(m.text, key: isNew ? null : key);
+    } else {
+      final media = [for (final a in m.attachments) _attachmentItem(a)];
+      row = TikumChatBubble(
+        key: isNew ? null : key,
+        isMe: m.isMine,
+        senderName: m.isMine || room.isDirect ? null : m.sender.firstName,
+        text: m.hasText ? m.text : null,
+        time: timeLabel(m.sentAt),
+        status: m.isMine ? m.statusLabel : null,
+        initials: m.sender.initials,
+        avatarColor: avatarColorFor(m.sender.id),
+        media: media,
+        pending: m.pending,
+        onMediaTap: media.isEmpty || m.pending
+            ? null
+            : (i) => context.push('/chat/${widget.chatId}/media/${m.id}/$i'),
+        // Nothing to copy or unsend before the server has it.
+        onLongPress: m.pending ? null : () => _openMessageSheet(room, m),
+      );
+    }
+    if (!isNew) return row;
+    // Sent here or just arrived: rises in. The same wrapper stays from
+    // pending to confirmed, so the bubble isn't rebuilt; a failed send
+    // folds it away.
+    final failed = _failed.contains(m.id);
+    return TikumCollapsible(
+      key: key,
+      collapsed: failed,
+      onEnd: failed ? () => _dropPending(m.id) : null,
+      child: TikumStaggeredFadeIn(index: 0, child: row),
     );
   }
 
@@ -717,9 +833,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final messagesAsync = ref.watch(chatMessagesProvider(widget.chatId));
     final meId = ref.watch(meProvider).value?.id ?? '';
     final room = roomAsync.value;
-    final messages = messagesAsync.value
-        ?.where((m) => !_unsending.contains(m.id))
-        .toList();
+    final loaded = messagesAsync.value;
+    final pending = ref.watch(pendingMessagesProvider(widget.chatId));
+    List<ChatMessage>? messages;
+    if (loaded != null) {
+      final ids = {for (final m in loaded) m.id};
+      _initialIds ??= ids;
+      final failed = <String>{};
+      messages = [
+        for (final m in loaded)
+          if (!_unsending.contains(m.id)) m,
+      ];
+      for (final p in pending) {
+        final id = p.message.id;
+        if (ids.contains(id) || _unsending.contains(id)) continue;
+        if (p.failed) {
+          // Failed before this screen showed it: nothing to fold.
+          if (!_shownPending.contains(id)) {
+            _dropPending(id);
+            continue;
+          }
+          failed.add(id);
+        } else {
+          _shownPending.add(id);
+        }
+        messages.add(p.message);
+      }
+      _failed = failed;
+    }
 
     final Widget body;
     if (room != null && messages != null) {
@@ -788,6 +929,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ? null
                   : _openPicker,
               maxAttachments: maxAttachmentsPerMessage,
+              uploadProgress: _uploadProgress,
+              uploadLabel: _uploadLabel,
             ),
         ],
       ),

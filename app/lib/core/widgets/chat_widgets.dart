@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'buttons.dart';
 import 'icon.dart';
@@ -80,6 +81,8 @@ class _IconTap extends StatelessWidget {
 }
 
 /// 42px filled circle inside a 48x48 tap target. onTap null = 40% opacity.
+/// [busy] shows a spinner instead of the icon, at full opacity, and takes
+/// no taps.
 class _CircleButton extends StatelessWidget {
   const _CircleButton({
     required this.label,
@@ -88,6 +91,7 @@ class _CircleButton extends StatelessWidget {
     required this.fill,
     required this.iconColor,
     required this.onTap,
+    this.busy = false,
   });
 
   final String label;
@@ -96,21 +100,23 @@ class _CircleButton extends StatelessWidget {
   final Color fill;
   final Color iconColor;
   final VoidCallback? onTap;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onTap != null;
+    final tap = busy ? null : onTap;
+    final enabled = tap != null;
     return Semantics(
       button: true,
       enabled: enabled,
       label: label,
-      onTap: onTap,
+      onTap: tap,
       excludeSemantics: true,
       child: Opacity(
-        opacity: enabled ? 1 : 0.4,
+        opacity: enabled || busy ? 1 : 0.4,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onTap,
+          onTap: tap,
           child: SizedBox(
             width: 48,
             height: 48,
@@ -120,12 +126,35 @@ class _CircleButton extends StatelessWidget {
                 shape: const CircleBorder(),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: onTap,
+                  onTap: tap,
                   child: SizedBox(
                     width: 42,
                     height: 42,
                     child: Center(
-                      child: TikumIcon(icon, size: iconSize, color: iconColor),
+                      child: AnimatedSwitcher(
+                        duration: TikumMotion.fadeOf(
+                          context,
+                          TikumMotion.short,
+                        ),
+                        child: busy
+                            ? SizedBox(
+                                key: const ValueKey('busy'),
+                                width: iconSize,
+                                height: iconSize,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: iconColor,
+                                ),
+                              )
+                            : KeyedSubtree(
+                                key: const ValueKey('icon'),
+                                child: TikumIcon(
+                                  icon,
+                                  size: iconSize,
+                                  color: iconColor,
+                                ),
+                              ),
+                      ),
                     ),
                   ),
                 ),
@@ -526,6 +555,7 @@ class TikumChatBubble extends StatelessWidget {
     this.media = const [],
     this.onMediaTap,
     this.onLongPress,
+    this.pending = false,
   });
 
   final bool isMe;
@@ -538,6 +568,10 @@ class TikumChatBubble extends StatelessWidget {
   final List<TikumMediaItem> media;
   final ValueChanged<int>? onMediaTap;
   final VoidCallback? onLongPress;
+
+  /// My message before the server confirmed it: 60% opacity and a
+  /// "Sending…" caption in place of the time.
+  final bool pending;
 
   static const double _mediaWidth = 232;
   static const _bubbleRadius = BorderRadius.all(Radius.circular(16));
@@ -686,18 +720,32 @@ class TikumChatBubble extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                bubble,
-                const SizedBox(height: 3),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(time, style: meta),
-                    if (status != null) ...[
-                      const SizedBox(width: 4),
-                      Text(status!, style: meta),
-                    ],
-                  ],
+                AnimatedOpacity(
+                  opacity: pending ? 0.6 : 1,
+                  duration: TikumMotion.fadeOf(context, TikumMotion.short),
+                  curve: TikumMotion.enter,
+                  child: bubble,
                 ),
+                const SizedBox(height: 3),
+                if (pending)
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    label: 'Sending',
+                    excludeSemantics: true,
+                    child: Text('Sending…', style: meta),
+                  )
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(time, style: meta),
+                      if (status != null) ...[
+                        const SizedBox(width: 4),
+                        Text(status!, style: meta),
+                      ],
+                    ],
+                  ),
               ],
             ),
           );
@@ -1021,6 +1069,8 @@ class TikumComposer extends StatelessWidget {
     this.preparing = false,
     this.readOnly = false,
     this.readOnlyLabel = 'Archived chat · read-only',
+    this.uploadProgress,
+    this.uploadLabel,
   });
 
   final TextEditingController? controller;
@@ -1034,6 +1084,13 @@ class TikumComposer extends StatelessWidget {
   final bool preparing;
   final bool readOnly;
   final String readOnlyLabel;
+
+  /// Null when nothing is uploading; else the uploaded fraction (0–1),
+  /// shown as a 2px bar along the top, with Send busy.
+  final double? uploadProgress;
+
+  /// The field's hint while uploading, e.g. "Uploading 1 of 2…".
+  final String? uploadLabel;
 
   static final _noText = ValueNotifier<TextEditingValue>(
     TextEditingValue.empty,
@@ -1088,7 +1145,8 @@ class TikumComposer extends StatelessWidget {
 
   Widget _editor(BuildContext context) {
     final colors = context.colors;
-    final hint = attachments.isEmpty ? 'Message' : 'Add a caption';
+    final hint =
+        uploadLabel ?? (attachments.isEmpty ? 'Message' : 'Add a caption');
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1156,6 +1214,7 @@ class TikumComposer extends StatelessWidget {
                   fill: colors.ink,
                   iconColor: colors.onInk,
                   onTap: canSend ? onSend : null,
+                  busy: uploadProgress != null,
                 );
               },
             ),
@@ -1165,26 +1224,64 @@ class TikumComposer extends StatelessWidget {
     );
   }
 
+  /// The 2px upload bar. It stays in the tree and fades, so it leaves
+  /// smoothly when the upload ends.
+  Widget _progressBar(BuildContext context) {
+    final uploading = uploadProgress != null;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        excluding: !uploading,
+        child: AnimatedOpacity(
+          key: const ValueKey('composer-upload-progress'),
+          opacity: uploading ? 1 : 0,
+          duration: TikumMotion.fadeOf(context, TikumMotion.short),
+          curve: uploading ? TikumMotion.enter : TikumMotion.exit,
+          child: LinearProgressIndicator(
+            value: uploadProgress ?? 1,
+            minHeight: 2,
+            color: TikumColors.accent,
+            backgroundColor: const Color(0x00000000),
+            semanticsLabel: 'Uploading',
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final inset = MediaQuery.of(context).padding.bottom;
     final bottom = inset + 12 > 28 ? inset + 12 : 28.0;
 
+    final content = DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: context.colors.border)),
+      ),
+      // The 48px tap boxes add 3px around the 42px circles, so the editor
+      // padding is 3px smaller than the Figma 10,16,28,16.
+      child: Padding(
+        padding: readOnly
+            ? EdgeInsets.fromLTRB(16, 10, 16, bottom)
+            : EdgeInsets.fromLTRB(13, 7, 13, bottom - 3),
+        child: readOnly ? _readOnlyLine(context) : _editor(context),
+      ),
+    );
+
     return Material(
       color: context.colors.surface,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: context.colors.border)),
-        ),
-        // The 48px tap boxes add 3px around the 42px circles, so the editor
-        // padding is 3px smaller than the Figma 10,16,28,16.
-        child: Padding(
-          padding: readOnly
-              ? EdgeInsets.fromLTRB(16, 10, 16, bottom)
-              : EdgeInsets.fromLTRB(13, 7, 13, bottom - 3),
-          child: readOnly ? _readOnlyLine(context) : _editor(context),
-        ),
-      ),
+      child: readOnly
+          ? content
+          : Stack(
+              children: [
+                content,
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: _progressBar(context),
+                ),
+              ],
+            ),
     );
   }
 }

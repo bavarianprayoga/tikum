@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart'
     show SharedPreferencesWithCache;
 
 import 'api/tikum_api.dart';
-import 'clock.dart' show jakartaIso;
+import 'clock.dart' show jakartaIso, tikumNow;
 import 'format.dart' show dateParam, textScaleFor;
 import 'location.dart';
 import 'models/models.dart';
@@ -825,6 +825,68 @@ final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
   ];
 });
 
+/// A message of mine shown from the moment Send is tapped until the
+/// refreshed [chatMessagesProvider] has it (motion #13).
+class PendingMessage {
+  const PendingMessage(this.message, {this.failed = false});
+
+  /// [ChatMessage.pending] until the server confirms it; it keeps the id
+  /// the message is sent with, so the bubble turns into the real one.
+  final ChatMessage message;
+
+  /// The send failed: the chat folds the bubble away, then drops it.
+  final bool failed;
+}
+
+/// The [PendingMessage]s of one chat, in the order they were sent.
+class PendingMessagesNotifier extends Notifier<List<PendingMessage>> {
+  PendingMessagesNotifier(this.chatId);
+
+  final String chatId;
+
+  @override
+  List<PendingMessage> build() => const [];
+
+  /// Adds [p], or replaces the entry with its id (a retry).
+  void put(PendingMessage p) {
+    final id = p.message.id;
+    state = [
+      for (final e in state)
+        if (e.message.id != id) e,
+      p,
+    ];
+  }
+
+  /// The server's [message] in place of the pending one with its id.
+  void confirm(ChatMessage message) =>
+      _replace(message.id, (_) => PendingMessage(message));
+
+  void fail(String id) =>
+      _replace(id, (e) => PendingMessage(e.message, failed: true));
+
+  void remove(String id) {
+    if (!ref.mounted || !state.any((e) => e.message.id == id)) return;
+    state = [
+      for (final e in state)
+        if (e.message.id != id) e,
+    ];
+  }
+
+  void _replace(String id, PendingMessage Function(PendingMessage) change) {
+    if (!ref.mounted) return;
+    state = [for (final e in state) e.message.id == id ? change(e) : e];
+  }
+}
+
+/// Messages sent from this device that [chatMessagesProvider] may not have
+/// yet. The chat shows the ones whose id it doesn't have.
+final pendingMessagesProvider =
+    NotifierProvider.family<
+      PendingMessagesNotifier,
+      List<PendingMessage>,
+      String
+    >(PendingMessagesNotifier.new);
+
 /// For the Inbox tab dot: chats with unread messages (muted ones left out)
 /// plus pending message requests.
 final unreadChatsCountProvider = FutureProvider<int>((ref) async {
@@ -850,6 +912,10 @@ class ChatActions {
   /// POST /chats/{id}/messages {id, content, attachments}. [text] is the
   /// message or the caption. A retry with the same [messageId] returns the
   /// stored message instead of a duplicate.
+  ///
+  /// A text-only message shows at once as a [PendingMessage] under its id;
+  /// it becomes the confirmed message on success and is marked failed
+  /// (the chat folds it away) when the call throws.
   Future<ChatMessage> send(
     String chatId,
     String text, [
@@ -857,18 +923,61 @@ class ChatActions {
     String? messageId,
   ]) async {
     final content = text.trim();
-    final json = await _api.post(
-      '/chats/$chatId/messages',
-      body: {
-        'id': messageId ?? newMessageId(),
-        if (content.isNotEmpty) 'content': content,
-        if (attachments.isNotEmpty)
-          'attachments': [for (final a in attachments) a.toJson()],
-      },
-    );
+    final id = messageId ?? newMessageId();
+    // Media bubbles wait for the server: their uploaded paths aren't
+    // displayable until it signs them.
+    final pending = content.isNotEmpty && attachments.isEmpty
+        ? _ref.read(pendingMessagesProvider(chatId).notifier)
+        : null;
+    if (pending != null) {
+      final me = _ref.read(meProvider).value;
+      pending.put(
+        PendingMessage(
+          ChatMessage(
+            id: id,
+            chatRoomId: chatId,
+            sender: ProfileSummary(
+              id: me?.id ?? '',
+              name: me?.name ?? '',
+              username: me?.username ?? '',
+              photoUrl: me?.photoUrl,
+            ),
+            sentAt: tikumNow(),
+            content: content,
+            isMine: true,
+            pending: true,
+          ),
+        ),
+      );
+    }
+    final Object? json;
+    try {
+      json = await _api.post(
+        '/chats/$chatId/messages',
+        body: {
+          'id': id,
+          if (content.isNotEmpty) 'content': content,
+          if (attachments.isNotEmpty)
+            'attachments': [for (final a in attachments) a.toJson()],
+        },
+      );
+    } catch (_) {
+      pending?.fail(id);
+      rethrow;
+    }
     _refresh(chatId);
     final meId = _ref.read(meProvider).value?.id;
-    return ChatMessage.fromJson(asJson(json), meId: meId);
+    final message = ChatMessage.fromJson(asJson(json), meId: meId);
+    if (pending != null) {
+      pending.confirm(message.withStatus('sent'));
+      void drop(Object? _) => pending.remove(id);
+      // Dropped once the reloaded messages have it.
+      _ref
+          .read(chatMessagesProvider(chatId).future)
+          .then(drop, onError: drop)
+          .ignore();
+    }
+    return message;
   }
 
   /// POST /chats/{id}/read (call when the chat is opened).

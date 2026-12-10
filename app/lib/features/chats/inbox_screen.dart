@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/models/models.dart' show ChatRoom;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
@@ -12,6 +13,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/motion_widgets.dart';
 import '../participants/participant_avatars.dart';
 import '../users/friends_screen.dart';
 
@@ -42,6 +44,16 @@ class InboxScreen extends ConsumerStatefulWidget {
 
 class _InboxScreenState extends ConsumerState<InboxScreen> {
   String _query = '';
+  final _scroll = ScrollController();
+
+  /// Whether the last switch went from Messages to Friends.
+  bool _forward = true;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   bool _matches(String text) =>
       text.toLowerCase().contains(_query.trim().toLowerCase());
@@ -190,16 +202,23 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     List<ChatRoom> requests,
     String meId,
   ) {
-    final top = [
-      if (requests.isNotEmpty) ...[
-        _requestsRow(requests),
-        const SizedBox(height: 8),
+    // The "Message requests" row grows in when requests arrive and folds
+    // away when the last one is handled.
+    final top = TikumAnimatedColumn(
+      key: const ValueKey('message-requests'),
+      children: [
+        if (requests.isNotEmpty)
+          Padding(
+            key: const ValueKey('message-requests-row'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _requestsRow(requests),
+          ),
       ],
-    ];
+    );
     final chats = async.value;
     if (chats == null) {
       return [
-        ...top,
+        top,
         if (async.hasError)
           const TikumEmptyState(
             icon: TikumIcons.alert,
@@ -218,7 +237,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final archived = shown.where((c) => c.isArchived).toList();
     if (shown.isEmpty) {
       return [
-        ...top,
+        top,
         TikumEmptyState(
           icon: TikumIcons.chat,
           title: _query.trim().isEmpty
@@ -230,9 +249,22 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         ),
       ];
     }
+    // A chat whose new message moves it up slides to its new place; one
+    // that leaves the list folds away.
+    Widget rows(String key, List<ChatRoom> list) => TikumAnimatedColumn(
+      key: ValueKey(key),
+      children: [
+        for (final c in list)
+          Padding(
+            key: ValueKey('chat-slot-${c.id}'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _row(c, meId),
+          ),
+      ],
+    );
     return [
-      ...top,
-      for (final c in active) ...[_row(c, meId), const SizedBox(height: 8)],
+      top,
+      rows('active-chats', active),
       if (archived.isNotEmpty) ...[
         const SizedBox(height: 12),
         Semantics(
@@ -240,9 +272,58 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           child: Text('Archived', style: TikumText.title18),
         ),
         const SizedBox(height: 8),
-        for (final c in archived) ...[_row(c, meId), const SizedBox(height: 8)],
       ],
+      rows('archived-chats', archived),
     ];
+  }
+
+  /// One side of the switch: the Messages list or [friendsListChildren].
+  Widget _side(int segment, List<Widget> children) => Column(
+    key: ValueKey(segment),
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: children,
+  );
+
+  /// The new side comes in from the tapped side: both sides move 8% of the
+  /// width away from it while they crossfade. The old side takes no taps
+  /// and is hidden from screen readers while it leaves.
+  Widget _switcher(int segment, Widget child) {
+    return AnimatedSwitcher(
+      duration: TikumMotion.of(context, TikumMotion.medium),
+      reverseDuration: TikumMotion.exitOf(context, TikumMotion.medium),
+      switchInCurve: TikumMotion.enter,
+      // The leaving side runs its animation backwards.
+      switchOutCurve: TikumMotion.exit.flipped,
+      // Both sides start at the top, so the new side doesn't jump when the
+      // old one is taller.
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        fit: StackFit.passthrough,
+        children: [...previous, ?current],
+      ),
+      transitionBuilder: (child, animation) {
+        final entering = child.key == ValueKey(segment);
+        final dx = entering == _forward ? 0.08 : -0.08;
+        return IgnorePointer(
+          ignoring: !entering,
+          child: ExcludeSemantics(
+            excluding: !entering,
+            child: FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: Offset(dx, 0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+      child: child,
+    );
   }
 
   @override
@@ -254,8 +335,16 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         ref.watch(friendRequestsProvider).value?.length ?? 0;
     final segment = ref.watch(socialSegmentProvider);
     final onMessages = segment == 0;
-    // The search field is new per side, so its text goes with the switch.
-    ref.listen(socialSegmentProvider, (_, _) => setState(() => _query = ''));
+    // The search field is new per side, so its text goes with the switch;
+    // the list starts again at the top.
+    ref.listen(socialSegmentProvider, (previous, next) {
+      setState(() {
+        _query = '';
+        _forward = next > (previous ?? 0);
+      });
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    });
+    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
 
     // Pull to refresh (architecture.md § Data freshness).
     return RefreshIndicator(
@@ -268,34 +357,42 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         return ref.refresh(chatsProvider.future);
       },
       child: ListView(
+        controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           Row(
             children: [
               Expanded(
-                child: TikumSearchField(
-                  // A new field per side, so the other side's text doesn't carry.
-                  key: ValueKey(segment),
-                  hint: onMessages
-                      ? 'Search chats'
-                      : 'Search friends and people',
-                  onChanged: (value) => setState(() => _query = value),
+                child: AnimatedSwitcher(
+                  duration: fade,
+                  child: TikumSearchField(
+                    // A new field per side, so the other side's text doesn't carry.
+                    key: ValueKey(segment),
+                    hint: onMessages
+                        ? 'Search chats'
+                        : 'Search friends and people',
+                    onChanged: (value) => setState(() => _query = value),
+                  ),
                 ),
               ),
               const SizedBox(width: 4),
-              if (onMessages)
-                TikumIconButton(
-                  icon: TikumIcons.compose,
-                  semanticLabel: 'New message',
-                  onPressed: () => context.push('/new-message'),
-                )
-              else
-                TikumIconButton(
-                  icon: TikumIcons.userPlus,
-                  semanticLabel: 'Add friends',
-                  onPressed: () => context.push('/friends/add'),
-                ),
+              AnimatedSwitcher(
+                duration: fade,
+                child: onMessages
+                    ? TikumIconButton(
+                        key: const ValueKey('compose'),
+                        icon: TikumIcons.compose,
+                        semanticLabel: 'New message',
+                        onPressed: () => context.push('/new-message'),
+                      )
+                    : TikumIconButton(
+                        key: const ValueKey('add-friends'),
+                        icon: TikumIcons.userPlus,
+                        semanticLabel: 'Add friends',
+                        onPressed: () => context.push('/friends/add'),
+                      ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -305,11 +402,15 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             badges: [null, friendRequestCount > 0 ? friendRequestCount : null],
             onChanged: ref.read(socialSegmentProvider.notifier).select,
           ),
-          if (onMessages) ...[
-            const SizedBox(height: 12),
-            ..._messages(chats, requests, meId),
-          ] else
-            ...friendsListChildren(context, ref, _query),
+          _switcher(
+            segment,
+            onMessages
+                ? _side(segment, [
+                    const SizedBox(height: 12),
+                    ..._messages(chats, requests, meId),
+                  ])
+                : _side(segment, friendsListChildren(context, ref, _query)),
+          ),
         ],
       ),
     );
