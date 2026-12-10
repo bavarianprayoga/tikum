@@ -1295,7 +1295,8 @@ class TikumPinnedSession extends StatelessWidget {
 // Composer
 // ---------------------------------------------------------------------------
 
-/// Message composer. Includes bottom safe-area padding. Send is enabled when
+/// Message composer. Includes bottom safe-area padding, which gives way to
+/// the keyboard (10 above and below the field while it's open). Send is enabled when
 /// the [controller] has text or [attachments] is not empty, and at most
 /// [maxAttachments] items are attached. [readOnly] shows the lock line instead.
 class TikumComposer extends StatelessWidget {
@@ -1506,10 +1507,21 @@ class TikumComposer extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final inset = MediaQuery.of(context).padding.bottom;
-    final bottom = inset + 12 > 28 ? inset + 12 : 28.0;
+  Widget build(BuildContext context) => _BottomInsets(
+    builder: (context, systemBar, keyboard) =>
+        _build(context, _bottomSpace(systemBar, keyboard)),
+  );
 
+  /// The space under the field: 28, or the system bar plus 12, with the
+  /// keyboard closed. As the keyboard rises it takes that space until 10
+  /// are left, the same as above the field, so the field holds still
+  /// until the keyboard reaches it and then rides on it.
+  static double _bottomSpace(double systemBar, double keyboard) {
+    final rest = systemBar + 12 > 28 ? systemBar + 12 : 28.0;
+    return rest - keyboard > 10 ? rest - keyboard : 10.0;
+  }
+
+  Widget _build(BuildContext context, double bottom) {
     final content = DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: context.colors.border)),
@@ -1541,6 +1553,61 @@ class TikumComposer extends StatelessWidget {
             ),
     );
   }
+}
+
+/// The system bar under the app and the on-screen keyboard, in logical
+/// pixels, for [builder]. A resizing Scaffold takes the keyboard out of
+/// its body's MediaQuery and shrinks the system bar by it, so both are read
+/// from the view, again on each metrics change.
+class _BottomInsets extends StatefulWidget {
+  const _BottomInsets({required this.builder});
+
+  final Widget Function(BuildContext context, double systemBar, double keyboard)
+  builder;
+
+  @override
+  State<_BottomInsets> createState() => _BottomInsetsState();
+}
+
+class _BottomInsetsState extends State<_BottomInsets>
+    with WidgetsBindingObserver {
+  var _systemBar = 0.0, _keyboard = 0.0;
+
+  void _read() {
+    final view = View.of(context);
+    _systemBar = view.viewPadding.bottom / view.devicePixelRatio;
+    _keyboard = view.viewInsets.bottom / view.devicePixelRatio;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _read();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final before = (_systemBar, _keyboard);
+    _read();
+    if ((_systemBar, _keyboard) != before) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _systemBar, _keyboard);
 }
 
 /// 64x64 attachment preview with a remove button at the top-right.
