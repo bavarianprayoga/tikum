@@ -101,7 +101,8 @@ class ChatScreen extends ConsumerStatefulWidget {
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends ConsumerState<ChatScreen> {
+class _ChatScreenState extends ConsumerState<ChatScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _text = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final List<NewAttachment> _picked = [];
@@ -179,6 +180,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    WidgetsBinding.instance.addObserver(this);
     _uploader = ref.read(mediaUploaderProvider);
     _actions = ref.read(chatActionsProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -192,6 +194,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
+  /// The keyboard's height at the last metrics change.
+  double _keyboard = 0;
+
+  /// Closing the keyboard (Back) ends typing: the field lets go of the
+  /// focus, so a sheet closing later doesn't bring the keyboard back.
+  @override
+  void didChangeMetrics() {
+    final keyboard = View.of(context).viewInsets.bottom;
+    if (_keyboard > 0 && keyboard == 0 && _focus.hasFocus) _focus.unfocus();
+    _keyboard = keyboard;
+  }
+
   /// POST /chats/{id}/read, which also reloads the room and its messages.
   void _markRead() => ref
       .read(chatActionsProvider)
@@ -200,6 +214,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _unwatch?.call();
     // Leaving the chat sends the unsends still waiting.
     for (final id in _unsending) {

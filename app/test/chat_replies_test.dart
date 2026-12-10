@@ -96,6 +96,24 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 2));
   });
 
+  testWidgets('closing the keyboard lets go of the field, so a sheet '
+      "doesn't bring the keyboard back", (tester) async {
+    await _pumpChat(tester, 'c-dm-tika');
+    await tester.drag(find.text(_tikaAsks), const Offset(90, 0));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.focusNode?.hasFocus, isTrue);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 800);
+    await tester.pump();
+    expect(field.focusNode?.hasFocus, isTrue);
+    tester.view.resetViewInsets();
+    await tester.pump();
+
+    expect(field.focusNode?.hasFocus, isFalse);
+    expect(find.text('Replying to Tika'), findsOneWidget);
+  });
+
   testWidgets('Reply in the message sheet quotes it; the close button '
       'drops it', (tester) async {
     await _pumpChat(tester, 'c-dm-tika');
