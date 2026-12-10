@@ -558,7 +558,9 @@ describe('Chats (e2e)', () => {
           last_message: {
             id: expect.any(String),
             sender_id: sender.id,
+            sender_name: 'Kevin',
             event: null,
+            subject_name: null,
             content: 'Saw you at badminton.',
             media_types: [],
             sent_at: expect.any(String),
@@ -705,7 +707,9 @@ describe('Chats (e2e)', () => {
         request_status: null,
         last_message: expect.objectContaining({
           sender_id: caller.id,
+          sender_name: 'Bima',
           event: 'group_created',
+          subject_name: null,
           content: null,
         }),
       });
@@ -792,9 +796,9 @@ describe('Chats (e2e)', () => {
     });
 
     it('adds friends with one member_added line each, skips members, and stops at 50', async () => {
-      const caller = await onboarded();
+      const caller = await onboarded('Bima Sakti');
       const member = await onboarded();
-      const newcomer = await onboarded();
+      const newcomer = await onboarded('Sari');
       const stranger = await onboarded();
       for (const f of [member, newcomer]) await befriend(caller, f);
       const room = await group(caller, [member]);
@@ -824,9 +828,12 @@ describe('Chats (e2e)', () => {
       // The member_added line is now the room's last message.
       const after = await list(member);
       expect(after.items.map((r) => r.id)).toEqual([room.id, pair.id]);
+      // With the names, for the Inbox's "Bima added Sari to the group".
       expect(after.items[0].last_message).toMatchObject({
         sender_id: caller.id,
+        sender_name: 'Bima Sakti',
         event: 'member_added',
+        subject_name: 'Sari',
         content: null,
       });
 
@@ -846,7 +853,7 @@ describe('Chats (e2e)', () => {
         kind: 'system',
         event: 'member_added',
         content: null,
-        sender: summary(newcomer, false),
+        sender: summary(newcomer, false, 'Sari'),
         subject: summary(stranger, false),
         attachments: [],
       });

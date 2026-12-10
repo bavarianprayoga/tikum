@@ -202,6 +202,18 @@ export class ChatQuery {
               't.content',
               't.sent_at',
               't.unsent_at',
+              // For the Inbox line of a system message: "Bima joined the
+              // session". Null once the profile is gone.
+              sql<
+                string | null
+              >`(select u.name from profiles u where u.id = t.sender_id)`.as(
+                'sender_name',
+              ),
+              sql<
+                string | null
+              >`(select u.name from profiles u where u.id = t.subject_id)`.as(
+                'subject_name',
+              ),
               sql<string[]>`array(
                 select a.media_type from message_attachments a
                 where a.message_id = t.id
@@ -231,6 +243,8 @@ export class ChatQuery {
         'lm.sent_at as last_message_sent_at',
         'lm.unsent_at as last_message_unsent_at',
         'lm.media_types as last_message_media_types',
+        'lm.sender_name as last_message_sender_name',
+        'lm.subject_name as last_message_subject_name',
         // Cursor key with the columns' full microsecond precision.
         sql<string>`to_char(coalesce(lm.sent_at, r.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
           'sort_key',

@@ -1366,9 +1366,14 @@ void main() {
       );
     });
 
-    // D2 = B: my own system events say "You", others' stay unnamed.
-    test('system event previews say "You" for my own events', () {
-      String preview(String senderId, String event) => ChatRoom(
+    // My own system events say "You", others' name the sender's first name.
+    test('system event previews say "You" or the first name', () {
+      String preview(
+        String senderId,
+        String event, {
+        String? sender,
+        String? subject,
+      }) => ChatRoom(
         id: 'c-test',
         type: 'session',
         createdAt: DateTime.utc(2025, 11, 14),
@@ -1376,6 +1381,8 @@ void main() {
         lastMessage: MessagePreview(
           id: 'm-test',
           senderId: senderId,
+          senderName: sender,
+          subjectName: subject,
           sentAt: DateTime.utc(2025, 11, 14),
           event: event,
         ),
@@ -1384,12 +1391,40 @@ void main() {
       expect(preview(me, 'joined_session'), 'You joined the session');
       expect(preview(me, 'left_session'), 'You left the session');
       expect(preview(me, 'group_created'), 'You created the group');
-      expect(preview(me, 'member_added'), 'You added someone');
+      expect(
+        preview(me, 'member_added', subject: 'Sari Wulandari'),
+        'You added Sari',
+      );
       expect(preview(me, 'rescheduled'), 'You rescheduled the session');
       expect(preview(me, 'cancelled'), 'You cancelled the session');
-      expect(preview('u-raka', 'joined_session'), 'Someone joined the session');
-      expect(preview('u-raka', 'member_added'), 'Someone was added');
-      expect(preview('u-raka', 'cancelled'), 'Session cancelled');
+      const raka = 'Raka Pratama';
+      expect(
+        preview('u-raka', 'joined_session', sender: raka),
+        'Raka joined the session',
+      );
+      expect(
+        preview('u-raka', 'left_session', sender: raka),
+        'Raka left the session',
+      );
+      expect(
+        preview('u-raka', 'member_added', sender: raka, subject: 'Sari W'),
+        'Raka added Sari to the group',
+      );
+      expect(preview('u-raka', 'cancelled', sender: raka), 'Session cancelled');
+      // A deleted profile has no name.
+      expect(preview('u-gone', 'joined_session'), 'Someone joined the session');
+    });
+
+    test('the Inbox names who joined from the sample backend', () async {
+      final rooms = [...await chats(), ...await chats('archived')];
+      final withEvent = rooms
+          .where((r) => r.lastMessage?.event != null)
+          .toList();
+      expect(withEvent, isNotEmpty);
+      for (final room in withEvent) {
+        expect(room.lastMessage!.senderName, isNotNull, reason: room.id);
+        expect(room.preview, isNot(startsWith('Someone')), reason: room.id);
+      }
     });
 
     test('Board Game Night messages match the Figma chat', () async {

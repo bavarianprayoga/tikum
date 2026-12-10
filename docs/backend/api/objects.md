@@ -391,7 +391,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `is_archived` | boolean | Read-only. Session chats of cancelled or rescheduled sessions. |
 | `is_muted` | boolean | The caller's `chat_members.is_muted`. |
 | `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`, all of them when it's `null`. System messages don't count; unsent text messages do. |
-| `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". |
+| `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `sender_name` and `subject_name` are the `profiles.name` of the sender and of the subject (the added person of `member_added`), so the Inbox can write "Bima joined the session"; `null` when there is none or the profile is gone. `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". |
 
 `GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id:
 

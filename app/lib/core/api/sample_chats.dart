@@ -257,10 +257,13 @@ class _ChatStore {
   _Row _previewJson(_Row m) {
     final unsent = m['unsent_at'] != null;
     final isSystem = m['kind'] == 'system';
+    final subject = _subjectId(m);
     return {
       'id': m['id'],
       'sender_id': m['sender_id'],
+      'sender_name': _b._summaryJson(m['sender_id'] as String)['name'],
       'event': _event(m),
+      'subject_name': subject == null ? null : _b._summaryJson(subject)['name'],
       'content': isSystem || unsent ? null : m['content'],
       'media_types': unsent
           ? const <String>[]

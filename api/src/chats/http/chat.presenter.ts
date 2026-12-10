@@ -52,7 +52,9 @@ export const chatRoomSchema = z
       .strictObject({
         id: z.uuid(),
         sender_id: z.uuid(),
+        sender_name: z.string().nullable(),
         event: z.string().nullable(),
+        subject_name: z.string().nullable(),
         content: z.string().nullable(),
         media_types: z.array(mediaTypeSchema),
         sent_at: timestampSchema,
@@ -137,7 +139,9 @@ export function presentChatRoom(
         : {
             id: room.last_message_id,
             sender_id: room.last_message_sender_id!,
+            sender_name: room.last_message_sender_name,
             event: room.last_message_event,
+            subject_name: room.last_message_subject_name,
             content: room.last_message_content,
             media_types: room.last_message_media_types! as MediaType[],
             sent_at: iso(room.last_message_sent_at!),

@@ -103,7 +103,7 @@ Maps show the Google logo. The area can only be changed to one of the 6 nearest 
 - **Message requests** (opened from that row): messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
 - **Friends:** friend requests (Decline, Accept), then all friends with their next session and a chat button. From two characters, the search also lists People: everyone else who matches by username or name (GET /users), each with Add, Requested or Accept, as on Add friends. The friend count on Profile opens the same list as a page of its own, so Back returns to Profile.
 - A media message without a caption is previewed as "Photo", "Video" or "N items".
-- A system message is previewed without names: "You joined the session" for the user's own, "Someone joined the session" for others.
+- A system message is previewed with the first name from `last_message.sender_name`: "You joined the session" for the user's own, "Bima joined the session" for others, "Bima added Sari to the group" with `subject_name`. "Someone" stands in when the profile is gone.
 
 Data: [chats.md](../backend/api/chats.md).
 
