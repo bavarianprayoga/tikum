@@ -902,4 +902,26 @@ describe('PgBossJobScheduler', () => {
       { cron: '0 3 * * *', timezone: 'Asia/Jakarta' },
     ]);
   });
+
+  // Without NOTIFY the delivery workers poll every 0.5 s, which was most of
+  // the hosted project's egress (jobs.md § Setup).
+  it('wakes the queues whose jobs run at once by NOTIFY, on queues created before it too', async () => {
+    await sql`
+      update pgboss.queue set notify = false
+      where name in ('notification-delivery', 'chat-message-push', 'storage-orphans')
+    `.execute(db);
+    // pg-boss has started, so this only creates and updates the queues again.
+    await jobs.onModuleInit();
+    const { rows } = await sql<{ name: string; notify: boolean }>`
+      select name, notify from pgboss.queue
+      where name in ('notification-delivery', 'chat-message-push', 'storage-orphans', 'session-start')
+      order by name
+    `.execute(db);
+    expect(rows).toEqual([
+      { name: 'chat-message-push', notify: true },
+      { name: 'notification-delivery', notify: true },
+      { name: 'session-start', notify: false },
+      { name: 'storage-orphans', notify: true },
+    ]);
+  });
 });
