@@ -35,7 +35,8 @@ class TikumMediaItem {
   final String imagePath;
 
   /// A photo, or a video's poster frame, picked on the device and not
-  /// uploaded yet (the composer tray); shown instead of [imagePath].
+  /// uploaded yet (the composer tray, a message still on its way); shown
+  /// instead of [imagePath].
   final Uint8List? bytes;
   final bool isVideo;
 
@@ -510,9 +511,10 @@ class TikumMediaThumb extends StatelessWidget {
 
 /// One message. Others: 28px avatar, optional [senderName] (session/group
 /// chats), Surface muted bubble, time. Me: right-aligned Ink bubble with time
-/// and [status] ("✓✓ Read" / "✓ Sent"). [media]: one item 232x180, two side
-/// by side 114x152, more as a 2-column grid. Bubbles are at most 70% of the
-/// parent width.
+/// and [status] ("✓✓ Read" / "✓ Sent", or "Sending…" / "Not sent" while it
+/// isn't stored, the latter in Alert with [alertStatus]). [media]: one item
+/// 232x180, two side by side 114x152, more as a 2-column grid. Bubbles are
+/// at most 70% of the parent width.
 class TikumChatBubble extends StatelessWidget {
   const TikumChatBubble({
     super.key,
@@ -521,10 +523,12 @@ class TikumChatBubble extends StatelessWidget {
     this.text,
     required this.time,
     this.status,
+    this.alertStatus = false,
     this.initials = '',
     this.avatarColor,
     this.media = const [],
     this.onMediaTap,
+    this.onTap,
     this.onLongPress,
   });
 
@@ -533,11 +537,12 @@ class TikumChatBubble extends StatelessWidget {
   final String? text;
   final String time;
   final String? status;
+  final bool alertStatus;
   final String initials;
   final Color? avatarColor;
   final List<TikumMediaItem> media;
   final ValueChanged<int>? onMediaTap;
-  final VoidCallback? onLongPress;
+  final VoidCallback? onTap, onLongPress;
 
   static const double _mediaWidth = 232;
   static const _bubbleRadius = BorderRadius.all(Radius.circular(16));
@@ -562,6 +567,7 @@ class TikumChatBubble extends StatelessWidget {
           children: [
             TikumMediaThumb(
               imagePath: item.imagePath,
+              bytes: item.bytes,
               isVideo: item.isVideo,
               durationLabel: item.durationLabel,
               width: width,
@@ -663,7 +669,7 @@ class TikumChatBubble extends StatelessWidget {
       color: fill,
       borderRadius: _bubbleRadius,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(onLongPress: onLongPress, child: inner),
+      child: InkWell(onTap: onTap, onLongPress: onLongPress, child: inner),
     );
   }
 
@@ -694,7 +700,12 @@ class TikumChatBubble extends StatelessWidget {
                     Text(time, style: meta),
                     if (status != null) ...[
                       const SizedBox(width: 4),
-                      Text(status!, style: meta),
+                      Text(
+                        status!,
+                        style: alertStatus
+                            ? meta.copyWith(color: TikumColors.alert)
+                            : meta,
+                      ),
                     ],
                   ],
                 ),

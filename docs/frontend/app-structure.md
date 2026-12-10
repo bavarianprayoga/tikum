@@ -167,6 +167,7 @@ Data: [participation.md](../backend/api/participation.md).
 
 - One chat per session. A cancelled or rescheduled session's chat is archived: read-only, with its photos and videos still openable.
 - **Photos and videos** (direct, group and session chats): the attach button left of the message field opens a sheet with Take photo or video (then Take photo or Record video) and Choose photos or videos (the system photo picker, so Tikum never reads the whole gallery). Picked items appear in a tray above the field, where each can be removed or more added, and the field becomes an optional caption. Up to 10 items per message, photos and videos mixed. Videos are MP4 of up to 1 minute: a longer one is refused, and the rest are compressed in the tray, which shows a spinner meanwhile. A video still over 50 MB is refused. In the chat, the media sits in the bubble with the caption below it; videos show their poster frame, a play button and their length. Tapping opens a full-screen viewer, which plays videos, with Save, plus Report for other people's media.
+- **Sending:** a message shows at once as Sending… and the field clears, so the next one can be written right away. Messages go out in the order written. One that fails shows Not sent: tap it to Send again or Delete message.
 - **Message options:** Copy text; Report message on other people's messages.
 - **Chat options:** Report and Block. Direct messages also have View profile and Mute conversation.
 
