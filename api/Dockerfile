@@ -22,6 +22,8 @@ WORKDIR /app
 COPY --from=build /deploy/package.json ./
 COPY --from=build /deploy/node_modules ./node_modules
 COPY --from=build /repo/api/dist ./dist
+# Category photos for the invite page's link preview (app.controller.ts).
+COPY --from=build /repo/api/assets ./assets
 USER node
 EXPOSE 3000
 # GET /v1/health checks the database too (conventions.md § Health check).

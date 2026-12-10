@@ -18,7 +18,7 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle('Tikum API')
     .setDescription(
-      'Contract and rules: docs/backend/api. Every route except GET /v1/health, POST /v1/accounts/lookup and the invite link page GET /s/{id} needs a Supabase access token.',
+      'Contract and rules: docs/backend/api. Every route except GET /v1/health, POST /v1/accounts/lookup, the invite link page GET /s/{id} and its images GET /s/category/{file} needs a Supabase access token.',
     )
     .setVersion('1')
     .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' })
@@ -29,9 +29,9 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
 
 /** Application setup shared by `main.ts` and the end-to-end tests. */
 export function setupApp(app: INestApplication): void {
-  // The invite link page lives at the root (app.controller.ts), so the links
-  // stay short.
-  app.setGlobalPrefix('v1', { exclude: ['s/:id'] });
+  // The invite link page and its preview images live at the root
+  // (app.controller.ts), so the links stay short.
+  app.setGlobalPrefix('v1', { exclude: ['s/:id', 's/category/:file'] });
   app.enableShutdownHooks();
   // Tailscale Funnel puts the client's address in X-Forwarded-For, and
   // Docker's port mapping connects from a private address. Trusting the

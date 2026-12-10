@@ -66,6 +66,38 @@
         ]
       }
     },
+    "/s/category/{file}": {
+      "get": {
+        "operationId": "AppController_categoryImage",
+        "parameters": [
+          {
+            "name": "file",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "automotive.jpg",
+                "creative_learning.jpg",
+                "entertainment.jpg",
+                "food_drinks.jpg",
+                "games.jpg",
+                "others.jpg",
+                "sports.jpg"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The JPEG photo"
+          }
+        },
+        "tags": [
+          "App"
+        ]
+      }
+    },
     "/v1/uploads": {
       "post": {
         "operationId": "UploadsController_create",
@@ -4523,7 +4555,7 @@
   },
   "info": {
     "title": "Tikum API",
-    "description": "Contract and rules: docs/backend/api. Every route except GET /v1/health, POST /v1/accounts/lookup and the invite link page GET /s/{id} needs a Supabase access token.",
+    "description": "Contract and rules: docs/backend/api. Every route except GET /v1/health, POST /v1/accounts/lookup, the invite link page GET /s/{id} and its images GET /s/category/{file} needs a Supabase access token.",
     "version": "1",
     "contact": {}
   },

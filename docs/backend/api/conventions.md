@@ -215,9 +215,12 @@ No authentication. `200 {"status":"ok"}` when the process is up and a `select 1`
 
 ```http
 GET /s/{id}
+GET /s/category/{file}
 ```
 
-Outside `/v1`, so invite links stay short (`https://<API host>/s/<session id>`), and no authentication: the page shows nothing about the session. `id` must be a UUID (`400 VALIDATION_FAILED` otherwise). `200 text/html` with an "Open in Tikum" button that opens the session in the app (`intent://app/s/{id}#Intent;scheme=tikum;package=com.tikum.tikum;end`); Chrome opens the Play Store listing when the app isn't installed ([frontend/architecture.md § Invite links and deep links](../../frontend/architecture.md#invite-links-and-deep-links)).
+Outside `/v1`, so invite links stay short (`https://<API host>/s/<session id>`), and no authentication. `id` must be a UUID (`400 VALIDATION_FAILED` otherwise). `200 text/html` with an "Open in Tikum" button that opens the session in the app (`intent://app/s/{id}#Intent;scheme=tikum;package=com.tikum.tikum;end`); Chrome opens the Play Store listing when the app isn't installed ([frontend/architecture.md § Invite links and deep links](../../frontend/architecture.md#invite-links-and-deep-links)).
+
+**Link preview.** For a session that isn't a draft, the page shows its name, start and venue ("Sat 12 Dec, 12:00 · hachi grill", in Asia/Jakarta) and its cover. Open Graph tags (`og:title`, `og:description`, `og:image`, `og:url`) give the same to chat apps such as WhatsApp, which draw a preview card from them. This is what the app's share text already says, so the public page reveals nothing more. The image is the cover's public Storage URL. Without a cover it's the category photo at `GET /s/category/{slug}.jpg`, which the API serves from `api/assets/categories` (1200 px wide, under 300 KB, the size WhatsApp loads), cached for a day. Absolute URLs use the address the request came to (`X-Forwarded-Proto` and `X-Forwarded-Host` from Tailscale Funnel). An unknown id or a draft gets the page without a preview.
 
 ## OpenAPI
 

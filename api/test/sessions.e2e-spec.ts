@@ -2569,4 +2569,62 @@ describe('Sessions (e2e)', () => {
       });
     });
   });
+
+  describe('GET /s/:id (invite page)', () => {
+    const page = (id: string) =>
+      request(app.getHttpServer())
+        .get(`/s/${id}`)
+        .set('X-Forwarded-Proto', 'https')
+        .set('X-Forwarded-Host', 'tikum.example:10000')
+        .expect(200)
+        .then((res) => res.text);
+
+    it('gives link previews the name, start, venue and category photo', async () => {
+      const host = await onboarded();
+      const session = await create(host, {
+        name: 'Badminton <Doubles>',
+        start_time: '2027-01-09T12:00:00+07:00',
+        end_time: '2027-01-09T14:00:00+07:00',
+      });
+
+      const html = await page(session.id);
+
+      expect(html).toContain(
+        '<meta property="og:title" content="Badminton &lt;Doubles&gt;">',
+      );
+      expect(html).toContain(
+        '<meta property="og:description" content="Sat 9 Jan, 12:00 · GOR Bintaro">',
+      );
+      expect(html).toContain(
+        '<meta property="og:image" content="https://tikum.example:10000/s/category/sports.jpg">',
+      );
+      expect(html).toContain(
+        `<meta property="og:url" content="https://tikum.example:10000/s/${session.id}">`,
+      );
+    });
+
+    it('shows the cover photo when the session has one', async () => {
+      const host = await onboarded();
+      const session = await create(host);
+      const path = await uploadCover(host, session.id);
+      await as(host)
+        .patch(`/v1/sessions/${session.id}`, { cover_photo_path: path })
+        .expect(200);
+
+      expect(await page(session.id)).toContain(
+        `<meta property="og:image" content="${SUPABASE_URL}/storage/v1/object/public/session-covers/${path}">`,
+      );
+    });
+
+    it('names no session for a draft', async () => {
+      const host = await onboarded();
+      const draft = await create(host, { status: 'draft' });
+
+      const html = await page(draft.id);
+
+      expect(html).not.toContain('og:');
+      expect(html).not.toContain('Badminton Doubles');
+      expect(html).toContain('Someone shared a Tikum session with you');
+    });
+  });
 });

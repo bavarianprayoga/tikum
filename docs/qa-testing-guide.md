@@ -187,6 +187,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 - [ ] Session chat: with the chat open on both devices, messages arrive on the other one without refreshing.
 - [ ] Send several messages quickly: each shows at once as Sending… and they arrive on the other device in the order written. With mobile data and Wi-Fi off, a message shows Not sent. Turn them back on, tap it and Send again: it arrives once.
+- [ ] Links: send a session's invite link (Share or Copy link on the session page) and a web address. Both are underlined. The invite link has the session card under it, and tapping the link or the card opens the session in the app. The web address opens in the browser ([app-structure § Chat](frontend/app-structure.md#chat)).
 - [ ] A message from a non-friend shows up under the Message requests row at the top of Social, with Accept, Delete and Block.
 - [ ] Photos and videos: up to 10 items per message, a caption under the media, and the full-screen viewer with Save ([app-structure § Chat](frontend/app-structure.md#chat)).
 - [ ] Send a video of up to 1 minute, recorded or chosen. A longer one is refused. The tray shows a spinner while it's compressed, then its poster and length. In the chat, tapping it opens the viewer, which plays it.

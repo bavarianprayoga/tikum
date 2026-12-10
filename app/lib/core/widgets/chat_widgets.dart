@@ -1,9 +1,18 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui show BoxHeightStyle;
 
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
+import 'package:flutter/rendering.dart'
+    show
+        BoxHitTestResult,
+        RenderObjectWithChildMixin,
+        RenderParagraph,
+        RenderProxyBox;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
+import '../links.dart';
 import '../motion.dart';
 import '../theme.dart';
 import 'buttons.dart';
@@ -565,6 +574,10 @@ class TikumMediaThumb extends StatelessWidget {
 /// [alertStatus] while it isn't stored; [pending] shows "Sending…" instead).
 /// [media]: one item 232x180, two side by side 114x152, more as a 2-column
 /// grid. Bubbles are at most 70% of the parent width.
+///
+/// With [onLinkTap], web addresses in [text] are underlined and open on a
+/// tap ([TikumLinkText]). [linkPreview] (a session card for an invite link)
+/// sits under the bubble, at most as wide as a bubble can be.
 class TikumChatBubble extends StatelessWidget {
   const TikumChatBubble({
     super.key,
@@ -582,6 +595,8 @@ class TikumChatBubble extends StatelessWidget {
     this.onLongPress,
     this.pending = false,
     this.mediaHeroId,
+    this.onLinkTap,
+    this.linkPreview,
   });
 
   final bool isMe;
@@ -603,6 +618,9 @@ class TikumChatBubble extends StatelessWidget {
   /// The message's id: its photos fly into the media viewer under
   /// [chatMediaHeroTag]. Null = no Hero (e.g. a pending message).
   final String? mediaHeroId;
+
+  final ValueChanged<Uri>? onLinkTap;
+  final Widget? linkPreview;
 
   static const double _mediaWidth = 232;
   static const _bubbleRadius = BorderRadius.all(Radius.circular(16));
@@ -705,7 +723,7 @@ class TikumChatBubble extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          child: Text(text ?? '', style: textStyle),
+          child: TikumLinkText(text ?? '', style: textStyle, onTap: onLinkTap),
         ),
       );
     } else {
@@ -722,7 +740,11 @@ class TikumChatBubble extends StatelessWidget {
               if (_hasText)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 7, 8, 5),
-                  child: Text(text!, style: textStyle),
+                  child: TikumLinkText(
+                    text!,
+                    style: textStyle,
+                    onTap: onLinkTap,
+                  ),
                 ),
             ],
           ),
@@ -749,6 +771,15 @@ class TikumChatBubble extends StatelessWidget {
         final maxBubble = math.max(0.0, math.min(width * 0.7, available));
         final bubble = _bubble(context, maxBubble);
         final meta = _meta10(context);
+        final preview = linkPreview == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxBubble),
+                  child: linkPreview,
+                ),
+              );
 
         if (isMe) {
           return Align(
@@ -763,6 +794,7 @@ class TikumChatBubble extends StatelessWidget {
                   curve: TikumMotion.enter,
                   child: bubble,
                 ),
+                ?preview,
                 const SizedBox(height: 3),
                 if (pending)
                   Semantics(
@@ -816,6 +848,7 @@ class TikumChatBubble extends StatelessWidget {
                     const SizedBox(height: 3),
                   ],
                   bubble,
+                  ?preview,
                   const SizedBox(height: 3),
                   Text(time, style: meta),
                 ],
@@ -825,6 +858,174 @@ class TikumChatBubble extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// [text] in [style], with each web address in it ([findLinks]) underlined
+/// and passed to [onTap] when tapped. A long press still reaches the bubble
+/// (the message sheet). Without [onTap] it's plain text.
+class TikumLinkText extends StatefulWidget {
+  const TikumLinkText(this.text, {super.key, required this.style, this.onTap});
+
+  final String text;
+  final TextStyle style;
+  final ValueChanged<Uri>? onTap;
+
+  @override
+  State<TikumLinkText> createState() => _TikumLinkTextState();
+}
+
+class _TikumLinkTextState extends State<TikumLinkText> {
+  static const _linkStyle = TextStyle(decoration: TextDecoration.underline);
+
+  final _recognizers = <TapGestureRecognizer>[];
+
+  /// Null: no address in the text, or no [TikumLinkText.onTap].
+  List<InlineSpan>? _spans;
+
+  /// Where the addresses are in the text.
+  List<TextRange> _links = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _split();
+  }
+
+  @override
+  void didUpdateWidget(TikumLinkText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text ||
+        (oldWidget.onTap == null) != (widget.onTap == null)) {
+      _disposeRecognizers();
+      _split();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  void _disposeRecognizers() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  void _split() {
+    final text = widget.text;
+    final links = widget.onTap == null ? const <TextLink>[] : findLinks(text);
+    if (links.isEmpty) {
+      _spans = null;
+      return;
+    }
+    final spans = <InlineSpan>[];
+    var at = 0;
+    for (final link in links) {
+      if (link.start > at) {
+        spans.add(TextSpan(text: text.substring(at, link.start)));
+      }
+      final recognizer = TapGestureRecognizer()
+        ..onTap = () => widget.onTap?.call(link.uri);
+      _recognizers.add(recognizer);
+      spans.add(
+        TextSpan(
+          text: text.substring(link.start, link.end),
+          style: _linkStyle,
+          recognizer: recognizer,
+        ),
+      );
+      at = link.end;
+    }
+    if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
+    _spans = spans;
+    _links = [
+      for (final link in links) TextRange(start: link.start, end: link.end),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spans = _spans;
+    if (spans == null) return Text(widget.text, style: widget.style);
+    return _LineGapHit(
+      links: _links,
+      child: Text.rich(TextSpan(children: spans), style: widget.style),
+    );
+  }
+}
+
+/// Lets a tap in the space between two lines of a link reach it. Flutter
+/// hits a span only inside its glyphs, and a line height above 1 leaves
+/// a strip between lines that belongs to no glyph. A tap there inside a
+/// link's line is moved up or down onto the link's glyphs.
+class _LineGapHit extends SingleChildRenderObjectWidget {
+  const _LineGapHit({required this.links, required super.child});
+
+  final List<TextRange> links;
+
+  @override
+  _RenderLineGapHit createRenderObject(BuildContext context) =>
+      _RenderLineGapHit(links);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderLineGapHit renderObject,
+  ) {
+    renderObject.links = links;
+  }
+}
+
+class _RenderLineGapHit extends RenderProxyBox {
+  _RenderLineGapHit(this.links);
+
+  List<TextRange> links;
+
+  /// The paragraph under the wrappers [Text] may add (same geometry).
+  RenderParagraph? get _paragraph {
+    RenderObject? node = child;
+    while (node != null && node is! RenderParagraph) {
+      node = node is RenderObjectWithChildMixin<RenderBox> ? node.child : null;
+    }
+    return node as RenderParagraph?;
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final paragraph = _paragraph;
+    return super.hitTestChildren(
+      result,
+      position: paragraph == null ? position : _onGlyphs(paragraph, position),
+    );
+  }
+
+  Offset _onGlyphs(RenderParagraph paragraph, Offset position) {
+    for (final link in links) {
+      final selection = TextSelection(
+        baseOffset: link.start,
+        extentOffset: link.end,
+      );
+      final lines = paragraph.getBoxesForSelection(
+        selection,
+        boxHeightStyle: ui.BoxHeightStyle.includeLineSpacingMiddle,
+      );
+      for (final line in lines) {
+        final lineRect = line.toRect();
+        if (!lineRect.contains(position)) continue;
+        for (final glyphs in paragraph.getBoxesForSelection(selection)) {
+          final rect = glyphs.toRect();
+          if (rect.center.dy > lineRect.top &&
+              rect.center.dy < lineRect.bottom) {
+            return Offset(position.dx, rect.center.dy);
+          }
+        }
+      }
+    }
+    return position;
   }
 }
 
