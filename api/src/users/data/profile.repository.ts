@@ -87,6 +87,19 @@ export class ProfileRepository {
     }
   }
 
+  /** Which of [usernames] (lowercase) profiles already use. */
+  async takenUsernames(
+    db: Executor,
+    usernames: string[],
+  ): Promise<Set<string>> {
+    const rows = await db
+      .selectFrom('profiles')
+      .select(sql<string>`lower(username)`.as('username'))
+      .where(sql`lower(username)`, 'in', usernames)
+      .execute();
+    return new Set(rows.map((row) => row.username));
+  }
+
   /** Writes the profile row and replaces the interests. */
   async update(db: Executor, profile: Profile): Promise<void> {
     const state = profile.toState();

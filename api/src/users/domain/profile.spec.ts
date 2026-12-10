@@ -1,4 +1,4 @@
-import { acceptsMessagesFrom, Profile } from './profile.js';
+import { acceptsMessagesFrom, Profile, usernameCandidates } from './profile.js';
 
 const ID = '0c7f1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
 const OLD = `${ID}/5a1e7c2d-0b3f-4c8a-9d1e-2f3a4b5c6d7e.jpg`;
@@ -88,5 +88,20 @@ describe('acceptsMessagesFrom', () => {
         expect(
           acceptsMessagesFrom(permission, { isFriend, blocked: true }),
         ).toBe(false);
+  });
+});
+
+describe('usernameCandidates', () => {
+  it('adds 2, 3 and 4 digits, shortest first, and cuts the username to fit 30 characters', () => {
+    const lowest = usernameCandidates('rinaputri', () => 0);
+    expect(lowest).toEqual([
+      ...Array<string>(5).fill('rinaputri10'),
+      ...Array<string>(5).fill('rinaputri100'),
+      ...Array<string>(5).fill('rinaputri1000'),
+    ]);
+    const highest = usernameCandidates('a'.repeat(30), () => 0.9999);
+    expect(highest.slice(0, 1)).toEqual([`${'a'.repeat(28)}99`]);
+    expect(highest.at(-1)).toBe(`${'a'.repeat(26)}9999`);
+    expect(highest.every((c) => c.length === 30)).toBe(true);
   });
 });
