@@ -24,11 +24,14 @@ mkdir -p "$state"
 exec 9>"$state/lock"
 flock --nonblock 9 || exit 0
 
-# node and pnpm come from nvm on the server. nvm.sh doesn't run under -eu.
+# node comes from nvm on the server, pnpm from its standalone install in
+# PNPM_HOME, which only ~/.bashrc puts on PATH and systemd doesn't read.
+# nvm.sh doesn't run under -eu.
 set +eu
 # shellcheck disable=SC1091
 . "$HOME/.nvm/nvm.sh"
 set -eu
+export PATH="${PNPM_HOME:-$HOME/.local/share/pnpm}/bin:$PATH"
 
 # Unauthenticated: 60 requests an hour, the timer makes 30.
 sha=$(curl --fail --silent --show-error \
