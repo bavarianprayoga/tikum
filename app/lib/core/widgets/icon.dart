@@ -44,6 +44,7 @@ enum TikumIcons {
   lock('lock'),
   logout('logout'),
   mail('mail'),
+  minus('minus'),
   more('more'),
   pencil('pencil'),
   pin('pin'),

@@ -72,7 +72,7 @@ void main() {
   ) async {
     final transport = await _pumpEdit(tester, 's19');
 
-    await tester.enterText(_field('Description'), '   ');
+    await tester.enterText(_field('Description (optional)'), '   ');
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Save changes'));
     await tester.tap(find.text('Save changes'));
