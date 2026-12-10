@@ -10,6 +10,7 @@ import 'buttons.dart';
 import 'icon.dart';
 import 'image.dart';
 import 'labels.dart';
+import 'motion_widgets.dart';
 import 'ticket.dart';
 
 /// Media overlays (outside the token palette on purpose).
@@ -1130,11 +1131,16 @@ class TikumComposer extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
+          // A thumb fades in once, when it first joins the tray; a batch
+          // arrives one after another.
           for (var i = 0; i < attachments.length; i++)
-            _TrayThumb(
-              item: attachments[i],
+            TikumStaggeredFadeIn(
               index: i,
-              onRemove: onRemove == null ? null : () => onRemove!(i),
+              child: _TrayThumb(
+                item: attachments[i],
+                index: i,
+                onRemove: onRemove == null ? null : () => onRemove!(i),
+              ),
             ),
           if (preparing) const _PreparingTile(),
           if (onAddMore != null) _AddMoreTile(onTap: onAddMore!),
@@ -1151,10 +1157,19 @@ class TikumComposer extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (attachments.isNotEmpty || preparing) ...[
-          _tray(),
-          const SizedBox(height: 8),
-        ],
+        // The tray grows open upwards from the input row, so the field
+        // doesn't jump (motion #26).
+        TikumAnimatedSize(
+          duration: TikumMotion.of(context, TikumMotion.medium),
+          curve: TikumMotion.enter,
+          alignment: Alignment.bottomCenter,
+          child: attachments.isNotEmpty || preparing
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _tray(),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [

@@ -11,6 +11,7 @@ import '../../core/models/models.dart'
     show ChatMessage, ChatRoom, MessageAttachment, NewAttachment, Session;
 import '../../core/api/chat_live.dart';
 import '../../core/api/media_uploader.dart';
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
@@ -119,12 +120,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// close (chats.md: unsending is final, so Undo delays the request).
   final Set<String> _unsending = {};
 
+  /// Messages unsent on screen, folded away until the reloaded list drops
+  /// them; Undo or a failed DELETE opens them back (motion #26).
+  final Set<String> _hidden = {};
+
+  /// [_hidden] messages whose fold has finished; only an empty box is left.
+  final Set<String> _folded = {};
+
+  /// A message from someone else arrived while the list was scrolled up:
+  /// the "New messages ↓" pill shows (motion #24).
+  final ValueNotifier<bool> _newMessages = ValueNotifier(false);
+
+  /// Within this distance of the newest message the list counts as at the
+  /// bottom: arrivals don't show the pill, and scrolling here hides it.
+  static const _nearBottom = 200.0;
+
+  /// Farther than this, the pill jumps to the newest message.
+  static const _jumpDistance = 2000.0;
+
+  static const _pillKey = ValueKey('chat-new-messages-pill');
+
   /// Removes the Realtime channel of this chat (null on sample data).
   void Function()? _unwatch;
 
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_onScroll);
     _uploader = ref.read(mediaUploaderProvider);
     _actions = ref.read(chatActionsProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -157,6 +179,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (!_sending) _devicePicked.forEach(_discard);
     _text.dispose();
     _scroll.dispose();
+    _newMessages.dispose();
     super.dispose();
   }
 
@@ -164,14 +187,47 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      // The list is reversed: offset 0 is the newest message.
-      _scroll.animateTo(
-        0,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-      );
+      if (mounted) _toLatest();
     });
+  }
+
+  /// Scrolls to the newest message (long, enter); jumps when it is more
+  /// than [_jumpDistance] away or under reduced motion. Hides the pill.
+  void _toLatest() {
+    _newMessages.value = false;
+    if (!_scroll.hasClients) return;
+    // The list is reversed: offset 0 is the newest message.
+    final duration = TikumMotion.of(context, TikumMotion.long);
+    if (duration == Duration.zero || _scroll.offset > _jumpDistance) {
+      _scroll.jumpTo(0);
+    } else {
+      _scroll.animateTo(0, duration: duration, curve: TikumMotion.enter);
+    }
+  }
+
+  /// Reaching the bottom by hand hides the pill.
+  void _onScroll() {
+    if (_newMessages.value &&
+        _scroll.hasClients &&
+        _scroll.offset <= _nearBottom) {
+      _newMessages.value = false;
+    }
+  }
+
+  /// Shows the pill when [next] brings someone else's newest message while
+  /// the list is scrolled up.
+  void _onMessages(
+    AsyncValue<List<ChatMessage>>? previous,
+    AsyncValue<List<ChatMessage>> next,
+  ) {
+    final before = previous?.value;
+    final after = next.value;
+    if (before == null || after == null || after.isEmpty) return;
+    final newest = after.last;
+    if (newest.isMine || before.any((m) => m.id == newest.id)) return;
+    if (_scroll.hasClients && _scroll.offset > _nearBottom) {
+      _newMessages.value = true;
+    }
   }
 
   Future<void> _send() async {
@@ -465,7 +521,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _unsend(ChatMessage m) async {
-    setState(() => _unsending.add(m.id));
+    // The bubble folds away at once; the DELETE waits for the toast.
+    setState(() {
+      _unsending.add(m.id);
+      _hidden.add(m.id);
+    });
     final reason = await showTikumToast(
       context,
       'Message unsent',
@@ -474,15 +534,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // Gone: the chat was left meanwhile and dispose sent it.
     if (!_unsending.remove(m.id)) return;
     if (reason == SnackBarClosedReason.action) {
-      if (mounted) setState(() {});
+      if (mounted) setState(() => _reveal(m.id));
       return;
     }
-    // Timed out, swiped away or replaced by another toast.
+    // Timed out, swiped away or replaced by another toast. The bubble stays
+    // folded until the reloaded list leaves it out.
     _actions.unsend(widget.chatId, m.id).catchError((Object e) {
       if (!mounted) return;
-      setState(() {});
+      setState(() => _reveal(m.id));
       if (e is TikumApiException) showTikumToast(context, e.message);
     });
+  }
+
+  /// Opens an unsent bubble back (Undo, or the DELETE failed).
+  void _reveal(String id) {
+    _hidden.remove(id);
+    _folded.remove(id);
   }
 
   void _openMessageSheet(ChatRoom room, ChatMessage m) {
@@ -776,17 +843,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         onLongPress: m.pending ? null : () => _openMessageSheet(room, m),
       );
     }
-    if (!isNew) return row;
+    if (!isNew) {
+      return _fold(m.id, ValueKey('fold-${m.id}'), row);
+    }
     // Sent here or just arrived: rises in. The same wrapper stays from
     // pending to confirmed, so the bubble isn't rebuilt; a failed send
     // folds it away.
-    final failed = _failed.contains(m.id);
+    return _fold(
+      m.id,
+      key,
+      TikumStaggeredFadeIn(index: 0, child: row),
+      failed: _failed.contains(m.id),
+    );
+  }
+
+  /// [child] in a fold that closes when its send [failed] (then the pending
+  /// message is dropped) or while it is unsent ([_hidden]). A finished
+  /// unsend fold keeps only an empty box, so the bubble leaves the tree.
+  Widget _fold(String id, Key key, Widget child, {bool failed = false}) {
+    final hidden = _hidden.contains(id);
     return TikumCollapsible(
       key: key,
-      collapsed: failed,
-      onEnd: failed ? () => _dropPending(m.id) : null,
-      child: TikumStaggeredFadeIn(index: 0, child: row),
+      collapsed: failed || hidden,
+      onEnd: failed
+          ? () => _dropPending(id)
+          : hidden
+          ? () => _markFolded(id)
+          : null,
+      child: hidden && _folded.contains(id) ? const SizedBox.shrink() : child,
     );
+  }
+
+  /// After the frame: a fold that takes no time (reduced motion) ends
+  /// during a build.
+  void _markFolded(String id) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _hidden.contains(id) && _folded.add(id)) setState(() {});
+    });
   }
 
   Widget _messages(ChatRoom room, List<ChatMessage> messages) {
@@ -827,6 +920,73 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  /// "New messages ↓" (motion #24): slides up 16 px and fades in (medium,
+  /// enter), leaves short with exit. Hidden, it takes no taps and isn't
+  /// announced.
+  Widget _newMessagesPill() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _newMessages,
+      builder: (context, visible, _) {
+        final colors = context.colors;
+        final duration = visible ? TikumMotion.medium : TikumMotion.short;
+        final curve = visible ? TikumMotion.enter : TikumMotion.exit;
+        return IgnorePointer(
+          ignoring: !visible,
+          child: ExcludeSemantics(
+            excluding: !visible,
+            child: AnimatedOpacity(
+              key: _pillKey,
+              opacity: visible ? 1 : 0,
+              duration: TikumMotion.fadeOf(context, duration),
+              curve: curve,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: visible ? 0 : 16),
+                duration: TikumMotion.of(context, duration),
+                curve: curve,
+                builder: (context, dy, child) =>
+                    Transform.translate(offset: Offset(0, dy), child: child),
+                child: Semantics(
+                  button: true,
+                  label: 'New messages, scroll to latest',
+                  onTap: _toLatest,
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _toLatest,
+                    child: SizedBox(
+                      height: 48,
+                      child: Center(
+                        widthFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.ink,
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              'New messages ↓',
+                              style: TikumText.body13Medium.copyWith(
+                                color: colors.onInk,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final roomAsync = ref.watch(chatProvider(widget.chatId));
@@ -835,18 +995,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final room = roomAsync.value;
     final loaded = messagesAsync.value;
     final pending = ref.watch(pendingMessagesProvider(widget.chatId));
+    ref.listen(chatMessagesProvider(widget.chatId), _onMessages);
     List<ChatMessage>? messages;
     if (loaded != null) {
       final ids = {for (final m in loaded) m.id};
       _initialIds ??= ids;
       final failed = <String>{};
-      messages = [
-        for (final m in loaded)
-          if (!_unsending.contains(m.id)) m,
-      ];
+      // Unsent ones stay in the list, folded ([_hidden]).
+      messages = List.of(loaded);
       for (final p in pending) {
         final id = p.message.id;
-        if (ids.contains(id) || _unsending.contains(id)) continue;
+        if (ids.contains(id)) continue;
         if (p.failed) {
           // Failed before this screen showed it: nothing to fold.
           if (!_shownPending.contains(id)) {
@@ -894,7 +1053,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         children: [
           ?pinned,
           ?notice,
-          Expanded(child: body),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(child: body),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 4,
+                  child: Center(child: _newMessagesPill()),
+                ),
+              ],
+            ),
+          ),
           if (room != null)
             TikumComposer(
               controller: _text,
