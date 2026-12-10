@@ -63,7 +63,7 @@ Another user's profile with their attendance record (Fungsi 12, Tabel 3.38 "bese
 | --- | --- | --- |
 | `status` | `accepted` (default) | Friends, each with `next_session`. Ordered by name, then the friendship's id. |
 | | `incoming` | Friend requests to the caller, newest first (Social → Friends and the Friends page "Friend requests", Notifications Friends tab). |
-| | `outgoing` | Requests the caller sent, newest first. |
+| | `outgoing` | Requests the caller sent, newest first (Social → Friends and the Friends page "Sent requests", "Requested" in Add friends). |
 | `q` | | Optional name or username filter, for `accepted`, with the same rules and matching as [`GET /users`](#get-users) (≥ 2 characters without a leading `@`). Ignored for the request lists. |
 | `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). A cursor of one `status` is `400 VALIDATION_FAILED` on another. |
 
