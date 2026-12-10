@@ -1348,6 +1348,16 @@ final outgoingFriendRequestsProvider = FutureProvider<List<Friendship>>((
   return items.map(Friendship.fromJson).toList();
 });
 
+/// What Social → Friends and the Friends page list: friends, requests to
+/// me and requests I sent. They load again together on pull-to-refresh,
+/// back in the foreground and on a friend push (architecture.md § Data
+/// freshness), since the other person answers from their own phone.
+final friendListProviders = [
+  friendsListProvider,
+  friendRequestsProvider,
+  outgoingFriendRequestsProvider,
+];
+
 /// The GET /users query for the search text [text]: `{q}`, or null when
 /// it is shorter than 2 characters once trimmed and without one leading
 /// `@` (the API answers `400 VALIDATION_FAILED` then; social.md §

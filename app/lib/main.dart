@@ -24,6 +24,7 @@ import 'core/providers.dart'
         chatsProvider,
         displayPrefsKeys,
         displayPrefsProvider,
+        friendListProviders,
         homeFeedProvider,
         meProvider,
         mySessionsProvider,
@@ -141,6 +142,9 @@ class _TikumAppState extends ConsumerState<TikumApp> {
       ref.invalidate(chatRequestsProvider);
       ref.invalidate(notificationsProvider);
       ref.invalidate(meProvider);
+      for (final list in friendListProviders) {
+        ref.invalidate(list);
+      }
     },
   );
 
@@ -183,10 +187,16 @@ class _TikumAppState extends ConsumerState<TikumApp> {
   /// A push in the foreground: refresh the badge and lists, then a banner
   /// at the top unless the user is already on that chat or session.
   void _showPush(PushMessage message) {
-    final isMessage = message.data['type'] == 'message';
+    final type = message.data['type'];
+    final isMessage = type == 'message';
     ref.invalidate(notificationsProvider);
     ref.invalidate(meProvider);
     if (isMessage) ref.invalidate(chatsProvider);
+    if (type == 'friend_request' || type == 'friend_accepted') {
+      for (final list in friendListProviders) {
+        ref.invalidate(list);
+      }
+    }
     final route = pushRoute(message.data);
     // The top-most route, a pushed chat included (currentConfiguration.uri
     // stays on the screen underneath). state throws before the first route.
