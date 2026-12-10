@@ -240,7 +240,8 @@ class _GroupView extends StatelessWidget {
           title: relativeDayTitle(group.sample),
           date: relativeDaySubtitle(group.sample),
         ),
-        for (final s in group.sessions) SessionRow(s),
+        for (final s in group.sessions)
+          SessionRow(s, heroTag: sessionHeroTag('sessions', s.id)),
       ],
     );
   }
@@ -250,10 +251,18 @@ class _GroupView extends StatelessWidget {
 /// them (Home), so an upcoming one shows its day under the time, and the
 /// location line shows the distance instead of the category.
 class SessionRow extends StatelessWidget {
-  const SessionRow(this.session, {super.key, this.standalone = false});
+  const SessionRow(
+    this.session, {
+    super.key,
+    this.standalone = false,
+    this.heroTag,
+  });
 
   final Session session;
   final bool standalone;
+
+  /// The stub photo's [Hero] tag ([sessionHeroTag]); null = no Hero.
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -281,7 +290,8 @@ class SessionRow extends StatelessWidget {
       note: listNoteOf(s),
       imagePath: s.coverImage,
       categoryColor: TikumColors.category(s.category.slug),
-      onTap: () => openSession(context, s),
+      heroTag: heroTag,
+      onTap: () => openSession(context, s, heroTag: heroTag),
     );
   }
 }

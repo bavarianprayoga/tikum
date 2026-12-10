@@ -185,7 +185,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                         'Try a wider distance, another date, or fewer filters.',
                   )
                 else
-                  for (final s in data.sessions) BrowseSessionCard(s),
+                  for (final s in data.sessions)
+                    BrowseSessionCard(
+                      s,
+                      heroTag: sessionHeroTag('category', s.id),
+                    ),
               ],
             ),
           ),

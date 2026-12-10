@@ -119,10 +119,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 }
 
 /// [AnimatedSwitcher.layoutBuilder] that keeps both children at the top,
-/// so a shorter one doesn't float to the middle while they crossfade.
+/// so a shorter one doesn't float to the middle while they crossfade. The
+/// leaving child's cover Heroes are off: old and new results can show the
+/// same session, and two Heroes with one tag break the route change.
 Widget _topAlignedLayout(Widget? current, List<Widget> previous) => Stack(
   alignment: Alignment.topCenter,
-  children: [...previous, ?current],
+  children: [
+    for (final child in previous)
+      HeroMode(key: child.key, enabled: false, child: child),
+    if (current != null) HeroMode(key: current.key, child: current),
+  ],
 );
 
 class _CategoryList extends ConsumerWidget {
@@ -214,7 +220,8 @@ class _SearchResults extends ConsumerWidget {
                 ),
               )
             else
-              for (final s in data.sessions) BrowseSessionCard(s),
+              for (final s in data.sessions)
+                BrowseSessionCard(s, heroTag: sessionHeroTag('search', s.id)),
           ],
         );
       },

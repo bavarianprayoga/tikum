@@ -365,6 +365,14 @@ class _Photo extends StatelessWidget {
   }
 }
 
+/// [photo] as the session cover's [Hero] when [tag] is set, so it flies
+/// between a list and the session details (#9). Under reduced motion there
+/// is no Hero: the screen change is the route's own transition.
+Widget _coverHero(BuildContext context, String? tag, Widget photo) {
+  if (tag == null || TikumMotion.reduced(context)) return photo;
+  return Hero(tag: tag, child: photo);
+}
+
 /// Photo with a dark bottom gradient and a white title at the bottom-left.
 class _Cover extends StatelessWidget {
   const _Cover({
@@ -374,6 +382,7 @@ class _Cover extends StatelessWidget {
     required this.titleStyle,
     required this.padding,
     this.maxLines = 1,
+    this.heroTag,
   });
 
   final String imagePath;
@@ -383,6 +392,9 @@ class _Cover extends StatelessWidget {
   final EdgeInsets padding;
   final int maxLines;
 
+  /// Makes the photo a [Hero] with this tag (see [_coverHero]).
+  final String? heroTag;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -390,7 +402,7 @@ class _Cover extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _Photo(imagePath),
+          _coverHero(context, heroTag, _Photo(imagePath)),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -562,6 +574,7 @@ class TikumSessionCard extends StatelessWidget {
     required this.hostLabel,
     this.onTap,
     this.width,
+    this.heroTag,
   });
 
   final String categoryName;
@@ -577,6 +590,9 @@ class TikumSessionCard extends StatelessWidget {
   final String hostLabel;
   final VoidCallback? onTap;
   final double? width;
+
+  /// Cover photo [Hero] tag, unique on the screen; null = no Hero.
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -603,6 +619,7 @@ class TikumSessionCard extends StatelessWidget {
             title: title,
             titleStyle: TikumText.title16.copyWith(fontSize: 17),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            heroTag: heroTag,
           ),
           const TikumPerforation(),
           Padding(
@@ -746,6 +763,7 @@ class TikumSessionTicket extends StatelessWidget {
     required this.filled,
     required this.max,
     required this.slotCaption,
+    this.heroTag,
   });
 
   final String categoryName;
@@ -758,6 +776,9 @@ class TikumSessionTicket extends StatelessWidget {
   final int filled;
   final int max;
   final String slotCaption;
+
+  /// Cover photo [Hero] tag (the one the opening list used); null = no Hero.
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -795,6 +816,7 @@ class TikumSessionTicket extends StatelessWidget {
             titleStyle: TikumText.title24,
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
             maxLines: 2,
+            heroTag: heroTag,
           ),
           const TikumPerforation(),
           Padding(
@@ -994,6 +1016,7 @@ class TikumSessionListRow extends StatelessWidget {
     required this.imagePath,
     required this.categoryColor,
     this.onTap,
+    this.heroTag,
   });
 
   final TikumListStatus status;
@@ -1011,6 +1034,9 @@ class TikumSessionListRow extends StatelessWidget {
   final Color categoryColor;
   final VoidCallback? onTap;
 
+  /// Stub photo [Hero] tag, unique on the screen; null = no Hero.
+  final String? heroTag;
+
   static const double _stubWidth = 84;
   static const double _perforation = 14;
 
@@ -1023,7 +1049,7 @@ class TikumSessionListRow extends StatelessWidget {
       status == TikumListStatus.cancelled ||
       status == TikumListStatus.rescheduled;
 
-  Widget _stub() {
+  Widget _stub(BuildContext context) {
     final isWord =
         status == TikumListStatus.ongoing || status == TikumListStatus.ended;
     final big = switch (status) {
@@ -1047,7 +1073,11 @@ class TikumSessionListRow extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        _Photo(imagePath, grayscale: _desaturated),
+        _coverHero(
+          context,
+          heroTag,
+          _Photo(imagePath, grayscale: _desaturated),
+        ),
         const ColoredBox(color: _black45),
         if (status == TikumListStatus.ongoing)
           ColoredBox(color: TikumColors.accent.withValues(alpha: 0.4)),
@@ -1209,7 +1239,7 @@ class TikumSessionListRow extends StatelessWidget {
           top: 0,
           bottom: 0,
           width: _stubWidth,
-          child: _stub(),
+          child: _stub(context),
         ),
         const Positioned(
           left: _stubWidth,
@@ -1256,6 +1286,7 @@ class TikumHeroTicket extends StatelessWidget {
     required this.actionLabel,
     this.onAction,
     this.onTap,
+    this.heroTag,
   });
 
   final String categoryName;
@@ -1271,6 +1302,9 @@ class TikumHeroTicket extends StatelessWidget {
   final String actionLabel;
   final VoidCallback? onAction;
   final VoidCallback? onTap;
+
+  /// Cover photo [Hero] tag, unique on the screen; null = no Hero.
+  final String? heroTag;
 
   static const _pillRadius = BorderRadius.all(Radius.circular(16));
 
@@ -1336,6 +1370,7 @@ class TikumHeroTicket extends StatelessWidget {
             title: title,
             titleStyle: TikumText.title16.copyWith(fontSize: 17),
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+            heroTag: heroTag,
           ),
           const TikumPerforation(),
           Padding(

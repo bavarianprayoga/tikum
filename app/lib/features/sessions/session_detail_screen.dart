@@ -25,19 +25,52 @@ import '../users/user_widgets.dart' show TappableRow, openUserProfile;
 import 'host_session_view.dart';
 import 'location_screens.dart' show sessionLocationRow;
 
+/// What `openSession` passes to `/session/:id`: the session as the list
+/// showed it, so the details draw at once, and the cover's [Hero] tag.
+class SessionRouteExtra {
+  const SessionRouteExtra({required this.session, this.heroTag});
+
+  final Session session;
+  final String? heroTag;
+}
+
 /// Session details, participant view (Figma 9a-9ab). A host sees
 /// [HostSessionView] ("Your session", milestone 3) instead.
+///
+/// [initial] (the list's copy of the session) is shown until the session
+/// loads, so the cover [Hero] tagged [heroTag] has somewhere to land; a
+/// link opens without it and shows the spinner.
 class SessionDetailScreen extends ConsumerWidget {
-  const SessionDetailScreen({super.key, required this.sessionId});
+  const SessionDetailScreen({
+    super.key,
+    required this.sessionId,
+    this.initial,
+    this.heroTag,
+  });
+
+  /// The details for `/session/:id`; [extra] is the route's extra (a
+  /// [SessionRouteExtra] from `openSession`, or null from a link).
+  factory SessionDetailScreen.route(String sessionId, Object? extra) {
+    final from = extra is SessionRouteExtra && extra.session.id == sessionId
+        ? extra
+        : null;
+    return SessionDetailScreen(
+      sessionId: sessionId,
+      initial: from?.session,
+      heroTag: from?.heroTag,
+    );
+  }
 
   final String sessionId;
+  final Session? initial;
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Re-checks ongoing / past-deadline states every minute.
     ref.watch(minuteTickProvider);
     final async = ref.watch(sessionProvider(sessionId));
-    final session = async.value;
+    final session = async.value ?? (async.hasError ? null : initial);
 
     if (session != null && session.isHost) {
       return HostSessionView(
@@ -49,7 +82,7 @@ class SessionDetailScreen extends ConsumerWidget {
     final Widget body;
     Widget? bottomBar;
     if (session != null) {
-      body = _SessionDetailBody(session: session);
+      body = _SessionDetailBody(session: session, heroTag: heroTag);
       bottomBar = _SessionActionBar(session: session);
     } else if (async.hasError) {
       body = const SingleChildScrollView(
@@ -523,9 +556,12 @@ void _openSession(BuildContext context, String id) =>
 // ---------------------------------------------------------------- body
 
 class _SessionDetailBody extends ConsumerWidget {
-  const _SessionDetailBody({required this.session});
+  const _SessionDetailBody({required this.session, this.heroTag});
 
   final Session session;
+
+  /// The cover's [Hero] tag ([SessionDetailScreen.heroTag]).
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -835,6 +871,7 @@ class _SessionDetailBody extends ConsumerWidget {
       filled: s.takenCount,
       max: s.maxParticipants,
       slotCaption: slotsCaption(s),
+      heroTag: heroTag,
     );
   }
 

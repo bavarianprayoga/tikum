@@ -117,6 +117,7 @@ class _HappeningNow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = session;
+    final heroTag = sessionHeroTag('home-now', s.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -135,7 +136,8 @@ class _HappeningNow extends ConsumerWidget {
           hostLabel: hostedByLabel(s),
           actionLabel: 'Open chat',
           onAction: () => openSessionChat(context, ref, s.id),
-          onTap: () => openSession(context, s),
+          heroTag: heroTag,
+          onTap: () => openSession(context, s, heroTag: heroTag),
         ),
       ],
     );
@@ -162,7 +164,12 @@ class _YourTickets extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
             children: [
-              for (final s in sessions) SessionRow(s, standalone: true),
+              for (final s in sessions)
+                SessionRow(
+                  s,
+                  standalone: true,
+                  heroTag: sessionHeroTag('home-tickets', s.id),
+                ),
             ],
           ),
       ],
@@ -454,7 +461,11 @@ class _HomeSectionView extends StatelessWidget {
             spacing: 10,
             children: [
               for (final s in section.sessions.take(_maxRows))
-                SessionRow(s, standalone: true),
+                SessionRow(
+                  s,
+                  standalone: true,
+                  heroTag: sessionHeroTag('home-${section.key}', s.id),
+                ),
             ],
           )
         else
@@ -466,7 +477,11 @@ class _HomeSectionView extends StatelessWidget {
               spacing: 12,
               children: [
                 for (final s in section.sessions)
-                  BrowseSessionCard(s, width: 240),
+                  BrowseSessionCard(
+                    s,
+                    width: 240,
+                    heroTag: sessionHeroTag('home-${section.key}', s.id),
+                  ),
               ],
             ),
           ),

@@ -214,7 +214,10 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
               context.go('/home');
             }
           },
-          child: SessionDetailScreen(sessionId: state.pathParameters['id']!),
+          child: SessionDetailScreen.route(
+            state.pathParameters['id']!,
+            state.extra,
+          ),
         ),
       ),
       // Invite links: tikum://app/s/<id>, from the API's /s/<id> page.
