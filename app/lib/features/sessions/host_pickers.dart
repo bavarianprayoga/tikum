@@ -38,14 +38,13 @@ Widget _twentyFourHours(BuildContext context, Widget? child) => MediaQuery(
   child: child ?? const SizedBox.shrink(),
 );
 
-/// Date picker then time picker, starting at [initial]. Days before today
-/// (Jakarta) cannot be picked; an earlier time today can, so the caller
-/// shows the "already passed" error. Null when cancelled.
-Future<DateTime?> pickJakartaDateTime(
+/// Date picker on [current]'s day; the result keeps [current]'s time. Days
+/// before today (Jakarta) cannot be picked. Null when cancelled.
+Future<DateTime?> pickJakartaDate(
   BuildContext context,
-  DateTime initial,
+  DateTime current,
 ) async {
-  final j = toJakarta(initial);
+  final j = toJakarta(current);
   final today = toJakarta(tikumNow());
   final first = DateTime(today.year, today.month, today.day);
   final last = DateTime(today.year + 1, today.month, today.day);
@@ -59,20 +58,35 @@ Future<DateTime?> pickJakartaDateTime(
     firstDate: first,
     lastDate: last,
   );
-  if (date == null || !context.mounted) return null;
+  if (date == null) return null;
+  return fromJakartaFields(date.year, date.month, date.day, j.hour, j.minute);
+}
+
+/// Time picker on [current]'s day. Null when cancelled.
+Future<DateTime?> pickJakartaTime(
+  BuildContext context,
+  DateTime current,
+) async {
+  final j = toJakarta(current);
   final time = await showTimePicker(
     context: context,
     initialTime: TimeOfDay(hour: j.hour, minute: j.minute),
     builder: _twentyFourHours,
   );
   if (time == null) return null;
-  return fromJakartaFields(
-    date.year,
-    date.month,
-    date.day,
-    time.hour,
-    time.minute,
-  );
+  return fromJakartaFields(j.year, j.month, j.day, time.hour, time.minute);
+}
+
+/// Date picker then time picker, starting at [initial]. An earlier time
+/// today can be picked, so the caller shows the "already passed" error.
+/// Null when cancelled.
+Future<DateTime?> pickJakartaDateTime(
+  BuildContext context,
+  DateTime initial,
+) async {
+  final day = await pickJakartaDate(context, initial);
+  if (day == null || !context.mounted) return null;
+  return pickJakartaTime(context, day);
 }
 
 /// Time picker for an end time on the start's day (the next day when the

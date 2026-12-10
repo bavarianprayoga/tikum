@@ -75,7 +75,7 @@ void main() {
     await tester.tap(find.text('Create session').last);
     await tester.pumpAndSettle();
 
-    final location = find.widgetWithText(SessionPickerField, 'Location *');
+    final location = find.widgetWithText(SessionPickerField, 'Location');
     expect(location, findsOneWidget);
     expect(
       find.descendant(of: location, matching: find.text(apiFieldError)),

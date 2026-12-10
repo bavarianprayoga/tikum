@@ -106,7 +106,7 @@ void main() {
   group('Submitting with errors scrolls to the first one', () {
     testWidgets('create scrolls the empty title into view', (tester) async {
       await _pump(tester, const CreateSessionScreen());
-      final name = find.widgetWithText(TikumTextField, 'Session name *');
+      final name = find.widgetWithText(TikumTextField, 'Session name');
       final scrollable = _scrollableOf(name);
       await _jumpToBottom(tester, scrollable);
       final bottom = _position(tester, scrollable).pixels;
@@ -216,7 +216,7 @@ void main() {
 
     testWidgets('reduced motion: the form jumps to the error', (tester) async {
       await _pump(tester, const CreateSessionScreen(), reduced: true);
-      final name = find.widgetWithText(TikumTextField, 'Session name *');
+      final name = find.widgetWithText(TikumTextField, 'Session name');
       final scrollable = _scrollableOf(name);
       await _jumpToBottom(tester, scrollable);
       final bottom = _position(tester, scrollable).pixels;
@@ -239,7 +239,7 @@ void main() {
             .widget<AnimatedContainer>(
               find
                   .descendant(
-                    of: find.widgetWithText(SessionPickerField, 'Category *'),
+                    of: find.widgetWithText(SessionPickerField, 'Location'),
                     matching: find.byType(AnimatedContainer),
                   )
                   .first,

@@ -52,21 +52,27 @@ The apply button reads "Show sessions", without a result count: a count would ne
 
 ## Create session
 
-| Field | Rule |
-| --- | --- |
-| Cover photo | Optional. Without one, cards use the category's default image. |
-| Name | |
-| Category | |
-| Activity | Others only: a required short text (e.g. Camping), shown in place of "Others" (`custom_category`). |
-| Start time, End time | Each with a date, so a session can end after midnight. The start is at least 1 hour away. |
-| Location | [Location picker](#location-picker). |
-| Description | |
-| Fee type | Free; Per person (a fixed price, e.g. a ticket); Split total: the host enters the total cost and the app shows the per-person range from the minimum and maximum participants (Rp500k for 5–10 participants is Rp50k–Rp100k). |
-| Participants | Minimum and maximum. The host counts as one. |
-| Reserved spots | Default 0. Spots for people who come without the app. They count toward the minimum and maximum and take a Split total share. |
-| Privacy | Open, Request, Friend only. |
-| Auto-cancel if under minimum | Toggle. |
-| Confirmation deadline | Default: 24 hours before the start for a session at least 48 hours away, else 1 hour. Latest: 1 hour before the start. |
+One page: the top fields, When and where, Who and cost, then More options, folded. Only the optional fields say so; an empty required field shows its error when the host taps Create session.
+
+| Group | Field | Rule |
+| --- | --- | --- |
+| Top | Cover photo | A header that shows the cover as cards will: the chosen photo, else the category's default image. Optional. |
+| | Name | |
+| | Category | Chips, one tap. |
+| | Activity | Others only: a required short text (e.g. Camping), shown in place of "Others" (`custom_category`). |
+| | Description (optional) | |
+| When and where | Date | Today, Tomorrow, or Pick date (a calendar; the chip then shows the day). A new day keeps the start time and the length. |
+| | Starts at | A time. The start is at least 1 hour away. |
+| | Length | 1 h, 1.5 h, 2 h, 3 h or Custom (an end time; one not after the start is on the next day). The line under it shows the whole range, e.g. "Sat 15 Nov, 19:00–21:00". |
+| | Location | [Location picker](#location-picker). |
+| Who and cost | Participants | Minimum and maximum, each a number with − and +. The host counts as one. |
+| | Privacy | Open, Request, Friend only, with what the chosen one means under it. |
+| | Fee type | Free; Per person (a fixed price, e.g. a ticket); Split total: the host enters the total cost and the app shows the per-person range from the minimum and maximum participants (Rp500k for 5–10 participants is Rp50k–Rp100k). |
+| More options | Reserved spots | Default 0. Spots for people who come without the app. They count toward the minimum and maximum and take a Split total share. |
+| | Auto-cancel if under minimum | Toggle. |
+| | Confirmation deadline | Default: 24 hours before the start for a session at least 48 hours away, else 1 hour. Latest: 1 hour before the start. |
+
+More options is folded, and its row shows the values ("1 hour before start · Auto-cancel off · 0 reserved"). It opens when one of its fields has an error.
 
 Create session is the only button, fixed at the bottom. Validation: [`POST /sessions`](../backend/api/sessions.md#post-sessions).
 
@@ -136,7 +142,7 @@ Add to calendar and the invite link run on the device ([architecture.md § Calen
 
 **Reschedule sheet.** Only the new start and end time, the confirmation deadline and auto-cancel, with "This creates a new session and invites existing participants." Everything else is copied, and any other change goes through Edit session ([sessions.md § POST /sessions/{id}/reschedule](../backend/api/sessions.md#post-sessionsidreschedule)).
 
-**Edit session.** An important change shows a "Create a new session?" dialog explaining that the change creates a new session. On confirm, the new session is created from the edited details and the old participants are invited ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)). Closing Edit session with unsaved changes asks "Discard changes?" with Keep editing and Discard.
+**Edit session.** The groups and fields of [Create session](#create-session), without the cover photo. The When and where section and the Category, Privacy and Fee type fields are tagged NEW SESSION. An important change shows a "Create a new session?" dialog explaining that the change creates a new session. On confirm, the new session is created from the edited details and the old participants are invited ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)). Closing Edit session with unsaved changes asks "Discard changes?" with Keep editing and Discard.
 
 ### Rescheduled or replaced
 

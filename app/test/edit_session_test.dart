@@ -100,6 +100,10 @@ void main() {
   // (sessions.md § Published sessions).
   testWidgets('an earlier deadline creates a new session', (tester) async {
     final api = await _pumpEdit(tester, 's19');
+    // The deadline sits under More options, folded.
+    await tester.ensureVisible(find.text('More options'));
+    await tester.tap(find.text('More options'));
+    await tester.pumpAndSettle();
     final field = find.widgetWithText(HostPickerField, 'Confirmation deadline');
     await tester.ensureVisible(field);
     await tester.tap(field);
