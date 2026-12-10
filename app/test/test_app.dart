@@ -36,7 +36,7 @@ Future<SharedPreferencesWithCache> devicePrefs() =>
 /// The current location as [point] (null: denied or off), so tests never
 /// call the geolocator plugin.
 Override fixedLocation([GeoPoint? point]) => currentLocationProvider
-    .overrideWith(() => CurrentLocation(() async => point));
+    .overrideWith(() => CurrentLocation(({ask = true}) async => point));
 
 /// A device store whose writes fail (e.g. a full or broken disk).
 final class FailingSavePrefs extends InMemorySharedPreferencesAsync {

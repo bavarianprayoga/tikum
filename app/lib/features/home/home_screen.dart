@@ -32,8 +32,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // The first open in an app run asks for the location and reads it once.
-    // The feed doesn't wait: it reloads when the location arrives.
+    // The first open in an app run reads the location once, without asking
+    // for the permission (onboarding's Location step asks). The feed
+    // doesn't wait: it reloads when the location arrives.
     ref.read(currentLocationProvider.notifier).locate();
   }
 

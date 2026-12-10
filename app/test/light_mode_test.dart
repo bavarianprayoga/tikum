@@ -265,8 +265,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
     }
 
     expect(find.text('Dark'), findsOneWidget);

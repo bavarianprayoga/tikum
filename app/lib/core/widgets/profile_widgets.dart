@@ -706,6 +706,31 @@ class TikumSettingsRow extends StatelessWidget {
 }
 
 /// Small muted section label (PJS Medium 12 Ink muted) followed by its rows.
+/// The push notification toggles of Settings and onboarding's
+/// Notifications step: (type, icon, label, description).
+const List<(String, TikumIcons, String, String?)> pushNotificationRows = [
+  (
+    'session_updates',
+    TikumIcons.ticket,
+    'Session updates',
+    'Approvals, changes, price changes, cancellations',
+  ),
+  (
+    'reminders',
+    TikumIcons.clock,
+    'Reminders',
+    'Before sessions start and after the ones you host',
+  ),
+  ('messages', TikumIcons.chat, 'Messages', null),
+  ('invitations', TikumIcons.userPlus, 'Invitations & friend requests', null),
+  (
+    'recommendations',
+    TikumIcons.star,
+    'Recommendations',
+    'New sessions matching your interests',
+  ),
+];
+
 class TikumSettingsSection extends StatelessWidget {
   const TikumSettingsSection({
     super.key,

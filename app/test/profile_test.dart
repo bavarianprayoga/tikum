@@ -174,8 +174,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Large'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
 
     expect(container.read(textScaleProvider), 1.15);
     expect(

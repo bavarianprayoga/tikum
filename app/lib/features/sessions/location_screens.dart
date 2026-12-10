@@ -117,7 +117,7 @@ const String _noLocationMessage = "Couldn't get your location";
 Future<GeoPoint?> _currentLocation(BuildContext context, WidgetRef ref) async {
   final point = await ref
       .read(currentLocationProvider.notifier)
-      .locate(retry: true);
+      .locate(ask: true);
   if (point == null && context.mounted) {
     showTikumToast(context, _noLocationMessage);
   }

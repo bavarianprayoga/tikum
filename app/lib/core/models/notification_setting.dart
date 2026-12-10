@@ -1,5 +1,16 @@
 import 'json.dart';
 
+/// The push toggles in the order GET /me/notification-settings lists them,
+/// with the values a new profile starts with (me.md § Notification
+/// settings). Onboarding's Notifications step starts from them.
+const Map<String, bool> notificationDefaults = {
+  'session_updates': true,
+  'reminders': true,
+  'invitations': true,
+  'messages': true,
+  'recommendations': false,
+};
+
 /// Row of `notification_settings` (GET / PUT /me/notification-settings).
 class NotificationSetting {
   const NotificationSetting({required this.type, required this.isEnabled});

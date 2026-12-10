@@ -90,7 +90,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   // ------------------------------------------------------------ sheets
 
-  /// RadioRows + Done / Cancel. Pops with the chosen value on Done.
+  /// RadioRows; pops with the option tapped, or null when dismissed.
   Future<String?> _choose({
     required String title,
     String? subtitle,
@@ -294,34 +294,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             TikumSettingsSection(
               label: 'Push notifications',
               children: [
-                _toggle(
-                  settings,
-                  'session_updates',
-                  TikumIcons.ticket,
-                  'Session updates',
-                  'Approvals, changes, price changes, cancellations',
-                ),
-                _toggle(
-                  settings,
-                  'reminders',
-                  TikumIcons.clock,
-                  'Reminders',
-                  'Before sessions start and after the ones you host',
-                ),
-                _toggle(settings, 'messages', TikumIcons.chat, 'Messages'),
-                _toggle(
-                  settings,
-                  'invitations',
-                  TikumIcons.userPlus,
-                  'Invitations & friend requests',
-                ),
-                _toggle(
-                  settings,
-                  'recommendations',
-                  TikumIcons.star,
-                  'Recommendations',
-                  'New sessions matching your interests',
-                ),
+                for (final (type, icon, label, description)
+                    in pushNotificationRows)
+                  _toggle(settings, type, icon, label, description),
               ],
             ),
             _gap(),
@@ -398,9 +373,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
-/// Sheet with a title, RadioRows and Done / Cancel. Pops with the chosen
-/// value on Done.
-class _ChoiceSheet extends StatefulWidget {
+/// Sheet with a title and RadioRows. Tapping an option pops with it, so
+/// it's saved at once; a swipe down or a tap outside keeps the current one.
+class _ChoiceSheet extends StatelessWidget {
   const _ChoiceSheet({
     required this.title,
     this.subtitle,
@@ -414,13 +389,6 @@ class _ChoiceSheet extends StatefulWidget {
   /// (value, label) pairs.
   final List<(String, String)> options;
   final String current;
-
-  @override
-  State<_ChoiceSheet> createState() => _ChoiceSheetState();
-}
-
-class _ChoiceSheetState extends State<_ChoiceSheet> {
-  late String _value = widget.current;
 
   @override
   Widget build(BuildContext context) {
@@ -450,11 +418,11 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(widget.title, style: TikumText.title18Bold),
-              if (widget.subtitle != null) ...[
+              Text(title, style: TikumText.title18Bold),
+              if (subtitle != null) ...[
                 const SizedBox(height: 4),
                 Text(
-                  widget.subtitle!,
+                  subtitle!,
                   style: TikumText.body13.copyWith(
                     color: context.colors.inkMuted,
                   ),
@@ -466,26 +434,15 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final (value, label) in widget.options)
+                      for (final (value, label) in options)
                         TikumRadioRow(
                           label: label,
-                          selected: _value == value,
-                          onTap: () => setState(() => _value = value),
+                          selected: current == value,
+                          onTap: () => Navigator.of(context).pop(value),
                         ),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              TikumButton(
-                label: 'Done',
-                onPressed: () => Navigator.of(context).pop(_value),
-              ),
-              const SizedBox(height: 8),
-              TikumButton(
-                label: 'Cancel',
-                variant: TikumButtonVariant.secondary,
-                onPressed: () => Navigator.of(context).pop(),
               ),
             ],
           ),

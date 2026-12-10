@@ -35,7 +35,7 @@ Override _foundOnSecondRead(void Function() onRead) {
   final answers = <GeoPoint?>[null, _here];
   var reads = 0;
   return currentLocationProvider.overrideWith(
-    () => CurrentLocation(() async {
+    () => CurrentLocation(({ask = true}) async {
       onRead();
       return answers[reads++];
     }),
@@ -145,7 +145,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         currentLocationProvider.overrideWith(
-          () => CurrentLocation(() async {
+          () => CurrentLocation(({ask = true}) async {
             reads++;
             return null;
           }),
@@ -161,6 +161,43 @@ void main() {
     expect(container.read(currentLocationProvider), isNull);
   });
 
+  test('Home reads without asking; asking reads once more, and once', () async {
+    final asks = <bool>[];
+    final container = ProviderContainer(
+      overrides: [
+        currentLocationProvider.overrideWith(
+          () => CurrentLocation(({ask = true}) async {
+            asks.add(ask);
+            return null;
+          }),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final location = container.read(currentLocationProvider.notifier);
+
+    await location.locate(); // Home's first open
+    expect(asks, [false]);
+    await location.locate(ask: true); // Use current location
+    expect(asks, [false, true]);
+
+    // Onboarding's live location is the first read in the run: one ask.
+    final fresh = ProviderContainer(
+      overrides: [
+        currentLocationProvider.overrideWith(
+          () => CurrentLocation(({ask = true}) async {
+            asks.add(ask);
+            return null;
+          }),
+        ),
+      ],
+    );
+    addTearDown(fresh.dispose);
+    asks.clear();
+    await fresh.read(currentLocationProvider.notifier).locate(ask: true);
+    expect(asks, [true]);
+  });
+
   test('a retry reads again only while nothing was found', () async {
     var reads = 0;
     final container = ProviderContainer(
@@ -174,14 +211,14 @@ void main() {
     expect(reads, 1);
 
     final taps = await Future.wait([
-      location.locate(retry: true),
-      location.locate(retry: true),
+      location.locate(ask: true),
+      location.locate(ask: true),
     ]);
     expect(taps, [_here, _here]);
     expect(reads, 2); // two taps share one read
     expect(container.read(currentLocationProvider), _here);
 
-    expect(await location.locate(retry: true), _here);
+    expect(await location.locate(ask: true), _here);
     expect(reads, 2); // a known location isn't read again
   });
 
@@ -212,7 +249,7 @@ void main() {
     final transport = await _pumpApp(
       tester,
       currentLocationProvider.overrideWith(
-        () => CurrentLocation(() => position.future),
+        () => CurrentLocation(({ask = true}) => position.future),
       ),
     );
 
@@ -344,7 +381,7 @@ void main() {
     await _pumpApp(
       tester,
       currentLocationProvider.overrideWith(
-        () => CurrentLocation(() => position.future),
+        () => CurrentLocation(({ask = true}) => position.future),
       ),
     );
     final router = _router(tester);

@@ -116,9 +116,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Extra large'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
 
+    // The tap saves it and closes the sheet: no Done.
+    expect(
+      find.text('Makes all text in the app smaller or larger.'),
+      findsNothing,
+    );
     expect(find.text('Extra large'), findsOneWidget);
     expect(prefs.getString('text_size'), 'extra_large');
     expect(
