@@ -114,7 +114,7 @@ class _CategoryList extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         categories.when(
-          loading: () => const BrowseLoading(),
+          loading: () => const BrowseLoading(layout: BrowseLoadingLayout.tiles),
           error: (error, _) => const TikumEmptyState(
             icon: TikumIcons.alert,
             title: "Couldn't load categories",

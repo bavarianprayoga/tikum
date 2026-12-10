@@ -6,6 +6,7 @@ import '../theme.dart';
 import 'icon.dart';
 import 'image.dart';
 import 'labels.dart';
+import 'pressable.dart';
 
 /// Photo title colour (pure white on a darkened photo).
 const _white = Color(0xFFFFFFFF);
@@ -358,7 +359,8 @@ class _Stub extends StatelessWidget {
   }
 }
 
-/// Rounded Surface card with a small drop shadow; InkWell when [onTap] is set.
+/// Rounded Surface card with a small drop shadow; InkWell when [onTap] is set,
+/// and the card sinks under the finger.
 class _TicketShell extends StatelessWidget {
   const _TicketShell({required this.child, this.onTap});
 
@@ -367,6 +369,10 @@ class _TicketShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return TikumPressable(enabled: onTap != null, child: _shell(context));
+  }
+
+  Widget _shell(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: _cardRadius,
@@ -1113,13 +1119,16 @@ class TikumSessionListRow extends StatelessWidget {
       ],
     );
 
-    return Material(
-      color: context.colors.surface,
-      borderRadius: _cardRadius,
-      clipBehavior: Clip.antiAlias,
-      child: onTap == null
-          ? content
-          : InkWell(borderRadius: _cardRadius, onTap: onTap, child: content),
+    return TikumPressable(
+      enabled: onTap != null,
+      child: Material(
+        color: context.colors.surface,
+        borderRadius: _cardRadius,
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null
+            ? content
+            : InkWell(borderRadius: _cardRadius, onTap: onTap, child: content),
+      ),
     );
   }
 }
@@ -1165,37 +1174,42 @@ class TikumHeroTicket extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pill = Material(
-      color: TikumColors.accent,
-      borderRadius: _pillRadius,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    // The pill is painted with Ink so the ripple shows on top of the Accent
+    // fill; the InkWell covers the whole 48px box round the 30px pill.
+    final pill = Ink(
+      decoration: const BoxDecoration(
+        color: TikumColors.accent,
         borderRadius: _pillRadius,
-        onTap: onAction,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-          child: Text(
-            actionLabel,
-            maxLines: 1,
-            style: TikumText.body13SemiBold.copyWith(
-              fontWeight: FontWeight.w700,
-              color: TikumColors.onColor,
-            ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+        child: Text(
+          actionLabel,
+          maxLines: 1,
+          style: TikumText.body13SemiBold.copyWith(
+            fontWeight: FontWeight.w700,
+            color: TikumColors.onColor,
           ),
         ),
       ),
     );
 
-    // 48px hit area round the 30px pill.
-    final action = Semantics(
-      button: true,
+    final action = TikumPressable(
+      scale: 0.96,
       enabled: onAction != null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onAction,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-          child: Center(child: pill),
+      child: Semantics(
+        button: true,
+        enabled: onAction != null,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onAction,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Center(child: pill),
+            ),
+          ),
         ),
       ),
     );

@@ -6,6 +6,10 @@ import '../../core/models/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/ticket.dart';
 
+// Loading skeleton for every browse list; callers import it from here.
+export '../../core/widgets/skeleton.dart'
+    show BrowseLoading, BrowseLoadingLayout;
+
 /// Opens the session details screen.
 void openSession(BuildContext context, Session session) {
   context.push('/session/${session.id}');
@@ -36,19 +40,6 @@ class BrowseSessionCard extends StatelessWidget {
       hostLabel: hostedByLabel(s),
       width: width,
       onTap: () => openSession(context, s),
-    );
-  }
-}
-
-/// Simple centred spinner for loading lists.
-class BrowseLoading extends StatelessWidget {
-  const BrowseLoading({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(32),
-      child: Center(child: CircularProgressIndicator()),
     );
   }
 }

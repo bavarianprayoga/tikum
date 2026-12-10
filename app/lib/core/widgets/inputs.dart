@@ -346,14 +346,17 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
       label: label,
       excludeSemantics: true,
       onTap: onTap,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        // The bar is 42px tall, so the hit area is full height and wider than
-        // the 20px icon.
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Center(child: TikumIcon(icon, size: 20)),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 20,
+          // The bar is 42px tall, so the hit area is full height and wider
+          // than the 20px icon; the ripple is a circle round the icon.
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Center(child: TikumIcon(icon, size: 20)),
+          ),
         ),
       ),
     );

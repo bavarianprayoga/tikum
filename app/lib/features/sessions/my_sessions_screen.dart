@@ -58,7 +58,7 @@ class MySessionsScreen extends ConsumerWidget {
     final showPast = ref.watch(showPastProvider);
 
     return sessions.when(
-      loading: () => const BrowseLoading(),
+      loading: () => const BrowseLoading(layout: BrowseLoadingLayout.rows),
       error: (error, _) => const Center(
         child: TikumEmptyState(
           icon: TikumIcons.alert,
