@@ -1,9 +1,20 @@
+import 'dart:async' show Zone, unawaited;
+import 'dart:math' show max;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart'
     show SharedPreferencesWithCache;
 
+import 'api/media_uploader.dart'
+    show
+        MediaUploader,
+        PickedImage,
+        PickedMedia,
+        PickedVideo,
+        ProgressMediaUploader,
+        mediaUploaderProvider;
 import 'api/tikum_api.dart';
 import 'clock.dart' show jakartaIso, tikumNow;
 import 'format.dart' show dateParam, textScaleFor;
@@ -825,68 +836,6 @@ final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
   ];
 });
 
-/// A message of mine shown from the moment Send is tapped until the
-/// refreshed [chatMessagesProvider] has it (motion #13).
-class PendingMessage {
-  const PendingMessage(this.message, {this.failed = false});
-
-  /// [ChatMessage.pending] until the server confirms it; it keeps the id
-  /// the message is sent with, so the bubble turns into the real one.
-  final ChatMessage message;
-
-  /// The send failed: the chat folds the bubble away, then drops it.
-  final bool failed;
-}
-
-/// The [PendingMessage]s of one chat, in the order they were sent.
-class PendingMessagesNotifier extends Notifier<List<PendingMessage>> {
-  PendingMessagesNotifier(this.chatId);
-
-  final String chatId;
-
-  @override
-  List<PendingMessage> build() => const [];
-
-  /// Adds [p], or replaces the entry with its id (a retry).
-  void put(PendingMessage p) {
-    final id = p.message.id;
-    state = [
-      for (final e in state)
-        if (e.message.id != id) e,
-      p,
-    ];
-  }
-
-  /// The server's [message] in place of the pending one with its id.
-  void confirm(ChatMessage message) =>
-      _replace(message.id, (_) => PendingMessage(message));
-
-  void fail(String id) =>
-      _replace(id, (e) => PendingMessage(e.message, failed: true));
-
-  void remove(String id) {
-    if (!ref.mounted || !state.any((e) => e.message.id == id)) return;
-    state = [
-      for (final e in state)
-        if (e.message.id != id) e,
-    ];
-  }
-
-  void _replace(String id, PendingMessage Function(PendingMessage) change) {
-    if (!ref.mounted) return;
-    state = [for (final e in state) e.message.id == id ? change(e) : e];
-  }
-}
-
-/// Messages sent from this device that [chatMessagesProvider] may not have
-/// yet. The chat shows the ones whose id it doesn't have.
-final pendingMessagesProvider =
-    NotifierProvider.family<
-      PendingMessagesNotifier,
-      List<PendingMessage>,
-      String
-    >(PendingMessagesNotifier.new);
-
 /// For the Inbox tab dot: chats with unread messages (muted ones left out)
 /// plus pending message requests.
 final unreadChatsCountProvider = FutureProvider<int>((ref) async {
@@ -896,8 +845,9 @@ final unreadChatsCountProvider = FutureProvider<int>((ref) async {
 });
 
 /// Chat actions. Each call goes through [TikumApi] and then refreshes the
-/// chat providers. Errors are thrown as [TikumApiException] (e.g.
-/// `409 CHAT_ARCHIVED`, `403 MESSAGE_NOT_ALLOWED`).
+/// chat providers, except [send], whose [ChatOutbox] refreshes once for
+/// all the messages it sent. Errors are thrown as [TikumApiException]
+/// (e.g. `409 CHAT_ARCHIVED`, `403 MESSAGE_NOT_ALLOWED`).
 class ChatActions {
   ChatActions(this._ref);
 
@@ -911,11 +861,8 @@ class ChatActions {
 
   /// POST /chats/{id}/messages {id, content, attachments}. [text] is the
   /// message or the caption. A retry with the same [messageId] returns the
-  /// stored message instead of a duplicate.
-  ///
-  /// A text-only message shows at once as a [PendingMessage] under its id;
-  /// it becomes the confirmed message on success and is marked failed
-  /// (the chat folds it away) when the call throws.
+  /// stored message instead of a duplicate. Doesn't refresh: see
+  /// [ChatOutbox].
   Future<ChatMessage> send(
     String chatId,
     String text, [
@@ -923,61 +870,17 @@ class ChatActions {
     String? messageId,
   ]) async {
     final content = text.trim();
-    final id = messageId ?? newMessageId();
-    // Media bubbles wait for the server: their uploaded paths aren't
-    // displayable until it signs them.
-    final pending = content.isNotEmpty && attachments.isEmpty
-        ? _ref.read(pendingMessagesProvider(chatId).notifier)
-        : null;
-    if (pending != null) {
-      final me = _ref.read(meProvider).value;
-      pending.put(
-        PendingMessage(
-          ChatMessage(
-            id: id,
-            chatRoomId: chatId,
-            sender: ProfileSummary(
-              id: me?.id ?? '',
-              name: me?.name ?? '',
-              username: me?.username ?? '',
-              photoUrl: me?.photoUrl,
-            ),
-            sentAt: tikumNow(),
-            content: content,
-            isMine: true,
-            pending: true,
-          ),
-        ),
-      );
-    }
-    final Object? json;
-    try {
-      json = await _api.post(
-        '/chats/$chatId/messages',
-        body: {
-          'id': id,
-          if (content.isNotEmpty) 'content': content,
-          if (attachments.isNotEmpty)
-            'attachments': [for (final a in attachments) a.toJson()],
-        },
-      );
-    } catch (_) {
-      pending?.fail(id);
-      rethrow;
-    }
-    _refresh(chatId);
+    final json = await _api.post(
+      '/chats/$chatId/messages',
+      body: {
+        'id': messageId ?? newMessageId(),
+        if (content.isNotEmpty) 'content': content,
+        if (attachments.isNotEmpty)
+          'attachments': [for (final a in attachments) a.toJson()],
+      },
+    );
     final meId = _ref.read(meProvider).value?.id;
-    final message = ChatMessage.fromJson(asJson(json), meId: meId);
-    if (pending != null) {
-      pending.confirm(message.withStatus('sent'));
-      void drop(Object? _) => pending.remove(id);
-      // Dropped once the reloaded messages have it.
-      _ref
-          .read(chatMessagesProvider(chatId).future)
-          .then(drop, onError: drop)
-          .ignore();
-    }
-    return message;
+    return ChatMessage.fromJson(asJson(json), meId: meId);
   }
 
   /// POST /chats/{id}/read (call when the chat is opened).
@@ -1050,6 +953,309 @@ class ChatActions {
 }
 
 final chatActionsProvider = Provider<ChatActions>((ref) => ChatActions(ref));
+
+/// Where an [OutgoingMessage] is.
+enum OutgoingStatus { sending, sent, failed }
+
+/// A message written on this device that the chat's messages don't have
+/// yet. It shows after them, as "Sending…", "✓ Sent" or "Not sent".
+class OutgoingMessage {
+  OutgoingMessage({
+    required this.id,
+    required this.text,
+    required this.attachments,
+    required this.device,
+    required this.writtenAt,
+    this.status = OutgoingStatus.sending,
+    this.error,
+    Map<PickedMedia, String>? uploaded,
+  }) : uploaded = uploaded ?? {};
+
+  /// The message id, made before anything is uploaded: it's part of the
+  /// upload path (chats.md, uploads.md), and a retry with it can't
+  /// duplicate the message.
+  final String id;
+  final String text;
+
+  /// Sample-mode picks, sent as they are.
+  final List<NewAttachment> attachments;
+
+  /// Device photos and compressed videos, uploaded before the POST.
+  final List<PickedMedia> device;
+  final DateTime writtenAt;
+  final OutgoingStatus status;
+
+  /// The API's reason for the last failure.
+  final String? error;
+
+  /// The stored path of each file already uploaded under [id] (a video's
+  /// poster has its own entry). Send again reuses them, so a retry neither
+  /// duplicates the message nor uploads a file twice (architecture.md §
+  /// Uploads).
+  final Map<PickedMedia, String> uploaded;
+
+  bool get isFailed => status == OutgoingStatus.failed;
+
+  String get statusLabel => switch (status) {
+    OutgoingStatus.sending => 'Sending…',
+    OutgoingStatus.sent => '✓ Sent',
+    OutgoingStatus.failed => 'Not sent',
+  };
+
+  /// A [newId] starts over: its files go to the new id's folder, so they're
+  /// uploaded again.
+  OutgoingMessage _as(OutgoingStatus status, {String? error, String? newId}) =>
+      OutgoingMessage(
+        id: newId ?? id,
+        text: text,
+        attachments: attachments,
+        device: device,
+        writtenAt: writtenAt,
+        status: status,
+        error: error,
+        uploaded: newId == null ? uploaded : null,
+      );
+}
+
+/// One chat's [OutgoingMessage]s. [send] shows a message at once, so the
+/// next one can be written while it goes out. Messages are uploaded and
+/// posted one at a time in the order written, since the API sets
+/// `sent_at` when it stores one, and they keep going after the chat is
+/// left. The chat reloads once the queue is empty, not after each message.
+/// Signing out (a new [apiProvider]) drops the queue.
+class ChatOutbox extends Notifier<List<OutgoingMessage>> {
+  ChatOutbox(this.chatId);
+
+  final String chatId;
+
+  late TikumApi _api;
+  bool _draining = false;
+
+  @override
+  List<OutgoingMessage> build() {
+    _api = ref.watch(apiProvider);
+    return [];
+  }
+
+  /// Still the account the messages were written in.
+  bool get _current => ref.mounted && identical(ref.read(apiProvider), _api);
+
+  /// [attachments] are sample-mode picks; [device] media are uploaded
+  /// first, and each compressed video's file is deleted once it's sent.
+  void send(
+    String text, [
+    List<NewAttachment> attachments = const [],
+    List<PickedMedia> device = const [],
+  ]) {
+    state = [
+      ...state,
+      OutgoingMessage(
+        id: ChatActions.newMessageId(),
+        text: text.trim(),
+        attachments: attachments,
+        device: device,
+        writtenAt: tikumNow(),
+      ),
+    ];
+    unawaited(_drain());
+  }
+
+  /// Send again: a message that wasn't sent goes back in the queue.
+  void retry(String id) {
+    state = [
+      for (final o in state)
+        o.id == id && o.isFailed ? o._as(OutgoingStatus.sending) : o,
+    ];
+    unawaited(_drain());
+  }
+
+  /// Deletes a message that wasn't sent, with its compressed videos.
+  void remove(String id) {
+    final removed = state.where((o) => o.id == id && o.isFailed).firstOrNull;
+    if (removed == null) return;
+    _discardVideos(removed, ref.read(mediaUploaderProvider));
+    state = [
+      for (final o in state)
+        if (!identical(o, removed)) o,
+    ];
+  }
+
+  /// Drops the messages that the chat's messages now have.
+  void forget(Set<String> ids) {
+    if (!state.any((o) => ids.contains(o.id))) return;
+    state = [
+      for (final o in state)
+        if (!ids.contains(o.id)) o,
+    ];
+  }
+
+  Future<void> _drain() async {
+    if (_draining) return;
+    _draining = true;
+    try {
+      while (_current) {
+        final next = state
+            .where((o) => o.status == OutgoingStatus.sending)
+            .firstOrNull;
+        if (next == null) break;
+        await _deliver(next);
+      }
+    } finally {
+      _draining = false;
+    }
+    if (_current) ref.read(chatActionsProvider)._refresh(chatId);
+  }
+
+  Future<void> _deliver(OutgoingMessage o) async {
+    final uploader = ref.read(mediaUploaderProvider);
+    final progress = ref.read(chatUploadProvider(chatId).notifier);
+    try {
+      final items = [...o.attachments];
+      if (uploader != null) {
+        // Every file to upload, weighed by size; a video's poster is a file
+        // of its own. Send again counts the files already uploaded as done.
+        final files = [
+          for (final m in o.device)
+            ...switch (m) {
+              PickedImage() => <PickedMedia>[m],
+              PickedVideo() => <PickedMedia>[m, m.thumbnail],
+            },
+        ];
+        int size(PickedMedia m) => max(1, switch (m) {
+          PickedImage(:final bytes) => bytes.length,
+          PickedVideo(:final sizeBytes) => sizeBytes,
+        });
+        final total = files.fold(0, (sum, m) => sum + size(m));
+        var done = files
+            .where(o.uploaded.containsKey)
+            .fold(0, (sum, m) => sum + size(m));
+        final showProgress = files.any((m) => !o.uploaded.containsKey(m));
+        var label = '';
+        void report([double sending = 0]) {
+          if (showProgress) progress.report((done + sending) / total, label);
+        }
+
+        Future<String> upload(PickedMedia media) async {
+          final stored = o.uploaded[media];
+          if (stored != null) return stored;
+          final fields = {'chat_room_id': chatId, 'message_id': o.id};
+          final path = uploader is ProgressMediaUploader
+              ? await uploader.uploadWithProgress(
+                  media,
+                  purpose: 'chat_media',
+                  fields: fields,
+                  onProgress: (sent, of) =>
+                      report(of > 0 ? size(media) * sent / of : 0),
+                )
+              : await uploader.upload(
+                  media,
+                  purpose: 'chat_media',
+                  fields: fields,
+                );
+          o.uploaded[media] = path;
+          done += size(media);
+          report();
+          return path;
+        }
+
+        for (var i = 0; i < o.device.length; i++) {
+          final media = o.device[i];
+          label = 'Uploading ${i + 1} of ${o.device.length}…';
+          report();
+          items.add(switch (media) {
+            PickedImage() => NewAttachment.photo(await upload(media)),
+            // Each video's poster frame goes into the same message folder.
+            PickedVideo() => NewAttachment.video(
+              await upload(media),
+              thumbnailPath: await upload(media.thumbnail),
+              durationSeconds: media.durationSeconds,
+              width: media.width,
+              height: media.height,
+            ),
+          });
+        }
+        // Uploaded: the bar fades out while the message is posted.
+        progress.done();
+      }
+      if (!_current) return;
+      await ref.read(chatActionsProvider).send(chatId, o.text, items, o.id);
+      _discardVideos(o, uploader);
+      if (_current) _replace(o, o._as(OutgoingStatus.sent));
+    } on TikumApiException catch (e) {
+      if (!_current) return;
+      // A lost response hid a stored first try that this one doesn't match
+      // (chats.md: 409 MESSAGE_ID_CONFLICT): Send again starts over.
+      _replace(
+        o,
+        o._as(
+          OutgoingStatus.failed,
+          error: e.message,
+          newId: e.code == 'MESSAGE_ID_CONFLICT'
+              ? ChatActions.newMessageId()
+              : null,
+        ),
+      );
+    } on Object catch (e, stack) {
+      // Not a failed request (e.g. a file that can't be read): the message
+      // shows as not sent, the error is reported, and the queue goes on.
+      if (_current) _replace(o, o._as(OutgoingStatus.failed));
+      Zone.current.handleUncaughtError(e, stack);
+    } finally {
+      progress.done();
+    }
+  }
+
+  void _replace(OutgoingMessage old, OutgoingMessage next) {
+    state = [for (final o in state) identical(o, old) ? next : o];
+  }
+
+  /// The compressed files are only needed until the message is sent or
+  /// deleted (architecture.md § Uploads).
+  static void _discardVideos(OutgoingMessage o, MediaUploader? uploader) {
+    for (final media in o.device) {
+      if (media is PickedVideo) uploader?.discard(media);
+    }
+  }
+}
+
+final chatOutboxProvider =
+    NotifierProvider.family<ChatOutbox, List<OutgoingMessage>, String>(
+      ChatOutbox.new,
+    );
+
+/// How far a chat's [ChatOutbox] is with uploading the device media of the
+/// message going out: the uploaded fraction (0–1) and the composer's hint,
+/// e.g. "Uploading 1 of 2…". Null while nothing uploads.
+typedef ChatUpload = ({double progress, String label});
+
+class ChatUploadNotifier extends Notifier<ChatUpload?> {
+  @override
+  ChatUpload? build() => null;
+
+  /// Steps of less than 1% within one file are skipped, so the composer
+  /// isn't rebuilt for every chunk sent.
+  void report(double progress, String label) {
+    if (!ref.mounted) return;
+    final value = progress.clamp(0.0, 1.0);
+    final shown = state;
+    if (shown != null &&
+        shown.label == label &&
+        value < 1 &&
+        (value - shown.progress).abs() < 0.01) {
+      return;
+    }
+    state = (progress: value, label: label);
+  }
+
+  void done() {
+    if (ref.mounted) state = null;
+  }
+}
+
+final chatUploadProvider =
+    NotifierProvider.family<ChatUploadNotifier, ChatUpload?, String>(
+      (_) => ChatUploadNotifier(),
+    );
 
 // ---------------------------------------------------------------- notifications
 

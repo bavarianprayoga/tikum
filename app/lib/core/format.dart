@@ -428,6 +428,13 @@ String notificationAgoLabel(DateTime time, {DateTime? now}) {
   return '${diff.inDays ~/ 7}w ago';
 }
 
+/// Sent friend request time: "Sent just now", "Sent 12m ago",
+/// "Sent 2d ago", "Sent 3w ago" ([notificationAgoLabel] after "Sent").
+String sentAgoLabel(DateTime time, {DateTime? now}) {
+  final ago = notificationAgoLabel(time, now: now);
+  return ago == 'now' ? 'Sent just now' : 'Sent $ago';
+}
+
 /// "1 mutual friend", "2 mutual friends", or null for none.
 String? mutualFriendsLabel(int count) {
   if (count <= 0) return null;

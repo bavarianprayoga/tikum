@@ -22,6 +22,23 @@ void main() {
       expect(feeLine(await getSession('s11')), 'Rp50k–100k / person');
     });
 
+    test('sentAgoLabel', () {
+      final now = DateTime.utc(2025, 11, 14, 12);
+      expect(sentAgoLabel(now, now: now), 'Sent just now');
+      expect(
+        sentAgoLabel(now.subtract(const Duration(minutes: 12)), now: now),
+        'Sent 12m ago',
+      );
+      expect(
+        sentAgoLabel(now.subtract(const Duration(days: 2)), now: now),
+        'Sent 2d ago',
+      );
+      expect(
+        sentAgoLabel(now.subtract(const Duration(days: 15)), now: now),
+        'Sent 2w ago',
+      );
+    });
+
     test('formatRupiahShort', () {
       expect(formatRupiahShort(50000), 'Rp50k');
       expect(formatRupiahShort(62500), 'Rp62.5k');
@@ -1593,11 +1610,8 @@ void main() {
       expect(tika.unreadCount, 0);
       expect(await container.read(unreadChatsCountProvider.future), 4);
 
+      // send doesn't refresh: the chat's outbox does (chat_attach_test.dart).
       final sent = await actions.send('c-dm-tika', 'Yes, see you there!');
-      final after = await container.read(
-        chatMessagesProvider('c-dm-tika').future,
-      );
-      expect(after.last.id, sent.id);
       await actions.unsend('c-dm-tika', sent.id);
       expect(
         (await container.read(chatMessagesProvider('c-dm-tika').future))

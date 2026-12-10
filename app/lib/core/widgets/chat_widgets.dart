@@ -37,7 +37,8 @@ class TikumMediaItem {
   final String imagePath;
 
   /// A photo, or a video's poster frame, picked on the device and not
-  /// uploaded yet (the composer tray); shown instead of [imagePath].
+  /// uploaded yet (the composer tray, a message still on its way); shown
+  /// instead of [imagePath].
   final Uint8List? bytes;
   final bool isVideo;
 
@@ -82,8 +83,6 @@ class _IconTap extends StatelessWidget {
 }
 
 /// 42px filled circle inside a 48x48 tap target. onTap null = 40% opacity.
-/// [busy] shows a spinner instead of the icon, at full opacity, and takes
-/// no taps.
 class _CircleButton extends StatelessWidget {
   const _CircleButton({
     required this.label,
@@ -92,7 +91,6 @@ class _CircleButton extends StatelessWidget {
     required this.fill,
     required this.iconColor,
     required this.onTap,
-    this.busy = false,
   });
 
   final String label;
@@ -101,23 +99,21 @@ class _CircleButton extends StatelessWidget {
   final Color fill;
   final Color iconColor;
   final VoidCallback? onTap;
-  final bool busy;
 
   @override
   Widget build(BuildContext context) {
-    final tap = busy ? null : onTap;
-    final enabled = tap != null;
+    final enabled = onTap != null;
     return Semantics(
       button: true,
       enabled: enabled,
       label: label,
-      onTap: tap,
+      onTap: onTap,
       excludeSemantics: true,
       child: Opacity(
-        opacity: enabled || busy ? 1 : 0.4,
+        opacity: enabled ? 1 : 0.4,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: tap,
+          onTap: onTap,
           child: SizedBox(
             width: 48,
             height: 48,
@@ -127,35 +123,12 @@ class _CircleButton extends StatelessWidget {
                 shape: const CircleBorder(),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: tap,
+                  onTap: onTap,
                   child: SizedBox(
                     width: 42,
                     height: 42,
                     child: Center(
-                      child: AnimatedSwitcher(
-                        duration: TikumMotion.fadeOf(
-                          context,
-                          TikumMotion.short,
-                        ),
-                        child: busy
-                            ? SizedBox(
-                                key: const ValueKey('busy'),
-                                width: iconSize,
-                                height: iconSize,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: iconColor,
-                                ),
-                              )
-                            : KeyedSubtree(
-                                key: const ValueKey('icon'),
-                                child: TikumIcon(
-                                  icon,
-                                  size: iconSize,
-                                  color: iconColor,
-                                ),
-                              ),
-                      ),
+                      child: TikumIcon(icon, size: iconSize, color: iconColor),
                     ),
                   ),
                 ),
@@ -588,9 +561,10 @@ class TikumMediaThumb extends StatelessWidget {
 
 /// One message. Others: 28px avatar, optional [senderName] (session/group
 /// chats), Surface muted bubble, time. Me: right-aligned Ink bubble with time
-/// and [status] ("✓✓ Read" / "✓ Sent"). [media]: one item 232x180, two side
-/// by side 114x152, more as a 2-column grid. Bubbles are at most 70% of the
-/// parent width.
+/// and [status] ("✓✓ Read" / "✓ Sent", or "Not sent" in Alert with
+/// [alertStatus] while it isn't stored; [pending] shows "Sending…" instead).
+/// [media]: one item 232x180, two side by side 114x152, more as a 2-column
+/// grid. Bubbles are at most 70% of the parent width.
 class TikumChatBubble extends StatelessWidget {
   const TikumChatBubble({
     super.key,
@@ -599,10 +573,12 @@ class TikumChatBubble extends StatelessWidget {
     this.text,
     required this.time,
     this.status,
+    this.alertStatus = false,
     this.initials = '',
     this.avatarColor,
     this.media = const [],
     this.onMediaTap,
+    this.onTap,
     this.onLongPress,
     this.pending = false,
     this.mediaHeroId,
@@ -613,11 +589,12 @@ class TikumChatBubble extends StatelessWidget {
   final String? text;
   final String time;
   final String? status;
+  final bool alertStatus;
   final String initials;
   final Color? avatarColor;
   final List<TikumMediaItem> media;
   final ValueChanged<int>? onMediaTap;
-  final VoidCallback? onLongPress;
+  final VoidCallback? onTap, onLongPress;
 
   /// My message before the server confirmed it: 60% opacity and a
   /// "Sending…" caption in place of the time.
@@ -650,6 +627,7 @@ class TikumChatBubble extends StatelessWidget {
           children: [
             TikumMediaThumb(
               imagePath: item.imagePath,
+              bytes: item.bytes,
               isVideo: item.isVideo,
               durationLabel: item.durationLabel,
               width: width,
@@ -756,7 +734,7 @@ class TikumChatBubble extends StatelessWidget {
       color: fill,
       borderRadius: _bubbleRadius,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(onLongPress: onLongPress, child: inner),
+      child: InkWell(onTap: onTap, onLongPress: onLongPress, child: inner),
     );
   }
 
@@ -801,7 +779,12 @@ class TikumChatBubble extends StatelessWidget {
                       Text(time, style: meta),
                       if (status != null) ...[
                         const SizedBox(width: 4),
-                        Text(status!, style: meta),
+                        Text(
+                          status!,
+                          style: alertStatus
+                              ? meta.copyWith(color: TikumColors.alert)
+                              : meta,
+                        ),
                       ],
                     ],
                   ),
@@ -1145,7 +1128,8 @@ class TikumComposer extends StatelessWidget {
   final String readOnlyLabel;
 
   /// Null when nothing is uploading; else the uploaded fraction (0–1),
-  /// shown as a 2px bar along the top, with Send busy.
+  /// shown as a 2px bar along the top. Send stays free: the chat's outbox
+  /// queues the next message.
   final double? uploadProgress;
 
   /// The field's hint while uploading, e.g. "Uploading 1 of 2…".
@@ -1287,7 +1271,6 @@ class TikumComposer extends StatelessWidget {
                   fill: colors.ink,
                   iconColor: colors.onInk,
                   onTap: canSend ? onSend : null,
-                  busy: uploadProgress != null,
                 );
               },
             ),

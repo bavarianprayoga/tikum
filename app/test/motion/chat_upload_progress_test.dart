@@ -165,29 +165,29 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('send shows a spinner while uploading and ignores taps', (
-    tester,
-  ) async {
+  // The outbox queues the next message, so Send isn't locked by the upload.
+  testWidgets('Send stays free while uploading', (tester) async {
     final uploader = await _pumpChat(tester);
     await _attachPhoto(tester);
-    final spinner = find.descendant(
-      of: find.byType(TikumComposer),
-      matching: find.byType(CircularProgressIndicator),
-    );
-    expect(spinner, findsNothing);
-
     final hold = uploader.hold = Completer<void>();
     await _tapSend(tester);
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(spinner, findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(_bar).value, 0.5);
 
-    await tester.tap(find.bySemanticsLabel('Send'), warnIfMissed: false);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(TikumComposer),
+        matching: find.byType(TextField),
+      ),
+      'One more',
+    );
     await tester.pump();
+    await _tapSend(tester);
+    expect(find.text('Sending…'), findsNWidgets(2));
     expect(uploader.uploads, 1);
 
     hold.complete();
     await tester.pumpAndSettle();
-    expect(spinner, findsNothing);
+    expect(find.text('Sending…'), findsNothing);
     expect(uploader.uploads, 1);
   });
 

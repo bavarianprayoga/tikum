@@ -163,6 +163,23 @@ Iterable<Map<Object?, Object?>> _sends(_RecordingTransport transport) => [
     if (method == 'POST' && path == '/chats/c-s1/messages') body! as Map,
 ];
 
+/// Taps the message that wasn't sent, then [action] in its sheet, and lets
+/// any toast leave.
+Future<void> _onNotSent(WidgetTester tester, String action) async {
+  final bubble = find.ancestor(
+    of: find.text('Not sent'),
+    matching: find.byType(TikumChatBubble),
+  );
+  await tester.tap(
+    find.descendant(of: bubble, matching: find.byType(InkWell)).first,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(action));
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(seconds: 5));
+  await tester.pumpAndSettle();
+}
+
 /// The single POST /chats/c-s1/messages body.
 Map<Object?, Object?> _sentMessage(_RecordingTransport transport) =>
     _sends(transport).single;
@@ -391,8 +408,8 @@ void main() {
 
   // architecture.md § Uploads: retry with the same id; the files are
   // already there.
-  testWidgets('a failed send is retried with the same id and no new '
-      'uploads; the next message gets a new id', (tester) async {
+  testWidgets('a message that was not sent is sent again with the same id '
+      'and no new uploads; the next message gets a new id', (tester) async {
     final (transport, uploader) = await _pumpChat(tester);
     uploader.next = [_photo, _video()];
     await _chooseFromLibrary(tester);
@@ -400,12 +417,14 @@ void main() {
     transport.failures.add(const SocketException('offline'));
     await send(tester);
     expect(uploader.uploads, hasLength(3)); // photo, video, its poster
-    expect(_inTray('Photo 1'), findsOneWidget); // kept for the retry
-    expect(uploader.discarded, isEmpty);
+    expect(find.text('Not sent'), findsOneWidget);
+    expect(_inTray(RegExp('^(Photo|Video)')), findsNothing); // the tray is free
+    expect(uploader.discarded, isEmpty); // kept for Send again
 
-    await send(tester);
+    await _onNotSent(tester, 'Send again');
     expect(uploader.uploads, hasLength(3));
-    expect(_inTray(RegExp('^(Photo|Video)')), findsNothing); // sent
+    expect(find.text('Not sent'), findsNothing);
+    expect(uploader.discarded, ['small-clip.mp4']);
 
     await tester.enterText(find.byType(TextField), 'Thanks');
     await tester.pump();
@@ -427,7 +446,7 @@ void main() {
 
     await send(tester);
     expect(_sends(transport), isEmpty);
-    await send(tester);
+    await _onNotSent(tester, 'Send again');
 
     expect(
       [for (final (media, _) in uploader.uploads) media is PickedVideo],
@@ -441,7 +460,7 @@ void main() {
 
   // chats.md: a lost response can hide a stored first try; a retry that
   // differs from it gets 409 MESSAGE_ID_CONFLICT.
-  testWidgets('after MESSAGE_ID_CONFLICT the next send uses a new id and '
+  testWidgets('after MESSAGE_ID_CONFLICT Send again uses a new id and '
       'uploads again', (tester) async {
     final (transport, uploader) = await _pumpChat(tester);
     uploader.next = [_photo, _video()];
@@ -456,8 +475,8 @@ void main() {
     ]);
 
     await send(tester); // dropped
-    await send(tester); // the same id: 409
-    await send(tester); // a new id
+    await _onNotSent(tester, 'Send again'); // the same id: 409
+    await _onNotSent(tester, 'Send again'); // a new id
 
     final ids = [for (final body in _sends(transport)) body['id']];
     expect(ids, hasLength(3));
@@ -471,36 +490,90 @@ void main() {
       },
       {ids[2]},
     );
-    expect(_inTray(RegExp('^(Photo|Video)')), findsNothing); // sent
+    expect(find.text('Not sent'), findsNothing);
   });
 
-  testWidgets('while a send is in flight the tray is locked, and the send '
-      'completes', (tester) async {
+  // Like WhatsApp: the message shows at once and the next can be written
+  // meanwhile; the API sets sent_at on storing, so they go out in order.
+  testWidgets('a message shows at once, the composer is free while it goes '
+      'out, and the next one waits its turn', (tester) async {
     final (transport, uploader) = await _pumpChat(tester);
     uploader.next = [_video()];
     await _chooseFromLibrary(tester);
+    await tester.enterText(find.byType(TextField), 'Our court');
+    await tester.pump();
 
     final hold = transport.holdSend = Completer<void>();
     await tester.tap(_sendButton);
     await tester.pump();
     await tester.pump();
     expect(uploader.uploads, hasLength(2)); // uploaded; the POST waits
+    expect(find.text('Sending…'), findsOneWidget);
+    expect(
+      find.text('Our court'),
+      findsOneWidget,
+    ); // its bubble; the field is empty
+    expect(_inTray(RegExp('^Video')), findsNothing);
 
-    // A removed video would be deleted under its upload; one added now
-    // would be cleared with the sent ones.
-    expect(find.bySemanticsLabel('Remove item 1'), findsNothing);
-    expect(find.bySemanticsLabel('Add more'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Attach photos or videos'));
+    await tester.enterText(find.byType(TextField), 'See you there');
     await tester.pump();
-    expect(find.text('Choose photos or videos'), findsNothing);
+    await tester.tap(_sendButton);
+    await tester.pump();
+    expect(find.text('Sending…'), findsNWidgets(2));
+    expect(_sends(transport), hasLength(1));
 
+    final callsBefore = transport.calls.length;
+    int reloads() => [
+      for (final (method, path, _) in transport.calls.skip(callsBefore))
+        if (method == 'GET' && path == '/chats/c-s1/messages') path,
+    ].length;
+
+    // The first is stored while the second still waits: no reload yet.
+    final holdSecond = transport.holdSend = Completer<void>();
     hold.complete();
     await tester.pumpAndSettle();
-
-    expect(_sentMessage(transport)['attachments'], hasLength(1));
-    expect(uploader.picks, hasLength(1));
+    expect(_sends(transport), hasLength(2));
+    expect(find.text('Sending…'), findsOneWidget);
     expect(uploader.discarded, ['small-clip.mp4']);
-    expect(_inTray(RegExp('^Video')), findsNothing);
+    expect(reloads(), 0);
+
+    holdSecond.complete();
+    await tester.pumpAndSettle();
+
+    expect(
+      [for (final body in _sends(transport)) body['content']],
+      ['Our court', 'See you there'],
+    );
+    expect(find.text('Sending…'), findsNothing);
+    // Each is shown once: the stored copy replaces the outbox's.
+    expect(find.text('See you there'), findsOneWidget);
+    expect(reloads(), 1); // one for both messages
+  });
+
+  testWidgets('a message that was not sent says why, and Delete message '
+      'removes it with its video file', (tester) async {
+    final (transport, uploader) = await _pumpChat(tester);
+    uploader.next = [_video()];
+    await _chooseFromLibrary(tester);
+    transport.failures.add(
+      const TikumApiException(
+        409,
+        'This chat is archived and read-only.',
+        code: 'CHAT_ARCHIVED',
+      ),
+    );
+
+    await tester.tap(_sendButton);
+    await tester.pumpAndSettle();
+    expect(find.text('This chat is archived and read-only.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await _onNotSent(tester, 'Delete message');
+    expect(find.text('Not sent'), findsNothing);
+    expect(find.bySemanticsLabel('Video 1'), findsNothing);
+    expect(uploader.discarded, ['small-clip.mp4']);
+    expect(_sends(transport), hasLength(1));
   });
 
   testWidgets('a send whose upload ends after the chat was left is still '
@@ -525,9 +598,8 @@ void main() {
     expect(uploader.discarded, ['small-clip.mp4']);
   });
 
-  testWidgets('Send unlocks after a failure that is not an API error', (
-    tester,
-  ) async {
+  testWidgets('a failure that is not an API error is reported and the '
+      'message can be sent again', (tester) async {
     final (transport, uploader) = await _pumpChat(tester);
     uploader
       ..next = [_video()]
@@ -544,10 +616,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(errors.single, isA<FileSystemException>());
 
-    expect(find.bySemanticsLabel('Remove item 1'), findsOneWidget);
+    await _onNotSent(tester, 'Send again');
+    expect(_sentMessage(transport)['attachments'], hasLength(1));
+  });
+
+  // The outbox forgets a message once the chat's messages have it, so
+  // unsending it doesn't bring the outbox's copy back.
+  testWidgets('a message just sent can be unsent and stays gone', (
+    tester,
+  ) async {
+    final (transport, _) = await _pumpChat(tester);
+    await tester.enterText(find.byType(TextField), 'Wrong chat');
+    await tester.pump();
     await tester.tap(_sendButton);
     await tester.pumpAndSettle();
-    expect(_sentMessage(transport)['attachments'], hasLength(1));
+
+    await tester.longPress(find.text('Wrong chat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unsend message'));
+    await tester.pumpAndSettle(); // the toast is in: its 4 s start now
+    await tester.pump(const Duration(seconds: 5)); // Undo passes
+    await tester.pumpAndSettle();
+
+    expect(transport.calls.where((c) => c.$1 == 'DELETE'), hasLength(1));
+    expect(find.text('Wrong chat'), findsNothing);
   });
 
   // chats.md: unsending is final, so Undo only delays the DELETE; leaving
@@ -619,7 +711,7 @@ void main() {
     );
   });
 
-  // Audit B2: the field stays open during uploads.
+  // Audit B2: text typed while a message goes out isn't cleared with it.
   testWidgets('text typed while a send is in flight stays in the field', (
     tester,
   ) async {
@@ -633,13 +725,13 @@ void main() {
     final hold = transport.holdSend = Completer<void>();
     await tester.tap(_sendButton);
     await tester.pump();
-    await tester.enterText(field, 'Hello and more');
+    await tester.enterText(field, 'And more');
 
     hold.complete();
     await tester.pumpAndSettle();
 
     expect(_sentMessage(transport)['content'], 'Hello');
-    expect(tester.widget<TextField>(field).controller!.text, ' and more');
+    expect(tester.widget<TextField>(field).controller!.text, 'And more');
   });
 
   // A stalled video upload fails as an upload error (a DioException), so

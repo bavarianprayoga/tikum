@@ -174,11 +174,46 @@ void main() {
 
     expect(find.text('Search friends and people'), findsOneWidget);
     expect(find.text('Message requests'), findsNothing);
-    // Nadia's pending request (f-5), then Raka among the accepted friends.
+    // Nadia's pending request (f-5), my request to Lina (f-11), then Raka
+    // among the accepted friends.
     expect(find.byKey(const ValueKey('friend-request-f-5')), findsOneWidget);
     expect(find.text('Accept'), findsOneWidget);
+    expect(find.text('Sent requests · 1'), findsOneWidget);
+    final lina = find.byKey(const ValueKey('sent-request-f-11'));
+    expect(lina, findsOneWidget);
+    expect(
+      find.descendant(of: lina, matching: find.text('@lina · Sent 22h ago')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('friend-u-raka')), findsOneWidget);
     expect(find.text('People'), findsNothing);
+  });
+
+  testWidgets('Sent requests cancels Lina only after confirming', (
+    tester,
+  ) async {
+    await _pump(tester, '/inbox');
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+
+    final lina = find.byKey(const ValueKey('sent-request-f-11'));
+    final cancel = find.descendant(of: lina, matching: find.text('Cancel'));
+
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel friend request?'), findsOneWidget);
+    await tester.tap(find.text('Keep'));
+    await tester.pumpAndSettle();
+    expect(lina, findsOneWidget);
+
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel request'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Friend request cancelled'), findsOneWidget);
+    expect(lina, findsNothing);
+    expect(find.textContaining('Sent requests'), findsNothing);
   });
 
   testWidgets('Friends search finds other people; Add sends a request', (
@@ -200,9 +235,21 @@ void main() {
     await tester.tap(find.descendant(of: andre, matching: find.text('Add')));
     await tester.pumpAndSettle();
 
+    // Andre moves from People to Sent requests, with Cancel.
     expect(find.text('Friend request sent'), findsOneWidget);
+    expect(andre, findsNothing);
+    expect(find.text('Sent requests · 1'), findsOneWidget);
+    final sent = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('sent-request-'),
+    );
     expect(
-      find.descendant(of: andre, matching: find.text('Requested')),
+      find.descendant(of: sent, matching: find.text('Andre Putra')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sent, matching: find.text('Cancel')),
       findsOneWidget,
     );
   });
@@ -224,6 +271,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('friend-request-f-5')), findsOneWidget);
     expect(find.byKey(const ValueKey('person-u-nadia')), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'lina');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sent-request-f-11')), findsOneWidget);
+    expect(find.byKey(const ValueKey('person-u-lina')), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'zzz');
     await tester.pumpAndSettle();

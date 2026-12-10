@@ -148,36 +148,30 @@ void main() {
     expect(bubble.status, '✓ Sent');
   });
 
-  testWidgets('failure removes the pending bubble', (tester) async {
+  // The outbox keeps a message that wasn't sent: it leaves the Sending…
+  // state, at full opacity, so Not sent shows.
+  testWidgets('failure turns the pending bubble into Not sent', (tester) async {
     final transport = await _pumpChat(tester);
     final hold = transport.holdSend = Completer<void>();
     transport.failures.add(const TikumApiException(0, "Couldn't send."));
     await _type(tester, _text);
     await tester.tap(_sendButton);
     await tester.pump();
-    expect(_bubbleWith(_text), findsOneWidget);
-    final fold = find.ancestor(
-      of: find.text(_text, skipOffstage: false),
-      matching: find.byType(TikumCollapsible, skipOffstage: false),
-    );
-    final fullHeight = tester.getSize(fold.first).height;
+    expect(find.text('Sending…'), findsOneWidget);
 
     hold.complete();
-    await tester.pump();
-    await tester.pump();
-
-    // Sample frames until the fold is part-way.
-    var partWay = false;
-    for (var i = 0; i < 20 && !partWay; i++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      if (fold.evaluate().isEmpty) break;
-      final h = tester.getSize(fold.first).height;
-      partWay = h > 0 && h < fullHeight;
-    }
-    expect(partWay, isTrue);
-
     await tester.pumpAndSettle();
-    expect(_bubbleWith(_text), findsNothing);
+
+    expect(_bubbleWith(_text), findsOneWidget);
+    final bubble = tester.widget<TikumChatBubble>(
+      find.ancestor(
+        of: _bubbleWith(_text),
+        matching: find.byType(TikumChatBubble),
+      ),
+    );
+    expect(bubble.pending, isFalse);
+    expect(bubble.status, 'Not sent');
+    expect(find.text('Sending…'), findsNothing);
     expect(find.text("Couldn't send."), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5)); // the toast leaves

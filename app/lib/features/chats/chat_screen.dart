@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,6 +62,18 @@ TikumMediaItem _attachmentItem(MessageAttachment a) =>
 TikumMediaItem _pickedItem(NewAttachment a) =>
     _mediaItem(a.filePath, a.isVideo, a.durationSeconds);
 
+/// A device photo or compressed video, shown from its bytes until it's
+/// uploaded: in the tray, then in its message while that goes out.
+TikumMediaItem _deviceItem(PickedMedia d) => switch (d) {
+  PickedImage() => TikumMediaItem(imagePath: '', bytes: d.bytes),
+  PickedVideo() => TikumMediaItem(
+    imagePath: '',
+    bytes: d.thumbnail.bytes,
+    isVideo: true,
+    durationLabel: durationLabel(d.durationSeconds),
+  ),
+};
+
 /// One chat (Figma 12a session, 12c archived, 12d direct, 12e group, 12i /
 /// 12j other session chats, message requests): messages grouped by day,
 /// the pinned session, long-press sheets, the options sheet and the
@@ -84,33 +95,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// Live: device photos and compressed videos in the tray, uploaded when
   /// the message is sent.
   final List<PickedMedia> _devicePicked = [];
-  bool _sending = false;
 
-  /// While device media uploads: the uploaded fraction (0–1) and the
-  /// composer hint ("Uploading 1 of 2…"). Null otherwise.
-  double? _uploadProgress;
-  String? _uploadLabel;
-
-  /// Message ids loaded when the chat opened. Rows for any other id (sent
-  /// here or arriving) rise in, and fold away if their send fails.
+  /// Message ids (stored or in the outbox) shown when the chat opened.
+  /// Rows for any other id (sent here or arriving) rise in.
   Set<String>? _initialIds;
-
-  /// Pending messages this screen has shown; a failed one it never showed
-  /// (left over from an earlier visit) isn't shown at all.
-  final Set<String> _shownPending = {};
-
-  /// Pending messages whose send failed, folding away.
-  Set<String> _failed = const {};
 
   /// A picked video is being compressed; Send waits for it.
   bool _compressing = false;
-
-  /// After a failed send: its message id and the stored path of each file
-  /// already uploaded under it (a video's poster has its own entry). Send
-  /// reuses both, so the retry neither duplicates the message nor uploads
-  /// a file twice (architecture.md § Uploads).
-  String? _retryId;
-  final Map<PickedMedia, String> _uploaded = {};
 
   /// Kept for [dispose], where `ref` can't be used.
   late final MediaUploader? _uploader;
@@ -174,9 +165,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _actions.unsend(widget.chatId, id).catchError((Object _) {});
     }
     _unsending.clear();
-    // Compressed videos still in the tray aren't needed any more. A send in
-    // flight (the tray is locked) still uploads them and discards them.
-    if (!_sending) _devicePicked.forEach(_discard);
+    // Compressed videos still in the tray aren't needed any more. Sent ones
+    // belong to the outbox, which deletes them once they're sent.
+    _devicePicked.forEach(_discard);
     _text.dispose();
     _scroll.dispose();
     _newMessages.dispose();
@@ -230,143 +221,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  Future<void> _send() async {
-    final typed = _text.text;
-    final text = typed.trim();
-    final items = List<NewAttachment>.of(_picked);
-    final device = List<PickedMedia>.of(_devicePicked);
-    if (text.isEmpty && items.isEmpty && device.isEmpty) return;
-    if (items.length + device.length > maxAttachmentsPerMessage) {
+  /// The message shows at once as "Sending…" and the composer is free for
+  /// the next one; the outbox uploads and posts it after any still on
+  /// their way.
+  void _send() {
+    final text = _text.text.trim();
+    if (text.isEmpty && _picked.isEmpty && _devicePicked.isEmpty) return;
+    if (_picked.length + _devicePicked.length > maxAttachmentsPerMessage) {
       showTikumToast(context, tooManyAttachmentsMessage);
       return;
     }
-    setState(() => _sending = true);
-    try {
-      // The message id comes first: it's part of the upload path (chats.md,
-      // uploads.md), and a retried send with it can't duplicate the message.
-      final messageId = _retryId ??= ChatActions.newMessageId();
-      final uploader = ref.read(mediaUploaderProvider);
-      if (uploader != null) {
-        // Every file to upload; a video's poster is a file of its own.
-        final files = [
-          for (final m in device)
-            ...switch (m) {
-              PickedImage() => <PickedMedia>[m],
-              PickedVideo() => <PickedMedia>[m, m.thumbnail],
-            },
-        ];
-        int size(PickedMedia m) => math.max(1, switch (m) {
-          PickedImage(:final bytes) => bytes.length,
-          PickedVideo(:final sizeBytes) => sizeBytes,
-        });
-        final total = files.fold(0, (sum, m) => sum + size(m));
-        // A retry counts the files already uploaded as done.
-        var done = files
-            .where(_uploaded.containsKey)
-            .fold(0, (sum, m) => sum + size(m));
-        final showProgress = files.any((m) => !_uploaded.containsKey(m));
-        void report(double sending) {
-          if (!mounted || !showProgress) return;
-          final value = ((done + sending) / total).clamp(0.0, 1.0);
-          final shown = _uploadProgress;
-          if (shown != null && (value - shown).abs() < 0.01 && value < 1) {
-            return;
-          }
-          setState(() => _uploadProgress = value);
-        }
-
-        Future<String> upload(PickedMedia media) async {
-          final stored = _uploaded[media];
-          if (stored != null) return stored;
-          final fields = {
-            'chat_room_id': widget.chatId,
-            'message_id': messageId,
-          };
-          final path = uploader is ProgressMediaUploader
-              ? await uploader.uploadWithProgress(
-                  media,
-                  purpose: 'chat_media',
-                  fields: fields,
-                  onProgress: (sent, of) =>
-                      report(of > 0 ? size(media) * sent / of : 0),
-                )
-              : await uploader.upload(
-                  media,
-                  purpose: 'chat_media',
-                  fields: fields,
-                );
-          _uploaded[media] = path;
-          done += size(media);
-          report(0);
-          return path;
-        }
-
-        report(0);
-        for (var i = 0; i < device.length; i++) {
-          final media = device[i];
-          if (showProgress && mounted) {
-            setState(
-              () => _uploadLabel = 'Uploading ${i + 1} of ${device.length}…',
-            );
-          }
-          items.add(switch (media) {
-            PickedImage() => NewAttachment.photo(await upload(media)),
-            // Each video's poster frame goes into the same message folder.
-            PickedVideo() => NewAttachment.video(
-              await upload(media),
-              thumbnailPath: await upload(media.thumbnail),
-              durationSeconds: media.durationSeconds,
-              width: media.width,
-              height: media.height,
-            ),
-          });
-        }
-        // Uploaded: the bar fades out while the message is posted.
-        if (mounted && _uploadProgress != null) {
-          setState(() {
-            _uploadProgress = null;
-            _uploadLabel = null;
-          });
-        }
-      }
-      // _actions: the chat may have been left during the uploads.
-      await _actions.send(widget.chatId, text, items, messageId);
-      _retryId = null;
-      _uploaded.clear();
-      // Closed meanwhile: the finally discards the videos.
-      if (!mounted) return;
-      device.forEach(_discard);
-      // The field stays open during uploads: keep what was typed after Send.
-      final now = _text.text;
-      if (now.startsWith(typed)) _text.text = now.substring(typed.length);
-      setState(() {
-        _picked.clear();
-        _devicePicked.clear();
-      });
-      _scrollToBottom();
-    } on TikumApiException catch (e) {
-      // A lost response hid a stored first try that this one doesn't match
-      // (chats.md: 409 MESSAGE_ID_CONFLICT): the next Send starts over with
-      // a new id. Its files go to the new id's folder, so they're uploaded
-      // again.
-      if (e.code == 'MESSAGE_ID_CONFLICT') {
-        _retryId = null;
-        _uploaded.clear();
-      }
-      if (mounted) showTikumToast(context, e.message);
-    } finally {
-      // Any other error (e.g. a file that can't be read) unlocks Send too.
-      if (mounted && (_sending || _uploadProgress != null)) {
-        setState(() {
-          _sending = false;
-          _uploadProgress = null;
-          _uploadLabel = null;
-        });
-      }
-      // Closed meanwhile, sent or not: dispose left this send's videos here.
-      // Still open, a failed send keeps them in the tray for the retry.
-      if (!mounted) device.forEach(_discard);
-    }
+    ref
+        .read(chatOutboxProvider(widget.chatId).notifier)
+        .send(text, List.of(_picked), List.of(_devicePicked));
+    _text.clear();
+    setState(() {
+      _picked.clear();
+      _devicePicked.clear();
+    });
+    _scrollToBottom();
   }
 
   // ------------------------------------------------------------ attachments
@@ -515,8 +388,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   // ------------------------------------------------------------ message sheets
 
-  Future<void> _copy(ChatMessage m) async {
-    await Clipboard.setData(ClipboardData(text: m.text));
+  Future<void> _copy(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
     if (mounted) showTikumToast(context, 'Text copied');
   }
 
@@ -564,7 +437,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               label: 'Copy text',
               onTap: () {
                 Navigator.of(sheetContext).pop();
-                _copy(m);
+                _copy(m.text);
               },
             ),
           if (canUnsend)
@@ -593,6 +466,47 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     name: m.sender.firstName,
                   ),
                 );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// A message of this device's outbox: Copy text, plus Send again and
+  /// Delete message once it wasn't sent.
+  void _openOutgoingSheet(OutgoingMessage o) {
+    final outbox = ref.read(chatOutboxProvider(widget.chatId).notifier);
+    showTikumSheet<void>(
+      context,
+      builder: (sheetContext) => TikumSheet(
+        children: [
+          if (o.isFailed)
+            TikumSheetActionRow(
+              icon: TikumIcons.send,
+              label: 'Send again',
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                outbox.retry(o.id);
+              },
+            ),
+          if (o.text.isNotEmpty)
+            TikumSheetActionRow(
+              icon: TikumIcons.copy,
+              label: 'Copy text',
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _copy(o.text);
+              },
+            ),
+          if (o.isFailed)
+            TikumSheetActionRow(
+              icon: TikumIcons.trash,
+              label: 'Delete message',
+              tone: TikumTone.alert,
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                outbox.remove(o.id);
               },
             ),
         ],
@@ -806,27 +720,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
-  /// Forgets a failed pending message. After the frame: a fold that takes
-  /// no time (reduced motion) ends during a build, where providers can't
-  /// change.
-  void _dropPending(String id) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref.read(pendingMessagesProvider(widget.chatId).notifier).remove(id);
-      }
-    });
-  }
+  /// Not on screen when the chat opened: sent here or just arrived.
+  bool _isNew(String id) => !(_initialIds?.contains(id) ?? true);
 
   Widget _message(ChatRoom room, ChatMessage m) {
-    final key = ValueKey(m.id);
-    final isNew = !(_initialIds?.contains(m.id) ?? true);
+    final key = _isNew(m.id) ? null : ValueKey(m.id);
     final Widget row;
     if (m.isSystem) {
-      row = TikumSystemMessage(m.text, key: isNew ? null : key);
+      row = TikumSystemMessage(m.text, key: key);
     } else {
       final media = [for (final a in m.attachments) _attachmentItem(a)];
       row = TikumChatBubble(
-        key: isNew ? null : key,
+        key: key,
         isMe: m.isMine,
         senderName: m.isMine || room.isDirect ? null : m.sender.firstName,
         text: m.hasText ? m.text : null,
@@ -835,42 +740,59 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         initials: m.sender.initials,
         avatarColor: avatarColorFor(m.sender.id),
         media: media,
-        pending: m.pending,
-        mediaHeroId: m.pending ? null : m.id,
-        onMediaTap: media.isEmpty || m.pending
+        mediaHeroId: m.id,
+        onMediaTap: media.isEmpty
             ? null
             : (i) => context.push('/chat/${widget.chatId}/media/${m.id}/$i'),
-        // Nothing to copy or unsend before the server has it.
-        onLongPress: m.pending ? null : () => _openMessageSheet(room, m),
+        onLongPress: () => _openMessageSheet(room, m),
       );
     }
-    if (!isNew) {
-      return _fold(m.id, ValueKey('fold-${m.id}'), row);
-    }
-    // Sent here or just arrived: rises in. The same wrapper stays from
-    // pending to confirmed, so the bubble isn't rebuilt; a failed send
-    // folds it away.
-    return _fold(
-      m.id,
-      key,
-      TikumStaggeredFadeIn(index: 0, child: row),
-      failed: _failed.contains(m.id),
+    return _row(m.id, row);
+  }
+
+  /// "Sending…" at 60% (motion #13) until it's stored. Tapping one that
+  /// wasn't sent opens Send again and Delete message.
+  Widget _outgoingMessage(OutgoingMessage o) {
+    final open = o.isFailed || o.text.isNotEmpty
+        ? () => _openOutgoingSheet(o)
+        : null;
+    return _row(
+      o.id,
+      TikumChatBubble(
+        key: _isNew(o.id) ? null : ValueKey(o.id),
+        isMe: true,
+        text: o.text.isEmpty ? null : o.text,
+        time: timeLabel(o.writtenAt),
+        status: o.statusLabel,
+        alertStatus: o.isFailed,
+        pending: o.status == OutgoingStatus.sending,
+        media: [
+          for (final a in o.attachments) _pickedItem(a),
+          for (final d in o.device) _deviceItem(d),
+        ],
+        onMediaTap: o.isFailed ? (_) => _openOutgoingSheet(o) : null,
+        onTap: o.isFailed ? open : null,
+        onLongPress: open,
+      ),
     );
   }
 
-  /// [child] in a fold that closes when its send [failed] (then the pending
-  /// message is dropped) or while it is unsent ([_hidden]). A finished
-  /// unsend fold keeps only an empty box, so the bubble leaves the tree.
-  Widget _fold(String id, Key key, Widget child, {bool failed = false}) {
+  /// [row] in its fold. A new one rises in; its wrapper is keyed by the
+  /// message id, so the outbox's bubble keeps its row when the stored copy
+  /// takes over and doesn't rise again.
+  Widget _row(String id, Widget row) {
+    if (!_isNew(id)) return _fold(id, ValueKey('fold-$id'), row);
+    return _fold(id, ValueKey(id), TikumStaggeredFadeIn(index: 0, child: row));
+  }
+
+  /// [child] in a fold that closes while it is unsent ([_hidden]). A
+  /// finished fold keeps only an empty box, so the bubble leaves the tree.
+  Widget _fold(String id, Key key, Widget child) {
     final hidden = _hidden.contains(id);
     return TikumCollapsible(
       key: key,
-      collapsed: failed || hidden,
-      onEnd: failed
-          ? () => _dropPending(id)
-          : hidden
-          ? () => _markFolded(id)
-          : null,
+      collapsed: hidden,
+      onEnd: hidden ? () => _markFolded(id) : null,
       child: hidden && _folded.contains(id) ? const SizedBox.shrink() : child,
     );
   }
@@ -883,8 +805,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
-  Widget _messages(ChatRoom room, List<ChatMessage> messages) {
-    if (messages.isEmpty) {
+  Widget _messages(
+    ChatRoom room,
+    List<ChatMessage> messages,
+    List<OutgoingMessage> outgoing,
+  ) {
+    if (messages.isEmpty && outgoing.isEmpty) {
       return const SingleChildScrollView(
         reverse: true,
         padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -898,13 +824,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // Newest first, each day's label after its first message: the list is
     // reversed, so the newest message sits above the composer, new messages
     // stay in view and the labels land above their day. Rows are built only
-    // as they scroll in.
+    // as they scroll in. The outbox's messages come after the stored ones.
+    final items = <(DateTime, Object)>[
+      for (final m in messages) (m.sentAt, m),
+      for (final o in outgoing) (o.writtenAt, o),
+    ];
     final rows = <Object>[];
-    for (var i = messages.length - 1; i >= 0; i--) {
-      final m = messages[i];
-      rows.add(m);
-      if (i == 0 || !isSameJakartaDay(messages[i - 1].sentAt, m.sentAt)) {
-        rows.add(chatDayLabel(m.sentAt));
+    for (var i = items.length - 1; i >= 0; i--) {
+      final (at, item) = items[i];
+      rows.add(item);
+      if (i == 0 || !isSameJakartaDay(items[i - 1].$1, at)) {
+        rows.add(chatDayLabel(at));
       }
     }
     return ListView.separated(
@@ -915,6 +845,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       separatorBuilder: (context, index) => const SizedBox(height: 12),
       itemBuilder: (context, index) => switch (rows[index]) {
         final ChatMessage m => _message(room, m),
+        final OutgoingMessage o => _outgoingMessage(o),
         final String day => TikumChatDay(day),
         _ => const SizedBox.shrink(),
       },
@@ -994,37 +925,38 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final messagesAsync = ref.watch(chatMessagesProvider(widget.chatId));
     final meId = ref.watch(meProvider).value?.id ?? '';
     final room = roomAsync.value;
-    final loaded = messagesAsync.value;
-    final pending = ref.watch(pendingMessagesProvider(widget.chatId));
-    ref.listen(chatMessagesProvider(widget.chatId), _onMessages);
-    List<ChatMessage>? messages;
-    if (loaded != null) {
-      final ids = {for (final m in loaded) m.id};
-      _initialIds ??= ids;
-      final failed = <String>{};
-      // Unsent ones stay in the list, folded ([_hidden]).
-      messages = List.of(loaded);
-      for (final p in pending) {
-        final id = p.message.id;
-        if (ids.contains(id)) continue;
-        if (p.failed) {
-          // Failed before this screen showed it: nothing to fold.
-          if (!_shownPending.contains(id)) {
-            _dropPending(id);
-            continue;
-          }
-          failed.add(id);
-        } else {
-          _shownPending.add(id);
-        }
-        messages.add(p.message);
-      }
-      _failed = failed;
+    // Unsent ones stay in the list, folded ([_hidden]).
+    final messages = messagesAsync.value;
+    // A message is the outbox's to show until the stored ones have it.
+    final stored = {...?messages?.map((m) => m.id)};
+    final outgoing = [
+      for (final o in ref.watch(chatOutboxProvider(widget.chatId)))
+        if (!stored.contains(o.id)) o,
+    ];
+    if (messages != null) {
+      _initialIds ??= {...stored, for (final o in outgoing) o.id};
     }
+    final upload = ref.watch(chatUploadProvider(widget.chatId));
+    ref.listen(chatMessagesProvider(widget.chatId), _onMessages);
+    ref.listen(chatMessagesProvider(widget.chatId), (_, next) {
+      if (next case AsyncData(:final value, isLoading: false)) {
+        ref.read(chatOutboxProvider(widget.chatId).notifier).forget({
+          for (final m in value) m.id,
+        });
+      }
+    });
+    ref.listen(chatOutboxProvider(widget.chatId), (before, after) {
+      for (final o in after) {
+        final error = o.error;
+        if (error != null && !(before?.contains(o) ?? false)) {
+          showTikumToast(context, error);
+        }
+      }
+    });
 
     final Widget body;
     if (room != null && messages != null) {
-      body = _messages(room, messages);
+      body = _messages(room, messages, outgoing);
     } else if (roomAsync.hasError || messagesAsync.hasError) {
       body = const SingleChildScrollView(
         child: TikumEmptyState(
@@ -1071,38 +1003,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             TikumComposer(
               controller: _text,
               readOnly: room.isReadOnly,
-              onSend: _sending || _compressing ? null : _send,
-              // While a send runs, the tray stays as it was sent: a video
-              // removed now would be deleted under its upload, and one added
-              // would be cleared with the sent ones.
-              onAttach: _sending || _compressing ? null : _openAttachSheet,
+              onSend: _compressing ? null : _send,
+              onAttach: _compressing ? null : _openAttachSheet,
               attachments: [
                 for (final a in _picked) _pickedItem(a),
-                for (final d in _devicePicked)
-                  switch (d) {
-                    PickedImage() => TikumMediaItem(
-                      imagePath: '',
-                      bytes: d.bytes,
-                    ),
-                    PickedVideo() => TikumMediaItem(
-                      imagePath: '',
-                      bytes: d.thumbnail.bytes,
-                      isVideo: true,
-                      durationLabel: durationLabel(d.durationSeconds),
-                    ),
-                  },
+                for (final d in _devicePicked) _deviceItem(d),
               ],
-              onRemove: _sending ? null : _removePicked,
+              onRemove: _removePicked,
               preparing: _compressing,
               onAddMore:
-                  _sending ||
-                      _compressing ||
-                      (_picked.isEmpty && _devicePicked.isEmpty)
+                  _compressing || (_picked.isEmpty && _devicePicked.isEmpty)
                   ? null
                   : _openPicker,
               maxAttachments: maxAttachmentsPerMessage,
-              uploadProgress: _uploadProgress,
-              uploadLabel: _uploadLabel,
+              uploadProgress: upload?.progress,
+              uploadLabel: upload?.label,
             ),
         ],
       ),
