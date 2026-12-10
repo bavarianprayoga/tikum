@@ -351,9 +351,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       onRefresh: () {
         ref
           ..invalidate(chatRequestsProvider)
-          ..invalidate(friendRequestsProvider)
-          ..invalidate(friendsListProvider)
           ..invalidate(userSearchProvider);
+        for (final list in friendListProviders) {
+          ref.invalidate(list);
+        }
         return ref.refresh(chatsProvider.future);
       },
       child: ListView(

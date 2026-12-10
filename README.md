@@ -198,7 +198,7 @@ Deployment is continuous and pull-based:
 
 The server pulls, so GitHub holds no credentials for it, and only code merged to `main` that passed CI runs there. A self-hosted Actions runner would run any branch's workflow on the server, and GitHub advises against them on public repositories ([GitHub: secure use reference](https://docs.github.com/en/actions/reference/security/secure-use)).
 
-Setup on the server, once. It needs Docker with Compose v2, git, curl, jq, flock, and Node.js with pnpm through nvm (`~/.nvm/nvm.sh`). The GHCR package has to be public, or the server logged in to `ghcr.io`.
+Setup on the server, once. It needs Docker with Compose v2, git, curl, jq, flock, Node.js through nvm (`~/.nvm/nvm.sh`), and pnpm installed standalone in `~/.local/share/pnpm` ([pnpm: installation](https://pnpm.io/installation)). Node.js 25 and later ship without Corepack, so pnpm doesn't come with nvm's Node.js ([Node.js 25 release notes](https://nodejs.org/en/blog/release/v25.0.0)). The GHCR package has to be public, or the server logged in to `ghcr.io`.
 
 ```bash
 git clone https://github.com/bavarianprayoga/tikum.git ~/tikum-deploy

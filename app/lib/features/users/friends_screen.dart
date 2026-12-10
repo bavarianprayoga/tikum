@@ -47,15 +47,26 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         actionIcon: TikumIcons.userPlus,
         onAction: () => context.push('/friends/add'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          TikumSearchField(
-            hint: 'Search friends and people',
-            onChanged: (v) => setState(() => _query = v),
-          ),
-          ...friendsListChildren(context, ref, _query),
-        ],
+      // Pull to refresh (architecture.md § Data freshness).
+      body: RefreshIndicator(
+        onRefresh: () {
+          ref
+            ..invalidate(userSearchProvider)
+            ..invalidate(friendRequestsProvider)
+            ..invalidate(outgoingFriendRequestsProvider);
+          return ref.refresh(friendsListProvider.future);
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            TikumSearchField(
+              hint: 'Search friends and people',
+              onChanged: (v) => setState(() => _query = v),
+            ),
+            ...friendsListChildren(context, ref, _query),
+          ],
+        ),
       ),
     );
   }
