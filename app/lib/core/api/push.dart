@@ -64,6 +64,12 @@ abstract interface class PushService {
   /// Before sign-out: unregisters the token and stops listening. Never
   /// throws, so it can't block signing out.
   Future<void> stop();
+
+  /// Onboarding's Notifications step: with [ask] (a notification is on)
+  /// asks for the permission now. Either way [start] doesn't ask again in
+  /// this app run, so a skip or a denial isn't followed by a second dialog
+  /// on Home. Never throws.
+  Future<void> askPermissionInOnboarding({required bool ask});
 }
 
 /// Set when the app runs against the API on Android (main.dart); null on
@@ -79,6 +85,9 @@ class FcmPushService implements PushService {
   final _subscriptions = <StreamSubscription<Object?>>[];
   bool _started = false;
   bool _initialHandled = false;
+
+  /// Set once onboarding's Notifications step has asked (or was skipped).
+  bool _permissionAsked = false;
   String? _token;
 
   FirebaseMessaging get _messaging => FirebaseMessaging.instance;
@@ -126,8 +135,11 @@ class FcmPushService implements PushService {
       FirebaseMessaging.onMessageOpenedApp.listen(openMessage),
     ]);
     try {
-      // After the location dialog, if Home asked first.
-      await inPermissionTurn(_messaging.requestPermission);
+      // Onboarding asks on its Notifications step; an account made before
+      // that step is asked here, after any open location dialog.
+      if (!_permissionAsked) {
+        await inPermissionTurn(_messaging.requestPermission);
+      }
       // ignore: deprecated_member_use
       final token = await _messaging.getToken();
       if (token != null) await _register(token);
@@ -142,6 +154,17 @@ class FcmPushService implements PushService {
       } on Object catch (_) {
         // Opened without a tapped push.
       }
+    }
+  }
+
+  @override
+  Future<void> askPermissionInOnboarding({required bool ask}) async {
+    _permissionAsked = true;
+    if (!ask) return;
+    try {
+      await inPermissionTurn(_messaging.requestPermission);
+    } on Object catch (_) {
+      // No Play services: the app works without push.
     }
   }
 

@@ -63,6 +63,9 @@ class _FakePush implements PushService {
 
   @override
   Future<void> stop() async {}
+
+  @override
+  Future<void> askPermissionInOnboarding({required bool ask}) async {}
 }
 
 Future<_RecordingTransport> _pumpHome(

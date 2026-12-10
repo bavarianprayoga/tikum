@@ -34,13 +34,7 @@ const List<String> _notificationTabs = ['sessions', 'friends', 'system'];
 
 /// The push toggles in the order GET /me/notification-settings lists them,
 /// with their defaults (me.md § Notification settings).
-const Map<String, bool> _settingDefaults = {
-  'session_updates': true,
-  'reminders': true,
-  'invitations': true,
-  'messages': true,
-  'recommendations': false,
-};
+const Map<String, bool> _settingDefaults = notificationDefaults;
 
 /// `reason` codes per report target (social.md § POST /reports).
 const Map<String, List<String>> _reportReasons = {

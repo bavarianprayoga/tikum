@@ -96,8 +96,11 @@ void main() {
     expect(find.byType(OnboardingScreen), findsOneWidget);
     expect(_location(tester), '/onboarding?from=%2Fs%2Fs19');
 
-    await tester.tap(find.text('Skip'));
-    await tester.pumpAndSettle();
+    // Interests, location, notifications and display.
+    for (var step = 0; step < 4; step++) {
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+    }
 
     expect(find.byType(SessionDetailScreen), findsOneWidget);
     expect(find.text('Coffee Cupping'), findsWidgets);

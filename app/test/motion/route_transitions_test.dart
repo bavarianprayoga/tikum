@@ -293,7 +293,14 @@ void main() {
       await _pumpOnboarding(tester, username: 'raka.p');
       expect(find.text(_interestsTitle), findsOneWidget);
 
+      // Past location and notifications to the last step's Get started.
       await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      for (var step = 0; step < 2; step++) {
+        await tester.tap(find.text('Skip'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Get started'));
       final tabBar = find.byType(TikumTabBar);
       await _pumpUntilFound(tester, tabBar);
       final shell = _route(tester, tabBar);

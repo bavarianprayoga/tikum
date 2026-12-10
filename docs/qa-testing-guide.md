@@ -105,7 +105,7 @@ Screens by route, so a bug report can name the file:
 | Route | Screen | File |
 | --- | --- | --- |
 | `/login`, `/signup`, `/reset-password`, `/set-password` | Log in, Sign up, Reset password, Set new password | `features/auth/*_screen.dart` |
-| `/onboarding` | Choose interests | `features/auth/onboarding_screen.dart` |
+| `/onboarding` | Onboarding: interests, location, notifications, display | `features/auth/onboarding_screen.dart` |
 | `/home` | Home tab | `features/home/home_screen.dart` |
 | `/discover`, `/discover/category/:slug` | Discover, category list | `features/discover/discover_screen.dart`, `category_screen.dart` |
 | `/create`, `/create/new`, `/create/location…` | Create session, drafts sheet, location picker | `features/sessions/create_session_screen.dart`, `drafts_sheet.dart`, `location_screens.dart` |
@@ -127,7 +127,8 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 ### 1. Sign-in and onboarding
 
-- [ ] Sign up with name, username, email and password. Choose interests appears next, and Skip works.
+- [ ] Sign up with name, username, email and password. Onboarding follows: interests, location, notifications, display, each with Skip. No permission dialog appears until you pick Use my live location, or Continue on notifications with a toggle on.
+- [ ] On the location step, Set my area myself shows a search at once; pick a kecamatan, and it shows as Home area in Settings. On display, tapping a theme or text size changes the app at once.
 - [ ] A wrong password, an unknown email, a taken username and a weak password (under 8 characters, or without a letter and a number) each show a clear message, not a crash.
 - [ ] Log out (Settings), log back in: you land on Home with your data.
 - [ ] Log in → Forgot password? → your email → Send reset link: Log in shows "Reset link sent. Check your email." Open the email on the same phone ([Get the app running](#get-the-app-running), Password reset email) and tap the link: the app opens Set new password. A weak password is refused. A good one signs you in on Home, and it works after logging out and in again ([app-structure § Sign-in and onboarding](frontend/app-structure.md#sign-in-and-onboarding)).
