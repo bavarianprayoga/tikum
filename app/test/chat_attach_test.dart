@@ -634,6 +634,7 @@ void main() {
     await tester.longPress(find.text('Wrong chat'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Unsend message'));
+    await tester.pumpAndSettle(); // the toast is in: its 4 s start now
     await tester.pump(const Duration(seconds: 5)); // Undo passes
     await tester.pumpAndSettle();
 
@@ -660,6 +661,77 @@ void main() {
     await tester.pumpWidget(const SizedBox());
 
     expect(transport.calls, [('DELETE', '/chats/c-s1/messages/m-s1-5', null)]);
+  });
+
+  // Audit B1: a toast with an action stays forever by default, so the
+  // DELETE has to wait for the toast to close, not for a timer of its own.
+  Future<void> unsendMine(WidgetTester tester) async {
+    await tester.longPress(
+      find.text("Yes, there's parking in front. See you at 7!"),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unsend message'));
+    await tester.pumpAndSettle(); // the toast is in: its 4 s start now
+  }
+
+  testWidgets('an unsend is sent once its toast hides by itself', (
+    tester,
+  ) async {
+    final (transport, _) = await _pumpChat(tester);
+    await unsendMine(tester);
+    transport.calls.clear();
+
+    await tester.pump(const Duration(seconds: 3));
+    expect(transport.calls, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Message unsent'), findsNothing);
+    expect(transport.calls.first, (
+      'DELETE',
+      '/chats/c-s1/messages/m-s1-5',
+      null,
+    ));
+  });
+
+  testWidgets('Undo on the unsend toast keeps the message', (tester) async {
+    final (transport, _) = await _pumpChat(tester);
+    await unsendMine(tester);
+    await tester.pump(const Duration(seconds: 3));
+    transport.calls.clear();
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 10));
+
+    expect(transport.calls.where((c) => c.$1 == 'DELETE'), isEmpty);
+    expect(
+      find.text("Yes, there's parking in front. See you at 7!"),
+      findsOneWidget,
+    );
+  });
+
+  // Audit B2: text typed while a message goes out isn't cleared with it.
+  testWidgets('text typed while a send is in flight stays in the field', (
+    tester,
+  ) async {
+    final (transport, _) = await _pumpChat(tester);
+    final field = find.descendant(
+      of: find.byType(TikumComposer),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(field, 'Hello');
+    await tester.pump();
+    final hold = transport.holdSend = Completer<void>();
+    await tester.tap(_sendButton);
+    await tester.pump();
+    await tester.enterText(field, 'And more');
+
+    hold.complete();
+    await tester.pumpAndSettle();
+
+    expect(_sentMessage(transport)['content'], 'Hello');
+    expect(tester.widget<TextField>(field).controller!.text, 'And more');
   });
 
   // A stalled video upload fails as an upload error (a DioException), so

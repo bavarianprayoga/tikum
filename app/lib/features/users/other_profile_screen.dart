@@ -186,6 +186,7 @@ class _ProfileBody extends ConsumerWidget {
                 p.user.initials,
                 size: 88,
                 color: avatarColorFor(p.id),
+                photoUrl: p.user.photoUrl,
               ),
               const SizedBox(height: 6),
               Text(

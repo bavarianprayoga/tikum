@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
 
@@ -27,7 +28,16 @@ class TikumTextField extends StatefulWidget {
     this.obscureText = false,
     this.textInputAction,
     this.semanticLabel,
+    this.highlightColor,
+    this.fieldWrapper,
   });
+
+  /// Border colour while set (a picker whose value just moved); an error
+  /// or focus wins over it.
+  final Color? highlightColor;
+
+  /// Wraps the inner input, e.g. to crossfade a picker's value.
+  final Widget Function(Widget field)? fieldWrapper;
 
   final String? label;
 
@@ -76,6 +86,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
   @override
   Widget build(BuildContext context) {
     final hasError = widget.errorText != null;
+    final message = hasError ? widget.errorText : widget.helperText;
     final focused = _focus.hasFocus;
     final multi = widget.multiline && !widget.obscureText;
     final trailing =
@@ -90,6 +101,9 @@ class _TikumTextFieldState extends State<TikumTextField> {
     } else if (focused) {
       borderColor = context.colors.ink;
       borderWidth = 1.5;
+    } else if (widget.highlightColor != null) {
+      borderColor = widget.highlightColor!;
+      borderWidth = 1;
     } else {
       borderColor = context.colors.border;
       borderWidth = 1;
@@ -142,6 +156,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
     if (name != null && !isButton) {
       field = Semantics(label: name, child: field);
     }
+    field = widget.fieldWrapper?.call(field) ?? field;
 
     Widget box = AnimatedContainer(
       duration: const Duration(milliseconds: 120),
@@ -207,19 +222,43 @@ class _TikumTextFieldState extends State<TikumTextField> {
           const SizedBox(height: 5),
         ],
         box,
-        if (hasError || widget.helperText != null) ...[
-          const SizedBox(height: 5),
-          // A new error is announced as soon as it appears.
-          Semantics(
-            liveRegion: hasError,
-            child: Text(
-              hasError ? widget.errorText! : widget.helperText!,
-              style: TikumText.body11.copyWith(
-                color: hasError ? TikumColors.alert : colors.inkMuted,
-              ),
+        // The message line grows in under the field, and a helper turns
+        // into an error in place (crossfade, no jump).
+        TikumAnimatedSize(
+          duration: TikumMotion.of(context, TikumMotion.short),
+          curve: TikumMotion.enter,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: TikumMotion.fadeOf(context, TikumMotion.short),
+            reverseDuration: TikumMotion.fadeOf(
+              context,
+              const Duration(milliseconds: 100),
             ),
+            layoutBuilder: (current, previous) => Stack(
+              alignment: AlignmentDirectional.topStart,
+              children: [...previous, ?current],
+            ),
+            child: message == null
+                ? const SizedBox(
+                    key: ValueKey('no-message'),
+                    width: double.infinity,
+                  )
+                : Padding(
+                    key: ValueKey('${hasError ? 'error' : 'helper'}:$message'),
+                    padding: const EdgeInsets.only(top: 5),
+                    // A new error is announced as soon as it appears.
+                    child: Semantics(
+                      liveRegion: hasError,
+                      child: Text(
+                        message,
+                        style: TikumText.body11.copyWith(
+                          color: hasError ? TikumColors.alert : colors.inkMuted,
+                        ),
+                      ),
+                    ),
+                  ),
           ),
-        ],
+        ),
       ],
     );
   }
@@ -320,14 +359,17 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
       label: label,
       excludeSemantics: true,
       onTap: onTap,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        // The bar is 42px tall, so the hit area is full height and wider than
-        // the 20px icon.
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Center(child: TikumIcon(icon, size: 20)),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 20,
+          // The bar is 42px tall, so the hit area is full height and wider
+          // than the 20px icon; the ripple is a circle round the icon.
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Center(child: TikumIcon(icon, size: 20)),
+          ),
         ),
       ),
     );
@@ -519,42 +561,52 @@ class TikumChip extends StatelessWidget {
         ? const EdgeInsets.symmetric(horizontal: 11, vertical: 5)
         : const EdgeInsets.symmetric(horizontal: 14, vertical: 7);
 
+    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: stroke),
+    );
+
     return Semantics(
       button: true,
       selected: selected,
       enabled: onTap != null,
-      child: Material(
-        color: fill,
+      // The fill and label colour fade (short) when the chip is ticked.
+      child: AnimatedContainer(
+        duration: fade,
+        curve: TikumMotion.standard,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: stroke),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: padding,
-            // Text line height 18 gives 32px (medium) and 28px (small) bars.
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icon != null) ...[
-                  TikumIcon(icon!, size: 16, color: labelColor),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: baseStyle.copyWith(
-                      color: labelColor,
-                      height: 18 / 13,
+        decoration: ShapeDecoration(color: fill, shape: shape),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: shape,
+            child: Padding(
+              padding: padding,
+              // Text line height 18 gives 32px (medium) and 28px (small) bars.
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[
+                    TikumIcon(icon!, size: 16, color: labelColor),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: AnimatedDefaultTextStyle(
+                      duration: fade,
+                      curve: TikumMotion.standard,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DefaultTextStyle.of(context).style.merge(
+                        baseStyle.copyWith(color: labelColor, height: 18 / 13),
+                      ),
+                      child: Text(label),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -581,13 +633,21 @@ class TikumSegmentedControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final n = segments.length;
+    final fade = TikumMotion.of(context, TikumMotion.short);
     final children = <Widget>[];
-    for (var i = 0; i < segments.length; i++) {
+    for (var i = 0; i < n; i++) {
       if (i > 0) {
+        // Hidden next to the selected segment so it never draws over the pill.
+        final besidePill = i == selectedIndex || i - 1 == selectedIndex;
         children.add(
           SizedBox(
             width: 1,
-            child: ColoredBox(color: context.colors.borderStrong),
+            child: AnimatedOpacity(
+              opacity: besidePill ? 0 : 1,
+              duration: fade,
+              child: ColoredBox(color: context.colors.borderStrong),
+            ),
           ),
         );
       }
@@ -612,9 +672,28 @@ class TikumSegmentedControl extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: context.colors.borderStrong),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // The accent pill slides under the segments to the selected one.
+          AnimatedAlign(
+            alignment: Alignment(
+              n > 1 ? -1 + 2 * selectedIndex / (n - 1) : 0,
+              0,
+            ),
+            duration: TikumMotion.of(context, TikumMotion.medium),
+            curve: TikumMotion.standard,
+            child: FractionallySizedBox(
+              widthFactor: n > 0 ? 1 / n : 1,
+              heightFactor: 1,
+              child: const ColoredBox(color: TikumColors.accent),
+            ),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ],
       ),
     );
   }
@@ -636,34 +715,56 @@ class _Segment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = active ? TikumColors.onColor : context.colors.ink;
-    final style = (active ? TikumText.body13SemiBold : TikumText.body13Medium)
-        .copyWith(color: color, height: 16 / 13);
+    final style = DefaultTextStyle.of(context).style.merge(
+      (active ? TikumText.body13SemiBold : TikumText.body13Medium).copyWith(
+        color: color,
+        height: 16 / 13,
+      ),
+    );
+    final short = TikumMotion.of(context, TikumMotion.short);
 
     return Semantics(
       button: true,
       selected: active,
+      // Transparent so the sliding pill shows through; the ripple stays.
       child: Material(
-        color: active ? TikumColors.accent : context.colors.surface,
+        type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
           child: Center(
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (active) ...[
-                  const TikumIcon(
-                    TikumIcons.check,
-                    size: 16,
-                    color: TikumColors.onColor,
+                // The check grows in on the selected segment and folds away
+                // on the others.
+                TikumAnimatedSize(
+                  duration: short,
+                  curve: TikumMotion.enter,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: active ? 1 : 0,
+                    heightFactor: 1,
+                    child: AnimatedOpacity(
+                      opacity: active ? 1 : 0,
+                      duration: short,
+                      child: const Padding(
+                        padding: EdgeInsets.only(right: 6),
+                        child: TikumIcon(
+                          TikumIcons.check,
+                          size: 16,
+                          color: TikumColors.onColor,
+                        ),
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 6),
-                ],
+                ),
                 Flexible(
-                  child: Text(
-                    label,
+                  child: AnimatedDefaultTextStyle(
                     style: style,
+                    duration: short,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    child: Text(label),
                   ),
                 ),
                 if (badge != null) ...[
@@ -689,7 +790,9 @@ class _CountPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final short = TikumMotion.of(context, TikumMotion.short);
+    return AnimatedContainer(
+      duration: short,
       constraints: const BoxConstraints(minWidth: 20, minHeight: 18),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       alignment: Alignment.center,
@@ -697,11 +800,14 @@ class _CountPill extends StatelessWidget {
         color: onAccent ? context.colors.ink : TikumColors.accent,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(
-        '$count',
-        style: TikumText.body11Bold.copyWith(
-          color: onAccent ? context.colors.onInk : TikumColors.onColor,
+      child: AnimatedDefaultTextStyle(
+        duration: short,
+        style: DefaultTextStyle.of(context).style.merge(
+          TikumText.body11Bold.copyWith(
+            color: onAccent ? context.colors.onInk : TikumColors.onColor,
+          ),
         ),
+        child: Text('$count'),
       ),
     );
   }

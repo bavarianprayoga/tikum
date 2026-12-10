@@ -1,10 +1,14 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 
 import '../../core/clock.dart' show tikumNow;
 import '../../core/format.dart';
 import '../../core/models/models.dart' show Session;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -20,10 +24,32 @@ import '../chats/chat_navigation.dart';
 import 'host_pickers.dart';
 import 'location_screens.dart' show sessionLocationRow;
 
+/// Wraps the ticket while it rises in after publishing.
+const _riseKey = ValueKey('host-ticket-rise');
+
+/// Opens the share sheet with the session's invite link, as the options
+/// sheet's "Share link" does. Friend-only sessions have no link.
+Future<void> shareSessionInvite(BuildContext context, Session s) async {
+  final text =
+      '${s.name} · ${dayTimeLabel(s.startTime)} · ${s.placeName} '
+      '${inviteLink(s)}';
+  try {
+    await SharePlus.instance.share(ShareParams(text: text));
+  } catch (_) {
+    if (context.mounted) {
+      showTikumToast(context, "Couldn't open the share sheet");
+    }
+  }
+}
+
 /// "Your session": the host's view of a session (Figma 9i upcoming, 9e
 /// under minimum after the deadline, 9u ongoing, 9w ended). Shown by
 /// SessionDetailScreen when the current user hosts the session.
-class HostSessionView extends ConsumerWidget {
+///
+/// Opened from Create as `/session/<id>?created=1`, the ticket rises in
+/// once and a toast offers the next step: Share, or Invite friends for a
+/// friend-only session. Other visits (no flag) show it as it is.
+class HostSessionView extends ConsumerStatefulWidget {
   const HostSessionView({super.key, required this.session, this.onOptions});
 
   final Session session;
@@ -32,8 +58,73 @@ class HostSessionView extends ConsumerWidget {
   final VoidCallback? onOptions;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = session;
+  ConsumerState<HostSessionView> createState() => _HostSessionViewState();
+}
+
+class _HostSessionViewState extends ConsumerState<HostSessionView> {
+  /// The route carries `?created=1`. Read once, when this view first shows,
+  /// so rebuilds and coming back to the page never replay it.
+  bool? _created;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_created != null) return;
+    final created =
+        GoRouter.maybeOf(context) != null &&
+        GoRouterState.of(context).uri.queryParameters['created'] == '1';
+    _created = created;
+    if (created) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showCreatedToast();
+      });
+    }
+  }
+
+  void _showCreatedToast() {
+    final friendOnly = widget.session.isFriendOnly;
+    showTikumToast(
+      context,
+      'Session created',
+      // Friend-only sessions have no link to share.
+      actionLabel: friendOnly ? 'Invite friends' : 'Share',
+      onAction: () {
+        if (!mounted) return;
+        final s = widget.session;
+        if (friendOnly) {
+          unawaited(context.push('/session/${s.id}/invite'));
+        } else {
+          unawaited(shareSessionInvite(context, s));
+        }
+      },
+    );
+  }
+
+  /// After publishing, [ticket] rises 24 px and fades in once (signature,
+  /// enter). Reduced motion: a short fade without the rise.
+  Widget _rise(Widget ticket) {
+    if (_created != true) return ticket;
+    final reduced = TikumMotion.reduced(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: TikumMotion.fadeOf(context, TikumMotion.signature),
+      curve: TikumMotion.enter,
+      builder: (context, t, child) => Opacity(
+        key: _riseKey,
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(0, reduced ? 0 : 24 * (1 - t)),
+          child: child,
+        ),
+      ),
+      child: ticket,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.session;
+    final onOptions = widget.onOptions;
     final participants = ref.watch(participantsProvider(s.id)).value;
     final requests = participants?.requests.length ?? 0;
     // A replaced session's banner names the new values ("You changed the
@@ -56,7 +147,7 @@ class HostSessionView extends ConsumerWidget {
           spacing: 14,
           children: [
             ..._notices(context, s, replacement),
-            _ticket(s),
+            _rise(_ticket(s)),
             TikumFeeSummary(
               label: feeSummaryLabel(s),
               amount: feeSummaryAmount(s),

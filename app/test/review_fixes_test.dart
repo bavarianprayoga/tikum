@@ -7,8 +7,10 @@ import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/router.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/inputs.dart';
+import 'package:tikum/core/widgets/labels.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/main.dart';
 
@@ -198,5 +200,46 @@ void main() {
       ),
     );
     expect(seen, closeTo(10 * 1.5 * 1.15, 0.001));
+  });
+
+  // Audit B8: a saved profile photo showed as initials everywhere.
+  testWidgets('the avatar shows the photo, or the initials without one', (
+    tester,
+  ) async {
+    Future<void> pump(String? photoUrl) => tester.pumpWidget(
+      MaterialApp(
+        theme: tikumTheme(),
+        home: TikumAvatar('AW', size: 72, photoUrl: photoUrl),
+      ),
+    );
+
+    await pump('assets/images/sessions/board-game-night.jpg');
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text('AW'), findsNothing);
+
+    await pump(null);
+    expect(find.byType(Image), findsNothing);
+    expect(find.text('AW'), findsOneWidget);
+  });
+
+  // Audit B12: the active tab was the accent, 2.3:1 on the dark bar.
+  testWidgets('the active tab is light purple in dark mode, accent in light', (
+    tester,
+  ) async {
+    Future<Color?> activeLabelColor(Brightness brightness) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: tikumTheme(brightness),
+          home: Scaffold(
+            bottomNavigationBar: TikumTabBar(currentIndex: 0, onTap: (_) {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle(); // the theme change animates
+      return tester.widget<Text>(find.text('Home')).style?.color;
+    }
+
+    expect(await activeLabelColor(Brightness.dark), const Color(0xFFB7A3F0));
+    expect(await activeLabelColor(Brightness.light), TikumColors.accent);
   });
 }

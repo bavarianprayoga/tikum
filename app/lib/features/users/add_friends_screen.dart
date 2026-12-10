@@ -1,7 +1,10 @@
+import 'dart:async' show Timer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart' show Friendship, UserListEntry;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -24,7 +27,37 @@ class AddFriendsScreen extends ConsumerStatefulWidget {
 }
 
 class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
+  /// The search runs this long after the last keystroke.
+  static const _debounce = Duration(milliseconds: 300);
+
+  /// The text searched for: the field's text once typing pauses.
   String _query = '';
+  Timer? _timer;
+
+  /// The last search results on screen. While a newer query loads they stay
+  /// visible, dimmed, instead of a spinner.
+  ({String query, List<UserListEntry> people})? _shown;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _onChanged(String text) {
+    _timer?.cancel();
+    if (text.trim().isEmpty) {
+      // Back to the suggestions at once; the next search starts fresh.
+      setState(() {
+        _query = '';
+        _shown = null;
+      });
+      return;
+    }
+    _timer = Timer(_debounce, () {
+      if (mounted) setState(() => _query = text);
+    });
+  }
 
   List<Widget> _list(
     AsyncValue<List<UserListEntry>> async, {
@@ -53,6 +86,67 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
     return [for (final e in people) PersonRow(e)];
   }
 
+  /// The results for [query], after a 2 px slot for the loading bar. While
+  /// a new query loads, the previous results stay at 50% under the bar,
+  /// then crossfade to the new ones.
+  List<Widget> _results(String query) {
+    final async = ref.watch(userSearchProvider(query));
+    final people = async.value;
+    if (people != null) {
+      _shown = (query: query, people: people);
+    } else if (!async.isLoading) {
+      _shown = null;
+    }
+    final shown = _shown;
+    if (shown == null) {
+      return [
+        const SizedBox(height: 2),
+        ..._list(async, emptyTitle: 'No one matches "$query"'),
+      ];
+    }
+    final stale = shown.query != query;
+    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
+    return [
+      SizedBox(
+        height: 2,
+        child: stale
+            ? const LinearProgressIndicator(
+                minHeight: 2,
+                color: TikumColors.accent,
+                backgroundColor: Colors.transparent,
+              )
+            : null,
+      ),
+      AnimatedOpacity(
+        key: const ValueKey('search-results'),
+        opacity: stale ? 0.5 : 1,
+        duration: fade,
+        curve: TikumMotion.standard,
+        child: AnimatedSwitcher(
+          duration: fade,
+          switchInCurve: TikumMotion.standard,
+          switchOutCurve: TikumMotion.standard,
+          layoutBuilder: (current, previous) => Stack(
+            alignment: Alignment.topCenter,
+            children: [...previous, ?current],
+          ),
+          child: Column(
+            key: ValueKey(shown.query),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: shown.people.isEmpty
+                ? [
+                    TikumEmptyState(
+                      icon: TikumIcons.users,
+                      title: 'No one matches "${shown.query}"',
+                    ),
+                  ]
+                : [for (final e in shown.people) PersonRow(e)],
+          ),
+        ),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _query.trim();
@@ -65,15 +159,14 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
         children: [
           TikumSearchField(
             hint: 'Search by name or username',
-            onChanged: (v) => setState(() => _query = v),
+            onChanged: _onChanged,
           ),
-          const SizedBox(height: 20),
-          if (searching)
-            ..._list(
-              ref.watch(userSearchProvider(query)),
-              emptyTitle: 'No one matches "$query"',
-            )
-          else ...[
+          if (searching) ...[
+            // 18 + the 2 px loading bar slot: the same 20 px gap.
+            const SizedBox(height: 18),
+            ..._results(query),
+          ] else ...[
+            const SizedBox(height: 20),
             const TikumSectionTitle('People from your sessions'),
             const SizedBox(height: 4),
             ..._list(
@@ -89,41 +182,47 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
 
 /// A person from GET /users or GET /users/suggestions, on Add friends and
 /// in the Friends search: Add, Requested (tap to cancel), Accept, or a
-/// disabled Friends. A tap opens the profile.
-class PersonRow extends ConsumerWidget {
+/// disabled Friends. A tap opens the profile. "Add" turns into "Requested"
+/// at once, before the API answers, and back to "Add" if it fails.
+class PersonRow extends ConsumerStatefulWidget {
   PersonRow(this.entry) : super(key: ValueKey('person-${entry.id}'));
 
   final UserListEntry entry;
 
+  @override
+  ConsumerState<PersonRow> createState() => _PersonRowState();
+}
+
+class _PersonRowState extends ConsumerState<PersonRow> {
+  /// "Add" was tapped and the outgoing requests don't show it yet: the row
+  /// says "Requested" and ignores taps.
+  bool _requested = false;
+
   /// Our pending request with the person, from GET /friends?status=outgoing
   /// and ?status=incoming (search results only carry `is_friend`).
-  Friendship? _pending(WidgetRef ref) {
+  Friendship? _pending() {
     for (final f in [
       ...?ref.watch(outgoingFriendRequestsProvider).value,
       ...?ref.watch(friendRequestsProvider).value,
     ]) {
-      if (f.user.id == entry.id) return f;
+      if (f.user.id == widget.entry.id) return f;
     }
     return null;
   }
 
-  Future<void> _onButton(
-    BuildContext context,
-    WidgetRef ref,
-    Friendship? pending,
-  ) async {
+  Future<void> _onButton(Friendship? pending) async {
     final social = ref.read(socialActionsProvider);
-    final name = entry.user.firstName;
+    final name = widget.entry.user.firstName;
     if (pending != null && pending.isOutgoing) {
-      if (!await confirmCancelFriendRequest(context, name) ||
-          !context.mounted) {
+      if (!await confirmCancelFriendRequest(context, name) || !mounted) {
         return;
       }
-      await runWithToast(
+      final cancelled = await runWithToast(
         context,
         () => social.declineOrRemoveFriend(pending.id),
         message: 'Friend request cancelled',
       );
+      if (cancelled && mounted) setState(() => _requested = false);
       return;
     }
     if (pending != null) {
@@ -134,26 +233,37 @@ class PersonRow extends ConsumerWidget {
       );
       return;
     }
-    await runWithToast(
+    if (_requested) return;
+    setState(() => _requested = true);
+    final sent = await runWithToast(
       context,
-      () => social.sendFriendRequest(entry.id),
+      () => social.sendFriendRequest(widget.entry.id),
       message: 'Friend request sent',
     );
+    if (!sent && mounted) setState(() => _requested = false);
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final e = entry;
-    final pending = e.isFriend ? null : _pending(ref);
+  Widget build(BuildContext context) {
+    final e = widget.entry;
+    final pending = e.isFriend ? null : _pending();
+    // The outgoing requests now hold ours: they take over.
+    if (pending != null) _requested = false;
     final String label;
+    final VoidCallback? onPressed;
     if (e.isFriend) {
       label = 'Friends';
+      onPressed = null;
+    } else if (_requested) {
+      // Not disabled, so the button doesn't dim while the request is sent.
+      label = 'Requested';
+      onPressed = () {};
     } else if (pending != null && pending.isOutgoing) {
       label = 'Requested';
-    } else if (pending != null) {
-      label = 'Accept';
+      onPressed = () => _onButton(pending);
     } else {
-      label = 'Add';
+      label = pending != null ? 'Accept' : 'Add';
+      onPressed = () => _onButton(pending);
     }
     return TappableRow(
       onTap: () => openUserProfile(context, e.id),
@@ -162,9 +272,15 @@ class PersonRow extends ConsumerWidget {
         avatarColor: avatarColorFor(e.id),
         name: e.user.name,
         subtitle: e.subtitle,
-        trailing: RowButton(
-          label: label,
-          onPressed: e.isFriend ? null : () => _onButton(context, ref, pending),
+        trailing: AnimatedSwitcher(
+          duration: TikumMotion.fadeOf(context, TikumMotion.short),
+          switchInCurve: TikumMotion.standard,
+          switchOutCurve: TikumMotion.standard,
+          child: RowButton(
+            key: ValueKey(label),
+            label: label,
+            onPressed: onPressed,
+          ),
         ),
       ),
     );

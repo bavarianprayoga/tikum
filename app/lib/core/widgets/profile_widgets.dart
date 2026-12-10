@@ -1,14 +1,218 @@
+import 'dart:async' show FutureOr;
+
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'buttons.dart';
 import 'icon.dart';
 import 'inputs.dart';
 import 'labels.dart';
+import 'motion_widgets.dart';
 import 'rows.dart';
 import 'ticket.dart';
 
 const _cardRadius = BorderRadius.all(Radius.circular(14));
+
+// ---------------------------------------------------------------------------
+// Answer buttons (friend request Decline / Accept)
+// ---------------------------------------------------------------------------
+
+/// A Decline or Accept action. Return false (or a Future of false) when it
+/// failed: the buttons come back. Anything else counts as success.
+typedef TikumAnswerCallback = FutureOr<void> Function();
+
+/// Decline / Accept for a friend request. The tapped button shows a
+/// spinner while its action runs; on success the buttons turn into
+/// "Friends ✓" (accent) or "Declined ×" (outline). The list then folds the
+/// row away after [confirmHold]; with [foldAfterAnswer] this widget folds
+/// itself instead (a notification card, which stays in the list).
+class TikumAnswerButtons extends StatefulWidget {
+  const TikumAnswerButtons({
+    super.key,
+    required this.onDecline,
+    required this.onAccept,
+    this.fill = false,
+    this.foldAfterAnswer = false,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final TikumAnswerCallback? onDecline;
+  final TikumAnswerCallback? onAccept;
+
+  /// The buttons share the row's width (a card); otherwise they keep their
+  /// size (a person row's trailing slot).
+  final bool fill;
+
+  /// Folds away [confirmHold] after an answer, and when both callbacks go
+  /// away unanswered.
+  final bool foldAfterAnswer;
+
+  /// Around the buttons, inside the fold.
+  final EdgeInsetsGeometry padding;
+
+  /// How long "Friends ✓" / "Declined ×" shows before the row folds.
+  static const confirmHold = Duration(milliseconds: 400);
+
+  @override
+  State<TikumAnswerButtons> createState() => _TikumAnswerButtonsState();
+}
+
+enum _Answer { accepted, declined }
+
+class _TikumAnswerButtonsState extends State<TikumAnswerButtons>
+    with SingleTickerProviderStateMixin {
+  /// The button whose action is running.
+  _Answer? _busy;
+  _Answer? _answer;
+  bool _folded = false;
+
+  // An AnimationController rather than a Timer, so the hold keeps frames
+  // coming (tests settle) and stops with the widget.
+  late final AnimationController _hold =
+      AnimationController(vsync: this, duration: TikumAnswerButtons.confirmHold)
+        ..addStatusListener((status) {
+          if (status == AnimationStatus.completed && mounted) {
+            setState(() => _folded = true);
+          }
+        });
+
+  @override
+  void dispose() {
+    _hold.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(_Answer which, TikumAnswerCallback action) async {
+    if (_busy != null || _answer != null) return;
+    setState(() => _busy = which);
+    var ok = true;
+    try {
+      final result = action();
+      if (result is Future<bool>) {
+        ok = await result;
+      } else if (result is Future<void>) {
+        await result;
+      }
+    } catch (_) {
+      if (mounted) setState(() => _busy = null);
+      rethrow;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = null;
+      if (ok) _answer = which;
+    });
+    if (ok && widget.foldAfterAnswer) _hold.forward();
+  }
+
+  Widget _button(_Answer which) {
+    final accept = which == _Answer.accepted;
+    final action = accept ? widget.onAccept : widget.onDecline;
+    final button = TikumButton(
+      label: accept ? 'Accept' : 'Decline',
+      variant: accept
+          ? TikumButtonVariant.primary
+          : TikumButtonVariant.secondary,
+      size: TikumButtonSize.small,
+      expand: widget.fill,
+      busy: _busy == which,
+      onPressed: action == null ? null : () => _run(which, action),
+    );
+    if (widget.fill) return Expanded(child: button);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 90),
+      child: button,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final answer = _answer;
+    final Widget content;
+    if (answer != null) {
+      content = _AnswerPill(
+        key: ValueKey(answer),
+        accepted: answer == _Answer.accepted,
+      );
+    } else {
+      content = Row(
+        key: const ValueKey('buttons'),
+        mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
+        spacing: 8,
+        children: [
+          if (widget.onDecline != null) _button(_Answer.declined),
+          if (widget.onAccept != null) _button(_Answer.accepted),
+        ],
+      );
+    }
+    final alignment = widget.fill
+        ? AlignmentDirectional.centerStart
+        : AlignmentDirectional.centerEnd;
+    final switcher = Padding(
+      padding: widget.padding,
+      child: AnimatedSwitcher(
+        duration: TikumMotion.fadeOf(context, TikumMotion.short),
+        layoutBuilder: (current, previous) =>
+            Stack(alignment: alignment, children: [...previous, ?current]),
+        child: content,
+      ),
+    );
+    if (!widget.foldAfterAnswer) return switcher;
+    final hasActions = widget.onDecline != null || widget.onAccept != null;
+    return TikumCollapsible(
+      collapsed: _folded || (answer == null && !hasActions),
+      child: switcher,
+    );
+  }
+}
+
+/// "Friends ✓" (accent fill) or "Declined ×" (outline), announced when it
+/// appears.
+class _AnswerPill extends StatelessWidget {
+  const _AnswerPill({super.key, required this.accepted});
+
+  final bool accepted;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final color = accepted ? TikumColors.onColor : colors.inkMuted;
+    final label = accepted ? 'Friends' : 'Declined';
+    return Semantics(
+      liveRegion: true,
+      label: label,
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: accepted ? TikumColors.accent : null,
+          borderRadius: BorderRadius.circular(16),
+          border: accepted ? null : Border.all(color: colors.borderStrong),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              style: TikumText.body13Medium.copyWith(
+                color: color,
+                height: 16 / 13,
+              ),
+            ),
+            TikumIcon(
+              accepted ? TikumIcons.check : TikumIcons.x,
+              size: 14,
+              color: color,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Rounded Surface card (radius 14, no shadow); InkWell when [onTap] is set.
 class _CardShell extends StatelessWidget {
@@ -170,8 +374,8 @@ class TikumNotificationCard extends StatelessWidget {
   final String? initials;
   final Color? avatarColor;
   final String? detail;
-  final VoidCallback? onDecline;
-  final VoidCallback? onAccept;
+  final TikumAnswerCallback? onDecline;
+  final TikumAnswerCallback? onAccept;
 
   // Shared
   final String title;
@@ -262,12 +466,6 @@ class TikumNotificationCard extends StatelessWidget {
   }
 
   Widget _iconOrAvatar(BuildContext context) {
-    final decline = onDecline;
-    final accept = onAccept;
-    final hasActions =
-        _kind == _NotificationKind.friend &&
-        (decline != null || accept != null);
-
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Row(
@@ -279,49 +477,39 @@ class TikumNotificationCard extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
               children: [
-                _TitleRow(
-                  title: title,
-                  time: time,
-                  unread: unread,
-                  titleStyle: _titleStyle,
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    _TitleRow(
+                      title: title,
+                      time: time,
+                      unread: unread,
+                      titleStyle: _titleStyle,
+                    ),
+                    _message(context),
+                    if (detail != null)
+                      Text(
+                        detail!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TikumText.body12.copyWith(
+                          color: context.colors.inkMuted,
+                        ),
+                      ),
+                  ],
                 ),
-                _message(context),
-                if (detail != null)
-                  Text(
-                    detail!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TikumText.body12.copyWith(
-                      color: context.colors.inkMuted,
-                    ),
-                  ),
-                if (hasActions)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        if (decline != null)
-                          Expanded(
-                            child: TikumButton(
-                              label: 'Decline',
-                              variant: TikumButtonVariant.secondary,
-                              size: TikumButtonSize.small,
-                              onPressed: decline,
-                            ),
-                          ),
-                        if (accept != null)
-                          Expanded(
-                            child: TikumButton(
-                              label: 'Accept',
-                              size: TikumButtonSize.small,
-                              onPressed: accept,
-                            ),
-                          ),
-                      ],
-                    ),
+                // Always built for a friend card, so an answer survives the
+                // refetch that drops the buttons: it shows, then folds.
+                if (_kind == _NotificationKind.friend)
+                  TikumAnswerButtons(
+                    onDecline: onDecline,
+                    onAccept: onAccept,
+                    fill: true,
+                    foldAfterAnswer: true,
+                    padding: const EdgeInsets.only(top: 10),
                   ),
               ],
             ),
@@ -749,6 +937,7 @@ class TikumProfilePass extends StatelessWidget {
   const TikumProfilePass({
     super.key,
     required this.initials,
+    this.photoUrl,
     required this.name,
     required this.username,
     required this.onEditProfile,
@@ -757,6 +946,7 @@ class TikumProfilePass extends StatelessWidget {
   });
 
   final String initials;
+  final String? photoUrl;
   final String name;
   final String username;
   final VoidCallback? onEditProfile;
@@ -805,7 +995,12 @@ class TikumProfilePass extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    TikumAvatar(initials, size: 72, isSelf: true),
+                    TikumAvatar(
+                      initials,
+                      size: 72,
+                      isSelf: true,
+                      photoUrl: photoUrl,
+                    ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(

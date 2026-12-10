@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/icon.dart';
@@ -20,8 +21,30 @@ TikumApi _testApi() => TikumApi(
   ),
 );
 
+/// Answers from the sample backend after a network-like delay.
+class _SlowTransport implements ApiTransport {
+  _SlowTransport(this._backend);
+
+  final SampleBackend _backend;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    return _backend.handle(method, path, query: query, body: body);
+  }
+}
+
 /// The Inbox and the chat screen behind a small router.
-Future<void> _pump(WidgetTester tester, String location) async {
+Future<void> _pump(
+  WidgetTester tester,
+  String location, {
+  TikumApi? api,
+}) async {
   final router = GoRouter(
     initialLocation: location,
     routes: [
@@ -42,7 +65,7 @@ Future<void> _pump(WidgetTester tester, String location) async {
   );
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [apiProvider.overrideWithValue(_testApi())],
+      overrides: [apiProvider.overrideWithValue(api ?? _testApi())],
       child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
     ),
   );
@@ -113,6 +136,32 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hi! Is Board Game Night still open?'), findsNothing);
+    expect(find.text('Message request deleted'), findsOneWidget);
+  });
+
+  // Audit B6: a second tap sent a second PATCH, whose 409 toast replaced
+  // "Message request deleted".
+  testWidgets('a double tap on Delete deletes the request once', (
+    tester,
+  ) async {
+    final backend = SampleBackend(
+      loadAsset: (key) async => File(key).readAsStringSync(),
+    );
+    await _pump(
+      tester,
+      '/message-requests',
+      api: TikumApi(backend: backend, live: _SlowTransport(backend)),
+    );
+    final delete = find.descendant(
+      of: find.byKey(const ValueKey('request-c-dm-andre')),
+      matching: find.text('Delete'),
+    );
+
+    await tester.tap(delete);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(delete); // the first PATCH is still in flight
+    await tester.pumpAndSettle();
+
     expect(find.text('Message request deleted'), findsOneWidget);
   });
 

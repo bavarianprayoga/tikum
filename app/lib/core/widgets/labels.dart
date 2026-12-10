@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
+import 'image.dart';
+import 'motion_widgets.dart';
 
 enum TikumTagStyle { strong, neutral, category, alert, accent, outline }
 
@@ -74,6 +77,8 @@ class TikumTag extends StatelessWidget {
 
 enum TikumBadgeTone { accent, ink }
 
+/// Count pill. It scales in when it first appears (short, enter) and its
+/// number rolls when it changes ([TikumCountTicker]).
 class TikumBadge extends StatelessWidget {
   const TikumBadge(this.count, {super.key, this.tone = TikumBadgeTone.accent});
 
@@ -83,7 +88,8 @@ class TikumBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isAccent = tone == TikumBadgeTone.accent;
-    return ConstrainedBox(
+    final duration = TikumMotion.of(context, TikumMotion.short);
+    final badge = ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 20, minHeight: 18),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -92,9 +98,8 @@ class TikumBadge extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          child: Text(
+          child: TikumCountTicker(
             '$count',
-            textAlign: TextAlign.center,
             style: TikumText.body11Bold.copyWith(
               color: isAccent ? TikumColors.onColor : context.colors.onInk,
             ),
@@ -102,10 +107,22 @@ class TikumBadge extends StatelessWidget {
         ),
       ),
     );
+    return TweenAnimationBuilder<double>(
+      // Only a change of `end` replays the animation, so rebuilds (a new
+      // count) don't pop the badge again.
+      tween: Tween(begin: duration == Duration.zero ? 1.0 : 0.0, end: 1.0),
+      duration: duration,
+      curve: TikumMotion.enter,
+      child: badge,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+    );
   }
 }
 
 /// size must be one of 28, 36, 44, 72, 88. isSelf = Surface muted fill + Ink text.
+/// With [photoUrl] the photo fills the circle; the initials show without
+/// one, or when it fails to load.
 class TikumAvatar extends StatelessWidget {
   const TikumAvatar(
     this.initials, {
@@ -113,12 +130,14 @@ class TikumAvatar extends StatelessWidget {
     this.size = 44,
     this.color,
     this.isSelf = false,
+    this.photoUrl,
   });
 
   final String initials;
   final double size;
   final Color? color;
   final bool isSelf;
+  final String? photoUrl;
 
   double get _fontSize {
     switch (size.round()) {
@@ -138,6 +157,20 @@ class TikumAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final url = photoUrl;
+    if (url == null) return _initials(context);
+    return ClipOval(
+      child: tikumImage(
+        url,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (context, _, _) => _initials(context),
+      ),
+    );
+  }
+
+  Widget _initials(BuildContext context) {
     final fill = isSelf
         ? context.colors.surfaceMuted
         : (color ?? TikumColors.accent);

@@ -8,6 +8,7 @@ import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
 import '../participants/participant_avatars.dart';
 import 'user_widgets.dart';
@@ -18,8 +19,8 @@ import 'user_widgets.dart';
 class BlockedUsersScreen extends ConsumerWidget {
   const BlockedUsersScreen({super.key});
 
-  void _unblock(BuildContext context, WidgetRef ref, BlockedUser b) {
-    runWithToast(
+  Future<bool> _unblock(BuildContext context, WidgetRef ref, BlockedUser b) {
+    return runWithToast(
       context,
       () => ref.read(socialActionsProvider).unblock(b.userId),
       message: '${b.user.firstName} unblocked',
@@ -47,29 +48,35 @@ class BlockedUsersScreen extends ConsumerWidget {
             ),
           ),
       ];
-    } else if (blocked.isEmpty) {
-      children = const [
-        TikumEmptyState(
-          icon: TikumIcons.ban,
-          title: 'No blocked users',
-          body: 'People you block show up here.',
-        ),
-      ];
     } else {
       children = [
-        TikumSectionTitle('${blocked.length} blocked'),
-        const SizedBox(height: 4),
-        for (final b in blocked)
-          TikumUserRow(
-            key: ValueKey('blocked-${b.userId}'),
-            initials: b.user.initials,
-            avatarColor: avatarColorFor(b.userId),
-            name: b.user.name,
-            subtitle: b.blockedOnText,
-            trailing: RowButton(
-              label: 'Unblock',
-              onPressed: () => _unblock(context, ref, b),
-            ),
+        // An unblocked row folds away and the rows below close the gap.
+        TikumAnimatedColumn(
+          key: const ValueKey('blocked-list'),
+          children: [
+            if (blocked.isNotEmpty)
+              Column(
+                key: const ValueKey('blocked-list-title'),
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TikumSectionTitle('${blocked.length} blocked'),
+                  const SizedBox(height: 4),
+                ],
+              ),
+            for (final b in blocked)
+              _BlockedRow(
+                key: ValueKey('blocked-${b.userId}'),
+                blocked: b,
+                onUnblock: () => _unblock(context, ref, b),
+              ),
+          ],
+        ),
+        if (blocked.isEmpty)
+          const TikumEmptyState(
+            icon: TikumIcons.ban,
+            title: 'No blocked users',
+            body: 'People you block show up here.',
           ),
       ];
     }
@@ -80,6 +87,47 @@ class BlockedUsersScreen extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: children,
       ),
+    );
+  }
+}
+
+/// A blocked person with Unblock, which shows a spinner while it runs.
+class _BlockedRow extends StatefulWidget {
+  const _BlockedRow({
+    super.key,
+    required this.blocked,
+    required this.onUnblock,
+  });
+
+  final BlockedUser blocked;
+  final Future<bool> Function() onUnblock;
+
+  @override
+  State<_BlockedRow> createState() => _BlockedRowState();
+}
+
+class _BlockedRowState extends State<_BlockedRow> {
+  bool _busy = false;
+
+  Future<void> _unblock() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.onUnblock();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.blocked;
+    return TikumUserRow(
+      initials: b.user.initials,
+      avatarColor: avatarColorFor(b.userId),
+      name: b.user.name,
+      subtitle: b.blockedOnText,
+      trailing: RowButton(label: 'Unblock', busy: _busy, onPressed: _unblock),
     );
   }
 }

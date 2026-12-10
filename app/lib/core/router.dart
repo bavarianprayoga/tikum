@@ -38,6 +38,8 @@ import 'dev_components_screen.dart';
 import 'dev_frames_screen.dart';
 import 'format.dart' show greeting;
 import 'models/models.dart';
+import 'motion.dart';
+import 'page_transitions.dart';
 import 'providers.dart';
 import 'widgets/bars.dart';
 
@@ -100,6 +102,13 @@ String? inAppLink(String? from) {
 
 const _categoryPrefix = '/discover/category/';
 
+/// Set by [fadeInHomeOnce]; the shell's next page reads and clears it.
+var _homeFadesIn = false;
+
+/// Onboarding calls this just before it goes Home: the shell then fades in
+/// over [TikumMotion.signature] instead of the usual fade-through.
+void fadeInHomeOnce() => _homeFadesIn = true;
+
 /// Builds a new router. A function (not a global) so every test gets a fresh
 /// one. [auth] drives the sign-in redirects and refreshes the router when it
 /// changes; null = always signed in (no redirects).
@@ -112,11 +121,29 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       return current == null ? null : authRedirect(current, state.uri);
     },
     routes: [
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) => _AppShell(
-          navigationShell: navigationShell,
-          location: state.uri.path,
-        ),
+      StatefulShellRoute(
+        navigatorContainerBuilder: (context, navigationShell, children) =>
+            _FadeThroughBranches(
+              currentIndex: navigationShell.currentIndex,
+              children: children,
+            ),
+        // Arriving from sign-in fades through; from onboarding, one
+        // signature-length fade. A launch shows the shell without one.
+        pageBuilder: (context, state, navigationShell) {
+          final fromOnboarding = _homeFadesIn;
+          _homeFadesIn = false;
+          return tikumFadeThroughPage(
+            context,
+            key: state.pageKey,
+            duration: fromOnboarding
+                ? TikumMotion.signature
+                : fadeThroughDuration,
+            child: _AppShell(
+              navigationShell: navigationShell,
+              location: state.uri.path,
+            ),
+          );
+        },
         branches: [
           StatefulShellBranch(
             routes: [
@@ -173,24 +200,49 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
         ],
       ),
       GoRoute(path: '/splash', builder: (context, state) => const Scaffold()),
-      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      // Sign-in and onboarding screens replace each other with a
+      // fade-through.
+      GoRoute(
+        path: '/login',
+        pageBuilder: (context, state) => tikumFadeThroughPage(
+          context,
+          key: state.pageKey,
+          child: const LoginScreen(),
+        ),
+      ),
       GoRoute(
         path: '/signup',
-        builder: (context, state) => const SignupScreen(),
+        pageBuilder: (context, state) => tikumFadeThroughPage(
+          context,
+          key: state.pageKey,
+          child: const SignupScreen(),
+        ),
       ),
       GoRoute(
         path: '/reset-password',
-        builder: (context, state) => ResetPasswordScreen(
-          expired: state.uri.queryParameters['expired'] == '1',
+        pageBuilder: (context, state) => tikumFadeThroughPage(
+          context,
+          key: state.pageKey,
+          child: ResetPasswordScreen(
+            expired: state.uri.queryParameters['expired'] == '1',
+          ),
         ),
       ),
       GoRoute(
         path: '/set-password',
-        builder: (context, state) => const SetPasswordScreen(),
+        pageBuilder: (context, state) => tikumFadeThroughPage(
+          context,
+          key: state.pageKey,
+          child: const SetPasswordScreen(),
+        ),
       ),
       GoRoute(
         path: '/onboarding',
-        builder: (context, state) => const OnboardingScreen(),
+        pageBuilder: (context, state) => tikumFadeThroughPage(
+          context,
+          key: state.pageKey,
+          child: const OnboardingScreen(),
+        ),
       ),
       GoRoute(
         path: '/session/:id',
@@ -208,7 +260,10 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
               context.go('/home');
             }
           },
-          child: SessionDetailScreen(sessionId: state.pathParameters['id']!),
+          child: SessionDetailScreen.route(
+            state.pathParameters['id']!,
+            state.extra,
+          ),
         ),
       ),
       // Invite links: tikum://app/s/<id>, from the API's /s/<id> page.
@@ -282,12 +337,16 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       ),
       GoRoute(
         path: '/create/new',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final params = state.uri.queryParameters;
-          return CreateSessionScreen(
-            key: ValueKey(state.uri.toString()),
-            draftId: params['draft'],
-            hostAgainId: params['hostAgain'],
+          return tikumSheetPage(
+            context,
+            key: state.pageKey,
+            child: CreateSessionScreen(
+              key: ValueKey(state.uri.toString()),
+              draftId: params['draft'],
+              hostAgainId: params['hostAgain'],
+            ),
           );
         },
       ),
@@ -321,10 +380,14 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       ),
       GoRoute(
         path: '/chat/:id/media/:messageId/:index',
-        builder: (context, state) => MediaViewerScreen(
-          chatId: state.pathParameters['id']!,
-          messageId: state.pathParameters['messageId']!,
-          index: int.tryParse(state.pathParameters['index'] ?? '') ?? 0,
+        pageBuilder: (context, state) => mediaViewerPage(
+          context,
+          key: state.pageKey,
+          child: MediaViewerScreen(
+            chatId: state.pathParameters['id']!,
+            messageId: state.pathParameters['messageId']!,
+            index: int.tryParse(state.pathParameters['index'] ?? '') ?? 0,
+          ),
         ),
       ),
       GoRoute(
@@ -350,7 +413,7 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
 }
 
 /// Top bar + tab bar around the five tab screens.
-class _AppShell extends ConsumerWidget {
+class _AppShell extends ConsumerStatefulWidget {
   const _AppShell({required this.navigationShell, required this.location});
 
   final StatefulNavigationShell navigationShell;
@@ -358,13 +421,22 @@ class _AppShell extends ConsumerWidget {
   /// Current path, e.g. "/discover/category/sports".
   final String location;
 
+  @override
+  ConsumerState<_AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<_AppShell> {
+  /// The Create tab's drafts are loading: its "+" shows a spinner.
+  var _openingCreate = false;
+
   String? get _categorySlug {
+    final location = widget.location;
     if (!location.startsWith(_categoryPrefix)) return null;
     final slug = location.substring(_categoryPrefix.length).split('/').first;
     return slug.isEmpty ? null : slug;
   }
 
-  String _categoryName(WidgetRef ref, String slug) {
+  String _categoryName(String slug) {
     final categories = ref.watch(categoriesProvider);
     if (categories.hasValue) {
       for (final c in categories.requireValue) {
@@ -374,8 +446,25 @@ class _AppShell extends ConsumerWidget {
     return slug;
   }
 
+  void _createOpened() {
+    if (mounted && _openingCreate) setState(() => _openingCreate = false);
+  }
+
+  Future<void> _openCreate() async {
+    // showCreateEntry's runOnce already stops a second sheet; this only
+    // keeps a second tap from clearing the first tap's spinner.
+    if (_openingCreate) return;
+    setState(() => _openingCreate = true);
+    try {
+      await showCreateEntry(context, ref, onLoaded: _createOpened);
+    } finally {
+      _createOpened();
+    }
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final navigationShell = widget.navigationShell;
     final index = navigationShell.currentIndex;
     final meAsync = ref.watch(meProvider);
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
@@ -383,7 +472,7 @@ class _AppShell extends ConsumerWidget {
 
     final String title = switch (index) {
       0 => me == null ? 'Home' : greeting(me.firstName),
-      1 => slug == null ? 'Discover' : _categoryName(ref, slug),
+      1 => slug == null ? 'Discover' : _categoryName(slug),
       2 => 'Create',
       3 => 'Social',
       _ => 'Sessions',
@@ -400,20 +489,112 @@ class _AppShell extends ConsumerWidget {
             : null,
         onProfile: index == 0 ? () => context.push('/profile') : null,
         onBack: slug == null ? null : () => context.go('/discover'),
-        onPast: index == 4
+        // No Past pill when there is nothing before today.
+        onPast: index == 4 && ref.watch(hasPastSessionsProvider)
             ? () => ref.read(showPastProvider.notifier).toggle()
             : null,
+        pastSelected: index == 4 && ref.watch(showPastProvider),
       ),
       body: navigationShell,
       bottomNavigationBar: TikumTabBar(
         currentIndex: index,
+        createBusy: _openingCreate,
         onTap: (i) {
           if (i == 2) {
-            showCreateEntry(context, ref);
+            _openCreate();
             return;
           }
           navigationShell.goBranch(i, initialLocation: i == index);
         },
+      ),
+    );
+  }
+}
+
+/// The tab branches stacked, the current one on top: switching fades the
+/// old branch out (90 ms) and then fades and scales the new one in, so it
+/// reads as one fade-through. Each branch keeps its state (scroll, pushed
+/// routes). Only the current branch takes taps, is read by screen readers
+/// and runs tickers; a branch that has finished fading out goes offstage,
+/// as with go_router's indexed stack.
+class _FadeThroughBranches extends StatefulWidget {
+  const _FadeThroughBranches({
+    required this.currentIndex,
+    required this.children,
+  });
+
+  final int currentIndex;
+  final List<Widget> children;
+
+  @override
+  State<_FadeThroughBranches> createState() => _FadeThroughBranchesState();
+}
+
+class _FadeThroughBranchesState extends State<_FadeThroughBranches> {
+  /// Branches that are no longer current but are still fading out.
+  final _leaving = <int>{};
+  var _reduced = false;
+
+  @override
+  void didUpdateWidget(_FadeThroughBranches oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentIndex != widget.currentIndex) {
+      _leaving.remove(widget.currentIndex);
+      // Reduced motion: the old branch disappears at once.
+      if (!_reduced) _leaving.add(oldWidget.currentIndex);
+    }
+  }
+
+  void _fadeEnded(int index) {
+    if (index == widget.currentIndex || !_leaving.contains(index)) return;
+    setState(() => _leaving.remove(index));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _reduced = TikumMotion.reduced(context);
+    if (_reduced) _leaving.clear();
+    final fadeIn = TikumMotion.of(context, TikumMotion.long);
+    final fadeOut = TikumMotion.of(context, const Duration(milliseconds: 90));
+    final scale = TikumMotion.of(context, TikumMotion.long);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (var i = 0; i < widget.children.length; i++)
+          _branch(i, fadeIn: fadeIn, fadeOut: fadeOut, scale: scale),
+      ],
+    );
+  }
+
+  Widget _branch(
+    int i, {
+    required Duration fadeIn,
+    required Duration fadeOut,
+    required Duration scale,
+  }) {
+    final active = i == widget.currentIndex;
+    return IgnorePointer(
+      key: ValueKey('shell-branch-$i'),
+      ignoring: !active,
+      child: ExcludeSemantics(
+        excluding: !active,
+        child: Offstage(
+          offstage: !active && !_leaving.contains(i),
+          child: AnimatedOpacity(
+            opacity: active ? 1 : 0,
+            // The new branch waits for the old one to fade out first.
+            duration: active ? fadeIn : fadeOut,
+            curve: active ? const Interval(0.3, 1.0) : Curves.linear,
+            onEnd: () => _fadeEnded(i),
+            child: AnimatedScale(
+              scale: active ? 1 : 0.98,
+              duration: scale,
+              curve: TikumMotion.enter,
+              child: TickerMode(enabled: active, child: widget.children[i]),
+            ),
+          ),
+        ),
       ),
     );
   }

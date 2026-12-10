@@ -29,6 +29,9 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  /// The list fades in on the first load only.
+  final _reveal = FirstLoadReveal();
+
   @override
   void initState() {
     super.initState();
@@ -46,7 +49,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
     final nearDevice = ref.watch(currentLocationProvider) != null;
 
+    // The feed reloads once the location arrives: keep the old one on
+    // screen meanwhile.
     return feed.when(
+      skipLoadingOnReload: true,
       loading: () => const BrowseLoading(),
       error: (error, _) => const Center(
         child: TikumEmptyState(
@@ -56,6 +62,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       ),
       data: (data) {
+        _reveal.shown();
         final hasInterests =
             me?.hasInterests ?? (data.section('recommended') != null);
         // Popular near you goes last, under the sections about the user's
@@ -98,7 +105,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             itemCount: children.length,
             separatorBuilder: (context, index) => const SizedBox(height: 20),
-            itemBuilder: (context, index) => children[index],
+            itemBuilder: (context, index) => FirstLoadFadeIn.wrap(
+              index,
+              reveal: _reveal,
+              child: children[index],
+            ),
           ),
         );
       },
@@ -114,6 +125,7 @@ class _HappeningNow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = session;
+    final heroTag = sessionHeroTag('home-now', s.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -132,7 +144,8 @@ class _HappeningNow extends ConsumerWidget {
           hostLabel: hostedByLabel(s),
           actionLabel: 'Open chat',
           onAction: () => openSessionChat(context, ref, s.id),
-          onTap: () => openSession(context, s),
+          heroTag: heroTag,
+          onTap: () => openSession(context, s, heroTag: heroTag),
         ),
       ],
     );
@@ -159,7 +172,12 @@ class _YourTickets extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
             children: [
-              for (final s in sessions) SessionRow(s, standalone: true),
+              for (final s in sessions)
+                SessionRow(
+                  s,
+                  standalone: true,
+                  heroTag: sessionHeroTag('home-tickets', s.id),
+                ),
             ],
           ),
       ],
@@ -451,7 +469,11 @@ class _HomeSectionView extends StatelessWidget {
             spacing: 10,
             children: [
               for (final s in section.sessions.take(_maxRows))
-                SessionRow(s, standalone: true),
+                SessionRow(
+                  s,
+                  standalone: true,
+                  heroTag: sessionHeroTag('home-${section.key}', s.id),
+                ),
             ],
           )
         else
@@ -463,7 +485,11 @@ class _HomeSectionView extends StatelessWidget {
               spacing: 12,
               children: [
                 for (final s in section.sessions)
-                  BrowseSessionCard(s, width: 240),
+                  BrowseSessionCard(
+                    s,
+                    width: 240,
+                    heroTag: sessionHeroTag('home-${section.key}', s.id),
+                  ),
               ],
             ),
           ),

@@ -4,11 +4,13 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'buttons.dart';
 import 'icon.dart';
 import 'image.dart';
 import 'labels.dart';
+import 'motion_widgets.dart';
 import 'ticket.dart';
 
 /// Media overlays (outside the token palette on purpose).
@@ -429,6 +431,42 @@ class TikumChatRow extends StatelessWidget {
 // Media thumb
 // ---------------------------------------------------------------------------
 
+/// Hero tag shared by a message's photo [index] in the chat and in the
+/// media viewer, so the photo flies between them.
+String chatMediaHeroTag(String messageId, int index) =>
+    'chat-media-$messageId-$index';
+
+/// Flies the viewer's image both ways (the destination on push, the source
+/// on pop), so the cover-fit thumb doesn't jump to the contain-fit photo
+/// when the flight lands.
+Widget chatMediaHeroShuttle(
+  BuildContext flightContext,
+  Animation<double> animation,
+  HeroFlightDirection direction,
+  BuildContext fromHeroContext,
+  BuildContext toHeroContext,
+) {
+  final viewer = direction == HeroFlightDirection.push
+      ? toHeroContext
+      : fromHeroContext;
+  return (viewer.widget as Hero).child;
+}
+
+/// [child] as the [Hero] of a chat photo; no flight under reduced motion
+/// (the viewer route then only fades).
+Widget chatMediaHero({
+  required BuildContext context,
+  required Object tag,
+  required Widget child,
+}) => HeroMode(
+  enabled: !TikumMotion.reduced(context),
+  child: Hero(
+    tag: tag,
+    flightShuttleBuilder: chatMediaHeroShuttle,
+    child: child,
+  ),
+);
+
 /// Cover image with rounded corners. Videos add a centred play circle
 /// (unless [showPlayIcon] is false) and a bottom-left duration pill.
 class TikumMediaThumb extends StatelessWidget {
@@ -442,6 +480,7 @@ class TikumMediaThumb extends StatelessWidget {
     this.height = 180,
     this.radius = 12,
     this.showPlayIcon = true,
+    this.heroTag,
   });
 
   final String imagePath;
@@ -453,8 +492,19 @@ class TikumMediaThumb extends StatelessWidget {
   final double width, height, radius;
   final bool showPlayIcon;
 
+  /// [chatMediaHeroTag] of this photo, so it flies into the media viewer;
+  /// null = no Hero.
+  final Object? heroTag;
+
   @override
   Widget build(BuildContext context) {
+    final tag = heroTag;
+    final thumb = _thumb();
+    if (tag == null) return thumb;
+    return chatMediaHero(context: context, tag: tag, child: thumb);
+  }
+
+  Widget _thumb() {
     final inset = width < 100 ? 4.0 : 6.0;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
@@ -511,10 +561,10 @@ class TikumMediaThumb extends StatelessWidget {
 
 /// One message. Others: 28px avatar, optional [senderName] (session/group
 /// chats), Surface muted bubble, time. Me: right-aligned Ink bubble with time
-/// and [status] ("✓✓ Read" / "✓ Sent", or "Sending…" / "Not sent" while it
-/// isn't stored, the latter in Alert with [alertStatus]). [media]: one item
-/// 232x180, two side by side 114x152, more as a 2-column grid. Bubbles are
-/// at most 70% of the parent width.
+/// and [status] ("✓✓ Read" / "✓ Sent", or "Not sent" in Alert with
+/// [alertStatus] while it isn't stored; [pending] shows "Sending…" instead).
+/// [media]: one item 232x180, two side by side 114x152, more as a 2-column
+/// grid. Bubbles are at most 70% of the parent width.
 class TikumChatBubble extends StatelessWidget {
   const TikumChatBubble({
     super.key,
@@ -530,6 +580,8 @@ class TikumChatBubble extends StatelessWidget {
     this.onMediaTap,
     this.onTap,
     this.onLongPress,
+    this.pending = false,
+    this.mediaHeroId,
   });
 
   final bool isMe;
@@ -543,6 +595,14 @@ class TikumChatBubble extends StatelessWidget {
   final List<TikumMediaItem> media;
   final ValueChanged<int>? onMediaTap;
   final VoidCallback? onTap, onLongPress;
+
+  /// My message before the server confirmed it: 60% opacity and a
+  /// "Sending…" caption in place of the time.
+  final bool pending;
+
+  /// The message's id: its photos fly into the media viewer under
+  /// [chatMediaHeroTag]. Null = no Hero (e.g. a pending message).
+  final String? mediaHeroId;
 
   static const double _mediaWidth = 232;
   static const _bubbleRadius = BorderRadius.all(Radius.circular(16));
@@ -572,6 +632,11 @@ class TikumChatBubble extends StatelessWidget {
               durationLabel: item.durationLabel,
               width: width,
               height: height,
+              // The viewer plays videos in place of a still, so only
+              // photos fly.
+              heroTag: mediaHeroId == null || item.isVideo
+                  ? null
+                  : chatMediaHeroTag(mediaHeroId!, index),
             ),
             Material(
               type: MaterialType.transparency,
@@ -692,23 +757,37 @@ class TikumChatBubble extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                bubble,
-                const SizedBox(height: 3),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(time, style: meta),
-                    if (status != null) ...[
-                      const SizedBox(width: 4),
-                      Text(
-                        status!,
-                        style: alertStatus
-                            ? meta.copyWith(color: TikumColors.alert)
-                            : meta,
-                      ),
-                    ],
-                  ],
+                AnimatedOpacity(
+                  opacity: pending ? 0.6 : 1,
+                  duration: TikumMotion.fadeOf(context, TikumMotion.short),
+                  curve: TikumMotion.enter,
+                  child: bubble,
                 ),
+                const SizedBox(height: 3),
+                if (pending)
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    label: 'Sending',
+                    excludeSemantics: true,
+                    child: Text('Sending…', style: meta),
+                  )
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(time, style: meta),
+                      if (status != null) ...[
+                        const SizedBox(width: 4),
+                        Text(
+                          status!,
+                          style: alertStatus
+                              ? meta.copyWith(color: TikumColors.alert)
+                              : meta,
+                        ),
+                      ],
+                    ],
+                  ),
               ],
             ),
           );
@@ -1032,6 +1111,8 @@ class TikumComposer extends StatelessWidget {
     this.preparing = false,
     this.readOnly = false,
     this.readOnlyLabel = 'Archived chat · read-only',
+    this.uploadProgress,
+    this.uploadLabel,
   });
 
   final TextEditingController? controller;
@@ -1045,6 +1126,14 @@ class TikumComposer extends StatelessWidget {
   final bool preparing;
   final bool readOnly;
   final String readOnlyLabel;
+
+  /// Null when nothing is uploading; else the uploaded fraction (0–1),
+  /// shown as a 2px bar along the top. Send stays free: the chat's outbox
+  /// queues the next message.
+  final double? uploadProgress;
+
+  /// The field's hint while uploading, e.g. "Uploading 1 of 2…".
+  final String? uploadLabel;
 
   static final _noText = ValueNotifier<TextEditingValue>(
     TextEditingValue.empty,
@@ -1084,11 +1173,16 @@ class TikumComposer extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
+          // A thumb fades in once, when it first joins the tray; a batch
+          // arrives one after another.
           for (var i = 0; i < attachments.length; i++)
-            _TrayThumb(
-              item: attachments[i],
+            TikumStaggeredFadeIn(
               index: i,
-              onRemove: onRemove == null ? null : () => onRemove!(i),
+              child: _TrayThumb(
+                item: attachments[i],
+                index: i,
+                onRemove: onRemove == null ? null : () => onRemove!(i),
+              ),
             ),
           if (preparing) const _PreparingTile(),
           if (onAddMore != null) _AddMoreTile(onTap: onAddMore!),
@@ -1099,15 +1193,25 @@ class TikumComposer extends StatelessWidget {
 
   Widget _editor(BuildContext context) {
     final colors = context.colors;
-    final hint = attachments.isEmpty ? 'Message' : 'Add a caption';
+    final hint =
+        uploadLabel ?? (attachments.isEmpty ? 'Message' : 'Add a caption');
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (attachments.isNotEmpty || preparing) ...[
-          _tray(),
-          const SizedBox(height: 8),
-        ],
+        // The tray grows open upwards from the input row, so the field
+        // doesn't jump (motion #26).
+        TikumAnimatedSize(
+          duration: TikumMotion.of(context, TikumMotion.medium),
+          curve: TikumMotion.enter,
+          alignment: Alignment.bottomCenter,
+          child: attachments.isNotEmpty || preparing
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _tray(),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -1176,26 +1280,64 @@ class TikumComposer extends StatelessWidget {
     );
   }
 
+  /// The 2px upload bar. It stays in the tree and fades, so it leaves
+  /// smoothly when the upload ends.
+  Widget _progressBar(BuildContext context) {
+    final uploading = uploadProgress != null;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        excluding: !uploading,
+        child: AnimatedOpacity(
+          key: const ValueKey('composer-upload-progress'),
+          opacity: uploading ? 1 : 0,
+          duration: TikumMotion.fadeOf(context, TikumMotion.short),
+          curve: uploading ? TikumMotion.enter : TikumMotion.exit,
+          child: LinearProgressIndicator(
+            value: uploadProgress ?? 1,
+            minHeight: 2,
+            color: TikumColors.accent,
+            backgroundColor: const Color(0x00000000),
+            semanticsLabel: 'Uploading',
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final inset = MediaQuery.of(context).padding.bottom;
     final bottom = inset + 12 > 28 ? inset + 12 : 28.0;
 
+    final content = DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: context.colors.border)),
+      ),
+      // The 48px tap boxes add 3px around the 42px circles, so the editor
+      // padding is 3px smaller than the Figma 10,16,28,16.
+      child: Padding(
+        padding: readOnly
+            ? EdgeInsets.fromLTRB(16, 10, 16, bottom)
+            : EdgeInsets.fromLTRB(13, 7, 13, bottom - 3),
+        child: readOnly ? _readOnlyLine(context) : _editor(context),
+      ),
+    );
+
     return Material(
       color: context.colors.surface,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: context.colors.border)),
-        ),
-        // The 48px tap boxes add 3px around the 42px circles, so the editor
-        // padding is 3px smaller than the Figma 10,16,28,16.
-        child: Padding(
-          padding: readOnly
-              ? EdgeInsets.fromLTRB(16, 10, 16, bottom)
-              : EdgeInsets.fromLTRB(13, 7, 13, bottom - 3),
-          child: readOnly ? _readOnlyLine(context) : _editor(context),
-        ),
-      ),
+      child: readOnly
+          ? content
+          : Stack(
+              children: [
+                content,
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: _progressBar(context),
+                ),
+              ],
+            ),
     );
   }
 }

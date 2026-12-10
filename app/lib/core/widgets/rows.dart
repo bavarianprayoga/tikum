@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
 import 'image.dart';
@@ -162,23 +163,42 @@ class TikumInterestRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
+    // The tick: the circle's fill fades (short), the check scales 0.6 → 1
+    // and fades in (short) and leaves in 100 ms.
+    const out = Duration(milliseconds: 100);
     final check = Positioned(
       top: 8,
       left: 12,
-      child: Container(
+      child: AnimatedContainer(
+        duration: fade,
+        curve: TikumMotion.standard,
         width: 24,
         height: 24,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: selected ? colors.ink : colors.surface,
-          border: selected
-              ? null
-              : Border.all(color: colors.border, width: 1.5),
+          border: Border.all(
+            color: selected ? colors.ink : colors.border,
+            width: 1.5,
+          ),
         ),
-        child: selected
-            ? TikumIcon(TikumIcons.check, size: 16, color: colors.onInk)
-            : null,
+        child: AnimatedScale(
+          key: const ValueKey('interest-check'),
+          scale: selected ? 1 : 0.6,
+          duration: TikumMotion.of(context, selected ? TikumMotion.short : out),
+          curve: selected ? TikumMotion.enter : TikumMotion.exit,
+          child: AnimatedOpacity(
+            opacity: selected ? 1 : 0,
+            duration: TikumMotion.fadeOf(
+              context,
+              selected ? TikumMotion.short : out,
+            ),
+            curve: selected ? TikumMotion.enter : TikumMotion.exit,
+            child: TikumIcon(TikumIcons.check, size: 16, color: colors.onInk),
+          ),
+        ),
       ),
     );
 

@@ -9,6 +9,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import 'browse_session_card.dart';
+import 'discover_screen.dart' show KeepPreviousResults;
 import 'filter_sheet.dart';
 
 /// 5b Category (one screen per category; the shell top bar shows its name
@@ -160,9 +161,10 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          result.when(
-            loading: () => const BrowseLoading(),
-            error: (error, _) => TikumEmptyState(
+          KeepPreviousResults(
+            queryKey: _query.copyWith(categoryId: categoryId),
+            result: result,
+            error: (error) => TikumEmptyState(
               icon: TikumIcons.alert,
               title: "Couldn't load sessions",
               body: searchErrorBody(error),
@@ -183,7 +185,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                         'Try a wider distance, another date, or fewer filters.',
                   )
                 else
-                  for (final s in data.sessions) BrowseSessionCard(s),
+                  for (final s in data.sessions)
+                    BrowseSessionCard(
+                      s,
+                      heroTag: sessionHeroTag('category', s.id),
+                    ),
               ],
             ),
           ),

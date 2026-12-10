@@ -2,10 +2,13 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
 import 'image.dart';
 import 'labels.dart';
+import 'motion_widgets.dart';
+import 'pressable.dart';
 
 /// Photo title colour (pure white on a darkened photo).
 const _white = Color(0xFFFFFFFF);
@@ -149,7 +152,12 @@ class _PerforationPainter extends CustomPainter {
 /// One hole per slot (max 10 holes; above 10 slots the holes fill
 /// proportionally). [minLabel] / [reservedLabel] are shown after a " · ",
 /// e.g. minLabel "min 4", reservedLabel "1 reserved".
-class TikumSlotMeter extends StatelessWidget {
+///
+/// When [filled] grows by one (same [max]), the newly filled hole is
+/// "punched": it shrinks to half and springs back over
+/// [TikumMotion.signature] while its fill comes in, and the count rolls.
+/// Each hole is a [ScaleTransition] keyed `slot-hole-<index>`.
+class TikumSlotMeter extends StatefulWidget {
   const TikumSlotMeter({
     super.key,
     required this.filled,
@@ -168,34 +176,107 @@ class TikumSlotMeter extends StatelessWidget {
   final bool showIcon;
 
   @override
+  State<TikumSlotMeter> createState() => _TikumSlotMeterState();
+}
+
+int _holeCount(int max) => max <= 0 ? 0 : math.min(max, 10);
+
+int _filledHoles(int filled, int max) => max <= 10
+    ? math.max(0, math.min(filled, _holeCount(max)))
+    : math.max(0, math.min((filled * 10 / max).round(), 10));
+
+class _TikumSlotMeterState extends State<TikumSlotMeter>
+    with SingleTickerProviderStateMixin {
+  static const _fill = Duration(milliseconds: 120);
+  static const _whole = AlwaysStoppedAnimation<double>(1);
+
+  late final AnimationController _punch = AnimationController(
+    vsync: this,
+    duration: TikumMotion.signature,
+    value: 1,
+  );
+
+  /// 1 → 0.5 → 1: a quick press, then the hole springs back.
+  late final Animation<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween<double>(
+        begin: 1,
+        end: 0.5,
+      ).chain(CurveTween(curve: TikumMotion.standard)),
+      weight: 30,
+    ),
+    TweenSequenceItem(
+      tween: Tween<double>(
+        begin: 0.5,
+        end: 1,
+      ).chain(CurveTween(curve: TikumMotion.enter)),
+      weight: 70,
+    ),
+  ]).animate(_punch);
+
+  /// The hole being punched.
+  int? _punched;
+
+  @override
+  void didUpdateWidget(TikumSlotMeter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.max != oldWidget.max || widget.filled != oldWidget.filled + 1) {
+      return;
+    }
+    final before = _filledHoles(oldWidget.filled, oldWidget.max);
+    final after = _filledHoles(widget.filled, widget.max);
+    if (after <= before || TikumMotion.reduced(context)) return;
+    _punched = after - 1;
+    _punch.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _punch.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final holes = max <= 0 ? 0 : math.min(max, 10);
-    final filledHoles = max <= 10
-        ? math.max(0, math.min(filled, holes))
-        : math.max(0, math.min((filled * 10 / max).round(), 10));
-    final holeSize = small ? 8.0 : 10.0;
-    final stroke = small ? 1.0 : 1.2;
+    final filled = widget.filled;
+    final max = widget.max;
+    final minLabel = widget.minLabel;
+    final reservedLabel = widget.reservedLabel;
+    final holes = _holeCount(max);
+    final filledHoles = _filledHoles(filled, max);
+    final holeSize = widget.small ? 8.0 : 10.0;
+    final stroke = widget.small ? 1.0 : 1.2;
+    final fill = TikumMotion.of(context, _fill);
     final muted = TikumText.mono11.copyWith(color: context.colors.inkMuted);
 
     final semantic = StringBuffer('$filled of $max spots taken');
     if (minLabel != null) semantic.write(', $minLabel');
     if (reservedLabel != null) semantic.write(', $reservedLabel');
 
-    final count = Text.rich(
-      TextSpan(
+    final hasRest = minLabel != null || reservedLabel != null;
+    Widget count({required bool bounded}) {
+      final rest = Text.rich(
+        TextSpan(
+          children: [
+            if (minLabel != null) TextSpan(text: ' · $minLabel', style: muted),
+            if (reservedLabel != null)
+              TextSpan(text: ' · $reservedLabel', style: muted),
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+      return Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          TextSpan(
-            text: '$filled/$max',
+          TikumCountTicker(
+            '$filled/$max',
             style: TikumText.mono11.copyWith(fontWeight: FontWeight.w500),
           ),
-          if (minLabel != null) TextSpan(text: ' · $minLabel', style: muted),
-          if (reservedLabel != null)
-            TextSpan(text: ' · $reservedLabel', style: muted),
+          if (hasRest) bounded ? Flexible(child: rest) : rest,
         ],
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
+      );
+    }
 
     return Semantics(
       label: semantic.toString(),
@@ -206,16 +287,28 @@ class TikumSlotMeter extends StatelessWidget {
         builder: (context, constraints) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (showIcon) ...[
+            if (widget.showIcon) ...[
               const TikumIcon(TikumIcons.user, size: 14),
               const SizedBox(width: 6),
             ],
             for (var i = 0; i < holes; i++) ...[
               if (i > 0) const SizedBox(width: 2),
-              _Hole(size: holeSize, stroke: stroke, filled: i < filledHoles),
+              ScaleTransition(
+                key: ValueKey('slot-hole-$i'),
+                scale: i == _punched ? _scale : _whole,
+                child: _Hole(
+                  size: holeSize,
+                  stroke: stroke,
+                  filled: i < filledHoles,
+                  duration: fill,
+                ),
+              ),
             ],
             const SizedBox(width: 6),
-            if (constraints.hasBoundedWidth) Flexible(child: count) else count,
+            if (constraints.hasBoundedWidth)
+              Flexible(child: count(bounded: true))
+            else
+              count(bounded: false),
           ],
         ),
       ),
@@ -224,15 +317,24 @@ class TikumSlotMeter extends StatelessWidget {
 }
 
 class _Hole extends StatelessWidget {
-  const _Hole({required this.size, required this.stroke, required this.filled});
+  const _Hole({
+    required this.size,
+    required this.stroke,
+    required this.filled,
+    required this.duration,
+  });
 
   final double size;
   final double stroke;
   final bool filled;
 
+  /// How long a fill change takes.
+  final Duration duration;
+
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return AnimatedContainer(
+      duration: duration,
       width: size,
       height: size,
       decoration: BoxDecoration(
@@ -263,6 +365,14 @@ class _Photo extends StatelessWidget {
   }
 }
 
+/// [photo] as the session cover's [Hero] when [tag] is set, so it flies
+/// between a list and the session details (#9). Under reduced motion there
+/// is no Hero: the screen change is the route's own transition.
+Widget _coverHero(BuildContext context, String? tag, Widget photo) {
+  if (tag == null || TikumMotion.reduced(context)) return photo;
+  return Hero(tag: tag, child: photo);
+}
+
 /// Photo with a dark bottom gradient and a white title at the bottom-left.
 class _Cover extends StatelessWidget {
   const _Cover({
@@ -272,6 +382,7 @@ class _Cover extends StatelessWidget {
     required this.titleStyle,
     required this.padding,
     this.maxLines = 1,
+    this.heroTag,
   });
 
   final String imagePath;
@@ -281,6 +392,9 @@ class _Cover extends StatelessWidget {
   final EdgeInsets padding;
   final int maxLines;
 
+  /// Makes the photo a [Hero] with this tag (see [_coverHero]).
+  final String? heroTag;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -288,7 +402,7 @@ class _Cover extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _Photo(imagePath),
+          _coverHero(context, heroTag, _Photo(imagePath)),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -358,7 +472,8 @@ class _Stub extends StatelessWidget {
   }
 }
 
-/// Rounded Surface card with a small drop shadow; InkWell when [onTap] is set.
+/// Rounded Surface card with a small drop shadow; InkWell when [onTap] is set,
+/// and the card sinks under the finger.
 class _TicketShell extends StatelessWidget {
   const _TicketShell({required this.child, this.onTap});
 
@@ -367,6 +482,10 @@ class _TicketShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return TikumPressable(enabled: onTap != null, child: _shell(context));
+  }
+
+  Widget _shell(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: _cardRadius,
@@ -455,6 +574,7 @@ class TikumSessionCard extends StatelessWidget {
     required this.hostLabel,
     this.onTap,
     this.width,
+    this.heroTag,
   });
 
   final String categoryName;
@@ -470,6 +590,9 @@ class TikumSessionCard extends StatelessWidget {
   final String hostLabel;
   final VoidCallback? onTap;
   final double? width;
+
+  /// Cover photo [Hero] tag, unique on the screen; null = no Hero.
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -496,6 +619,7 @@ class TikumSessionCard extends StatelessWidget {
             title: title,
             titleStyle: TikumText.title16.copyWith(fontSize: 17),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            heroTag: heroTag,
           ),
           const TikumPerforation(),
           Padding(
@@ -639,6 +763,7 @@ class TikumSessionTicket extends StatelessWidget {
     required this.filled,
     required this.max,
     required this.slotCaption,
+    this.heroTag,
   });
 
   final String categoryName;
@@ -651,6 +776,9 @@ class TikumSessionTicket extends StatelessWidget {
   final int filled;
   final int max;
   final String slotCaption;
+
+  /// Cover photo [Hero] tag (the one the opening list used); null = no Hero.
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -688,6 +816,7 @@ class TikumSessionTicket extends StatelessWidget {
             titleStyle: TikumText.title24,
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
             maxLines: 2,
+            heroTag: heroTag,
           ),
           const TikumPerforation(),
           Padding(
@@ -724,6 +853,7 @@ class TikumSessionTicket extends StatelessWidget {
                               size: 10,
                               stroke: 1.2,
                               filled: i < filledHoles,
+                              duration: Duration.zero,
                             ),
                           ],
                         ],
@@ -886,6 +1016,7 @@ class TikumSessionListRow extends StatelessWidget {
     required this.imagePath,
     required this.categoryColor,
     this.onTap,
+    this.heroTag,
   });
 
   final TikumListStatus status;
@@ -903,6 +1034,9 @@ class TikumSessionListRow extends StatelessWidget {
   final Color categoryColor;
   final VoidCallback? onTap;
 
+  /// Stub photo [Hero] tag, unique on the screen; null = no Hero.
+  final String? heroTag;
+
   static const double _stubWidth = 84;
   static const double _perforation = 14;
 
@@ -915,7 +1049,7 @@ class TikumSessionListRow extends StatelessWidget {
       status == TikumListStatus.cancelled ||
       status == TikumListStatus.rescheduled;
 
-  Widget _stub() {
+  Widget _stub(BuildContext context) {
     final isWord =
         status == TikumListStatus.ongoing || status == TikumListStatus.ended;
     final big = switch (status) {
@@ -939,7 +1073,11 @@ class TikumSessionListRow extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        _Photo(imagePath, grayscale: _desaturated),
+        _coverHero(
+          context,
+          heroTag,
+          _Photo(imagePath, grayscale: _desaturated),
+        ),
         const ColoredBox(color: _black45),
         if (status == TikumListStatus.ongoing)
           ColoredBox(color: TikumColors.accent.withValues(alpha: 0.4)),
@@ -1101,7 +1239,7 @@ class TikumSessionListRow extends StatelessWidget {
           top: 0,
           bottom: 0,
           width: _stubWidth,
-          child: _stub(),
+          child: _stub(context),
         ),
         const Positioned(
           left: _stubWidth,
@@ -1113,13 +1251,16 @@ class TikumSessionListRow extends StatelessWidget {
       ],
     );
 
-    return Material(
-      color: context.colors.surface,
-      borderRadius: _cardRadius,
-      clipBehavior: Clip.antiAlias,
-      child: onTap == null
-          ? content
-          : InkWell(borderRadius: _cardRadius, onTap: onTap, child: content),
+    return TikumPressable(
+      enabled: onTap != null,
+      child: Material(
+        color: context.colors.surface,
+        borderRadius: _cardRadius,
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null
+            ? content
+            : InkWell(borderRadius: _cardRadius, onTap: onTap, child: content),
+      ),
     );
   }
 }
@@ -1145,6 +1286,7 @@ class TikumHeroTicket extends StatelessWidget {
     required this.actionLabel,
     this.onAction,
     this.onTap,
+    this.heroTag,
   });
 
   final String categoryName;
@@ -1161,41 +1303,49 @@ class TikumHeroTicket extends StatelessWidget {
   final VoidCallback? onAction;
   final VoidCallback? onTap;
 
+  /// Cover photo [Hero] tag, unique on the screen; null = no Hero.
+  final String? heroTag;
+
   static const _pillRadius = BorderRadius.all(Radius.circular(16));
 
   @override
   Widget build(BuildContext context) {
-    final pill = Material(
-      color: TikumColors.accent,
-      borderRadius: _pillRadius,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    // The pill is painted with Ink so the ripple shows on top of the Accent
+    // fill; the InkWell covers the whole 48px box round the 30px pill.
+    final pill = Ink(
+      decoration: const BoxDecoration(
+        color: TikumColors.accent,
         borderRadius: _pillRadius,
-        onTap: onAction,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-          child: Text(
-            actionLabel,
-            maxLines: 1,
-            style: TikumText.body13SemiBold.copyWith(
-              fontWeight: FontWeight.w700,
-              color: TikumColors.onColor,
-            ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+        child: Text(
+          actionLabel,
+          maxLines: 1,
+          style: TikumText.body13SemiBold.copyWith(
+            fontWeight: FontWeight.w700,
+            color: TikumColors.onColor,
           ),
         ),
       ),
     );
 
-    // 48px hit area round the 30px pill.
-    final action = Semantics(
-      button: true,
+    final action = TikumPressable(
+      scale: 0.96,
       enabled: onAction != null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onAction,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-          child: Center(child: pill),
+      child: Semantics(
+        button: true,
+        enabled: onAction != null,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onAction,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Center(child: pill),
+            ),
+          ),
         ),
       ),
     );
@@ -1220,6 +1370,7 @@ class TikumHeroTicket extends StatelessWidget {
             title: title,
             titleStyle: TikumText.title16.copyWith(fontSize: 17),
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+            heroTag: heroTag,
           ),
           const TikumPerforation(),
           Padding(

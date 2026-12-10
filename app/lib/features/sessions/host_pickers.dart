@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart';
+import '../../core/motion.dart';
+import '../../core/theme.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/inputs.dart';
+import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
 
 /// Pickers shared by the host screens (edit session, reschedule sheet).
@@ -138,36 +141,113 @@ class HostPickerField extends StatefulWidget {
   State<HostPickerField> createState() => _HostPickerFieldState();
 }
 
-class _HostPickerFieldState extends State<HostPickerField> {
+class _HostPickerFieldState extends State<HostPickerField>
+    with SingleTickerProviderStateMixin {
   late final TextEditingController _controller = TextEditingController(
     text: widget.value ?? '',
+  );
+
+  /// The value shown before the last change, fading out while [_swap] runs.
+  String? _previous;
+
+  /// Runs 0 → 1 (short) when the value changes; starts finished.
+  late final AnimationController _swap = AnimationController(
+    vsync: this,
+    duration: TikumMotion.short,
+    value: 1,
   );
 
   @override
   void didUpdateWidget(HostPickerField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.value != oldWidget.value) {
+      _previous = oldWidget.value;
       _controller.text = widget.value ?? '';
+      _swap
+        ..duration = TikumMotion.fadeOf(context, TikumMotion.short)
+        ..forward(from: 0);
     }
   }
 
   @override
   void dispose() {
+    _swap.dispose();
     _controller.dispose();
     super.dispose();
   }
 
+  /// The new value rises 4 px into place and fades in while the old one
+  /// fades out upwards (only fades under reduced motion).
+  Widget _crossfade(Widget field) {
+    final rise = TikumMotion.reduced(context) ? 0.0 : 4.0;
+    final style = TikumText.body14.copyWith(
+      height: 20 / 14,
+      color: context.colors.ink,
+    );
+    return AnimatedBuilder(
+      animation: _swap,
+      child: field,
+      builder: (context, field) {
+        final t = _swap.value;
+        final shownIn = TikumMotion.enter.transform(t);
+        final shownOut = TikumMotion.exit.transform(t);
+        final old = _previous;
+        return Stack(
+          alignment: AlignmentDirectional.centerStart,
+          children: [
+            if (old != null && old.isNotEmpty && _swap.isAnimating)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: Opacity(
+                      opacity: 1 - shownOut,
+                      child: Transform.translate(
+                        offset: Offset(0, -rise * shownOut),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            old,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Opacity(
+              opacity: shownIn,
+              child: Transform.translate(
+                offset: Offset(0, rise * (1 - shownIn)),
+                child: field,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return TikumTextField(
-      label: widget.label,
-      hint: widget.hint,
-      controller: _controller,
-      errorText: widget.errorText,
-      helperText: widget.helperText,
-      tagLabel: widget.tagLabel,
-      readOnly: true,
-      onTap: widget.onTap,
+    // A value that moves (End after picking Start) crossfades and tints the
+    // border for 400 ms.
+    return TikumChangeFlash(
+      value: widget.value,
+      builder: (context, flashing) => TikumTextField(
+        label: widget.label,
+        hint: widget.hint,
+        controller: _controller,
+        errorText: widget.errorText,
+        helperText: widget.helperText,
+        tagLabel: widget.tagLabel,
+        readOnly: true,
+        onTap: widget.onTap,
+        highlightColor: flashing ? TikumChangeFlash.tintOf(context) : null,
+        fieldWrapper: _crossfade,
+      ),
     );
   }
 }

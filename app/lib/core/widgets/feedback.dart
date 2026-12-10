@@ -39,6 +39,7 @@ class TikumDialog extends StatelessWidget {
     this.child,
     this.tertiaryLabel,
     this.onTertiary,
+    this.confirmBusy = false,
   });
 
   final String title, confirmLabel, cancelLabel;
@@ -46,6 +47,9 @@ class TikumDialog extends StatelessWidget {
   final VoidCallback? onConfirm, onCancel, onTertiary;
   final TikumButtonVariant confirmVariant;
   final Widget? child;
+
+  /// Shows the confirm action running ([TikumButton.busy]).
+  final bool confirmBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -101,6 +105,7 @@ class TikumDialog extends StatelessWidget {
                               label: confirmLabel,
                               variant: confirmVariant,
                               onPressed: onConfirm,
+                              busy: confirmBusy,
                             ),
                           ),
                         ],
@@ -274,8 +279,10 @@ class TikumSheetActionRow extends StatelessWidget {
 }
 
 /// Toast as a floating SnackBar (Ink fill, radius 12, 24px side margin,
-/// 16px above the bottom / tab bar).
-void showTikumToast(
+/// 16px above the bottom / tab bar). It hides by itself after 4 s, with an
+/// action too. Completes with why it closed: [SnackBarClosedReason.action]
+/// once the action was tapped.
+Future<SnackBarClosedReason> showTikumToast(
   BuildContext context,
   String message, {
   String? actionLabel,
@@ -284,28 +291,34 @@ void showTikumToast(
   final messenger = ScaffoldMessenger.of(context);
   final colors = context.colors;
   messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
-    SnackBar(
-      // SnackBar content does not inherit the page text colour.
-      content: Text(
-        message,
-        style: TikumText.body14Medium.copyWith(color: colors.onInk),
-      ),
-      backgroundColor: colors.ink,
-      behavior: SnackBarBehavior.floating,
-      elevation: 6,
-      margin: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      action: actionLabel == null
-          ? null
-          : SnackBarAction(
-              label: actionLabel,
-              textColor: colors.accentOnInk,
-              onPressed: onAction ?? () {},
-            ),
-    ),
-  );
+  return messenger
+      .showSnackBar(
+        SnackBar(
+          // A SnackBar with an action stays until tapped by default.
+          persist: false,
+          // SnackBar content does not inherit the page text colour.
+          content: Text(
+            message,
+            style: TikumText.body14Medium.copyWith(color: colors.onInk),
+          ),
+          backgroundColor: colors.ink,
+          behavior: SnackBarBehavior.floating,
+          elevation: 6,
+          margin: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          action: actionLabel == null
+              ? null
+              : SnackBarAction(
+                  label: actionLabel,
+                  textColor: colors.accentOnInk,
+                  onPressed: onAction ?? () {},
+                ),
+        ),
+      )
+      .closed;
 }
 
 /// The banner on screen, replaced by the next one.
@@ -747,12 +760,17 @@ class TikumActionBar extends StatelessWidget {
     this.primaryVariant = TikumButtonVariant.primary,
     this.secondaryLabel,
     this.onSecondary,
+    this.primaryBusy = false,
+    this.secondaryBusy = false,
   });
 
   final String primaryLabel;
   final String? secondaryLabel;
   final VoidCallback? onPrimary, onSecondary;
   final TikumButtonVariant primaryVariant;
+
+  /// Shows that button's action running ([TikumButton.busy]).
+  final bool primaryBusy, secondaryBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -774,6 +792,7 @@ class TikumActionBar extends StatelessWidget {
                   label: secondaryLabel!,
                   variant: TikumButtonVariant.secondary,
                   onPressed: onSecondary,
+                  busy: secondaryBusy,
                 ),
               ),
               const SizedBox(width: 12),
@@ -783,6 +802,7 @@ class TikumActionBar extends StatelessWidget {
                 label: primaryLabel,
                 variant: primaryVariant,
                 onPressed: onPrimary,
+                busy: primaryBusy,
               ),
             ),
           ],

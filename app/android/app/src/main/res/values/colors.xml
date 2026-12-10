@@ -2,4 +2,6 @@
 <resources>
     <!-- Theme "Canvas" (dark), the Logo/I App icon tile. -->
     <color name="ic_launcher_background">#0A0200</color>
+    <!-- The app's light canvas (TikumColors), shown while the app starts. -->
+    <color name="tikum_canvas">#F7F5EF</color>
 </resources>

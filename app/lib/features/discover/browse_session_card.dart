@@ -5,19 +5,36 @@ import '../../core/format.dart';
 import '../../core/models/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/ticket.dart';
+import '../sessions/session_detail_screen.dart' show SessionRouteExtra;
 
-/// Opens the session details screen.
-void openSession(BuildContext context, Session session) {
-  context.push('/session/${session.id}');
+// Loading skeleton for every browse list; callers import it from here.
+export '../../core/widgets/skeleton.dart'
+    show BrowseLoading, BrowseLoadingLayout;
+
+/// The cover [Hero] tag of [sessionId] on [surface] (`home-now`,
+/// `home-<section key>`, `home-tickets`, `category`, `search`, `sessions`):
+/// a session shown twice on one screen gets two tags.
+String sessionHeroTag(String surface, String sessionId) =>
+    'session-cover-$surface-$sessionId';
+
+/// Opens the session details screen. It draws [session] until the fresh
+/// copy loads, and its cover lands the [Hero] tagged [heroTag].
+void openSession(BuildContext context, Session session, {String? heroTag}) {
+  context.push(
+    '/session/${session.id}',
+    extra: SessionRouteExtra(session: session, heroTag: heroTag),
+  );
 }
 
 /// [TikumSessionCard] filled from a [Session]; tap opens the session.
-/// [width] 240 in horizontal lists, null = fill width.
+/// [width] 240 in horizontal lists, null = fill width. [heroTag]: see
+/// [sessionHeroTag].
 class BrowseSessionCard extends StatelessWidget {
-  const BrowseSessionCard(this.session, {super.key, this.width});
+  const BrowseSessionCard(this.session, {super.key, this.width, this.heroTag});
 
   final Session session;
   final double? width;
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -35,20 +52,8 @@ class BrowseSessionCard extends StatelessWidget {
       max: s.maxParticipants,
       hostLabel: hostedByLabel(s),
       width: width,
-      onTap: () => openSession(context, s),
-    );
-  }
-}
-
-/// Simple centred spinner for loading lists.
-class BrowseLoading extends StatelessWidget {
-  const BrowseLoading({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(32),
-      child: Center(child: CircularProgressIndicator()),
+      heroTag: heroTag,
+      onTap: () => openSession(context, s, heroTag: heroTag),
     );
   }
 }
