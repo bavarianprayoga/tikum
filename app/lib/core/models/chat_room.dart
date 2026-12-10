@@ -1,4 +1,5 @@
 import '../format.dart' show dayLabel, dayTimeLabel;
+import 'chat_message.dart' show mediaSummary;
 import 'json.dart';
 import 'profile_summary.dart';
 import 'session_summary.dart';
@@ -73,14 +74,7 @@ class MessagePreview {
         return 'Session cancelled';
     }
     final c = content?.trim() ?? '';
-    if (c.isNotEmpty) return c;
-    if (mediaTypes.isEmpty) return '';
-    final photos = mediaTypes.where((t) => t == 'photo').length;
-    final videos = mediaTypes.length - photos;
-    if (mediaTypes.length == 1) return photos == 1 ? 'Photo' : 'Video';
-    if (videos == 0) return '$photos photos';
-    if (photos == 0) return '$videos videos';
-    return '${mediaTypes.length} items';
+    return c.isNotEmpty ? c : mediaSummary(mediaTypes);
   }
 
   /// [text] of a system message I sent: "You joined the session".
@@ -314,10 +308,16 @@ class ChatRoom {
   }
 
   /// Members' read positions: has someone else read up to [sentAt]?
-  bool readByOthers(DateTime sentAt, String myId) => memberRows.any(
-    (m) =>
-        m.user.id != myId &&
-        m.lastReadAt != null &&
-        !m.lastReadAt!.isBefore(sentAt),
-  );
+  bool readByOthers(DateTime sentAt, String myId) =>
+      readersOf(sentAt, myId).isNotEmpty;
+
+  /// The other members whose `last_read_at` reaches [sentAt], in member
+  /// order (Message info's "Read by").
+  List<ProfileSummary> readersOf(DateTime sentAt, String myId) => [
+    for (final m in memberRows)
+      if (m.user.id != myId &&
+          m.lastReadAt != null &&
+          !m.lastReadAt!.isBefore(sentAt))
+        m.user,
+  ];
 }

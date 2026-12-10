@@ -145,7 +145,7 @@ double _foldHeight(WidgetTester tester) => tester
     )
     .height;
 
-/// Sends [_text] and opens its sheet's "Unsend message".
+/// Sends [_text] and opens its sheet's "Unsend for everyone".
 Future<void> _sendThenUnsend(WidgetTester tester) async {
   await tester.enterText(
     find.descendant(
@@ -163,7 +163,7 @@ Future<void> _sendThenUnsend(WidgetTester tester) async {
 
   await tester.longPress(_bubble);
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Unsend message'));
+  await tester.tap(find.text('Unsend for everyone'));
   await tester.pump();
 }
 

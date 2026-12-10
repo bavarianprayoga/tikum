@@ -117,7 +117,7 @@ Money is integer rupiah. Formatting (`Rp500k`, `Rp62.5k`) follows the Figma copy
 
 ## Realtime chat
 
-One `postgres_changes` channel per open chat screen, filtered by `chat_room_id` (`lib/core/api/chat_live.dart`). In v1 the chat screen reloads when it opens, on every Realtime event, and every time the channel subscribes again, since missed events aren't replayed. It marks the room read and then refetches the room and every page of its messages. Details and the snippet: [realtime.md](../backend/realtime.md#subscribing-from-the-app).
+One channel per open chat screen with two `postgres_changes` listeners, on `messages` and `chat_room_changes` (reactions and reads), both filtered by `chat_room_id` (`lib/core/api/chat_live.dart`). In v1 the chat screen reloads when it opens, on every Realtime event, and every time the channel subscribes again, since missed events aren't replayed. It marks the room read and then refetches the room and every page of its messages. Details and the snippet: [realtime.md](../backend/realtime.md#subscribing-from-the-app).
 
 ## Uploads
 

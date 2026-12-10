@@ -2,6 +2,93 @@ import 'json.dart';
 import 'message_attachment.dart';
 import 'profile_summary.dart';
 
+/// The reactions a member can pick, as the API checks them (chats.md §
+/// Reactions). ❤️ is two code points (U+2764 U+FE0F).
+const List<String> reactionEmojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+/// "Photo", "Video", "3 photos", "2 videos", "4 items"; empty for none.
+String mediaSummary(List<String> mediaTypes) {
+  if (mediaTypes.isEmpty) return '';
+  final photos = mediaTypes.where((t) => t == 'photo').length;
+  final videos = mediaTypes.length - photos;
+  if (mediaTypes.length == 1) return photos == 1 ? 'Photo' : 'Video';
+  if (videos == 0) return '$photos photos';
+  if (photos == 0) return '$videos videos';
+  return '${mediaTypes.length} items';
+}
+
+/// A reply's quoted message as it is now (objects.md § Message
+/// `reply_to`).
+class MessageQuote {
+  const MessageQuote({
+    required this.id,
+    required this.sender,
+    this.content,
+    this.mediaTypes = const [],
+    this.unsentAt,
+  });
+
+  factory MessageQuote.fromJson(Json json) => MessageQuote(
+    id: json['id'] as String,
+    sender: ProfileSummary.fromJson(asJson(json['sender'])),
+    content: json['content'] as String?,
+    mediaTypes: [
+      for (final t in (json['media_types'] as List?) ?? const []) t as String,
+    ],
+    unsentAt: parseTimeOrNull(json['unsent_at']),
+  );
+
+  /// The quote of [m], to show while a reply to it is written and sent.
+  factory MessageQuote.of(ChatMessage m) => MessageQuote(
+    id: m.id,
+    sender: m.sender,
+    content: m.content,
+    mediaTypes: [for (final a in m.attachments) a.mediaType],
+  );
+
+  final String id;
+  final ProfileSummary sender;
+  final String? content;
+  final List<String> mediaTypes;
+  final DateTime? unsentAt;
+
+  /// "Bring the rackets?", "Photo", or "Message unsent".
+  String get text {
+    if (unsentAt != null) return 'Message unsent';
+    final c = content?.trim() ?? '';
+    return c.isNotEmpty ? c : mediaSummary(mediaTypes);
+  }
+
+  Json toJson() => {
+    'id': id,
+    'sender': sender.toJson(),
+    'content': content,
+    'media_types': mediaTypes,
+    'unsent_at': timeToJson(unsentAt),
+  };
+}
+
+/// One emoji on a message and who chose it, in the order they did
+/// (objects.md § Message `reactions`).
+class MessageReaction {
+  const MessageReaction({required this.emoji, required this.users});
+
+  factory MessageReaction.fromJson(Json json) => MessageReaction(
+    emoji: json['emoji'] as String,
+    users: asJsonList(json['users']).map(ProfileSummary.fromJson).toList(),
+  );
+
+  final String emoji;
+  final List<ProfileSummary> users;
+
+  bool hasUser(String id) => users.any((u) => u.id == id);
+
+  Json toJson() => {
+    'emoji': emoji,
+    'users': users.map((u) => u.toJson()).toList(),
+  };
+}
+
 /// Message (objects.md § Message): a text message with attachments, or a
 /// system line ("Bima joined the session") built from `event`, `sender`
 /// and `subject`.
@@ -17,7 +104,10 @@ class ChatMessage {
     this.kind = 'text',
     this.event,
     this.subject,
+    this.replyTo,
+    this.reactions = const [],
     this.status,
+    this.readers,
     this.isMine = false,
   });
 
@@ -40,6 +130,12 @@ class ChatMessage {
       subject: json['subject'] == null
           ? null
           : ProfileSummary.fromJson(asJson(json['subject'])),
+      replyTo: json['reply_to'] == null
+          ? null
+          : MessageQuote.fromJson(asJson(json['reply_to'])),
+      reactions: asJsonList(json['reactions'])
+          .map(MessageReaction.fromJson)
+          .toList(),
       isMine: kind == 'text' && meId != null && sender.id == meId,
     );
   }
@@ -69,9 +165,19 @@ class ChatMessage {
   /// The added person of a `member_added` event.
   final ProfileSummary? subject;
 
+  /// The message this one replies to.
+  final MessageQuote? replyTo;
+
+  /// By emoji, the most chosen first.
+  final List<MessageReaction> reactions;
+
   /// My messages: `read` ("✓✓ Read") once another member's `last_read_at`
   /// reaches them, else `sent`. Set by the provider from the room's members.
   final String? status;
+
+  /// My messages in group and session chats: how many others have read
+  /// them ("✓✓ Read by 2"). Null in direct chats.
+  final int? readers;
 
   /// Sent by the current user.
   final bool isMine;
@@ -79,6 +185,13 @@ class ChatMessage {
   bool get isSystem => kind == 'system';
   bool get isUnsent => unsentAt != null;
   bool get isRead => status == 'read';
+
+  /// Replies and reactions take text messages that aren't unsent.
+  bool get canQuote => !isSystem && !isUnsent;
+
+  /// The emoji I reacted with, if any.
+  String? reactionOf(String userId) =>
+      reactions.where((r) => r.hasUser(userId)).firstOrNull?.emoji;
 
   /// The centred line of a system message (chats.md § System messages).
   String get systemLine {
@@ -103,14 +216,15 @@ class ChatMessage {
   /// Two or more attachments (album bubble).
   bool get isAlbum => attachments.length > 1;
 
-  /// "✓✓ Read" / "✓ Sent" / null.
+  /// "✓✓ Read" / "✓✓ Read by 2" / "✓ Sent" / null.
   String? get statusLabel => switch (status) {
+    'read' when readers != null => '✓✓ Read by $readers',
     'read' => '✓✓ Read',
     'sent' => '✓ Sent',
     _ => null,
   };
 
-  ChatMessage withStatus(String? status) => ChatMessage(
+  ChatMessage withStatus(String? status, {int? readers}) => ChatMessage(
     id: id,
     chatRoomId: chatRoomId,
     sender: sender,
@@ -121,7 +235,10 @@ class ChatMessage {
     kind: kind,
     event: event,
     subject: subject,
+    replyTo: replyTo,
+    reactions: reactions,
     status: status,
+    readers: readers,
     isMine: isMine,
   );
 
@@ -133,6 +250,8 @@ class ChatMessage {
     'event': event,
     'subject': subject?.toJson(),
     'content': content,
+    'reply_to': replyTo?.toJson(),
+    'reactions': reactions.map((r) => r.toJson()).toList(),
     'sent_at': timeToJson(sentAt),
     'unsent_at': timeToJson(unsentAt),
     'attachments': attachments.map((a) => a.toJson()).toList(),
