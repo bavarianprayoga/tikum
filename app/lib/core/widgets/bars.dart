@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
 
@@ -380,7 +381,9 @@ class TikumTabBar extends StatelessWidget {
                     ],
                   ),
                 ),
-                Positioned(
+                AnimatedPositioned(
+                  duration: TikumMotion.of(context, TikumMotion.medium),
+                  curve: TikumMotion.standard,
                   bottom: 0,
                   left: tabWidth * currentIndex + (tabWidth - 56) / 2,
                   width: 56,
@@ -405,7 +408,7 @@ class TikumTabBar extends StatelessWidget {
   Widget _buildTab(BuildContext context, int index) {
     final (icon, label) = _tabs[index];
     final active = index == currentIndex;
-    final iconColor = active ? TikumColors.accent : context.colors.inkSubtle;
+    final colorDuration = TikumMotion.of(context, TikumMotion.short);
 
     final Widget iconBox;
     if (icon == TikumIcons.create) {
@@ -434,7 +437,13 @@ class TikumTabBar extends StatelessWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                TikumIcon(icon, color: iconColor),
+                TweenAnimationBuilder<Color?>(
+                  tween: ColorTween(
+                    end: active ? TikumColors.accent : context.colors.inkSubtle,
+                  ),
+                  duration: colorDuration,
+                  builder: (context, color, _) => TikumIcon(icon, color: color),
+                ),
                 if (index == 0 && showHomeDot)
                   const Positioned(top: 0, right: 0, child: _AlertDot()),
               ],
@@ -458,16 +467,20 @@ class TikumTabBar extends StatelessWidget {
             children: [
               iconBox,
               const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                style:
-                    (active ? TikumText.body12SemiBold : TikumText.body12Medium)
-                        .copyWith(
-                          color: active
-                              ? TikumColors.accent
-                              : context.colors.inkMuted,
-                        ),
+              TweenAnimationBuilder<Color?>(
+                tween: ColorTween(
+                  end: active ? TikumColors.accent : context.colors.inkMuted,
+                ),
+                duration: colorDuration,
+                builder: (context, color, _) => Text(
+                  label,
+                  maxLines: 1,
+                  style:
+                      (active
+                              ? TikumText.body12SemiBold
+                              : TikumText.body12Medium)
+                          .copyWith(color: color),
+                ),
               ),
             ],
           ),

@@ -38,6 +38,7 @@ import 'dev_components_screen.dart';
 import 'dev_frames_screen.dart';
 import 'format.dart' show greeting;
 import 'models/models.dart';
+import 'motion.dart';
 import 'providers.dart';
 import 'widgets/bars.dart';
 
@@ -112,7 +113,12 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
       return current == null ? null : authRedirect(current, state.uri);
     },
     routes: [
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
+        navigatorContainerBuilder: (context, navigationShell, children) =>
+            _FadeThroughBranches(
+              currentIndex: navigationShell.currentIndex,
+              children: children,
+            ),
         builder: (context, state, navigationShell) => _AppShell(
           navigationShell: navigationShell,
           location: state.uri.path,
@@ -414,6 +420,95 @@ class _AppShell extends ConsumerWidget {
           }
           navigationShell.goBranch(i, initialLocation: i == index);
         },
+      ),
+    );
+  }
+}
+
+/// The tab branches stacked, the current one on top: switching fades the
+/// old branch out (90 ms) and then fades and scales the new one in, so it
+/// reads as one fade-through. Each branch keeps its state (scroll, pushed
+/// routes). Only the current branch takes taps, is read by screen readers
+/// and runs tickers; a branch that has finished fading out goes offstage,
+/// as with go_router's indexed stack.
+class _FadeThroughBranches extends StatefulWidget {
+  const _FadeThroughBranches({
+    required this.currentIndex,
+    required this.children,
+  });
+
+  final int currentIndex;
+  final List<Widget> children;
+
+  @override
+  State<_FadeThroughBranches> createState() => _FadeThroughBranchesState();
+}
+
+class _FadeThroughBranchesState extends State<_FadeThroughBranches> {
+  /// Branches that are no longer current but are still fading out.
+  final _leaving = <int>{};
+  var _reduced = false;
+
+  @override
+  void didUpdateWidget(_FadeThroughBranches oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentIndex != widget.currentIndex) {
+      _leaving.remove(widget.currentIndex);
+      // Reduced motion: the old branch disappears at once.
+      if (!_reduced) _leaving.add(oldWidget.currentIndex);
+    }
+  }
+
+  void _fadeEnded(int index) {
+    if (index == widget.currentIndex || !_leaving.contains(index)) return;
+    setState(() => _leaving.remove(index));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _reduced = TikumMotion.reduced(context);
+    if (_reduced) _leaving.clear();
+    final fadeIn = TikumMotion.of(context, TikumMotion.long);
+    final fadeOut = TikumMotion.of(context, const Duration(milliseconds: 90));
+    final scale = TikumMotion.of(context, TikumMotion.long);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (var i = 0; i < widget.children.length; i++)
+          _branch(i, fadeIn: fadeIn, fadeOut: fadeOut, scale: scale),
+      ],
+    );
+  }
+
+  Widget _branch(
+    int i, {
+    required Duration fadeIn,
+    required Duration fadeOut,
+    required Duration scale,
+  }) {
+    final active = i == widget.currentIndex;
+    return IgnorePointer(
+      key: ValueKey('shell-branch-$i'),
+      ignoring: !active,
+      child: ExcludeSemantics(
+        excluding: !active,
+        child: Offstage(
+          offstage: !active && !_leaving.contains(i),
+          child: AnimatedOpacity(
+            opacity: active ? 1 : 0,
+            // The new branch waits for the old one to fade out first.
+            duration: active ? fadeIn : fadeOut,
+            curve: active ? const Interval(0.3, 1.0) : Curves.linear,
+            onEnd: () => _fadeEnded(i),
+            child: AnimatedScale(
+              scale: active ? 1 : 0.98,
+              duration: scale,
+              curve: TikumMotion.enter,
+              child: TickerMode(enabled: active, child: widget.children[i]),
+            ),
+          ),
+        ),
       ),
     );
   }

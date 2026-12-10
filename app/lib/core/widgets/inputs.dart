@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
 
@@ -581,13 +582,21 @@ class TikumSegmentedControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final n = segments.length;
+    final fade = TikumMotion.of(context, TikumMotion.short);
     final children = <Widget>[];
-    for (var i = 0; i < segments.length; i++) {
+    for (var i = 0; i < n; i++) {
       if (i > 0) {
+        // Hidden next to the selected segment so it never draws over the pill.
+        final besidePill = i == selectedIndex || i - 1 == selectedIndex;
         children.add(
           SizedBox(
             width: 1,
-            child: ColoredBox(color: context.colors.borderStrong),
+            child: AnimatedOpacity(
+              opacity: besidePill ? 0 : 1,
+              duration: fade,
+              child: ColoredBox(color: context.colors.borderStrong),
+            ),
           ),
         );
       }
@@ -612,9 +621,28 @@ class TikumSegmentedControl extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: context.colors.borderStrong),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // The accent pill slides under the segments to the selected one.
+          AnimatedAlign(
+            alignment: Alignment(
+              n > 1 ? -1 + 2 * selectedIndex / (n - 1) : 0,
+              0,
+            ),
+            duration: TikumMotion.of(context, TikumMotion.medium),
+            curve: TikumMotion.standard,
+            child: FractionallySizedBox(
+              widthFactor: n > 0 ? 1 / n : 1,
+              heightFactor: 1,
+              child: const ColoredBox(color: TikumColors.accent),
+            ),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ],
       ),
     );
   }
@@ -636,34 +664,56 @@ class _Segment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = active ? TikumColors.onColor : context.colors.ink;
-    final style = (active ? TikumText.body13SemiBold : TikumText.body13Medium)
-        .copyWith(color: color, height: 16 / 13);
+    final style = DefaultTextStyle.of(context).style.merge(
+      (active ? TikumText.body13SemiBold : TikumText.body13Medium).copyWith(
+        color: color,
+        height: 16 / 13,
+      ),
+    );
+    final short = TikumMotion.of(context, TikumMotion.short);
 
     return Semantics(
       button: true,
       selected: active,
+      // Transparent so the sliding pill shows through; the ripple stays.
       child: Material(
-        color: active ? TikumColors.accent : context.colors.surface,
+        type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
           child: Center(
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (active) ...[
-                  const TikumIcon(
-                    TikumIcons.check,
-                    size: 16,
-                    color: TikumColors.onColor,
+                // The check grows in on the selected segment and folds away
+                // on the others.
+                TikumAnimatedSize(
+                  duration: short,
+                  curve: TikumMotion.enter,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: active ? 1 : 0,
+                    heightFactor: 1,
+                    child: AnimatedOpacity(
+                      opacity: active ? 1 : 0,
+                      duration: short,
+                      child: const Padding(
+                        padding: EdgeInsets.only(right: 6),
+                        child: TikumIcon(
+                          TikumIcons.check,
+                          size: 16,
+                          color: TikumColors.onColor,
+                        ),
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 6),
-                ],
+                ),
                 Flexible(
-                  child: Text(
-                    label,
+                  child: AnimatedDefaultTextStyle(
                     style: style,
+                    duration: short,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    child: Text(label),
                   ),
                 ),
                 if (badge != null) ...[
@@ -689,7 +739,9 @@ class _CountPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final short = TikumMotion.of(context, TikumMotion.short);
+    return AnimatedContainer(
+      duration: short,
       constraints: const BoxConstraints(minWidth: 20, minHeight: 18),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       alignment: Alignment.center,
@@ -697,11 +749,14 @@ class _CountPill extends StatelessWidget {
         color: onAccent ? context.colors.ink : TikumColors.accent,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(
-        '$count',
-        style: TikumText.body11Bold.copyWith(
-          color: onAccent ? context.colors.onInk : TikumColors.onColor,
+      child: AnimatedDefaultTextStyle(
+        duration: short,
+        style: DefaultTextStyle.of(context).style.merge(
+          TikumText.body11Bold.copyWith(
+            color: onAccent ? context.colors.onInk : TikumColors.onColor,
+          ),
         ),
+        child: Text('$count'),
       ),
     );
   }
