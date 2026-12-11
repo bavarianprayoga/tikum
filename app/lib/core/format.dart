@@ -195,6 +195,12 @@ String dayLabel(DateTime time) {
   return '${_weekdays[j.weekday - 1]} ${j.day} ${_months[j.month - 1]}';
 }
 
+/// "Nov 2026": a month header over past sessions.
+String monthLabel(DateTime time) {
+  final j = toJakarta(time);
+  return '${_months[j.month - 1]} ${j.year}';
+}
+
 /// "15 Nov".
 String shortDateLabel(DateTime time) {
   final j = toJakarta(time);

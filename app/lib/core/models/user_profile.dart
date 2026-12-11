@@ -17,6 +17,7 @@ class UserProfile {
     this.mutualFriendsCount = 0,
     this.friendsCount = 0,
     this.isBlocked = false,
+    this.canSeeFriends = true,
     this.createdAt,
   });
 
@@ -35,6 +36,7 @@ class UserProfile {
     mutualFriendsCount: intOrNull(json['mutual_friends_count']) ?? 0,
     friendsCount: intOrNull(json['friends_count']) ?? 0,
     isBlocked: json['is_blocked'] as bool? ?? false,
+    canSeeFriends: json['can_see_friends'] as bool? ?? true,
     createdAt: parseTimeOrNull(json['created_at']),
   );
 
@@ -53,6 +55,10 @@ class UserProfile {
 
   /// I blocked this person.
   final bool isBlocked;
+
+  /// Their `friends_visibility` lets me open their friends list (always
+  /// on my own profile). The count shows either way.
+  final bool canSeeFriends;
   final DateTime? createdAt;
 
   String get id => user.id;
@@ -93,6 +99,7 @@ class UserProfile {
     'mutual_friends_count': mutualFriendsCount,
     'friendship': friendship?.toJson(),
     'is_blocked': isBlocked,
+    'can_see_friends': canSeeFriends,
     'hosting_soon': hostingSoon.map((s) => s.toJson()).toList(),
     'created_at': timeToJson(createdAt),
   };

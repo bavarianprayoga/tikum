@@ -97,7 +97,15 @@ class _ProfileBody extends ConsumerWidget {
               ),
             ],
             onStatTap: (i) {
-              if (i == 2) context.push('/friends');
+              final attended = (me.attendedCount ?? 0) > 0;
+              final hosted = (me.hostedCount ?? 0) > 0;
+              if (i == 0 && attended) {
+                context.push('/user/${me.id}/sessions?tab=attended');
+              } else if (i == 1 && hosted) {
+                context.push('/user/${me.id}/sessions?tab=hosted');
+              } else if (i == 2) {
+                context.push('/friends');
+              }
             },
           ),
           if (me.interests.isNotEmpty)

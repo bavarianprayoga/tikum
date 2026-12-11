@@ -173,6 +173,13 @@ class _ProfileBody extends ConsumerWidget {
     final p = profile;
     final name = p.firstName;
 
+    // A count opens its sessions; nothing to open at 0, or for someone I
+    // blocked (their lists read empty).
+    VoidCallback? openSessions(String tab, int? count) =>
+        (count ?? 0) > 0 && !p.isBlocked
+        ? () => context.push('/user/${p.id}/sessions?tab=$tab')
+        : null;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Column(
@@ -211,6 +218,7 @@ class _ProfileBody extends ConsumerWidget {
                   value: p.attendedLabel,
                   label: 'attended',
                   card: true,
+                  onTap: openSessions('attended', p.user.attendedCount),
                 ),
               ),
               Expanded(
@@ -218,6 +226,7 @@ class _ProfileBody extends ConsumerWidget {
                   value: '${p.user.hostedCount ?? 0}',
                   label: 'hosted',
                   card: true,
+                  onTap: openSessions('hosted', p.user.hostedCount),
                 ),
               ),
               Expanded(
@@ -225,6 +234,11 @@ class _ProfileBody extends ConsumerWidget {
                   value: '${p.friendsCount}',
                   label: p.friendsCount == 1 ? 'friend' : 'friends',
                   card: true,
+                  // My own block hides the list too; no lock for that.
+                  locked: !p.canSeeFriends && !p.isBlocked,
+                  onTap: p.canSeeFriends && p.friendsCount > 0
+                      ? () => context.push('/user/${p.id}/friends')
+                      : null,
                 ),
               ),
             ],

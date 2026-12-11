@@ -99,6 +99,8 @@ const Set<String> liveRoutes = {
   'GET /users',
   'GET /users/suggestions',
   'GET /users/:id',
+  'GET /users/:id/friends',
+  'GET /users/:id/sessions',
   'GET /friends',
   'POST /friends',
   'PATCH /friends/:id',
