@@ -97,11 +97,10 @@ class _ProfileBody extends ConsumerWidget {
               ),
             ],
             onStatTap: (i) {
-              final attended = (me.attendedCount ?? 0) > 0;
-              final hosted = (me.hostedCount ?? 0) > 0;
-              if (i == 0 && attended) {
+              // A count of 0 opens too: the page shows an empty state.
+              if (i == 0) {
                 context.push('/user/${me.id}/sessions?tab=attended');
-              } else if (i == 1 && hosted) {
+              } else if (i == 1) {
                 context.push('/user/${me.id}/sessions?tab=hosted');
               } else if (i == 2) {
                 context.push('/friends');

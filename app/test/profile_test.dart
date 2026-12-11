@@ -242,10 +242,11 @@ void main() {
     await tester.tap(find.text('attended'));
     await tester.pumpAndSettle();
     expect(find.text('Your sessions'), findsOneWidget);
+    expect(find.text('Attended · 24'), findsOneWidget);
     expect(find.text('Morning Cycling'), findsOneWidget);
   });
 
-  testWidgets("Dita's hidden friends list shows a lock, and 0 hosted doesn't open", (
+  testWidgets("Dita's hidden friends list shows a lock, and 0 hosted still opens", (
     tester,
   ) async {
     await _pump(tester, '/user/u-dita');
@@ -258,10 +259,12 @@ void main() {
     );
     await tester.tap(find.text('friend'));
     await tester.pumpAndSettle();
+    expect(find.byType(UserFriendsScreen), findsNothing);
+
     await tester.tap(find.text('hosted'));
     await tester.pumpAndSettle();
-    expect(find.byType(UserFriendsScreen), findsNothing);
-    expect(find.byType(UserSessionsScreen), findsNothing);
+    expect(find.byType(UserSessionsScreen), findsOneWidget);
+    expect(find.text('No hosted sessions yet'), findsOneWidget);
   });
 
   testWidgets('Who can see my friends saves Only me', (tester) async {

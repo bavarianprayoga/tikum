@@ -448,7 +448,8 @@ class _CircleAction extends StatelessWidget {
 // Stat
 // ---------------------------------------------------------------------------
 
-/// Profile number. Plain: Barlow Condensed 28 value. Card: Surface muted box,
+/// Profile number. Plain: Barlow Condensed 28 value over its label, both
+/// centred. Card: Surface muted box,
 /// PJS Bold 20 value, centred; with [onTap] a chevron after the label says
 /// it opens the list behind the number, and [locked] puts a lock before
 /// the label of a list that won't open.
@@ -480,7 +481,6 @@ class TikumStat extends StatelessWidget {
     if (!card) {
       return Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             value,

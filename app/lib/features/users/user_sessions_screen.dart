@@ -34,10 +34,15 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isMe = ref.watch(meProvider).value?.id == widget.userId;
-    final profile = ref.watch(userProfileProvider(widget.userId)).value;
-    final attended = profile?.user.attendedCount;
-    final hosted = profile?.user.hostedCount;
+    final me = ref.watch(meProvider).value;
+    final isMe = me?.id == widget.userId;
+    // My counts come from Me, which reloads on resume; the profile cache
+    // could still hold older ones.
+    final profile = isMe
+        ? null
+        : ref.watch(userProfileProvider(widget.userId)).value;
+    final attended = isMe ? me?.attendedCount : profile?.user.attendedCount;
+    final hosted = isMe ? me?.hostedCount : profile?.user.hostedCount;
     final key = (userId: widget.userId, role: _role);
     return Scaffold(
       appBar: TikumPageHeader(
