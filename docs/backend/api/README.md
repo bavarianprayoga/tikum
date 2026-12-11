@@ -80,8 +80,8 @@ Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared res
 | `GET` | [`/users`](social.md#get-users) | Search by name or username | 3.38 | Fungsi 12 |
 | `GET` | [`/users/suggestions`](social.md#get-userssuggestions) | People from your sessions | 3.38 | Fungsi 12 |
 | `GET` | [`/users/{id}`](social.md#get-usersid) | Profile with attendance record | 3.38 | Fungsi 12 |
-| `GET` | [`/users/{id}/friends`](social.md#get-usersidfriends) | A user's friends list, if `friends_visibility` allows | 3.38 | Fungsi 12 |
-| `GET` | [`/users/{id}/sessions`](social.md#get-usersidsessions) | Sessions behind a user's attended and hosted counts | 3.38 | Fungsi 12 |
+| `GET` | [`/users/{id}/friends`](social.md#get-usersidfriends) | A user's friends list, if `friends_visibility` allows | added | Fungsi 12 |
+| `GET` | [`/users/{id}/sessions`](social.md#get-usersidsessions) | Sessions behind a user's attended and hosted counts | added | Fungsi 12 |
 | `GET` | [`/friends`](social.md#get-friends) | Friends and friend requests | 3.38 | Fungsi 12 |
 | `POST` | [`/friends`](social.md#post-friends) | Send a friend request | 3.38 | Fungsi 12 |
 | `PATCH` | [`/friends/{id}`](social.md#patch-friendsid) | Accept a friend request | 3.38 | Fungsi 12 |

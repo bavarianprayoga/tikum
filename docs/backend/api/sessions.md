@@ -11,7 +11,7 @@ A session is visible to the caller unless:
 - it's a `draft` and the caller isn't the host,
 - the host blocked the caller or the caller blocked the host.
 
-Hidden sessions answer `404 NOT_FOUND` everywhere, including the host-only endpoints: for a hidden session they answer `404 NOT_FOUND`, for a visible session of another host `403 NOT_HOST` ([conventions.md § Errors](conventions.md#errors), 403 vs 404). The lists (Home, search, [`GET /me/sessions`](me.md#get-mesessions)) apply more filters, described per endpoint.
+Hidden sessions answer `404 NOT_FOUND` everywhere, including the host-only endpoints: for a hidden session they answer `404 NOT_FOUND`, for a visible session of another host `403 NOT_HOST` ([conventions.md § Errors](conventions.md#errors), 403 vs 404). The lists (Home, search, [`GET /me/sessions`](me.md#get-mesessions), [`GET /users/{id}/sessions`](social.md#get-usersidsessions)) apply more filters, described per endpoint.
 
 ## `GET /home`
 

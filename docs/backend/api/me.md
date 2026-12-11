@@ -81,7 +81,7 @@ Creates the caller's `profiles` row: sign-up writes `auth.users` only, and the A
 | `home_district_code` | Optional. Existing `districts.code` ([database.md](../database.md#districts)). |
 | `interest_category_ids` | Optional, default `[]`. Existing `categories.id` values, no duplicates. Skipping interests is allowed. |
 
-**Effects** (one transaction): insert `profiles` with `id = sub`, `message_permission = everyone`, `friends_visibility = everyone`, `created_at = now()`. Insert `user_interests`. Insert the default `notification_settings` rows ([defaults](#notification-settings)).
+**Effects** (one transaction): insert `profiles` with `id = sub`, `message_permission = everyone`, `friends_visibility = friends`, `created_at = now()`. Insert `user_interests`. Insert the default `notification_settings` rows ([defaults](#notification-settings)).
 
 **Responses:** `201` [Me](objects.md#me). `409 PROFILE_EXISTS`, `409 USERNAME_TAKEN`, `400 VALIDATION_FAILED`.
 

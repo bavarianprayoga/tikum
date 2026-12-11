@@ -5419,6 +5419,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "mutual_friends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileSummary"
+            }
+          },
           "friendship": {
             "nullable": true,
             "allOf": [
@@ -5458,6 +5464,7 @@
           "attendance_recorded_count",
           "friends_count",
           "mutual_friends_count",
+          "mutual_friends",
           "friendship",
           "is_blocked",
           "can_see_friends",
