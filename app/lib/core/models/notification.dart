@@ -9,6 +9,7 @@ const Map<String, String> systemNotificationTitles = {
   'password_changed': 'Password changed',
   'message_request_removed': 'Message request removed',
   'terms_updated': 'Terms & privacy policy updated',
+  'account_warning': 'Account warning',
 };
 
 /// The Notifications screen tabs (GET /notifications `tab`).
@@ -90,8 +91,8 @@ class TikumNotification {
   /// `session_updated`, `price_changed`, `session_cancelled`,
   /// `under_minimum`, `invitation`, `session_reminder`, `friend_request`,
   /// `friend_accepted`, `report_reviewed`, `password_changed`,
-  /// `message_request_removed` or `terms_updated` (notifications.md §
-  /// Types).
+  /// `message_request_removed`, `terms_updated` or `account_warning`
+  /// (notifications.md § Types).
   final String type;
 
   /// `sessions`, `friends` or `system`.

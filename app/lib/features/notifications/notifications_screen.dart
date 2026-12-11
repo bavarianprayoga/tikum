@@ -300,6 +300,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     'password_changed' => TikumIcons.key,
     'message_request_removed' => TikumIcons.shieldX,
     'terms_updated' => TikumIcons.fileText,
+    'account_warning' => TikumIcons.alert,
     _ => TikumIcons.info,
   };
 

@@ -120,6 +120,9 @@ void main() {
         cancelReasonLabel(withReason('account_deleted')),
         'The host deleted their account',
       );
+      expect(cancelReasonLabel(withReason('removed')), 'Removed by Tikum');
+      // Tikum keeps its capital in the list line.
+      expect(listNoteOf(withReason('removed')), 'Cancelled · removed by Tikum');
       expect(cancelReasonLabel(withReason('Court flooded.')), 'Court flooded.');
       expect(listNoteOf(withReason(null)), 'Cancelled');
       // BB-02-08: the host's own text stays as written.
@@ -1803,6 +1806,7 @@ void main() {
           'Password changed · 3d ago',
           'Message request removed · 5d ago',
           'Terms & privacy policy updated · 1w ago',
+          'Account warning · 1w ago',
         ],
       );
       expect(system.items.first.content, "We've reviewed your report.");

@@ -66,11 +66,13 @@ void main() {
   late FakeTokens tokens;
   late ApiClient client;
   var profileRequired = 0;
+  final suspensions = <DateTime>[];
 
   ApiClient clientWith(FakeTokens t) => ApiClient(
     apiUrl: 'http://10.0.2.2:3000',
     tokens: t,
     onProfileRequired: () => profileRequired++,
+    onSuspended: suspensions.add,
     dio: Dio()..httpClientAdapter = adapter,
   );
 
@@ -79,6 +81,7 @@ void main() {
     tokens = FakeTokens('token-1', refreshTo: 'token-2');
     client = clientWith(tokens);
     profileRequired = 0;
+    suspensions.clear();
   });
 
   Future<TikumApiException> failure(Future<Object?> request) async {
@@ -215,6 +218,23 @@ void main() {
     final error = await failure(client.request('GET', '/me'));
     expect(error.code, 'PROFILE_NOT_FOUND');
     expect(profileRequired, 1);
+  });
+
+  test('403 ACCOUNT_SUSPENDED keeps suspended_until and reports it', () async {
+    adapter.reply(403, {
+      'statusCode': 403,
+      'error': 'Forbidden',
+      'code': 'ACCOUNT_SUSPENDED',
+      'message': 'This account is suspended',
+      'suspended_until': '2026-12-18T07:00:00.000Z',
+    });
+
+    final error = await failure(client.request('GET', '/me'));
+    final until = DateTime.utc(2026, 12, 18, 7);
+    expect(error.code, 'ACCOUNT_SUSPENDED');
+    expect(error.suspendedUntil, until);
+    expect(suspensions, [until]);
+    expect(tokens.signOuts, 0);
   });
 
   test('a request without an answer is NETWORK_UNAVAILABLE', () async {

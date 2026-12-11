@@ -14,7 +14,7 @@ The UI says "session" everywhere, including the Sessions tab. "Activity" names o
 | --- | --- |
 | Bottom bar | Home, Discover, Create, Social, Sessions. While notifications are unread, the Home icon shows a dot, so they're noticed from the other tabs. |
 | Top bar | Home only: Profile and Notifications (with the unread badge). The other tabs and their sub-screens show their title and their own actions. |
-| Notifications | Three tabs ([api/notifications.md](../backend/api/notifications.md)). **Sessions:** invitations, approvals, changes, cancellations and reminders; items that need an answer are grouped under "Needs your action". **Friends:** friend requests (Decline, Accept) and accepted requests. **System:** account and safety notices (report reviewed, password changed, message request removed, terms updated). |
+| Notifications | Three tabs ([api/notifications.md](../backend/api/notifications.md)). **Sessions:** invitations, approvals, changes, cancellations and reminders; items that need an answer are grouped under "Needs your action". **Friends:** friend requests (Decline, Accept) and accepted requests. **System:** account and safety notices (report reviewed, password changed, message request removed, terms updated, account warnings). |
 | Social | Messages and friends. Notifications never appear in Social, and chat messages never appear in Notifications ([notifications.md § Chat messages](../backend/notifications.md#chat-messages)). |
 
 Each kind of information has exactly one place.
@@ -132,7 +132,7 @@ Data: [chats.md](../backend/api/chats.md).
 - One list in one column, grouped by date, earliest first: Today, then the upcoming dates. Past dates are hidden when the app opens. Past in the top bar shows them above Today, with a divider line in between, and tapping it again hides them.
 - Only dates with sessions have a header. With no sessions today, there is no Today header and the list starts at the next upcoming date. With only past sessions, the tab shows "No upcoming sessions" until Past shows them.
 - A row shows the status (start time, Ongoing or Ended), category · venue · kecamatan (the activity for Others), slots including reserved spots, and the fee. Rows show no distance.
-- A past session that didn't take place keeps its start time, and the row gives the reason: "Rescheduled to Sun 16 Nov", "Replaced by a new session", "Cancelled · under minimum".
+- A past session that didn't take place keeps its start time, and the row gives the reason: "Rescheduled to Sun 16 Nov", "Replaced by a new session", "Cancelled · under minimum", "Cancelled · removed by Tikum".
 
 Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 
@@ -241,6 +241,7 @@ A row with choices (Text size, Theme, Who can message me, Who can see my friends
   5. **Display** ("Make it comfortable"): Theme (Dark, Light, Same as device) and Text size (Small to Extra large), applied as they're tapped. Get started (or Skip) goes to Home.
 
   The Home banner's Choose interests opens step 2 alone, where Continue saves and goes back.
+- **Suspended:** any API answer of `403 ACCOUNT_SUSPENDED`, `GET /me` at launch included, replaces the app with "Your account is suspended" and "You can use Tikum again on Fri 18 Dec 2026." (`suspended_until` as a date). There is no bottom bar, Back and links lead nowhere else, and the only button is Sign out, which goes to Log in ([architecture.md § API client](architecture.md#api-client)).
 - **Invite link while logged out:** sign in or sign up first (there is no guest view), then the session page. After a sign-up, onboarding comes first. Without Tikum installed, the link opens the Play Store, and the person taps the link again after installing ([architecture.md § Invite links and deep links](architecture.md#invite-links-and-deep-links)).
 
 ## Cards and rows

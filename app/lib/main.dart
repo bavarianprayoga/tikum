@@ -103,6 +103,8 @@ Future<void> main() async {
               tokens: gateway,
               onProfileRequired: () =>
                   ref.read(authProvider.notifier).requireOnboarding(),
+              onSuspended: (until) =>
+                  ref.read(authProvider.notifier).suspend(until),
             ),
           ),
           chatLiveProvider.overrideWithValue(

@@ -9,6 +9,7 @@ import '../features/auth/login_screen.dart';
 import '../features/auth/onboarding_screen.dart';
 import '../features/auth/reset_password_screen.dart';
 import '../features/auth/set_password_screen.dart';
+import '../features/auth/suspended_screen.dart';
 import '../features/chats/chat_screen.dart';
 import '../features/chats/inbox_screen.dart';
 import '../features/chats/message_requests_screen.dart';
@@ -68,7 +69,7 @@ String? authRedirect(AuthState auth, Uri uri) {
   final from = onAuthPage
       ? inAppLink(uri.queryParameters['from'])
       // Path and query only: a deep link's uri can carry its scheme and host.
-      : (path == '/home' || path == '/onboarding'
+      : (path == '/home' || path == '/onboarding' || path == '/suspended'
             ? null
             : Uri(
                 path: path,
@@ -80,6 +81,11 @@ String? authRedirect(AuthState auth, Uri uri) {
   if (!auth.signedIn) {
     return _authRoutes.contains(path) ? null : _withFrom('/login', from);
   }
+  // The API answered ACCOUNT_SUSPENDED: nothing else until sign-out.
+  if (auth.suspendedUntil != null) {
+    return path == '/suspended' ? null : '/suspended';
+  }
+  if (path == '/suspended') return '/home';
   if (auth.needsOnboarding) {
     // Keeps the link (signing up from it, or a new Google account) so
     // onboarding can end there instead of Home.
@@ -236,6 +242,14 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
           context,
           key: state.pageKey,
           child: const OnboardingScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/suspended',
+        pageBuilder: (context, state) => tikumFadeThroughPage(
+          context,
+          key: state.pageKey,
+          child: const SuspendedScreen(),
         ),
       ),
       GoRoute(

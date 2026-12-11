@@ -1,17 +1,21 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/api/api_client.dart';
+import 'package:tikum/core/api/tikum_api.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/auth/login_screen.dart';
 import 'package:tikum/features/auth/password_field.dart';
 import 'package:tikum/features/auth/reset_password_screen.dart';
 import 'package:tikum/features/auth/set_password_screen.dart';
+import 'package:tikum/features/auth/suspended_screen.dart';
 import 'package:tikum/features/home/home_screen.dart';
 import 'package:tikum/main.dart';
 
+import 'api_client_test.dart' show FakeAdapter, FakeTokens;
 import 'auth_state_test.dart' show FakeGateway;
 import 'test_app.dart';
 
@@ -139,5 +143,70 @@ void main() {
     expect(gateway.calls, ['reset dio@example.com tikum://auth-callback']);
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.text(resetLinkSentMessage), findsOneWidget);
+  });
+
+  testWidgets('a suspended account at launch sees only the suspension '
+      'screen until it signs out', (tester) async {
+    tester.view.physicalSize = const Size(1236, 2751);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final gateway = FakeGateway()..hasSession = true;
+    // GET /me goes to the API, which answers ACCOUNT_SUSPENDED.
+    final adapter = FakeAdapter()
+      ..reply(403, {
+        'statusCode': 403,
+        'error': 'Forbidden',
+        'code': 'ACCOUNT_SUSPENDED',
+        'message': 'This account is suspended',
+        'suspended_until': '2026-12-18T07:00:00.000Z',
+      });
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: tikumRetry,
+        overrides: [
+          authProvider.overrideWith(
+            () => AuthNotifier(const AuthState(signedIn: true), gateway),
+          ),
+          apiTransportProvider.overrideWith(
+            (ref) => ApiClient(
+              apiUrl: 'http://10.0.2.2:3000',
+              tokens: FakeTokens('token-1'),
+              onSuspended: (until) =>
+                  ref.read(authProvider.notifier).suspend(until),
+              dio: Dio()..httpClientAdapter = adapter,
+            ),
+          ),
+          apiProvider.overrideWith(
+            (ref) => TikumApi(
+              backend: fileBackedBackend(),
+              live: ref.watch(apiTransportProvider),
+              routes: const {'GET /me'},
+            ),
+          ),
+          fixedLocation(),
+        ],
+        child: const TikumApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(adapter.requests.single.path, '/me');
+    expect(find.byType(SuspendedScreen), findsOneWidget);
+    expect(find.text('Your account is suspended'), findsOneWidget);
+    // 07:00 UTC is 14:00 in Jakarta, the same day.
+    expect(
+      find.text('You can use Tikum again on Fri 18 Dec 2026.'),
+      findsOneWidget,
+    );
+    expect(find.byType(HomeScreen), findsNothing);
+
+    // A link can't open the app around it.
+    await _openLink(tester, 'tikum://app/s/s1');
+    expect(find.byType(SuspendedScreen), findsOneWidget);
+
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    expect(gateway.calls, ['signOut']);
+    expect(find.byType(LoginScreen), findsOneWidget);
   });
 }

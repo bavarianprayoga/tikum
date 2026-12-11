@@ -38,6 +38,7 @@ class TikumApiException implements Exception {
     this.detail,
     this.issues = const [],
     this.suggestion,
+    this.suspendedUntil,
   });
 
   final int statusCode;
@@ -56,6 +57,10 @@ class TikumApiException implements Exception {
   /// A free username `POST /me` offers with `USERNAME_TAKEN` (me.md §
   /// POST /me), or null.
   final String? suggestion;
+
+  /// When the suspension of an `ACCOUNT_SUSPENDED` answer ends
+  /// (conventions.md § Errors), or null.
+  final DateTime? suspendedUntil;
 
   /// App-side code for a request to the API that got no answer.
   static const networkUnavailable = 'NETWORK_UNAVAILABLE';

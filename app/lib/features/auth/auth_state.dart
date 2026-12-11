@@ -13,6 +13,7 @@ class AuthState {
     this.needsOnboarding = false,
     this.initializing = false,
     this.settingPassword = false,
+    this.suspendedUntil,
   });
 
   final bool signedIn;
@@ -30,15 +31,21 @@ class AuthState {
   /// saves the new one.
   final bool settingPassword;
 
+  /// Set when the API answered `403 ACCOUNT_SUSPENDED`: when the suspension
+  /// ends. The router shows only the suspension screen until sign-out.
+  final DateTime? suspendedUntil;
+
   AuthState copyWith({
     bool? signedIn,
     bool? needsOnboarding,
     bool? initializing,
+    DateTime? suspendedUntil,
   }) => AuthState(
     signedIn: signedIn ?? this.signedIn,
     needsOnboarding: needsOnboarding ?? this.needsOnboarding,
     initializing: initializing ?? this.initializing,
     settingPassword: settingPassword,
+    suspendedUntil: suspendedUntil ?? this.suspendedUntil,
   );
 
   @override
@@ -47,11 +54,17 @@ class AuthState {
       other.signedIn == signedIn &&
       other.needsOnboarding == needsOnboarding &&
       other.initializing == initializing &&
-      other.settingPassword == settingPassword;
+      other.settingPassword == settingPassword &&
+      other.suspendedUntil == suspendedUntil;
 
   @override
-  int get hashCode =>
-      Object.hash(signedIn, needsOnboarding, initializing, settingPassword);
+  int get hashCode => Object.hash(
+    signedIn,
+    needsOnboarding,
+    initializing,
+    settingPassword,
+    suspendedUntil,
+  );
 }
 
 /// What [AuthNotifier.signUp] returned: errors on [password] and [confirm],
@@ -441,6 +454,12 @@ class AuthNotifier extends Notifier<AuthState> {
   /// the account has no profile yet (architecture.md § API client).
   void requireOnboarding() {
     if (state.signedIn) state = state.copyWith(needsOnboarding: true);
+  }
+
+  /// The API answered `403 ACCOUNT_SUSPENDED` (architecture.md § API
+  /// client): only the suspension screen shows until [signOut].
+  void suspend(DateTime until) {
+    if (state.signedIn) state = state.copyWith(suspendedUntil: until);
   }
 }
 
