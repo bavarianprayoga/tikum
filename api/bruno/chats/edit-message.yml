@@ -1,0 +1,47 @@
+info:
+  name: Edit message
+  type: http
+  seq: 10
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/messages/{{chatMessageId}}"
+  body:
+    type: json
+    data: |-
+      { "content": "Parking is in front of the hall." }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.id
+      operator: eq
+      value: "{{chatMessageId}}"
+    - expression: res.body.content
+      operator: eq
+      value: "'Parking is in front of the hall.'"
+    - expression: res.body.edited_at
+      operator: isString
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Edits the caller's message: [`PATCH /chats/{id}/messages/{message_id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#patch-chatsidmessagesmessage_id), response object [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Send message** first, within 15 minutes. The new text replaces the photo's caption and sets `edited_at`; the same text again answers `200` and changes nothing.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The message as it is now |
+  | 400 | `VALIDATION_FAILED` | `content` over 4000 characters, or empty on a message without attachments |
+  | 403 | `MESSAGE_NOT_ALLOWED` | Direct room and the caller blocked the other member |
+  | 403 | `MESSAGE_REQUEST_DECLINED` | The recipient declined this message request |
+  | 404 | `NOT_FOUND` | Not a member, or not the caller's own text message in this room, or unsent |
+  | 409 | `CHAT_ARCHIVED` | The session chat is archived |
+  | 409 | `EDIT_WINDOW_CLOSED` | More than 15 minutes after `sent_at` |

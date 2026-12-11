@@ -728,8 +728,18 @@ describe('Blocks and reports (e2e)', () => {
         .expect(201);
       expect(await report(body.id)).toMatchObject({
         message_id: message.id,
+        message_content: 'Transfer me first',
         session_id: null,
         user_id: null,
+      });
+      // The report keeps the text it was made on (social.md § POST /reports).
+      await as(sender)
+        .patch(`/v1/chats/${room.id}/messages/${message.id}`, {
+          content: 'See you there',
+        })
+        .expect(200);
+      expect(await report(body.id)).toMatchObject({
+        message_content: 'Transfer me first',
       });
       for (const [caller, id] of [
         [outsider, message.id],
@@ -964,7 +974,7 @@ describe('Blocks and reports (e2e)', () => {
       await expect(noticesOf(caller)).resolves.toEqual([]);
     });
 
-    it('removes a warned message, adds a strike and warns its sender', async () => {
+    it('removes a warned message and its pin, adds a strike and warns its sender', async () => {
       const host = await onboarded();
       const sender = await onboarded();
       const session = await create(host);
@@ -986,6 +996,11 @@ describe('Blocks and reports (e2e)', () => {
           media_type: 'photo',
         })
         .execute();
+      await db
+        .updateTable('chat_rooms')
+        .set({ pinned_message_id: messageId })
+        .where('id', '=', room.id)
+        .execute();
       const id = await fileReport(
         host,
         { message_id: messageId },
@@ -1004,6 +1019,13 @@ describe('Blocks and reports (e2e)', () => {
           .where('id', '=', messageId)
           .executeTakeFirstOrThrow(),
       ).toEqual({ content: null, unsent_at: expect.any(Date) });
+      expect(
+        await db
+          .selectFrom('chat_rooms')
+          .select('pinned_message_id')
+          .where('id', '=', room.id)
+          .executeTakeFirstOrThrow(),
+      ).toEqual({ pinned_message_id: null });
       expect(
         await db
           .selectFrom('message_attachments')

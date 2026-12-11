@@ -1,0 +1,44 @@
+info:
+  name: Forward message
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: "{{baseUrl}}/chats/{{groupRoomId}}/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{forwardedMessageId}}",
+        "content": "Parking is in front of the hall.",
+        "is_forwarded": true
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const { v4: uuidv4 } = require("uuid");
+        bru.setVar("forwardedMessageId", uuidv4());
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.id
+      operator: eq
+      value: "{{forwardedMessageId}}"
+    - expression: res.body.is_forwarded
+      operator: eq
+      value: "true"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Forwards a text into the group: [`POST /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#forwarding) with `is_forwarded: true`, response object [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Create group chat** first. The app sends the text as a new message to each chat the user picks, one request each; every send follows its room's rules, and the label shows "Forwarded". A retry compares the label too. Statuses as in **Send message**.

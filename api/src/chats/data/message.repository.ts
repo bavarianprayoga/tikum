@@ -18,6 +18,10 @@ function toMessage(row: {
   kind: string;
   content: string | null;
   reply_to_id: string | null;
+  is_forwarded: boolean;
+  mention_ids: string[];
+  sent_at: Date;
+  edited_at: Date | null;
   unsent_at: Date | null;
   attachments: {
     file_path: string;
@@ -35,6 +39,10 @@ function toMessage(row: {
     kind: row.kind as MessageKind,
     content: row.content,
     replyToId: row.reply_to_id,
+    isForwarded: row.is_forwarded,
+    mentionIds: row.mention_ids,
+    sentAt: row.sent_at,
+    editedAt: row.edited_at,
     unsentAt: row.unsent_at,
     attachments: row.attachments.map((a) =>
       MessageAttachment.fromPersistence({
@@ -49,7 +57,10 @@ function toMessage(row: {
   });
 }
 
-/** Data Mapper for `Message` (`messages`) and its `MessageAttachment`s (`message_attachments`). */
+/**
+ * Data Mapper for `Message` (`messages`), its `MessageAttachment`s
+ * (`message_attachments`) and its mentions (`message_mentions`).
+ */
 @Injectable()
 export class MessageRepository {
   /** The message with this id in any room: client ids are unique across rooms. */
@@ -73,14 +84,22 @@ export class MessageRepository {
 
   /**
    * Inserts a text message, `sent_at` taken at the insert (callers hold
-   * the room lock), and its attachments with their index as `position`,
-   * and returns its `sent_at`, or `null` when the id is taken. A concurrent
-   * insert of the same id makes this wait for its commit and then do
-   * nothing.
+   * the room lock), its attachments with their index as `position` and its
+   * mentions, and returns its `sent_at`, or `null` when the id is taken. A
+   * concurrent insert of the same id makes this wait for its commit and
+   * then do nothing.
    */
   async insert(db: Executor, message: Message): Promise<Date | null> {
-    const { id, chatRoomId, senderId, content, replyToId, attachments } =
-      message.toState();
+    const {
+      id,
+      chatRoomId,
+      senderId,
+      content,
+      replyToId,
+      isForwarded,
+      mentionIds,
+      attachments,
+    } = message.toState();
     const row = await db
       .insertInto('messages')
       .values({
@@ -90,6 +109,7 @@ export class MessageRepository {
         kind: 'text',
         content,
         reply_to_id: replyToId,
+        is_forwarded: isForwarded,
       })
       .onConflict((oc) => oc.column('id').doNothing())
       .returning('sent_at')
@@ -114,7 +134,24 @@ export class MessageRepository {
           }),
         )
         .execute();
+    if (mentionIds.length)
+      await db
+        .insertInto('message_mentions')
+        .values(
+          mentionIds.map((userId) => ({ message_id: id, user_id: userId })),
+        )
+        .execute();
     return row.sent_at;
+  }
+
+  /** Editing: the new text and `edited_at`. */
+  async edit(db: Executor, message: Message): Promise<void> {
+    const { id, content, editedAt } = message.toState();
+    await db
+      .updateTable('messages')
+      .set({ content, edited_at: editedAt })
+      .where('id', '=', id)
+      .execute();
   }
 
   /**
@@ -189,8 +226,9 @@ export class MessageRepository {
   /**
    * The device tokens of the message's recipients (notifications.md § Chat
    * messages): the room's members other than the sender who have `messages`
-   * push on, haven't muted the room or blocked the sender, and haven't read
-   * the room up to the message (`last_read_at < sent_at`).
+   * push on, haven't muted the room (unless it mentions them) or blocked
+   * the sender, and haven't read the room up to the message (`last_read_at
+   * < sent_at`).
    */
   async pushTokens(db: Executor, id: string): Promise<string[]> {
     const rows = await db
@@ -206,7 +244,19 @@ export class MessageRepository {
       .select('t.token')
       .where('m.id', '=', id)
       .whereRef('cm.user_id', '<>', 'm.sender_id')
-      .where('cm.is_muted', '=', false)
+      // A mention gets through a muted room (chats.md § Mentions).
+      .where((eb) =>
+        eb.or([
+          eb('cm.is_muted', '=', false),
+          eb.exists(
+            eb
+              .selectFrom('message_mentions as mm')
+              .select('mm.message_id')
+              .whereRef('mm.message_id', '=', 'm.id')
+              .whereRef('mm.user_id', '=', 'cm.user_id'),
+          ),
+        ]),
+      )
       .where((eb) =>
         eb.or([
           eb('cm.last_read_at', 'is', null),
@@ -291,30 +341,35 @@ export class MessageRepository {
   }
 
   private select(db: Executor) {
-    return db
-      .selectFrom('messages')
-      .select((eb) => [
-        'id',
-        'chat_room_id',
-        'sender_id',
-        'kind',
-        'content',
-        'reply_to_id',
-        'unsent_at',
-        jsonArrayFrom(
-          eb
-            .selectFrom('message_attachments as a')
-            .select([
-              'a.file_path',
-              'a.media_type',
-              'a.thumbnail_path',
-              'a.duration_seconds',
-              'a.width',
-              'a.height',
-            ])
-            .whereRef('a.message_id', '=', 'messages.id')
-            .orderBy('a.position'),
-        ).as('attachments'),
-      ]);
+    return db.selectFrom('messages').select((eb) => [
+      'id',
+      'chat_room_id',
+      'sender_id',
+      'kind',
+      'content',
+      'reply_to_id',
+      'is_forwarded',
+      'sent_at',
+      'edited_at',
+      'unsent_at',
+      sql<string[]>`array(
+        select mm.user_id from message_mentions mm
+        where mm.message_id = messages.id
+      )`.as('mention_ids'),
+      jsonArrayFrom(
+        eb
+          .selectFrom('message_attachments as a')
+          .select([
+            'a.file_path',
+            'a.media_type',
+            'a.thumbnail_path',
+            'a.duration_seconds',
+            'a.width',
+            'a.height',
+          ])
+          .whereRef('a.message_id', '=', 'messages.id')
+          .orderBy('a.position'),
+      ).as('attachments'),
+    ]);
   }
 }

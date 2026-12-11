@@ -1282,9 +1282,12 @@ describe('Chats (e2e)', () => {
         event: null,
         subject: null,
         content: 'm5',
+        is_forwarded: false,
+        mentions: [],
         reply_to: null,
         reactions: [],
         sent_at: sent[4].sent_at,
+        edited_at: null,
         unsent_at: null,
         attachments: [],
       });
@@ -1582,6 +1585,44 @@ describe('Chats (e2e)', () => {
       expect(pushedFor(reply.id)[0]).toMatchObject({
         title: 'Test',
         body: 'Yes, 7pm.',
+      });
+    });
+    it('pushes a mention through a muted room, never to a blocker or a member who read it', async () => {
+      const kevin = await onboarded('Kevin');
+      const [mentioned, quiet, blocker, caughtUp] = await Promise.all(
+        Array.from({ length: 4 }, () => onboarded()),
+      );
+      const members = [mentioned, quiet, blocker, caughtUp];
+      for (const member of members) await befriend(kevin, member);
+      const tokens = new Map<TestUser, string>();
+      for (const user of members) tokens.set(user, await device(user));
+      const crew = await group(kevin, members);
+      for (const member of members)
+        await as(member)
+          .patch(`/v1/chats/${crew.id}`, { is_muted: true })
+          .expect(200);
+      await block(blocker, kevin);
+      await db
+        .updateTable('chat_members')
+        .set({ last_read_at: new Date(Date.now() + HOUR) })
+        .where('chat_room_id', '=', crew.id)
+        .where('user_id', '=', caughtUp.id)
+        .execute();
+      const { body: message } = await as(kevin)
+        .post(`/v1/chats/${crew.id}/messages`, {
+          id: randomUUID(),
+          content: 'Can you bring the net?',
+          mentions: [mentioned.id, blocker.id, caughtUp.id],
+        })
+        .expect(201);
+      await chats.pushMessage({ message_id: message.id });
+      expect(tokensPushed(message.id)).toEqual(
+        new Set([tokens.get(mentioned)]),
+      );
+      // The usual chat push: the room's name and the sender.
+      expect(pushedFor(message.id)[0]).toMatchObject({
+        title: 'Sunmori crew',
+        body: 'Kevin: Can you bring the net?',
       });
     });
   });
@@ -2291,6 +2332,357 @@ describe('Chats (e2e)', () => {
     });
   });
 
+  describe('edit, forward, pins and mentions', () => {
+    const changedAt = async (roomId: string) =>
+      (
+        await db
+          .selectFrom('chat_room_changes')
+          .select('changed_at')
+          .where('chat_room_id', '=', roomId)
+          .executeTakeFirst()
+      )?.changed_at;
+
+    const messageOf = async (caller: TestUser, roomId: string, id: string) => {
+      const { body } = await as(caller)
+        .get(`/v1/chats/${roomId}/messages`)
+        .expect(200);
+      return (body.items as Record<string, unknown>[]).find((m) => m.id === id);
+    };
+
+    const systemLine = (roomId: string) =>
+      db
+        .selectFrom('messages')
+        .select('id')
+        .where('chat_room_id', '=', roomId)
+        .where('kind', '=', 'system')
+        .executeTakeFirstOrThrow()
+        .then((m) => m.id);
+
+    const edit = (by: TestUser, roomId: string, id: string, content: string) =>
+      as(by).patch(`/v1/chats/${roomId}/messages/${id}`, { content });
+
+    const pin = (by: TestUser, roomId: string, messageId: string) =>
+      as(by).put(`/v1/chats/${roomId}/pinned-message`, {
+        message_id: messageId,
+      });
+
+    const pinnedFor = async (caller: TestUser, roomId: string) =>
+      (await as(caller).get(`/v1/chats/${roomId}`).expect(200)).body
+        .pinned_message as Record<string, unknown> | null;
+
+    const pinLines = async (roomId: string) =>
+      (await messagesOf(roomId)).filter((m) => m.event === 'message_pinned');
+
+    it('edits the sender’s own text for 15 minutes, as replies then quote it', async () => {
+      const caller = await onboarded('Bima');
+      const friend = await onboarded('Sari');
+      await befriend(caller, friend);
+      const crew = await group(caller, [friend]);
+      const message = await send(caller, crew.id);
+      const reply = await as(friend)
+        .post(`/v1/chats/${crew.id}/messages`, {
+          id: randomUUID(),
+          content: 'Thanks',
+          reply_to_id: message.id,
+        })
+        .expect(201)
+        .then((r) => r.body as { id: string });
+
+      const { body } = await edit(
+        caller,
+        crew.id,
+        message.id,
+        ' Parking is in front. ',
+      ).expect(200);
+      expect(body).toMatchObject({
+        id: message.id,
+        content: 'Parking is in front.',
+        sent_at: message.sent_at,
+        edited_at: expect.any(String),
+      });
+      // The same text changes nothing.
+      const { body: again } = await edit(
+        caller,
+        crew.id,
+        message.id,
+        'Parking is in front.',
+      ).expect(200);
+      expect(again.edited_at).toBe(body.edited_at);
+      expect(await messageOf(friend, crew.id, reply.id)).toMatchObject({
+        reply_to: { id: message.id, content: 'Parking is in front.' },
+      });
+
+      for (const [content, issue] of [
+        ['  ', 'too_small'],
+        ['x'.repeat(4001), 'too_big'],
+      ] as const) {
+        const { body: refused } = await edit(
+          caller,
+          crew.id,
+          message.id,
+          content,
+        )
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(refused.issues).toEqual([
+          expect.objectContaining({ path: ['content'], code: issue }),
+        ]);
+      }
+
+      const unsent = await send(caller, crew.id, 'Oops');
+      await as(caller)
+        .delete(`/v1/chats/${crew.id}/messages/${unsent.id}`)
+        .expect(204);
+      for (const [by, id] of [
+        [friend, message.id],
+        [caller, await systemLine(crew.id)],
+        [caller, unsent.id],
+        [caller, randomUUID()],
+      ] as const)
+        await edit(by, crew.id, id, 'Edited')
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+
+      await db
+        .updateTable('messages')
+        .set({ sent_at: new Date(Date.now() - 16 * 60 * 1000) })
+        .where('id', '=', message.id)
+        .execute();
+      await edit(caller, crew.id, message.id, 'Too late')
+        .expect(409)
+        .expect(code('EDIT_WINDOW_CLOSED'));
+    });
+
+    it('edits where sending is allowed: never by the blocker or in an archived room', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const pair = await direct(caller, friend);
+      const mine = await send(caller, pair.id);
+      const theirs = await send(friend, pair.id);
+      await block(caller, friend);
+      await edit(caller, pair.id, mine.id, 'Edited')
+        .expect(403)
+        .expect(code('MESSAGE_NOT_ALLOWED'));
+      // The blocked user is never told (chats.md § Blocks).
+      await edit(friend, pair.id, theirs.id, 'Edited').expect(200);
+
+      const session = await createSession(caller);
+      const chat = await sessionRoom(session.id);
+      const line = await send(caller, chat);
+      await as(caller)
+        .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Rain' })
+        .expect(200);
+      await edit(caller, chat, line.id, 'Edited')
+        .expect(409)
+        .expect(code('CHAT_ARCHIVED'));
+    });
+
+    it('labels a forwarded message and compares the label on a retry', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const pair = await direct(caller, friend);
+      const id = randomUUID();
+      const forward = { id, content: 'Join us', is_forwarded: true };
+      const { body } = await as(caller)
+        .post(`/v1/chats/${pair.id}/messages`, forward)
+        .expect(201);
+      expect(body).toMatchObject({ is_forwarded: true, mentions: [] });
+      await as(caller)
+        .post(`/v1/chats/${pair.id}/messages`, forward)
+        .expect(200);
+      await as(caller)
+        .post(`/v1/chats/${pair.id}/messages`, { id, content: 'Join us' })
+        .expect(409)
+        .expect(code('MESSAGE_ID_CONFLICT'));
+      expect((await send(caller, pair.id)).is_forwarded).toBe(false);
+    });
+
+    it('stores mentions of other members in group and session chats, and refuses any other', async () => {
+      const caller = await onboarded('Bima');
+      const sari = await onboarded('Sari');
+      const raka = await onboarded('Raka');
+      const outsider = await onboarded();
+      for (const friend of [sari, raka]) await befriend(caller, friend);
+      const crew = await group(caller, [sari, raka]);
+      const id = randomUUID();
+      const mention = (mentions: string[], room = crew.id, messageId = id) =>
+        as(caller).post(`/v1/chats/${room}/messages`, {
+          id: messageId,
+          content: '@Sari @Raka bring water',
+          mentions,
+        });
+
+      const { body } = await mention([sari.id, raka.id]).expect(201);
+      expect(body.mentions).toEqual([
+        summary(raka, true, 'Raka'),
+        summary(sari, true, 'Sari'),
+      ]);
+      expect(await messageOf(sari, crew.id, id)).toMatchObject({
+        mentions: [{ id: raka.id }, { id: sari.id }],
+      });
+      await mention([raka.id, sari.id]).expect(200);
+      await mention([sari.id]).expect(409).expect(code('MESSAGE_ID_CONFLICT'));
+
+      const pair = await direct(caller, sari);
+      for (const [mentions, room] of [
+        [[caller.id], crew.id],
+        [[outsider.id], crew.id],
+        [[sari.id, sari.id], crew.id],
+        [Array.from({ length: 21 }, () => randomUUID()), crew.id],
+        [[sari.id], pair.id],
+      ] as const) {
+        const { body: refused } = await mention(
+          [...mentions],
+          room,
+          randomUUID(),
+        )
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(refused.issues).toEqual([
+          expect.objectContaining({ path: ['mentions'] }),
+        ]);
+      }
+
+      const session = await createSession(caller);
+      const chat = await sessionRoom(session.id);
+      await as(sari).post(`/v1/sessions/${session.id}/join`).expect(200);
+      await mention([sari.id], chat, randomUUID()).expect(201);
+      await mention([raka.id], chat, randomUUID()).expect(400);
+    });
+
+    it('pins one text message per room, with a line in groups, until unpinned or unsent', async () => {
+      const caller = await onboarded('Bima');
+      const friend = await onboarded('Sari');
+      await befriend(caller, friend);
+      const crew = await group(caller, [friend]);
+      const first = await send(caller, crew.id, 'Meet at gate 3');
+      const second = await send(friend, crew.id, 'Bring water');
+
+      await pin(friend, crew.id, first.id).expect(204);
+      expect(await pinnedFor(caller, crew.id)).toEqual({
+        id: first.id,
+        sender: summary(caller, false, 'Bima'),
+        content: 'Meet at gate 3',
+        media_types: [],
+        sent_at: first.sent_at,
+      });
+      // Pinning the pinned message changes nothing.
+      await pin(caller, crew.id, first.id).expect(204);
+      expect(await pinLines(crew.id)).toEqual([
+        expect.objectContaining({ sender_id: friend.id, content: null }),
+      ]);
+      // The list leaves the pin out: only the open chat shows it.
+      expect(
+        (await list(caller)).items.find((r) => r.id === crew.id),
+      ).not.toHaveProperty('pinned_message');
+
+      await pin(caller, crew.id, second.id).expect(204);
+      expect(await pinnedFor(friend, crew.id)).toMatchObject({
+        id: second.id,
+      });
+      expect(await pinLines(crew.id)).toHaveLength(2);
+
+      // Delete for me hides it from the caller only.
+      await as(friend)
+        .post(`/v1/chats/${crew.id}/messages/${second.id}/hide`)
+        .expect(204);
+      expect(await pinnedFor(friend, crew.id)).toBeNull();
+      expect(await pinnedFor(caller, crew.id)).toMatchObject({
+        id: second.id,
+      });
+
+      const touched = await changedAt(crew.id);
+      await as(caller)
+        .delete(`/v1/chats/${crew.id}/pinned-message`)
+        .expect(204);
+      expect(await pinnedFor(caller, crew.id)).toBeNull();
+      expect(await changedAt(crew.id)).not.toEqual(touched);
+      await as(caller)
+        .delete(`/v1/chats/${crew.id}/pinned-message`)
+        .expect(204);
+      expect(await pinLines(crew.id)).toHaveLength(2);
+
+      await pin(caller, crew.id, first.id).expect(204);
+      await as(caller)
+        .delete(`/v1/chats/${crew.id}/messages/${first.id}`)
+        .expect(204);
+      expect((await roomRow(crew.id)).pinned_message_id).toBeNull();
+
+      const elsewhere = await send(caller, (await direct(caller, friend)).id);
+      for (const id of [
+        await systemLine(crew.id),
+        first.id,
+        elsewhere.id,
+        randomUUID(),
+      ])
+        await pin(caller, crew.id, id).expect(404).expect(code('NOT_FOUND'));
+    });
+
+    it('lets only the host pin in a session chat, keeps archived pins, and shows a blocked user’s pin unless the blocker never got the message', async () => {
+      const host = await onboarded('Lina');
+      const joiner = await onboarded();
+      const session = await createSession(host);
+      const chat = await sessionRoom(session.id);
+      await as(joiner).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const line = await send(joiner, chat, 'Court 3');
+      await pin(joiner, chat, line.id).expect(403).expect(code('NOT_HOST'));
+      await as(joiner)
+        .delete(`/v1/chats/${chat}/pinned-message`)
+        .expect(403)
+        .expect(code('NOT_HOST'));
+      await pin(host, chat, line.id).expect(204);
+      expect(await pinLines(chat)).toEqual([
+        expect.objectContaining({ sender_id: host.id }),
+      ]);
+      await as(host)
+        .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Rain' })
+        .expect(200);
+      await pin(host, chat, line.id).expect(409).expect(code('CHAT_ARCHIVED'));
+      await as(host)
+        .delete(`/v1/chats/${chat}/pinned-message`)
+        .expect(409)
+        .expect(code('CHAT_ARCHIVED'));
+      expect(await pinnedFor(joiner, chat)).toMatchObject({ id: line.id });
+
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const pair = await direct(caller, friend);
+      const mine = await send(caller, pair.id);
+      const theirs = await send(friend, pair.id);
+      await pin(caller, pair.id, mine.id).expect(204);
+      // No line in a direct room: the change signal tells open chats.
+      expect(await pinLines(pair.id)).toEqual([]);
+      const touched = await changedAt(pair.id);
+      expect(touched).toBeInstanceOf(Date);
+
+      await block(caller, friend);
+      await pin(caller, pair.id, theirs.id)
+        .expect(403)
+        .expect(code('MESSAGE_NOT_ALLOWED'));
+      // The blocked user pins like any member…
+      await pin(friend, pair.id, theirs.id).expect(204);
+      expect(await pinnedFor(caller, pair.id)).toMatchObject({
+        id: theirs.id,
+      });
+      expect(await changedAt(pair.id)).not.toEqual(touched);
+      // …but a message the blocker never got stays hidden, after unblocking too.
+      const unseen = await send(friend, pair.id);
+      await pin(friend, pair.id, unseen.id).expect(204);
+      expect(await pinnedFor(friend, pair.id)).toMatchObject({
+        id: unseen.id,
+      });
+      await db
+        .deleteFrom('blocks')
+        .where('blocker_id', '=', caller.id)
+        .where('blocked_id', '=', friend.id)
+        .execute();
+      expect(await pinnedFor(caller, pair.id)).toBeNull();
+    });
+  });
+
   describe('membership', () => {
     it('answers 404 on every room route for non-members', async () => {
       const caller = await onboarded();
@@ -2320,6 +2712,13 @@ describe('Chats (e2e)', () => {
           `/v1/chats/${room.id}/messages/${message.id}/reaction`,
         ),
         as(outsider).post(`/v1/chats/${room.id}/messages/${message.id}/hide`),
+        as(outsider).patch(`/v1/chats/${room.id}/messages/${message.id}`, {
+          content: 'x',
+        }),
+        as(outsider).put(`/v1/chats/${room.id}/pinned-message`, {
+          message_id: message.id,
+        }),
+        as(outsider).delete(`/v1/chats/${room.id}/pinned-message`),
         as(outsider).post(`/v1/chats/${room.id}/read`),
         as(caller).get(`/v1/chats/${randomUUID()}`),
       ])

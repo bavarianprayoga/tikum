@@ -22,8 +22,8 @@ export interface Membership {
 /**
  * Data Mapper for `ChatRoom` (`chat_rooms`) and `ChatMember`
  * (`chat_members`), and the rows creating a room or adding members writes:
- * the members and the `group_created` / `member_added` system messages
- * (chats.md § System messages). The room row is the last lock of the lock
+ * the members and the `group_created` / `member_added` / `message_pinned`
+ * system messages (chats.md § System messages). The room row is the last lock of the lock
  * order session → participations → chat room (conventions.md § Concurrency).
  */
 @Injectable()
@@ -242,11 +242,45 @@ export class ChatRoomRepository {
   }
 
   async update(db: Executor, room: ChatRoom): Promise<void> {
-    const { id, name, requestStatus } = room.toState();
+    const { id, name, requestStatus, pinnedMessageId } = room.toState();
     await db
       .updateTable('chat_rooms')
-      .set({ name, request_status: requestStatus })
+      .set({
+        name,
+        request_status: requestStatus,
+        pinned_message_id: pinnedMessageId,
+      })
       .where('id', '=', id)
+      .execute();
+  }
+
+  /**
+   * Clears the room's pin when it is the message: a report decision
+   * removed it (social.md § Reviewing reports), as an unsend clears it.
+   */
+  async clearPin(db: Executor, roomId: string, messageId: string) {
+    await db
+      .updateTable('chat_rooms')
+      .set({ pinned_message_id: null })
+      .where('id', '=', roomId)
+      .where('pinned_message_id', '=', messageId)
+      .execute();
+  }
+
+  /** The `message_pinned` line of a group or session chat, from the member who pinned. Callers hold the room lock. */
+  async insertPinnedLine(
+    db: Executor,
+    roomId: string,
+    pinnedBy: string,
+  ): Promise<void> {
+    await db
+      .insertInto('messages')
+      .values({
+        chat_room_id: roomId,
+        sender_id: pinnedBy,
+        kind: 'system',
+        event: 'message_pinned',
+      })
       .execute();
   }
 
@@ -311,8 +345,8 @@ export class ChatRoomRepository {
 
   /**
    * Touches the room's `chat_room_changes` row, which Realtime passes to the
-   * members with the chat open (realtime.md): a reaction changed, or
-   * someone read new messages. Taken last, after any room or member lock.
+   * members with the chat open (realtime.md): a reaction or the pin
+   * changed, or someone read new messages. Taken last, after any room or member lock.
    */
   async touch(db: Executor, roomId: string): Promise<void> {
     await db
@@ -339,6 +373,7 @@ export class ChatRoomRepository {
         'r.request_status',
         'r.is_archived',
         'r.created_by',
+        'r.pinned_message_id',
         'm.is_muted',
         'm.last_read_at',
       ])
@@ -354,6 +389,7 @@ export class ChatRoomRepository {
         requestStatus: row.request_status as RequestStatus | null,
         isArchived: row.is_archived,
         createdBy: row.created_by,
+        pinnedMessageId: row.pinned_message_id,
       }),
       member: ChatMember.fromPersistence({
         chatRoomId: row.id,

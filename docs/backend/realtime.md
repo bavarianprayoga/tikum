@@ -1,6 +1,6 @@
 # Realtime
 
-New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.36, UC-08 step 6). Reactions and read receipts, which change no `messages` row, arrive the same way through `public.chat_room_changes` ([Reactions and reads](#reactions-and-reads)). The typing indicator is a **Broadcast** on the same channel ([Typing](#typing)). Nothing else is realtime in v1. Lists (Social, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
+New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.36, UC-08 step 6). Reactions, read receipts and pins in direct rooms, which change no `messages` row, arrive the same way through `public.chat_room_changes` ([Reactions and reads](#reactions-and-reads)). The typing indicator is a **Broadcast** on the same channel ([Typing](#typing)). Nothing else is realtime in v1. Lists (Social, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
 
 Push (FCM) covers closed apps only and can't carry chat on its own: it stores nothing, Android may delay or reorder deliveries, and a message is limited to 4 KB ([FCM: message options](https://firebase.google.com/docs/cloud-messaging/concept-options)). The database is the source of truth for messages, and a tapped push opens the chat, which loads from the API.
 
@@ -24,7 +24,7 @@ sequenceDiagram
 
 - The app never writes data through Realtime. Sending always goes through the API, which enforces blocks, message requests, archive state and attachment rules ([chats.md](api/chats.md#post-chatsidmessages)). The only thing the app sends through Realtime is typing, which stores nothing and is checked against the same rules in SQL ([Typing](#typing)).
 - Realtime reads the write-ahead log and checks the subscriber's access to each row with the `messages` select policy, `using (private.is_chat_member(chat_room_id) and not private.is_message_hidden(id))`: a message hidden from a member (a blocked sender's, [chats.md § Blocks](api/chats.md#blocks), or one they deleted for themselves) never reaches their device. The hide row is written in the same transaction as the message, so it's there when Realtime checks. The membership lookup is a `security definer` function because `chat_members` has RLS with no policy, and a plain subquery in the policy would see no rows ([database.md § Row level security](database.md#row-level-security)). A user who isn't a member of the room receives nothing, even with a forged filter.
-- The payload is the raw row (`id`, `chat_room_id`, `sender_id`, `kind`, `event`, `subject_id`, `content`, `sent_at`, `unsent_at`), not the API's [Message](api/objects.md#message) object. It has no sender profile and no attachments.
+- The payload is the raw row (`id`, `chat_room_id`, `sender_id`, `kind`, `event`, `subject_id`, `content`, `reply_to_id`, `is_forwarded`, `sent_at`, `edited_at`, `unsent_at`), not the API's [Message](api/objects.md#message) object. It has no sender profile and no attachments.
 
 ## Database setup
 
@@ -34,11 +34,11 @@ In the migration that creates `messages` (`create_chats`), together with the pol
 alter publication supabase_realtime add table public.messages;
 ```
 
-The default replica identity (primary key) is enough: Tikum subscribes to `INSERT` and `UPDATE`, and `UPDATE` payloads carry the full new row. `DELETE` isn't used (unsend is an `UPDATE`).
+The default replica identity (primary key) is enough: Tikum subscribes to `INSERT` and `UPDATE`, and `UPDATE` payloads carry the full new row. `DELETE` isn't used (unsend and edits are `UPDATE`s).
 
 ### Reactions and reads
 
-A reaction lives in `message_reactions` and a read in `chat_members.last_read_at`, so neither changes a `messages` row. Publishing those tables would show members data they shouldn't see (who muted the room, or a request's recipient reading before they reply), and Postgres Changes can't filter `DELETE` events by room. Instead the API upserts one row per room in `chat_room_changes` (`chat_room_id`, `changed_at`) in the same transaction, when a reaction is set, changed or removed, and when `POST /chats/{id}/read` reads others' new messages ([chats.md § POST /chats/{id}/read](api/chats.md#post-chatsidread)). The migration `add_message_replies_reactions_hides` publishes the table with a members-only select policy like the one on `messages`:
+A reaction lives in `message_reactions` and a read in `chat_members.last_read_at`, so neither changes a `messages` row. Publishing those tables would show members data they shouldn't see (who muted the room, or a request's recipient reading before they reply), and Postgres Changes can't filter `DELETE` events by room. Instead the API upserts one row per room in `chat_room_changes` (`chat_room_id`, `changed_at`) in the same transaction, when a reaction is set, changed or removed, when a direct room's pin is set or any room's pin is removed ([chats.md § Pinned message](api/chats.md#pinned-message); a new pin in a group or session chat adds a `message_pinned` line instead), and when `POST /chats/{id}/read` reads others' new messages ([chats.md § POST /chats/{id}/read](api/chats.md#post-chatsidread)). The migration `add_message_replies_reactions_hides` publishes the table with a members-only select policy like the one on `messages`:
 
 ```sql
 alter publication supabase_realtime add table public.chat_room_changes;

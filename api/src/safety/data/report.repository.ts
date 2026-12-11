@@ -68,6 +68,7 @@ export class ReportRepository {
       .executeTakeFirst();
   }
 
+  /** A message's report keeps the message's text as it is now (`message_content`). */
   insert(db: Executor, report: Report) {
     const { reporterId, target, reason, details, hideSession } =
       report.toState();
@@ -79,6 +80,12 @@ export class ReportRepository {
         reason,
         details,
         hide_session: hideSession,
+        message_content:
+          target.type === 'message'
+            ? sql<
+                string | null
+              >`(select content from messages where id = ${target.id}::uuid)`
+            : null,
       })
       .returning(['id', 'status', 'created_at'])
       .executeTakeFirstOrThrow();
@@ -189,6 +196,7 @@ export class ReportRepository {
         'r.decision',
         'r.reviewed_at',
         'r.hide_session',
+        'r.message_content',
         'r.message_id',
         'r.session_id',
         'r.user_id',

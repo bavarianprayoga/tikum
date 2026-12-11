@@ -1,4 +1,5 @@
 import { DomainError, ValidationFailed } from '../../common/domain-error.js';
+import { NotHost } from '../../sessions/domain/session.js';
 import {
   acceptsMessagesFrom,
   type MessagePermission,
@@ -17,6 +18,8 @@ export interface ChatRoomState {
   requestStatus: RequestStatus | null;
   isArchived: boolean;
   createdBy: string;
+  /** The room's one pinned message (chats.md § Pinned message). */
+  pinnedMessageId: string | null;
 }
 
 /** The recipient of a new direct chat, as the sender relates to them. */
@@ -167,6 +170,36 @@ export class ChatRoom {
     if (this.state.requestStatus !== 'pending')
       throw new MessageRequestNotPending();
     this.state.requestStatus = status;
+  }
+
+  /**
+   * Pinning and unpinning (chats.md § Pinned message): any member, but in a
+   * session chat only the host, the member who started it (`403 NOT_HOST`).
+   */
+  checkPinner(by: string): void {
+    if (this.state.type === 'session' && this.state.createdBy !== by)
+      throw new NotHost();
+  }
+
+  /** Pins the message, replacing the earlier pin. Returns whether the pin changed. */
+  pin(messageId: string): boolean {
+    if (this.state.pinnedMessageId === messageId) return false;
+    this.state.pinnedMessageId = messageId;
+    return true;
+  }
+
+  /**
+   * Clears the pin, or with `messageId` only when that message is the
+   * pinned one (unsending it). Returns whether there was a pin to clear.
+   */
+  unpin(messageId?: string): boolean {
+    if (
+      this.state.pinnedMessageId === null ||
+      (messageId !== undefined && this.state.pinnedMessageId !== messageId)
+    )
+      return false;
+    this.state.pinnedMessageId = null;
+    return true;
   }
 
   /** `PATCH name`: groups only. */

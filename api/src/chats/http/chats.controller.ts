@@ -29,18 +29,22 @@ import {
   addMembersSchema,
   chatIdParamSchema,
   createChatSchema,
+  editMessageSchema,
   listChatsQuerySchema,
   listChatsResponseSchema,
   listMessagesQuerySchema,
   listMessagesResponseSchema,
   messageIdParamSchema,
+  pinMessageSchema,
   reactSchema,
   sendMessageSchema,
   updateChatSchema,
   type AddMembersBody,
   type CreateChatBody,
+  type EditMessageBody,
   type ListChatsQuery,
   type ListMessagesQuery,
+  type PinMessageBody,
   type ReactBody,
   type SendMessageBody,
   type UpdateChatBody,
@@ -156,6 +160,8 @@ export class ChatsController {
       id: body.id,
       content: body.content ?? null,
       replyToId: body.reply_to_id ?? null,
+      isForwarded: body.is_forwarded,
+      mentionIds: body.mentions,
       attachments: body.attachments.map((a) => ({
         filePath: a.file_path,
         mediaType: a.media_type,
@@ -166,6 +172,23 @@ export class ChatsController {
       })),
     });
     res.status(created ? 201 : 200);
+    return presentMessage(message, this.uploads, media);
+  }
+
+  @Patch(':id/messages/:message_id')
+  @ApiOkResponse({ standardSchema: messageSchema })
+  async edit(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('message_id', { schema: messageIdParamSchema }) messageId: string,
+    @Body({ schema: editMessageSchema }) body: EditMessageBody,
+  ) {
+    const { message, media } = await this.chats.edit(
+      user.id,
+      id,
+      messageId,
+      body.content,
+    );
     return presentMessage(message, this.uploads, media);
   }
 
@@ -198,6 +221,25 @@ export class ChatsController {
     @Param('message_id', { schema: messageIdParamSchema }) messageId: string,
   ): Promise<void> {
     await this.chats.unreact(user.id, id, messageId);
+  }
+
+  @Put(':id/pinned-message')
+  @HttpCode(204)
+  async pin(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Body({ schema: pinMessageSchema }) body: PinMessageBody,
+  ): Promise<void> {
+    await this.chats.pin(user.id, id, body.message_id);
+  }
+
+  @Delete(':id/pinned-message')
+  @HttpCode(204)
+  async unpin(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: chatIdParamSchema }) id: string,
+  ): Promise<void> {
+    await this.chats.unpin(user.id, id);
   }
 
   /** "Delete for me". */
