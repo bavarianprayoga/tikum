@@ -127,7 +127,7 @@ Another user's profile (`GET /users/{id}`). Extends `ProfileSummary`.
 | `interests` | Category[] | |
 | `hosted_count`, `attended_count`, `attendance_recorded_count`, `friends_count` | integer | *Computed.* As in `Me`. |
 | `mutual_friends_count` | integer | *Computed.* Users with an accepted friendship with both the caller and this user. `0` on the caller's own profile. |
-| `mutual_friends` | ProfileSummary[] | *Computed.* Up to 3 of those users, by `name`, then id. Empty on the caller's own profile, when this user's `friends_visibility` is `nobody`, or when the caller blocked this user ([social.md § GET /users/{id}](social.md#get-usersid)). |
+| `mutual_friends` | ProfileSummary[] | *Computed.* Up to 3 of those users, by `name`, then id, whatever this user's `friends_visibility`. Empty on the caller's own profile, or when the caller blocked this user ([social.md § GET /users/{id}](social.md#get-usersid)). |
 | `friendship` | Friendship? | *Computed.* The friendship row between caller and user, if any, without `next_session`. Drives Add friend / Requested / Accept / Friends. |
 | `is_blocked` | boolean | *Computed.* The caller blocked this user. |
 | `can_see_friends` | boolean | *Computed.* Whether the caller may open this user's friends list: always on their own profile; otherwise this user's `friends_visibility` (`everyone`, friends only, `nobody`), and never when either blocked the other. The setting itself isn't exposed. |

@@ -210,7 +210,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _pickFriendsVisibility(Me me) async {
     final picked = await _choose(
       title: 'Who can see my friends',
-      subtitle: 'Everyone still sees how many friends you have.',
+      subtitle: 'Everyone still sees your friend count and mutual friends.',
       options: const [
         ('everyone', 'Everyone'),
         ('friends', 'Friends'),

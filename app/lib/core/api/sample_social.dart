@@ -416,8 +416,8 @@ class _SocialStore {
       'attendance_recorded_count': p['joined_count'],
       'friends_count': friendsCount(id),
       'mutual_friends_count': isMe ? 0 : _b._mutualFriendCount(id),
-      // Up to 3 by name, unless their friends_visibility is nobody.
-      'mutual_friends': isMe || blocked || p['friends_visibility'] == 'nobody'
+      // Up to 3 by name, whatever their friends_visibility.
+      'mutual_friends': isMe || blocked
           ? <_Row>[]
           : (_b._mutualFriends(id)..sort(_byName))
                 .take(3)

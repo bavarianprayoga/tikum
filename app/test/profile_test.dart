@@ -291,7 +291,7 @@ void main() {
     await tester.tap(find.text('Who can see my friends'));
     await tester.pumpAndSettle();
     expect(
-      find.text('Everyone still sees how many friends you have.'),
+      find.text('Everyone still sees your friend count and mutual friends.'),
       findsOneWidget,
     );
     await tester.tap(find.text('Only me'));

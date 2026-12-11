@@ -580,7 +580,7 @@ describe('People and friends (e2e)', () => {
         .expect(code('VALIDATION_FAILED'));
     });
 
-    it('names up to 3 mutual friends by name, unless friends_visibility is nobody or the caller blocked the user', async () => {
+    it('names up to 3 mutual friends by name whatever friends_visibility, but not to a caller who blocked the user', async () => {
       const viewer = await onboarded();
       const user = await onboarded();
       const ann = await onboarded({ name: 'Ann' });
@@ -599,18 +599,15 @@ describe('People and friends (e2e)', () => {
           can_see_friends: boolean;
         };
 
-      // Friends only (the default) keeps the list from the caller, not
-      // the caller's own friends.
-      const first = await profile();
-      expect(first.can_see_friends).toBe(false);
-      expect(first.mutual_friends_count).toBe(4);
-      expect(ids(first.mutual_friends)).toEqual([ann.id, bob.id, cy.id]);
-      await setFriendsVisibility(user, 'nobody');
-      expect(await profile()).toMatchObject({
-        mutual_friends_count: 4,
-        mutual_friends: [],
-      });
-      await setFriendsVisibility(user, 'everyone');
+      // The setting keeps the full list from the caller, not the caller's
+      // own friends.
+      for (const visibility of ['friends', 'nobody']) {
+        await setFriendsVisibility(user, visibility);
+        const body = await profile();
+        expect(body.can_see_friends).toBe(false);
+        expect(body.mutual_friends_count).toBe(4);
+        expect(ids(body.mutual_friends)).toEqual([ann.id, bob.id, cy.id]);
+      }
       await block(viewer, user);
       expect((await profile()).mutual_friends).toEqual([]);
     });

@@ -56,8 +56,8 @@ class UserProfile {
   final Friendship? friendship;
   final int mutualFriendsCount;
 
-  /// Up to 3 of the mutual friends, by name. Empty when their
-  /// `friends_visibility` is `nobody` or I blocked them.
+  /// Up to 3 of the mutual friends, by name, whatever their
+  /// `friends_visibility`. Empty when I blocked them.
   final List<ProfileSummary> mutualFriends;
   final int friendsCount;
 

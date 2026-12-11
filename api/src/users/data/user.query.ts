@@ -120,8 +120,8 @@ export class UserQuery {
         isFriend('p.id', viewerId).as('is_friend'),
         ...profileRecord(eb),
         mutualFriendsCount('p.id', viewerId).as('mutual_friends_count'),
-        // Up to 3 of them by name (objects.md § Profile): none on the
-        // viewer's own profile, when `friends_visibility` is `nobody`, or
+        // Up to 3 of them by name (objects.md § Profile), whatever the
+        // user's `friends_visibility`: none on the viewer's own profile or
         // when the viewer blocked the user.
         jsonArrayFrom(
           eb
@@ -147,7 +147,6 @@ export class UserQuery {
             )
             .where(isFriend('m.id', viewerId))
             .where('p.id', '<>', viewerId)
-            .where('p.friends_visibility', '<>', 'nobody')
             .where((w) => w.not(blockedByViewer(viewerId)))
             .orderBy('m.name')
             .orderBy('m.id')

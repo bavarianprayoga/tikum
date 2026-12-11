@@ -57,7 +57,7 @@ Another user's profile with their attendance record (Fungsi 12, Tabel 3.38 "bese
 
 **Responses:** `200` [Profile](objects.md#profile). `404 NOT_FOUND` when there's no such user, the account is deleted, or the user blocked the caller. A user the caller blocked reads with `is_blocked: true` and an empty `hosting_soon` and `mutual_friends` (the block hides their sessions and friends). For the caller's own id, `friendship` is `null`, `is_blocked` `false`, `mutual_friends_count` `0` and `mutual_friends` empty.
 
-Added, not in the thesis: `mutual_friends` names up to 3 of the people behind `mutual_friends_count`, so the profile can say who ("Friends with Ana, Bo and 2 others"). The user's `friends_visibility` ([below](#get-usersidfriends)) decides it differently from the list: `everyone` and `friends` name them, even to a caller whom `friends` keeps from the full list, since they're the caller's own friends; `nobody` names none, and the count stays.
+Added, not in the thesis: `mutual_friends` names up to 3 of the people behind `mutual_friends_count`, so the profile can say who ("Friends with Ana, Bo and 2 others"), as Instagram's "Followed by" does. They're the caller's own friends, so they show whatever the user's `friends_visibility`, which decides only who may open the full list ([below](#get-usersidfriends)).
 
 The profile's stats open the two lists below: `attended_count` and `hosted_count` open `GET /users/{id}/sessions`, and `friends_count` opens `GET /users/{id}/friends` when `can_see_friends` is `true`.
 
