@@ -102,9 +102,7 @@ void main() {
     expect(find.text('Tomorrow'), findsOneWidget);
   });
 
-  testWidgets('Free and Rp200k+ are one tap in the fee sheet', (
-    tester,
-  ) async {
+  testWidgets('Free and Rp200k+ are one tap in the fee sheet', (tester) async {
     final query = await _pumpBar(tester, const SessionQuery());
     await _tapChip(tester, 'Fee');
     await tester.tap(_inSheet(find.widgetWithText(TikumChip, 'Free')));
