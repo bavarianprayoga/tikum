@@ -81,7 +81,7 @@ Creates the caller's `profiles` row: sign-up writes `auth.users` only, and the A
 | `home_district_code` | Optional. Existing `districts.code` ([database.md](../database.md#districts)). |
 | `interest_category_ids` | Optional, default `[]`. Existing `categories.id` values, no duplicates. Skipping interests is allowed. |
 
-**Effects** (one transaction): insert `profiles` with `id = sub`, `message_permission = everyone`, `friends_visibility = friends`, `created_at = now()`. Insert `user_interests`. Insert the default `notification_settings` rows ([defaults](#notification-settings)).
+**Effects** (one transaction): insert `profiles` with `id = sub`, `message_permission = everyone`, `friends_visibility = friends`, `last_seen_visibility = everyone`, `created_at = now()`. Insert `user_interests`. Insert the default `notification_settings` rows ([defaults](#notification-settings)).
 
 **Responses:** `201` [Me](objects.md#me). `409 PROFILE_EXISTS`, `409 USERNAME_TAKEN`, `400 VALIDATION_FAILED`.
 
@@ -119,6 +119,7 @@ Partial update. Every field is optional.
   "home_district_code": "36.74.03",
   "message_permission": "friends",
   "friends_visibility": "friends",
+  "last_seen_visibility": "friends",
   "interest_category_ids": [1, 2, 4]
 }
 ```
@@ -130,6 +131,7 @@ Partial update. Every field is optional.
 | `home_district_code` | Existing district, or `null`. |
 | `message_permission` | `everyone` \| `friends` \| `nobody` |
 | `friends_visibility` | `everyone` \| `friends` \| `nobody`: who may open the caller's friends list ([social.md § GET /users/{id}/friends](social.md#get-usersidfriends)). |
+| `last_seen_visibility` | `everyone` \| `friends` \| `nobody`: who may see the caller's online status and last seen ([§ Last seen](#last-seen)). |
 | `interest_category_ids` | Replaces the whole set. `[]` clears it, so Home sends `popular_nearby` without `recommended`. |
 
 **Effects:** after commit, a replaced or removed avatar object is deleted from Storage.
@@ -137,6 +139,25 @@ Partial update. Every field is optional.
 **Responses:** `200` [Me](objects.md#me). `409 USERNAME_TAKEN`, `400 INVALID_FILE_PATH`, `400 VALIDATION_FAILED`.
 
 `photo_path` must be exactly `{caller id}/{uuid}.{jpg|png|webp}`, the shape `POST /uploads` issues, and the object must exist in `avatars`. Both are checked before the transaction. The old object is removed only after the commit; a failed removal is logged and left to `storage-orphans`.
+
+## Last seen
+
+The header of a direct chat shows "online" or "last seen …" from [ChatRoom](objects.md#chatroom)'s `other_last_seen_at`, as WhatsApp does ([WhatsApp: About last seen and online](https://faq.whatsapp.com/419827870318306)).
+
+**Recording.** Every authenticated request counts as activity. `ProfileGuard`, which already reads the caller's `profiles` row on every request ([architecture.md § Request lifecycle](../architecture.md#request-lifecycle)), sets `last_seen_at = now()` in the same statement when the stored value is over a minute old, so a user in the app writes the row at most once a minute and there is no extra request. The app calls the API when it returns to the foreground and while it's in use, and never from the background, so `last_seen_at` is the user's last moment in the app to within a minute. The app shows "online" while `other_last_seen_at` is under 2 minutes old. An open chat refreshes its header every minute, so two people in a chat stay online to each other; someone idle on another screen for over 2 minutes reads as "last seen".
+
+**Visibility.** `other_last_seen_at` is the other member's `last_seen_at` only when all of these hold, else `null`:
+
+| Rule | Why |
+| --- | --- |
+| The room is `direct` | Group and session chats show no status. |
+| The other user's `last_seen_visibility` is `everyone`, or `friends` and they're friends with the caller | Their setting. |
+| The caller's own `last_seen_visibility` isn't `nobody` | Reciprocal: "If you don't share your last seen, you can't see other contacts' last seen" ([WhatsApp](https://faq.whatsapp.com/419827870318306)). |
+| No block either way | A blocked user can't see the blocker's last seen or online ([WhatsApp: About reporting and blocking](https://faq.whatsapp.com/414631957536067)); by the reciprocal rule the blocker doesn't see theirs either. |
+| `request_status` is `null` or `accepted` | A pending request shows neither side's activity, as its recipient's `last_read_at` stays hidden ([chats.md § Message requests](chats.md#message-requests)); a declined one never shows it. |
+| The other account isn't deleted | `DELETE /me` also clears `last_seen_at`. |
+
+The field is computed for [`GET /chats/{id}`](chats.md#get-chatsid) (and the group-only `POST /chats/{id}/members`, where it's `null`), not for the list: only the open chat's header shows it.
 
 ## `DELETE /me`
 
@@ -148,7 +169,7 @@ Deletes the account: Settings › Delete account.
 2. In the other sessions, a `joined` participation becomes `left` with the effects of [leave](participation.md#post-sessionsidleave), but without a reason: the `chat_members` row is deleted, a `left_session` system message is inserted, the host gets `participant_left`, and on `split_total` the remaining joined participants get `price_changed` if their share rose. A `pending` participation becomes `left` too (not deleted, unlike a withdrawn request), and nobody is notified. The caller's pending invitations, to any session, become `expired`.
 3. Friendships (either side), blocks (either direction), device tokens, notification settings, interests and the caller's own notifications are deleted.
 4. The caller's messages stay, so other people's chat history remains readable. `sender` is the anonymised profile, so it reads as `Deleted user` with no photo. Chat memberships other than those of step 2 stay, including the host's membership of the archived chats of step 1.
-5. The `profiles` row is anonymised, not deleted, because messages and past sessions reference it: `username` → `deleted-` followed by the first 12 hex digits of the id, `name` → `Deleted user`, `photo_path` → `null`, `deleted_at` → `now()`. The username check accepts `deleted-…` only with `deleted_at` set ([database.md](../database.md#profiles)). Other columns are left as they are.
+5. The `profiles` row is anonymised, not deleted, because messages and past sessions reference it: `username` → `deleted-` followed by the first 12 hex digits of the id, `name` → `Deleted user`, `photo_path` → `null`, `last_seen_at` → `null`, `deleted_at` → `now()`. The username check accepts `deleted-…` only with `deleted_at` set ([database.md](../database.md#profiles)). Other columns are left as they are.
 
 The caller's drafts, past sessions and their participations aren't touched: nobody else sees a draft, and the history refers to the anonymised profile.
 

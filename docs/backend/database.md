@@ -5,7 +5,7 @@ PostgreSQL 17 with PostGIS, provided by Supabase. The schema is derived from the
 ## Ownership
 
 - **Schema:** SQL migrations in `supabase/migrations/` only. The Supabase CLI applies them locally (`supabase db reset`) and to the hosted project (`supabase db push`). No ORM, no dashboard edits, no API-generated migrations ([CONTRIBUTING.md](../../CONTRIBUTING.md#database-changes)).
-- **Data:** the API is the only writer, and the only reader except for Realtime on `messages`. The app never queries tables through PostgREST.
+- **Data:** the API is the only writer, and the only reader except for Realtime on `messages` and `chat_room_changes`. The app never queries tables through PostgREST. The typing Broadcast passes app to app through Realtime and stores nothing ([realtime.md § Typing](realtime.md#typing)).
 - **Types:** the API's TypeScript table types are generated from the migrated database ([Type generation](#type-generation)), so the code follows the schema, never the other way round.
 
 ## Conventions
@@ -38,6 +38,8 @@ Columns are as in the thesis. Below are the constraints and indexes each table a
 | `home_district_code` | text | FK → `districts(code) on delete set null` |
 | `message_permission` | text | not null default `'everyone'`, check in (`everyone`, `friends`, `nobody`) |
 | `friends_visibility` | text | not null default `'friends'`, check in (`everyone`, `friends`, `nobody`). Who may open the friends list ([social.md](api/social.md#get-usersidfriends)). |
+| `last_seen_at` | timestamptz | null. The user's last request, written by `ProfileGuard` at most once a minute; `null` before the first and after account deletion ([me.md § Last seen](api/me.md#last-seen)). |
+| `last_seen_visibility` | text | not null default `'everyone'`, check in (`everyone`, `friends`, `nobody`). Who may see the online status and last seen. |
 | `created_at` | timestamptz | not null default now() |
 | `deleted_at` | timestamptz | null. Set when the account is deleted. |
 
@@ -170,7 +172,7 @@ Indexes: (`chat_room_id`, `sent_at` desc, `id` desc) for history pages and last-
 
 ### `message_hides`
 
-Delete for me: (`message_id`, `user_id`) PK, `message_id` FK on delete cascade, `user_id` FK → `profiles`, `hidden_at` timestamptz not null default now(). Index: (`user_id`). The message is left out for that user only ([chats.md](api/chats.md#post-chatsidmessagesmessage_idhide)).
+Delete for me: (`message_id`, `user_id`) PK, `message_id` FK on delete cascade, `user_id` FK → `profiles`, `hidden_at` timestamptz not null default now(). Index: (`user_id`). The message is left out for that user only ([chats.md](api/chats.md#post-chatsidmessagesmessage_idhide)). The API also writes a row for the blocker when a blocked user sends in their direct room ([chats.md § Blocks](api/chats.md#blocks)).
 
 ### `chat_room_changes`
 
@@ -214,7 +216,7 @@ PK (`user_id`, `type`). `type` check in (`session_updates`, `reminders`, `messag
 
 ## Row level security
 
-RLS is enabled on every table with no policies, so the `anon` and `authenticated` roles (PostgREST and the app's keys) can't read or write anything. The exceptions are `messages` and `chat_room_changes`, which members read through Realtime (thesis §3.3.4a, after Tabel 3.36). The migration that creates the chat tables also adds `messages` to the `supabase_realtime` publication ([realtime.md § Database setup](realtime.md#database-setup)):
+RLS is enabled on every table with no policies, so the `anon` and `authenticated` roles (PostgREST and the app's keys) can't read or write anything. The exceptions are `messages` and `chat_room_changes`, which members read through Realtime (thesis §3.3.4a, after Tabel 3.36), and Realtime's own `realtime.messages`, whose policies decide who may join a chat's private channel and send typing on it ([realtime.md § Typing](realtime.md#typing)). The migration that creates the chat tables also adds `messages` to the `supabase_realtime` publication ([realtime.md § Database setup](realtime.md#database-setup)):
 
 ```sql
 create schema private;
@@ -255,6 +257,8 @@ create policy "members read messages"
 | `stable` | The result doesn't change within a statement. |
 | `(select auth.uid())` | Evaluated once per statement instead of once per row ([Supabase: RLS performance](https://supabase.com/docs/guides/database/postgres/row-level-security#rls-performance-recommendations)). |
 | Explicit `grant select` | Doesn't depend on the project's default privileges (`api.auto_expose_new_tables`). Other tables keep whatever the defaults grant, and RLS without a policy returns no rows from them. |
+
+The migration `add_chat_live_status` narrows the policy to `using (private.is_chat_member(chat_room_id) and not private.is_message_hidden(id))`, so Realtime doesn't pass a member the messages hidden from them: a blocked sender's ([chats.md § Blocks](api/chats.md#blocks)) or one they deleted for themselves. `private.is_message_hidden(msg_id)` is `security definer` like `is_chat_member`, because `message_hides` has RLS with no policy, and it looks up `message_hides` by its primary key `(message_id, user_id)`. The same migration adds `private.can_read_chat_topic(topic)` and `private.can_type_in_chat_topic(topic)` and the two policies on `realtime.messages` ([realtime.md § Authorization](realtime.md#authorization)). All three functions are executable by `authenticated` only.
 
 `chat_room_changes` (migration `add_message_replies_reactions_hides`) has the same `grant select`, a policy "members read their rooms' changes" with the same `using (private.is_chat_member(chat_room_id))`, and its own line in the publication. `message_reactions` and `message_hides` have no policy: the app reads them through the API.
 

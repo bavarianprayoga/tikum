@@ -114,5 +114,6 @@ Outside `/v1`, without auth: `GET /s/{id}`, the [invite link page](conventions.m
 | --- | --- |
 | Sign-up, sign-in, Sign in with Google, password change and reset | Supabase Auth from the app ([frontend/architecture.md](../../frontend/architecture.md#authentication)) |
 | Receiving new chat messages live | Supabase Realtime ([realtime.md](../realtime.md)) |
+| Typing indicator | Supabase Realtime Broadcast from app to app ([realtime.md § Typing](../realtime.md#typing)) |
 | Uploading file bytes | Supabase Storage with a signed URL ([storage.md](../storage.md)) |
 | Export to calendar (Fungsi 10), share invite link (Fungsi 6) | On the device, from data already loaded (thesis §3.3.4c) |

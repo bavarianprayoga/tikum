@@ -36,9 +36,22 @@ Who may start a direct chat with a user is set by their `message_permission`:
 | `friends` | Direct chat | `403 MESSAGE_NOT_ALLOWED` |
 | `nobody` | `403 MESSAGE_NOT_ALLOWED` | `403 MESSAGE_NOT_ALLOWED` |
 
-A block in either direction always answers `403 MESSAGE_NOT_ALLOWED`. This table is a proposal: which options exist besides Everyone, and whether they also limit message requests, is an [open item](../../README.md#open-items).
+Starting a direct chat across a block in either direction always answers `403 MESSAGE_NOT_ALLOWED`, the same answer as a `message_permission` refusal. This table is a proposal: which options exist besides Everyone, and whether they also limit message requests, is an [open item](../../README.md#open-items).
 
-A block doesn't touch existing rooms: both users keep them listed and readable, can mark them read and mute them. It refuses only starting a direct chat (`POST /chats`) and sending in a direct room between the two. Group and session chats are unaffected ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)).
+## Blocks
+
+Blocking in chats follows WhatsApp: the blocker stops receiving anything from the blocked user, the blocked user is never told, and group and session chats are unaffected ([WhatsApp: About reporting and blocking](https://faq.whatsapp.com/414631957536067), [How to block and report someone](https://faq.whatsapp.com/1142481766359885), [Being blocked by someone](https://faq.whatsapp.com/666362298345682)). When A blocks B, their existing direct room stays listed and readable for both, and both can mark it read and mute it. In that room:
+
+| | A, the blocker | B, the blocked user |
+| --- | --- | --- |
+| Send a message, upload chat media, react | `403 MESSAGE_NOT_ALLOWED`; the app offers Unblock | Works as before. A message is stored hidden from A (below). A reaction set after the block isn't shown to A while the block lasts and touches no `chat_room_changes` row. |
+| See the other's `last_read_at` | `null` | `null`, so B's messages never show as read |
+| See the other's `other_last_seen_at` | `null` | `null` ([me.md § Last seen](me.md#last-seen)) |
+| Typing | Not sent | Not sent ([realtime.md § Typing](../realtime.md#typing)) |
+
+A message from B is inserted with a `message_hides` row for A in the same transaction, the row "Delete for me" uses. A never sees it: not in `GET /chats/{id}/messages`, not as `last_message`, not in `unread_count` or Me's counts, not through Realtime (the `messages` policy leaves out hidden rows, [database.md § Row level security](../database.md#row-level-security)) and not as a push ([notifications.md § Chat messages](../notifications.md#chat-messages)). A request room whose only messages are hidden from its recipient isn't listed under their Requests. Unblocking doesn't deliver it: WhatsApp doesn't deliver what was sent during a block either. Reactions are the exception: they're state on a message, not messages, so B's reactions from the block show again after an unblock.
+
+When both block each other, each is a blocker. A block also refuses starting a direct chat between the two ([§ Message requests](#message-requests)); it is otherwise silent ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)).
 
 ## `GET /chats`
 
@@ -187,7 +200,7 @@ Checked in this order, after the body:
 | --- | --- |
 | Caller is a member | `404 NOT_FOUND` |
 | Room isn't archived, checked under the room's row lock | `409 CHAT_ARCHIVED` (UC-08 alternate flow 4a) |
-| Direct room: no block either way, request not `declined` | `403 MESSAGE_NOT_ALLOWED`, `403 MESSAGE_REQUEST_DECLINED` |
+| Direct room: the caller didn't block the other member, request not `declined` | `403 MESSAGE_NOT_ALLOWED`, `403 MESSAGE_REQUEST_DECLINED` |
 | `id` is new, or belongs to an identical message from the caller in this room, `reply_to_id` included (then `200` with it) | `409 MESSAGE_ID_CONFLICT` |
 | `reply_to_id`, for a new message | `400 VALIDATION_FAILED` |
 
@@ -195,12 +208,12 @@ Sends to a room wait on its row lock, so of two concurrent identical sends the s
 
 **Effects**, one transaction:
 
-1. Insert the message (`sent_at` taken at the insert, under the room's row lock) and its attachments.
+1. Insert the message (`sent_at` taken at the insert, under the room's row lock) and its attachments. In a direct room whose other member blocked the sender, also a `message_hides` row for that member ([§ Blocks](#blocks)).
 2. Set the sender's `chat_members.last_read_at = sent_at`.
 3. If the sender is the recipient of a pending request, set `request_status = accepted`.
 4. Queue push delivery to the other members ([notifications.md § Chat messages](../notifications.md#chat-messages)).
 
-After commit, Realtime delivers the new row to members with the room open (UC-08 step 6).
+After commit, Realtime delivers the new row to members with the room open who don't have it hidden (UC-08 step 6).
 
 **Responses:** `201` [Message](objects.md#message); `200` with the stored message for a retried `id`.
 
@@ -233,9 +246,9 @@ Checked in this order, under the room's row lock:
 | `emoji` is one of the six | `400 VALIDATION_FAILED` |
 | Caller is a member | `404 NOT_FOUND` |
 | A text message of this room, not unsent | `404 NOT_FOUND` |
-| As for sending: not archived, and in a direct room no block either way and the request not `declined` | `409 CHAT_ARCHIVED`, `403 MESSAGE_NOT_ALLOWED`, `403 MESSAGE_REQUEST_DECLINED` |
+| As for sending: not archived, and in a direct room the caller didn't block the other member and the request isn't `declined` | `409 CHAT_ARCHIVED`, `403 MESSAGE_NOT_ALLOWED`, `403 MESSAGE_REQUEST_DECLINED` |
 
-**Effects:** the caller's row in `message_reactions` (inserted, or its emoji replaced). A change touches the room's `chat_room_changes` row, which Realtime passes to open chats ([realtime.md](../realtime.md)). No push.
+**Effects:** the caller's row in `message_reactions` (inserted, or its emoji replaced). A change touches the room's `chat_room_changes` row, which Realtime passes to open chats ([realtime.md](../realtime.md)), unless the other member of a direct room blocked the caller ([§ Blocks](#blocks)). No push.
 
 **Responses:** `204`, also when it was already that emoji.
 
@@ -257,6 +270,6 @@ Delete for me: the message disappears for the caller only, from `GET /chats/{id}
 
 Marks the room read up to now. No body.
 
-**Effects:** `chat_members.last_read_at = now()` for the caller, under the member row's lock. When others' text messages were unread until now, the room's `chat_room_changes` row is touched, so the senders' chats update their read receipts through Realtime. A read with nothing new touches nothing: the chat screen marks the room read on every Realtime event, so touching on every read would keep two open chats waking each other.
+**Effects:** `chat_members.last_read_at = now()` for the caller, under the member row's lock. When others' text messages that aren't hidden from the caller were unread until now, the room's `chat_room_changes` row is touched, so the senders' chats update their read receipts through Realtime. A read with nothing new touches nothing: the chat screen marks the room read on every Realtime event, so touching on every read would keep two open chats waking each other.
 
 **Responses:** `204`.
