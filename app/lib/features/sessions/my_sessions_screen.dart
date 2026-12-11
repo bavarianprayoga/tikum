@@ -109,8 +109,9 @@ String? listNoteOf(Session s) {
   if (s.isCancelled) {
     final reason = cancelReasonLabel(s);
     if (reason == null) return 'Cancelled';
-    // The host's own text as written; a reserved value's label in lower case.
-    return 'Cancelled · ${reason == s.cancelReason ? reason : reason.toLowerCase()}';
+    // The host's own text as written; a reserved value's label with a lower
+    // case first letter ("removed by Tikum").
+    return 'Cancelled · ${reason == s.cancelReason ? reason : reason[0].toLowerCase() + reason.substring(1)}';
   }
   if (s.isRescheduled) return rescheduledLabel(s);
   return null;

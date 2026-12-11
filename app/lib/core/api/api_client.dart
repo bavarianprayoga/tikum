@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../models/json.dart' show parseTime;
 import 'tikum_api.dart';
 
 /// The session the API client signs requests with (Supabase Auth in the app,
@@ -26,6 +27,7 @@ const Map<String, String> apiErrorCopy = {
   'AREA_NOT_NEAR_PIN': "Pick an area near the session's location.",
   'INVALID_FILE_PATH': "That file couldn't be used. Upload it again.",
   'UNAUTHENTICATED': 'Your login has expired. Log in again.',
+  'ACCOUNT_SUSPENDED': 'Your account is suspended.',
   'PROFILE_REQUIRED': 'Finish setting up your profile first.',
   'PROFILE_NOT_FOUND': 'Finish setting up your profile first.',
   'NOT_HOST': 'Only the host can do this.',
@@ -65,6 +67,8 @@ const Map<String, String> apiErrorCopy = {
 /// - `403 PROFILE_REQUIRED` and `404 PROFILE_NOT_FOUND` (GET /me before
 ///   onboarding): [onProfileRequired], so the router can send the user to
 ///   onboarding.
+/// - `403 ACCOUNT_SUSPENDED` (any request): [onSuspended] with
+///   `suspended_until`, so the router shows only the suspension screen.
 /// - Every error becomes a [TikumApiException] with the API's `code` and, for
 ///   `VALIDATION_FAILED`, its `issues`.
 class ApiClient implements ApiTransport {
@@ -72,6 +76,7 @@ class ApiClient implements ApiTransport {
     required String apiUrl,
     required this.tokens,
     this.onProfileRequired,
+    this.onSuspended,
     Dio? dio,
   }) : _dio = dio ?? Dio() {
     _dio.options
@@ -84,6 +89,7 @@ class ApiClient implements ApiTransport {
 
   final AuthTokens tokens;
   final void Function()? onProfileRequired;
+  final void Function(DateTime until)? onSuspended;
   final Dio _dio;
 
   @override
@@ -154,6 +160,10 @@ class ApiClient implements ApiTransport {
         (response.statusCode == 404 && code == 'PROFILE_NOT_FOUND')) {
       onProfileRequired?.call();
     }
+    final suspendedUntil = code == 'ACCOUNT_SUSPENDED'
+        ? parseTime(json['suspended_until'])
+        : null;
+    if (suspendedUntil != null) onSuspended?.call(suspendedUntil);
     return TikumApiException(
       response.statusCode ?? 0,
       apiErrorCopy[code] ?? genericErrorMessage,
@@ -172,6 +182,7 @@ class ApiClient implements ApiTransport {
             ),
       ],
       suggestion: json['suggestion'] as String?,
+      suspendedUntil: suspendedUntil,
     );
   }
 }

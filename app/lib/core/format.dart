@@ -307,12 +307,14 @@ String? hostStatsLabel(Session s) {
 }
 
 /// `cancel_reason` in words: the reserved values `under_minimum` (system
-/// cancellation) and `account_deleted` (objects.md § Session), else the
-/// host's own text. Null when there is none.
+/// cancellation), `account_deleted` and `removed` (Tikum removed it, or its
+/// host was suspended or banned; objects.md § Session), else the host's own
+/// text. Null when there is none.
 String? cancelReasonLabel(Session s) => switch (s.cancelReason) {
   null || '' => null,
   'under_minimum' => 'Under minimum',
   'account_deleted' => 'The host deleted their account',
+  'removed' => 'Removed by Tikum',
   final reason => reason,
 };
 
