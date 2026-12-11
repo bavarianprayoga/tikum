@@ -416,6 +416,13 @@ class _SocialStore {
       'attendance_recorded_count': p['joined_count'],
       'friends_count': friendsCount(id),
       'mutual_friends_count': isMe ? 0 : _b._mutualFriendCount(id),
+      // Up to 3 by name, unless their friends_visibility is nobody.
+      'mutual_friends': isMe || blocked || p['friends_visibility'] == 'nobody'
+          ? <_Row>[]
+          : (_b._mutualFriends(id)..sort(_byName))
+                .take(3)
+                .map((u) => _b._summaryJson(u['id'] as String))
+                .toList(),
       'friendship': f == null ? null : _friendshipJson(f),
       'is_blocked': blocked,
       'can_see_friends': _canSeeFriends(id),
@@ -430,7 +437,7 @@ class _SocialStore {
   bool _canSeeFriends(String id) {
     if (id == _me) return true;
     if (isBlocked(id)) return false;
-    return switch (_b._person(id)?['friends_visibility'] ?? 'everyone') {
+    return switch (_b._person(id)?['friends_visibility'] ?? 'friends') {
       'everyone' => true,
       'friends' => _b._isFriend(id),
       _ => false,
@@ -439,10 +446,14 @@ class _SocialStore {
 
   /// GET /users/{id}/friends {q, cursor, limit}: their friends, me first,
   /// then my friends, then the others, each by name. `403 FRIENDS_HIDDEN`
-  /// when their `friends_visibility` shuts me out.
+  /// when their `friends_visibility` shuts me out; nothing for someone I
+  /// blocked.
   _Row userFriends(String id, Map<String, String> params) {
     _onlyKeys(params.keys, const {'q', 'cursor', 'limit'});
     if (_b._person(id) == null) throw _notFound('/users/$id');
+    if (id != _me && isBlocked(id)) {
+      return _page([], params, 'user-friends');
+    }
     if (!_canSeeFriends(id)) {
       throw const TikumApiException(
         403,
@@ -491,7 +502,8 @@ class _SocialStore {
 
   /// GET /users/{id}/sessions {role, cursor, limit}: the sessions behind
   /// `attended_count` (`attended`) or `hosted_count` (`hosted`), newest
-  /// first. Nothing for someone I blocked.
+  /// first. A `friend_only` session only for its host, the host's friends
+  /// and [id] themself. Nothing for someone I blocked.
   _Row userSessions(String id, Map<String, String> params) {
     _onlyKeys(params.keys, const {'role', 'cursor', 'limit'});
     if (_b._person(id) == null) throw _notFound('/users/$id');
@@ -499,6 +511,11 @@ class _SocialStore {
     if (role != 'attended' && role != 'hosted') {
       throw _invalid('role must be attended or hosted.');
     }
+    bool listed(_Row s) =>
+        s['privacy'] != 'friend_only' ||
+        id == _me ||
+        s['host_id'] == _me ||
+        _b._isFriend(s['host_id'] as String);
     bool attended(_Row s) =>
         s['host_id'] != id &&
         (s['status'] == 'confirmed' || s['status'] == 'finished') &&
@@ -514,6 +531,7 @@ class _SocialStore {
               .where(
                 (s) =>
                     !_b._isVariant(s) &&
+                    listed(s) &&
                     (role == 'hosted'
                         ? s['host_id'] == id && s['status'] == 'finished'
                         : attended(s)),

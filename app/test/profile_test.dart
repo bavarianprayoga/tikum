@@ -214,6 +214,17 @@ void main() {
     },
   );
 
+  testWidgets("Raka's profile names our mutual friends and opens his list", (
+    tester,
+  ) async {
+    await _pump(tester, '/user/u-raka');
+
+    expect(find.text('@raka'), findsOneWidget);
+    await tester.tap(find.text('Friends with Dimas and Tika'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UserFriendsScreen), findsOneWidget);
+  });
+
   testWidgets("Yoga's hosted count opens his sessions on the Hosted tab", (
     tester,
   ) async {

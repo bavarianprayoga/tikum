@@ -15,7 +15,7 @@ class Me {
     this.photoUrl,
     this.homeDistrict,
     this.messagePermission = 'everyone',
-    this.friendsVisibility = 'everyone',
+    this.friendsVisibility = 'friends',
     this.interests = const [],
     this.unreadNotificationCount = 0,
     this.attendedCount,
@@ -35,7 +35,7 @@ class Me {
         ? null
         : District.fromJson(asJson(json['home_district'])),
     messagePermission: json['message_permission'] as String? ?? 'everyone',
-    friendsVisibility: json['friends_visibility'] as String? ?? 'everyone',
+    friendsVisibility: json['friends_visibility'] as String? ?? 'friends',
     interests: asJsonList(json['interests']).map(Category.fromJson).toList(),
     unreadNotificationCount: intOrNull(json['unread_notification_count']) ?? 0,
     attendedCount: intOrNull(json['attended_count']),

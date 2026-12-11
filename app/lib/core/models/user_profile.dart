@@ -15,6 +15,7 @@ class UserProfile {
     this.hostingSoon = const [],
     this.friendship,
     this.mutualFriendsCount = 0,
+    this.mutualFriends = const [],
     this.friendsCount = 0,
     this.isBlocked = false,
     this.canSeeFriends = true,
@@ -34,6 +35,9 @@ class UserProfile {
         ? null
         : Friendship.fromJson(asJson(json['friendship'])),
     mutualFriendsCount: intOrNull(json['mutual_friends_count']) ?? 0,
+    mutualFriends: asJsonList(json['mutual_friends'])
+        .map(ProfileSummary.fromJson)
+        .toList(),
     friendsCount: intOrNull(json['friends_count']) ?? 0,
     isBlocked: json['is_blocked'] as bool? ?? false,
     canSeeFriends: json['can_see_friends'] as bool? ?? true,
@@ -51,6 +55,10 @@ class UserProfile {
   /// Our `friendships` row (pending or accepted), or null.
   final Friendship? friendship;
   final int mutualFriendsCount;
+
+  /// Up to 3 of the mutual friends, by name. Empty when their
+  /// `friends_visibility` is `nobody` or I blocked them.
+  final List<ProfileSummary> mutualFriends;
   final int friendsCount;
 
   /// I blocked this person.
@@ -78,10 +86,29 @@ class UserProfile {
   String get attendedLabel =>
       '${user.attendedCount ?? 0} of ${user.recordedCount ?? 0}';
 
-  /// "@raka · 2 mutual friends", or "@dita.w" without mutual friends.
+  /// "@raka · 2 mutual friends", or "@dita.w" without mutual friends or
+  /// when [mutualFriendsLine] names them.
   String get handleLine {
-    final mutual = mutualFriendsLabel(mutualFriendsCount);
+    final mutual = mutualFriends.isEmpty
+        ? mutualFriendsLabel(mutualFriendsCount)
+        : null;
     return mutual == null ? '@${user.username}' : '@${user.username} · $mutual';
+  }
+
+  /// "Friends with Dimas and Tika", "Friends with Dimas, Tika and 3
+  /// others", or null when [mutualFriends] is empty.
+  String? get mutualFriendsLine {
+    if (mutualFriends.isEmpty) return null;
+    final names = [for (final f in mutualFriends) f.firstName];
+    if (names.length >= mutualFriendsCount) {
+      final last = names.removeLast();
+      return names.isEmpty
+          ? 'Friends with $last'
+          : 'Friends with ${names.join(', ')} and $last';
+    }
+    final others = mutualFriendsCount - 2;
+    return 'Friends with ${names.take(2).join(', ')} and '
+        '$others ${others == 1 ? 'other' : 'others'}';
   }
 
   Json toJson() => {
@@ -97,6 +124,7 @@ class UserProfile {
     'attendance_recorded_count': user.recordedCount,
     'friends_count': friendsCount,
     'mutual_friends_count': mutualFriendsCount,
+    'mutual_friends': mutualFriends.map((f) => f.toJson()).toList(),
     'friendship': friendship?.toJson(),
     'is_blocked': isBlocked,
     'can_see_friends': canSeeFriends,

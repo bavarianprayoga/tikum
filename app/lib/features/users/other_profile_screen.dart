@@ -207,6 +207,10 @@ class _ProfileBody extends ConsumerWidget {
                   color: context.colors.inkMuted,
                 ),
               ),
+              if (p.mutualFriends.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                _MutualFriends(p),
+              ],
             ],
           ),
           Row(
@@ -313,6 +317,78 @@ class _ProfileBody extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "Friends with Dimas, Tika and 3 others" with their avatars, like a
+/// "Followed by" line. Opens the friends list when I may see it.
+class _MutualFriends extends StatelessWidget {
+  const _MutualFriends(this.profile);
+
+  final UserProfile profile;
+
+  static const double _ringed = 32; // 28 avatar + 2px Canvas ring each side
+  static const double _step = _ringed - 8; // 8px overlap
+
+  @override
+  Widget build(BuildContext context) {
+    final p = profile;
+    final friends = p.mutualFriends;
+    final line = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(
+            child: SizedBox(
+              width: _ringed + (friends.length - 1) * _step,
+              height: _ringed,
+              child: Stack(
+                children: [
+                  for (var i = 0; i < friends.length; i++)
+                    Positioned(
+                      left: i * _step,
+                      top: 0,
+                      child: Container(
+                        width: _ringed,
+                        height: _ringed,
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color: context.colors.canvas,
+                          shape: BoxShape.circle,
+                        ),
+                        child: TikumAvatar(
+                          friends[i].initials,
+                          size: 28,
+                          color: avatarColorFor(friends[i].id),
+                          photoUrl: friends[i].photoUrl,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              p.mutualFriendsLine!,
+              style: TikumText.body13.copyWith(color: context.colors.inkMuted),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!p.canSeeFriends) return Center(child: line);
+    return Center(
+      child: Semantics(
+        button: true,
+        child: TappableRow(
+          onTap: () => context.push('/user/${p.id}/friends'),
+          child: line,
+        ),
       ),
     );
   }
