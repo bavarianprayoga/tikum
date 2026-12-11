@@ -1,0 +1,40 @@
+info:
+  name: List a user's friends
+  type: http
+  seq: 12
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/{{friendGuestId}}/friends?limit=20"
+  params:
+    - name: limit
+      value: "20"
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items
+      operator: isArray
+    - expression: res.body.next_cursor
+      operator: isNull
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The guest's friends list, opened from the friends count on their profile: [`GET /users/{id}/friends`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#get-usersidfriends). The caller first, then the caller's friends, then the others, each by name. Add `q` to filter by name or username.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | ProfileSummary & `mutual_friends_count` items |
+  | 400 | `VALIDATION_FAILED` | Malformed id, `q` under 2 characters, a bad cursor |
+  | 403 | `FRIENDS_HIDDEN` | The guest's `friends_visibility` shuts the caller out, or the caller blocked them |
+  | 404 | `NOT_FOUND` | No such user, a deleted one, or the user blocked the caller |

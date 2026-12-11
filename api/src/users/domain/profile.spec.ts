@@ -1,4 +1,9 @@
-import { acceptsMessagesFrom, Profile, usernameCandidates } from './profile.js';
+import {
+  acceptsMessagesFrom,
+  canSeeFriends,
+  Profile,
+  usernameCandidates,
+} from './profile.js';
 
 const ID = '0c7f1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
 const OLD = `${ID}/5a1e7c2d-0b3f-4c8a-9d1e-2f3a4b5c6d7e.jpg`;
@@ -103,5 +108,45 @@ describe('usernameCandidates', () => {
     expect(highest.slice(0, 1)).toEqual([`${'a'.repeat(28)}99`]);
     expect(highest.at(-1)).toBe(`${'a'.repeat(26)}9999`);
     expect(highest.every((c) => c.length === 30)).toBe(true);
+  });
+});
+
+describe('canSeeFriends', () => {
+  const viewer = (isFriend: boolean, blocked = false) => ({
+    isSelf: false,
+    isFriend,
+    blocked,
+  });
+
+  it('applies friends_visibility: everyone, friends only, or nobody', () => {
+    expect(canSeeFriends('everyone', viewer(false))).toBe(true);
+    expect(canSeeFriends('friends', viewer(true))).toBe(true);
+    expect(canSeeFriends('friends', viewer(false))).toBe(false);
+    expect(canSeeFriends('nobody', viewer(true))).toBe(false);
+  });
+
+  it('always shows users their own list, and never across a block', () => {
+    for (const visibility of ['everyone', 'friends', 'nobody'] as const) {
+      expect(
+        canSeeFriends(visibility, {
+          isSelf: true,
+          isFriend: false,
+          blocked: false,
+        }),
+      ).toBe(true);
+      expect(canSeeFriends(visibility, viewer(true, true))).toBe(false);
+    }
+  });
+
+  it('defaults new profiles to everyone', () => {
+    const profile = Profile.create(ID, {
+      username: 'alvin',
+      name: 'Alvin',
+      homeDistrictCode: null,
+      interestIds: [],
+    });
+    expect(profile.toState().friendsVisibility).toBe('everyone');
+    profile.update({ friendsVisibility: 'nobody' });
+    expect(profile.toState().friendsVisibility).toBe('nobody');
   });
 });

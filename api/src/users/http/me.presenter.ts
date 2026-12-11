@@ -9,7 +9,10 @@ import {
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import type { MeView } from '../data/me.query.js';
 import type { NotificationSetting } from '../domain/notification-setting.js';
-import type { MessagePermission } from '../domain/profile.js';
+import type {
+  FriendsVisibility,
+  MessagePermission,
+} from '../domain/profile.js';
 
 /** [Me](docs/backend/api/objects.md#me). */
 export const meSchema = z
@@ -22,6 +25,7 @@ export const meSchema = z
     photo_url: z.string().nullable(),
     home_district: districtSchema.nullable(),
     message_permission: z.enum(['everyone', 'friends', 'nobody']),
+    friends_visibility: z.enum(['everyone', 'friends', 'nobody']),
     interests: z.array(categorySchema),
     created_at: timestampSchema,
     hosted_count: z.int(),
@@ -70,6 +74,7 @@ export function presentMe(
       city_label: me.home_district.city_label,
     },
     message_permission: me.message_permission as MessagePermission,
+    friends_visibility: me.friends_visibility as FriendsVisibility,
     interests: me.interests.map(presentCategory),
     created_at: me.created_at.toISOString(),
     hosted_count: me.hosted_count,

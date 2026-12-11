@@ -78,6 +78,7 @@ export class MeController {
       photoPath: body.photo_path,
       homeDistrictCode: body.home_district_code,
       messagePermission: body.message_permission,
+      friendsVisibility: body.friends_visibility,
       interestIds: body.interest_category_ids,
     });
     return presentMe(me, user, this.uploads);

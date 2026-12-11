@@ -160,6 +160,7 @@ export interface Participations {
 export interface Profiles {
   created_at: Generated<Timestamp>;
   deleted_at: Timestamp | null;
+  friends_visibility: Generated<string>;
   home_district_code: string | null;
   id: string;
   message_permission: Generated<string>;

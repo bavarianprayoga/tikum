@@ -11,8 +11,16 @@ import { MeQuery, type MeView } from './data/me.query.js';
 import { NotificationSettingRepository } from './data/notification-setting.repository.js';
 import { ProfileRepository } from './data/profile.repository.js';
 import {
+  SessionQuery,
+  type SessionCursor,
+  type SessionView,
+  type Viewer,
+} from '../sessions/data/session.query.js';
+import {
   UserQuery,
   type ProfileView,
+  type UserFriendsCursor,
+  type UserFriendView,
   type UserSearchCursor,
   type UserSearchView,
 } from './data/user.query.js';
@@ -22,12 +30,15 @@ import {
   type NotificationSetting,
 } from './domain/notification-setting.js';
 import {
+  canSeeFriends,
+  FriendsHidden,
   Profile,
   ProfileNotFound,
   UsernameTaken,
   UserNotFound,
   usernameCandidates,
   type AccountKind,
+  type FriendsVisibility,
   type NewProfile,
   type ProfilePatch,
 } from './domain/profile.js';
@@ -49,6 +60,7 @@ export class UsersService {
     private readonly authAdmin: AuthAdmin,
     private readonly notifications: NotificationsService,
     private readonly accounts: AccountQuery,
+    private readonly sessions: SessionQuery,
   ) {}
 
   /**
@@ -188,5 +200,60 @@ export class UsersService {
     const profile = await this.users.profile(this.db, viewerId, userId);
     if (!profile) throw new UserNotFound();
     return profile;
+  }
+
+  /**
+   * `GET /users/{id}/friends`: `404` as `getProfile`, `403 FRIENDS_HIDDEN`
+   * when the user's `friends_visibility` shuts the viewer out.
+   */
+  async listFriends(
+    viewerId: string,
+    userId: string,
+    q: string | undefined,
+    page: { cursor: UserFriendsCursor | undefined; limit: number },
+  ): Promise<{ items: UserFriendView[]; nextCursor: string | null }> {
+    const user = await this.users.access(this.db, viewerId, userId);
+    if (!user) throw new UserNotFound();
+    const allowed = canSeeFriends(
+      user.friends_visibility as FriendsVisibility,
+      {
+        isSelf: viewerId === userId,
+        isFriend: user.is_friend,
+        blocked: user.is_blocked,
+      },
+    );
+    if (!allowed) throw new FriendsHidden();
+    const rows = await this.users.friends(this.db, viewerId, userId, q, page);
+    return paginate(rows, page.limit, (row): UserFriendsCursor => [
+      row.rank,
+      row.name,
+      row.id,
+    ]);
+  }
+
+  /**
+   * `GET /users/{id}/sessions`: `404` as `getProfile`. A user the viewer
+   * blocked lists nothing, as their profile's `hosting_soon`.
+   */
+  async listSessions(
+    viewer: Viewer,
+    userId: string,
+    role: 'attended' | 'hosted',
+    page: { cursor: SessionCursor | undefined; limit: number },
+  ): Promise<{ items: SessionView[]; nextCursor: string | null }> {
+    const user = await this.users.access(this.db, viewer.userId, userId);
+    if (!user) throw new UserNotFound();
+    if (user.is_blocked) return { items: [], nextCursor: null };
+    const rows = await this.sessions.listOfUser(
+      this.db,
+      viewer,
+      userId,
+      role,
+      page,
+    );
+    return paginate(rows, page.limit, (row): SessionCursor => [
+      row.start_time_key,
+      row.id,
+    ]);
   }
 }

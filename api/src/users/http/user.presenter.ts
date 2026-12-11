@@ -13,10 +13,12 @@ import {
   sessionSummarySchema,
 } from '../../sessions/http/session.presenter.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
-import type { ProfileView, UserSearchView } from '../data/user.query.js';
+import type { ProfileView } from '../data/user.query.js';
+import { canSeeFriends, type FriendsVisibility } from '../domain/profile.js';
 import {
   presentProfileSummary,
   profileSummarySchema,
+  type ProfileSummaryRow,
 } from './profile-summary.presenter.js';
 
 /** An item of `GET /users`: a ProfileSummary and `mutual_friends_count`. */
@@ -35,14 +37,15 @@ export const profileSchema = profileSummarySchema
     mutual_friends_count: z.int(),
     friendship: friendshipSchema.nullable(),
     is_blocked: z.boolean(),
+    can_see_friends: z.boolean(),
     hosting_soon: z.array(sessionSummarySchema),
     created_at: timestampSchema,
   })
   .meta({ id: 'Profile' });
 
-/** An item of `GET /users`: a ProfileSummary and `mutual_friends_count`. */
+/** An item of `GET /users` and `GET /users/{id}/friends`: a ProfileSummary and `mutual_friends_count`. */
 export function presentUserSearchItem(
-  user: UserSearchView,
+  user: ProfileSummaryRow & { mutual_friends_count: number },
   uploads: UploadsService,
 ): z.infer<typeof userSearchItemSchema> {
   return {
@@ -72,6 +75,14 @@ export function presentProfile(
       profile.friendship &&
       presentFriendship(profile.friendship, viewerId, profile, uploads),
     is_blocked: profile.is_blocked,
+    can_see_friends: canSeeFriends(
+      profile.friends_visibility as FriendsVisibility,
+      {
+        isSelf: profile.id === viewerId,
+        isFriend: profile.is_friend,
+        blocked: profile.is_blocked,
+      },
+    ),
     hosting_soon: profile.hosting_soon.map((s) =>
       presentSessionSummary(s, uploads),
     ),
