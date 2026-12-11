@@ -4,7 +4,7 @@ import {
   cursorSchema,
   limitSchema,
 } from '../../common/pagination.js';
-import { REACTION_EMOJIS } from '../domain/message.js';
+import { MAX_MENTIONS, REACTION_EMOJIS } from '../domain/message.js';
 import { chatRoomSchema, messageSchema } from './chat.presenter.js';
 
 // docs/backend/api/chats.md. Request schemas are strict
@@ -101,6 +101,14 @@ export const sendMessageSchema = z.strictObject({
   content: z.string().optional(),
   /** A reply's quoted message, checked against the room (`Message.checkQuotable`). */
   reply_to_id: z.uuid().optional(),
+  /** The "Forwarded" label, set by the app (chats.md § Forward). */
+  is_forwarded: z.boolean().default(false),
+  /** Members of the group or session chat, checked against the room (`Message.checkMentions`). */
+  mentions: z
+    .array(z.uuid())
+    .max(MAX_MENTIONS)
+    .refine(distinct, { message: 'mentions must be distinct' })
+    .default([]),
   attachments: z
     .array(
       z.strictObject({
@@ -116,6 +124,16 @@ export const sendMessageSchema = z.strictObject({
       message: 'attachments must have distinct file_path values',
     })
     .default([]),
+});
+
+/** `PATCH /chats/{id}/messages/{message_id}`. The content rules are the domain's (`Message.edit`). */
+export const editMessageSchema = z.strictObject({
+  content: z.string(),
+});
+
+/** `PUT /chats/{id}/pinned-message`. */
+export const pinMessageSchema = z.strictObject({
+  message_id: z.uuid(),
 });
 
 /** `PUT /chats/{id}/messages/{message_id}/reaction`. */
@@ -136,3 +154,5 @@ export type AddMembersBody = z.infer<typeof addMembersSchema>;
 export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
 export type SendMessageBody = z.infer<typeof sendMessageSchema>;
 export type ReactBody = z.infer<typeof reactSchema>;
+export type EditMessageBody = z.infer<typeof editMessageSchema>;
+export type PinMessageBody = z.infer<typeof pinMessageSchema>;

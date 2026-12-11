@@ -70,7 +70,7 @@ export const chatRoomSchema = z
   })
   .meta({ id: 'ChatRoom' });
 
-/** ChatRoom with `members` and `other_last_seen_at` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
+/** ChatRoom with `members`, `other_last_seen_at` and `pinned_message` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
 export const chatRoomDetailSchema = chatRoomSchema.extend({
   members: z.array(
     z.strictObject({
@@ -80,6 +80,15 @@ export const chatRoomDetailSchema = chatRoomSchema.extend({
     }),
   ),
   other_last_seen_at: timestampSchema.nullable(),
+  pinned_message: z
+    .strictObject({
+      id: z.uuid(),
+      sender: profileSummarySchema,
+      content: z.string().nullable(),
+      media_types: z.array(mediaTypeSchema),
+      sent_at: timestampSchema,
+    })
+    .nullable(),
 });
 
 /** [Message](docs/backend/api/objects.md#message). */
@@ -92,6 +101,8 @@ export const messageSchema = z
     event: z.string().nullable(),
     subject: profileSummarySchema.nullable(),
     content: z.string().nullable(),
+    is_forwarded: z.boolean(),
+    mentions: z.array(profileSummarySchema),
     reply_to: z
       .strictObject({
         id: z.uuid(),
@@ -108,6 +119,7 @@ export const messageSchema = z
       }),
     ),
     sent_at: timestampSchema,
+    edited_at: timestampSchema.nullable(),
     unsent_at: timestampSchema.nullable(),
     attachments: z.array(
       z.strictObject({
@@ -172,7 +184,7 @@ export function presentChatRoom(
   };
 }
 
-/** ChatRoom with `members` and `other_last_seen_at` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
+/** ChatRoom with `members`, `other_last_seen_at` and `pinned_message` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
 export function presentChatRoomDetail(
   room: ChatRoomDetailView,
   viewerId: string,
@@ -186,6 +198,13 @@ export function presentChatRoomDetail(
       last_read_at: iso(member.last_read_at),
     })),
     other_last_seen_at: iso(room.other_last_seen_at),
+    pinned_message: room.pinned_message && {
+      id: room.pinned_message.id,
+      sender: presentProfileSummary(room.pinned_message.sender, uploads),
+      content: room.pinned_message.content,
+      media_types: room.pinned_message.media_types as MediaType[],
+      sent_at: iso(room.pinned_message.sent_at),
+    },
   };
 }
 
@@ -227,6 +246,8 @@ export function presentMessage(
     event: message.event,
     subject: message.subject && presentProfileSummary(message.subject, uploads),
     content: message.content,
+    is_forwarded: message.is_forwarded,
+    mentions: message.mentions.map((u) => presentProfileSummary(u, uploads)),
     reply_to: message.reply_to && {
       id: message.reply_to.id,
       sender: presentProfileSummary(message.reply_to.sender, uploads),
@@ -239,6 +260,7 @@ export function presentMessage(
       users: group.users.map((u) => presentProfileSummary(u, uploads)),
     })),
     sent_at: iso(message.sent_at),
+    edited_at: iso(message.edited_at),
     unsent_at: iso(message.unsent_at),
     attachments: message.attachments.map((attachment) => ({
       id: attachment.id,

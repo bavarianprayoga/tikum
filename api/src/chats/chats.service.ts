@@ -220,8 +220,8 @@ export class ChatsService implements OnApplicationBootstrap {
 
   /**
    * `POST /chats/{id}/messages` (UC-08 steps 4–6), with the checks in the
-   * order of chats.md: membership, the room's state under its row lock, then
-   * the `id`. An `id` already stored as the caller's identical message in
+   * order of chats.md: membership, the room's state under its row lock, the
+   * `id`, then the reply and the mentions of a new message. An `id` already stored as the caller's identical message in
    * this room is a retry (`200`); any other use of it is `409
    * MESSAGE_ID_CONFLICT`. Concurrent sends to the room wait on its lock, so
    * an identical one finds the stored row. A new message queues its
@@ -238,6 +238,8 @@ export class ChatsService implements OnApplicationBootstrap {
       id: string;
       content: string | null;
       replyToId: string | null;
+      isForwarded: boolean;
+      mentionIds: string[];
       attachments: MessageAttachmentState[];
     },
   ): Promise<{ message: MessageView; created: boolean; media: SignedUrls }> {
@@ -247,6 +249,8 @@ export class ChatsService implements OnApplicationBootstrap {
       senderId: callerId,
       content: fields.content,
       replyToId: fields.replyToId,
+      isForwarded: fields.isForwarded,
+      mentionIds: fields.mentionIds,
       attachments: fields.attachments,
     });
     await this.uploads.checkChatMedia(
@@ -269,6 +273,11 @@ export class ChatsService implements OnApplicationBootstrap {
       if (message.replyToId !== null)
         Message.checkQuotable(
           await this.messages.findInRoom(trx, roomId, message.replyToId),
+        );
+      if (message.mentionIds.length)
+        message.checkMentions(
+          room.type,
+          await this.rooms.memberIds(trx, roomId),
         );
       const sentAt = await this.messages.insert(trx, message);
       if (sentAt === null)
@@ -293,10 +302,42 @@ export class ChatsService implements OnApplicationBootstrap {
   }
 
   /**
+   * `PATCH /chats/{id}/messages/{message_id}` (chats.md § Edit a message):
+   * the caller's own text message that isn't unsent, within 15 minutes of
+   * sending. Like sending: not in an archived room, and not in a direct room
+   * where the caller blocked the other member or with a declined request.
+   * The same text changes nothing. The `UPDATE` reaches open chats through
+   * Realtime.
+   */
+  async edit(
+    callerId: string,
+    roomId: string,
+    messageId: string,
+    content: string,
+  ): Promise<{ message: MessageView; media: SignedUrls }> {
+    const edited = await this.db.transaction().execute(async (trx) => {
+      const { room } = await this.lock(trx, roomId, callerId);
+      const message = await this.messages.findInRoom(trx, roomId, messageId);
+      if (!message) throw new MessageNotFound();
+      message.checkEditable(callerId);
+      room.checkSend({
+        blocked:
+          room.type === 'direct' &&
+          (await this.rooms.directBlock(trx, roomId, callerId)).blocking,
+      });
+      if (message.edit(content, new Date()))
+        await this.messages.edit(trx, message);
+      return this.query.message(trx, callerId, messageId);
+    });
+    return { message: edited, media: await this.sign([edited]) };
+  }
+
+  /**
    * `DELETE /chats/{id}/messages/{message_id}`: the sender's own text
-   * message, not in an archived room. Repeating it changes nothing. The
-   * attachments' Storage objects are deleted after the commit; a failure
-   * leaves orphans (storage.md § Retention and cleanup).
+   * message, not in an archived room. Repeating it changes nothing.
+   * Unsending the pinned message clears the pin. The attachments' Storage
+   * objects are deleted after the commit; a failure leaves orphans
+   * (storage.md § Retention and cleanup).
    */
   async unsend(
     callerId: string,
@@ -310,7 +351,10 @@ export class ChatsService implements OnApplicationBootstrap {
       const paths = message.mediaPaths;
       const changed = message.unsend(callerId, new Date());
       room.checkWritable();
-      if (changed) await this.messages.unsend(trx, message);
+      if (changed) {
+        await this.messages.unsend(trx, message);
+        if (room.unpin(messageId)) await this.rooms.update(trx, room);
+      }
       return paths;
     });
     if (removed.length) await this.uploads.removeChatMedia(removed);
@@ -357,6 +401,50 @@ export class ChatsService implements OnApplicationBootstrap {
       room.checkWritable();
       if (await this.messages.unreact(trx, messageId, callerId))
         await this.rooms.touch(trx, roomId);
+    });
+  }
+
+  /**
+   * `PUT /chats/{id}/pinned-message` (chats.md § Pinned message): a text
+   * message of the room that isn't unsent replaces the earlier pin. In a
+   * session chat only the host pins. Like sending: not in an archived room,
+   * and not in a direct room where the caller blocked the other member or
+   * with a declined request. A new pin adds a `message_pinned` line in group
+   * and session chats, which Realtime passes to open chats. In a direct room
+   * it touches `chat_room_changes` instead.
+   */
+  pin(callerId: string, roomId: string, messageId: string): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      const { room } = await this.lock(trx, roomId, callerId);
+      room.checkPinner(callerId);
+      const message = await this.messages.findInRoom(trx, roomId, messageId);
+      if (!message) throw new MessageNotFound();
+      message.checkPinnable();
+      room.checkSend({
+        blocked:
+          room.type === 'direct' &&
+          (await this.rooms.directBlock(trx, roomId, callerId)).blocking,
+      });
+      if (!room.pin(messageId)) return;
+      await this.rooms.update(trx, room);
+      if (room.type === 'direct') await this.rooms.touch(trx, roomId);
+      else await this.rooms.insertPinnedLine(trx, roomId, callerId);
+    });
+  }
+
+  /**
+   * `DELETE /chats/{id}/pinned-message`: in a session chat the host only,
+   * not in an archived room. `204` also without a pin. A removal touches
+   * `chat_room_changes`.
+   */
+  unpin(callerId: string, roomId: string): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      const { room } = await this.lock(trx, roomId, callerId);
+      room.checkPinner(callerId);
+      room.checkWritable();
+      if (!room.unpin()) return;
+      await this.rooms.update(trx, room);
+      await this.rooms.touch(trx, roomId);
     });
   }
 

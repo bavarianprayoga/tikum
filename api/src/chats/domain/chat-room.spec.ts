@@ -1,4 +1,5 @@
 import { ValidationFailed } from '../../common/domain-error.js';
+import { NotHost } from '../../sessions/domain/session.js';
 import {
   ChatArchived,
   ChatRoom,
@@ -19,6 +20,7 @@ const room = (state: Partial<ChatRoomState> = {}) =>
     requestStatus: 'pending',
     isArchived: false,
     createdBy: SENDER,
+    pinnedMessageId: null,
     ...state,
   });
 
@@ -154,5 +156,38 @@ describe('ChatRoom group rules', () => {
     expect(() => group.checkAddMembers(45, 5)).not.toThrow();
     expect(pathOf(() => group.checkAddMembers(45, 6))).toEqual(['user_ids']);
     expect(pathOf(() => room().checkAddMembers(2, 1))).toEqual(['user_ids']);
+  });
+});
+
+describe('ChatRoom pins', () => {
+  const MESSAGE = '7c3a5e1f-9b2d-4e6a-8c4f-2a6e8c0b4d55';
+  const OTHER_MESSAGE = '2e4c6a8f-1d3b-4f5a-9e7c-3b5d7f9a1c66';
+
+  it('lets only the host pin in a session chat, and any member elsewhere', () => {
+    expect(() =>
+      room({ type: 'session', requestStatus: null }).checkPinner(SENDER),
+    ).not.toThrow();
+    expect(() =>
+      room({ type: 'session', requestStatus: null }).checkPinner(RECIPIENT),
+    ).toThrow(NotHost);
+    for (const type of ['direct', 'group'] as const)
+      expect(() => room({ type }).checkPinner(RECIPIENT)).not.toThrow();
+  });
+
+  it('replaces the pin, and pinning the pinned message changes nothing', () => {
+    const pinned = room();
+    expect(pinned.pin(MESSAGE)).toBe(true);
+    expect(pinned.pin(MESSAGE)).toBe(false);
+    expect(pinned.toState().pinnedMessageId).toBe(MESSAGE);
+    expect(pinned.pin(OTHER_MESSAGE)).toBe(true);
+    expect(pinned.toState().pinnedMessageId).toBe(OTHER_MESSAGE);
+  });
+
+  it('clears the pin, for an unsent message only when it is the pinned one', () => {
+    const pinned = room({ pinnedMessageId: MESSAGE });
+    expect(pinned.unpin(OTHER_MESSAGE)).toBe(false);
+    expect(pinned.unpin(MESSAGE)).toBe(true);
+    expect(pinned.toState().pinnedMessageId).toBeNull();
+    expect(pinned.unpin()).toBe(false);
   });
 });

@@ -54,6 +54,7 @@ export interface ChatRooms {
   id: Generated<string>;
   is_archived: Generated<boolean>;
   name: string | null;
+  pinned_message_id: string | null;
   request_status: string | null;
   session_id: string | null;
   type: string;
@@ -110,6 +111,11 @@ export interface MessageHides {
   user_id: string;
 }
 
+export interface MessageMentions {
+  message_id: string;
+  user_id: string;
+}
+
 export interface MessageReactions {
   emoji: string;
   message_id: string;
@@ -120,8 +126,10 @@ export interface MessageReactions {
 export interface Messages {
   chat_room_id: string;
   content: string | null;
+  edited_at: Timestamp | null;
   event: string | null;
   id: Generated<string>;
+  is_forwarded: Generated<boolean>;
   kind: Generated<string>;
   reply_to_id: string | null;
   sender_id: string;
@@ -239,6 +247,7 @@ export interface DB {
   invitations: Invitations;
   message_attachments: MessageAttachments;
   message_hides: MessageHides;
+  message_mentions: MessageMentions;
   message_reactions: MessageReactions;
   messages: Messages;
   notification_settings: NotificationSettings;

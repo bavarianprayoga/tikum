@@ -1,0 +1,52 @@
+info:
+  name: Pin message
+  type: http
+  seq: 11
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/pinned-message"
+  body:
+    type: json
+    data: |-
+      { "message_id": "{{chatMessageId}}" }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+    - expression: bru.getVar("pinnedMessageId")
+      operator: eq
+      value: "{{chatMessageId}}"
+  scripts:
+    - type: after-response
+      code: |-
+        // The pin shows on the room detail only.
+        const room = await bru.sendRequest({
+          method: "GET",
+          url: bru.interpolate("{{baseUrl}}/chats/{{chatRoomId}}"),
+          headers: { Authorization: "Bearer " + bru.getVar("accessToken") },
+        });
+        bru.setVar("pinnedMessageId", room.data.pinned_message.id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Pins a message: [`PUT /chats/{id}/pinned-message`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#put-chatsidpinned-message). Run **Send message** first. The pin replaces any earlier one; the post-response script reads it back as `pinned_message` from `GET /chats/{id}`. In a direct room there's no system line; in group and session chats a `message_pinned` line follows.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Pinned, or already the pinned message |
+  | 400 | `VALIDATION_FAILED` | `message_id` isn't a UUID |
+  | 403 | `NOT_HOST` | A session chat, and the caller isn't the host |
+  | 403 | `MESSAGE_NOT_ALLOWED` | Direct room and the caller blocked the other member |
+  | 403 | `MESSAGE_REQUEST_DECLINED` | The recipient declined this message request |
+  | 404 | `NOT_FOUND` | Not a member, or not a text message of this room, or unsent |
+  | 409 | `CHAT_ARCHIVED` | The session chat is archived |
