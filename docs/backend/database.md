@@ -150,6 +150,8 @@ A direct room per pair of users is unique, but no column carries the pair. The A
 
 PK (`chat_room_id`, `user_id`). `chat_room_id` FK on delete cascade. `is_muted` boolean not null default false. `joined_at` not null default now(). `last_read_at` timestamptz null.
 
+The member's own pin and archive ([chats.md § Pin and archive chats](api/chats.md#pin-and-archive-chats)): `pinned_at` timestamptz null and `archived_at` timestamptz null, with `check (pinned_at is null or archived_at is null)`: pinning unarchives and archiving unpins. No index: the pin limit counts the member's rooms through (`user_id`).
+
 Index: (`user_id`) for the chat list. The PK serves the RLS policy's lookup.
 
 ### `messages`

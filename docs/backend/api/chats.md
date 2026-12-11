@@ -4,7 +4,7 @@ Session chats, direct messages, group chats and message requests. Thesis: UC-08 
 
 Sending goes through the API. Receiving while the chat is open goes through Supabase Realtime ([realtime.md](../realtime.md)). Push for closed apps is sent by the API ([notifications.md](../notifications.md#chat-messages)).
 
-**Implementation status.** Rooms, message requests, members, messages with attachments (the `chat_media` upload purpose, signed URLs, `last_message.media_types`), replies, reactions, Delete for me, edits, forwarding, mentions, the pinned message, unsend with the deletion of its Storage objects, read, and push delivery (`chat-message-push`, [jobs.md](../jobs.md#chat-message-push)) are implemented in `api/src/chats/` ([architecture.md § Module layout](../architecture.md#module-layout)).
+**Implementation status.** Rooms, message requests, members, messages with attachments (the `chat_media` upload purpose, signed URLs, `last_message.media_types`), replies, reactions, Delete for me, edits, forwarding, mentions, the pinned message, unsend with the deletion of its Storage objects, read, search in a chat, opening a message in place, the room's media, pinning and archiving chats, and push delivery (`chat-message-push`, [jobs.md](../jobs.md#chat-message-push)) are implemented in `api/src/chats/` ([architecture.md § Module layout](../architecture.md#module-layout)).
 
 ## Room types and membership
 
@@ -14,7 +14,7 @@ Sending goes through the API. Receiving while the chat is open goes through Supa
 | `direct` | `POST /chats` with `type: direct` | The two users | Never archived. Sending is blocked by a block or a declined request. |
 | `group` | `POST /chats` with `type: group` | Creator plus friends; members can add their friends | Never archived |
 
-Only members can read or write a room. Every `/chats/{id}…` route answers `404 NOT_FOUND` unless the caller has a `chat_members` row. Archived rooms stay readable.
+Only members can read or write a room. Every `/chats/{id}…` route answers `404 NOT_FOUND` unless the caller has a `chat_members` row. Archived rooms stay readable. A member can also archive a room for themself ([§ Pin and archive chats](#pin-and-archive-chats)); that doesn't make it read-only.
 
 Every room records who started it in `chat_rooms.created_by`: the host for a session chat, the caller of `POST /chats` otherwise.
 
@@ -57,14 +57,14 @@ When both block each other, each is a blocker. A block also refuses starting a d
 
 | Param | Values | Contents |
 | --- | --- | --- |
-| `filter` | `active` (default) | Non-archived rooms, except incoming pending requests and declined requests. Includes the caller's own outgoing requests. |
-| | `archived` | Archived session chats ("Archived" section). |
+| `filter` | `active` (default) | Non-archived rooms, except incoming pending requests, declined requests and rooms the caller archived. Includes the caller's own outgoing requests. |
+| | `archived` | The "Archived" section: archived session chats, and the rooms the caller archived that would otherwise be in `active` ([§ Pin and archive chats](#pin-and-archive-chats)). |
 | | `requests` | Incoming pending message requests: `request_status = pending` and `created_by` isn't the caller. |
 | `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). |
 
-Sorted by the last message's `sent_at` descending, falling back to `created_at` for rooms without messages, then by room id descending. A direct room without any message is hidden from the member who didn't create it (a request only appears once it says something).
+Sorted by the last message's `sent_at` descending, falling back to `created_at` for rooms without messages, then by room id descending. In `active` only, the caller's pinned rooms come first, by `pinned_at` descending ([§ Pin and archive chats](#pin-and-archive-chats)). A direct room without any message is hidden from the member who didn't create it (a request only appears once it says something).
 
-The cursor is a keyset on that sort key, at its full microsecond precision, and the room id. It's only valid with the `filter` it came from (`400 VALIDATION_FAILED` on `cursor` otherwise). `limit`: default 20, maximum 50. One SQL statement per page.
+The cursor is a keyset on the caller's `pinned_at` (`active` only; an unpinned room sorts as pinned at `-infinity`), that sort key, both at their full microsecond precision, and the room id. It's only valid with the `filter` it came from (`400 VALIDATION_FAILED` on `cursor` otherwise). `limit`: default 20, maximum 50. One SQL statement per page.
 
 The `active` and `requests` predicates are the ones Me's `unread_chat_count` and `message_request_count` count with ([objects.md § Me](objects.md#me)), and ChatRoom's `unread_count` is the same rule as `unread_chat_count`'s: one definition in `api/src/chats/data/chat.query.ts` serves both.
 
@@ -117,12 +117,22 @@ Any combination of:
 | Field | Who | Rules |
 | --- | --- | --- |
 | `request_status` | The recipient of a pending request | `accepted` or `declined`. Delete on the Message requests screen is `declined`. After that the sender gets `403 MESSAGE_REQUEST_DECLINED` and the room leaves the recipient's lists. |
-| `is_muted` | Any member, for themself | Muted rooms send no push. They're still counted as unread. |
+| `is_muted` | Any member, for themself | Muted rooms send no push unless the message mentions the member ([§ Mentions](#mentions)). They're still counted as unread. |
 | `name` | Any member of a `group` | 1–50 characters. |
+| `is_pinned` | Any member, for themself, in their Messages | `true` pins the room, `false` unpins it ([§ Pin and archive chats](#pin-and-archive-chats)). |
+| `is_archived_for_me` | Any member, for themself, in their Messages | `true` archives the room for the caller, `false` unarchives it. `is_pinned` and `is_archived_for_me` both `true` is `400 VALIDATION_FAILED` on `is_archived_for_me`. |
 
-The room row is locked (`FOR UPDATE`) before any change. `request_status` on a room that never was a request, or by the request's sender, is `400 VALIDATION_FAILED` on `request_status`; on a request already accepted or declined it's `409 REQUEST_NOT_PENDING`. `name` outside a group is `400 VALIDATION_FAILED` on `name`.
+The room row is locked (`FOR UPDATE`) before any change. Checked in this order:
 
-**Responses:** `200` [ChatRoom](objects.md#chatroom) without `members`. `409 REQUEST_NOT_PENDING`, `400 VALIDATION_FAILED` for a field that doesn't apply to the room type.
+| Check | Error |
+| --- | --- |
+| `request_status` on a room that never was a request, or by the request's sender | `400 VALIDATION_FAILED` on `request_status` |
+| `request_status` on a request already accepted or declined | `409 REQUEST_NOT_PENDING` |
+| `name` outside a group | `400 VALIDATION_FAILED` on `name` |
+| `is_pinned` or `is_archived_for_me`, whatever its value, on a room outside the caller's Messages, read after the changes above | `400 VALIDATION_FAILED` on each of the two fields sent |
+| `is_pinned: true` with 3 other pinned rooms in the caller's `active` list | `409 PIN_LIMIT` |
+
+**Responses:** `200` [ChatRoom](objects.md#chatroom) without `members`. `409 REQUEST_NOT_PENDING`, `409 PIN_LIMIT`, `400 VALIDATION_FAILED` for a field that doesn't apply to the room.
 
 ## `POST /chats/{id}/members`
 
@@ -164,11 +174,52 @@ UC-08 steps 1–3. Archived rooms are readable.
 | --- | --- |
 | `before` | Message id. Returns older messages, newest first. Omit for the latest page. |
 | `after` | Message id. Returns newer messages, oldest first: catch-up after a Realtime event or a reconnect. |
-| `limit` | Default 30, maximum 100. |
+| `around` | Message id. Returns the messages around it, oldest first ([§ Open a message in place](#open-a-message-in-place)). |
+| `q` | 2–100 characters after trimming. Returns only the matches ([§ Search in a chat](#search-in-a-chat)). |
+| `limit` | Default 30, maximum 100. With `q`: default 20, maximum 50. |
 
-`before` and `after` are mutually exclusive (`400 VALIDATION_FAILED` on `after`). Order key: `(sent_at, id)`. Every message, system ones included, is inserted under the room's row lock with `sent_at` taken at the insert, so a message committed after the one passed as `after` always sorts after it. A cursor id that isn't a message of this room is `400 VALIDATION_FAILED` on its parameter. Unsent and system messages are included.
+`before` and `after` are mutually exclusive (`400 VALIDATION_FAILED` on `after`). Order key: `(sent_at, id)`. Every message, system ones included, is inserted under the room's row lock with `sent_at` taken at the insert, so a message committed after the one passed as `after` always sorts after it. A cursor id (`before`, `after` or `around`) that isn't a message of this room is `400 VALIDATION_FAILED` on its parameter. Unsent and system messages are included.
 
 **Responses:** `200 { "items": Message[], "next_cursor": string | null }`. `next_cursor` is the message id to pass to the same parameter for the next page.
+
+### Search in a chat
+
+Added, not in the thesis, like replies and reactions: finding an earlier message ("what time did we say?") is part of the messaging apps people already use. With `q`, the page holds only the room's text messages whose `content` contains `q`, case-insensitive (`ILIKE`, with `%`, `_` and `\` matching themselves). Unsent and system messages have no `content`, so they never match. Messages hidden from the caller are left out, as everywhere. Newest first; `q` pages with `before` (the matches older than that message), and `next_cursor` is the last item's id, as without `q`. `q` with `after` or `around` is `400 VALIDATION_FAILED` on `q`, and a `limit` over 50 with `q` is `400 VALIDATION_FAILED` on `limit`.
+
+There is no `pg_trgm` index on `messages.content`. A 2-character pattern has no trigrams, and "a pattern with no extractable trigrams will degenerate to a full-index scan" ([PostgreSQL: pg_trgm § Index Support](https://www.postgresql.org/docs/current/pgtrgm.html#PGTRGM-INDEX)); a GIN index also costs every insert and edit. The search reads the room through the `(chat_room_id, sent_at desc, id desc)` index, newest first, and stops after `limit + 1` matches.
+
+### Open a message in place
+
+Added, not in the thesis, with search: tapping a search result or a reply's quote opens the chat at that message. With `around`, the page holds up to `limit / 2` (rounded down) messages before it, the message, and up to `limit / 2` messages after it, oldest first, with the `limit` rules of the history. System and unsent messages are included and hidden ones left out, as in the history; when the message itself is hidden from the caller, it isn't in the page. `next_cursor` is `null`: the app pages on with `before` (the first item's id) and `after` (the last item's id). `around` with `before` or `after` is `400 VALIDATION_FAILED` on `around`. One SQL statement reads both sides.
+
+## `GET /chats/{id}/media`
+
+Added, not in the thesis, with search: chat info lists the room's photos and videos, as messaging apps do. Archived rooms are included.
+
+| Param | Notes |
+| --- | --- |
+| `cursor` | Opaque keyset over the last item's message `sent_at` (at its full microsecond precision), message id and attachment `position`. |
+| `limit` | Default 30, maximum 60. |
+
+Each item is one attachment: the newest message first (`sent_at` descending, then message id descending), and within a message the attachments in the order they were sent (`position` ascending). Unsent messages have no attachments left. Messages hidden from the caller are left out, which also covers a blocked sender's messages in a direct room ([§ Blocks](#blocks)). The page's URLs are signed in one batch, as in the history. `404 NOT_FOUND` for a non-member.
+
+```json
+{
+  "items": [
+    {
+      "message_id": "b7d0…",
+      "sent_at": "2026-11-14T10:05:00.000Z",
+      "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "is_friend": false },
+      "attachment": { "id": "0f3e…", "media_type": "photo", "file_path": "e4a2…/b7d0…/8c1d….jpg", "url": "…", "url_expires_at": "2026-11-14T11:05:00.000Z", "thumbnail_path": null, "thumbnail_url": null, "duration_seconds": null, "width": 1600, "height": 1200 }
+    }
+  ],
+  "next_cursor": "…"
+}
+```
+
+`attachment` is the object of [Message](objects.md#message) `attachments`, with its signed URLs.
+
+**Responses:** `200 { "items": { "message_id": uuid, "sent_at": timestamp, "sender": ProfileSummary, "attachment": Attachment }[], "next_cursor": string | null }`. `400 VALIDATION_FAILED`, `404 NOT_FOUND`.
 
 ## `POST /chats/{id}/messages`
 
@@ -301,7 +352,7 @@ The app forwards a text message by sending its text as a new message to each cha
 
 In group and session chats a message can mention members. The app puts "@Bima" in the text and Bima's user id in `mentions` ([`POST /chats/{id}/messages`](#post-chatsidmessages)): up to 20 distinct ids, each a member of the room other than the sender, checked under the room's row lock. A direct room takes none. Anything else is `400 VALIDATION_FAILED` on `mentions`. They're stored in `message_mentions` ([database.md](../database.md#message_mentions)), and the [Message](objects.md#message) lists them in `mentions`, so the app can highlight "@Bima" and open Bima's profile on a tap. An edit keeps the mentions as sent.
 
-A mention lets the push through a muted room ([notifications.md § Chat messages](../notifications.md#chat-messages)). The other push rules still apply: nothing with `messages` push off, to a member who blocked the sender, or to one who has read the room.
+A mention lets the push through a muted room, and through a room the member archived ([notifications.md § Chat messages](../notifications.md#chat-messages)). The other push rules still apply: nothing with `messages` push off, to a member who blocked the sender, or to one who has read the room.
 
 ## Pinned message
 
@@ -331,6 +382,17 @@ Checked in this order, under the room's row lock:
 Removes the pin. `404 NOT_FOUND` for a non-member, `403 NOT_HOST` for a session chat member who isn't the host, `409 CHAT_ARCHIVED` in an archived room. A removal touches `chat_room_changes`. No system message.
 
 **Responses:** `204`, also without a pin.
+
+## Pin and archive chats
+
+Added, not in the thesis, like replies and reactions: each member keeps their own Messages in order, as on WhatsApp ([WhatsApp: How to archive or unarchive individual or group chats](https://faq.whatsapp.com/1426887324388733)). Both are per member (`chat_members.pinned_at`, `chat_members.archived_at`), set through [`PATCH /chats/{id}`](#patch-chatsid) with `is_pinned` and `is_archived_for_me`. `is_archived_for_me` is named apart from `is_archived`, the read-only state of a cancelled or rescheduled session's chat.
+
+Only the rooms of the caller's Messages take them, archived by the caller or not: the rooms of `filter=active` regardless of the caller's own archive. Incoming pending requests, declined requests, archived session chats and a direct room hidden from the caller for having no message answer `400 VALIDATION_FAILED` on the field sent, for either value.
+
+- **Pin:** `is_pinned: true` sets `pinned_at = now()`, or keeps the time of an earlier pin, and unarchives the room. `false` clears it. Pinned rooms sit on top of `GET /chats?filter=active`, the latest pin first. At most 3 rooms are pinned, counting only the caller's other pinned rooms that are in their `active` list now (`409 PIN_LIMIT`). A pinned room that leaves the list (its session is cancelled or rescheduled, the request is declined) can't be unpinned from the list, so it doesn't keep a slot; ChatRoom's `is_pinned` is `false` for it ([objects.md § ChatRoom](objects.md#chatroom)).
+- **Archive:** `is_archived_for_me: true` sets `archived_at = now()`, or keeps an earlier one, and unpins the room. `false` clears it. The room moves from `active` to `archived` for the caller only, and leaves Me's `unread_chat_count`. A new message leaves it archived, as WhatsApp's default does. An archived room is treated like a muted one: no push unless the message mentions the member ([notifications.md § Chat messages](../notifications.md#chat-messages)). WhatsApp also lets a reply to the member's message through; muting has no such exception here, so archiving has none either.
+
+`check (pinned_at is null or archived_at is null)` keeps a room from being both ([database.md § chat_members](../database.md#chat_members)). The room lock doesn't serialise pins of two different rooms by the same member, so pinning also takes a transaction-level advisory lock on the caller (`pg_advisory_xact_lock(hashtextextended('chat_pins:' || user_id, 0))`) after the room lock and before counting the pins: two concurrent pins can't both take the third slot.
 
 ## `POST /chats/{id}/read`
 

@@ -1,7 +1,7 @@
 info:
   name: Send message with a mention
   type: http
-  seq: 14
+  seq: 19
 
 http:
   method: POST

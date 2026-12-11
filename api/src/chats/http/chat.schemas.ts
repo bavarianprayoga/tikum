@@ -5,7 +5,11 @@ import {
   limitSchema,
 } from '../../common/pagination.js';
 import { MAX_MENTIONS, REACTION_EMOJIS } from '../domain/message.js';
-import { chatRoomSchema, messageSchema } from './chat.presenter.js';
+import {
+  chatRoomSchema,
+  mediaItemSchema,
+  messageSchema,
+} from './chat.presenter.js';
 
 // docs/backend/api/chats.md. Request schemas are strict
 // (conventions.md § Requests).
@@ -32,6 +36,7 @@ export const listChatsQuerySchema = z
     cursor: cursorSchema(
       z.tuple([
         z.enum(['active', 'archived', 'requests']),
+        z.iso.datetime().nullable(),
         z.iso.datetime(),
         z.uuid(),
       ]),
@@ -57,29 +62,46 @@ export const createChatSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-/** `PATCH /chats/{id}`: any combination. */
-export const updateChatSchema = z.strictObject({
-  request_status: z.enum(['accepted', 'declined']).optional(),
-  is_muted: z.boolean().optional(),
-  name: groupName.optional(),
-});
+/** `PATCH /chats/{id}`: any combination, but pinning and archiving not both. */
+export const updateChatSchema = z
+  .strictObject({
+    request_status: z.enum(['accepted', 'declined']).optional(),
+    is_muted: z.boolean().optional(),
+    name: groupName.optional(),
+    is_pinned: z.boolean().optional(),
+    is_archived_for_me: z.boolean().optional(),
+  })
+  .superRefine((body, ctx) => {
+    if (body.is_pinned && body.is_archived_for_me)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['is_archived_for_me'],
+        message: "A chat can't be pinned and archived",
+      });
+  });
 
 /** `POST /chats/{id}/members`. */
 export const addMembersSchema = z.strictObject({
   user_ids: userIds('user_ids'),
 });
 
-/** `GET /chats/{id}/messages`: `before` or `after`, not both. */
+/**
+ * `GET /chats/{id}/messages`: at most one of `before`, `after` and
+ * `around`. `q` searches, with `before` only; its `limit` is 20 by
+ * default, at most 50, else 30 and 100.
+ */
 export const listMessagesQuerySchema = z
   .strictObject({
     before: z.uuid().optional(),
     after: z.uuid().optional(),
+    around: z.uuid().optional(),
+    q: z.string().trim().min(2).max(100).optional(),
     limit: z
       .string()
       .trim()
       .min(1)
       .pipe(z.coerce.number<string>().int().min(1).max(100))
-      .default(30),
+      .optional(),
   })
   .superRefine((query, ctx) => {
     if (query.before && query.after)
@@ -88,7 +110,45 @@ export const listMessagesQuerySchema = z
         path: ['after'],
         message: 'before and after are mutually exclusive',
       });
-  });
+    if (query.q !== undefined && (query.after || query.around))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['q'],
+        message: 'q pages with before only',
+      });
+    if (query.around && (query.before || query.after))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['around'],
+        message: 'around is not combined with before or after',
+      });
+    if (query.q !== undefined && query.limit !== undefined && query.limit > 50)
+      ctx.addIssue({
+        code: 'too_big',
+        origin: 'number',
+        maximum: 50,
+        inclusive: true,
+        path: ['limit'],
+        message: 'limit is at most 50 with q',
+      });
+  })
+  .transform((query) => ({
+    ...query,
+    limit: query.limit ?? (query.q === undefined ? 30 : 20),
+  }));
+
+/** `GET /chats/{id}/media`: limit default 30, at most 60. */
+export const listMediaQuerySchema = z.strictObject({
+  cursor: cursorSchema(
+    z.tuple([z.iso.datetime(), z.uuid(), z.int().min(0)]),
+  ).optional(),
+  limit: z
+    .string()
+    .trim()
+    .min(1)
+    .pipe(z.coerce.number<string>().int().min(1).max(60))
+    .default(30),
+});
 
 /**
  * `POST /chats/{id}/messages`. The content length, the number of
@@ -147,11 +207,15 @@ export const listChatsResponseSchema = cursorPageSchema(chatRoomSchema);
 /** `GET /chats/{id}/messages`. */
 export const listMessagesResponseSchema = cursorPageSchema(messageSchema);
 
+/** `GET /chats/{id}/media`. */
+export const listMediaResponseSchema = cursorPageSchema(mediaItemSchema);
+
 export type ListChatsQuery = z.infer<typeof listChatsQuerySchema>;
 export type CreateChatBody = z.infer<typeof createChatSchema>;
 export type UpdateChatBody = z.infer<typeof updateChatSchema>;
 export type AddMembersBody = z.infer<typeof addMembersSchema>;
 export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
+export type ListMediaQuery = z.infer<typeof listMediaQuerySchema>;
 export type SendMessageBody = z.infer<typeof sendMessageSchema>;
 export type ReactBody = z.infer<typeof reactSchema>;
 export type EditMessageBody = z.infer<typeof editMessageSchema>;

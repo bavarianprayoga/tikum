@@ -36,10 +36,12 @@ export interface Categories {
 }
 
 export interface ChatMembers {
+  archived_at: Timestamp | null;
   chat_room_id: string;
   is_muted: Generated<boolean>;
   joined_at: Generated<Timestamp>;
   last_read_at: Timestamp | null;
+  pinned_at: Timestamp | null;
   user_id: string;
 }
 

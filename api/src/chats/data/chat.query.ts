@@ -7,15 +7,25 @@ import {
   isFriend,
   sessionSummary,
 } from '../../sessions/data/session.query.js';
+import { escapeLike } from '../../users/data/user.query.js';
 
 export type ChatsFilter = 'active' | 'archived' | 'requests';
 
 /**
- * The filter, the last item's sort key and its room id (keyset
- * pagination). The sort key is the last message's `sent_at`, else the
- * room's `created_at`.
+ * The filter, the last item's pin key, its sort key and its room id (keyset
+ * pagination). The pin key is the caller's `pinned_at` in the `active` list,
+ * `null` when not pinned and in the other lists. The sort key is the last
+ * message's `sent_at`, else the room's `created_at`.
  */
-export type ChatsCursor = [filter: ChatsFilter, key: string, id: string];
+export type ChatsCursor = [
+  filter: ChatsFilter,
+  pin: string | null,
+  key: string,
+  id: string,
+];
+
+/** `GET /chats/{id}/media`: the last item's `sent_at`, message id and attachment position. */
+export type MediaCursor = [key: string, messageId: string, position: number];
 
 // The lists of GET /chats and the counts of Me share these predicates
 // (objects.md § Me, `unread_chat_count` and `message_request_count`). They
@@ -30,24 +40,36 @@ function hasMessage(viewerId: string) {
 }
 
 /**
+ * `true` when room `r` is one of the viewer's Messages, archived by them or
+ * not: not an archived session chat, not a declined request, not an incoming
+ * pending request, and not a direct room without messages that someone else
+ * started (a request only appears once it says something). Pinning and
+ * archiving a chat take these rooms only (chats.md § Pin and archive chats).
+ */
+export function inMessages(viewerId: string) {
+  return sql<boolean>`(
+    not r.is_archived
+    and r.request_status is distinct from 'declined'
+    and (r.request_status is distinct from 'pending' or r.created_by = ${viewerId}::uuid)
+    and (r.type <> 'direct' or r.created_by = ${viewerId}::uuid or ${hasMessage(viewerId)})
+  )`;
+}
+
+/**
  * `true` when room `r` is in the viewer's `filter` list of GET /chats:
- * - `active`: not archived, not a declined request, not an incoming pending
- *   request, and not a direct room without messages that someone else
- *   started (a request only appears once it says something);
- * - `archived`: archived session chats;
+ * - `active`: `inMessages` and not archived by the viewer;
+ * - `archived`: archived session chats, and the rooms of `inMessages` the
+ *   viewer archived;
  * - `requests`: incoming pending requests with at least one message.
  */
 export function listedIn(filter: ChatsFilter, viewerId: string) {
   switch (filter) {
     case 'active':
-      return sql<boolean>`(
-        not r.is_archived
-        and r.request_status is distinct from 'declined'
-        and (r.request_status is distinct from 'pending' or r.created_by = ${viewerId}::uuid)
-        and (r.type <> 'direct' or r.created_by = ${viewerId}::uuid or ${hasMessage(viewerId)})
-      )`;
+      return sql<boolean>`(${inMessages(viewerId)} and m.archived_at is null)`;
     case 'archived':
-      return sql<boolean>`r.is_archived`;
+      return sql<boolean>`(
+        r.is_archived or (m.archived_at is not null and ${inMessages(viewerId)})
+      )`;
     case 'requests':
       return sql<boolean>`(
         r.request_status = 'pending'
@@ -86,7 +108,7 @@ export function hasUnread(viewerId: string) {
  * `true` unless message `alias` is hidden from the viewer (`message_hides`):
  * they deleted it for themselves, or it came from someone they blocked.
  */
-function notHiddenFrom(alias: 'msg' | 't' | 'p', viewerId: string) {
+function notHiddenFrom(alias: 'msg' | 't' | 'p' | 'side', viewerId: string) {
   return sql<boolean>`not exists (
     select 1 from message_hides h
     where h.message_id = ${sql.ref(`${alias}.id`)} and h.user_id = ${viewerId}::uuid
@@ -118,7 +140,8 @@ export class ChatQuery {
   /**
    * `GET /chats`: `limit + 1` rooms of the list from after `cursor`, by the
    * last message's `sent_at` (else the room's `created_at`), newest first,
-   * then id.
+   * then id. In `active`, the caller's pinned rooms come first, the latest
+   * pin first: unpinned rooms sort as pinned at `-infinity`.
    */
   list(
     db: Executor,
@@ -126,14 +149,23 @@ export class ChatQuery {
     filter: ChatsFilter,
     page: { cursor: ChatsCursor | undefined; limit: number },
   ) {
-    let query = this.select(db, viewerId)
-      .where(listedIn(filter, viewerId))
+    let query = this.select(db, viewerId).where(listedIn(filter, viewerId));
+    if (filter === 'active')
+      query = query.orderBy(
+        sql`coalesce(m.pinned_at, '-infinity'::timestamptz)`,
+        'desc',
+      );
+    query = query
       .orderBy(sql`coalesce(lm.sent_at, r.created_at)`, 'desc')
       .orderBy('r.id', 'desc');
-    if (page.cursor)
+    if (page.cursor) {
+      const [, pin, key, id] = page.cursor;
       query = query.where(
-        sql<boolean>`(coalesce(lm.sent_at, r.created_at), r.id) < (${page.cursor[1]}::timestamptz, ${page.cursor[2]}::uuid)`,
+        filter === 'active'
+          ? sql<boolean>`(coalesce(m.pinned_at, '-infinity'::timestamptz), coalesce(lm.sent_at, r.created_at), r.id) < (coalesce(${pin}::timestamptz, '-infinity'::timestamptz), ${key}::timestamptz, ${id}::uuid)`
+          : sql<boolean>`(coalesce(lm.sent_at, r.created_at), r.id) < (${key}::timestamptz, ${id}::uuid)`,
       );
+    }
     return query.limit(page.limit + 1).execute();
   }
 
@@ -229,13 +261,16 @@ export class ChatQuery {
   /**
    * `GET /chats/{id}/messages`: `limit + 1` messages of the room, system and
    * unsent ones included, on the `(sent_at, id)` key. Before the cursor
-   * message (or the latest) newest first; after it oldest first.
+   * message (or the latest) newest first; after it oldest first. With `q`,
+   * only messages whose `content` contains it, case-insensitive: the room's
+   * `(chat_room_id, sent_at desc, id desc)` index reads it newest first and
+   * stops after `limit + 1` matches (chats.md § Search in a chat).
    */
   messages(
     db: Executor,
     viewerId: string,
     roomId: string,
-    page: { before?: string; after?: string; limit: number },
+    page: { before?: string; after?: string; q?: string; limit: number },
   ) {
     const direction = page.after ? 'asc' : 'desc';
     let query = this.selectMessages(db, viewerId)
@@ -243,6 +278,8 @@ export class ChatQuery {
       .where(notHiddenFrom('msg', viewerId))
       .orderBy('msg.sent_at', direction)
       .orderBy('msg.id', direction);
+    if (page.q !== undefined)
+      query = query.where('msg.content', 'ilike', `%${escapeLike(page.q)}%`);
     if (page.before)
       query = query.where(
         sql<boolean>`(msg.sent_at, msg.id) < (select c.sent_at, c.id from messages c where c.id = ${page.before}::uuid)`,
@@ -251,6 +288,99 @@ export class ChatQuery {
       query = query.where(
         sql<boolean>`(msg.sent_at, msg.id) > (select c.sent_at, c.id from messages c where c.id = ${page.after}::uuid)`,
       );
+    return query.limit(page.limit + 1).execute();
+  }
+
+  /**
+   * `GET /chats/{id}/messages?around=`: up to `half` messages of the room
+   * before message `around`, the message, and up to `half` after it, oldest
+   * first. Hidden messages are left out, the anchor too.
+   */
+  around(
+    db: Executor,
+    viewerId: string,
+    roomId: string,
+    page: { around: string; half: number },
+  ) {
+    const side = (op: '<' | '>', direction: 'asc' | 'desc') =>
+      db
+        .selectFrom('messages as side')
+        .select('side.id')
+        .where('side.chat_room_id', '=', roomId)
+        .where(notHiddenFrom('side', viewerId))
+        .where(
+          sql<boolean>`(side.sent_at, side.id) ${sql.raw(op)} (select c.sent_at, c.id from messages c where c.id = ${page.around}::uuid)`,
+        )
+        .orderBy('side.sent_at', direction)
+        .orderBy('side.id', direction)
+        .limit(page.half);
+    return this.selectMessages(db, viewerId)
+      .where('msg.chat_room_id', '=', roomId)
+      .where(notHiddenFrom('msg', viewerId))
+      .where((eb) =>
+        eb.or([
+          eb('msg.id', '=', page.around),
+          eb('msg.id', 'in', side('<', 'desc')),
+          eb('msg.id', 'in', side('>', 'asc')),
+        ]),
+      )
+      .orderBy('msg.sent_at')
+      .orderBy('msg.id')
+      .execute();
+  }
+
+  /**
+   * `GET /chats/{id}/media`: `limit + 1` attachments of the room's messages
+   * that aren't hidden from the viewer, the newest message first, then
+   * message id, each message's in `position` order, from after `cursor`.
+   */
+  media(
+    db: Executor,
+    viewerId: string,
+    roomId: string,
+    page: { cursor: MediaCursor | undefined; limit: number },
+  ) {
+    let query = db
+      .selectFrom('message_attachments as a')
+      .innerJoin('messages as msg', 'msg.id', 'a.message_id')
+      .select((eb) => [
+        'msg.id as message_id',
+        'msg.sent_at',
+        jsonObjectFrom(
+          eb
+            .selectFrom('profiles as u')
+            .select(profileSummary(viewerId))
+            .whereRef('u.id', '=', 'msg.sender_id'),
+        )
+          .$notNull()
+          .as('sender'),
+        'a.id',
+        'a.media_type',
+        'a.file_path',
+        'a.thumbnail_path',
+        'a.duration_seconds',
+        'a.width',
+        'a.height',
+        'a.position',
+        // Cursor key with the column's full microsecond precision.
+        sql<string>`to_char(msg.sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
+          'sort_key',
+        ),
+      ])
+      .where('msg.chat_room_id', '=', roomId)
+      .where(notHiddenFrom('msg', viewerId))
+      .orderBy('msg.sent_at', 'desc')
+      .orderBy('msg.id', 'desc')
+      .orderBy('a.position');
+    if (page.cursor) {
+      const [key, messageId, position] = page.cursor;
+      query = query.where(
+        sql<boolean>`(
+          (msg.sent_at, msg.id) < (${key}::timestamptz, ${messageId}::uuid)
+          or ((msg.sent_at, msg.id) = (${key}::timestamptz, ${messageId}::uuid) and a.position > ${position})
+        )`,
+      );
+    }
     return query.limit(page.limit + 1).execute();
   }
 
@@ -311,6 +441,12 @@ export class ChatQuery {
         'r.created_by',
         'r.created_at',
         'm.is_muted',
+        // A pin shows only while the room is in the active list, so one
+        // that left it (a cancelled session, a declined request) never does.
+        sql<boolean>`(m.pinned_at is not null and ${listedIn('active', viewerId)})`.as(
+          'is_pinned',
+        ),
+        sql<boolean>`m.archived_at is not null`.as('is_archived_for_me'),
         'lm.id as last_message_id',
         'lm.sender_id as last_message_sender_id',
         'lm.event as last_message_event',
@@ -320,7 +456,12 @@ export class ChatQuery {
         'lm.media_types as last_message_media_types',
         'lm.sender_name as last_message_sender_name',
         'lm.subject_name as last_message_subject_name',
-        // Cursor key with the columns' full microsecond precision.
+        // Cursor keys with the columns' full microsecond precision.
+        sql<
+          string | null
+        >`to_char(m.pinned_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
+          'pin_key',
+        ),
         sql<string>`to_char(coalesce(lm.sent_at, r.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
           'sort_key',
         ),
@@ -475,3 +616,4 @@ export type ChatRoomDetailView = NonNullable<
   Awaited<ReturnType<ChatQuery['find']>>
 >;
 export type MessageView = Awaited<ReturnType<ChatQuery['message']>>;
+export type MediaView = Awaited<ReturnType<ChatQuery['media']>>[number];

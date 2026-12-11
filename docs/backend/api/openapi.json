@@ -4101,6 +4101,12 @@
                     "is_muted": {
                       "type": "boolean"
                     },
+                    "is_pinned": {
+                      "type": "boolean"
+                    },
+                    "is_archived_for_me": {
+                      "type": "boolean"
+                    },
                     "unread_count": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -4264,6 +4270,8 @@
                     "is_incoming_request",
                     "is_archived",
                     "is_muted",
+                    "is_pinned",
+                    "is_archived_for_me",
                     "unread_count",
                     "last_message",
                     "created_at",
@@ -4316,6 +4324,12 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 50
+                  },
+                  "is_pinned": {
+                    "type": "boolean"
+                  },
+                  "is_archived_for_me": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
@@ -4451,6 +4465,12 @@
                     "is_muted": {
                       "type": "boolean"
                     },
+                    "is_pinned": {
+                      "type": "boolean"
+                    },
+                    "is_archived_for_me": {
+                      "type": "boolean"
+                    },
                     "unread_count": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -4614,6 +4634,8 @@
                     "is_incoming_request",
                     "is_archived",
                     "is_muted",
+                    "is_pinned",
+                    "is_archived_for_me",
                     "unread_count",
                     "last_message",
                     "created_at",
@@ -4667,11 +4689,30 @@
             }
           },
           {
+            "name": "around",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100
+            }
+          },
+          {
             "name": "limit",
             "required": false,
             "in": "query",
             "schema": {
-              "default": 30,
               "type": "string",
               "minLength": 1
             }
@@ -4828,6 +4869,162 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Chats"
+        ]
+      }
+    },
+    "/v1/chats/{id}/media": {
+      "get": {
+        "operationId": "ChatsController_listMedia",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 30,
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "message_id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "sent_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                          },
+                          "sender": {
+                            "$ref": "#/components/schemas/ProfileSummary"
+                          },
+                          "attachment": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "media_type": {
+                                "type": "string",
+                                "enum": [
+                                  "photo",
+                                  "video"
+                                ]
+                              },
+                              "file_path": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "url_expires_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                              },
+                              "thumbnail_path": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "thumbnail_url": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "duration_seconds": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "width": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "height": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "media_type",
+                              "file_path",
+                              "url",
+                              "url_expires_at",
+                              "thumbnail_path",
+                              "thumbnail_url",
+                              "duration_seconds",
+                              "width",
+                              "height"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "message_id",
+                          "sent_at",
+                          "sender",
+                          "attachment"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "next_cursor": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -6336,6 +6533,12 @@
           "is_muted": {
             "type": "boolean"
           },
+          "is_pinned": {
+            "type": "boolean"
+          },
+          "is_archived_for_me": {
+            "type": "boolean"
+          },
           "unread_count": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -6424,6 +6627,8 @@
           "is_incoming_request",
           "is_archived",
           "is_muted",
+          "is_pinned",
+          "is_archived_for_me",
           "unread_count",
           "last_message",
           "created_at"

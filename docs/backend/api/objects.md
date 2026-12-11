@@ -116,7 +116,7 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
 | `attended_count` / `attendance_recorded_count` | integer | *Computed.* Attendance record shown as "attended 12 of 13": participations (not as host) in sessions that went ahead (`confirmed` or `finished`) where `attended = true` / where `attended is not null`. A leave after the deadline is an absence (`attended = false`, [participation.md § POST /sessions/{id}/leave](participation.md#post-sessionsidleave)); it doesn't count when the session is then cancelled or rescheduled. |
 | `friends_count` | integer | *Computed.* |
 | `unread_notification_count` | integer | *Computed.* Home tab dot and the bell badge. Unread notifications the feed shows: those from an actor blocked either way don't count ([notifications.md § GET /notifications](notifications.md#get-notifications)). |
-| `unread_chat_count` | integer | *Computed.* Rooms in Social → Messages (`GET /chats?filter=active`: the caller is a member, not archived, `request_status` not `declined`, not an incoming pending request) with at least one `text` message from another member sent after the caller's `last_read_at` (any, when it's `null`). Muted rooms count. |
+| `unread_chat_count` | integer | *Computed.* Rooms in Social → Messages (`GET /chats?filter=active`: the caller is a member, not archived, not archived by the caller, `request_status` not `declined`, not an incoming pending request) with at least one `text` message from another member sent after the caller's `last_read_at` (any, when it's `null`). Muted rooms count; rooms the caller archived don't ([chats.md § Pin and archive chats](chats.md#pin-and-archive-chats)). |
 | `message_request_count` | integer | *Computed.* Pending incoming message requests (the count on the Message requests row): rooms the caller is a member of with `request_status = pending`, `created_by` not the caller, and at least one message. |
 
 ## Profile
@@ -370,6 +370,8 @@ Tables `chat_rooms` and the caller's `chat_members` row.
   "is_incoming_request": true,
   "is_archived": false,
   "is_muted": false,
+  "is_pinned": false,
+  "is_archived_for_me": false,
   "unread_count": 1,
   "last_message": {
     "id": "b7d0…",
@@ -398,6 +400,8 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `is_incoming_request` | boolean | *Computed.* `request_status = pending` and `created_by` (the user who started the room) isn't the caller. The room is listed under Requests. |
 | `is_archived` | boolean | Read-only. Session chats of cancelled or rescheduled sessions. |
 | `is_muted` | boolean | The caller's `chat_members.is_muted`. |
+| `is_pinned` | boolean | *Computed.* The caller pinned the room (`chat_members.pinned_at`) and it is in their `active` list, so a pin of a room that left the list (a cancelled session, a declined request) never shows ([chats.md § Pin and archive chats](chats.md#pin-and-archive-chats)). |
+| `is_archived_for_me` | boolean | *Computed.* The caller archived the room for themself (`chat_members.archived_at`). Not to be confused with `is_archived`. |
 | `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`, all of them when it's `null`. System messages don't count; unsent text messages do. |
 | `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `sender_name` and `subject_name` are the `profiles.name` of the sender and of the subject (the added person of `member_added`), so the Inbox can write "Bima joined the session"; `null` when there is none or the profile is gone. `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". |
 

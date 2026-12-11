@@ -1,0 +1,45 @@
+info:
+  name: Pin chat
+  type: http
+  seq: 11
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/chats/{{chatRoomId}}"
+  body:
+    type: json
+    data: |-
+      { "is_pinned": true }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.id
+      operator: eq
+      value: "{{chatRoomId}}"
+    - expression: res.body.is_pinned
+      operator: eq
+      value: "true"
+    - expression: res.body.is_archived_for_me
+      operator: eq
+      value: "false"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Pins the room on top of the caller's Messages: [`PATCH /chats/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#pin-and-archive-chats) with `is_pinned`, response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom). Run **Start direct chat** first. Pinning again keeps the pin's time; pinning an archived room unarchives it; `false` unpins. **Archive chat** runs next and unpins the room, so repeated runs never reach the limit.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The room, `is_pinned: true` |
+  | 400 | `VALIDATION_FAILED` | Not a room of the caller's Messages (an incoming or declined request, an archived session chat), or `is_archived_for_me: true` in the same request |
+  | 404 | `NOT_FOUND` | Not a member of the room |
+  | 409 | `PIN_LIMIT` | 3 other rooms of the caller's active list are pinned |

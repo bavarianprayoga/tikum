@@ -226,9 +226,9 @@ export class MessageRepository {
   /**
    * The device tokens of the message's recipients (notifications.md § Chat
    * messages): the room's members other than the sender who have `messages`
-   * push on, haven't muted the room (unless it mentions them) or blocked
-   * the sender, and haven't read the room up to the message (`last_read_at
-   * < sent_at`).
+   * push on, haven't muted or archived the room (unless it mentions them)
+   * or blocked the sender, and haven't read the room up to the message
+   * (`last_read_at < sent_at`).
    */
   async pushTokens(db: Executor, id: string): Promise<string[]> {
     const rows = await db
@@ -244,10 +244,14 @@ export class MessageRepository {
       .select('t.token')
       .where('m.id', '=', id)
       .whereRef('cm.user_id', '<>', 'm.sender_id')
-      // A mention gets through a muted room (chats.md § Mentions).
+      // A mention gets through a muted or archived room (chats.md §
+      // Mentions).
       .where((eb) =>
         eb.or([
-          eb('cm.is_muted', '=', false),
+          eb.and([
+            eb('cm.is_muted', '=', false),
+            eb('cm.archived_at', 'is', null),
+          ]),
           eb.exists(
             eb
               .selectFrom('message_mentions as mm')

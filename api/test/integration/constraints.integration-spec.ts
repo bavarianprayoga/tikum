@@ -176,6 +176,29 @@ describe('schema constraints', () => {
       }));
   });
 
+  it('rejects a chat member row both pinned and archived', () =>
+    rolledBack(async (trx) => {
+      const user_id = await createUser(trx, 'raka');
+      const { id } = await trx
+        .insertInto('chat_rooms')
+        .values({ type: 'group', name: 'Sunmori crew', created_by: user_id })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await expect(
+        trx
+          .insertInto('chat_members')
+          .values({
+            chat_room_id: id,
+            user_id,
+            pinned_at: sql`now()`,
+            archived_at: sql`now()`,
+          })
+          .execute(),
+      ).rejects.toMatchObject({
+        constraint: 'chat_members_pinned_or_archived_check',
+      });
+    }));
+
   describe('system messages', () => {
     /** A group room by Bima with Sari as the second person; returns the ids. */
     async function groupRoom(trx: Transaction<Database>) {

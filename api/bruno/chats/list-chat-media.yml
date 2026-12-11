@@ -1,0 +1,49 @@
+info:
+  name: List chat media
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/media?limit=30"
+  params:
+    - name: limit
+      value: "30"
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items.length
+      operator: eq
+      value: "1"
+    - expression: res.body.items[0].message_id
+      operator: eq
+      value: "{{chatMessageId}}"
+    - expression: res.body.items[0].attachment.file_path
+      operator: eq
+      value: "{{chatPhotoPath}}"
+    - expression: res.body.items[0].attachment.url
+      operator: contains
+      value: "/storage/v1/object/sign/chat-media/{{chatPhotoPath}}?token="
+    - expression: res.body.next_cursor
+      operator: isNull
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The room's photos and videos for chat info: [`GET /chats/{id}/media`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#get-chatsidmedia). Run **Send message** first: its photo is the only item. One item per attachment (`message_id`, `sent_at`, `sender`, `attachment` with signed URLs), the newest message first and each message's attachments in the order sent. Messages hidden from the caller are left out; archived rooms are included. `cursor` is opaque; `limit` defaults to 30, at most 60.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | `{ items, next_cursor }` |
+  | 400 | `VALIDATION_FAILED` | A bad `cursor`, or `limit` outside 1–60 |
+  | 404 | `NOT_FOUND` | Not a member of the room |

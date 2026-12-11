@@ -30,6 +30,8 @@ import {
   type ChatRoomView,
   type ChatsCursor,
   type ChatsFilter,
+  type MediaCursor,
+  type MediaView,
   type MessageView,
 } from './data/chat.query.js';
 import { MessageRepository } from './data/message.repository.js';
@@ -53,6 +55,17 @@ export interface ChatPatch {
   requestStatus?: 'accepted' | 'declined';
   isMuted?: boolean;
   name?: string;
+  isPinned?: boolean;
+  isArchivedForMe?: boolean;
+}
+
+/** `GET /chats/{id}/messages`: at most one of `before`, `after` and `around`; `q` not with `after` or `around`. */
+export interface MessagesPage {
+  before?: string;
+  after?: string;
+  around?: string;
+  q?: string;
+  limit: number;
 }
 
 /**
@@ -90,6 +103,7 @@ export class ChatsService implements OnApplicationBootstrap {
     const rows = await this.query.list(this.db, viewerId, filter, page);
     return paginate(rows, page.limit, (row): ChatsCursor => [
       filter,
+      filter === 'active' ? row.pin_key : null,
       row.sort_key,
       row.id,
     ]);
@@ -113,7 +127,12 @@ export class ChatsService implements OnApplicationBootstrap {
       : this.createGroup(callerId, chat.name, chat.memberIds);
   }
 
-  /** `PATCH /chats/{id}`: request decision, mute and group name, under the room lock. */
+  /**
+   * `PATCH /chats/{id}`: request decision, mute, group name, and the
+   * caller's pin and archive, under the room lock. Pin and archive are
+   * checked last, against the room as this request leaves it; pinning
+   * takes the caller's pin lock before counting their pins.
+   */
   update(
     callerId: string,
     id: string,
@@ -126,6 +145,14 @@ export class ChatsService implements OnApplicationBootstrap {
       if (patch.name !== undefined) room.rename(patch.name);
       if (patch.isMuted !== undefined) member.mute(patch.isMuted);
       await this.rooms.update(trx, room);
+      if (patch.isPinned !== undefined || patch.isArchivedForMe !== undefined) {
+        if (patch.isPinned) await this.rooms.lockPins(trx, callerId);
+        member.organize(
+          { isPinned: patch.isPinned, isArchivedForMe: patch.isArchivedForMe },
+          await this.rooms.organization(trx, id, callerId),
+          new Date(),
+        );
+      }
       await this.rooms.updateMember(trx, member);
       return this.view(trx, callerId, id);
     });
@@ -183,13 +210,15 @@ export class ChatsService implements OnApplicationBootstrap {
 
   /**
    * `GET /chats/{id}/messages`: one page before or after a message of the
-   * room, else the latest. `next_cursor` is the last item's id. `media`
-   * signs the page's attachments.
+   * room, else the latest, optionally only the matches of `q`; or the
+   * messages around one, oldest first, without `next_cursor`. Otherwise
+   * `next_cursor` is the last item's id. `media` signs the page's
+   * attachments.
    */
   async listMessages(
     viewerId: string,
     roomId: string,
-    page: { before?: string; after?: string; limit: number },
+    page: MessagesPage,
   ): Promise<{
     items: MessageView[];
     nextCursor: string | null;
@@ -197,25 +226,65 @@ export class ChatsService implements OnApplicationBootstrap {
   }> {
     if (!(await this.rooms.isMember(this.db, roomId, viewerId)))
       throw new ChatNotFound();
-    const cursor = page.before ?? page.after;
+    const [param, cursor] =
+      page.before !== undefined
+        ? ['before', page.before]
+        : page.after !== undefined
+          ? ['after', page.after]
+          : ['around', page.around];
     if (
       cursor !== undefined &&
       !(await this.messages.findInRoom(this.db, roomId, cursor))
     )
       throw new ValidationFailed([
         {
-          path: [page.before ? 'before' : 'after'],
+          path: [param],
           code: 'custom',
           message: 'The cursor is not a message of this chat',
         },
       ]);
+    if (page.around !== undefined) {
+      const items = await this.query.around(this.db, viewerId, roomId, {
+        around: page.around,
+        half: Math.floor(page.limit / 2),
+      });
+      return {
+        items,
+        nextCursor: null,
+        media: await this.sign(items.flatMap((m) => m.attachments)),
+      };
+    }
     const rows = await this.query.messages(this.db, viewerId, roomId, page);
     const items = rows.slice(0, page.limit);
     return {
       items,
       nextCursor: rows.length > page.limit ? items[page.limit - 1].id : null,
-      media: await this.sign(items),
+      media: await this.sign(items.flatMap((m) => m.attachments)),
     };
+  }
+
+  /**
+   * `GET /chats/{id}/media`: one page of the room's attachments, newest
+   * message first, archived rooms included. `media` signs them in one call.
+   */
+  async listMedia(
+    viewerId: string,
+    roomId: string,
+    page: { cursor: MediaCursor | undefined; limit: number },
+  ): Promise<{
+    items: MediaView[];
+    nextCursor: string | null;
+    media: SignedUrls;
+  }> {
+    if (!(await this.rooms.isMember(this.db, roomId, viewerId)))
+      throw new ChatNotFound();
+    const rows = await this.query.media(this.db, viewerId, roomId, page);
+    const { items, nextCursor } = paginate(
+      rows,
+      page.limit,
+      (row): MediaCursor => [row.sort_key, row.message_id, row.position],
+    );
+    return { items, nextCursor, media: await this.sign(items) };
   }
 
   /**
@@ -298,7 +367,7 @@ export class ChatsService implements OnApplicationBootstrap {
         created: true,
       };
     });
-    return { ...sent, media: await this.sign([sent.message]) };
+    return { ...sent, media: await this.sign(sent.message.attachments) };
   }
 
   /**
@@ -329,7 +398,7 @@ export class ChatsService implements OnApplicationBootstrap {
         await this.messages.edit(trx, message);
       return this.query.message(trx, callerId, messageId);
     });
-    return { message: edited, media: await this.sign([edited]) };
+    return { message: edited, media: await this.sign(edited.attachments) };
   }
 
   /**
@@ -620,15 +689,15 @@ export class ChatsService implements OnApplicationBootstrap {
     };
   }
 
-  /** Signed URLs for every attachment file and thumbnail of `messages`, in one call. */
-  private sign(messages: MessageView[]): Promise<SignedUrls> {
+  /** Signed URLs for every file and thumbnail of `attachments`, in one call. */
+  private sign(
+    attachments: { file_path: string; thumbnail_path: string | null }[],
+  ): Promise<SignedUrls> {
     return this.uploads.signChatMedia(
-      messages.flatMap((m) =>
-        m.attachments.flatMap((a) =>
-          a.thumbnail_path === null
-            ? [a.file_path]
-            : [a.file_path, a.thumbnail_path],
-        ),
+      attachments.flatMap((a) =>
+        a.thumbnail_path === null
+          ? [a.file_path]
+          : [a.file_path, a.thumbnail_path],
       ),
     );
   }

@@ -78,7 +78,7 @@ await boss.upsert('session-confirmation-deadline', { session_id, expected_at: de
 | [`session-end`](#session-end) | Publishing | `end_time` | `confirmed` → `finished` |
 | [`session-reminder`](#session-reminder) | Publishing; deadline edit | deadline − 3 h, start − 72 h, start − 24 h, start − 1 h, end | Reminder notifications |
 | [`notification-delivery`](#notification-delivery) | Every insert of a notification whose type is pushed | Immediately | Push (FCM) for one notification |
-| [`chat-message-push`](#chat-message-push) | Every text message insert (not system messages) | Immediately | Push to room members who don't have it muted |
+| [`chat-message-push`](#chat-message-push) | Every text message insert (not system messages) | Immediately | Push to room members who don't have it muted or archived |
 | [`storage-orphans`](#storage-orphans) | `boss.schedule` (cron) | Daily, 03:00 Asia/Jakarta | Remove unreferenced uploads |
 
 All session jobs carry `{ session_id, expected_at }`, where `expected_at` is the instant the job was scheduled for. They're created with `upsert()` and `singletonKey` = `{session_id}` (reminders: `{session_id}:{kind}`), so there's at most one queued job per session and purpose. A deadline edit upserts the same key with the new `startAfter`, which moves the job instead of adding a second one. On a `standard` queue `singletonKey` alone doesn't deduplicate `send()`; `upsert()` does ([pg-boss: jobs](https://pgboss.io/api/jobs)).
@@ -156,7 +156,7 @@ Created in the same transaction as the `notifications` row, data `{ notification
 
 ### `chat-message-push`
 
-Created in the same transaction as the message, data `{ message_id }`, by `POST /chats/{id}/messages` for a new message (not for a retried `id`). Pushes to every member except the sender who isn't muted, hasn't blocked the sender, and has `messages` push enabled. A pending message request pushes the recipient once per request, not per message. Details: [notifications.md § Chat messages](notifications.md#chat-messages).
+Created in the same transaction as the message, data `{ message_id }`, by `POST /chats/{id}/messages` for a new message (not for a retried `id`). Pushes to every member except the sender who hasn't muted or archived the room (unless the message mentions them), hasn't blocked the sender, and has `messages` push enabled. A pending message request pushes the recipient once per request, not per message. Details: [notifications.md § Chat messages](notifications.md#chat-messages).
 
 ## Maintenance jobs
 

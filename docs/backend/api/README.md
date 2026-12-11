@@ -63,9 +63,10 @@ Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared res
 | `GET` | [`/chats`](chats.md#get-chats) | Social → Messages: messages, archived, requests | 3.38 | UC-08, Fungsi 8 |
 | `POST` | [`/chats`](chats.md#post-chats) | Start a direct message or group chat | 3.38 | Fungsi 8 |
 | `GET` | [`/chats/{id}`](chats.md#get-chatsid) | Room detail with members | 3.38 | UC-08, Fungsi 8 |
-| `PATCH` | [`/chats/{id}`](chats.md#patch-chatsid) | Accept or decline a request, mute, rename | 3.38 | Fungsi 8 |
+| `PATCH` | [`/chats/{id}`](chats.md#patch-chatsid) | Accept or decline a request, mute, rename, pin, archive | 3.38 | Fungsi 8 |
 | `POST` | [`/chats/{id}/members`](chats.md#post-chatsidmembers) | Add people to a group chat | 3.38 | Fungsi 8 |
-| `GET` | [`/chats/{id}/messages`](chats.md#get-chatsidmessages) | Message history | 3.38 | UC-08 |
+| `GET` | [`/chats/{id}/messages`](chats.md#get-chatsidmessages) | Message history, search in a chat, a message in place | 3.38 | UC-08 |
+| `GET` | [`/chats/{id}/media`](chats.md#get-chatsidmedia) | Photos and videos of a chat | added | Fungsi 8 |
 | `POST` | [`/chats/{id}/messages`](chats.md#post-chatsidmessages) | Send a message | 3.38 | UC-08 |
 | `PATCH` | [`/chats/{id}/messages/{message_id}`](chats.md#patch-chatsidmessagesmessage_id) | Edit a message | added | Fungsi 8 |
 | `DELETE` | [`/chats/{id}/messages/{message_id}`](chats.md#delete-chatsidmessagesmessage_id) | Unsend a message | 3.38 | Fungsi 8 |

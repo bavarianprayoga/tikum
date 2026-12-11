@@ -6,12 +6,13 @@ import {
   isFriend,
 } from '../../sessions/data/session.query.js';
 import type { MessagePermission } from '../../users/domain/profile.js';
-import { ChatMember } from '../domain/chat-member.js';
+import { ChatMember, type OrganizationContext } from '../domain/chat-member.js';
 import {
   ChatRoom,
   type ChatRoomType,
   type RequestStatus,
 } from '../domain/chat-room.js';
+import { inMessages, listedIn } from './chat.query.js';
 
 /** A room and the caller's membership of it. */
 export interface Membership {
@@ -284,11 +285,62 @@ export class ChatRoomRepository {
       .execute();
   }
 
+  /**
+   * Serialises the user's pin changes across rooms with a transaction-level
+   * advisory lock on their id: the room lock doesn't, and the limit counts
+   * the user's other rooms (chats.md § Pin and archive chats). Taken after
+   * the room lock, before counting; released at commit or rollback.
+   */
+  async lockPins(db: Executor, userId: string): Promise<void> {
+    await sql`select pg_advisory_xact_lock(hashtextextended('chat_pins:' || ${userId}::text, 0))`.execute(
+      db,
+    );
+  }
+
+  /**
+   * Whether the room is one of the user's Messages, archived by them or not,
+   * and how many other rooms of their active list they pinned.
+   */
+  async organization(
+    db: Executor,
+    roomId: string,
+    userId: string,
+  ): Promise<OrganizationContext> {
+    const row = await db
+      .selectFrom('chat_members as m')
+      .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
+      .select([
+        inMessages(userId).as('in_messages'),
+        sql<number>`(
+          select count(*)::int
+          from chat_members m
+          join chat_rooms r on r.id = m.chat_room_id
+          where m.user_id = ${userId}::uuid
+            and m.chat_room_id <> ${roomId}::uuid
+            and m.pinned_at is not null
+            and ${listedIn('active', userId)}
+        )`.as('pinned_elsewhere'),
+      ])
+      .where('m.chat_room_id', '=', roomId)
+      .where('m.user_id', '=', userId)
+      .executeTakeFirstOrThrow();
+    return {
+      inMessages: row.in_messages,
+      pinnedElsewhere: row.pinned_elsewhere,
+    };
+  }
+
   async updateMember(db: Executor, member: ChatMember): Promise<void> {
-    const { chatRoomId, userId, isMuted, lastReadAt } = member.toState();
+    const { chatRoomId, userId, isMuted, lastReadAt, pinnedAt, archivedAt } =
+      member.toState();
     await db
       .updateTable('chat_members')
-      .set({ is_muted: isMuted, last_read_at: lastReadAt })
+      .set({
+        is_muted: isMuted,
+        last_read_at: lastReadAt,
+        pinned_at: pinnedAt,
+        archived_at: archivedAt,
+      })
       .where('chat_room_id', '=', chatRoomId)
       .where('user_id', '=', userId)
       .execute();
@@ -376,6 +428,8 @@ export class ChatRoomRepository {
         'r.pinned_message_id',
         'm.is_muted',
         'm.last_read_at',
+        'm.pinned_at',
+        'm.archived_at',
       ])
       .where('r.id', '=', roomId)
       .where('m.user_id', '=', userId)
@@ -396,6 +450,8 @@ export class ChatRoomRepository {
         userId,
         isMuted: row.is_muted,
         lastReadAt: row.last_read_at,
+        pinnedAt: row.pinned_at,
+        archivedAt: row.archived_at,
       }),
     };
   }

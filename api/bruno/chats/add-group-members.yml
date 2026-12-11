@@ -1,7 +1,7 @@
 info:
   name: Add group members
   type: http
-  seq: 9
+  seq: 14
 
 http:
   method: POST
