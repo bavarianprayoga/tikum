@@ -1,0 +1,32 @@
+info:
+  name: Unpin message
+  type: http
+  seq: 12
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/pinned-message"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Removes the room's pin: [`DELETE /chats/{id}/pinned-message`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#delete-chatsidpinned-message). Run **Pin message** first. Without a pin it answers `204` too.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Unpinned, or there was no pin |
+  | 403 | `NOT_HOST` | A session chat, and the caller isn't the host |
+  | 404 | `NOT_FOUND` | Not a member of the room |
+  | 409 | `CHAT_ARCHIVED` | The session chat is archived |

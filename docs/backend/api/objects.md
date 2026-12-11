@@ -401,18 +401,27 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`, all of them when it's `null`. System messages don't count; unsent text messages do. |
 | `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `sender_name` and `subject_name` are the `profiles.name` of the sender and of the subject (the added person of `member_added`), so the Inbox can write "Bima joined the session"; `null` when there is none or the profile is gone. `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". |
 
-`GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id, and `other_last_seen_at`:
+`GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id, `other_last_seen_at` and `pinned_message`:
 
 ```json
 "members": [
   { "user": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "is_friend": false }, "joined_at": "…", "last_read_at": null }
 ],
-"other_last_seen_at": "2026-11-14T10:05:00.000Z"
+"other_last_seen_at": "2026-11-14T10:05:00.000Z",
+"pinned_message": {
+  "id": "b7d0…",
+  "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "is_friend": false },
+  "content": "Meet at gate 3.",
+  "media_types": [],
+  "sent_at": "2026-11-14T10:05:00.000Z"
+}
 ```
 
 `last_read_at` drives read receipts. It's `null` for the recipient of a pending request until they reply ([chats.md § Message requests](chats.md#message-requests)), and for the other member of a direct room when either blocked the other ([chats.md § Blocks](chats.md#blocks)).
 
 `other_last_seen_at` is the other member's last activity in a direct room, for the header's "online" or "last seen". `null` in group and session chats, and whenever the two don't share it with each other ([me.md § Last seen](me.md#last-seen)).
+
+`pinned_message` is the room's pinned message as it is now, with its `id`, `sender`, `content`, `media_types` (as on MessagePreview) and `sent_at`. `null` without a pin, and for a member the message is hidden from: they deleted it for themselves, or it came from someone they blocked ([chats.md § Pinned message](chats.md#pinned-message)).
 
 ## Message
 
@@ -427,6 +436,8 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
   "event": null,
   "subject": null,
   "content": "Parking is behind the hall.",
+  "is_forwarded": false,
+  "mentions": [],
   "reply_to": {
     "id": "5c2a…",
     "sender": { "id": "…", "username": "sari", "name": "Sari", "photo_path": null, "photo_url": null, "is_friend": true },
@@ -438,6 +449,7 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
     { "emoji": "👍", "users": [{ "id": "…", "username": "sari", "name": "Sari", "photo_path": null, "photo_url": null, "is_friend": true }] }
   ],
   "sent_at": "2026-11-14T10:05:00.000Z",
+  "edited_at": null,
   "unsent_at": null,
   "attachments": [
     {
@@ -460,11 +472,14 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
 | --- | --- | --- |
 | `sender` | ProfileSummary | The author; for a system message, the person who caused the event. |
 | `kind` | `text` \| `system` | `system`: a centred event line ([chats.md § System messages](chats.md#system-messages)). |
-| `event` | string? | System messages only: `group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`. `null` for text messages. |
+| `event` | string? | System messages only: `group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`, `message_pinned`. `null` for text messages. |
 | `subject` | ProfileSummary? | *Computed* from `subject_id`. The second person of a `member_added` event (who was added). `null` otherwise. |
 | `content` | string? | ≤ 4000 characters. `null` for attachment-only messages, unsent messages and system messages. |
+| `is_forwarded` | boolean | Sent with the "Forwarded" label ([chats.md § Forwarding](chats.md#forwarding)). |
+| `mentions` | ProfileSummary[] | *Computed.* The members the message mentions, by name. Empty when there are none ([chats.md § Mentions](chats.md#mentions)). |
 | `reply_to` | object? | *Computed* from `reply_to_id`: the quoted message of a reply as it is now, with its `id`, `sender`, `content`, `media_types` (as on MessagePreview) and `unsent_at`. Once it's unsent, `content` is `null` and `unsent_at` is set. `null` for other messages ([chats.md § Replies](chats.md#replies)). |
 | `reactions` | Reaction[] | *Computed.* One entry per emoji, the most chosen first (ties: the earliest reaction first), each with its `users` in the order they reacted. A member has at most one reaction per message. Empty when there are none ([chats.md § Reactions](chats.md#reactions)). |
+| `edited_at` | timestamp? | The last edit; `null` for a message never edited ([chats.md § Edits](chats.md#edits)). |
 | `unsent_at` | timestamp? | Set when the sender unsends. `content` and `attachments` are then empty. |
 | `attachments` | Attachment[] | At most 10, in the order they were sent (`message_attachments.position`). |
 | `attachments[].media_type` | `photo` \| `video` | |

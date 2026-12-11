@@ -140,6 +140,8 @@ One row per `session-reminder` job that sent its notifications, inserted in the 
 
 `id` uuid PK. `type` check in (`session`, `direct`, `group`). `session_id` unique FK → `sessions`, with `check ((type = 'session') = (session_id is not null))`. `name` text, `check ((type = 'group') = (name is not null))` and `check (char_length(name) between 1 and 50)`: every group has a name, no other room has one. `request_status` check in (`pending`, `accepted`, `declined`), `check (type = 'direct' or request_status is null)`. `is_archived` boolean not null default false. `created_by` uuid not null, FK → `profiles`: the user who started the room (the host for a session chat). `created_at`.
 
+The pinned message ([chats.md § Pinned message](api/chats.md#pinned-message)): `pinned_message_id` uuid null, FK → `messages(id) on delete set null`. Messages are deleted only with their room, so the `set null` doesn't happen in practice. Index: partial (`pinned_message_id`) where not null, for the foreign key.
+
 A direct room per pair of users is unique, but no column carries the pair. The API serialises creation with `pg_advisory_xact_lock(hashtextextended(least(a,b)::text || greatest(a,b)::text, 0))` and looks up an existing room inside the lock. The same key is the API's pair lock (`lockPair`, [architecture.md § Persistence](architecture.md#persistence)), which friend requests and blocks take too, so every pair-level operation on two users is serialised on one lock.
 
 ### `chat_members`
@@ -157,12 +159,14 @@ System messages are the centred event lines in a chat ("Bima joined the session"
 | Column | Type | Constraints |
 | --- | --- | --- |
 | `kind` | text | not null default `'text'`, check in (`text`, `system`) |
-| `event` | text | check in (`group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`); `check ((kind = 'system') = (event is not null))` |
+| `event` | text | check in (`group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`, `message_pinned`); `check ((kind = 'system') = (event is not null))` |
 | `subject_id` | uuid | FK → `profiles`, null. The second person (who was added). `check ((event is not distinct from 'member_added') = (subject_id is not null))` |
 
 `check (kind = 'text' or content is null)`: a system message carries no text, the app renders the line from `event`, `sender_id` and `subject_id`. `sender_id` is the actor.
 
 `reply_to_id` uuid null, FK → `messages(id) on delete set null`, `check (kind = 'text' or reply_to_id is null)`: the quoted message of a reply ([chats.md § Replies](api/chats.md#replies)). The API checks it's a text message of the same room that isn't unsent.
+
+`edited_at` timestamptz null, the last edit ([chats.md § Edits](api/chats.md#edits)), and `is_forwarded` boolean not null default false, the "Forwarded" label ([§ Forwarding](api/chats.md#forwarding)), with `check (kind = 'text' or (edited_at is null and not is_forwarded))`.
 
 Indexes: (`chat_room_id`, `sent_at` desc, `id` desc) for history pages and last-message lookups; partial (`reply_to_id`) where not null, for the foreign key.
 
@@ -170,13 +174,17 @@ Indexes: (`chat_room_id`, `sent_at` desc, `id` desc) for history pages and last-
 
 (`message_id`, `user_id`) PK: one reaction per member per message. `message_id` FK on delete cascade, `user_id` FK → `profiles`. `emoji` text not null, check in (👍, ❤️, 😂, 😮, 😢, 🙏). `reacted_at` timestamptz not null default now(). Index: (`user_id`). [chats.md § Reactions](api/chats.md#reactions).
 
+### `message_mentions`
+
+(`message_id`, `user_id`) PK: the members a message mentions ([chats.md § Mentions](api/chats.md#mentions)). `message_id` FK on delete cascade, `user_id` FK → `profiles`. Index: (`user_id`). The API checks that each is a member of the room other than the sender, in group and session chats only.
+
 ### `message_hides`
 
 Delete for me: (`message_id`, `user_id`) PK, `message_id` FK on delete cascade, `user_id` FK → `profiles`, `hidden_at` timestamptz not null default now(). Index: (`user_id`). The message is left out for that user only ([chats.md](api/chats.md#post-chatsidmessagesmessage_idhide)). The API also writes a row for the blocker when a blocked user sends in their direct room ([chats.md § Blocks](api/chats.md#blocks)).
 
 ### `chat_room_changes`
 
-`chat_room_id` PK, FK → `chat_rooms` on delete cascade. `changed_at` timestamptz not null default now(). One row per room, upserted by the API when a reaction changes or a member reads new messages: a Realtime signal for changes that don't touch `messages` ([realtime.md](realtime.md)).
+`chat_room_id` PK, FK → `chat_rooms` on delete cascade. `changed_at` timestamptz not null default now(). One row per room, upserted by the API when a reaction or the pin changes or a member reads new messages: a Realtime signal for changes that don't touch `messages` ([realtime.md](realtime.md)).
 
 ### `message_attachments`
 
@@ -194,7 +202,7 @@ Indexes: (`user_id`, `sent_at` desc), partial (`user_id`) where `not is_read` fo
 
 ### `reports`
 
-`id` uuid PK. `reporter_id` not null FK. `message_id`, `session_id`, `user_id` null FKs with **`check (num_nonnulls(message_id, session_id, user_id) = 1)`** (Tabel 3.32 note). `reason` text not null. `details` text `check (char_length(details) <= 500)`. `hide_session` boolean not null default false, `check (session_id is not null or not hide_session)`. `status` check in (`pending`, `reviewed`), default `pending`. `created_at`.
+`id` uuid PK. `reporter_id` not null FK. `message_id`, `session_id`, `user_id` null FKs with **`check (num_nonnulls(message_id, session_id, user_id) = 1)`** (Tabel 3.32 note). `reason` text not null. `details` text `check (char_length(details) <= 500)`. `hide_session` boolean not null default false, `check (session_id is not null or not hide_session)`. `status` check in (`pending`, `reviewed`), default `pending`. `created_at`. `message_content` text null, `check (message_id is not null or message_content is null)`: a reported message's text when it was reported, so a later edit or unsend doesn't change what the team reviews ([social.md § POST /reports](api/social.md#post-reports)).
 
 Index: (`reporter_id`, `session_id`) where `hide_session` (feed exclusion).
 
@@ -260,7 +268,7 @@ create policy "members read messages"
 
 The migration `add_chat_live_status` narrows the policy to `using (private.is_chat_member(chat_room_id) and not private.is_message_hidden(id))`, so Realtime doesn't pass a member the messages hidden from them: a blocked sender's ([chats.md § Blocks](api/chats.md#blocks)) or one they deleted for themselves. `private.is_message_hidden(msg_id)` is `security definer` like `is_chat_member`, because `message_hides` has RLS with no policy, and it looks up `message_hides` by its primary key `(message_id, user_id)`. The same migration adds `private.can_read_chat_topic(topic)` and `private.can_type_in_chat_topic(topic)` and the two policies on `realtime.messages` ([realtime.md § Authorization](realtime.md#authorization)). All three functions are executable by `authenticated` only.
 
-`chat_room_changes` (migration `add_message_replies_reactions_hides`) has the same `grant select`, a policy "members read their rooms' changes" with the same `using (private.is_chat_member(chat_room_id))`, and its own line in the publication. `message_reactions` and `message_hides` have no policy: the app reads them through the API.
+`chat_room_changes` (migration `add_message_replies_reactions_hides`) has the same `grant select`, a policy "members read their rooms' changes" with the same `using (private.is_chat_member(chat_room_id))`, and its own line in the publication. `message_reactions`, `message_hides` and `message_mentions` have no policy: the app reads them through the API.
 
 `chat_members` itself keeps RLS on with no policy. The integration tests check this path as `authenticated` with `request.jwt.claims` set, the way PostgREST and Realtime evaluate policies (`api/test/integration/messages-rls.integration-spec.ts`).
 

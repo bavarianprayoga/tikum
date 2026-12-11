@@ -3,6 +3,7 @@ import {
   ValidationFailed,
   type ValidationIssue,
 } from '../../common/domain-error.js';
+import type { ChatRoomType } from './chat-room.js';
 
 export type MessageKind = 'text' | 'system';
 export type SystemEvent =
@@ -11,7 +12,8 @@ export type SystemEvent =
   | 'joined_session'
   | 'left_session'
   | 'rescheduled'
-  | 'cancelled';
+  | 'cancelled'
+  | 'message_pinned';
 
 export type MediaType = 'photo' | 'video';
 
@@ -23,6 +25,12 @@ export const MAX_ATTACHMENTS = 10;
 
 /** Video length in seconds (chats.md § POST /chats/{id}/messages). */
 export const MAX_VIDEO_SECONDS = 60;
+
+/** How long the sender can edit a message after sending it (chats.md § Edit a message). */
+export const EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+/** Members one message can mention (chats.md § Mentions). */
+export const MAX_MENTIONS = 20;
 
 /** The reactions a member can pick (chats.md § Reactions), as `message_reactions.emoji` checks them. */
 export const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
@@ -45,6 +53,12 @@ export interface MessageState {
   content: string | null;
   /** The quoted message of a reply. */
   replyToId: string | null;
+  isForwarded: boolean;
+  /** The members the message mentions (chats.md § Mentions). */
+  mentionIds: string[];
+  /** `null` until the message is stored. */
+  sentAt: Date | null;
+  editedAt: Date | null;
   unsentAt: Date | null;
   attachments: MessageAttachment[];
 }
@@ -53,6 +67,16 @@ export interface MessageState {
 export class MessageNotFound extends DomainError {
   constructor() {
     super(404, 'NOT_FOUND', 'Message not found');
+  }
+}
+
+export class EditWindowClosed extends DomainError {
+  constructor() {
+    super(
+      409,
+      'EDIT_WINDOW_CLOSED',
+      'A message can be edited for 15 minutes after it was sent',
+    );
   }
 }
 
@@ -154,20 +178,11 @@ export class Message {
     senderId: string;
     content: string | null;
     replyToId?: string | null;
+    isForwarded?: boolean;
+    mentionIds?: string[];
     attachments: MessageAttachmentState[];
   }): Message {
-    const content = fields.content?.trim() ?? '';
-    if (
-      (content.length === 0 && fields.attachments.length === 0) ||
-      content.length > MAX_CONTENT_LENGTH
-    )
-      throw new ValidationFailed([
-        {
-          path: ['content'],
-          code: content.length === 0 ? 'too_small' : 'too_big',
-          message: `content must be 1–${MAX_CONTENT_LENGTH} characters, or empty with attachments`,
-        },
-      ]);
+    const content = textContent(fields.content, fields.attachments.length > 0);
     if (fields.attachments.length > MAX_ATTACHMENTS)
       throw new ValidationFailed([
         {
@@ -181,8 +196,12 @@ export class Message {
       chatRoomId: fields.chatRoomId,
       senderId: fields.senderId,
       kind: 'text',
-      content: content || null,
+      content,
       replyToId: fields.replyToId ?? null,
+      isForwarded: fields.isForwarded ?? false,
+      mentionIds: fields.mentionIds ?? [],
+      sentAt: null,
+      editedAt: null,
       unsentAt: null,
       attachments: fields.attachments.map((attachment, i) =>
         MessageAttachment.create(attachment, ['attachments', i]),
@@ -196,6 +215,10 @@ export class Message {
 
   get replyToId(): string | null {
     return this.state.replyToId;
+  }
+
+  get mentionIds(): string[] {
+    return [...this.state.mentionIds];
   }
 
   /**
@@ -224,6 +247,35 @@ export class Message {
       throw new MessageNotFound();
   }
 
+  /** Pins (chats.md § Pinned message) go on text messages that aren't unsent; `404` otherwise. */
+  checkPinnable(): void {
+    if (this.state.kind !== 'text' || this.state.unsentAt !== null)
+      throw new MessageNotFound();
+  }
+
+  /**
+   * Mentions (chats.md § Mentions) go in group and session chats, each of a
+   * member other than the sender: `400` on `mentions` otherwise. `memberIds`
+   * are the room's members now.
+   */
+  checkMentions(roomType: ChatRoomType, memberIds: readonly string[]): void {
+    const members = new Set(memberIds);
+    if (
+      roomType === 'direct' ||
+      this.state.mentionIds.some(
+        (id) => id === this.state.senderId || !members.has(id),
+      )
+    )
+      throw new ValidationFailed([
+        {
+          path: ['mentions'],
+          code: 'custom',
+          message:
+            'mentions must be other members of this group or session chat',
+        },
+      ]);
+  }
+
   /** "Delete for me" (chats.md § POST /chats/{id}/messages/{message_id}/hide) takes text messages; `404` for system lines. */
   checkHideable(): void {
     if (this.state.kind !== 'text') throw new MessageNotFound();
@@ -245,7 +297,8 @@ export class Message {
    * A send with an `id` that's already stored as this message
    * (conventions.md § Idempotency and retries): a retry when it's the same
    * sender's identical text, reply and attachments, in the same order, in
-   * the same room, else `409 MESSAGE_ID_CONFLICT`.
+   * the same room, with the same label and mentions, else `409
+   * MESSAGE_ID_CONFLICT`.
    */
   checkRetry(sent: Message): void {
     const a = this.state;
@@ -256,10 +309,42 @@ export class Message {
       a.senderId !== b.senderId ||
       a.content !== b.content ||
       a.replyToId !== b.replyToId ||
+      a.isForwarded !== b.isForwarded ||
+      a.mentionIds.length !== b.mentionIds.length ||
+      !b.mentionIds.every((id) => a.mentionIds.includes(id)) ||
       a.attachments.length !== b.attachments.length ||
       !a.attachments.every((x, i) => x.equals(b.attachments[i]))
     )
       throw new MessageIdConflict();
+  }
+
+  /**
+   * Editing (chats.md § Edit a message) takes the sender's own text
+   * messages that aren't unsent; `404` otherwise.
+   */
+  checkEditable(by: string): void {
+    if (
+      this.state.kind !== 'text' ||
+      this.state.senderId !== by ||
+      this.state.unsentAt !== null
+    )
+      throw new MessageNotFound();
+  }
+
+  /**
+   * Replaces the text within 15 minutes of sending (`409
+   * EDIT_WINDOW_CLOSED`), under the content rules of sending: a message
+   * with attachments can lose its caption. The same text changes nothing.
+   * Returns whether the message changed.
+   */
+  edit(content: string, at: Date): boolean {
+    if (at.getTime() - this.state.sentAt!.getTime() > EDIT_WINDOW_MS)
+      throw new EditWindowClosed();
+    const next = textContent(content, this.state.attachments.length > 0);
+    if (next === this.state.content) return false;
+    this.state.content = next;
+    this.state.editedAt = at;
+    return true;
   }
 
   /**
@@ -277,4 +362,28 @@ export class Message {
     this.state.attachments = [];
     return true;
   }
+}
+
+/**
+ * A text message's `content` (chats.md § POST /chats/{id}/messages): up to
+ * 4000 characters after trimming, required unless there are attachments;
+ * an empty one is then `null`.
+ */
+function textContent(
+  raw: string | null,
+  hasAttachments: boolean,
+): string | null {
+  const content = raw?.trim() ?? '';
+  if (
+    (content.length === 0 && !hasAttachments) ||
+    content.length > MAX_CONTENT_LENGTH
+  )
+    throw new ValidationFailed([
+      {
+        path: ['content'],
+        code: content.length === 0 ? 'too_small' : 'too_big',
+        message: `content must be 1–${MAX_CONTENT_LENGTH} characters, or empty with attachments`,
+      },
+    ]);
+  return content || null;
 }

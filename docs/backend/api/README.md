@@ -67,10 +67,13 @@ Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared res
 | `POST` | [`/chats/{id}/members`](chats.md#post-chatsidmembers) | Add people to a group chat | 3.38 | Fungsi 8 |
 | `GET` | [`/chats/{id}/messages`](chats.md#get-chatsidmessages) | Message history | 3.38 | UC-08 |
 | `POST` | [`/chats/{id}/messages`](chats.md#post-chatsidmessages) | Send a message | 3.38 | UC-08 |
+| `PATCH` | [`/chats/{id}/messages/{message_id}`](chats.md#patch-chatsidmessagesmessage_id) | Edit a message | added | Fungsi 8 |
 | `DELETE` | [`/chats/{id}/messages/{message_id}`](chats.md#delete-chatsidmessagesmessage_id) | Unsend a message | 3.38 | Fungsi 8 |
 | `PUT` | [`/chats/{id}/messages/{message_id}/reaction`](chats.md#put-chatsidmessagesmessage_idreaction) | React to a message | added | Fungsi 8 |
 | `DELETE` | [`/chats/{id}/messages/{message_id}/reaction`](chats.md#delete-chatsidmessagesmessage_idreaction) | Remove a reaction | added | Fungsi 8 |
 | `POST` | [`/chats/{id}/messages/{message_id}/hide`](chats.md#post-chatsidmessagesmessage_idhide) | Delete a message for me | added | Fungsi 8 |
+| `PUT` | [`/chats/{id}/pinned-message`](chats.md#put-chatsidpinned-message) | Pin a message | added | Fungsi 8 |
+| `DELETE` | [`/chats/{id}/pinned-message`](chats.md#delete-chatsidpinned-message) | Unpin the message | added | Fungsi 8 |
 | `POST` | [`/chats/{id}/read`](chats.md#post-chatsidread) | Mark as read | 3.38 | UC-08 |
 
 ## People and safety (`social.md`)

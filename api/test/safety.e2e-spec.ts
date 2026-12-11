@@ -724,8 +724,18 @@ describe('Blocks and reports (e2e)', () => {
         .expect(201);
       expect(await report(body.id)).toMatchObject({
         message_id: message.id,
+        message_content: 'Transfer me first',
         session_id: null,
         user_id: null,
+      });
+      // The report keeps the text it was made on (social.md § POST /reports).
+      await as(sender)
+        .patch(`/v1/chats/${room.id}/messages/${message.id}`, {
+          content: 'See you there',
+        })
+        .expect(200);
+      expect(await report(body.id)).toMatchObject({
+        message_content: 'Transfer me first',
       });
       for (const [caller, id] of [
         [outsider, message.id],

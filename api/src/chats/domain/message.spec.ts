@@ -1,5 +1,6 @@
 import { ValidationFailed } from '../../common/domain-error.js';
 import {
+  EditWindowClosed,
   Message,
   MessageAttachment,
   MessageIdConflict,
@@ -12,6 +13,8 @@ const ID = '1b1e9b3a-0d6f-4f0e-9c8e-8b7e0b1c2d3e';
 const ROOM = 'e4a20c2e-1b2c-4d3e-8f4a-5b6c7d8e9f0a';
 const SENDER = '6f1c2b6e-1d7e-4a1c-9a43-1f3f6f1b2a10';
 const OTHER = '0a3e6c2d-7b1f-4f0e-8d5c-2b9a4e7f1c33';
+const THIRD = '9d2b4f6a-3c1e-4b7d-8a5f-6e0c2d4b8a11';
+const SENT_AT = new Date('2026-11-14T10:05:00.000Z');
 
 const PHOTO: MessageAttachmentState = {
   filePath: `${ROOM}/${ID}/8c1d0c2e-1b2c-4d3e-8f4a-5b6c7d8e9f0a.jpg`,
@@ -37,6 +40,8 @@ const text = (
     chatRoomId: string;
     senderId: string;
     replyToId: string;
+    isForwarded: boolean;
+    mentionIds: string[];
     attachments: MessageAttachmentState[];
   }> = {},
 ) =>
@@ -61,6 +66,10 @@ const stored = (
     kind: 'text',
     content: 'Parking is behind the hall.',
     replyToId: null,
+    isForwarded: false,
+    mentionIds: [],
+    sentAt: SENT_AT,
+    editedAt: null,
     unsentAt: null,
     ...state,
     attachments: (state.attachments ?? []).map((a) =>
@@ -181,6 +190,34 @@ describe('Message.checkRetry', () => {
       expect(() => message.checkRetry(sent)).toThrow(MessageIdConflict);
   });
 
+  it('compares the Forwarded label and the mentions, in any order', () => {
+    expect(() =>
+      stored({ isForwarded: true, mentionIds: [OTHER, THIRD] }).checkRetry(
+        text('Parking is behind the hall.', {
+          isForwarded: true,
+          mentionIds: [THIRD, OTHER],
+        }),
+      ),
+    ).not.toThrow();
+    for (const [message, sent] of [
+      [stored(), text('Parking is behind the hall.', { isForwarded: true })],
+      [stored({ isForwarded: true }), text('Parking is behind the hall.')],
+      [
+        stored({ mentionIds: [OTHER] }),
+        text('Parking is behind the hall.', { mentionIds: [THIRD] }),
+      ],
+      [
+        stored({ mentionIds: [OTHER] }),
+        text('Parking is behind the hall.', { mentionIds: [OTHER, THIRD] }),
+      ],
+      [
+        stored({ mentionIds: [OTHER, THIRD] }),
+        text('Parking is behind the hall.', { mentionIds: [OTHER] }),
+      ],
+    ] as const)
+      expect(() => message.checkRetry(sent)).toThrow(MessageIdConflict);
+  });
+
   it('accepts the same reply', () => {
     expect(() =>
       stored({ replyToId: OTHER }).checkRetry(
@@ -247,5 +284,90 @@ describe('Message.unsend', () => {
     expect(() =>
       stored({ kind: 'system', content: null }).unsend(SENDER, new Date()),
     ).toThrow(MessageNotFound);
+  });
+});
+
+describe('Message.checkMentions', () => {
+  const members = [SENDER, OTHER, THIRD];
+
+  it('takes other members of a group or session chat', () => {
+    for (const roomType of ['group', 'session'] as const)
+      expect(() =>
+        text('@Sari @Raka', { mentionIds: [OTHER, THIRD] }).checkMentions(
+          roomType,
+          members,
+        ),
+      ).not.toThrow();
+  });
+
+  it('refuses direct rooms, the sender and non-members on mentions', () => {
+    for (const [mentionIds, roomType] of [
+      [[OTHER], 'direct'],
+      [[SENDER], 'group'],
+      [['5e8a1c3b-2d4f-4a6e-9b7c-1f3d5e7a9c22'], 'session'],
+    ] as const)
+      expect(
+        issuePaths(() =>
+          text('@Sari', { mentionIds: [...mentionIds] }).checkMentions(
+            roomType,
+            members,
+          ),
+        ),
+      ).toEqual([['mentions']]);
+  });
+});
+
+describe('Message.edit', () => {
+  const minutes = (n: number) => new Date(SENT_AT.getTime() + n * 60_000);
+
+  it("edits the sender's text up to 15 minutes after sending", () => {
+    const message = stored();
+    expect(message.edit('  Parking is in front.  ', minutes(15))).toBe(true);
+    expect(message.toState()).toMatchObject({
+      content: 'Parking is in front.',
+      editedAt: minutes(15),
+    });
+    expect(() => stored().edit('Parking is in front.', minutes(15.01))).toThrow(
+      EditWindowClosed,
+    );
+  });
+
+  it('changes nothing for the same text', () => {
+    const message = stored();
+    expect(message.edit(' Parking is behind the hall. ', minutes(1))).toBe(
+      false,
+    );
+    expect(message.toState().editedAt).toBeNull();
+  });
+
+  it('takes 1–4000 characters, or removes the caption of a message with attachments', () => {
+    for (const content of ['', '  ', 'x'.repeat(4001)])
+      expect(issuePaths(() => stored().edit(content, minutes(1)))).toEqual([
+        ['content'],
+      ]);
+    const media = stored({ attachments: [PHOTO] });
+    expect(media.edit('  ', minutes(1))).toBe(true);
+    expect(media.toState().content).toBeNull();
+  });
+
+  it("answers 404 for someone else's, unsent and system messages", () => {
+    expect(() => stored().checkEditable(SENDER)).not.toThrow();
+    for (const [message, by] of [
+      [stored(), OTHER],
+      [stored({ unsentAt: new Date(), content: null }), SENDER],
+      [stored({ kind: 'system', content: null }), SENDER],
+    ] as const)
+      expect(() => message.checkEditable(by)).toThrow(MessageNotFound);
+  });
+});
+
+describe('Message.checkPinnable', () => {
+  it('pins text messages that are still there, else 404', () => {
+    expect(() => stored().checkPinnable()).not.toThrow();
+    for (const message of [
+      stored({ unsentAt: new Date(), content: null }),
+      stored({ kind: 'system', content: null }),
+    ])
+      expect(() => message.checkPinnable()).toThrow(MessageNotFound);
   });
 });

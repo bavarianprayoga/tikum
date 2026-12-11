@@ -86,7 +86,7 @@ export function hasUnread(viewerId: string) {
  * `true` unless message `alias` is hidden from the viewer (`message_hides`):
  * they deleted it for themselves, or it came from someone they blocked.
  */
-function notHiddenFrom(alias: 'msg' | 't', viewerId: string) {
+function notHiddenFrom(alias: 'msg' | 't' | 'p', viewerId: string) {
   return sql<boolean>`not exists (
     select 1 from message_hides h
     where h.message_id = ${sql.ref(`${alias}.id`)} and h.user_id = ${viewerId}::uuid
@@ -142,7 +142,8 @@ export class ChatQuery {
    * `joined_at`, then user id. Another member's `last_read_at` is hidden
    * from the sender while a request is pending (chats.md § Message
    * requests) and in a direct room with a block either way (§ Blocks).
-   * `other_last_seen_at` follows me.md § Last seen.
+   * `other_last_seen_at` follows me.md § Last seen. `pinned_message` is
+   * `null` for a viewer the message is hidden from (§ Pinned message).
    */
   find(db: Executor, viewerId: string, id: string) {
     return this.select(db, viewerId)
@@ -196,6 +197,30 @@ export class ChatQuery {
           .where('r.type', '=', 'direct')
           .where('cm.user_id', '<>', viewerId)
           .as('other_last_seen_at'),
+        jsonObjectFrom(
+          eb
+            .selectFrom('messages as p')
+            .select((p) => [
+              'p.id',
+              jsonObjectFrom(
+                p
+                  .selectFrom('profiles as u')
+                  .select(profileSummary(viewerId))
+                  .whereRef('u.id', '=', 'p.sender_id'),
+              )
+                .$notNull()
+                .as('sender'),
+              'p.content',
+              sql<string[]>`array(
+                select a.media_type from message_attachments a
+                where a.message_id = p.id
+                order by a.position
+              )`.as('media_types'),
+              'p.sent_at',
+            ])
+            .whereRef('p.id', '=', 'r.pinned_message_id')
+            .where(notHiddenFrom('p', viewerId)),
+        ).as('pinned_message'),
       ])
       .where('r.id', '=', id)
       .executeTakeFirst();
@@ -343,7 +368,9 @@ export class ChatQuery {
       'msg.kind',
       'msg.event',
       'msg.content',
+      'msg.is_forwarded',
       'msg.sent_at',
+      'msg.edited_at',
       'msg.unsent_at',
       jsonObjectFrom(
         eb
@@ -353,6 +380,16 @@ export class ChatQuery {
       )
         .$notNull()
         .as('sender'),
+      // The members the message mentions, by name.
+      jsonArrayFrom(
+        eb
+          .selectFrom('message_mentions as mm')
+          .innerJoin('profiles as u', 'u.id', 'mm.user_id')
+          .select(profileSummary(viewerId))
+          .whereRef('mm.message_id', '=', 'msg.id')
+          .orderBy('u.name')
+          .orderBy('u.id'),
+      ).as('mentions'),
       // The quoted message of a reply, as it is now (unsent: no content).
       jsonObjectFrom(
         eb
