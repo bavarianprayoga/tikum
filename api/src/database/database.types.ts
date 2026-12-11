@@ -184,6 +184,7 @@ export interface Reports {
   details: string | null;
   hide_session: Generated<boolean>;
   id: Generated<string>;
+  message_content: string | null;
   message_id: string | null;
   reason: string;
   reporter_id: string;
