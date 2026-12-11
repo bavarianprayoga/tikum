@@ -56,6 +56,7 @@ export class ProfileRepository {
         'p.photo_path',
         'p.home_district_code',
         'p.message_permission',
+        'p.friends_visibility',
         sql<
           number[]
         >`array(select ui.category_id from user_interests ui where ui.user_id = p.id order by ui.category_id)`.as(
@@ -73,6 +74,8 @@ export class ProfileRepository {
       homeDistrictCode: row.home_district_code,
       messagePermission:
         row.message_permission as ProfileState['messagePermission'],
+      friendsVisibility:
+        row.friends_visibility as ProfileState['friendsVisibility'],
       interestIds: row.interest_ids,
     });
   }
@@ -183,5 +186,6 @@ function toRow(state: Readonly<ProfileState>) {
     photo_path: state.photoPath,
     home_district_code: state.homeDistrictCode,
     message_permission: state.messagePermission,
+    friends_visibility: state.friendsVisibility,
   };
 }

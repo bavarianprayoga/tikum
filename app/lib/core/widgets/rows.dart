@@ -448,19 +448,30 @@ class _CircleAction extends StatelessWidget {
 // Stat
 // ---------------------------------------------------------------------------
 
-/// Profile number. Plain: Barlow Condensed 28 value. Card: Surface muted box,
-/// PJS Bold 20 value, centred.
+/// Profile number. Plain: Barlow Condensed 28 value over its label, both
+/// centred. Card: Surface muted box,
+/// PJS Bold 20 value, centred; with [onTap] a chevron after the label says
+/// it opens the list behind the number, and [locked] puts a lock before
+/// the label of a list that won't open.
 class TikumStat extends StatelessWidget {
   const TikumStat({
     super.key,
     required this.value,
     required this.label,
     this.card = false,
+    this.onTap,
+    this.locked = false,
   });
 
   final String value;
   final String label;
   final bool card;
+
+  /// Card only: opens the list behind the number.
+  final VoidCallback? onTap;
+
+  /// Card only: the list is hidden from me (a friends list its owner hid).
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -470,7 +481,6 @@ class TikumStat extends StatelessWidget {
     if (!card) {
       return Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             value,
@@ -480,22 +490,54 @@ class TikumStat extends StatelessWidget {
         ],
       );
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      decoration: BoxDecoration(
+    final subtle = context.colors.inkSubtle;
+    return Semantics(
+      button: onTap != null,
+      label: locked ? '$value $label, hidden' : '$value $label',
+      // excludeSemantics drops the InkWell's own tap action.
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
         color: context.colors.surfaceMuted,
         borderRadius: _cardRadius12,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: TikumText.title20.copyWith(fontWeight: FontWeight.w700),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  value,
+                  textAlign: TextAlign.center,
+                  style: TikumText.title20.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                // Shrinks rather than clips at large text sizes.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 2,
+                    children: [
+                      if (locked)
+                        TikumIcon(TikumIcons.lock, size: 12, color: subtle),
+                      Text(label, style: labelStyle),
+                      if (onTap != null)
+                        TikumIcon(
+                          TikumIcons.chevronRight,
+                          size: 13,
+                          color: subtle,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-          Text(label, textAlign: TextAlign.center, style: labelStyle),
-        ],
+        ),
       ),
     );
   }

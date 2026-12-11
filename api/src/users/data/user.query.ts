@@ -12,6 +12,23 @@ import { profileRecord } from './me.query.js';
 /** The match group (0: username prefix, 1: name only), the sort key in it and the id (keyset pagination). */
 export type UserSearchCursor = [group: 0 | 1, key: string, id: string];
 
+/** `GET /users/{id}/friends`: the rank (0: the viewer, 1: the viewer's friends, 2: others), the name and the id. */
+export type UserFriendsCursor = [rank: 0 | 1 | 2, name: string, id: string];
+
+/** `true` when the viewer blocked the profile `p.id` names. */
+const blockedByViewer = (viewerId: string) =>
+  sql<boolean>`exists (
+    select 1 from blocks b
+    where b.blocker_id = ${viewerId}::uuid and b.blocked_id = p.id
+  )`;
+
+/** `true` when the profile `p.id` names blocked the viewer: its profile then reads as missing (social.md § Blocks apply everywhere). */
+const blocksViewer = (viewerId: string) =>
+  sql<boolean>`exists (
+    select 1 from blocks b
+    where b.blocker_id = p.id and b.blocked_id = ${viewerId}::uuid
+  )`;
+
 /** `q` inside a `LIKE` pattern: `%`, `_` and `\` match themselves. */
 export function escapeLike(q: string): string {
   return q.replace(/[\\%_]/g, '\\$&');
@@ -99,13 +116,43 @@ export class UserQuery {
         'p.name',
         'p.photo_path',
         'p.created_at',
+        'p.friends_visibility',
         isFriend('p.id', viewerId).as('is_friend'),
         ...profileRecord(eb),
         mutualFriendsCount('p.id', viewerId).as('mutual_friends_count'),
-        sql<boolean>`exists (
-          select 1 from blocks b
-          where b.blocker_id = ${viewerId}::uuid and b.blocked_id = p.id
-        )`.as('is_blocked'),
+        // Up to 3 of them by name (objects.md § Profile), whatever the
+        // user's `friends_visibility`: none on the viewer's own profile or
+        // when the viewer blocked the user.
+        jsonArrayFrom(
+          eb
+            .selectFrom('friendships as mf')
+            .innerJoin('profiles as m', (join) =>
+              join.on(
+                sql<boolean>`m.id = case when mf.requester_id = p.id then mf.addressee_id else mf.requester_id end`,
+              ),
+            )
+            .select([
+              'm.id',
+              'm.username',
+              'm.name',
+              'm.photo_path',
+              sql<boolean>`true`.as('is_friend'),
+            ])
+            .where('mf.status', '=', 'accepted')
+            .where((w) =>
+              w.or([
+                w('mf.requester_id', '=', w.ref('p.id')),
+                w('mf.addressee_id', '=', w.ref('p.id')),
+              ]),
+            )
+            .where(isFriend('m.id', viewerId))
+            .where('p.id', '<>', viewerId)
+            .where((w) => w.not(blockedByViewer(viewerId)))
+            .orderBy('m.name')
+            .orderBy('m.id')
+            .limit(3),
+        ).as('mutual_friends'),
+        blockedByViewer(viewerId).as('is_blocked'),
         jsonObjectFrom(
           eb
             .selectFrom('friendships as f')
@@ -134,17 +181,93 @@ export class UserQuery {
       ])
       .where('p.id', '=', userId)
       .where('p.deleted_at', 'is', null)
-      .where(
-        sql<boolean>`not exists (
-          select 1 from blocks b
-          where b.blocker_id = p.id and b.blocked_id = ${viewerId}::uuid
-        )`,
-      )
+      .where((eb) => eb.not(blocksViewer(viewerId)))
       .executeTakeFirst();
+  }
+
+  /**
+   * What decides whether the viewer may read the lists of the user's
+   * profile (`canSeeFriends`, social.md § GET /users/{id}/friends), or
+   * `undefined` when the profile answers `404` (as `profile`).
+   */
+  access(db: Executor, viewerId: string, userId: string) {
+    return db
+      .selectFrom('profiles as p')
+      .select([
+        'p.friends_visibility',
+        isFriend('p.id', viewerId).as('is_friend'),
+        blockedByViewer(viewerId).as('is_blocked'),
+      ])
+      .where('p.id', '=', userId)
+      .where('p.deleted_at', 'is', null)
+      .where((eb) => eb.not(blocksViewer(viewerId)))
+      .executeTakeFirst();
+  }
+
+  /**
+   * `GET /users/{id}/friends`: `limit + 1` of the user's live friends without
+   * a block either way with the viewer: the viewer first, then the viewer's
+   * friends, then the others, each by name, then id. `q` matches as on
+   * `GET /friends`. The rank answers `is_friend` (rank 1), so the friendship
+   * with the viewer is read once a row.
+   */
+  async friends(
+    db: Executor,
+    viewerId: string,
+    userId: string,
+    q: string | undefined,
+    page: { cursor: UserFriendsCursor | undefined; limit: number },
+  ) {
+    const rank = sql<
+      0 | 1 | 2
+    >`case when u.id = ${viewerId}::uuid then 0 when ${isFriend('u.id', viewerId)} then 1 else 2 end`;
+    let query = db
+      .selectFrom('friendships as f')
+      .innerJoin('profiles as u', (join) =>
+        join.on(
+          sql<boolean>`u.id = case when f.requester_id = ${userId}::uuid then f.addressee_id else f.requester_id end`,
+        ),
+      )
+      .select([
+        'u.id',
+        'u.username',
+        'u.name',
+        'u.photo_path',
+        mutualFriendsCount('u.id', viewerId).as('mutual_friends_count'),
+        rank.as('rank'),
+      ])
+      .where('f.status', '=', 'accepted')
+      .where((eb) =>
+        eb.or([
+          eb('f.requester_id', '=', userId),
+          eb('f.addressee_id', '=', userId),
+        ]),
+      )
+      .where('u.deleted_at', 'is', null)
+      .where((eb) => eb.not(blockedEitherWay('u.id', viewerId)))
+      .orderBy('rank')
+      .orderBy('u.name')
+      .orderBy('u.id');
+    if (q) {
+      const like = escapeLike(q);
+      query = query.where((eb) =>
+        eb.or([
+          eb('u.username', 'ilike', `${like}%`),
+          eb('u.name', 'ilike', `%${like}%`),
+        ]),
+      );
+    }
+    if (page.cursor)
+      query = query.where(
+        sql<boolean>`(${rank}, u.name, u.id) > (${page.cursor[0]}::int, ${page.cursor[1]}, ${page.cursor[2]}::uuid)`,
+      );
+    const rows = await query.limit(page.limit + 1).execute();
+    return rows.map((row) => ({ ...row, is_friend: row.rank === 1 }));
   }
 }
 
 export type UserSearchView = Awaited<ReturnType<UserQuery['search']>>[number];
+export type UserFriendView = Awaited<ReturnType<UserQuery['friends']>>[number];
 export type ProfileView = NonNullable<
   Awaited<ReturnType<UserQuery['profile']>>
 >;

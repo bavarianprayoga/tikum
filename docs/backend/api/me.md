@@ -81,7 +81,7 @@ Creates the caller's `profiles` row: sign-up writes `auth.users` only, and the A
 | `home_district_code` | Optional. Existing `districts.code` ([database.md](../database.md#districts)). |
 | `interest_category_ids` | Optional, default `[]`. Existing `categories.id` values, no duplicates. Skipping interests is allowed. |
 
-**Effects** (one transaction): insert `profiles` with `id = sub`, `message_permission = everyone`, `created_at = now()`. Insert `user_interests`. Insert the default `notification_settings` rows ([defaults](#notification-settings)).
+**Effects** (one transaction): insert `profiles` with `id = sub`, `message_permission = everyone`, `friends_visibility = friends`, `created_at = now()`. Insert `user_interests`. Insert the default `notification_settings` rows ([defaults](#notification-settings)).
 
 **Responses:** `201` [Me](objects.md#me). `409 PROFILE_EXISTS`, `409 USERNAME_TAKEN`, `400 VALIDATION_FAILED`.
 
@@ -118,6 +118,7 @@ Partial update. Every field is optional.
   "photo_path": "0c7f…/5a1e….jpg",
   "home_district_code": "36.74.03",
   "message_permission": "friends",
+  "friends_visibility": "friends",
   "interest_category_ids": [1, 2, 4]
 }
 ```
@@ -128,6 +129,7 @@ Partial update. Every field is optional.
 | `photo_path` | A path in the `avatars` bucket under `{caller id}/`, obtained from [`POST /uploads`](uploads.md) and already uploaded. `null` removes the photo. |
 | `home_district_code` | Existing district, or `null`. |
 | `message_permission` | `everyone` \| `friends` \| `nobody` |
+| `friends_visibility` | `everyone` \| `friends` \| `nobody`: who may open the caller's friends list ([social.md § GET /users/{id}/friends](social.md#get-usersidfriends)). |
 | `interest_category_ids` | Replaces the whole set. `[]` clears it, so Home sends `popular_nearby` without `recommended`. |
 
 **Effects:** after commit, a replaced or removed avatar object is deleted from Storage.

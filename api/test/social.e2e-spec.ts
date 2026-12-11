@@ -138,6 +138,9 @@ describe('People and friends (e2e)', () => {
   const setSession = (id: string, values: Updateable<Database['sessions']>) =>
     db.updateTable('sessions').set(values).where('id', '=', id).execute();
 
+  const setFriendsVisibility = (user: TestUser, friends_visibility: string) =>
+    as(user).patch('/v1/me', { friends_visibility }).expect(200);
+
   const softDelete = (user: TestUser) =>
     db
       .updateTable('profiles')
@@ -500,7 +503,18 @@ describe('People and friends (e2e)', () => {
           user: expect.objectContaining({ id: user.id, is_friend: false }),
           created_at: expect.any(String),
         },
+        mutual_friends: [
+          {
+            id: mutual.id,
+            username: mutual.username,
+            name: 'Test',
+            photo_path: null,
+            photo_url: null,
+            is_friend: true,
+          },
+        ],
         is_blocked: false,
+        can_see_friends: false,
         hosting_soon: [
           expect.objectContaining({ id: soon.id }),
           expect.objectContaining({ id: later.id }),
@@ -546,6 +560,7 @@ describe('People and friends (e2e)', () => {
         friendship: null,
         is_blocked: false,
         mutual_friends_count: 0,
+        mutual_friends: [],
         friends_count: 1,
       });
     });
@@ -563,6 +578,305 @@ describe('People and friends (e2e)', () => {
         .get('/v1/users/nope')
         .expect(400)
         .expect(code('VALIDATION_FAILED'));
+    });
+
+    it('names up to 3 mutual friends by name whatever friends_visibility, but not to a caller who blocked the user', async () => {
+      const viewer = await onboarded();
+      const user = await onboarded();
+      const ann = await onboarded({ name: 'Ann' });
+      const bob = await onboarded({ name: 'Bob' });
+      const cy = await onboarded({ name: 'Cy' });
+      const dee = await onboarded({ name: 'Dee' });
+      for (const m of [dee, bob, cy, ann]) {
+        await befriend(viewer, m);
+        await befriend(m, user);
+      }
+      await befriend(user, await onboarded({ name: 'Eve' }));
+      const profile = async () =>
+        (await as(viewer).get(`/v1/users/${user.id}`).expect(200)).body as {
+          mutual_friends_count: number;
+          mutual_friends: { id: string }[];
+          can_see_friends: boolean;
+        };
+
+      // The setting keeps the full list from the caller, not the caller's
+      // own friends.
+      for (const visibility of ['friends', 'nobody']) {
+        await setFriendsVisibility(user, visibility);
+        const body = await profile();
+        expect(body.can_see_friends).toBe(false);
+        expect(body.mutual_friends_count).toBe(4);
+        expect(ids(body.mutual_friends)).toEqual([ann.id, bob.id, cy.id]);
+      }
+      await block(viewer, user);
+      expect((await profile()).mutual_friends).toEqual([]);
+    });
+
+    it('tells the caller whether friends_visibility, friends only by default, lets them see the friends list', async () => {
+      const owner = await onboarded();
+      const friend = await onboarded();
+      const stranger = await onboarded();
+      await befriend(owner, friend);
+      const canSee = async (viewer: TestUser) =>
+        (await as(viewer).get(`/v1/users/${owner.id}`).expect(200)).body
+          .can_see_friends as boolean;
+
+      expect([
+        await canSee(friend),
+        await canSee(stranger),
+        await canSee(owner),
+      ]).toEqual([true, false, true]);
+      await setFriendsVisibility(owner, 'everyone');
+      expect(await canSee(stranger)).toBe(true);
+      await setFriendsVisibility(owner, 'nobody');
+      expect([await canSee(friend), await canSee(owner)]).toEqual([
+        false,
+        true,
+      ]);
+    });
+  });
+
+  describe('GET /users/{id}/friends', () => {
+    it('lists the caller, then their friends, then the others, each by name, page by page', async () => {
+      const owner = await onboarded();
+      const viewer = await onboarded({ name: 'Zoe' });
+      const yan = await onboarded({ name: 'Yan' });
+      const xia = await onboarded({ name: 'Xia' });
+      const ann = await onboarded({ name: 'Ann' });
+      const bob = await onboarded({ name: 'Bob' });
+      const pending = await onboarded({ name: 'Pat' });
+      const gone = await onboarded({ name: 'Gus' });
+      const blocker = await onboarded({ name: 'Bea' });
+      for (const u of [viewer, yan, ann, gone, blocker])
+        await befriend(owner, u);
+      for (const u of [xia, bob]) await befriend(u, owner);
+      await befriend(pending, owner, 'pending');
+      await befriend(viewer, yan);
+      await befriend(xia, viewer);
+      await befriend(ann, yan);
+      await softDelete(gone);
+      await block(blocker, viewer);
+
+      const url = `/v1/users/${owner.id}/friends?limit=3`;
+      const { body: first } = await as(viewer).get(url).expect(200);
+      expect(ids(first.items)).toEqual([viewer.id, xia.id, yan.id]);
+      expect(first.items[0]).toMatchObject({
+        is_friend: false,
+        mutual_friends_count: 0,
+      });
+      expect(first.items[1]).toEqual({
+        id: xia.id,
+        username: xia.username,
+        name: 'Xia',
+        photo_path: null,
+        photo_url: null,
+        is_friend: true,
+        mutual_friends_count: 1,
+      });
+
+      const { body: second } = await as(viewer)
+        .get(`${url}&cursor=${first.next_cursor}`)
+        .expect(200);
+      expect(ids(second.items)).toEqual([ann.id, bob.id]);
+      expect(second.items[0]).toMatchObject({
+        is_friend: false,
+        mutual_friends_count: 2,
+      });
+      expect(second.next_cursor).toBeNull();
+    });
+
+    it('filters by q like GET /friends', async () => {
+      const t = tag();
+      const owner = await onboarded();
+      const viewer = await onboarded();
+      const ana = await onboarded({ name: `Ana ${t}` });
+      const bo = await onboarded({ username: `${t}bo`, name: 'Bo' });
+      for (const u of [ana, bo, await onboarded({ name: 'Cy' })])
+        await befriend(owner, u);
+      await setFriendsVisibility(owner, 'everyone');
+
+      const { body } = await as(viewer)
+        .get(`/v1/users/${owner.id}/friends?q=@${t}`)
+        .expect(200);
+      expect(ids(body.items)).toEqual([ana.id, bo.id]);
+      await as(viewer)
+        .get(`/v1/users/${owner.id}/friends?q=a`)
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+    });
+
+    it('answers 403 FRIENDS_HIDDEN when friends_visibility shuts the caller out, never for the owner', async () => {
+      const owner = await onboarded();
+      const friend = await onboarded();
+      const stranger = await onboarded();
+      await befriend(owner, friend);
+      const url = `/v1/users/${owner.id}/friends`;
+
+      await setFriendsVisibility(owner, 'friends');
+      await as(stranger).get(url).expect(403).expect(code('FRIENDS_HIDDEN'));
+      await as(friend).get(url).expect(200);
+      await setFriendsVisibility(owner, 'nobody');
+      await as(friend).get(url).expect(403).expect(code('FRIENDS_HIDDEN'));
+      const { body } = await as(owner).get(url).expect(200);
+      expect(ids(body.items)).toEqual([friend.id]);
+    });
+
+    it('lists nothing to a caller who blocked the user, and answers 404 like the profile', async () => {
+      const owner = await onboarded();
+      const blocker = await onboarded();
+      const blocked = await onboarded();
+      const deleted = await onboarded();
+      await befriend(owner, await onboarded());
+      await setFriendsVisibility(owner, 'everyone');
+      await softDelete(deleted);
+      await block(blocker, owner);
+      await block(owner, blocked);
+
+      await as(blocker)
+        .get(`/v1/users/${owner.id}/friends`)
+        .expect(200)
+        .expect(({ body }) =>
+          expect(body).toEqual({ items: [], next_cursor: null }),
+        );
+      for (const [caller, id] of [
+        [blocked, owner.id],
+        [owner, deleted.id],
+        [owner, randomUUID()],
+      ] as const)
+        await as(caller)
+          .get(`/v1/users/${id}/friends`)
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+    });
+  });
+
+  describe('GET /users/{id}/sessions', () => {
+    const attend = (sessionId: string, user: TestUser, attended: boolean) =>
+      db
+        .updateTable('participations')
+        .set({ attended })
+        .where('session_id', '=', sessionId)
+        .where('user_id', '=', user.id)
+        .execute();
+
+    it('lists the sessions the user attended, newest first, page by page, matching attended_count', async () => {
+      const host = await onboarded();
+      const user = await onboarded();
+      const viewer = await onboarded();
+      const early = await create(host, 24);
+      const mid = await create(host, 48);
+      const late = await create(host, 72);
+      const missed = await create(host, 96);
+      const unrecorded = await create(host, 100);
+      const cancelled = await create(host, 110);
+      const own = await create(user, 120);
+      for (const s of [early, mid, late, missed, unrecorded, cancelled])
+        await join(s.id, user);
+      for (const s of [early, mid, late, missed, unrecorded, own])
+        await setSession(s.id, { status: 'finished' });
+      await setSession(cancelled.id, {
+        status: 'cancelled',
+        cancel_reason: 'Rain',
+      });
+      for (const s of [early, mid, late, cancelled])
+        await attend(s.id, user, true);
+      await attend(missed.id, user, false);
+      await attend(own.id, user, true);
+
+      const url = `/v1/users/${user.id}/sessions?role=attended&limit=2`;
+      const { body: first } = await as(viewer).get(url).expect(200);
+      expect(ids(first.items)).toEqual([late.id, mid.id]);
+      expect(first.items[0]).toMatchObject({
+        id: late.id,
+        name: 'Badminton Doubles',
+        status: 'finished',
+      });
+      const { body: second } = await as(viewer)
+        .get(`${url}&cursor=${first.next_cursor}`)
+        .expect(200);
+      expect(ids(second.items)).toEqual([early.id]);
+      expect(second.next_cursor).toBeNull();
+
+      const { body: profile } = await as(viewer)
+        .get(`/v1/users/${user.id}`)
+        .expect(200);
+      expect(profile.attended_count).toBe(3);
+    });
+
+    it('lists the finished sessions the user hosted, and nothing once the caller blocked them', async () => {
+      const user = await onboarded();
+      const viewer = await onboarded();
+      const a = await create(user, 24);
+      const b = await create(user, 48);
+      await create(user, 72);
+      for (const s of [a, b]) await setSession(s.id, { status: 'finished' });
+      const url = (role: string) =>
+        `/v1/users/${user.id}/sessions?role=${role}`;
+
+      const { body } = await as(viewer).get(url('hosted')).expect(200);
+      expect(ids(body.items)).toEqual([b.id, a.id]);
+
+      await block(viewer, user);
+      for (const role of ['hosted', 'attended'])
+        await as(viewer)
+          .get(url(role))
+          .expect(200)
+          .expect(({ body }) => expect(body.items).toEqual([]));
+    });
+
+    it("lists a friend_only session only to its host, the host's friends and the user", async () => {
+      const host = await onboarded();
+      const user = await onboarded();
+      const hostFriend = await onboarded();
+      const stranger = await onboarded();
+      await befriend(host, user);
+      await befriend(hostFriend, host);
+      const open = await create(host, 24);
+      const closed = await create(host, 48, { privacy: 'friend_only' });
+      for (const s of [open, closed]) {
+        await join(s.id, user);
+        await setSession(s.id, { status: 'finished' });
+        await attend(s.id, user, true);
+      }
+      const listed = async (viewer: TestUser, of: TestUser, role: string) =>
+        ids(
+          (
+            await as(viewer)
+              .get(`/v1/users/${of.id}/sessions?role=${role}`)
+              .expect(200)
+          ).body.items,
+        );
+
+      expect(await listed(stranger, user, 'attended')).toEqual([open.id]);
+      for (const viewer of [host, hostFriend, user])
+        expect(await listed(viewer, user, 'attended')).toEqual([
+          closed.id,
+          open.id,
+        ]);
+      expect(await listed(stranger, host, 'hosted')).toEqual([open.id]);
+    });
+
+    it('answers 404 like the profile, and 400 without a known role', async () => {
+      const user = await onboarded();
+      const blocked = await onboarded();
+      const deleted = await onboarded();
+      await softDelete(deleted);
+      await block(user, blocked);
+
+      for (const [caller, id] of [
+        [blocked, user.id],
+        [user, deleted.id],
+        [user, randomUUID()],
+      ] as const)
+        await as(caller)
+          .get(`/v1/users/${id}/sessions?role=hosted`)
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+      for (const query of ['', '?role=joined'])
+        await as(user)
+          .get(`/v1/users/${user.id}/sessions${query}`)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
     });
   });
 

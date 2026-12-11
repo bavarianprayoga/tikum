@@ -416,11 +416,133 @@ class _SocialStore {
       'attendance_recorded_count': p['joined_count'],
       'friends_count': friendsCount(id),
       'mutual_friends_count': isMe ? 0 : _b._mutualFriendCount(id),
+      // Up to 3 by name, whatever their friends_visibility.
+      'mutual_friends': isMe || blocked
+          ? <_Row>[]
+          : (_b._mutualFriends(id)..sort(_byName))
+                .take(3)
+                .map((u) => _b._summaryJson(u['id'] as String))
+                .toList(),
       'friendship': f == null ? null : _friendshipJson(f),
       'is_blocked': blocked,
+      'can_see_friends': _canSeeFriends(id),
       'hosting_soon': hosting.take(5).map(_b._sessionSummaryJson).toList(),
       'created_at': p['created_at'] ?? '2025-08-01T10:00:00+07:00',
     };
+  }
+
+  /// Whether I may open [id]'s friends list (social.md § GET
+  /// /users/{id}/friends): always mine; otherwise their
+  /// `friends_visibility`, and never someone I blocked.
+  bool _canSeeFriends(String id) {
+    if (id == _me) return true;
+    if (isBlocked(id)) return false;
+    return switch (_b._person(id)?['friends_visibility'] ?? 'friends') {
+      'everyone' => true,
+      'friends' => _b._isFriend(id),
+      _ => false,
+    };
+  }
+
+  /// GET /users/{id}/friends {q, cursor, limit}: their friends, me first,
+  /// then my friends, then the others, each by name. `403 FRIENDS_HIDDEN`
+  /// when their `friends_visibility` shuts me out; nothing for someone I
+  /// blocked.
+  _Row userFriends(String id, Map<String, String> params) {
+    _onlyKeys(params.keys, const {'q', 'cursor', 'limit'});
+    if (_b._person(id) == null) throw _notFound('/users/$id');
+    if (id != _me && isBlocked(id)) {
+      return _page([], params, 'user-friends');
+    }
+    if (!_canSeeFriends(id)) {
+      throw const TikumApiException(
+        403,
+        "This user's friends list is hidden",
+        code: 'FRIENDS_HIDDEN',
+      );
+    }
+    final q = params['q'] == null ? null : _queryText(params['q']);
+    int rank(_Row u) => u['id'] == _me
+        ? 0
+        : _b._isFriend(u['id'] as String)
+        ? 1
+        : 2;
+    final friends =
+        [
+          for (final f in _b._friendships)
+            if (f['status'] == 'accepted' &&
+                (f['requester_id'] == id || f['addressee_id'] == id))
+              if (_b._person(
+                    (f['requester_id'] == id
+                            ? f['addressee_id']
+                            : f['requester_id'])
+                        as String,
+                  )
+                  case final u?
+                  when !isBlocked(u['id'] as String) &&
+                      (q == null ||
+                          _usernameMatches(u, q) ||
+                          _nameMatches(u, q)))
+                u,
+        ]..sort((a, b) {
+          final byRank = rank(a).compareTo(rank(b));
+          return byRank != 0 ? byRank : _byName(a, b);
+        });
+    final items = [
+      for (final u in friends)
+        {
+          ..._b._summaryJson(u['id'] as String),
+          'mutual_friends_count': u['id'] == _me
+              ? 0
+              : _b._mutualFriendCount(u['id'] as String),
+        },
+    ];
+    return _page(items, params, 'user-friends');
+  }
+
+  /// GET /users/{id}/sessions {role, cursor, limit}: the sessions behind
+  /// `attended_count` (`attended`) or `hosted_count` (`hosted`), newest
+  /// first. A `friend_only` session only for its host, the host's friends
+  /// and [id] themself. Nothing for someone I blocked.
+  _Row userSessions(String id, Map<String, String> params) {
+    _onlyKeys(params.keys, const {'role', 'cursor', 'limit'});
+    if (_b._person(id) == null) throw _notFound('/users/$id');
+    final role = params['role'];
+    if (role != 'attended' && role != 'hosted') {
+      throw _invalid('role must be attended or hosted.');
+    }
+    bool listed(_Row s) =>
+        s['privacy'] != 'friend_only' ||
+        id == _me ||
+        s['host_id'] == _me ||
+        _b._isFriend(s['host_id'] as String);
+    bool attended(_Row s) =>
+        s['host_id'] != id &&
+        (s['status'] == 'confirmed' || s['status'] == 'finished') &&
+        _b._participations.any(
+          (p) =>
+              p['session_id'] == s['id'] &&
+              p['user_id'] == id &&
+              p['attended'] == true,
+        );
+    final rows = id != _me && isBlocked(id)
+        ? <_Row>[]
+        : (_b._sessions
+              .where(
+                (s) =>
+                    !_b._isVariant(s) &&
+                    listed(s) &&
+                    (role == 'hosted'
+                        ? s['host_id'] == id && s['status'] == 'finished'
+                        : attended(s)),
+              )
+              .toList()
+            ..sort((a, b) => _b._byStart(b, a)));
+    return _page(
+      rows.map(_b._sessionJson).toList(),
+      params,
+      'user-sessions-$role',
+    );
   }
 
   /// GET /users {q, cursor, limit}: username prefix matches by username,

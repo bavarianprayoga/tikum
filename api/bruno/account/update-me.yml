@@ -13,6 +13,7 @@ http:
         "name": "John Jawir",
         "username": "johnjaw",
         "message_permission": "friends",
+        "friends_visibility": "friends",
         "home_district_code": "36.74.03",
         "interest_category_ids": [1, 2, 4]
       }

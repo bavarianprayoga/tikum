@@ -9,7 +9,7 @@
   {"id": "u-bima", "username": "bima", "name": "Bima", "photo_path": null, "home_area_id": 7, "attended_count": 7, "joined_count": 9, "hosted_count": 8, "friends_count": 14},
   {"id": "u-lina", "username": "lina", "name": "Lina", "photo_path": null, "home_area_id": 5, "attended_count": 9, "joined_count": 9, "hosted_count": 4, "friends_count": 18},
   {"id": "u-andre", "username": "andre.padel", "name": "Andre Putra", "photo_path": null, "home_area_id": 1, "attended_count": 12, "joined_count": 13, "hosted_count": 3, "friends_count": 9},
-  {"id": "u-dita", "username": "dita.w", "name": "Dita Wulandari", "photo_path": null, "home_area_id": 1, "attended_count": 0, "joined_count": 0, "hosted_count": 0, "friends_count": 1},
+  {"id": "u-dita", "username": "dita.w", "name": "Dita Wulandari", "photo_path": null, "home_area_id": 1, "attended_count": 0, "joined_count": 0, "hosted_count": 0, "friends_count": 1, "friends_visibility": "friends"},
   {"id": "u-dian", "username": "dian_88", "name": "dian_88", "photo_path": null, "home_area_id": 2, "attended_count": 2, "joined_count": 4, "hosted_count": 0, "friends_count": 0},
   {"id": "u-hana", "username": "hana", "name": "Hana", "photo_path": null, "home_area_id": 1, "attended_count": 11, "joined_count": 12, "hosted_count": 1},
   {"id": "u-iko", "username": "iko", "name": "Iko", "photo_path": null, "home_area_id": 1, "attended_count": 6, "joined_count": 6, "hosted_count": 0},

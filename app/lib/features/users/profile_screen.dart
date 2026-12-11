@@ -97,7 +97,14 @@ class _ProfileBody extends ConsumerWidget {
               ),
             ],
             onStatTap: (i) {
-              if (i == 2) context.push('/friends');
+              // A count of 0 opens too: the page shows an empty state.
+              if (i == 0) {
+                context.push('/user/${me.id}/sessions?tab=attended');
+              } else if (i == 1) {
+                context.push('/user/${me.id}/sessions?tab=hosted');
+              } else if (i == 2) {
+                context.push('/friends');
+              }
             },
           ),
           if (me.interests.isNotEmpty)

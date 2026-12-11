@@ -316,17 +316,21 @@ class _GroupView extends StatelessWidget {
 
 /// A session as a ticket row. [standalone] rows have no day header above
 /// them (Home), so an upcoming one shows its day under the time, and the
-/// location line shows the distance instead of the category.
+/// location line shows the distance instead of the category. [withDay]
+/// rows sit under a month header (a profile's past sessions), so every one
+/// shows its day under the time.
 class SessionRow extends StatelessWidget {
   const SessionRow(
     this.session, {
     super.key,
     this.standalone = false,
+    this.withDay = false,
     this.heroTag,
   });
 
   final Session session;
   final bool standalone;
+  final bool withDay;
 
   /// The stub photo's [Hero] tag ([sessionHeroTag]); null = no Hero.
   final String? heroTag;
@@ -339,6 +343,7 @@ class SessionRow extends StatelessWidget {
       status: status,
       timeLabel: timeLabel(s.startTime),
       untilLabel: switch (status) {
+        _ when withDay => dayLabel(s.startTime),
         TikumListStatus.ended => timeRangeLabel(s.startTime, s.endTime),
         TikumListStatus.upcoming when standalone => relativeDayTitle(
           s.startTime,

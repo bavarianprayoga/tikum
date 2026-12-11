@@ -2,7 +2,7 @@
 
 User search, profiles, friendships, blocks and reports. Thesis: Fungsi 8 (pelaporan, blokir), Fungsi 12 (Pertemanan). Screens: [app-structure.md § Profile and friends](../../frontend/app-structure.md#profile-and-friends).
 
-**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users` and `GET /users/{id}` in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). Blocks and reports (`/blocks`, `/reports`) are implemented in `api/src/safety/`, and the notification feed hides blocked actors (below). Home and session search leave out sessions hidden with `hide_session` ([sessions.md](sessions.md#get-home)). Friend notifications are created like the session ones, and the pushed types are sent by FCM ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created), [§ Push (FCM)](../notifications.md#push-fcm)).
+**Implementation status.** User search, suggestions, profiles and friendships are implemented: `GET /users`, `GET /users/{id}` and its `/friends` and `/sessions` lists in `api/src/users/`, `/friends` and `GET /users/suggestions` in `api/src/friends/` ([architecture.md § Module layout](../architecture.md#module-layout)). Blocks and reports (`/blocks`, `/reports`) are implemented in `api/src/safety/`, and the notification feed hides blocked actors (below). Home and session search leave out sessions hidden with `hide_session` ([sessions.md](sessions.md#get-home)). Friend notifications are created like the session ones, and the pushed types are sent by FCM ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created), [§ Push (FCM)](../notifications.md#push-fcm)).
 
 ## Blocks apply everywhere
 
@@ -55,7 +55,44 @@ Only `joined` participations count, on both sides, in sessions of any status but
 
 Another user's profile with their attendance record (Fungsi 12, Tabel 3.38 "beserta catatan kehadirannya"). `GET /users/{caller id}` returns the same shape for the caller.
 
-**Responses:** `200` [Profile](objects.md#profile). `404 NOT_FOUND` when there's no such user, the account is deleted, or the user blocked the caller. A user the caller blocked reads with `is_blocked: true` and an empty `hosting_soon` (the block hides their sessions). For the caller's own id, `friendship` is `null`, `is_blocked` `false` and `mutual_friends_count` `0`.
+**Responses:** `200` [Profile](objects.md#profile). `404 NOT_FOUND` when there's no such user, the account is deleted, or the user blocked the caller. A user the caller blocked reads with `is_blocked: true` and an empty `hosting_soon` and `mutual_friends` (the block hides their sessions and friends). For the caller's own id, `friendship` is `null`, `is_blocked` `false`, `mutual_friends_count` `0` and `mutual_friends` empty.
+
+Added, not in the thesis: `mutual_friends` names up to 3 of the people behind `mutual_friends_count`, so the profile can say who ("Friends with Ana, Bo and 2 others"), as Instagram's "Followed by" does. They're the caller's own friends, so they show whatever the user's `friends_visibility`, which decides only who may open the full list ([below](#get-usersidfriends)).
+
+The profile's stats open the two lists below: `attended_count` and `hosted_count` open `GET /users/{id}/sessions`, and `friends_count` opens `GET /users/{id}/friends` when `can_see_friends` is `true`.
+
+## `GET /users/{id}/friends`
+
+Added, not in the thesis: the friends count on a profile opens the list behind it. Its owner chooses who may open it with `friends_visibility` ([`PATCH /me`](me.md#patch-me)): `friends` (their friends only, the default), `everyone` or `nobody`. Everyone always sees `friends_count`.
+
+| Param | Notes |
+| --- | --- |
+| `q` | Optional name or username filter, with the rules and matching of [`GET /users`](#get-users) (≥ 2 characters without a leading `@`). |
+| `cursor`, `limit` | [Cursor pagination](conventions.md#collections-and-pagination). |
+
+The user's accepted friends with a live profile, without users blocked either way with the caller, so the list can be shorter than `friends_count`. The caller comes first (when they're on the list), then the caller's own friends (mutual friends), then the others, each group by `name`, then id; the cursor carries the group. `mutual_friends_count` as on [`GET /users`](#get-users), `0` for the caller.
+
+Who may open it (`canSeeFriends` in `users/domain/profile.ts`): the owner always; anyone else by `friends_visibility`, the same table as `message_permission` ([chats.md § Message requests](chats.md#message-requests)), so never across a block. Profile's `can_see_friends` gives that answer, so the app knows whether the friends stat opens: `false` for a user the caller blocked, who lists nothing here, like their `hosting_soon` and `GET /users/{id}/sessions`.
+
+**Responses:** `200 { "items": (ProfileSummary & { "mutual_friends_count": integer })[], "next_cursor": … }`. `403 FRIENDS_HIDDEN` when `friends_visibility` shuts the caller out. `404 NOT_FOUND` as [`GET /users/{id}`](#get-usersid).
+
+## `GET /users/{id}/sessions`
+
+Added, not in the thesis: the profile's `attended_count` and `hosted_count` open the sessions behind them (Fungsi 12, the attendance record).
+
+| Param | Values | Notes |
+| --- | --- | --- |
+| `role` | `attended` \| `hosted` | Required. |
+| `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). |
+
+| Role | Includes |
+| --- | --- |
+| `attended` | Sessions of other hosts that went ahead (`confirmed` or `finished`) where the user's participation has `attended = true`: the sessions `attended_count` counts. |
+| `hosted` | `finished` sessions the user hosts: the sessions `hosted_count` counts. |
+
+Newest first (`start_time` descending, then id). Each session as the caller may see it ([sessions.md § Visibility](sessions.md#visibility)), so one whose host and the caller blocked each other is left out and the list can be shorter than the count. A user the caller blocked lists nothing, like their `hosting_soon`. A `friend_only` session is listed only to its host, the host's friends and the user themself, the audience discovery gives it ([sessions.md § GET /home](sessions.md#get-home)), so it's another way the list can be shorter than the count. `friends_visibility` covers the friends list only. `distance_km` is from the caller's home district: the sessions are past, so there's no `lat`/`lng`.
+
+**Responses:** `200 { "items": Session[], "next_cursor": … }` ([Session](objects.md#session)), the shape of [`GET /me/sessions`](me.md#get-mesessions). `400 VALIDATION_FAILED` without a known `role`. `404 NOT_FOUND` as [`GET /users/{id}`](#get-usersid).
 
 ## `GET /friends`
 

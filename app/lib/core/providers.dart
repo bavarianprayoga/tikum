@@ -1506,6 +1506,30 @@ final userSearchProvider = FutureProvider.family<List<UserListEntry>, String>((
   return asItems(json).map(UserListEntry.fromJson).toList();
 });
 
+/// GET /users/{id}/friends (every page): their friends, me first, then my
+/// friends, then the others, each by name. `403 FRIENDS_HIDDEN` when their
+/// `friends_visibility` shuts me out (profile's `canSeeFriends`).
+final userFriendsProvider = FutureProvider.autoDispose
+    .family<List<UserListEntry>, String>((ref, id) async {
+      final items = await _allPages(
+        ref.watch(apiProvider),
+        '/users/$id/friends',
+      );
+      return items.map(UserListEntry.fromJson).toList();
+    });
+
+/// GET /users/{id}/sessions?role= (every page): the sessions behind their
+/// `attended` or `hosted` count, newest first.
+final userSessionsProvider = FutureProvider.autoDispose
+    .family<List<Session>, ({String userId, String role})>((ref, key) async {
+      final items = await _allPages(
+        ref.watch(apiProvider),
+        '/users/${key.userId}/sessions',
+        {'role': key.role},
+      );
+      return items.map(Session.fromJson).toList();
+    });
+
 /// GET /users/suggestions: "People from your sessions".
 final friendSuggestionsProvider = FutureProvider<List<UserListEntry>>((
   ref,
@@ -1633,6 +1657,7 @@ class SocialActions {
   void _refreshPeople() {
     _ref.invalidate(meProvider);
     _ref.invalidate(userProfileProvider);
+    _ref.invalidate(userFriendsProvider);
     _ref.invalidate(friendsListProvider);
     _ref.invalidate(friendRequestsProvider);
     _ref.invalidate(outgoingFriendRequestsProvider);
@@ -1769,6 +1794,7 @@ class SettingsActions {
     List<int>? interestCategoryIds,
     String? homeDistrictCode,
     String? messagePermission,
+    String? friendsVisibility,
   }) => _patchMe({
     'name': ?name,
     'username': ?username,
@@ -1776,6 +1802,7 @@ class SettingsActions {
     'interest_category_ids': ?interestCategoryIds,
     'home_district_code': ?homeDistrictCode,
     'message_permission': ?messagePermission,
+    'friends_visibility': ?friendsVisibility,
   });
 
   /// PUT /me/notification-settings {items} with the changed rows; the

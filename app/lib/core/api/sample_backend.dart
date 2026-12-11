@@ -377,6 +377,10 @@ class SampleBackend {
         return _social.suggestionList(params);
       case ('GET', ['users', final id]):
         return _social.userProfile(id);
+      case ('GET', ['users', final id, 'friends']):
+        return _social.userFriends(id, params);
+      case ('GET', ['users', final id, 'sessions']):
+        return _social.userSessions(id, params);
       case ('GET', ['notifications']):
         return _social.notificationsPage(params);
       case ('PATCH', ['notifications', final id]):
@@ -730,6 +734,7 @@ class SampleBackend {
       'photo_url': _me['photo_path'],
       'home_district': district == null ? null : _districtJson(district),
       'message_permission': _me['message_permission'],
+      'friends_visibility': _me['friends_visibility'] ?? 'friends',
       'interests': [
         for (final c in _categories)
           if (_interestIds.contains(c['id'])) _categoryJson(c),
@@ -749,10 +754,12 @@ class SampleBackend {
 
   static const Map<String, List<String>> _profileChoices = {
     'message_permission': ['everyone', 'friends', 'nobody'],
+    'friends_visibility': ['everyone', 'friends', 'nobody'],
   };
 
   /// PATCH /me {name, username, photo_path, home_district_code,
-  /// message_permission, interest_category_ids} (me.md § PATCH /me).
+  /// message_permission, friends_visibility, interest_category_ids}
+  /// (me.md § PATCH /me).
   /// Everything is checked before anything is saved; a username that
   /// someone else has is a `409 USERNAME_TAKEN` with [usernameTakenError].
   _Row _patchMe(_Row body) {
@@ -1983,14 +1990,17 @@ class SampleBackend {
             (f['requester_id'] == b && f['addressee_id'] == a)),
   );
 
-  int _mutualFriendCount(String userId) => _people
+  /// My friends who are also [userId]'s friends.
+  List<_Row> _mutualFriends(String userId) => _people
       .where(
         (p) =>
             p['id'] != userId &&
             _isFriend(p['id'] as String) &&
             _areFriends(p['id'] as String, userId),
       )
-      .length;
+      .toList();
+
+  int _mutualFriendCount(String userId) => _mutualFriends(userId).length;
 
   /// GET /sessions/{id}/participants (participation.md): {joined,
   /// requests, invited, reserved_slots, max_participants, joined_count}.

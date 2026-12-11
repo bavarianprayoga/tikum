@@ -13,10 +13,12 @@ import {
   sessionSummarySchema,
 } from '../../sessions/http/session.presenter.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
-import type { ProfileView, UserSearchView } from '../data/user.query.js';
+import type { ProfileView } from '../data/user.query.js';
+import { canSeeFriends, type FriendsVisibility } from '../domain/profile.js';
 import {
   presentProfileSummary,
   profileSummarySchema,
+  type ProfileSummaryRow,
 } from './profile-summary.presenter.js';
 
 /** An item of `GET /users`: a ProfileSummary and `mutual_friends_count`. */
@@ -33,16 +35,18 @@ export const profileSchema = profileSummarySchema
     attendance_recorded_count: z.int(),
     friends_count: z.int(),
     mutual_friends_count: z.int(),
+    mutual_friends: z.array(profileSummarySchema),
     friendship: friendshipSchema.nullable(),
     is_blocked: z.boolean(),
+    can_see_friends: z.boolean(),
     hosting_soon: z.array(sessionSummarySchema),
     created_at: timestampSchema,
   })
   .meta({ id: 'Profile' });
 
-/** An item of `GET /users`: a ProfileSummary and `mutual_friends_count`. */
+/** An item of `GET /users` and `GET /users/{id}/friends`: a ProfileSummary and `mutual_friends_count`. */
 export function presentUserSearchItem(
-  user: UserSearchView,
+  user: ProfileSummaryRow & { mutual_friends_count: number },
   uploads: UploadsService,
 ): z.infer<typeof userSearchItemSchema> {
   return {
@@ -67,11 +71,22 @@ export function presentProfile(
     // An aggregate subquery: one row, never null.
     friends_count: profile.friends_count!,
     mutual_friends_count: profile.mutual_friends_count,
+    mutual_friends: profile.mutual_friends.map((m) =>
+      presentProfileSummary(m, uploads),
+    ),
     // The other person of the friendship is this profile.
     friendship:
       profile.friendship &&
       presentFriendship(profile.friendship, viewerId, profile, uploads),
     is_blocked: profile.is_blocked,
+    can_see_friends: canSeeFriends(
+      profile.friends_visibility as FriendsVisibility,
+      {
+        isSelf: profile.id === viewerId,
+        isFriend: profile.is_friend,
+        blocked: profile.is_blocked,
+      },
+    ),
     hosting_soon: profile.hosting_soon.map((s) =>
       presentSessionSummary(s, uploads),
     ),

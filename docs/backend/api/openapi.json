@@ -887,6 +887,14 @@
                       "nobody"
                     ]
                   },
+                  "friends_visibility": {
+                    "type": "string",
+                    "enum": [
+                      "everyone",
+                      "friends",
+                      "nobody"
+                    ]
+                  },
                   "interest_category_ids": {
                     "type": "array",
                     "items": {
@@ -1275,6 +1283,199 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/v1/users/{id}/friends": {
+      "get": {
+        "operationId": "UsersController_friends",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "username": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "photo_path": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "photo_url": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "is_friend": {
+                            "type": "boolean"
+                          },
+                          "mutual_friends_count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "username",
+                          "name",
+                          "photo_path",
+                          "photo_url",
+                          "is_friend",
+                          "mutual_friends_count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "next_cursor": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/v1/users/{id}/sessions": {
+      "get": {
+        "operationId": "UsersController_sessions",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "role",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "attended",
+                "hosted"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Session"
+                      }
+                    },
+                    "next_cursor": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -5061,6 +5262,14 @@
               "nobody"
             ]
           },
+          "friends_visibility": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "friends",
+              "nobody"
+            ]
+          },
           "interests": {
             "type": "array",
             "items": {
@@ -5117,6 +5326,7 @@
           "photo_url",
           "home_district",
           "message_permission",
+          "friends_visibility",
           "interests",
           "created_at",
           "hosted_count",
@@ -5209,6 +5419,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "mutual_friends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileSummary"
+            }
+          },
           "friendship": {
             "nullable": true,
             "allOf": [
@@ -5218,6 +5434,9 @@
             ]
           },
           "is_blocked": {
+            "type": "boolean"
+          },
+          "can_see_friends": {
             "type": "boolean"
           },
           "hosting_soon": {
@@ -5245,8 +5464,10 @@
           "attendance_recorded_count",
           "friends_count",
           "mutual_friends_count",
+          "mutual_friends",
           "friendship",
           "is_blocked",
+          "can_see_friends",
           "hosting_soon",
           "created_at"
         ],

@@ -90,6 +90,7 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
   "photo_url": null,
   "home_district": { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
   "message_permission": "everyone",
+  "friends_visibility": "friends",
   "interests": [{ "id": 1, "name": "Sports", "slug": "sports" }],
   "created_at": "2026-11-01T03:12:44.120Z",
   "hosted_count": 3,
@@ -107,6 +108,7 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
 | `email` | string | *Computed.* From the token's `email` claim (stored in `auth.users`, not `profiles`). |
 | `home_district` | District? | From `home_district_code`. Its centre is the origin for distances when location is off. |
 | `message_permission` | `everyone` \| `friends` \| `nobody` | Who may start a direct message with this user. |
+| `friends_visibility` | `everyone` \| `friends` \| `nobody` | Who may open this user's friends list ([social.md § GET /users/{id}/friends](social.md#get-usersidfriends)), `friends` by default. Everyone always sees `friends_count`. |
 | `interests` | Category[] | From `user_interests`. Empty when skipped at onboarding. |
 | `hosted_count` | integer | *Computed.* Finished sessions hosted. |
 | `attended_count` / `attendance_recorded_count` | integer | *Computed.* Attendance record shown as "attended 12 of 13": participations (not as host) in sessions that went ahead (`confirmed` or `finished`) where `attended = true` / where `attended is not null`. A leave after the deadline is an absence (`attended = false`, [participation.md § POST /sessions/{id}/leave](participation.md#post-sessionsidleave)); it doesn't count when the session is then cancelled or rescheduled. |
@@ -125,8 +127,10 @@ Another user's profile (`GET /users/{id}`). Extends `ProfileSummary`.
 | `interests` | Category[] | |
 | `hosted_count`, `attended_count`, `attendance_recorded_count`, `friends_count` | integer | *Computed.* As in `Me`. |
 | `mutual_friends_count` | integer | *Computed.* Users with an accepted friendship with both the caller and this user. `0` on the caller's own profile. |
+| `mutual_friends` | ProfileSummary[] | *Computed.* Up to 3 of those users, by `name`, then id, whatever this user's `friends_visibility`. Empty on the caller's own profile, or when the caller blocked this user ([social.md § GET /users/{id}](social.md#get-usersid)). |
 | `friendship` | Friendship? | *Computed.* The friendship row between caller and user, if any, without `next_session`. Drives Add friend / Requested / Accept / Friends. |
 | `is_blocked` | boolean | *Computed.* The caller blocked this user. |
+| `can_see_friends` | boolean | *Computed.* Whether the caller may open this user's friends list: always on their own profile; otherwise this user's `friends_visibility` (`everyone`, friends only, `nobody`), and never when either blocked the other. The setting itself isn't exposed. |
 | `hosting_soon` | SessionSummary[] | *Computed.* Up to 5 `open` or `confirmed` sessions this user hosts with `start_time` after now that the caller may see ([sessions.md § Visibility](sessions.md#visibility)), soonest first. Empty when either blocked the other. |
 | `created_at` | timestamp | |
 

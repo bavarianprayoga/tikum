@@ -33,6 +33,8 @@ import '../features/users/other_profile_screen.dart';
 import '../features/users/profile_screen.dart';
 import '../features/users/settings_screen.dart';
 import '../features/users/terms_screen.dart';
+import '../features/users/user_friends_screen.dart';
+import '../features/users/user_sessions_screen.dart';
 import 'dev_components_screen.dart';
 import 'dev_frames_screen.dart';
 import 'format.dart' show greeting;
@@ -288,6 +290,18 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
         builder: (context, state) => OtherProfileScreen(
           key: ValueKey('user-${state.pathParameters['id']}'),
           userId: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
+        path: '/user/:id/friends',
+        builder: (context, state) =>
+            UserFriendsScreen(userId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/user/:id/sessions',
+        builder: (context, state) => UserSessionsScreen(
+          userId: state.pathParameters['id']!,
+          tab: state.uri.queryParameters['tab'],
         ),
       ),
       GoRoute(

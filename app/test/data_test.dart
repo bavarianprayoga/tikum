@@ -1859,7 +1859,10 @@ void main() {
     test('other profiles: stats, interests, hosting and friendship', () async {
       final raka = await profile('u-raka');
       expect(raka.name, 'Raka Pratama');
-      expect(raka.handleLine, '@raka · 2 mutual friends');
+      // Mutual friends by name replace the count after the username.
+      expect(raka.handleLine, '@raka');
+      expect(raka.mutualFriendsCount, 2);
+      expect(raka.mutualFriendsLine, 'Friends with Dimas and Tika');
       expect(raka.attendedLabel, '18 of 18');
       expect(raka.user.hostedCount, 6);
       expect(raka.friendsCount, 21);
@@ -1869,7 +1872,26 @@ void main() {
       expect(raka.friendshipId, 'f-1');
 
       final lina = await profile('u-lina');
-      expect(lina.handleLine, '@lina · 1 mutual friend');
+      expect(lina.handleLine, '@lina');
+      expect(lina.mutualFriendsLine, 'Friends with Raka');
+      // Two names and the rest as a count once there are more than 3.
+      final named = [...raka.mutualFriends, ...lina.mutualFriends];
+      expect(
+        UserProfile(
+          user: lina.user,
+          mutualFriendsCount: 3,
+          mutualFriends: named,
+        ).mutualFriendsLine,
+        'Friends with Dimas, Tika and Raka',
+      );
+      expect(
+        UserProfile(
+          user: lina.user,
+          mutualFriendsCount: 5,
+          mutualFriends: named,
+        ).mutualFriendsLine,
+        'Friends with Dimas, Tika and 3 others',
+      );
       expect(lina.attendedLabel, '9 of 9');
       expect(lina.user.hostedCount, 4);
       expect(lina.friendsCount, 18);

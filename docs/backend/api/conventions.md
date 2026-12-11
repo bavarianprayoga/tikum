@@ -162,6 +162,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 403 | `NOT_FRIEND_OF_HOST` | `friend_only` session and the caller isn't the host's friend. |
 | 403 | `NOT_FRIENDS` | The target users must be the caller's friends (group chat members, friend invitations). |
 | 403 | `MESSAGE_NOT_ALLOWED` | Recipient's `message_permission` or a block prevents messaging. |
+| 403 | `FRIENDS_HIDDEN` | The user's `friends_visibility` hides their friends list from the caller ([social.md § GET /users/{id}/friends](social.md#get-usersidfriends)). |
 | 403 | `MESSAGE_REQUEST_DECLINED` | The recipient declined this message request. |
 | 404 | `NOT_FOUND` | Doesn't exist, or the caller may not see it (other people's drafts, blocked users). |
 | 404 | `PROFILE_NOT_FOUND` | `GET /me` before onboarding. |

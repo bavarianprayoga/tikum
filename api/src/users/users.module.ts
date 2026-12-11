@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { ParticipantsModule } from '../participants/participants.module.js';
+import { SessionsModule } from '../sessions/sessions.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { AccountQuery } from './data/account.query.js';
 import { DeviceTokenRepository } from './data/device-token.repository.js';
@@ -17,16 +18,18 @@ import { SupabaseAuthAdmin } from './infra/supabase-auth-admin.js';
 import { UsersService } from './users.service.js';
 
 /**
- * Imports `ParticipantsModule` for account deletion (me.md § DELETE /me) and
- * `NotificationsModule` for `POST /me/password-changed`; nothing imports this
- * one. The throttler limits `POST /accounts/lookup` to 30 requests a minute
- * per client address, the only route with `ThrottlerGuard`.
+ * Imports `ParticipantsModule` for account deletion (me.md § DELETE /me),
+ * `NotificationsModule` for `POST /me/password-changed` and `SessionsModule`
+ * for `GET /users/{id}/sessions`; nothing imports this one. The throttler
+ * limits `POST /accounts/lookup` to 30 requests a minute per client
+ * address, the only route with `ThrottlerGuard`.
  */
 @Module({
   imports: [
     UploadsModule,
     ParticipantsModule,
     NotificationsModule,
+    SessionsModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 30 }]),
   ],
   controllers: [MeController, UsersController, AccountsController],

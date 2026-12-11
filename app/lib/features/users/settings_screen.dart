@@ -29,6 +29,12 @@ String _messagePermissionLabel(String value) => switch (value) {
   _ => 'Everyone',
 };
 
+String _friendsVisibilityLabel(String value) => switch (value) {
+  'friends' => 'Friends',
+  'nobody' => 'Only me',
+  _ => 'Everyone',
+};
+
 /// Settings ('/settings', Figma 2e / 2i): account, push notification
 /// toggles (PUT /me/notification-settings), display (text size, theme),
 /// privacy & safety, about, log out and delete account.
@@ -201,6 +207,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await _run(() => _actions.updateProfile(messagePermission: picked));
   }
 
+  Future<void> _pickFriendsVisibility(Me me) async {
+    final picked = await _choose(
+      title: 'Who can see my friends',
+      subtitle: 'Everyone still sees your friend count and mutual friends.',
+      options: const [
+        ('everyone', 'Everyone'),
+        ('friends', 'Friends'),
+        ('nobody', 'Only me'),
+      ],
+      current: me.friendsVisibility,
+    );
+    if (picked == null || picked == me.friendsVisibility || !mounted) return;
+    await _run(() => _actions.updateProfile(friendsVisibility: picked));
+  }
+
   // ------------------------------------------------------------ account
 
   Future<void> _signOut() async {
@@ -335,6 +356,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   label: 'Who can message me',
                   value: _messagePermissionLabel(me.messagePermission),
                   onTap: () => _pickMessagePermission(me),
+                ),
+                TikumSettingsRow(
+                  icon: TikumIcons.users,
+                  label: 'Who can see my friends',
+                  value: _friendsVisibilityLabel(me.friendsVisibility),
+                  onTap: () => _pickFriendsVisibility(me),
                 ),
                 TikumSettingsRow(
                   icon: TikumIcons.ban,

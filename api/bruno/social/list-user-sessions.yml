@@ -1,0 +1,40 @@
+info:
+  name: List a user's sessions
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/{{friendGuestId}}/sessions?role=attended&limit=20"
+  params:
+    - name: role
+      value: attended
+      type: query
+    - name: limit
+      value: "20"
+      type: query
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items
+      operator: isArray
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  The sessions behind the guest's `attended_count` (`role=attended`) or `hosted_count` (`role=hosted`), newest first: [`GET /users/{id}/sessions`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#get-usersidsessions). Items are [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session), as in `GET /me/sessions`. A `friend_only` session shows only to its host, the host's friends and the guest.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | Session items; empty when the caller blocked the user |
+  | 400 | `VALIDATION_FAILED` | Malformed id, a missing or unknown `role`, a bad cursor |
+  | 404 | `NOT_FOUND` | No such user, a deleted one, or the user blocked the caller |

@@ -2,6 +2,9 @@ import { DomainError } from '../../common/domain-error.js';
 
 export type MessagePermission = 'everyone' | 'friends' | 'nobody';
 
+/** Who may open the user's friends list (social.md § GET /users/{id}/friends). */
+export type FriendsVisibility = MessagePermission;
+
 export interface ProfileState {
   id: string;
   username: string;
@@ -9,6 +12,7 @@ export interface ProfileState {
   photoPath: string | null;
   homeDistrictCode: string | null;
   messagePermission: MessagePermission;
+  friendsVisibility: FriendsVisibility;
   interestIds: number[];
 }
 
@@ -109,6 +113,26 @@ export function acceptsMessagesFrom(
   }
 }
 
+/** `GET /users/{id}/friends` when `canSeeFriends` says no. */
+export class FriendsHidden extends DomainError {
+  constructor() {
+    super(403, 'FRIENDS_HIDDEN', "This user's friends list is hidden");
+  }
+}
+
+/**
+ * Whether `viewer` may open the friends list of a user with `visibility`
+ * (social.md § GET /users/{id}/friends): always their own; otherwise the
+ * audience table of `message_permission`, so `friends` means friends only
+ * and a block either way always hides it.
+ */
+export function canSeeFriends(
+  visibility: FriendsVisibility,
+  viewer: MessageSender & { isSelf: boolean },
+): boolean {
+  return viewer.isSelf || acceptsMessagesFrom(visibility, viewer);
+}
+
 /** Pengguna in the class diagram (docs/backend/architecture.md § Domain model). */
 export class Profile {
   private constructor(private readonly state: ProfileState) {}
@@ -126,6 +150,7 @@ export class Profile {
       photoPath: null,
       homeDistrictCode: fields.homeDistrictCode,
       messagePermission: 'everyone',
+      friendsVisibility: 'friends',
       interestIds: fields.interestIds,
     });
   }

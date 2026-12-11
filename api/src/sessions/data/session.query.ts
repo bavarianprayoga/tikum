@@ -266,6 +266,55 @@ export class SessionQuery {
   }
 
   /**
+   * `GET /users/{id}/sessions` (social.md): `limit + 1` sessions of the
+   * user as `viewer` sees them, newest first. `attended` and `hosted` are the
+   * sessions `attendedCount` and `hostedCount` count. Others see a
+   * `friend_only` session only as its host or the host's friend, as in
+   * `discoverable`.
+   */
+  listOfUser(
+    db: Executor,
+    viewer: Viewer,
+    userId: string,
+    role: 'attended' | 'hosted',
+    page: { cursor: SessionCursor | undefined; limit: number },
+  ) {
+    let query = this.select(db, viewer);
+    query =
+      role === 'hosted'
+        ? query
+            .where('s.host_id', '=', userId)
+            .where('s.status', '=', 'finished')
+        : query
+            .where('s.host_id', '<>', userId)
+            .where('s.status', 'in', ['confirmed', 'finished'])
+            .where((eb) =>
+              eb.exists(
+                eb
+                  .selectFrom('participations as ap')
+                  .select(sql`1`.as('one'))
+                  .whereRef('ap.session_id', '=', 's.id')
+                  .where('ap.user_id', '=', userId)
+                  .where('ap.attended', '=', true),
+              ),
+            );
+    if (viewer.userId !== userId)
+      query = query.where((eb) =>
+        eb.or([
+          eb('s.privacy', '<>', 'friend_only'),
+          eb('s.host_id', '=', viewer.userId),
+          isFriend('s.host_id', viewer.userId),
+        ]),
+      );
+    query = query.orderBy('s.start_time', 'desc').orderBy('s.id', 'desc');
+    if (page.cursor)
+      query = query.where(
+        sql<boolean>`(s.start_time, s.id) < (${page.cursor[0]}::timestamptz, ${page.cursor[1]}::uuid)`,
+      );
+    return query.limit(page.limit + 1).execute();
+  }
+
+  /**
    * The sessions `build` filters, orders and limits, each read as `find`
    * reads it: the lists of Home and search.
    */
