@@ -188,19 +188,6 @@ class SessionQuery {
   /// Only sessions with open slots.
   final bool hasSlots;
 
-  /// Number of filters set besides [q] and [categoryId].
-  int get activeFilterCount =>
-      [
-        date,
-        timeFrom,
-        timeTo,
-        maxDistanceKm,
-        districtCode,
-        feeMin,
-        feeMax,
-      ].where((v) => v != null).length +
-      (hasSlots ? 1 : 0);
-
   /// Pass a value to set it, or null to clear it; omit to keep it.
   SessionQuery copyWith({
     Object? q = _unset,

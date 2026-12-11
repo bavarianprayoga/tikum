@@ -11,6 +11,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
+import 'area_sheet.dart';
 
 /// Name of the district [code] in [districts] (from [districtsProvider]),
 /// or null when the code is unknown or the districts are not loaded yet.
@@ -42,26 +43,130 @@ String searchErrorBody(Object error) =>
 /// The slider's right end: "Over 20 km" = no distance limit.
 const int _anyDistanceKm = 20;
 
-/// Fee bounds shown when no fee filter is set.
-const int _feeFloor = 0;
+/// The fee slider's ends and step (Rupiah). Free and "Rp200k+" (no maximum)
+/// are chips beside it.
+const int _feeFloor = 1000;
 const int _feeCeiling = 200000;
+const int _feeStep = 1000;
 
-const List<int> _minFeeOptions = [0, 25000, 50000, 100000, 150000];
-const List<int> _maxFeeOptions = [25000, 50000, 100000, 150000, 200000];
+/// The fee filter of [query] in words ("Free", "Up to Rp50k", "Rp200k+",
+/// "Rp25k–Rp100k"), or null when it has none.
+String? feeLabel(SessionQuery query) {
+  final min = query.feeMin;
+  final max = query.feeMax;
+  if (min == null && max == null) return null;
+  if (min == null) {
+    return max == 0 ? 'Free' : 'Up to ${formatRupiahShort(max!)}';
+  }
+  if (max == null) return '${formatRupiahShort(min)}+';
+  return '${formatRupiahShort(min)}–${formatRupiahShort(max)}';
+}
+
+/// A filter the sheet can show on its own ([showFilterSheet] `only`).
+enum FilterSection {
+  time('Time'),
+  distance('Distance'),
+  fee('Fee');
+
+  const FilterSection(this.title);
+  final String title;
+}
 
 /// Opens the 5c FilterSheet and returns the edited query, or null when the
 /// sheet was dismissed. [showCategory] adds the Category section (keyword
 /// search). Reset keeps [SessionQuery.q] and, without the Category section,
-/// the category of [initial].
+/// the category of [initial]. With [only], the sheet shows that section
+/// alone, titled with its name, and Reset clears only it.
 Future<SessionQuery?> showFilterSheet(
   BuildContext context, {
   required SessionQuery initial,
   bool showCategory = false,
+  FilterSection? only,
 }) {
   return showTikumSheet<SessionQuery>(
     context,
     builder: (context) =>
-        FilterSheet(initial: initial, showCategory: showCategory),
+        FilterSheet(initial: initial, showCategory: showCategory, only: only),
+  );
+}
+
+/// [query] with the day picked in the date picker (today to 90 days on),
+/// or null when the picker was closed.
+Future<SessionQuery?> pickDate(BuildContext context, SessionQuery query) async {
+  final today = toJakarta(tikumNow());
+  final first = DateTime(today.year, today.month, today.day);
+  var initial = first;
+  if (query.date != null) {
+    final j = toJakarta(query.date!);
+    final chosen = DateTime(j.year, j.month, j.day);
+    if (!chosen.isBefore(first)) initial = chosen;
+  }
+  final picked = await showDatePicker(
+    context: context,
+    initialDate: initial,
+    firstDate: first,
+    lastDate: first.add(const Duration(days: 90)),
+    builder: (context, child) => Theme(
+      data: Theme.of(context).copyWith(
+        colorScheme: Theme.of(context).colorScheme.copyWith(
+          brightness: Theme.of(context).brightness,
+          primary: TikumColors.accent,
+          onPrimary: TikumColors.onColor,
+          surface: context.colors.surface,
+          onSurface: context.colors.ink,
+        ),
+        datePickerTheme: DatePickerThemeData(
+          backgroundColor: context.colors.surface,
+        ),
+      ),
+      child: child!,
+    ),
+  );
+  if (picked == null) return null;
+  // 05:00 UTC = 12:00 in Jakarta, so the Jakarta calendar day is the
+  // picked day whatever the device time zone is.
+  return query.copyWith(
+    date: DateTime.utc(picked.year, picked.month, picked.day, 5),
+  );
+}
+
+/// [query] with the kecamatan picked from the list ("Any area" clears it),
+/// or null when the list was closed or the districts failed to load (a
+/// toast says why).
+Future<SessionQuery?> pickArea(
+  BuildContext context,
+  WidgetRef ref,
+  SessionQuery query,
+) async {
+  final List<District> districts;
+  try {
+    districts = await ref.read(districtsProvider.future);
+  } on TikumApiException catch (e) {
+    if (context.mounted) showTikumToast(context, e.message);
+    return null;
+  }
+  if (!context.mounted) return null;
+  final picked = await showAreaSheet(
+    context,
+    districts: districts,
+    selected: query.districtCode,
+  );
+  if (picked == null) return null;
+  return query.copyWith(districtCode: picked.$1);
+}
+
+/// A sheet with one radio row per option. Returns the tapped option's
+/// value, or null when the sheet was dismissed.
+Future<T?> showOptionsSheet<T>(
+  BuildContext context, {
+  required String title,
+  required List<(T, String)> options,
+  required T selected,
+}) {
+  return showTikumSheet<T>(
+    context,
+    builder: (context) =>
+        _OptionsSheet<T>(title: title, options: options, selected: selected),
   );
 }
 
@@ -70,10 +175,12 @@ class FilterSheet extends ConsumerStatefulWidget {
     super.key,
     required this.initial,
     this.showCategory = false,
+    this.only,
   });
 
   final SessionQuery initial;
   final bool showCategory;
+  final FilterSection? only;
 
   @override
   ConsumerState<FilterSheet> createState() => _FilterSheetState();
@@ -84,8 +191,6 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   final _start = TextEditingController();
   final _end = TextEditingController();
   final _area = TextEditingController();
-  final _minFee = TextEditingController();
-  final _maxFee = TextEditingController();
 
   @override
   void initState() {
@@ -98,8 +203,6 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     _start.dispose();
     _end.dispose();
     _area.dispose();
-    _minFee.dispose();
-    _maxFee.dispose();
     super.dispose();
   }
 
@@ -112,8 +215,6 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
           _query.districtCode,
         ) ??
         'Any area';
-    _minFee.text = formatRupiahShort(_query.feeMin ?? _feeFloor);
-    _maxFee.text = formatRupiahShort(_query.feeMax ?? _feeCeiling);
   }
 
   void _update(SessionQuery next) {
@@ -124,55 +225,25 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   }
 
   void _reset() {
-    _update(
-      SessionQuery(
+    _update(switch (widget.only) {
+      null => SessionQuery(
         q: widget.initial.q,
         categoryId: widget.showCategory ? null : widget.initial.categoryId,
         maxDistanceKm: defaultDistanceFor(ref),
       ),
-    );
+      FilterSection.time => _query.copyWith(timeFrom: null, timeTo: null),
+      FilterSection.distance => _query.copyWith(
+        maxDistanceKm: defaultDistanceFor(ref),
+      ),
+      FilterSection.fee => _query.copyWith(feeMin: null, feeMax: null),
+    });
   }
 
   // ------------------------------------------------------------ pickers
 
   Future<void> _pickDate() async {
-    final today = toJakarta(tikumNow());
-    final first = DateTime(today.year, today.month, today.day);
-    var initial = first;
-    if (_query.date != null) {
-      final j = toJakarta(_query.date!);
-      final chosen = DateTime(j.year, j.month, j.day);
-      if (!chosen.isBefore(first)) initial = chosen;
-    }
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: first,
-      lastDate: first.add(const Duration(days: 90)),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: Theme.of(context).colorScheme.copyWith(
-            brightness: Theme.of(context).brightness,
-            primary: TikumColors.accent,
-            onPrimary: TikumColors.onColor,
-            surface: context.colors.surface,
-            onSurface: context.colors.ink,
-          ),
-          datePickerTheme: DatePickerThemeData(
-            backgroundColor: context.colors.surface,
-          ),
-        ),
-        child: child!,
-      ),
-    );
-    if (picked == null || !mounted) return;
-    // 05:00 UTC = 12:00 in Jakarta, so the Jakarta calendar day is the
-    // picked day whatever the device time zone is.
-    _update(
-      _query.copyWith(
-        date: DateTime.utc(picked.year, picked.month, picked.day, 5),
-      ),
-    );
+    final next = await pickDate(context, _query);
+    if (next != null && mounted) _update(next);
   }
 
   TimeOfDay _parseTime(String hhmm) {
@@ -209,67 +280,15 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   }
 
   Future<void> _pickArea() async {
-    final List<District> districts;
-    try {
-      districts = await ref.read(districtsProvider.future);
-    } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, e.message);
-      return;
-    }
-    if (!mounted) return;
-    // Option values are list positions + 1; 0 is "Any area".
-    final selected = districts.indexWhere((d) => d.code == _query.districtCode);
-    final picked = await showTikumSheet<int>(
-      context,
-      builder: (context) => _OptionsSheet(
-        title: 'Area',
-        options: [
-          (0, 'Any area'),
-          for (final (i, district) in districts.indexed) (i + 1, district.name),
-        ],
-        selected: selected + 1,
-      ),
-    );
-    if (picked == null || !mounted) return;
-    _update(
-      _query.copyWith(
-        districtCode: picked == 0 ? null : districts[picked - 1].code,
-      ),
-    );
-  }
-
-  Future<void> _pickFee({required bool min}) async {
-    final options = min ? _minFeeOptions : _maxFeeOptions;
-    final current = min
-        ? (_query.feeMin ?? _feeFloor)
-        : (_query.feeMax ?? _feeCeiling);
-    final picked = await showTikumSheet<int>(
-      context,
-      builder: (context) => _OptionsSheet(
-        title: min ? 'Minimum fee' : 'Maximum fee',
-        options: [for (final o in options) (o, formatRupiahShort(o))],
-        selected: current,
-      ),
-    );
-    if (picked == null || !mounted) return;
-    if (min) {
-      var next = _query.copyWith(feeMin: picked == _feeFloor ? null : picked);
-      if (next.feeMax != null && next.feeMax! < picked) {
-        next = next.copyWith(feeMax: null);
-      }
-      _update(next);
-    } else {
-      var next = _query.copyWith(feeMax: picked == _feeCeiling ? null : picked);
-      if (next.feeMin != null && next.feeMin! > picked) {
-        next = next.copyWith(feeMin: null);
-      }
-      _update(next);
-    }
+    final next = await pickArea(context, ref, _query);
+    if (next != null && mounted) _update(next);
   }
 
   // ------------------------------------------------------------ build
 
   Widget _section(String label, Widget control) {
+    // A one-filter sheet's title already names its section.
+    if (widget.only != null) return control;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -403,28 +422,91 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     );
   }
 
+  /// Free and "Rp200k+" chips, then two thumbs from Rp1k to Rp200k in
+  /// [_feeStep]s for a paid range. A chip and the slider replace each
+  /// other; the slider's whole width is any fee.
   Widget _feeSection() {
+    final colors = context.colors;
+    final muted = TikumText.body13.copyWith(color: colors.inkMuted);
+    final label = feeLabel(_query);
+    final free = _query.feeMin == null && _query.feeMax == 0;
+    final over = _query.feeMin == _feeCeiling && _query.feeMax == null;
+    // Under a chip the slider rests at its whole width, dimmed.
+    // RangeSlider asserts min <= start <= end <= max.
+    final low = free || over
+        ? _feeFloor
+        : (_query.feeMin ?? _feeFloor).clamp(_feeFloor, _feeCeiling);
+    final high = free || over
+        ? _feeCeiling
+        : (_query.feeMax ?? _feeCeiling).clamp(low, _feeCeiling);
+    SessionQuery withFee(int? min, int? max) =>
+        _query.copyWith(feeMin: min, feeMax: max);
     return _section(
       'Fee range',
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 12,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
         children: [
-          Expanded(
-            child: TikumTextField(
-              label: 'Min',
-              controller: _minFee,
-              readOnly: true,
-              onTap: () => _pickFee(min: true),
+          Wrap(
+            spacing: 8,
+            children: [
+              TikumChip(
+                label: 'Free',
+                selected: free,
+                onTap: () =>
+                    _update(free ? withFee(null, null) : withFee(null, 0)),
+              ),
+              TikumChip(
+                label: '${formatRupiahShort(_feeCeiling)}+',
+                selected: over,
+                onTap: () => _update(
+                  over ? withFee(null, null) : withFee(_feeCeiling, null),
+                ),
+              ),
+            ],
+          ),
+          Text(switch (label) {
+            null => 'Any fee',
+            'Free' => 'Free',
+            _ => '$label per person',
+          }, style: TikumText.body14SemiBold),
+          Semantics(
+            label: 'Fee range',
+            // No tick marks: 199 steps read as a dotted line, unlike the
+            // distance slider.
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                rangeTickMarkShape: const RoundRangeSliderTickMarkShape(
+                  tickMarkRadius: 0,
+                ),
+              ),
+              child: RangeSlider(
+                values: RangeValues(low.toDouble(), high.toDouble()),
+                min: _feeFloor.toDouble(),
+                max: _feeCeiling.toDouble(),
+                divisions: (_feeCeiling - _feeFloor) ~/ _feeStep,
+                activeColor: free || over ? colors.inkSubtle : colors.ink,
+                inactiveColor: colors.borderStrong,
+                semanticFormatterCallback: (value) =>
+                    formatRupiahShort(value.round()),
+                onChanged: (values) {
+                  final min = values.start.round();
+                  final max = values.end.round();
+                  _update(
+                    min <= _feeFloor && max >= _feeCeiling
+                        ? withFee(null, null)
+                        : withFee(min, max),
+                  );
+                },
+              ),
             ),
           ),
-          Expanded(
-            child: TikumTextField(
-              label: 'Max',
-              controller: _maxFee,
-              readOnly: true,
-              onTap: () => _pickFee(min: false),
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(formatRupiahShort(_feeFloor), style: muted),
+              Text(formatRupiahShort(_feeCeiling), style: muted),
+            ],
           ),
         ],
       ),
@@ -491,7 +573,10 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   ),
                   Semantics(
                     header: true,
-                    child: Text('Filter', style: TikumText.title20),
+                    child: Text(
+                      widget.only?.title ?? 'Filter',
+                      style: TikumText.title20,
+                    ),
                   ),
                 ],
               ),
@@ -502,15 +587,20 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 18,
-                  children: [
-                    if (widget.showCategory) _categorySection(),
-                    _dateSection(),
-                    _timeSection(),
-                    _distanceSection(),
-                    _areaSection(),
-                    _feeSection(),
-                    _slotsSection(),
-                  ],
+                  children: switch (widget.only) {
+                    null => [
+                      if (widget.showCategory) _categorySection(),
+                      _dateSection(),
+                      _timeSection(),
+                      _distanceSection(),
+                      _areaSection(),
+                      _feeSection(),
+                      _slotsSection(),
+                    ],
+                    FilterSection.time => [_timeSection()],
+                    FilterSection.distance => [_distanceSection()],
+                    FilterSection.fee => [_feeSection()],
+                  },
                 ),
               ),
             ),
@@ -548,7 +638,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
 }
 
 /// TikumSheet with one radio row per option; pops with the chosen value.
-class _OptionsSheet extends StatelessWidget {
+class _OptionsSheet<T> extends StatelessWidget {
   const _OptionsSheet({
     required this.title,
     required this.options,
@@ -556,8 +646,8 @@ class _OptionsSheet extends StatelessWidget {
   });
 
   final String title;
-  final List<(int, String)> options;
-  final int selected;
+  final List<(T, String)> options;
+  final T selected;
 
   @override
   Widget build(BuildContext context) {

@@ -535,6 +535,7 @@ class TikumChip extends StatelessWidget {
     this.size = TikumChipSize.medium,
     this.categorySlug,
     this.icon,
+    this.trailingIcon,
   });
 
   final String label;
@@ -544,6 +545,10 @@ class TikumChip extends StatelessWidget {
   final TikumChipSize size;
   final String? categorySlug;
   final TikumIcons? icon;
+
+  /// After the label, e.g. [TikumIcons.caretDown] on a chip that opens a
+  /// menu.
+  final TikumIcons? trailingIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -618,6 +623,10 @@ class TikumChip extends StatelessWidget {
                       child: Text(label),
                     ),
                   ),
+                  if (trailingIcon != null) ...[
+                    const SizedBox(width: 4),
+                    TikumIcon(trailingIcon!, size: 14, color: labelColor),
+                  ],
                 ],
               ),
             ),

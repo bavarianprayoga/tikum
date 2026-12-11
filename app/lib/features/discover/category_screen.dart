@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/format.dart';
 import '../../core/models/models.dart' show SessionSearchResult;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -10,6 +9,7 @@ import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import 'browse_session_card.dart';
 import 'discover_screen.dart' show KeepPreviousResults;
+import 'filter_bar.dart';
 import 'filter_sheet.dart';
 
 /// 5b Category (one screen per category; the shell top bar shows its name
@@ -48,27 +48,15 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   }
 
   /// The id of [CategoryScreen.slug] (GET /sessions filters by
-  /// `category_id`), or null until the categories have loaded. [watch]
-  /// only in build.
-  int? _categoryId({bool watch = true}) {
-    final categories = watch
-        ? ref.watch(categoriesProvider)
-        : ref.read(categoriesProvider);
+  /// `category_id`), or null until the categories have loaded.
+  int? _categoryId() {
+    final categories = ref.watch(categoriesProvider);
     if (categories.hasValue) {
       for (final c in categories.requireValue) {
         if (c.slug == widget.slug) return c.id;
       }
     }
     return null;
-  }
-
-  Future<void> _openFilters() async {
-    final result = await showFilterSheet(
-      context,
-      initial: _query.copyWith(categoryId: _categoryId(watch: false)),
-    );
-    if (result == null || !mounted) return;
-    setState(() => _query = result);
   }
 
   String _categoryName() {
@@ -79,36 +67,6 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       }
     }
     return widget.slug;
-  }
-
-  List<(String, bool)> _chips() {
-    final q = _query;
-    final hasTime = q.timeFrom != null || q.timeTo != null;
-    final hasFee = q.feeMin != null || q.feeMax != null;
-    final km = q.maxDistanceKm?.round();
-    return [
-      (q.date == null ? 'Any date' : dayLabel(q.date!), q.date != null),
-      (
-        hasTime
-            ? '${q.timeFrom ?? '00:00'}–${q.timeTo ?? '23:59'}'
-            : 'Any time',
-        hasTime,
-      ),
-      (km == null ? 'Any distance' : 'Within $km km', km != null),
-      (
-        districtNameIn(ref.watch(districtsProvider).value, q.districtCode) ??
-            'Area',
-        q.districtCode != null,
-      ),
-      (
-        hasFee
-            ? '${formatRupiahShort(q.feeMin ?? 0)}–'
-                  '${formatRupiahShort(q.feeMax ?? 200000)}'
-            : 'Fee',
-        hasFee,
-      ),
-      ('Slots', q.hasSlots),
-    ];
   }
 
   @override
@@ -146,19 +104,9 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             onChanged: _onChanged,
           ),
           const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              spacing: 8,
-              children: [
-                for (final (label, selected) in _chips())
-                  TikumChip(
-                    label: label,
-                    selected: selected,
-                    onTap: _openFilters,
-                  ),
-              ],
-            ),
+          FilterBar(
+            query: _query.copyWith(categoryId: categoryId),
+            onChanged: (query) => setState(() => _query = query),
           ),
           const SizedBox(height: 12),
           KeepPreviousResults(
