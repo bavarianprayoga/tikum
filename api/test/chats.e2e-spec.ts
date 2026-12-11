@@ -986,14 +986,14 @@ describe('Chats (e2e)', () => {
   });
 
   describe('blocks', () => {
-    it('keep existing rooms listed and readable, and refuse new and further direct messages only', async () => {
+    it('keep existing rooms listed and readable, refuse new direct chats and the blocker’s messages, and never deliver the blocked user’s', async () => {
       const a = await onboarded();
       const b = await onboarded();
       const c = await onboarded();
       await befriend(a, b);
       await befriend(a, c);
       const room = await direct(a, b);
-      await send(b, room.id);
+      const before = await send(b, room.id);
       const crew = await group(a, [b, c]);
       await block(b, a);
 
@@ -1005,17 +1005,53 @@ describe('Chats (e2e)', () => {
           .post('/v1/chats', { type: 'direct', user_id: other.id })
           .expect(403)
           .expect(code('MESSAGE_NOT_ALLOWED'));
-        await as(caller)
-          .post(`/v1/chats/${room.id}/messages`, {
-            id: randomUUID(),
-            content: 'Hi',
-          })
-          .expect(403)
-          .expect(code('MESSAGE_NOT_ALLOWED'));
         expect(await listIds(caller)).toContain(room.id);
         await as(caller).get(`/v1/chats/${room.id}/messages`).expect(200);
         await as(caller).post(`/v1/chats/${room.id}/read`).expect(204);
       }
+      // The blocker can't send. The blocked user's message looks sent and
+      // never reaches the blocker, as on WhatsApp.
+      await as(b)
+        .post(`/v1/chats/${room.id}/messages`, {
+          id: randomUUID(),
+          content: 'Hi',
+        })
+        .expect(403)
+        .expect(code('MESSAGE_NOT_ALLOWED'));
+      const hidden = await send(a, room.id, 'Are you there?');
+      const messageIds = async (caller: TestUser) =>
+        (
+          (await as(caller).get(`/v1/chats/${room.id}/messages`).expect(200))
+            .body as { items: { id: string }[] }
+        ).items.map((m) => m.id);
+      expect(await messageIds(a)).toContain(hidden.id);
+      expect(await messageIds(b)).not.toContain(hidden.id);
+      const seen = (await list(b)).items.find((r) => r.id === room.id)!;
+      expect(seen.unread_count).toBe(0);
+      expect((seen.last_message as { id: string }).id).toBe(before.id);
+      expect((await me(b)).unread_chat_count).toBe(0);
+      // Neither sees when the other read the room.
+      for (const [caller, other] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        const { body } = await as(caller)
+          .get(`/v1/chats/${room.id}`)
+          .expect(200);
+        const members = (
+          body as { members: { user: { id: string }; last_read_at: unknown }[] }
+        ).members;
+        expect(
+          members.find((m) => m.user.id === other.id)!.last_read_at,
+        ).toBeNull();
+      }
+      // Unblocking doesn't deliver it.
+      await db
+        .deleteFrom('blocks')
+        .where('blocker_id', '=', b.id)
+        .where('blocked_id', '=', a.id)
+        .execute();
+      expect(await messageIds(b)).not.toContain(hidden.id);
       // Group chats are unaffected.
       await send(a, crew.id);
       await send(b, crew.id);
@@ -1026,6 +1062,96 @@ describe('Chats (e2e)', () => {
         .post('/v1/chats', { type: 'direct', user_id: stranger.id })
         .expect(403)
         .expect(code('MESSAGE_NOT_ALLOWED'));
+    });
+
+    it('keep a message request from a blocked user out of the recipient’s lists', async () => {
+      const sender = await onboarded();
+      const recipient = await onboarded();
+      const room = await direct(sender, recipient);
+      await block(recipient, sender);
+      await send(sender, room.id);
+
+      expect(await listIds(recipient, 'requests')).not.toContain(room.id);
+      expect(await listIds(recipient)).not.toContain(room.id);
+      expect((await me(recipient)).message_request_count).toBe(0);
+    });
+  });
+
+  describe('last seen', () => {
+    const seenAt = new Date('2026-12-11T08:15:00.000Z');
+    const setSeen = (user: TestUser, visibility: string) =>
+      db
+        .updateTable('profiles')
+        .set({ last_seen_at: seenAt, last_seen_visibility: visibility })
+        .where('id', '=', user.id)
+        .execute();
+    const otherSeen = async (viewer: TestUser, roomId: string) =>
+      (
+        (await as(viewer).get(`/v1/chats/${roomId}`).expect(200)).body as {
+          other_last_seen_at: string | null;
+        }
+      ).other_last_seen_at;
+
+    it('shows the other member’s last activity only when each shares it with the other', async () => {
+      const viewer = await onboarded();
+      const friend = await onboarded();
+      const stranger = await onboarded();
+      await befriend(viewer, friend);
+      const withFriend = await direct(viewer, friend);
+      const withStranger = await direct(viewer, stranger);
+      await db
+        .updateTable('chat_rooms')
+        .set({ request_status: 'accepted' })
+        .where('id', '=', withStranger.id)
+        .execute();
+      const at = seenAt.toISOString();
+
+      for (const [visibility, friendSeen, strangerSeen] of [
+        ['everyone', at, at],
+        ['friends', at, null],
+        ['nobody', null, null],
+      ] as const) {
+        await setSeen(friend, visibility);
+        await setSeen(stranger, visibility);
+        expect(await otherSeen(viewer, withFriend.id)).toBe(friendSeen);
+        expect(await otherSeen(viewer, withStranger.id)).toBe(strangerSeen);
+      }
+      // Hiding your own hides everyone else's, as on WhatsApp.
+      await setSeen(friend, 'everyone');
+      await as(viewer)
+        .patch('/v1/me', { last_seen_visibility: 'nobody' })
+        .expect(200);
+      expect(await otherSeen(viewer, withFriend.id)).toBeNull();
+    });
+
+    it('shows nothing across a block either way, in a message request, outside direct rooms or for a deleted account', async () => {
+      const viewer = await onboarded();
+      const blocked = await onboarded();
+      const blocker = await onboarded();
+      const gone = await onboarded();
+      const requester = await onboarded();
+      for (const user of [blocked, blocker, gone]) await befriend(viewer, user);
+      const rooms = [
+        await direct(viewer, blocked),
+        await direct(viewer, blocker),
+        await direct(viewer, gone),
+        await direct(requester, viewer),
+        await group(viewer, [blocked]),
+      ];
+      for (const user of [viewer, blocked, blocker, gone, requester])
+        await setSeen(user, 'everyone');
+      await block(viewer, blocked);
+      await block(blocker, viewer);
+      await db
+        .updateTable('profiles')
+        .set({ deleted_at: new Date() })
+        .where('id', '=', gone.id)
+        .execute();
+
+      for (const room of rooms)
+        expect(await otherSeen(viewer, room.id)).toBeNull();
+      // The request's sender doesn't see the recipient's either.
+      expect(await otherSeen(requester, rooms[3].id)).toBeNull();
     });
   });
 
@@ -1701,11 +1827,13 @@ describe('Chats (e2e)', () => {
           .expect(400)
           .expect(code('VALIDATION_FAILED'));
 
+      // The blocker can't send media; the blocked user can, unaware.
       const blocked = await direct(caller, friend);
       await block(friend, caller);
-      await upload(caller, blocked.id)
+      await upload(friend, blocked.id)
         .expect(403)
         .expect(code('MESSAGE_NOT_ALLOWED'));
+      await upload(caller, blocked.id).expect(201);
 
       const request = await direct(caller, stranger);
       await db
@@ -2065,19 +2193,36 @@ describe('Chats (e2e)', () => {
           .expect(code('NOT_FOUND'));
     });
 
-    it('refuses reactions where sending is refused', async () => {
+    it('refuses reactions where sending is refused, and hides a blocked user’s from the blocker', async () => {
       const caller = await onboarded();
       const friend = await onboarded();
       await befriend(caller, friend);
       const pair = await direct(caller, friend);
       const message = await send(friend, pair.id);
-      await block(caller, friend);
-      await as(friend)
-        .put(`/v1/chats/${pair.id}/messages/${message.id}/reaction`, {
+      const mine = await send(caller, pair.id);
+      const reaction = (user: TestUser, id: string) =>
+        as(user).put(`/v1/chats/${pair.id}/messages/${id}/reaction`, {
           emoji: '👍',
-        })
+        });
+      await reaction(friend, mine.id).expect(204);
+      await block(caller, friend);
+      await reaction(caller, message.id)
         .expect(403)
         .expect(code('MESSAGE_NOT_ALLOWED'));
+      // The blocked user's new reaction goes through for them only; the
+      // one from before the block stays.
+      await reaction(friend, message.id).expect(204);
+      const reactionsOn = async (user: TestUser, id: string) => {
+        const { body } = await as(user)
+          .get(`/v1/chats/${pair.id}/messages`)
+          .expect(200);
+        return (
+          body as { items: { id: string; reactions: unknown[] }[] }
+        ).items.find((m) => m.id === id)!.reactions;
+      };
+      expect(await reactionsOn(friend, message.id)).toHaveLength(1);
+      expect(await reactionsOn(caller, message.id)).toEqual([]);
+      expect(await reactionsOn(caller, mine.id)).toHaveLength(1);
 
       const session = await createSession(caller);
       const chat = await sessionRoom(session.id);

@@ -316,6 +316,7 @@ describe('Account (e2e)', () => {
         home_district: DISTRICT,
         message_permission: 'everyone',
         friends_visibility: 'friends',
+        last_seen_visibility: 'everyone',
         interests: [
           { id: 1, name: 'Sports', slug: 'sports' },
           { id: 2, name: 'Games', slug: 'games' },
@@ -409,6 +410,7 @@ describe('Account (e2e)', () => {
           home_district_code: null,
           message_permission: 'friends',
           friends_visibility: 'nobody',
+          last_seen_visibility: 'friends',
           interest_category_ids: [4],
         })
         .expect(200);
@@ -418,6 +420,7 @@ describe('Account (e2e)', () => {
         home_district: null,
         message_permission: 'friends',
         friends_visibility: 'nobody',
+        last_seen_visibility: 'friends',
         interests: [{ id: 4, name: 'Food & Drinks', slug: 'food_drinks' }],
       });
 
@@ -427,12 +430,40 @@ describe('Account (e2e)', () => {
         .expect(({ body }) => expect(body.interests).toEqual([]));
     });
 
-    it('answers 400 VALIDATION_FAILED for an unknown friends_visibility', async () => {
+    it('answers 400 VALIDATION_FAILED for an unknown friends_visibility or last_seen_visibility', async () => {
       const caller = await onboarded();
-      await as(caller)
-        .patch('/v1/me', { friends_visibility: 'strangers' })
-        .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
+      for (const field of ['friends_visibility', 'last_seen_visibility'])
+        await as(caller)
+          .patch('/v1/me', { [field]: 'strangers' })
+          .expect(400)
+          .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
+    });
+
+    it('records any request as activity in last_seen_at, at most once a minute', async () => {
+      const caller = await onboarded();
+      const setSeen = (at: ReturnType<typeof sql<Date>>) =>
+        db
+          .updateTable('profiles')
+          .set({ last_seen_at: at })
+          .where('id', '=', caller.id)
+          .execute();
+      const seen = () =>
+        db
+          .selectFrom('profiles')
+          .select(
+            sql<boolean>`last_seen_at > now() - interval '5 seconds'`.as('now'),
+          )
+          .where('id', '=', caller.id)
+          .executeTakeFirstOrThrow()
+          .then((r) => r.now);
+
+      await setSeen(sql`now() - interval '61 seconds'`);
+      await as(caller).get('/v1/chats').expect(200);
+      expect(await seen()).toBe(true);
+
+      await setSeen(sql`now() - interval '30 seconds'`);
+      await as(caller).get('/v1/chats').expect(200);
+      expect(await seen()).toBe(false);
     });
 
     it('answers 400 VALIDATION_FAILED for an unknown key such as language', async () => {
@@ -742,13 +773,20 @@ describe('Account (e2e)', () => {
 
       const profile = await db
         .selectFrom('profiles')
-        .select(['username', 'name', 'photo_path', 'deleted_at'])
+        .select([
+          'username',
+          'name',
+          'photo_path',
+          'last_seen_at',
+          'deleted_at',
+        ])
         .where('id', '=', caller.id)
         .executeTakeFirstOrThrow();
       expect(profile).toEqual({
         username: `deleted-${caller.id.replaceAll('-', '').slice(0, 12)}`,
         name: 'Deleted user',
         photo_path: null,
+        last_seen_at: null,
         deleted_at: expect.any(Date),
       });
 

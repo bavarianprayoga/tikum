@@ -91,6 +91,7 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
   "home_district": { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
   "message_permission": "everyone",
   "friends_visibility": "friends",
+  "last_seen_visibility": "everyone",
   "interests": [{ "id": 1, "name": "Sports", "slug": "sports" }],
   "created_at": "2026-11-01T03:12:44.120Z",
   "hosted_count": 3,
@@ -109,6 +110,7 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
 | `home_district` | District? | From `home_district_code`. Its centre is the origin for distances when location is off. |
 | `message_permission` | `everyone` \| `friends` \| `nobody` | Who may start a direct message with this user. |
 | `friends_visibility` | `everyone` \| `friends` \| `nobody` | Who may open this user's friends list ([social.md § GET /users/{id}/friends](social.md#get-usersidfriends)), `friends` by default. Everyone always sees `friends_count`. |
+| `last_seen_visibility` | `everyone` \| `friends` \| `nobody` | Who may see this user's online status and last seen, `everyone` by default. `nobody` also hides everyone else's from the user ([me.md § Last seen](me.md#last-seen)). |
 | `interests` | Category[] | From `user_interests`. Empty when skipped at onboarding. |
 | `hosted_count` | integer | *Computed.* Finished sessions hosted. |
 | `attended_count` / `attendance_recorded_count` | integer | *Computed.* Attendance record shown as "attended 12 of 13": participations (not as host) in sessions that went ahead (`confirmed` or `finished`) where `attended = true` / where `attended is not null`. A leave after the deadline is an absence (`attended = false`, [participation.md § POST /sessions/{id}/leave](participation.md#post-sessionsidleave)); it doesn't count when the session is then cancelled or rescheduled. |
@@ -399,15 +401,18 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`, all of them when it's `null`. System messages don't count; unsent text messages do. |
 | `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `sender_name` and `subject_name` are the `profiles.name` of the sender and of the subject (the added person of `member_added`), so the Inbox can write "Bima joined the session"; `null` when there is none or the profile is gone. `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". |
 
-`GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id:
+`GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id, and `other_last_seen_at`:
 
 ```json
 "members": [
   { "user": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "is_friend": false }, "joined_at": "…", "last_read_at": null }
-]
+],
+"other_last_seen_at": "2026-11-14T10:05:00.000Z"
 ```
 
-`last_read_at` drives read receipts. It's `null` for the recipient of a pending request until they reply ([chats.md § Message requests](chats.md#message-requests)).
+`last_read_at` drives read receipts. It's `null` for the recipient of a pending request until they reply ([chats.md § Message requests](chats.md#message-requests)), and for the other member of a direct room when either blocked the other ([chats.md § Blocks](chats.md#blocks)).
+
+`other_last_seen_at` is the other member's last activity in a direct room, for the header's "online" or "last seen". `null` in group and session chats, and whenever the two don't share it with each other ([me.md § Last seen](me.md#last-seen)).
 
 ## Message
 

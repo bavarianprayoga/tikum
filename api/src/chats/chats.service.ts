@@ -175,7 +175,7 @@ export class ChatsService implements OnApplicationBootstrap {
       room.checkSend({
         blocked:
           room.type === 'direct' &&
-          (await this.rooms.blockedWithOthers(trx, roomId, userId)),
+          (await this.rooms.directBlock(trx, roomId, userId)).blocking,
       });
     });
     return this.uploads.createChatMediaUpload(roomId, messageId, contentType);
@@ -225,9 +225,11 @@ export class ChatsService implements OnApplicationBootstrap {
    * this room is a retry (`200`); any other use of it is `409
    * MESSAGE_ID_CONFLICT`. Concurrent sends to the room wait on its lock, so
    * an identical one finds the stored row. A new message queues its
-   * `chat-message-push` in the transaction. The attachments' files are
-   * checked in Storage before the transaction, which never waits on HTTP,
-   * and signed after the commit.
+   * `chat-message-push` in the transaction. In a direct room whose other
+   * member blocked the caller, the message is stored hidden from them for
+   * good, and the push skips them (chats.md § Blocks). The attachments'
+   * files are checked in Storage before the transaction, which never waits
+   * on HTTP, and signed after the commit.
    */
   async send(
     callerId: string,
@@ -257,11 +259,11 @@ export class ChatsService implements OnApplicationBootstrap {
     );
     const sent = await this.db.transaction().execute(async (trx) => {
       const { room, member } = await this.lock(trx, roomId, callerId);
-      room.checkSend({
-        blocked:
-          room.type === 'direct' &&
-          (await this.rooms.blockedWithOthers(trx, roomId, callerId)),
-      });
+      const block =
+        room.type === 'direct'
+          ? await this.rooms.directBlock(trx, roomId, callerId)
+          : null;
+      room.checkSend({ blocked: block?.blocking ?? false });
       const stored = await this.messages.find(trx, message.id);
       if (stored) return this.retried(trx, callerId, stored, message);
       if (message.replyToId !== null)
@@ -276,6 +278,8 @@ export class ChatsService implements OnApplicationBootstrap {
           (await this.messages.find(trx, message.id))!,
           message,
         );
+      if (block?.blockedBy)
+        await this.messages.hide(trx, message.id, block.blockedBy);
       member.markReadAt(sentAt);
       await this.rooms.updateMember(trx, member);
       if (room.acceptOnReply(callerId)) await this.rooms.update(trx, room);
@@ -315,8 +319,10 @@ export class ChatsService implements OnApplicationBootstrap {
   /**
    * `PUT /chats/{id}/messages/{message_id}/reaction`: the caller's reaction,
    * replacing their earlier one. Like sending: not in an archived room, and
-   * not in a direct room with a block or a declined request. A change
-   * touches the room's `chat_room_changes` row for Realtime.
+   * not in a direct room where the caller blocked the other member or with
+   * a declined request. A change touches the room's `chat_room_changes`
+   * row for Realtime, unless the other member of a direct room blocked the
+   * caller: they don't see the reaction (chats.md § Blocks).
    */
   react(
     callerId: string,
@@ -329,12 +335,15 @@ export class ChatsService implements OnApplicationBootstrap {
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
       message.checkReactable();
-      room.checkSend({
-        blocked:
-          room.type === 'direct' &&
-          (await this.rooms.blockedWithOthers(trx, roomId, callerId)),
-      });
-      if (await this.messages.react(trx, messageId, callerId, emoji))
+      const block =
+        room.type === 'direct'
+          ? await this.rooms.directBlock(trx, roomId, callerId)
+          : null;
+      room.checkSend({ blocked: block?.blocking ?? false });
+      if (
+        (await this.messages.react(trx, messageId, callerId, emoji)) &&
+        !block?.blockedBy
+      )
         await this.rooms.touch(trx, roomId);
     });
   }

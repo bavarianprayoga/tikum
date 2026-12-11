@@ -1,6 +1,6 @@
 # Realtime
 
-New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.36, UC-08 step 6). Reactions and read receipts, which change no `messages` row, arrive the same way through `public.chat_room_changes` ([Reactions and reads](#reactions-and-reads)). Nothing else is realtime in v1. Lists (Social, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
+New chat messages reach open chat screens through Supabase Realtime **Postgres Changes** on `public.messages` (thesis §3.3.4a after Tabel 3.36, UC-08 step 6). Reactions and read receipts, which change no `messages` row, arrive the same way through `public.chat_room_changes` ([Reactions and reads](#reactions-and-reads)). The typing indicator is a **Broadcast** on the same channel ([Typing](#typing)). Nothing else is realtime in v1. Lists (Social, Notifications, Sessions) refresh on open, on pull-to-refresh and when a push arrives.
 
 Push (FCM) covers closed apps only and can't carry chat on its own: it stores nothing, Android may delay or reorder deliveries, and a message is limited to 4 KB ([FCM: message options](https://firebase.google.com/docs/cloud-messaging/concept-options)). The database is the source of truth for messages, and a tapped push opens the chat, which loads from the API.
 
@@ -22,8 +22,8 @@ sequenceDiagram
     API-->>A: 201 Message
 ```
 
-- The app never writes through Realtime. Sending always goes through the API, which enforces blocks, message requests, archive state and attachment rules ([chats.md](api/chats.md#post-chatsidmessages)).
-- Realtime reads the write-ahead log and checks the subscriber's access to each row with the `messages` select policy, `using (private.is_chat_member(chat_room_id))`. The membership lookup is a `security definer` function because `chat_members` has RLS with no policy, and a plain subquery in the policy would see no rows ([database.md § Row level security](database.md#row-level-security)). A user who isn't a member of the room receives nothing, even with a forged filter.
+- The app never writes data through Realtime. Sending always goes through the API, which enforces blocks, message requests, archive state and attachment rules ([chats.md](api/chats.md#post-chatsidmessages)). The only thing the app sends through Realtime is typing, which stores nothing and is checked against the same rules in SQL ([Typing](#typing)).
+- Realtime reads the write-ahead log and checks the subscriber's access to each row with the `messages` select policy, `using (private.is_chat_member(chat_room_id) and not private.is_message_hidden(id))`: a message hidden from a member (a blocked sender's, [chats.md § Blocks](api/chats.md#blocks), or one they deleted for themselves) never reaches their device. The hide row is written in the same transaction as the message, so it's there when Realtime checks. The membership lookup is a `security definer` function because `chat_members` has RLS with no policy, and a plain subquery in the policy would see no rows ([database.md § Row level security](database.md#row-level-security)). A user who isn't a member of the room receives nothing, even with a forged filter.
 - The payload is the raw row (`id`, `chat_room_id`, `sender_id`, `kind`, `event`, `subject_id`, `content`, `sent_at`, `unsent_at`), not the API's [Message](api/objects.md#message) object. It has no sender profile and no attachments.
 
 ## Database setup
@@ -50,11 +50,11 @@ The row says only that something in the room changed. A read that finds nothing 
 
 ## Subscribing from the app
 
-One channel per open chat screen, removed when the screen closes (`app/lib/core/api/chat_live.dart`):
+One private channel per open chat screen, removed when the screen closes (`app/lib/core/api/chat_live.dart`). It carries the Postgres Changes and the typing Broadcast; a second channel on the same topic would collide with it on the socket:
 
 ```dart
 final channel = supabase
-    .channel('chat:$roomId')
+    .channel('chat:$roomId', opts: const RealtimeChannelConfig(private: true))
     .onPostgresChanges(
       event: PostgresChangeEvent.all,
       schema: 'public',
@@ -78,15 +78,22 @@ final channel = supabase
       ),
       callback: (_) => onChange(),
     )
+    .onBroadcast(event: 'typing', callback: onTyping)
     .subscribe((status, _) {
       if (status == RealtimeSubscribeStatus.subscribed) onChange();
     });
+
+// while typing, at most every 3 s; typing: false on send, clear and close
+channel.sendBroadcastMessage(
+  event: 'typing',
+  payload: {'user_id': meId, 'typing': true},
+);
 
 // on dispose
 supabase.removeChannel(channel);
 ```
 
-([supabase_flutter: onPostgresChanges](https://supabase.com/docs/reference/dart/subscribe))
+([supabase_flutter: onPostgresChanges](https://supabase.com/docs/reference/dart/subscribe), [Realtime Authorization](https://supabase.com/docs/guides/realtime/authorization))
 
 `supabase_flutter` sends the user's access token when it joins the channel and refreshes it with the session, so RLS sees the current user.
 
@@ -106,16 +113,40 @@ The API's `after={last_known_id}` parameter ([chats.md § GET /chats/{id}/messag
 
 Postgres Changes doesn't replay missed events. The chat screen runs the same reload when it opens, and again each time the channel status becomes `subscribed`: on the first join, after `channelError` or `timedOut`, and when the app returns from the background. `supabase_flutter` disconnects the socket when the app is paused and rejoins the channels when it resumes.
 
+## Typing
+
+"typing…" in a direct chat, "Bima is typing…" in a group or session chat, as in WhatsApp, where "people online in a chat with you can see when you're typing" ([WhatsApp: About last seen and online](https://faq.whatsapp.com/419827870318306)). It goes from app to app as a Realtime **Broadcast** event on the chat's private channel: nothing passes through the API and nothing is stored ([Supabase: Broadcast](https://supabase.com/docs/guides/realtime/broadcast)).
+
+| Step | |
+| --- | --- |
+| Send | Event `typing`, payload `{ "user_id": "<sender>", "typing": true }`, at most every 3 s while the composer has text and focus; `typing: false` on send, when the field is cleared, and when the chat closes. `self` stays off, so the sender doesn't get their own. |
+| Show | For 5 s after the last `true` from another member, under the room's header. The name comes from the room's `members` ([objects.md § ChatRoom](api/objects.md#chatroom)); a `user_id` that isn't a member is ignored, since Broadcast passes on whatever payload a member sends. |
+
+### Authorization
+
+The channel is private, so Realtime checks RLS policies on `realtime.messages` for the topic before it lets a client join or send ([Supabase: Realtime Authorization](https://supabase.com/docs/guides/realtime/authorization)). The migration `add_chat_live_status` adds two, through `security definer` functions in the schema `private`, as for `messages`:
+
+| Policy | Rule | Why |
+| --- | --- | --- |
+| select ("chat members receive typing") | `extension = 'broadcast'` and `private.can_read_chat_topic(realtime.topic())`: the topic is `chat:{uuid}` and the caller is a member of that room. | Realtime refuses a private join without read access, and the same channel carries the Postgres Changes, so membership must be enough, also in archived rooms and across a block. |
+| insert ("chat members who may send type") | `extension = 'broadcast'` and `private.can_type_in_chat_topic(realtime.topic())`: a member of a room that isn't archived; in a direct room also no block either way, a request that isn't `declined`, and not the recipient of a `pending` request. | The send rules of [chats.md § POST /chats/{id}/messages](api/chats.md#post-chatsidmessages). The recipient of a pending request doesn't show typing, as their reading stays hidden until they reply ([chats.md § Message requests](api/chats.md#message-requests)). Blocks don't apply to group and session chats ([chats.md § Blocks](api/chats.md#blocks)). |
+
+A send the insert policy refuses is dropped by Realtime without an error to the sender, so a blocked user can't tell from it ([§ Blocks](api/chats.md#blocks)). Both functions match the topic in a `case` before casting it to `uuid`, since PostgreSQL may evaluate the operands of `and` in any order ([PostgreSQL: expression evaluation rules](https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-EXPRESS-EVAL)).
+
+Realtime evaluates the policies once per join and caches the result for the connection, until the client sends a new access token ([Supabase: Realtime Authorization § Updating RLS policies](https://supabase.com/docs/guides/realtime/authorization#updating-rls-policies)). A block made while both have the chat open therefore stops typing when the channel rejoins or the token refreshes (`jwt_expiry` 3600 s), at the latest.
+
+The integration tests check both functions and both policies as `authenticated` with `request.jwt.claims` and `realtime.topic` set, the way Realtime evaluates them (`api/test/integration/messages-rls.integration-spec.ts`). CI starts Supabase without the Realtime service, but `supabase start` still runs Realtime's migrations, so `realtime.messages` exists there.
+
 ## Limits
 
 | Limit | Value | Effect |
 | --- | --- | --- |
 | Concurrent connections | 200 on the free plan | One socket per app, shared by its channels. Only open chat screens hold a channel. |
-| Messages per second | 100 on the free plan | Each insert to a watched room counts once per subscriber. |
+| Messages per second | 100 on the free plan | Each insert to a watched room counts once per subscriber, and so does each typing event. Typing is at most one event per 3 s per typing member. |
 | RLS checks | One per change per subscriber | Postgres Changes runs on a single thread and checks each row for each subscriber. Supabase advises Broadcast at large scale. |
 
 ([Supabase: Realtime limits](https://supabase.com/docs/guides/realtime/limits), [Postgres Changes: limitations](https://supabase.com/docs/guides/realtime/postgres-changes#limitations))
 
-## Future option: Broadcast
+## Future option: Broadcast for messages
 
-If Postgres Changes becomes the bottleneck, the API can publish to a private Broadcast channel per room after commit (or a trigger can call `realtime.broadcast_changes`), with authorization in RLS policies on `realtime.messages` ([Supabase: Broadcast](https://supabase.com/docs/guides/realtime/broadcast), [Subscribing to database changes](https://supabase.com/docs/guides/realtime/subscribing-to-database-changes)). The event handling above stays the same. Typing indicators and presence would use the same channels. Neither is in v1.
+If Postgres Changes becomes the bottleneck, the API can publish to the room's private channel after commit (or a trigger can call `realtime.broadcast_changes`), with authorization in the RLS policies on `realtime.messages` that typing already uses ([Supabase: Broadcast](https://supabase.com/docs/guides/realtime/broadcast), [Subscribing to database changes](https://supabase.com/docs/guides/realtime/subscribing-to-database-changes)). The event handling above stays the same. Presence isn't used: online status comes from the API ([me.md § Last seen](api/me.md#last-seen)).

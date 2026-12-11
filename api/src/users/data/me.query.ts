@@ -61,6 +61,7 @@ export class MeQuery {
         'p.photo_path',
         'p.message_permission',
         'p.friends_visibility',
+        'p.last_seen_visibility',
         'p.created_at',
         jsonObjectFrom(
           eb

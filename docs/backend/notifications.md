@@ -200,7 +200,7 @@ Social is the only place for messages ([app-structure.md § Navigation](../front
 | Recipient | Push |
 | --- | --- |
 | Members of the room except the sender | Yes, when `messages` push is on and the room isn't muted (`chat_members.is_muted`) |
-| A member who blocked the sender (session and group chats) | No |
+| A member who blocked the sender | No. In session and group chats they still read the message; in a direct room it's hidden from them for good ([chats.md § Blocks](api/chats.md#blocks)) |
 | Recipient of a pending message request | One push for the first message ("Kevin wants to send you a message"), none for further messages in the same request |
 | Sender of a pending message request | Never learns the request was read ([chats.md § Message requests](api/chats.md#message-requests)), and gets no push about it |
 

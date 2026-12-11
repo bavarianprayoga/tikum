@@ -70,7 +70,7 @@ export const chatRoomSchema = z
   })
   .meta({ id: 'ChatRoom' });
 
-/** ChatRoom with `members` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
+/** ChatRoom with `members` and `other_last_seen_at` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
 export const chatRoomDetailSchema = chatRoomSchema.extend({
   members: z.array(
     z.strictObject({
@@ -79,6 +79,7 @@ export const chatRoomDetailSchema = chatRoomSchema.extend({
       last_read_at: timestampSchema.nullable(),
     }),
   ),
+  other_last_seen_at: timestampSchema.nullable(),
 });
 
 /** [Message](docs/backend/api/objects.md#message). */
@@ -171,7 +172,7 @@ export function presentChatRoom(
   };
 }
 
-/** ChatRoom with `members` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
+/** ChatRoom with `members` and `other_last_seen_at` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
 export function presentChatRoomDetail(
   room: ChatRoomDetailView,
   viewerId: string,
@@ -184,6 +185,7 @@ export function presentChatRoomDetail(
       joined_at: iso(member.joined_at),
       last_read_at: iso(member.last_read_at),
     })),
+    other_last_seen_at: iso(room.other_last_seen_at),
   };
 }
 

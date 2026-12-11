@@ -5,6 +5,9 @@ export type MessagePermission = 'everyone' | 'friends' | 'nobody';
 /** Who may open the user's friends list (social.md § GET /users/{id}/friends). */
 export type FriendsVisibility = MessagePermission;
 
+/** Who may see the user's online status and last seen (me.md § Last seen). */
+export type LastSeenVisibility = MessagePermission;
+
 export interface ProfileState {
   id: string;
   username: string;
@@ -13,6 +16,7 @@ export interface ProfileState {
   homeDistrictCode: string | null;
   messagePermission: MessagePermission;
   friendsVisibility: FriendsVisibility;
+  lastSeenVisibility: LastSeenVisibility;
   interestIds: number[];
 }
 
@@ -151,6 +155,7 @@ export class Profile {
       homeDistrictCode: fields.homeDistrictCode,
       messagePermission: 'everyone',
       friendsVisibility: 'friends',
+      lastSeenVisibility: 'everyone',
       interestIds: fields.interestIds,
     });
   }
