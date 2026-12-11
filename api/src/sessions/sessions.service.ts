@@ -32,6 +32,7 @@ import {
   LocationRequired,
   NotHost,
   REMINDER_KINDS,
+  REMOVED,
   Session,
   SessionNotFound,
   type PlaceArea,
@@ -179,6 +180,41 @@ export class SessionsService {
         actorId: session.hostId,
       },
       [...joined, ...requesters, ...invitees],
+    );
+  }
+
+  /**
+   * Cancels a session the transaction has locked as a removal by a report
+   * decision (social.md § Reviewing reports): `cancel_reason = 'removed'`,
+   * closed like a system cancellation, without a system message, because
+   * there's no actor. The joined participants, the former pending
+   * requesters and the former pending invitees get `session_cancelled`; the
+   * host doesn't. The caller checks `isBeforeStart` first.
+   */
+  async removeLocked(trx: Executor, session: Session, now: Date) {
+    session.cancel(REMOVED, now);
+    await this.sessions.update(trx, session);
+    const { requesters, invitees } = await this.sessions.close(
+      trx,
+      session,
+      null,
+    );
+    const joined = await this.sessions.participantIds(
+      trx,
+      session.id,
+      'joined',
+    );
+    await this.notifications.notify(
+      trx,
+      {
+        type: 'session_cancelled',
+        by: 'removed',
+        session: session.toNotice(),
+        actorId: null,
+      },
+      [...joined, ...requesters, ...invitees].filter(
+        (id) => id !== session.hostId,
+      ),
     );
   }
 

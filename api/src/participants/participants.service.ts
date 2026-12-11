@@ -9,6 +9,7 @@ import { SessionRepository } from '../sessions/data/session.repository.js';
 import {
   ACCOUNT_DELETED,
   AttendanceWindowClosed,
+  REMOVED,
   type Session,
 } from '../sessions/domain/session.js';
 import { SessionsService } from '../sessions/sessions.service.js';
@@ -132,18 +133,20 @@ export class ParticipantsService {
   }
 
   /**
-   * `DELETE /me` steps 1 and 2 (me.md), in the caller's transaction. Each
-   * upcoming `open` or `confirmed` session the user is in is locked in id
-   * order, so concurrent deletions can't deadlock. One they host is
-   * cancelled with `account_deleted`; in the others a `joined`
-   * participation leaves with a leave's effects, without a reason, and a
-   * `pending` one becomes `left` silently. Then their pending
-   * invitations expire.
+   * `DELETE /me` steps 1 and 2 (me.md), in the caller's transaction, also
+   * for a user a report decision suspends or bans (social.md § Reviewing
+   * reports). Each upcoming `open` or `confirmed` session the user is in is
+   * locked in id order, so concurrent deletions can't deadlock. One they
+   * host is cancelled with `account_deleted`, or removed when `hosted` is
+   * `removed`; in the others a `joined` participation leaves with a leave's
+   * effects, without a reason, and a `pending` one becomes `left` silently.
+   * Then their pending invitations expire.
    */
   async withdrawAccount(
     trx: Executor,
     userId: string,
     now: Date,
+    hosted: typeof ACCOUNT_DELETED | typeof REMOVED,
   ): Promise<void> {
     const ids = await this.participations.upcomingSessionIds(trx, userId, now);
     for (const id of ids) {
@@ -151,12 +154,15 @@ export class ParticipantsService {
       // It may have started, been cancelled or rescheduled before the lock.
       if (!session.isBeforeStart(now)) continue;
       if (session.hostId === userId) {
-        await this.sessionsService.cancelLocked(
-          trx,
-          session,
-          ACCOUNT_DELETED,
-          now,
-        );
+        if (hosted === REMOVED)
+          await this.sessionsService.removeLocked(trx, session, now);
+        else
+          await this.sessionsService.cancelLocked(
+            trx,
+            session,
+            ACCOUNT_DELETED,
+            now,
+          );
         continue;
       }
       const participation = await this.participations.find(trx, id, userId);

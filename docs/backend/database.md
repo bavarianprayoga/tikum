@@ -41,7 +41,9 @@ Columns are as in the thesis. Below are the constraints and indexes each table a
 | `last_seen_at` | timestamptz | null. The user's last request, written by `ProfileGuard` at most once a minute; `null` before the first and after account deletion ([me.md § Last seen](api/me.md#last-seen)). |
 | `last_seen_visibility` | text | not null default `'everyone'`, check in (`everyone`, `friends`, `nobody`). Who may see the online status and last seen. |
 | `created_at` | timestamptz | not null default now() |
-| `deleted_at` | timestamptz | null. Set when the account is deleted. |
+| `deleted_at` | timestamptz | null. Set when the account is deleted, or banned by a report decision. |
+| `suspended_until` | timestamptz | null. Set by a `suspend` report decision; `ProfileGuard` refuses the user's requests while it's in the future. `null` means not suspended, and a past value means the suspension is over: no job clears it ([social.md § Reviewing reports](api/social.md#reviewing-reports)). |
+| `strike_count` | integer | not null default 0, `check (strike_count >= 0)`. Report decisions `warn`, `suspend` and `ban` add 1. |
 
 Email and password live in `auth.users`, managed by Supabase Auth (thesis note before Tabel 3.18). The cascade only fires on a hard delete of the Auth user. Account deletion soft-deletes it instead, so the anonymised profile stays referenced by messages and past sessions ([me.md](api/me.md#delete-me)). The anonymised username `deleted-<short id>` contains `-`, which the pattern excludes, so it's only valid with `deleted_at` set and no live user can register it.
 
@@ -109,7 +111,7 @@ Indexes: GiST on `center` (nearest-area KNN), btree on `district_code` (district
 | `auto_cancel` | boolean | not null default false |
 | `confirmation_deadline` | timestamptz | `check (confirmation_deadline <= start_time - interval '1 hour')` |
 | `status` | text | not null, check in (`draft`, `open`, `confirmed`, `cancelled`, `rescheduled`, `finished`) |
-| `cancel_reason` | text | `check ((status = 'cancelled') = (cancel_reason is not null))`. The host's text, or a reserved value: `under_minimum` for a system cancellation ([jobs.md § session-confirmation-deadline](jobs.md#session-confirmation-deadline)), `account_deleted` for the sessions a host's account deletion cancels ([me.md § DELETE /me](api/me.md#delete-me)). |
+| `cancel_reason` | text | `check ((status = 'cancelled') = (cancel_reason is not null))`. The host's text, or a reserved value: `under_minimum` for a system cancellation ([jobs.md § session-confirmation-deadline](jobs.md#session-confirmation-deadline)), `account_deleted` for the sessions a host's account deletion cancels ([me.md § DELETE /me](api/me.md#delete-me)), `removed` for a session a report decision removes, also as a suspended or banned host's session ([social.md § Reviewing reports](api/social.md#reviewing-reports)). No constraint lists the reserved values. |
 | `rescheduled_from_id` | uuid | unique, FK → `sessions(id)` |
 | `created_at` | timestamptz | not null default now() |
 | `updated_at` | timestamptz | not null default now(), set by the API on every update |
@@ -202,7 +204,7 @@ Indexes: (`user_id`, `sent_at` desc), partial (`user_id`) where `not is_read` fo
 
 ### `reports`
 
-`id` uuid PK. `reporter_id` not null FK. `message_id`, `session_id`, `user_id` null FKs with **`check (num_nonnulls(message_id, session_id, user_id) = 1)`** (Tabel 3.32 note). `reason` text not null. `details` text `check (char_length(details) <= 500)`. `hide_session` boolean not null default false, `check (session_id is not null or not hide_session)`. `status` check in (`pending`, `reviewed`), default `pending`. `created_at`. `message_content` text null, `check (message_id is not null or message_content is null)`: a reported message's text when it was reported, so a later edit or unsend doesn't change what the team reviews ([social.md § POST /reports](api/social.md#post-reports)).
+`id` uuid PK. `reporter_id` not null FK. `message_id`, `session_id`, `user_id` null FKs with **`check (num_nonnulls(message_id, session_id, user_id) = 1)`** (Tabel 3.32 note). `reason` text not null. `details` text `check (char_length(details) <= 500)`. `hide_session` boolean not null default false, `check (session_id is not null or not hide_session)`. `status` check in (`pending`, `reviewed`), default `pending`. `decision` text check in (`none`, `warn`, `suspend`, `ban`), with **`check ((status = 'pending') = (decision is null))`**: reports reviewed before the column existed were set to `none`. `reviewed_at` timestamptz null, set when the report is reviewed, `null` for reports reviewed before the column existed ([social.md § Reviewing reports](api/social.md#reviewing-reports)). `created_at`. `message_content` text null, `check (message_id is not null or message_content is null)`: a reported message's text when it was reported, so a later edit or unsend doesn't change what the team reviews ([social.md § POST /reports](api/social.md#post-reports)).
 
 Index: (`reporter_id`, `session_id`) where `hide_session` (feed exclusion).
 

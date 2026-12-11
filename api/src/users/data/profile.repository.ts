@@ -126,6 +126,50 @@ export class ProfileRepository {
   }
 
   /**
+   * Locks the profile row for a report decision (social.md § Reviewing
+   * reports) and returns whether the account is deleted.
+   */
+  async lockDeleted(db: Executor, id: string): Promise<boolean> {
+    const row = await db
+      .selectFrom('profiles')
+      .select('deleted_at')
+      .where('id', '=', id)
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+    return row.deleted_at !== null;
+  }
+
+  /** A report decision's strike. */
+  async addStrike(db: Executor, id: string): Promise<void> {
+    await db
+      .updateTable('profiles')
+      .set((eb) => ({ strike_count: eb('strike_count', '+', 1) }))
+      .where('id', '=', id)
+      .execute();
+  }
+
+  /** `suspended_until = now() + days`. */
+  async suspend(db: Executor, id: string, days: number): Promise<void> {
+    await db
+      .updateTable('profiles')
+      .set({ suspended_until: sql`now() + make_interval(days => ${days})` })
+      .where('id', '=', id)
+      .execute();
+  }
+
+  /** Ends the user's suspension; `false` when they aren't suspended. */
+  async unsuspend(db: Executor, id: string): Promise<boolean> {
+    const row = await db
+      .updateTable('profiles')
+      .set({ suspended_until: null })
+      .where('id', '=', id)
+      .where('suspended_until', '>', sql<Date>`now()`)
+      .returning('id')
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  /**
    * `DELETE /me` step 3 and 5 (me.md): deletes the user's friendships,
    * blocks either way, device tokens, notification settings, interests and
    * notifications, and writes the anonymised row with `deleted_at`.

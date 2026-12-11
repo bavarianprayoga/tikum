@@ -362,6 +362,19 @@ export class Message {
     this.state.attachments = [];
     return true;
   }
+
+  /**
+   * Removal by a report decision (social.md § Reviewing reports): the state
+   * an unsend leaves, whoever sent the message. Returns whether it changed:
+   * an unsent message stays as it is.
+   */
+  remove(at: Date): boolean {
+    if (this.state.unsentAt !== null) return false;
+    this.state.unsentAt = at;
+    this.state.content = null;
+    this.state.attachments = [];
+    return true;
+  }
 }
 
 /**

@@ -1,5 +1,10 @@
 import { ValidationFailed } from '../../common/domain-error.js';
-import { Report, type ReportTargetType } from './report.js';
+import {
+  REASON_PHRASES,
+  REPORT_REASONS,
+  Report,
+  type ReportTargetType,
+} from './report.js';
 
 const REPORTER = '6f1c2b6e-1d7e-4a1c-9a43-1f3f6f1b2a10';
 const OTHER = '0a3e6c2d-7b1f-4f0e-8d5c-2b9a4e7f1c33';
@@ -64,5 +69,12 @@ describe('Report.file', () => {
     expect(issuesOf(() => file('session', 'something_else', REPORTER))).toEqual(
       [expect.objectContaining({ path: ['session_id'] })],
     );
+  });
+});
+
+describe('REASON_PHRASES', () => {
+  it('has the warning phrase of every reason code a report accepts', () => {
+    const codes = Object.values(REPORT_REASONS).flat();
+    expect(codes.filter((code) => !REASON_PHRASES[code])).toEqual([]);
   });
 });

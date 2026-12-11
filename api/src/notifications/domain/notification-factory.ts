@@ -14,7 +14,7 @@ export interface NoticeSession {
 /** What happened to a session, which picks the type and the template. */
 export type SessionEvent =
   | { type: 'session_updated'; change: 'edited' | 'confirmed' }
-  | { type: 'session_cancelled'; by: 'host' | 'under_minimum' }
+  | { type: 'session_cancelled'; by: 'host' | 'under_minimum' | 'removed' }
   | { type: 'request_expired' }
   | { type: 'under_minimum' }
   | {
@@ -46,6 +46,18 @@ export type FriendEvent =
 export type SystemEvent =
   | { type: 'password_changed' }
   | { type: 'report_reviewed' }
+  | {
+      type: 'account_warning';
+      /** What was reported: a message or a session (by name) was removed. */
+      target:
+        | { type: 'message' }
+        | { type: 'session'; name: string }
+        | {
+            type: 'user';
+          };
+      /** The phrase for the report's `reason` (social.md § Reviewing reports). */
+      reason: string;
+    }
   | { type: 'terms_updated' };
 
 export type NoticeEvent = SessionEvent | FriendEvent | SystemEvent;
@@ -121,6 +133,15 @@ function render(notice: Notice, actorName: string | null): string {
   if (notice.type === 'password_changed')
     return "You're signed out on your other devices.";
   if (notice.type === 'report_reviewed') return "We've reviewed your report.";
+  if (notice.type === 'account_warning')
+    switch (notice.target.type) {
+      case 'message':
+        return `We removed your message for ${notice.reason}.`;
+      case 'session':
+        return `We removed ${notice.target.name} for ${notice.reason}.`;
+      case 'user':
+        return `You were reported for ${notice.reason}.`;
+    }
   if (notice.type === 'terms_updated') return 'Tap to read what changed.';
   const { session: s } = notice;
   switch (notice.type) {
@@ -129,6 +150,7 @@ function render(notice: Notice, actorName: string | null): string {
       return `${s.name} is confirmed for ${at(s.startTime)}.`;
     case 'session_cancelled':
       if (notice.by === 'host') return `The host cancelled ${s.name}.`;
+      if (notice.by === 'removed') return `Tikum removed ${s.name}.`;
       return `${s.name} was cancelled because it didn't reach ${s.minParticipants} participants.`;
     case 'request_expired':
       return `Your request to join ${s.name} expired.`;

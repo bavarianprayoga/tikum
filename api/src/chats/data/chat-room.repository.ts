@@ -254,6 +254,19 @@ export class ChatRoomRepository {
       .execute();
   }
 
+  /**
+   * Clears the room's pin when it is the message: a report decision
+   * removed it (social.md § Reviewing reports), as an unsend clears it.
+   */
+  async clearPin(db: Executor, roomId: string, messageId: string) {
+    await db
+      .updateTable('chat_rooms')
+      .set({ pinned_message_id: null })
+      .where('id', '=', roomId)
+      .where('pinned_message_id', '=', messageId)
+      .execute();
+  }
+
   /** The `message_pinned` line of a group or session chat, from the member who pinned. Callers hold the room lock. */
   async insertPinnedLine(
     db: Executor,

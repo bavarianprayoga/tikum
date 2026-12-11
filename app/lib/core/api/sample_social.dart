@@ -32,6 +32,7 @@ const Map<String, String> _notificationTab = {
   'password_changed': 'system',
   'message_request_removed': 'system',
   'terms_updated': 'system',
+  'account_warning': 'system',
 };
 
 const List<String> _notificationTabs = ['sessions', 'friends', 'system'];

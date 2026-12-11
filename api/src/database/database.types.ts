@@ -176,11 +176,14 @@ export interface Profiles {
   message_permission: Generated<string>;
   name: string;
   photo_path: string | null;
+  strike_count: Generated<number>;
+  suspended_until: Timestamp | null;
   username: string;
 }
 
 export interface Reports {
   created_at: Generated<Timestamp>;
+  decision: string | null;
   details: string | null;
   hide_session: Generated<boolean>;
   id: Generated<string>;
@@ -188,6 +191,7 @@ export interface Reports {
   message_id: string | null;
   reason: string;
   reporter_id: string;
+  reviewed_at: Timestamp | null;
   session_id: string | null;
   status: Generated<string>;
   user_id: string | null;

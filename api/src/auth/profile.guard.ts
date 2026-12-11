@@ -16,13 +16,25 @@ export class ProfileRequired extends DomainError {
   }
 }
 
+/** `403 ACCOUNT_SUSPENDED` with `suspended_until` (conventions.md § Error codes). */
+export class AccountSuspended extends DomainError {
+  constructor(until: Date) {
+    super(403, 'ACCOUNT_SUSPENDED', 'This account is suspended', {
+      suspended_until: until.toISOString(),
+    });
+  }
+}
+
 /**
  * Runs after `JwtAuthGuard` (docs/backend/architecture.md § Request
  * lifecycle): `403 PROFILE_REQUIRED` without a `profiles` row, unless the
- * route is `@AllowWithoutProfile()`, and `401 UNAUTHENTICATED` for a deleted
- * profile on every route, so a deleted account's remaining tokens stop working.
- * The same statement records the request as activity: a live profile's
- * `last_seen_at` becomes now when it's over a minute old (me.md § Last seen).
+ * route is `@AllowWithoutProfile()`, and on every route `401
+ * UNAUTHENTICATED` for a deleted profile, so a deleted account's remaining
+ * tokens stop working, and `403 ACCOUNT_SUSPENDED` while `suspended_until`
+ * is in the future (social.md § Reviewing reports). The same statement
+ * records the request as activity: the `last_seen_at` of a live profile
+ * that isn't suspended becomes now when it's over a minute old (me.md §
+ * Last seen).
  */
 @Injectable()
 export class ProfileGuard implements CanActivate {
@@ -50,6 +62,12 @@ export class ProfileGuard implements CanActivate {
           .where('deleted_at', 'is', null)
           .where((eb) =>
             eb.or([
+              eb('suspended_until', 'is', null),
+              eb('suspended_until', '<=', sql<Date>`now()`),
+            ]),
+          )
+          .where((eb) =>
+            eb.or([
               eb('last_seen_at', 'is', null),
               eb('last_seen_at', '<', sql<Date>`now() - interval '1 minute'`),
             ]),
@@ -57,11 +75,18 @@ export class ProfileGuard implements CanActivate {
           .returning('id'),
       )
       .selectFrom('profiles')
-      .select('deleted_at')
+      .select([
+        'deleted_at',
+        sql<Date | null>`case when suspended_until > now() then suspended_until end`.as(
+          'suspended_until',
+        ),
+      ])
       .where('id', '=', user.id)
       .executeTakeFirst();
 
     if (profile?.deleted_at) throw new Unauthenticated();
+    if (profile?.suspended_until)
+      throw new AccountSuspended(profile.suspended_until);
     if (profile) return true;
     if (
       this.reflector.getAllAndOverride<boolean | undefined>(

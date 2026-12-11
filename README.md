@@ -121,24 +121,31 @@ cd api/bruno && pnpm dlx @usebruno/cli run --env dev   # signs in, then runs eve
 
 ### Developer commands
 
-`api/src/cli.ts` runs the tasks that have no endpoint, because Tikum has no admin panel ([notifications.md § Types](docs/backend/notifications.md#types)). It creates the Nest application without initialising it, so no lifecycle hook runs: pg-boss doesn't start and no job worker registers. Their notices are feed-only and queue no job.
+`api/src/cli.ts` runs the tasks that have no endpoint, because Tikum has no admin panel ([notifications.md § Types](docs/backend/notifications.md#types)). It creates the Nest application without initialising it, so no lifecycle hook runs and no job worker registers. Only `review-report` starts pg-boss, without workers, because a removed session's `session_cancelled` is pushed and queues `notification-delivery` jobs for the running API; the other notices are feed-only and queue no job.
 
 | Command | Effects |
 | --- | --- |
-| `review-report <report_id>` | Marks a `pending` report `reviewed` and sends its reporter `report_reviewed`, unless their account is deleted. Prints `reviewed`, `already_reviewed` or `not_found`; exits with 1 on `not_found` or an id that isn't a UUID. |
+| `list-reports` | Lists the pending reports, oldest first, with each target's pending count and the offender's username, strike count and suspension. |
+| `show-report <report_id>` | Shows a report, its target and the offender with their earlier reports. Exits with 1 on `not_found`. |
+| `review-report <report_id> <decision>` | Closes every pending report on the report's target with `decision` (`none`, `warn`, `suspend <days>` or `ban`), notifies the reporters, and applies the decision to the content and the offender ([social.md § Reviewing reports](docs/backend/api/social.md#reviewing-reports)). Prints `reviewed` with the number of reports closed, `already_reviewed` or `not_found`; exits with 1 on `not_found`, a failed Auth ban, or invalid arguments. |
+| `unsuspend-user <user_id>` | Ends a suspension early. Prints `unsuspended` or `not_suspended`. |
 | `notify-terms-updated` | Sends `terms_updated` to every user whose account isn't deleted, in one transaction. Prints the number of users notified. |
 
 Locally, against the database in `api/.env` (the script builds first):
 
 ```bash
-pnpm --filter api cli review-report <report_id>
+pnpm --filter api cli list-reports
+pnpm --filter api cli show-report <report_id>
+pnpm --filter api cli review-report <report_id> suspend 7
+pnpm --filter api cli unsuspend-user <user_id>
 pnpm --filter api cli notify-terms-updated
 ```
 
 On the server, inside the running API container, whose environment already holds the hosted configuration ([API image](#api-image-deployment)):
 
 ```bash
-docker compose exec api node dist/cli.js review-report <report_id>
+docker compose exec api node dist/cli.js list-reports
+docker compose exec api node dist/cli.js review-report <report_id> warn
 docker compose exec api node dist/cli.js notify-terms-updated
 ```
 

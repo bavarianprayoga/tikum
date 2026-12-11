@@ -190,4 +190,48 @@ describe('NotificationFactory', () => {
       'Tap to read what changed.',
     ]);
   });
+
+  it('names what a warning removed and why', () => {
+    const warning = (
+      target: Extract<Notice, { type: 'account_warning' }>['target'],
+    ) =>
+      contents({
+        type: 'account_warning',
+        target,
+        reason: 'spam or scams',
+        actorId: null,
+      });
+    expect(warning({ type: 'message' })).toEqual([
+      'We removed your message for spam or scams.',
+    ]);
+    expect(warning({ type: 'session', name: 'Badminton Doubles' })).toEqual([
+      'We removed Badminton Doubles for spam or scams.',
+    ]);
+    expect(warning({ type: 'user' })).toEqual([
+      'You were reported for spam or scams.',
+    ]);
+  });
+
+  it('writes a removal without an actor', () => {
+    expect(
+      factory.build(
+        {
+          type: 'session_cancelled',
+          by: 'removed',
+          session: SESSION,
+          actorId: null,
+        },
+        [USER],
+        null,
+      ),
+    ).toEqual([
+      {
+        user_id: USER.id,
+        session_id: SESSION.id,
+        actor_id: null,
+        type: 'session_cancelled',
+        content: 'Tikum removed Badminton Doubles.',
+      },
+    ]);
+  });
 });

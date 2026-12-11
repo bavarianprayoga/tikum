@@ -36,6 +36,34 @@ export const REPORT_REASONS: Record<ReportTargetType, readonly string[]> = {
   ],
 };
 
+/**
+ * A report decision of `cli.ts review-report` (social.md § Reviewing
+ * reports). Every decision but `none` removes the content and gives the
+ * offender a strike.
+ */
+export type ReviewDecision =
+  | { type: 'none' }
+  | { type: 'warn' }
+  | { type: 'suspend'; days: number }
+  | { type: 'ban' };
+
+/** `account_warning`'s `{reason}` for every `reason` code (social.md § Reviewing reports). */
+export const REASON_PHRASES: Record<string, string> = {
+  sexual_or_violent_content: 'sexual or violent content',
+  spam_or_scam: 'spam or scams',
+  harassment_or_unsafe_behaviour: 'harassment or unsafe behaviour',
+  asks_for_personal_or_payment_details:
+    'asking for personal or payment details',
+  misleading_or_fake: 'misleading or fake details',
+  spam_or_advertising: 'spam or advertising',
+  unsafe_or_illegal: 'unsafe or illegal activity',
+  wrong_category: 'using the wrong category',
+  no_show: 'not showing up',
+  asked_for_more_than_listed_fee: 'asking for more than the listed fee',
+  misleading_session_details: 'misleading session details',
+  something_else: 'breaking our guidelines',
+};
+
 export interface ReportState {
   reporterId: string;
   target: ReportTarget;
@@ -55,7 +83,7 @@ export class ReportTargetNotFound extends DomainError {
   }
 }
 
-/** Laporan (architecture.md § Domain model): a new report, `pending` until an admin reviews it. */
+/** Laporan (architecture.md § Domain model): a new report, `pending` until the development team reviews it. */
 export class Report {
   private constructor(private readonly state: ReportState) {}
 

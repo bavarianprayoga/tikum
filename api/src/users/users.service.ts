@@ -1,9 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { paginate } from '../common/pagination.js';
-import type { Database } from '../database/executor.js';
+import type { Database, Executor } from '../database/executor.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { ParticipantsService } from '../participants/participants.service.js';
+import { ACCOUNT_DELETED, REMOVED } from '../sessions/domain/session.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { DeviceTokenRepository } from './data/device-token.repository.js';
 import { AccountQuery } from './data/account.query.js';
@@ -126,13 +127,11 @@ export class UsersService {
    * `ProfileGuard` rejects the user's tokens.
    */
   async deleteAccount(userId: string): Promise<void> {
-    const photo = await this.db.transaction().execute(async (trx) => {
-      const profile = await this.profiles.findForUpdate(trx, userId);
-      await this.participants.withdrawAccount(trx, userId, new Date());
-      const photo = profile.delete();
-      await this.profiles.delete(trx, profile);
-      return photo;
-    });
+    const photo = await this.db
+      .transaction()
+      .execute((trx) =>
+        this.deleteProfile(trx, userId, ACCOUNT_DELETED, new Date()),
+      );
 
     try {
       await this.authAdmin.softDeleteUser(userId);
@@ -142,6 +141,65 @@ export class UsersService {
       );
     }
     if (photo) await this.uploads.removeAvatar(photo);
+  }
+
+  /**
+   * `DELETE /me`'s transaction (me.md), also a ban's (social.md § Reviewing
+   * reports), whose hosted sessions are removed (`hosted`): the profile
+   * locked, the user withdrawn from their upcoming sessions, the social rows
+   * deleted and the profile anonymised. Returns the avatar to delete after
+   * the commit, or `null`.
+   */
+  async deleteProfile(
+    trx: Executor,
+    userId: string,
+    hosted: typeof ACCOUNT_DELETED | typeof REMOVED,
+    now: Date,
+  ): Promise<string | null> {
+    const profile = await this.profiles.findForUpdate(trx, userId);
+    await this.participants.withdrawAccount(trx, userId, now, hosted);
+    const photo = profile.delete();
+    await this.profiles.delete(trx, profile);
+    return photo;
+  }
+
+  /**
+   * Locks the offender's profile for a report decision (social.md §
+   * Reviewing reports) and returns whether the account is deleted.
+   */
+  lockOffender(trx: Executor, userId: string): Promise<boolean> {
+    return this.profiles.lockDeleted(trx, userId);
+  }
+
+  /** A report decision's strike, on the profile `lockOffender` locked. */
+  addStrike(trx: Executor, userId: string): Promise<void> {
+    return this.profiles.addStrike(trx, userId);
+  }
+
+  /**
+   * `suspend <days>` (social.md § Reviewing reports): `suspended_until`,
+   * the device tokens deleted, and the withdrawal from upcoming sessions
+   * with the hosted ones removed.
+   */
+  async suspend(
+    trx: Executor,
+    userId: string,
+    days: number,
+    now: Date,
+  ): Promise<void> {
+    await this.profiles.suspend(trx, userId, days);
+    await this.deviceTokens.deleteAll(trx, userId);
+    await this.participants.withdrawAccount(trx, userId, now, REMOVED);
+  }
+
+  /** `cli.ts unsuspend-user`: `false` when the user isn't suspended. */
+  unsuspend(userId: string): Promise<boolean> {
+    return this.profiles.unsuspend(this.db, userId);
+  }
+
+  /** A ban's first step, before its transaction: the Auth user can't sign in or sign up again. */
+  banAuthUser(userId: string): Promise<void> {
+    return this.authAdmin.banUser(userId);
   }
 
   registerDeviceToken(userId: string, token: string): Promise<void> {

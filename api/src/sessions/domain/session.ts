@@ -126,6 +126,9 @@ export const UNDER_MINIMUM = 'under_minimum';
 /** `cancel_reason` of a session cancelled because its host deleted their account (me.md § DELETE /me). */
 export const ACCOUNT_DELETED = 'account_deleted';
 
+/** `cancel_reason` of a session removed by a report decision (social.md § Reviewing reports). */
+export const REMOVED = 'removed';
+
 /** `session-reminder` kinds (jobs.md § session-reminder). */
 export const REMINDER_KINDS = [
   'deadline_3h',
