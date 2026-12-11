@@ -36,10 +36,12 @@ export interface Categories {
 }
 
 export interface ChatMembers {
+  archived_at: Timestamp | null;
   chat_room_id: string;
   is_muted: Generated<boolean>;
   joined_at: Generated<Timestamp>;
   last_read_at: Timestamp | null;
+  pinned_at: Timestamp | null;
   user_id: string;
 }
 
@@ -131,6 +133,10 @@ export interface Messages {
   id: Generated<string>;
   is_forwarded: Generated<boolean>;
   kind: Generated<string>;
+  location_address: string | null;
+  location_lat: number | null;
+  location_lng: number | null;
+  location_name: string | null;
   reply_to_id: string | null;
   sender_id: string;
   sent_at: Generated<Timestamp>;

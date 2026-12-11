@@ -150,6 +150,8 @@ A direct room per pair of users is unique, but no column carries the pair. The A
 
 PK (`chat_room_id`, `user_id`). `chat_room_id` FK on delete cascade. `is_muted` boolean not null default false. `joined_at` not null default now(). `last_read_at` timestamptz null.
 
+The member's own pin and archive ([chats.md § Pin and archive chats](api/chats.md#pin-and-archive-chats)): `pinned_at` timestamptz null and `archived_at` timestamptz null, with `check (pinned_at is null or archived_at is null)`: pinning unarchives and archiving unpins. No index: the pin limit counts the member's rooms through (`user_id`).
+
 Index: (`user_id`) for the chat list. The PK serves the RLS policy's lookup.
 
 ### `messages`
@@ -167,6 +169,17 @@ System messages are the centred event lines in a chat ("Bima joined the session"
 `check (kind = 'text' or content is null)`: a system message carries no text, the app renders the line from `event`, `sender_id` and `subject_id`. `sender_id` is the actor.
 
 `reply_to_id` uuid null, FK → `messages(id) on delete set null`, `check (kind = 'text' or reply_to_id is null)`: the quoted message of a reply ([chats.md § Replies](api/chats.md#replies)). The API checks it's a text message of the same room that isn't unsent.
+
+A shared location ([chats.md § Share a location](api/chats.md#share-a-location)), all null without one:
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `location_lat` | double precision | `check (location_lat between -90 and 90)` |
+| `location_lng` | double precision | `check (location_lng between -180 and 180)` |
+| `location_name` | text | `check (char_length(location_name) <= 100)` |
+| `location_address` | text | `check (char_length(location_address) <= 200)` |
+
+`check ((location_lat is null) = (location_lng is null))`: a point has both. `check (location_lat is not null or (location_name is null and location_address is null))`: a name or an address only with a point. `check (kind = 'text' or location_lat is null)`: text messages only. `check (unsent_at is null or location_lat is null)`: unsending clears it, as it clears `content`.
 
 `edited_at` timestamptz null, the last edit ([chats.md § Edits](api/chats.md#edits)), and `is_forwarded` boolean not null default false, the "Forwarded" label ([§ Forwarding](api/chats.md#forwarding)), with `check (kind = 'text' or (edited_at is null and not is_forwarded))`.
 

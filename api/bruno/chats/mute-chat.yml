@@ -1,7 +1,7 @@
 info:
   name: Mute chat
   type: http
-  seq: 7
+  seq: 10
 
 http:
   method: PATCH
@@ -32,7 +32,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Mutes the room for the caller: [`PATCH /chats/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#patch-chatsid), response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom). Run **Start direct chat** first. The same request takes `request_status` (`accepted` or `declined`, by the recipient of a pending request) and `name` (groups), in any combination.
+  Mutes the room for the caller: [`PATCH /chats/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#patch-chatsid), response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom). Run **Start direct chat** first. The same request takes `request_status` (`accepted` or `declined`, by the recipient of a pending request), `name` (groups), `is_pinned` and `is_archived_for_me` (**Pin chat**, **Archive chat**), in any combination.
 
   | Status | `code` | When |
   | --- | --- | --- |

@@ -20,6 +20,10 @@ function toMessage(row: {
   reply_to_id: string | null;
   is_forwarded: boolean;
   mention_ids: string[];
+  location_lat: number | null;
+  location_lng: number | null;
+  location_name: string | null;
+  location_address: string | null;
   sent_at: Date;
   edited_at: Date | null;
   unsent_at: Date | null;
@@ -41,6 +45,15 @@ function toMessage(row: {
     replyToId: row.reply_to_id,
     isForwarded: row.is_forwarded,
     mentionIds: row.mention_ids,
+    location:
+      row.location_lat === null
+        ? null
+        : {
+            lat: row.location_lat,
+            lng: row.location_lng!,
+            name: row.location_name,
+            address: row.location_address,
+          },
     sentAt: row.sent_at,
     editedAt: row.edited_at,
     unsentAt: row.unsent_at,
@@ -98,6 +111,7 @@ export class MessageRepository {
       replyToId,
       isForwarded,
       mentionIds,
+      location,
       attachments,
     } = message.toState();
     const row = await db
@@ -110,6 +124,10 @@ export class MessageRepository {
         content,
         reply_to_id: replyToId,
         is_forwarded: isForwarded,
+        location_lat: location?.lat,
+        location_lng: location?.lng,
+        location_name: location?.name,
+        location_address: location?.address,
       })
       .onConflict((oc) => oc.column('id').doNothing())
       .returning('sent_at')
@@ -178,6 +196,8 @@ export class MessageRepository {
         'm.id',
         'm.chat_room_id',
         'm.content',
+        'm.location_lat',
+        'm.location_name',
         'r.type',
         'r.name as group_name',
         'r.request_status',
@@ -217,6 +237,7 @@ export class MessageRepository {
       roomName: roomType === 'session' ? row.session_name : row.group_name,
       senderName: row.sender_name,
       content: row.content,
+      location: row.location_lat === null ? null : { name: row.location_name },
       mediaTypes: row.attachments.map((a) => a.media_type as MediaType),
       pendingRequest: row.request_status === 'pending',
       first: row.first,
@@ -226,9 +247,9 @@ export class MessageRepository {
   /**
    * The device tokens of the message's recipients (notifications.md § Chat
    * messages): the room's members other than the sender who have `messages`
-   * push on, haven't muted the room (unless it mentions them) or blocked
-   * the sender, and haven't read the room up to the message (`last_read_at
-   * < sent_at`).
+   * push on, haven't muted or archived the room (unless it mentions them)
+   * or blocked the sender, and haven't read the room up to the message
+   * (`last_read_at < sent_at`).
    */
   async pushTokens(db: Executor, id: string): Promise<string[]> {
     const rows = await db
@@ -244,10 +265,14 @@ export class MessageRepository {
       .select('t.token')
       .where('m.id', '=', id)
       .whereRef('cm.user_id', '<>', 'm.sender_id')
-      // A mention gets through a muted room (chats.md § Mentions).
+      // A mention gets through a muted or archived room (chats.md §
+      // Mentions).
       .where((eb) =>
         eb.or([
-          eb('cm.is_muted', '=', false),
+          eb.and([
+            eb('cm.is_muted', '=', false),
+            eb('cm.archived_at', 'is', null),
+          ]),
           eb.exists(
             eb
               .selectFrom('message_mentions as mm')
@@ -278,12 +303,19 @@ export class MessageRepository {
     return rows.map((r) => r.token);
   }
 
-  /** Unsending: the message keeps its row without `content`, and its attachments go. */
+  /** Unsending: the message keeps its row without `content` and its location, and its attachments go. */
   async unsend(db: Executor, message: Message): Promise<void> {
-    const { id, content, unsentAt } = message.toState();
+    const { id, content, location, unsentAt } = message.toState();
     await db
       .updateTable('messages')
-      .set({ content, unsent_at: unsentAt })
+      .set({
+        content,
+        location_lat: location?.lat ?? null,
+        location_lng: location?.lng ?? null,
+        location_name: location?.name ?? null,
+        location_address: location?.address ?? null,
+        unsent_at: unsentAt,
+      })
       .where('id', '=', id)
       .execute();
     await db
@@ -349,6 +381,10 @@ export class MessageRepository {
       'content',
       'reply_to_id',
       'is_forwarded',
+      'location_lat',
+      'location_lng',
+      'location_name',
+      'location_address',
       'sent_at',
       'edited_at',
       'unsent_at',

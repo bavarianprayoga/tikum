@@ -185,6 +185,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 409 | `ATTENDANCE_WINDOW_CLOSED` | Attendance can be recorded from start time until 48 hours after end time. |
 | 409 | `EDIT_WINDOW_CLOSED` | A message can be edited for 15 minutes after it was sent ([chats.md § Edits](chats.md#edits)). |
 | 409 | `CHAT_ARCHIVED` | Archived chats are read-only. |
+| 409 | `PIN_LIMIT` | At most 3 chats can be pinned, counting the pinned rooms in the caller's Messages ([chats.md § Pin and archive chats](chats.md#pin-and-archive-chats)). |
 | 409 | `MESSAGE_ID_CONFLICT` | A client message id was reused for a different message. |
 | 409 | `ALREADY_FRIENDS` | Friend request to an existing friend. |
 | 429 | `TOO_MANY_REQUESTS` | The client address went over a rate-limited endpoint's limit ([`POST /accounts/lookup`](me.md#post-accountslookup)). |

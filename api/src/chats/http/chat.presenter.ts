@@ -15,6 +15,7 @@ import {
 import type {
   ChatRoomDetailView,
   ChatRoomView,
+  MediaView,
   MessageView,
 } from '../data/chat.query.js';
 import {
@@ -38,6 +39,28 @@ function iso(value: Date | string | null): string | null {
 
 const mediaTypeSchema = z.enum(['photo', 'video']);
 
+/** A shared location of [Message](docs/backend/api/objects.md#message), also on its previews. */
+const locationSchema = z.strictObject({
+  lat: z.number(),
+  lng: z.number(),
+  name: z.string().nullable(),
+  address: z.string().nullable(),
+});
+
+/** An attachment of [Message](docs/backend/api/objects.md#message), with its signed URLs. */
+const attachmentSchema = z.strictObject({
+  id: z.uuid(),
+  media_type: mediaTypeSchema,
+  file_path: z.string(),
+  url: z.string(),
+  url_expires_at: timestampSchema,
+  thumbnail_path: z.string().nullable(),
+  thumbnail_url: z.string().nullable(),
+  duration_seconds: z.int().nullable(),
+  width: z.int().nullable(),
+  height: z.int().nullable(),
+});
+
 /** [ChatRoom](docs/backend/api/objects.md#chatroom). */
 export const chatRoomSchema = z
   .strictObject({
@@ -52,6 +75,8 @@ export const chatRoomSchema = z
     is_incoming_request: z.boolean(),
     is_archived: z.boolean(),
     is_muted: z.boolean(),
+    is_pinned: z.boolean(),
+    is_archived_for_me: z.boolean(),
     unread_count: z.int(),
     last_message: z
       .strictObject({
@@ -61,6 +86,7 @@ export const chatRoomSchema = z
         event: z.string().nullable(),
         subject_name: z.string().nullable(),
         content: z.string().nullable(),
+        location: locationSchema.nullable(),
         media_types: z.array(mediaTypeSchema),
         sent_at: timestampSchema,
         unsent_at: timestampSchema.nullable(),
@@ -85,6 +111,7 @@ export const chatRoomDetailSchema = chatRoomSchema.extend({
       id: z.uuid(),
       sender: profileSummarySchema,
       content: z.string().nullable(),
+      location: locationSchema.nullable(),
       media_types: z.array(mediaTypeSchema),
       sent_at: timestampSchema,
     })
@@ -101,6 +128,7 @@ export const messageSchema = z
     event: z.string().nullable(),
     subject: profileSummarySchema.nullable(),
     content: z.string().nullable(),
+    location: locationSchema.nullable(),
     is_forwarded: z.boolean(),
     mentions: z.array(profileSummarySchema),
     reply_to: z
@@ -108,6 +136,7 @@ export const messageSchema = z
         id: z.uuid(),
         sender: profileSummarySchema,
         content: z.string().nullable(),
+        location: locationSchema.nullable(),
         media_types: z.array(mediaTypeSchema),
         unsent_at: timestampSchema.nullable(),
       })
@@ -121,22 +150,17 @@ export const messageSchema = z
     sent_at: timestampSchema,
     edited_at: timestampSchema.nullable(),
     unsent_at: timestampSchema.nullable(),
-    attachments: z.array(
-      z.strictObject({
-        id: z.uuid(),
-        media_type: mediaTypeSchema,
-        file_path: z.string(),
-        url: z.string(),
-        url_expires_at: timestampSchema,
-        thumbnail_path: z.string().nullable(),
-        thumbnail_url: z.string().nullable(),
-        duration_seconds: z.int().nullable(),
-        width: z.int().nullable(),
-        height: z.int().nullable(),
-      }),
-    ),
+    attachments: z.array(attachmentSchema),
   })
   .meta({ id: 'Message' });
+
+/** An item of `GET /chats/{id}/media` (chats.md § GET /chats/{id}/media). */
+export const mediaItemSchema = z.strictObject({
+  message_id: z.uuid(),
+  sent_at: timestampSchema,
+  sender: profileSummarySchema,
+  attachment: attachmentSchema,
+});
 
 /** [ChatRoom](docs/backend/api/objects.md#chatroom) as `viewerId` sees it. */
 export function presentChatRoom(
@@ -165,6 +189,8 @@ export function presentChatRoom(
     ),
     is_archived: room.is_archived,
     is_muted: room.is_muted,
+    is_pinned: room.is_pinned,
+    is_archived_for_me: room.is_archived_for_me,
     unread_count: room.unread_count,
     last_message:
       room.last_message_id === null
@@ -176,6 +202,7 @@ export function presentChatRoom(
             event: room.last_message_event,
             subject_name: room.last_message_subject_name,
             content: room.last_message_content,
+            location: room.last_message_location,
             media_types: room.last_message_media_types! as MediaType[],
             sent_at: iso(room.last_message_sent_at!),
             unsent_at: iso(room.last_message_unsent_at),
@@ -202,6 +229,7 @@ export function presentChatRoomDetail(
       id: room.pinned_message.id,
       sender: presentProfileSummary(room.pinned_message.sender, uploads),
       content: room.pinned_message.content,
+      location: room.pinned_message.location,
       media_types: room.pinned_message.media_types as MediaType[],
       sent_at: iso(room.pinned_message.sent_at),
     },
@@ -228,6 +256,26 @@ export function groupReactions<U>(
     .sort((a, b) => b.users.length - a.users.length);
 }
 
+/** An attachment with its URLs from `media`, the response's batch of signed URLs. */
+function presentAttachment(
+  attachment: MessageView['attachments'][number],
+  media: SignedUrls,
+): z.infer<typeof attachmentSchema> {
+  return {
+    id: attachment.id,
+    media_type: attachment.media_type as MediaType,
+    file_path: attachment.file_path,
+    url: media.urls.get(attachment.file_path)!,
+    url_expires_at: media.expiresAt.toISOString(),
+    thumbnail_path: attachment.thumbnail_path,
+    thumbnail_url:
+      attachment.thumbnail_path && media.urls.get(attachment.thumbnail_path)!,
+    duration_seconds: attachment.duration_seconds,
+    width: attachment.width,
+    height: attachment.height,
+  };
+}
+
 /**
  * [Message](docs/backend/api/objects.md#message). `media` holds the signed
  * URLs of the response's attachments, from one batched call.
@@ -237,7 +285,6 @@ export function presentMessage(
   uploads: UploadsService,
   media: SignedUrls,
 ): z.infer<typeof messageSchema> {
-  const urlExpiresAt = media.expiresAt.toISOString();
   return {
     id: message.id,
     chat_room_id: message.chat_room_id,
@@ -246,12 +293,14 @@ export function presentMessage(
     event: message.event,
     subject: message.subject && presentProfileSummary(message.subject, uploads),
     content: message.content,
+    location: message.location,
     is_forwarded: message.is_forwarded,
     mentions: message.mentions.map((u) => presentProfileSummary(u, uploads)),
     reply_to: message.reply_to && {
       id: message.reply_to.id,
       sender: presentProfileSummary(message.reply_to.sender, uploads),
       content: message.reply_to.content,
+      location: message.reply_to.location,
       media_types: message.reply_to.media_types as MediaType[],
       unsent_at: iso(message.reply_to.unsent_at),
     },
@@ -262,18 +311,22 @@ export function presentMessage(
     sent_at: iso(message.sent_at),
     edited_at: iso(message.edited_at),
     unsent_at: iso(message.unsent_at),
-    attachments: message.attachments.map((attachment) => ({
-      id: attachment.id,
-      media_type: attachment.media_type as MediaType,
-      file_path: attachment.file_path,
-      url: media.urls.get(attachment.file_path)!,
-      url_expires_at: urlExpiresAt,
-      thumbnail_path: attachment.thumbnail_path,
-      thumbnail_url:
-        attachment.thumbnail_path && media.urls.get(attachment.thumbnail_path)!,
-      duration_seconds: attachment.duration_seconds,
-      width: attachment.width,
-      height: attachment.height,
-    })),
+    attachments: message.attachments.map((attachment) =>
+      presentAttachment(attachment, media),
+    ),
+  };
+}
+
+/** An item of `GET /chats/{id}/media`, its URLs from `media`. */
+export function presentMediaItem(
+  item: MediaView,
+  uploads: UploadsService,
+  media: SignedUrls,
+): z.infer<typeof mediaItemSchema> {
+  return {
+    message_id: item.message_id,
+    sent_at: iso(item.sent_at),
+    sender: presentProfileSummary(item.sender, uploads),
+    attachment: presentAttachment(item, media),
   };
 }

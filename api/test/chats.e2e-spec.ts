@@ -436,6 +436,8 @@ describe('Chats (e2e)', () => {
         is_incoming_request: false,
         is_archived: false,
         is_muted: false,
+        is_pinned: false,
+        is_archived_for_me: false,
         unread_count: 0,
         last_message: null,
         created_at: expect.any(String),
@@ -562,6 +564,7 @@ describe('Chats (e2e)', () => {
             event: null,
             subject_name: null,
             content: 'Saw you at badminton.',
+            location: null,
             media_types: [],
             sent_at: expect.any(String),
             unsent_at: null,
@@ -1282,6 +1285,7 @@ describe('Chats (e2e)', () => {
         event: null,
         subject: null,
         content: 'm5',
+        location: null,
         is_forwarded: false,
         mentions: [],
         reply_to: null,
@@ -1624,6 +1628,62 @@ describe('Chats (e2e)', () => {
         title: 'Sunmori crew',
         body: 'Kevin: Can you bring the net?',
       });
+    });
+
+    it('treats an archived chat as muted: no push unless the message mentions the member', async () => {
+      const kevin = await onboarded('Kevin');
+      const [archiver, mentioned] = await Promise.all(
+        [0, 1].map(() => onboarded()),
+      );
+      for (const member of [archiver, mentioned]) await befriend(kevin, member);
+      const tokens = new Map<TestUser, string>();
+      for (const user of [archiver, mentioned])
+        tokens.set(user, await device(user));
+      const crew = await group(kevin, [archiver, mentioned]);
+      for (const member of [archiver, mentioned])
+        await as(member)
+          .patch(`/v1/chats/${crew.id}`, { is_archived_for_me: true })
+          .expect(200);
+      const { body: message } = await as(kevin)
+        .post(`/v1/chats/${crew.id}/messages`, {
+          id: randomUUID(),
+          content: 'Can you bring the net?',
+          mentions: [mentioned.id],
+        })
+        .expect(201);
+      await chats.pushMessage({ message_id: message.id });
+      expect(tokensPushed(message.id)).toEqual(
+        new Set([tokens.get(mentioned)]),
+      );
+    });
+
+    it('reads a location as 📍 and its name, or 📍 Location, unless it has a caption', async () => {
+      const kevin = await onboarded('Kevin');
+      const friend = await onboarded();
+      await befriend(kevin, friend);
+      const token = await device(friend);
+      const room = await direct(kevin, friend);
+      for (const [fields, body] of [
+        [{ location: { ...PIN, name: 'GOR Bintaro' } }, '📍 GOR Bintaro'],
+        [{ location: PIN }, '📍 Location'],
+        [
+          { content: 'Meet here', location: { ...PIN, name: 'GOR Bintaro' } },
+          'Meet here',
+        ],
+      ] as const) {
+        const { body: message } = await as(kevin)
+          .post(`/v1/chats/${room.id}/messages`, {
+            id: randomUUID(),
+            ...fields,
+          })
+          .expect(201);
+        await chats.pushMessage({ message_id: message.id });
+        expect(pushedFor(message.id)[0]).toMatchObject({
+          token,
+          title: 'Kevin',
+          body,
+        });
+      }
     });
   });
 
@@ -2565,6 +2625,7 @@ describe('Chats (e2e)', () => {
         id: first.id,
         sender: summary(caller, false, 'Bima'),
         content: 'Meet at gate 3',
+        location: null,
         media_types: [],
         sent_at: first.sent_at,
       });
@@ -2683,6 +2744,659 @@ describe('Chats (e2e)', () => {
     });
   });
 
+  describe('search and around', () => {
+    const contents = (body: { items: { content: string | null }[] }) =>
+      body.items.map((m) => m.content);
+
+    it('searches the room’s text case-insensitively, newest first, without hidden or unsent messages', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const elsewhere = await group(caller, [friend]);
+      await send(caller, elsewhere.id, 'Court 1 is free');
+      await send(caller, room.id, 'Court 3 at 7pm');
+      await send(friend, room.id, '100% sure, court_3');
+      await send(caller, room.id, '10 out of 10');
+      const which = await send(caller, room.id, 'Which COURT?');
+      const hidden = await send(friend, room.id, 'court booked');
+      await as(caller)
+        .post(`/v1/chats/${room.id}/messages/${hidden.id}/hide`)
+        .expect(204);
+      const unsent = await send(caller, room.id, 'court gone');
+      await as(caller)
+        .delete(`/v1/chats/${room.id}/messages/${unsent.id}`)
+        .expect(204);
+
+      const search = (caller: TestUser, query: object) =>
+        as(caller)
+          .get(`/v1/chats/${room.id}/messages`, query)
+          .expect(200)
+          .then((r) => r.body as { items: { content: string | null }[] });
+      expect(contents(await search(caller, { q: ' court ' }))).toEqual([
+        'Which COURT?',
+        '100% sure, court_3',
+        'Court 3 at 7pm',
+      ]);
+      expect(contents(await search(friend, { q: 'court' }))).toEqual([
+        'court booked',
+        'Which COURT?',
+        '100% sure, court_3',
+        'Court 3 at 7pm',
+      ]);
+      // `%` and `_` match themselves.
+      expect(contents(await search(caller, { q: '0%' }))).toEqual([
+        '100% sure, court_3',
+      ]);
+      expect(contents(await search(caller, { q: 't_3' }))).toEqual([
+        '100% sure, court_3',
+      ]);
+
+      const { body: first } = await as(caller)
+        .get(`/v1/chats/${room.id}/messages`, { q: 'court', limit: 2 })
+        .expect(200);
+      expect(contents(first)).toEqual(['Which COURT?', '100% sure, court_3']);
+      expect(first.next_cursor).toBe(first.items[1].id);
+      const { body: rest } = await as(caller)
+        .get(`/v1/chats/${room.id}/messages`, {
+          q: 'court',
+          limit: 2,
+          before: first.next_cursor,
+        })
+        .expect(200);
+      expect(rest).toMatchObject({ next_cursor: null });
+      expect(contents(rest)).toEqual(['Court 3 at 7pm']);
+
+      for (const [query, path] of [
+        [{ q: 'court', after: which.id }, ['q']],
+        [{ q: 'court', around: which.id }, ['q']],
+        [{ q: ' c ' }, ['q']],
+        [{ q: 'c'.repeat(101) }, ['q']],
+        [{ q: 'court', limit: 51 }, ['limit']],
+      ] as const) {
+        const res = await as(caller)
+          .get(`/v1/chats/${room.id}/messages`, query)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(res.body.issues).toContainEqual(
+          expect.objectContaining({ path }),
+        );
+      }
+      await as(caller)
+        .get(`/v1/chats/${room.id}/messages`, {
+          q: 'c'.repeat(100),
+          limit: 50,
+        })
+        .expect(200);
+    });
+
+    it('opens a message in place, with up to limit / 2 messages on each side, oldest first', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const sent = [];
+      for (const n of [1, 2, 3, 4, 5, 6, 7])
+        sent.push(await send(n % 2 ? caller : friend, room.id, `m${n}`));
+      const around = (id: string, query: object = {}) =>
+        as(caller)
+          .get(`/v1/chats/${room.id}/messages`, { around: id, ...query })
+          .expect(200)
+          .then((r) => r.body as { items: { content: string }[] });
+
+      const middle = await around(sent[3].id, { limit: 4 });
+      expect(contents(middle)).toEqual(['m2', 'm3', 'm4', 'm5', 'm6']);
+      expect(middle).toMatchObject({ next_cursor: null });
+      expect(contents(await around(sent[0].id, { limit: 4 }))).toEqual([
+        'm1',
+        'm2',
+        'm3',
+      ]);
+      expect(contents(await around(sent[6].id, { limit: 5 }))).toEqual([
+        'm5',
+        'm6',
+        'm7',
+      ]);
+      expect(contents(await around(sent[3].id))).toEqual([
+        'm1',
+        'm2',
+        'm3',
+        'm4',
+        'm5',
+        'm6',
+        'm7',
+      ]);
+
+      // Hidden messages are left out, the anchor too.
+      await as(caller)
+        .post(`/v1/chats/${room.id}/messages/${sent[2].id}/hide`)
+        .expect(204);
+      expect(contents(await around(sent[3].id, { limit: 4 }))).toEqual([
+        'm1',
+        'm2',
+        'm4',
+        'm5',
+        'm6',
+      ]);
+      expect(contents(await around(sent[2].id, { limit: 4 }))).toEqual([
+        'm1',
+        'm2',
+        'm4',
+        'm5',
+      ]);
+
+      const elsewhere = await group(caller, [friend]);
+      const foreign = await send(caller, elsewhere.id);
+      for (const query of [
+        { around: foreign.id },
+        { around: randomUUID() },
+        { around: sent[3].id, before: sent[4].id },
+        { around: sent[3].id, after: sent[2].id },
+      ]) {
+        const res = await as(caller)
+          .get(`/v1/chats/${room.id}/messages`, query)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(res.body.issues).toContainEqual(
+          expect.objectContaining({ path: ['around'] }),
+        );
+      }
+    });
+  });
+
+  describe('GET /chats/{id}/media', () => {
+    /** A message of `n` uploaded photos. */
+    async function sendPhotos(sender: TestUser, roomId: string, n: number) {
+      const id = randomUUID();
+      const paths: string[] = [];
+      for (let i = 0; i < n; i++)
+        paths.push(await uploadMedia(sender, roomId, id));
+      const { body } = await as(sender)
+        .post(`/v1/chats/${roomId}/messages`, {
+          id,
+          attachments: paths.map((path) => ({
+            file_path: path,
+            media_type: 'photo',
+          })),
+        })
+        .expect(201);
+      return { id, sent_at: body.sent_at as string, paths };
+    }
+
+    it('lists attachments by the newest message, in sent order, pages across a message and leaves hidden ones out', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const first = await sendPhotos(caller, room.id, 1);
+      const album = await sendPhotos(friend, room.id, 3);
+      await send(caller, room.id, 'Nice');
+      const hidden = await sendPhotos(friend, room.id, 1);
+      await as(caller)
+        .post(`/v1/chats/${room.id}/messages/${hidden.id}/hide`)
+        .expect(204);
+      const paths = (body: {
+        items: { attachment: { file_path: string } }[];
+      }) => body.items.map((item) => item.attachment.file_path);
+
+      const { body: page } = await as(caller)
+        .get(`/v1/chats/${room.id}/media`, { limit: 2 })
+        .expect(200);
+      expect(paths(page)).toEqual(album.paths.slice(0, 2));
+      expect(page.items[0]).toEqual({
+        message_id: album.id,
+        sent_at: album.sent_at,
+        sender: summary(friend, true),
+        attachment: {
+          id: expect.any(String),
+          media_type: 'photo',
+          file_path: album.paths[0],
+          url: expect.stringContaining(
+            `${SUPABASE_URL}/storage/v1/object/sign/chat-media/${album.paths[0]}?token=`,
+          ),
+          url_expires_at: expect.any(String),
+          thumbnail_path: null,
+          thumbnail_url: null,
+          duration_seconds: null,
+          width: null,
+          height: null,
+        },
+      });
+      const { body: rest } = await as(caller)
+        .get(`/v1/chats/${room.id}/media`, {
+          limit: 2,
+          cursor: page.next_cursor,
+        })
+        .expect(200);
+      expect(paths(rest)).toEqual([album.paths[2], first.paths[0]]);
+      expect(rest.next_cursor).toBeNull();
+
+      const { body: all } = await as(friend)
+        .get(`/v1/chats/${room.id}/media`)
+        .expect(200);
+      expect(paths(all)).toEqual([
+        ...hidden.paths,
+        ...album.paths,
+        ...first.paths,
+      ]);
+
+      for (const query of [{ limit: 61 }, { cursor: 'nope' }])
+        await as(caller)
+          .get(`/v1/chats/${room.id}/media`, query)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+    });
+  });
+
+  describe('pin and archive chats', () => {
+    const patch = (caller: TestUser, roomId: string, body: object) =>
+      as(caller).patch(`/v1/chats/${roomId}`, body);
+
+    it('pins up to 3 chats on top of the active list, the latest pin first, and pages across them', async () => {
+      const caller = await onboarded();
+      const others = await Promise.all([0, 1, 2, 3, 4].map(() => onboarded()));
+      const rooms: Room[] = [];
+      for (const other of others) {
+        await befriend(caller, other);
+        rooms.push(await direct(caller, other));
+      }
+      const [r0, r1, r2, r3, r4] = rooms.map((r) => r.id);
+
+      const { body: pinned } = await patch(caller, r1, {
+        is_pinned: true,
+      }).expect(200);
+      expect(pinned).toMatchObject({
+        id: r1,
+        is_pinned: true,
+        is_archived_for_me: false,
+      });
+      const pinnedAt = (await memberRow(r1, caller))!.pinned_at;
+      await patch(caller, r3, { is_pinned: true }).expect(200);
+      // Pinning again keeps the pin's time.
+      await patch(caller, r1, { is_pinned: true }).expect(200);
+      expect((await memberRow(r1, caller))!.pinned_at).toEqual(pinnedAt);
+      await patch(caller, r0, { is_pinned: true }).expect(200);
+      const expected = [r0, r3, r1, r4, r2];
+      expect(await listIds(caller)).toEqual(expected);
+      expect(
+        (await list(caller)).items.map((r) => [r.id, r.is_pinned]),
+      ).toEqual(expected.map((id, i) => [id, i < 3]));
+
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: { items: Room[]; next_cursor: string | null } = await list(
+          caller,
+          cursor ? { limit: 2, cursor } : { limit: 2 },
+        );
+        seen.push(...page.items.map((r) => r.id));
+        cursor = page.next_cursor;
+      } while (cursor);
+      expect(seen).toEqual(expected);
+
+      await patch(caller, r2, { is_pinned: true })
+        .expect(409)
+        .expect(code('PIN_LIMIT'));
+      await patch(caller, r3, { is_pinned: false }).expect(200);
+      await patch(caller, r2, { is_pinned: true }).expect(200);
+      expect(await listIds(caller)).toEqual([r2, r0, r1, r4, r3]);
+    });
+
+    it('archives for the caller only, out of the active list and the unread count, until unarchived or pinned', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(friend, caller);
+      await send(friend, room.id, 'Hi');
+      expect((await me(caller)).unread_chat_count).toBe(1);
+      await patch(caller, room.id, { is_pinned: true }).expect(200);
+
+      const { body: archived } = await patch(caller, room.id, {
+        is_archived_for_me: true,
+      }).expect(200);
+      expect(archived).toMatchObject({
+        is_pinned: false,
+        is_archived_for_me: true,
+        is_archived: false,
+      });
+      expect(await listIds(caller)).not.toContain(room.id);
+      expect(await listIds(caller, 'archived')).toContain(room.id);
+      expect((await me(caller)).unread_chat_count).toBe(0);
+      expect(await listIds(friend)).toContain(room.id);
+
+      // A new message leaves it archived.
+      await send(friend, room.id, 'Still on?');
+      expect(await listIds(caller, 'archived')).toContain(room.id);
+      expect(await listIds(caller)).not.toContain(room.id);
+
+      // Pinning unarchives.
+      const { body: repinned } = await patch(caller, room.id, {
+        is_pinned: true,
+      }).expect(200);
+      expect(repinned).toMatchObject({
+        is_pinned: true,
+        is_archived_for_me: false,
+      });
+      expect(await listIds(caller)).toEqual([room.id]);
+
+      await patch(caller, room.id, { is_archived_for_me: true }).expect(200);
+      await patch(caller, room.id, { is_archived_for_me: false })
+        .expect(200)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({
+            is_pinned: false,
+            is_archived_for_me: false,
+          }),
+        );
+      expect(await listIds(caller)).toEqual([room.id]);
+      expect(await listIds(caller, 'archived')).not.toContain(room.id);
+      expect((await me(caller)).unread_chat_count).toBe(1);
+
+      const res = await patch(caller, room.id, {
+        is_pinned: true,
+        is_archived_for_me: true,
+      })
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+      expect(res.body.issues).toEqual([
+        expect.objectContaining({ path: ['is_archived_for_me'] }),
+      ]);
+    });
+
+    it('refuses rooms outside the Messages list, and frees the pin of a session chat archived by its cancel', async () => {
+      const caller = await onboarded();
+      const kevin = await onboarded('Kevin');
+      const request = await direct(kevin, caller);
+      await send(kevin, request.id, 'Hi, is the session on?');
+      const issues = async (roomId: string, body: object) =>
+        (
+          await patch(caller, roomId, body)
+            .expect(400)
+            .expect(code('VALIDATION_FAILED'))
+        ).body.issues.map((i: { path: string[] }) => i.path);
+
+      expect(await issues(request.id, { is_pinned: true })).toEqual([
+        ['is_pinned'],
+      ]);
+      expect(
+        await issues(request.id, {
+          is_pinned: false,
+          is_archived_for_me: false,
+        }),
+      ).toEqual([['is_pinned'], ['is_archived_for_me']]);
+      // The sender's own pending request is in their Messages.
+      await patch(kevin, request.id, { is_pinned: true }).expect(200);
+      await patch(caller, request.id, { request_status: 'declined' }).expect(
+        200,
+      );
+      expect(await issues(request.id, { is_archived_for_me: true })).toEqual([
+        ['is_archived_for_me'],
+      ]);
+
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const silent = await direct(friend, caller);
+      expect(await issues(silent.id, { is_pinned: true })).toEqual([
+        ['is_pinned'],
+      ]);
+
+      const host = await onboarded('Lina');
+      const session = await createSession(host);
+      const sessionRoomId = await sessionRoom(session.id);
+      await as(caller).post(`/v1/sessions/${session.id}/join`).expect(200);
+      await patch(caller, sessionRoomId, { is_pinned: true }).expect(200);
+      const others = await Promise.all([0, 1, 2].map(() => onboarded()));
+      const rooms: string[] = [];
+      for (const other of others) {
+        await befriend(caller, other);
+        rooms.push((await direct(caller, other)).id);
+      }
+      await patch(caller, rooms[0], { is_pinned: true }).expect(200);
+      await patch(caller, rooms[1], { is_pinned: true }).expect(200);
+      await patch(caller, rooms[2], { is_pinned: true })
+        .expect(409)
+        .expect(code('PIN_LIMIT'));
+
+      await as(host)
+        .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Rain' })
+        .expect(200);
+      const { body: archived } = await as(caller)
+        .get(`/v1/chats/${sessionRoomId}`)
+        .expect(200);
+      expect(archived).toMatchObject({ is_archived: true, is_pinned: false });
+      expect(
+        (await list(caller, { filter: 'archived' })).items.find(
+          (r) => r.id === sessionRoomId,
+        ),
+      ).toMatchObject({ is_pinned: false });
+      await patch(caller, rooms[2], { is_pinned: true }).expect(200);
+      expect((await listIds(caller)).slice(0, 3)).toEqual([
+        rooms[2],
+        rooms[1],
+        rooms[0],
+      ]);
+      expect(await issues(sessionRoomId, { is_pinned: true })).toEqual([
+        ['is_pinned'],
+      ]);
+    });
+  });
+
+  describe('share a location', () => {
+    const PLACE = {
+      ...PIN,
+      name: 'GOR Bintaro',
+      address:
+        'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan',
+    };
+
+    const share = (
+      caller: TestUser,
+      roomId: string,
+      fields: object,
+      id = randomUUID(),
+    ) => as(caller).post(`/v1/chats/${roomId}/messages`, { id, ...fields });
+
+    const lastMessage = async (caller: TestUser, roomId: string) =>
+      (await list(caller)).items.find((r) => r.id === roomId)!
+        .last_message as Record<string, unknown>;
+
+    const history = async (caller: TestUser, roomId: string) =>
+      (await as(caller).get(`/v1/chats/${roomId}/messages`).expect(200)).body
+        .items as Record<string, unknown>[];
+
+    it('sends a point with an optional caption, name and address, in the history and the list', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+
+      const { body: captioned } = await share(caller, room.id, {
+        content: ' Meet here ',
+        location: { ...PLACE, name: ' GOR Bintaro ' },
+      }).expect(201);
+      expect(captioned).toMatchObject({
+        kind: 'text',
+        content: 'Meet here',
+        location: PLACE,
+        attachments: [],
+      });
+      const { body: bare } = await share(caller, room.id, {
+        location: { ...PIN, name: ' ', address: '' },
+      }).expect(201);
+      expect(bare).toMatchObject({
+        content: null,
+        location: { ...PIN, name: null, address: null },
+      });
+      expect(await lastMessage(friend, room.id)).toMatchObject({
+        id: bare.id,
+        content: null,
+        location: bare.location,
+        media_types: [],
+      });
+
+      const plain = await send(caller, room.id);
+      expect(plain.location).toBeNull();
+      expect((await lastMessage(friend, room.id)).location).toBeNull();
+      expect((await history(friend, room.id)).map((m) => m.location)).toEqual([
+        null,
+        bare.location,
+        PLACE,
+      ]);
+    });
+
+    it('refuses a point out of range, a long name or address, and a location with attachments', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const id = randomUUID();
+      for (const [fields, path] of [
+        [{ location: { ...PLACE, lat: 90.5 } }, ['location', 'lat']],
+        [{ location: { ...PLACE, lat: -91 } }, ['location', 'lat']],
+        [{ location: { ...PLACE, lng: 180.5 } }, ['location', 'lng']],
+        [{ location: { ...PLACE, lng: -181 } }, ['location', 'lng']],
+        [
+          { location: { ...PLACE, name: 'x'.repeat(101) } },
+          ['location', 'name'],
+        ],
+        [
+          { location: { ...PLACE, address: 'x'.repeat(201) } },
+          ['location', 'address'],
+        ],
+        [{ location: { lng: PIN.lng } }, ['location', 'lat']],
+        [
+          {
+            location: PLACE,
+            attachments: [
+              { file_path: `${room.id}/${id}/x.jpg`, media_type: 'photo' },
+            ],
+          },
+          ['attachments'],
+        ],
+      ] as const) {
+        const res = await share(caller, room.id, fields, id)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(res.body.issues).toContainEqual(
+          expect.objectContaining({ path }),
+        );
+      }
+      expect(await messagesOf(room.id)).toHaveLength(0);
+    });
+
+    it('compares the location on a retry of the same id', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const id = randomUUID();
+      const { body: message } = await share(
+        caller,
+        room.id,
+        { location: PLACE },
+        id,
+      ).expect(201);
+      const { body: retry } = await share(
+        caller,
+        room.id,
+        { location: PLACE },
+        id,
+      ).expect(200);
+      expect(retry).toEqual(message);
+      for (const fields of [
+        { location: { ...PLACE, lat: PLACE.lat + 0.0001 } },
+        { location: { ...PLACE, name: 'GOR Jaya' } },
+        { location: { ...PIN, name: PLACE.name } },
+        { content: 'Meet here' },
+      ])
+        await share(caller, room.id, fields, id)
+          .expect(409)
+          .expect(code('MESSAGE_ID_CONFLICT'));
+    });
+
+    it('is quoted, pinned and captioned like text, and unsending clears it', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const crew = await group(caller, [friend]);
+      const { body: located } = await share(caller, crew.id, {
+        content: 'Meet here',
+        location: PLACE,
+      }).expect(201);
+
+      const { body: reply } = await share(friend, crew.id, {
+        content: 'On my way',
+        reply_to_id: located.id,
+      }).expect(201);
+      expect(reply.location).toBeNull();
+      expect(reply.reply_to).toMatchObject({
+        id: located.id,
+        content: 'Meet here',
+        location: PLACE,
+        media_types: [],
+      });
+      await as(friend)
+        .put(`/v1/chats/${crew.id}/pinned-message`, { message_id: located.id })
+        .expect(204);
+      expect(
+        (await as(caller).get(`/v1/chats/${crew.id}`).expect(200)).body
+          .pinned_message,
+      ).toMatchObject({ id: located.id, location: PLACE });
+
+      // Editing removes the caption; the location stays.
+      const { body: edited } = await as(caller)
+        .patch(`/v1/chats/${crew.id}/messages/${located.id}`, { content: ' ' })
+        .expect(200);
+      expect(edited).toMatchObject({ content: null, location: PLACE });
+      expect(edited.edited_at).not.toBeNull();
+
+      await as(caller)
+        .delete(`/v1/chats/${crew.id}/messages/${located.id}`)
+        .expect(204);
+      await expect(
+        db
+          .selectFrom('messages')
+          .select([
+            'content',
+            'location_lat',
+            'location_lng',
+            'location_name',
+            'location_address',
+          ])
+          .where('id', '=', located.id)
+          .executeTakeFirstOrThrow(),
+      ).resolves.toEqual({
+        content: null,
+        location_lat: null,
+        location_lng: null,
+        location_name: null,
+        location_address: null,
+      });
+      const items = await history(friend, crew.id);
+      expect(items.find((m) => m.id === located.id)).toMatchObject({
+        location: null,
+        unsent_at: expect.any(String),
+      });
+      expect(items.find((m) => m.id === reply.id)!.reply_to).toMatchObject({
+        location: null,
+        unsent_at: expect.any(String),
+      });
+
+      const { body: last } = await share(caller, crew.id, {
+        location: PLACE,
+      }).expect(201);
+      await as(caller)
+        .delete(`/v1/chats/${crew.id}/messages/${last.id}`)
+        .expect(204);
+      expect(await lastMessage(friend, crew.id)).toMatchObject({
+        id: last.id,
+        content: null,
+        location: null,
+        unsent_at: expect.any(String),
+      });
+    });
+  });
+
   describe('membership', () => {
     it('answers 404 on every room route for non-members', async () => {
       const caller = await onboarded();
@@ -2699,6 +3413,7 @@ describe('Chats (e2e)', () => {
           user_ids: [friend.id],
         }),
         as(outsider).get(`/v1/chats/${room.id}/messages`),
+        as(outsider).get(`/v1/chats/${room.id}/media`),
         as(outsider).post(`/v1/chats/${room.id}/messages`, {
           id: randomUUID(),
           content: 'x',

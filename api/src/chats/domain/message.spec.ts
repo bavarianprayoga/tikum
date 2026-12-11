@@ -6,6 +6,7 @@ import {
   MessageIdConflict,
   MessageNotFound,
   type MessageAttachmentState,
+  type MessageLocation,
   type MessageState,
 } from './message.js';
 
@@ -34,6 +35,13 @@ const VIDEO: MessageAttachmentState = {
   height: 1920,
 };
 
+const PLACE: MessageLocation = {
+  lat: -6.2722,
+  lng: 106.7183,
+  name: 'GOR Bintaro',
+  address: 'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren',
+};
+
 const text = (
   content: string | null,
   fields: Partial<{
@@ -42,6 +50,7 @@ const text = (
     replyToId: string;
     isForwarded: boolean;
     mentionIds: string[];
+    location: MessageLocation;
     attachments: MessageAttachmentState[];
   }> = {},
 ) =>
@@ -68,6 +77,7 @@ const stored = (
     replyToId: null,
     isForwarded: false,
     mentionIds: [],
+    location: null,
     sentAt: SENT_AT,
     editedAt: null,
     unsentAt: null,
@@ -145,6 +155,50 @@ describe('Message.text', () => {
         issuePaths(() => text(null, { attachments: [PHOTO, attachment] })),
       ).toEqual([['attachments', 1, field]]);
   });
+
+  it('takes a location with an optional caption, name and address, trimmed and null when empty', () => {
+    expect(text(null, { location: PLACE }).toState()).toMatchObject({
+      content: null,
+      location: PLACE,
+    });
+    expect(
+      text('  Meet here ', {
+        location: { ...PLACE, name: '  ', address: ' Jl. Bintaro ' },
+      }).toState(),
+    ).toMatchObject({
+      content: 'Meet here',
+      location: { ...PLACE, name: null, address: 'Jl. Bintaro' },
+    });
+    for (const [lat, lng] of [
+      [-90, -180],
+      [90, 180],
+    ])
+      expect(() =>
+        text(null, { location: { ...PLACE, lat, lng } }),
+      ).not.toThrow();
+    expect(() =>
+      text(null, {
+        location: { ...PLACE, name: 'x'.repeat(100), address: 'x'.repeat(200) },
+      }),
+    ).not.toThrow();
+  });
+
+  it('refuses a location out of range, a long name or address, and a location with attachments', () => {
+    for (const [location, field] of [
+      [{ ...PLACE, lat: -90.01 }, 'lat'],
+      [{ ...PLACE, lat: 90.01 }, 'lat'],
+      [{ ...PLACE, lng: -180.01 }, 'lng'],
+      [{ ...PLACE, lng: 180.01 }, 'lng'],
+      [{ ...PLACE, name: 'x'.repeat(101) }, 'name'],
+      [{ ...PLACE, address: 'x'.repeat(201) }, 'address'],
+    ] as const)
+      expect(issuePaths(() => text(null, { location }))).toEqual([
+        ['location', field],
+      ]);
+    expect(
+      issuePaths(() => text(null, { location: PLACE, attachments: [PHOTO] })),
+    ).toEqual([['attachments']]);
+  });
 });
 
 describe('Message.checkRetry', () => {
@@ -218,6 +272,30 @@ describe('Message.checkRetry', () => {
       expect(() => message.checkRetry(sent)).toThrow(MessageIdConflict);
   });
 
+  it('compares the location', () => {
+    expect(() =>
+      stored({ content: null, location: PLACE }).checkRetry(
+        text(null, { location: { ...PLACE, name: ' GOR Bintaro ' } }),
+      ),
+    ).not.toThrow();
+    for (const location of [
+      { ...PLACE, lat: -6.2723 },
+      { ...PLACE, lng: 106.7184 },
+      { ...PLACE, name: null },
+      { ...PLACE, address: 'Jl. Pondok Karya 1' },
+    ])
+      expect(() =>
+        stored({ content: null, location: PLACE }).checkRetry(
+          text(null, { location }),
+        ),
+      ).toThrow(MessageIdConflict);
+    expect(() =>
+      stored().checkRetry(
+        text('Parking is behind the hall.', { location: PLACE }),
+      ),
+    ).toThrow(MessageIdConflict);
+  });
+
   it('accepts the same reply', () => {
     expect(() =>
       stored({ replyToId: OTHER }).checkRetry(
@@ -265,7 +343,7 @@ describe('replies, reactions and Delete for me', () => {
 });
 
 describe('Message.unsend', () => {
-  it('clears the content and attachments once, by the sender', () => {
+  it('clears the content, location and attachments once, by the sender', () => {
     const message = stored({ attachments: [VIDEO] });
     const at = new Date('2026-11-14T10:06:00.000Z');
     expect(message.unsend(SENDER, at)).toBe(true);
@@ -277,6 +355,9 @@ describe('Message.unsend', () => {
     expect(message.mediaPaths).toEqual([]);
     expect(message.unsend(SENDER, new Date())).toBe(false);
     expect(message.toState().unsentAt).toBe(at);
+    const place = stored({ location: PLACE });
+    expect(place.unsend(SENDER, at)).toBe(true);
+    expect(place.toState()).toMatchObject({ content: null, location: null });
   });
 
   it("answers 404 for someone else's message and for system messages", () => {
@@ -340,7 +421,7 @@ describe('Message.edit', () => {
     expect(message.toState().editedAt).toBeNull();
   });
 
-  it('takes 1–4000 characters, or removes the caption of a message with attachments', () => {
+  it('takes 1–4000 characters, or removes the caption of a message with attachments or a location', () => {
     for (const content of ['', '  ', 'x'.repeat(4001)])
       expect(issuePaths(() => stored().edit(content, minutes(1)))).toEqual([
         ['content'],
@@ -348,6 +429,9 @@ describe('Message.edit', () => {
     const media = stored({ attachments: [PHOTO] });
     expect(media.edit('  ', minutes(1))).toBe(true);
     expect(media.toState().content).toBeNull();
+    const place = stored({ location: PLACE });
+    expect(place.edit('', minutes(1))).toBe(true);
+    expect(place.toState()).toMatchObject({ content: null, location: PLACE });
   });
 
   it("answers 404 for someone else's, unsent and system messages", () => {

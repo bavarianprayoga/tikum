@@ -169,6 +169,8 @@ export interface PushedChatMessage {
   roomName: string | null;
   senderName: string;
   content: string | null;
+  /** A shared location's name, when the message is one. */
+  location: { name: string | null } | null;
   mediaTypes: MediaType[];
   /** The first message of a pending message request. */
   opensRequest: boolean;
@@ -177,8 +179,9 @@ export interface PushedChatMessage {
 /**
  * The messages of a chat message, one per token (notifications.md § Chat
  * messages): titled with the room's name or, in a direct room, the sender's;
- * the body names the sender outside direct rooms. Media without a caption
- * reads "Photo", "Video" or "N items" (app-structure.md § Social), and the
+ * the body names the sender outside direct rooms. A location without a
+ * caption reads "📍 <name>", or "📍 Location" without a name; media without
+ * a caption "Photo", "Video" or "N items" (app-structure.md § Social). The
  * message opening a request reads "Kevin wants to send you a message". A
  * long text is clipped to `MAX_BODY_BYTES`.
  */
@@ -186,9 +189,11 @@ export function chatMessages(
   message: PushedChatMessage,
   tokens: readonly string[],
 ): PushMessage[] {
-  const { id, roomId, roomType, roomName, senderName, mediaTypes } = message;
+  const { id, roomId, roomType, roomName, senderName, location, mediaTypes } =
+    message;
   let text: string;
   if (message.content !== null) text = message.content;
+  else if (location) text = `📍 ${location.name ?? 'Location'}`;
   else if (mediaTypes.length > 1) text = `${mediaTypes.length} items`;
   else text = mediaTypes[0] === 'photo' ? 'Photo' : 'Video';
   let body: string;

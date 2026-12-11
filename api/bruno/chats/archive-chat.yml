@@ -1,0 +1,47 @@
+info:
+  name: Archive chat
+  type: http
+  seq: 12
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/chats/{{chatRoomId}}"
+  body:
+    type: json
+    data: |-
+      { "is_archived_for_me": true }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.id
+      operator: eq
+      value: "{{chatRoomId}}"
+    - expression: res.body.is_archived_for_me
+      operator: eq
+      value: "true"
+    - expression: res.body.is_pinned
+      operator: eq
+      value: "false"
+    - expression: res.body.is_archived
+      operator: eq
+      value: "false"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Archives the room for the caller: [`PATCH /chats/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#pin-and-archive-chats) with `is_archived_for_me`, response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom). Run **Pin chat** first: archiving unpins. The room moves from `GET /chats?filter=active` to `filter=archived` for the caller only, leaves Me's `unread_chat_count`, stays archived when messages arrive, and sends no push unless a message mentions the caller. It stays writable (`is_archived` is the read-only state of a session chat). `false` unarchives.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 200 | | The room, `is_archived_for_me: true` |
+  | 400 | `VALIDATION_FAILED` | Not a room of the caller's Messages (an incoming or declined request, an archived session chat), or `is_pinned: true` in the same request |
+  | 404 | `NOT_FOUND` | Not a member of the room |

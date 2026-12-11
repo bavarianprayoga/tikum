@@ -206,12 +206,12 @@ Social is the only place for messages ([app-structure.md § Navigation](../front
 
 | Recipient | Push |
 | --- | --- |
-| Members of the room except the sender | Yes, when `messages` push is on and the room isn't muted (`chat_members.is_muted`) or the message mentions them ([chats.md § Mentions](api/chats.md#mentions)). The rows below still apply to a mentioned member. |
+| Members of the room except the sender | Yes, when `messages` push is on and the room is neither muted (`chat_members.is_muted`) nor archived by them (`chat_members.archived_at`, [chats.md § Pin and archive chats](api/chats.md#pin-and-archive-chats)), or the message mentions them ([chats.md § Mentions](api/chats.md#mentions)). A reply to their message is no exception. The rows below still apply to a mentioned member. |
 | A member who blocked the sender | No. In session and group chats they still read the message; in a direct room it's hidden from them for good ([chats.md § Blocks](api/chats.md#blocks)) |
 | Recipient of a pending message request | One push for the first message ("Kevin wants to send you a message"), none for further messages in the same request |
 | Sender of a pending message request | Never learns the request was read ([chats.md § Message requests](api/chats.md#message-requests)), and gets no push about it |
 
-Format: title is the room name (session name, group name, or the sender's name for direct messages), body is "Kevin: Parking is behind the hall." in groups and session chats, or the text alone in direct messages. Media without a caption reads "Photo", "Video" or "3 items", as in Social. A body over 1,000 bytes is cut between characters and ends with "…": FCM rejects a message over 4,096 bytes, and `content` holds up to 4,000 characters. `data` = `{ type: "message", chat_room_id, message_id }`. `tag` = `chat:{chat_room_id}`, so a room has one entry in the tray. `channelId` = `messages`.
+Format: title is the room name (session name, group name, or the sender's name for direct messages), body is "Kevin: Parking is behind the hall." in groups and session chats, or the text alone in direct messages. Media without a caption reads "Photo", "Video" or "3 items", as in Social. A location without a caption reads "📍 GOR Bintaro", its `name`, or "📍 Location" without one ([chats.md § Share a location](api/chats.md#share-a-location)); with a caption, the caption. A body over 1,000 bytes is cut between characters and ends with "…": FCM rejects a message over 4,096 bytes, and `content` holds up to 4,000 characters. `data` = `{ type: "message", chat_room_id, message_id }`. `tag` = `chat:{chat_room_id}`, so a room has one entry in the tray. `channelId` = `messages`.
 
 A mention changes only who gets the push, not its format. Editing or pinning a message sends no push.
 

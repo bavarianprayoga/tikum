@@ -48,7 +48,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Message history: [`GET /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#get-chatsidmessages), items [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Send message** first. Without a cursor, the latest page, newest first; `before={message_id}` pages back, `after={message_id}` catches up oldest first. System lines and unsent messages are included. Attachment URLs are signed for 1 hour; the post-response script fetches the photo through its URL.
+  Message history: [`GET /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#get-chatsidmessages), items [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Send message** first. Without a cursor, the latest page, newest first; `before={message_id}` pages back, `after={message_id}` catches up oldest first; `q` searches (**Search messages**) and `around` opens a message in place (**Messages around**). System lines and unsent messages are included. Attachment URLs are signed for 1 hour; the post-response script fetches the photo through its URL.
 
   | Status | `code` | When |
   | --- | --- | --- |

@@ -1,7 +1,7 @@
 info:
   name: Edit message
   type: http
-  seq: 10
+  seq: 15
 
 http:
   method: PATCH

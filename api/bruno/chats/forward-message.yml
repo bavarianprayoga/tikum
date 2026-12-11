@@ -1,7 +1,7 @@
 info:
   name: Forward message
   type: http
-  seq: 13
+  seq: 18
 
 http:
   method: POST

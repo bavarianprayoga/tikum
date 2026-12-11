@@ -176,6 +176,29 @@ describe('schema constraints', () => {
       }));
   });
 
+  it('rejects a chat member row both pinned and archived', () =>
+    rolledBack(async (trx) => {
+      const user_id = await createUser(trx, 'raka');
+      const { id } = await trx
+        .insertInto('chat_rooms')
+        .values({ type: 'group', name: 'Sunmori crew', created_by: user_id })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await expect(
+        trx
+          .insertInto('chat_members')
+          .values({
+            chat_room_id: id,
+            user_id,
+            pinned_at: sql`now()`,
+            archived_at: sql`now()`,
+          })
+          .execute(),
+      ).rejects.toMatchObject({
+        constraint: 'chat_members_pinned_or_archived_check',
+      });
+    }));
+
   describe('system messages', () => {
     /** A group room by Bima with Sari as the second person; returns the ids. */
     async function groupRoom(trx: Transaction<Database>) {
@@ -262,5 +285,106 @@ describe('schema constraints', () => {
           .executeTakeFirstOrThrow();
         expect(after_start).toBe(true);
       }));
+  });
+
+  describe('message locations', () => {
+    const PLACE = {
+      location_lat: -6.2722,
+      location_lng: 106.7183,
+      location_name: 'GOR Bintaro',
+      location_address: 'Jl. Bintaro Utama 3A',
+    };
+
+    /** A group room by Bima; returns the columns of a message from him there. */
+    async function groupRoom(trx: Transaction<Database>) {
+      const bima = await createUser(trx, 'bima');
+      const { id } = await trx
+        .insertInto('chat_rooms')
+        .values({ type: 'group', name: 'Sunmori crew', created_by: bima })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return { chat_room_id: id, sender_id: bima };
+    }
+
+    it('accepts a point with a name and address, and a bare point', () =>
+      rolledBack(async (trx) => {
+        const room = await groupRoom(trx);
+        await trx
+          .insertInto('messages')
+          .values([
+            { ...room, ...PLACE },
+            {
+              ...room,
+              location_lat: 90,
+              location_lng: -180,
+              location_name: 'x'.repeat(100),
+              location_address: 'x'.repeat(200),
+            },
+            { ...room, location_lat: -90, location_lng: 180 },
+          ])
+          .execute();
+      }));
+
+    it.each([
+      {
+        case: 'a latitude without a longitude',
+        message: { location_lat: -6.27 },
+        constraint: 'messages_location_pair_check',
+      },
+      {
+        case: 'a longitude without a latitude',
+        message: { location_lng: 106.72 },
+        constraint: 'messages_location_pair_check',
+      },
+      {
+        case: 'a name without a point',
+        message: { location_name: 'GOR Bintaro' },
+        constraint: 'messages_location_details_check',
+      },
+      {
+        case: 'an address without a point',
+        message: { location_address: 'Jl. Bintaro Utama 3A' },
+        constraint: 'messages_location_details_check',
+      },
+      {
+        case: 'a latitude past 90',
+        message: { ...PLACE, location_lat: 90.01 },
+        constraint: 'messages_location_lat_check',
+      },
+      {
+        case: 'a longitude past -180',
+        message: { ...PLACE, location_lng: -180.01 },
+        constraint: 'messages_location_lng_check',
+      },
+      {
+        case: 'a name over 100 characters',
+        message: { ...PLACE, location_name: 'x'.repeat(101) },
+        constraint: 'messages_location_name_check',
+      },
+      {
+        case: 'an address over 200 characters',
+        message: { ...PLACE, location_address: 'x'.repeat(201) },
+        constraint: 'messages_location_address_check',
+      },
+      {
+        case: 'a location on a system message',
+        message: { ...PLACE, kind: 'system', event: 'group_created' },
+        constraint: 'messages_location_text_check',
+      },
+      {
+        case: 'a location on an unsent message',
+        message: { ...PLACE, unsent_at: sql<Date>`now()` },
+        constraint: 'messages_location_unsent_check',
+      },
+    ])('rejects $case', ({ message, constraint }) =>
+      rolledBack(async (trx) => {
+        await expect(
+          trx
+            .insertInto('messages')
+            .values({ ...(await groupRoom(trx)), ...message })
+            .execute(),
+        ).rejects.toMatchObject({ constraint });
+      }),
+    );
   });
 });

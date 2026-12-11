@@ -23,6 +23,7 @@ import {
   messageSchema,
   presentChatRoom,
   presentChatRoomDetail,
+  presentMediaItem,
   presentMessage,
 } from './chat.presenter.js';
 import {
@@ -32,6 +33,8 @@ import {
   editMessageSchema,
   listChatsQuerySchema,
   listChatsResponseSchema,
+  listMediaQuerySchema,
+  listMediaResponseSchema,
   listMessagesQuerySchema,
   listMessagesResponseSchema,
   messageIdParamSchema,
@@ -43,6 +46,7 @@ import {
   type CreateChatBody,
   type EditMessageBody,
   type ListChatsQuery,
+  type ListMediaQuery,
   type ListMessagesQuery,
   type PinMessageBody,
   type ReactBody,
@@ -116,6 +120,8 @@ export class ChatsController {
       requestStatus: body.request_status,
       isMuted: body.is_muted,
       name: body.name,
+      isPinned: body.is_pinned,
+      isArchivedForMe: body.is_archived_for_me,
     });
     return presentChatRoom(room, user.id, this.uploads);
   }
@@ -146,6 +152,25 @@ export class ChatsController {
     };
   }
 
+  @Get(':id/media')
+  @ApiOkResponse({ standardSchema: listMediaResponseSchema })
+  async listMedia(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Query({ schema: listMediaQuerySchema }) query: ListMediaQuery,
+  ): Promise<z.infer<typeof listMediaResponseSchema>> {
+    const page = await this.chats.listMedia(user.id, id, {
+      cursor: query.cursor,
+      limit: query.limit,
+    });
+    return {
+      items: page.items.map((item) =>
+        presentMediaItem(item, this.uploads, page.media),
+      ),
+      next_cursor: page.nextCursor,
+    };
+  }
+
   /** `201` for a new message, `200` for a retried `id`. */
   @Post(':id/messages')
   @ApiCreatedResponse({ standardSchema: messageSchema })
@@ -162,6 +187,14 @@ export class ChatsController {
       replyToId: body.reply_to_id ?? null,
       isForwarded: body.is_forwarded,
       mentionIds: body.mentions,
+      location: body.location
+        ? {
+            lat: body.location.lat,
+            lng: body.location.lng,
+            name: body.location.name ?? null,
+            address: body.location.address ?? null,
+          }
+        : null,
       attachments: body.attachments.map((a) => ({
         filePath: a.file_path,
         mediaType: a.media_type,
