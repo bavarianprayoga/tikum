@@ -20,9 +20,10 @@ import { UsersService } from './users.service.js';
 /**
  * Imports `ParticipantsModule` for account deletion (me.md § DELETE /me),
  * `NotificationsModule` for `POST /me/password-changed` and `SessionsModule`
- * for `GET /users/{id}/sessions`; nothing imports this one. The throttler
- * limits `POST /accounts/lookup` to 30 requests a minute per client
- * address, the only route with `ThrottlerGuard`.
+ * for `GET /users/{id}/sessions`; `SafetyModule` imports this one for
+ * report decisions. The throttler limits `POST /accounts/lookup` to 30
+ * requests a minute per client address, the only route with
+ * `ThrottlerGuard`.
  */
 @Module({
   imports: [
@@ -43,5 +44,7 @@ import { UsersService } from './users.service.js';
     AccountQuery,
     { provide: AuthAdmin, useClass: SupabaseAuthAdmin },
   ],
+  // Report decisions suspend and ban accounts (social.md § Reviewing reports).
+  exports: [UsersService],
 })
 export class UsersModule {}

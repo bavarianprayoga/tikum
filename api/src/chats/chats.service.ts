@@ -317,6 +317,24 @@ export class ChatsService implements OnApplicationBootstrap {
   }
 
   /**
+   * Removes a reported message in the caller's transaction (social.md §
+   * Reviewing reports), as `unsend` would, in an archived room too.
+   * Returns the attachments' Storage paths, to delete after the commit;
+   * none when the message was already unsent.
+   */
+  async removeMessage(
+    trx: Executor,
+    messageId: string,
+    at: Date,
+  ): Promise<string[]> {
+    const message = (await this.messages.find(trx, messageId))!;
+    const paths = message.mediaPaths;
+    if (!message.remove(at)) return [];
+    await this.messages.unsend(trx, message);
+    return paths;
+  }
+
+  /**
    * `PUT /chats/{id}/messages/{message_id}/reaction`: the caller's reaction,
    * replacing their earlier one. Like sending: not in an archived room, and
    * not in a direct room where the caller blocked the other member or with

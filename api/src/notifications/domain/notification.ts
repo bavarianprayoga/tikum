@@ -27,6 +27,7 @@ export const TAB_TYPES = {
   friends: ['friend_request', 'friend_accepted'],
   system: [
     'report_reviewed',
+    'account_warning',
     'password_changed',
     'message_request_removed',
     'terms_updated',

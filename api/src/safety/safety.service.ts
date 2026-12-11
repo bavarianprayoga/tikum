@@ -1,28 +1,46 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
+import { ChatsService } from '../chats/chats.service.js';
 import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
 import { lockPair } from '../database/pair-lock.js';
 import { FriendshipRepository } from '../friends/data/friendship.repository.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { SessionRepository } from '../sessions/data/session.repository.js';
+import { REMOVED } from '../sessions/domain/session.js';
 import { SessionsService } from '../sessions/sessions.service.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import { UserNotFound } from '../users/domain/profile.js';
+import { UsersService } from '../users/users.service.js';
 import {
   BlockQuery,
   type BlockCursor,
   type BlockView,
 } from './data/block.query.js';
 import { BlockRepository } from './data/block.repository.js';
-import { ReportRepository, type ReportView } from './data/report.repository.js';
+import {
+  ReportRepository,
+  targetOf,
+  type ReportView,
+} from './data/report.repository.js';
 import { Block } from './domain/block.js';
 import {
+  REASON_PHRASES,
   Report,
   ReportTargetNotFound,
   type ReportTarget,
+  type ReviewDecision,
 } from './domain/report.js';
 
-/** What `reviewReport` did: `already_reviewed` sends no second notice. */
-export type ReviewOutcome = 'reviewed' | 'already_reviewed' | 'not_found';
+/**
+ * What `reviewReport` did: `closed` reports, and whether the offender's
+ * account was already deleted, so nothing was done to it.
+ * `already_reviewed` changes nothing and sends no second notice.
+ */
+export type ReviewOutcome =
+  | { outcome: 'reviewed'; closed: number; offenderDeleted: boolean }
+  | { outcome: 'already_reviewed' }
+  | { outcome: 'not_found' };
 
 export interface ReportRequest {
   target: ReportTarget;
@@ -46,6 +64,10 @@ export class SafetyService {
     private readonly reports: ReportRepository,
     private readonly friendships: FriendshipRepository,
     private readonly sessions: SessionsService,
+    private readonly sessionRepository: SessionRepository,
+    private readonly chats: ChatsService,
+    private readonly users: UsersService,
+    private readonly uploads: UploadsService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -116,26 +138,130 @@ export class SafetyService {
   }
 
   /**
-   * Marks a `pending` report `reviewed` and sends its reporter
-   * `report_reviewed` (social.md § Reviewing reports), run by `cli.ts
-   * review-report`. A deleted reporter gets no notice: deleting the account
-   * deleted their notifications.
+   * `cli.ts review-report` (social.md § Reviewing reports): closes every
+   * `pending` report on the report's target with the decision, sends each
+   * reporter whose account isn't deleted `report_reviewed`, and unless the
+   * decision is `none` removes the content and gives the offender a strike
+   * and the decision's effect. A ban bans the Auth user first, before the
+   * transaction, so a failure changes nothing and a rerun repeats it. The
+   * offender's profile is locked before the content, as `DELETE /me` locks
+   * it before the sessions. Removed attachments and a banned user's avatar
+   * are deleted after the commit.
    */
-  reviewReport(id: string): Promise<ReviewOutcome> {
-    return this.db.transaction().execute(async (trx) => {
-      const reviewed = await this.reports.markReviewed(trx, id);
-      if (!reviewed)
-        return (await this.reports.exists(trx, id))
-          ? 'already_reviewed'
-          : 'not_found';
-      if (reviewed.reporter_live)
-        await this.notifications.notify(
+  async reviewReport(
+    id: string,
+    decision: ReviewDecision,
+  ): Promise<ReviewOutcome> {
+    const report = await this.reports.findForReview(this.db, id);
+    if (!report) return { outcome: 'not_found' };
+    if (report.status !== 'pending') return { outcome: 'already_reviewed' };
+    const offenderId = report.offender_id;
+    if (decision.type === 'ban' && !report.offender_deleted)
+      await this.users.banAuthUser(offenderId);
+
+    const target = targetOf(report);
+    const reviewed = await this.db.transaction().execute(async (trx) => {
+      const ids = await this.reports.lockPending(trx, target);
+      if (!ids.includes(id)) return null;
+      const offenderDeleted = await this.users.lockOffender(trx, offenderId);
+      const reporters = await this.reports.close(trx, ids, decision.type);
+      await this.notifications.notify(
+        trx,
+        { type: 'report_reviewed', actorId: null },
+        reporters,
+      );
+      const outcome = { closed: ids.length, offenderDeleted };
+      let media: string[] = [];
+      let photo: string | null = null;
+      if (decision.type === 'none') return { outcome, media, photo };
+
+      const now = new Date();
+      if (target.type === 'message')
+        media = await this.chats.removeMessage(trx, target.id, now);
+      if (target.type === 'session') {
+        const session = (await this.sessionRepository.findForUpdate(
           trx,
-          { type: 'report_reviewed', actorId: null },
-          [reviewed.reporter_id],
-        );
-      return 'reviewed';
+          target.id,
+        ))!;
+        if (session.isBeforeStart(now))
+          await this.sessions.removeLocked(trx, session, now);
+      }
+      if (offenderDeleted) return { outcome, media, photo };
+
+      await this.users.addStrike(trx, offenderId);
+      switch (decision.type) {
+        case 'warn':
+          await this.notifications.notify(
+            trx,
+            {
+              type: 'account_warning',
+              target:
+                target.type === 'session'
+                  ? { type: 'session', name: report.session_name! }
+                  : { type: target.type },
+              reason: REASON_PHRASES[report.reason],
+              actorId: null,
+            },
+            [offenderId],
+          );
+          break;
+        case 'suspend':
+          await this.users.suspend(trx, offenderId, decision.days, now);
+          break;
+        case 'ban':
+          photo = await this.users.deleteProfile(trx, offenderId, REMOVED, now);
+          break;
+      }
+      return { outcome, media, photo };
     });
+    if (!reviewed) return { outcome: 'already_reviewed' };
+
+    if (reviewed.media.length)
+      await this.uploads.removeChatMedia(reviewed.media);
+    if (reviewed.photo) await this.uploads.removeAvatar(reviewed.photo);
+    return { outcome: 'reviewed', ...reviewed.outcome };
+  }
+
+  /** `cli.ts list-reports` (social.md § Reviewing reports). */
+  listReports() {
+    return this.reports.listPending(this.db);
+  }
+
+  /**
+   * `cli.ts show-report` (social.md § Reviewing reports): the report, its
+   * target and the offender's earlier reports; `null` for an unknown id.
+   */
+  async showReport(id: string) {
+    const report = await this.reports.findForShow(this.db, id);
+    if (!report) return null;
+    const target = targetOf(report);
+    let details;
+    switch (target.type) {
+      case 'message':
+        details = {
+          type: target.type,
+          ...(await this.reports.showMessage(this.db, target.id)),
+        };
+        break;
+      case 'session':
+        details = {
+          type: target.type,
+          ...(await this.reports.showSession(this.db, target.id)),
+        };
+        break;
+      case 'user':
+        details = {
+          type: target.type,
+          ...(await this.reports.showUser(this.db, target.id)),
+        };
+        break;
+    }
+    const earlier = await this.reports.earlierAgainst(
+      this.db,
+      report.offender_id,
+      report.created_at,
+    );
+    return { report, target: { id: target.id, ...details }, earlier };
   }
 
   /**

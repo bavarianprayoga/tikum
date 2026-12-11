@@ -13,6 +13,8 @@ import {
   PlacesProvider,
 } from '../src/reference/domain/places-provider.js';
 import { SafetyService } from '../src/safety/safety.service.js';
+import { AuthAdmin } from '../src/users/domain/auth-admin.js';
+import { UsersService } from '../src/users/users.service.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
@@ -45,6 +47,7 @@ describe('Blocks and reports (e2e)', () => {
   let app: INestApplication<App>;
   let db: Kysely<Database>;
   let safety: SafetyService;
+  let usersService: UsersService;
   let nearArea: number;
   const users: TestUser[] = [];
   const places = {
@@ -194,6 +197,7 @@ describe('Blocks and reports (e2e)', () => {
     await app.init();
     db = app.get(Kysely);
     safety = app.get(SafetyService);
+    usersService = app.get(UsersService);
     nearArea = await db
       .selectFrom('areas')
       .select('id')
@@ -540,7 +544,7 @@ describe('Blocks and reports (e2e)', () => {
       // Once reviewed, the same target can be reported again.
       await db
         .updateTable('reports')
-        .set({ status: 'reviewed' })
+        .set({ status: 'reviewed', decision: 'none' })
         .where('id', '=', body.id)
         .execute();
       const { body: next } = await as(caller)
@@ -854,10 +858,14 @@ describe('Blocks and reports (e2e)', () => {
   });
 
   describe('reviewing a report (cli.ts review-report)', () => {
-    const fileReport = async (caller: TestUser, user: TestUser) =>
+    const fileReport = async (
+      caller: TestUser,
+      target: object,
+      reason = 'something_else',
+    ) =>
       (
         await as(caller)
-          .post('/v1/reports', { user_id: user.id, reason: 'something_else' })
+          .post('/v1/reports', { ...target, reason })
           .expect(201)
       ).body.id as string;
 
@@ -866,52 +874,310 @@ describe('Blocks and reports (e2e)', () => {
         .selectFrom('notifications')
         .select(['type', 'session_id', 'actor_id', 'content'])
         .where('user_id', '=', user.id)
+        .orderBy('sent_at')
         .execute();
 
-    it('marks a pending report reviewed and notifies the reporter once', async () => {
-      const caller = await onboarded();
-      const user = await onboarded();
-      const id = await fileReport(caller, user);
-
-      await expect(safety.reviewReport(id)).resolves.toBe('reviewed');
-      const { status } = await db
+    const reportRow = (id: string) =>
+      db
         .selectFrom('reports')
-        .select('status')
+        .select(['status', 'decision', 'reviewed_at'])
         .where('id', '=', id)
         .executeTakeFirstOrThrow();
-      expect(status).toBe('reviewed');
-      await expect(noticesOf(caller)).resolves.toEqual([
-        {
-          type: 'report_reviewed',
-          session_id: null,
-          actor_id: null,
-          content: "We've reviewed your report.",
-        },
-      ]);
 
-      await expect(safety.reviewReport(id)).resolves.toBe('already_reviewed');
-      await expect(noticesOf(caller)).resolves.toHaveLength(1);
+    const profileOf = (user: TestUser) =>
+      db
+        .selectFrom('profiles')
+        .select(['username', 'deleted_at', 'strike_count', 'suspended_until'])
+        .where('id', '=', user.id)
+        .executeTakeFirstOrThrow();
+
+    const sessionRow = (id: string) =>
+      db
+        .selectFrom('sessions')
+        .select(['status', 'cancel_reason'])
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+
+    const roomOf = (sessionId: string) =>
+      db
+        .selectFrom('chat_rooms')
+        .select(['id', 'is_archived'])
+        .where('session_id', '=', sessionId)
+        .executeTakeFirstOrThrow();
+
+    it('closes every pending report on the target with none and notifies each reporter once', async () => {
+      const first = await onboarded();
+      const second = await onboarded();
+      const user = await onboarded();
+      const other = await onboarded();
+      const id = await fileReport(first, { user_id: user.id });
+      const sibling = await fileReport(second, { user_id: user.id });
+      const elsewhere = await fileReport(first, { user_id: other.id });
+
+      await expect(safety.reviewReport(id, { type: 'none' })).resolves.toEqual({
+        outcome: 'reviewed',
+        closed: 2,
+        offenderDeleted: false,
+      });
+      for (const closed of [id, sibling])
+        expect(await reportRow(closed)).toEqual({
+          status: 'reviewed',
+          decision: 'none',
+          reviewed_at: expect.any(Date),
+        });
+      expect(await reportRow(elsewhere)).toMatchObject({
+        status: 'pending',
+        decision: null,
+      });
+      for (const reporter of [first, second])
+        await expect(noticesOf(reporter)).resolves.toEqual([
+          {
+            type: 'report_reviewed',
+            session_id: null,
+            actor_id: null,
+            content: "We've reviewed your report.",
+          },
+        ]);
       await expect(noticesOf(user)).resolves.toEqual([]);
+      expect((await profileOf(user)).strike_count).toBe(0);
+
+      await expect(
+        safety.reviewReport(sibling, { type: 'warn' }),
+      ).resolves.toEqual({ outcome: 'already_reviewed' });
+      await expect(noticesOf(second)).resolves.toHaveLength(1);
+      await expect(noticesOf(user)).resolves.toEqual([]);
+      await expect(
+        safety.reviewReport(randomUUID(), { type: 'none' }),
+      ).resolves.toEqual({ outcome: 'not_found' });
     });
 
-    it('reviews a deleted reporter’s report without a notice, and answers not_found for an unknown id', async () => {
+    it('reviews a deleted reporter’s report without a notice', async () => {
       const caller = await onboarded();
       const user = await onboarded();
-      const id = await fileReport(caller, user);
+      const id = await fileReport(caller, { user_id: user.id });
       await softDelete(caller);
 
-      await expect(safety.reviewReport(id)).resolves.toBe('reviewed');
-      const { status } = await db
-        .selectFrom('reports')
-        .select('status')
-        .where('id', '=', id)
-        .executeTakeFirstOrThrow();
-      expect(status).toBe('reviewed');
+      await expect(
+        safety.reviewReport(id, { type: 'none' }),
+      ).resolves.toMatchObject({ outcome: 'reviewed', closed: 1 });
+      expect((await reportRow(id)).status).toBe('reviewed');
       await expect(noticesOf(caller)).resolves.toEqual([]);
+    });
 
-      await expect(safety.reviewReport(randomUUID())).resolves.toBe(
-        'not_found',
+    it('removes a warned message, adds a strike and warns its sender', async () => {
+      const host = await onboarded();
+      const sender = await onboarded();
+      const session = await create(host);
+      await as(sender).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const room = await roomOf(session.id);
+      const messageId = randomUUID();
+      await as(sender)
+        .post(`/v1/chats/${room.id}/messages`, {
+          id: messageId,
+          content: 'Transfer me first',
+        })
+        .expect(201);
+      await db
+        .insertInto('message_attachments')
+        .values({
+          message_id: messageId,
+          position: 0,
+          file_path: `${room.id}/${messageId}/photo.jpg`,
+          media_type: 'photo',
+        })
+        .execute();
+      const id = await fileReport(
+        host,
+        { message_id: messageId },
+        'spam_or_scam',
       );
+
+      await expect(safety.reviewReport(id, { type: 'warn' })).resolves.toEqual({
+        outcome: 'reviewed',
+        closed: 1,
+        offenderDeleted: false,
+      });
+      expect(
+        await db
+          .selectFrom('messages')
+          .select(['content', 'unsent_at'])
+          .where('id', '=', messageId)
+          .executeTakeFirstOrThrow(),
+      ).toEqual({ content: null, unsent_at: expect.any(Date) });
+      expect(
+        await db
+          .selectFrom('message_attachments')
+          .select('id')
+          .where('message_id', '=', messageId)
+          .execute(),
+      ).toEqual([]);
+      expect((await profileOf(sender)).strike_count).toBe(1);
+      await expect(noticesOf(sender)).resolves.toEqual([
+        {
+          type: 'account_warning',
+          session_id: null,
+          actor_id: null,
+          content: 'We removed your message for spam or scams.',
+        },
+      ]);
+    });
+
+    it('cancels a warned session as a removal: participants are notified, the host is warned, no system message', async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      const invitee = await onboarded();
+      const session = await create(host);
+      await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
+      await invite(session.id, invitee);
+      const id = await fileReport(
+        guest,
+        { session_id: session.id },
+        'misleading_or_fake',
+      );
+
+      await expect(
+        safety.reviewReport(id, { type: 'warn' }),
+      ).resolves.toMatchObject({ outcome: 'reviewed', closed: 1 });
+      expect(await sessionRow(session.id)).toEqual({
+        status: 'cancelled',
+        cancel_reason: 'removed',
+      });
+      const room = await roomOf(session.id);
+      expect(room.is_archived).toBe(true);
+      expect(
+        await db
+          .selectFrom('messages')
+          .select('event')
+          .where('chat_room_id', '=', room.id)
+          .where('kind', '=', 'system')
+          .execute(),
+      ).toEqual([{ event: 'joined_session' }]);
+      expect(await invitation(session.id, invitee)).toBe('expired');
+      const removal = {
+        type: 'session_cancelled',
+        session_id: session.id,
+        actor_id: null,
+        content: 'Tikum removed Badminton Doubles.',
+      };
+      await expect(noticesOf(guest)).resolves.toEqual([
+        expect.objectContaining({ type: 'report_reviewed' }),
+        removal,
+      ]);
+      await expect(noticesOf(invitee)).resolves.toEqual([removal]);
+      expect(
+        (await noticesOf(host)).filter((n) => n.type !== 'participant_joined'),
+      ).toEqual([
+        {
+          type: 'account_warning',
+          session_id: null,
+          actor_id: null,
+          content:
+            'We removed Badminton Doubles for misleading or fake details.',
+        },
+      ]);
+      expect((await profileOf(host)).strike_count).toBe(1);
+    });
+
+    it('suspends: requests answer 403 until unsuspended, tokens go, hosted sessions are removed and joined ones left', async () => {
+      const offender = await onboarded('Bima');
+      const guest = await onboarded();
+      const otherHost = await onboarded();
+      const reporter = await onboarded();
+      const hosted = await create(offender);
+      await as(guest).post(`/v1/sessions/${hosted.id}/join`).expect(200);
+      const joined = await create(otherHost);
+      await as(offender).post(`/v1/sessions/${joined.id}/join`).expect(200);
+      await db
+        .insertInto('device_tokens')
+        .values({ user_id: offender.id, token: `token-${offender.id}` })
+        .execute();
+      const id = await fileReport(
+        reporter,
+        { user_id: offender.id },
+        'harassment_or_unsafe_behaviour',
+      );
+
+      await expect(
+        safety.reviewReport(id, { type: 'suspend', days: 7 }),
+      ).resolves.toMatchObject({ outcome: 'reviewed', closed: 1 });
+      const { body } = await as(offender)
+        .get('/v1/me')
+        .expect(403)
+        .expect(code('ACCOUNT_SUSPENDED'));
+      const until = Date.parse(body.suspended_until as string);
+      expect(Math.abs(until - (Date.now() + 7 * 24 * HOUR))).toBeLessThan(
+        60_000,
+      );
+      expect(
+        await db
+          .selectFrom('device_tokens')
+          .select('token')
+          .where('user_id', '=', offender.id)
+          .execute(),
+      ).toEqual([]);
+      expect(await sessionRow(hosted.id)).toEqual({
+        status: 'cancelled',
+        cancel_reason: 'removed',
+      });
+      expect(
+        (await noticesOf(guest)).filter((n) => n.type === 'session_cancelled'),
+      ).toEqual([
+        expect.objectContaining({
+          content: 'Tikum removed Badminton Doubles.',
+        }),
+      ]);
+      expect(await participation(joined.id, offender)).toBe('left');
+      expect(
+        (await noticesOf(otherHost)).filter(
+          (n) => n.type === 'participant_left',
+        ),
+      ).toEqual([
+        expect.objectContaining({ content: 'Bima left Badminton Doubles.' }),
+      ]);
+      expect((await profileOf(offender)).strike_count).toBe(1);
+      expect(
+        (await noticesOf(offender)).filter((n) => n.type === 'account_warning'),
+      ).toEqual([]);
+
+      await expect(usersService.unsuspend(offender.id)).resolves.toBe(true);
+      await as(offender).get('/v1/me').expect(200);
+      await expect(usersService.unsuspend(offender.id)).resolves.toBe(false);
+    });
+
+    it('bans: the profile is deleted and the Auth user banned, not soft-deleted', async () => {
+      const offender = await onboarded();
+      const reporter = await onboarded();
+      const authAdmin = app.get(AuthAdmin);
+      const ban = vi.spyOn(authAdmin, 'banUser');
+      const softDelete = vi.spyOn(authAdmin, 'softDeleteUser');
+      const id = await fileReport(
+        reporter,
+        { user_id: offender.id },
+        'harassment_or_unsafe_behaviour',
+      );
+
+      try {
+        await expect(
+          safety.reviewReport(id, { type: 'ban' }),
+        ).resolves.toMatchObject({ outcome: 'reviewed', closed: 1 });
+        expect(ban).toHaveBeenCalledExactlyOnceWith(offender.id);
+        expect(softDelete).not.toHaveBeenCalled();
+      } finally {
+        ban.mockRestore();
+        softDelete.mockRestore();
+      }
+      expect(await profileOf(offender)).toMatchObject({
+        username: `deleted-${offender.id.replaceAll('-', '').slice(0, 12)}`,
+        deleted_at: expect.any(Date),
+      });
+      const authUser = await fetch(
+        `${SUPABASE_URL}/auth/v1/admin/users/${offender.id}`,
+        { headers: { apikey: SECRET_KEY } },
+      ).then((r) => r.json() as Promise<{ banned_until: string }>);
+      expect(Date.parse(authUser.banned_until)).toBeGreaterThan(
+        Date.now() + 50 * 365 * 24 * HOUR,
+      );
+      await as(offender).get('/v1/me').expect(401);
     });
   });
 

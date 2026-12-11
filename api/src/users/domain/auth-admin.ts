@@ -9,4 +9,12 @@ export abstract class AuthAdmin {
    * in or refresh (docs/backend/api/me.md § DELETE /me).
    */
   abstract softDeleteUser(id: string): Promise<void>;
+
+  /**
+   * Bans the Auth user for about 100 years, so they can't sign in or
+   * refresh and their email or Google account can't sign up again
+   * (docs/backend/api/social.md § Reviewing reports). Repeating it changes
+   * nothing.
+   */
+  abstract banUser(id: string): Promise<void>;
 }

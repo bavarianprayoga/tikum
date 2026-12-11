@@ -25,4 +25,12 @@ export class SupabaseAuthAdmin extends AuthAdmin {
     const { error } = await this.client.deleteUser(id, true);
     if (error) throw error;
   }
+
+  async banUser(id: string): Promise<void> {
+    // Supabase: auth.admin.updateUserById(id, { ban_duration }).
+    const { error } = await this.client.updateUserById(id, {
+      ban_duration: '876000h',
+    });
+    if (error) throw error;
+  }
 }

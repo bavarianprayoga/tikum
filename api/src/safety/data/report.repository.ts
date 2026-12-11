@@ -1,13 +1,38 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
-import type { Report, ReportTarget } from '../domain/report.js';
+import type { Report, ReportTarget, ReviewDecision } from '../domain/report.js';
 
 const TARGET_COLUMN = {
   message: 'message_id',
   session: 'session_id',
   user: 'user_id',
 } as const;
+
+/**
+ * `reports as r` with its offender `o` (social.md § Reviewing reports): the
+ * reported user, the message's sender or the session's host.
+ */
+function withOffender(db: Executor) {
+  return db
+    .selectFrom('reports as r')
+    .leftJoin('messages as m', 'm.id', 'r.message_id')
+    .leftJoin('sessions as s', 's.id', 'r.session_id')
+    .innerJoin('profiles as o', (join) =>
+      join.on(sql<boolean>`o.id = coalesce(r.user_id, m.sender_id, s.host_id)`),
+    );
+}
+
+/** The report's target from its three target columns, of which one is set. */
+export function targetOf(row: {
+  message_id: string | null;
+  session_id: string | null;
+  user_id: string | null;
+}): ReportTarget {
+  if (row.message_id) return { type: 'message', id: row.message_id };
+  if (row.session_id) return { type: 'session', id: row.session_id };
+  return { type: 'user', id: row.user_id! };
+}
 
 /**
  * `reports` rows (docs/backend/database.md § reports), and the user and
@@ -60,36 +85,192 @@ export class ReportRepository {
   }
 
   /**
-   * Marks a `pending` report `reviewed`. Returns its reporter and whether
-   * their profile is live; `undefined` when no pending report has the id.
+   * The report `review-report` decides on: its status, reason and target,
+   * and the offender with whether their account is deleted. Without a
+   * lock: only `status` changes, and the review checks it again under one.
    */
-  markReviewed(db: Executor, id: string) {
-    return db
-      .with('reviewed', (qb) =>
-        qb
-          .updateTable('reports')
-          .set({ status: 'reviewed' })
-          .where('id', '=', id)
-          .where('status', '=', 'pending')
-          .returning('reporter_id'),
-      )
-      .selectFrom('reviewed as r')
-      .innerJoin('profiles as p', 'p.id', 'r.reporter_id')
+  findForReview(db: Executor, id: string) {
+    return withOffender(db)
       .select([
-        'r.reporter_id',
-        (eb) => eb('p.deleted_at', 'is', null).as('reporter_live'),
+        'r.status',
+        'r.reason',
+        'r.message_id',
+        'r.session_id',
+        'r.user_id',
+        's.name as session_name',
+        'o.id as offender_id',
+        (eb) => eb('o.deleted_at', 'is not', null).as('offender_deleted'),
       ])
+      .where('r.id', '=', id)
       .executeTakeFirst();
   }
 
-  /** Whether a report with the id exists, whatever its status. */
-  async exists(db: Executor, id: string): Promise<boolean> {
-    const row = await db
+  /**
+   * Locks the `pending` reports on the target in id order, so two reviews
+   * of one target can't deadlock, and returns their ids.
+   */
+  async lockPending(db: Executor, target: ReportTarget): Promise<string[]> {
+    const rows = await db
       .selectFrom('reports')
       .select('id')
-      .where('id', '=', id)
+      .where(TARGET_COLUMN[target.type], '=', target.id)
+      .where('status', '=', 'pending')
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Closes the reports `lockPending` locked with the decision. Returns the
+   * reporters whose profile isn't deleted.
+   */
+  async close(
+    db: Executor,
+    ids: readonly string[],
+    decision: ReviewDecision['type'],
+  ): Promise<string[]> {
+    const rows = await db
+      .with('closed', (qb) =>
+        qb
+          .updateTable('reports')
+          .set({ status: 'reviewed', decision, reviewed_at: sql`now()` })
+          .where('id', 'in', ids)
+          .returning('reporter_id'),
+      )
+      .selectFrom('closed as c')
+      .innerJoin('profiles as p', 'p.id', 'c.reporter_id')
+      .select('c.reporter_id')
+      .where('p.deleted_at', 'is', null)
+      .execute();
+    return rows.map((r) => r.reporter_id);
+  }
+
+  /**
+   * `cli.ts list-reports`: the pending reports, oldest first, with the
+   * number pending on each one's target and the offender, whose
+   * `suspended_until` is `null` unless it's in the future.
+   */
+  listPending(db: Executor) {
+    return withOffender(db)
+      .select([
+        'r.id',
+        'r.created_at',
+        'r.reason',
+        'r.message_id',
+        'r.session_id',
+        'r.user_id',
+        sql<number>`count(*) over (partition by r.message_id, r.session_id, r.user_id)::int`.as(
+          'pending_on_target',
+        ),
+        'o.username as offender_username',
+        (eb) => eb('o.deleted_at', 'is not', null).as('offender_deleted'),
+        'o.strike_count',
+        sql<Date | null>`case when o.suspended_until > now() then o.suspended_until end`.as(
+          'suspended_until',
+        ),
+      ])
+      .where('r.status', '=', 'pending')
+      .orderBy('r.created_at')
+      .orderBy('r.id')
+      .execute();
+  }
+
+  /** `cli.ts show-report`: the report, its reporter and its offender. */
+  findForShow(db: Executor, id: string) {
+    return withOffender(db)
+      .innerJoin('profiles as rp', 'rp.id', 'r.reporter_id')
+      .select([
+        'r.id',
+        'r.reason',
+        'r.details',
+        'r.created_at',
+        'r.status',
+        'r.decision',
+        'r.reviewed_at',
+        'r.hide_session',
+        'r.message_id',
+        'r.session_id',
+        'r.user_id',
+        'rp.username as reporter_username',
+        'o.id as offender_id',
+        'o.username as offender_username',
+        'o.strike_count',
+        'o.suspended_until',
+        (eb) => eb('o.deleted_at', 'is not', null).as('offender_deleted'),
+      ])
+      .where('r.id', '=', id)
       .executeTakeFirst();
-    return row !== undefined;
+  }
+
+  /** A reported message for `show-report`, with its sender and room. */
+  showMessage(db: Executor, id: string) {
+    return db
+      .selectFrom('messages as m')
+      .innerJoin('profiles as p', 'p.id', 'm.sender_id')
+      .innerJoin('chat_rooms as c', 'c.id', 'm.chat_room_id')
+      .leftJoin('sessions as s', 's.id', 'c.session_id')
+      .select([
+        'm.content',
+        'm.unsent_at',
+        'm.sent_at',
+        (eb) =>
+          eb
+            .selectFrom('message_attachments as a')
+            .select(sql<number>`count(*)::int`.as('n'))
+            .whereRef('a.message_id', '=', 'm.id')
+            .as('attachment_count'),
+        'p.username as sender_username',
+        'c.type as room_type',
+        sql<string | null>`coalesce(c.name, s.name)`.as('room_name'),
+      ])
+      .where('m.id', '=', id)
+      .executeTakeFirstOrThrow();
+  }
+
+  /** A reported session for `show-report`, with its host. */
+  showSession(db: Executor, id: string) {
+    return db
+      .selectFrom('sessions as s')
+      .innerJoin('profiles as h', 'h.id', 's.host_id')
+      .select([
+        's.name',
+        'h.username as host_username',
+        's.start_time',
+        's.status',
+        's.place_name',
+      ])
+      .where('s.id', '=', id)
+      .executeTakeFirstOrThrow();
+  }
+
+  /** A reported user for `show-report`. */
+  showUser(db: Executor, id: string) {
+    return db
+      .selectFrom('profiles')
+      .select(['name', 'username'])
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+  }
+
+  /** The reports against the offender created before `before`, newest first. */
+  earlierAgainst(db: Executor, offenderId: string, before: Date) {
+    return withOffender(db)
+      .select([
+        'r.id',
+        'r.created_at',
+        'r.reason',
+        'r.message_id',
+        'r.session_id',
+        'r.user_id',
+        'r.status',
+        'r.decision',
+        'r.reviewed_at',
+      ])
+      .where('o.id', '=', offenderId)
+      .where('r.created_at', '<', before)
+      .orderBy('r.created_at', 'desc')
+      .execute();
   }
 
   /**
