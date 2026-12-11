@@ -43,8 +43,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
       ),
       // Pull to refresh (architecture.md § Data freshness).
       body: RefreshIndicator(
-        onRefresh: () =>
-            ref.refresh(userFriendsProvider(widget.userId).future),
+        onRefresh: () => ref.refresh(userFriendsProvider(widget.userId).future),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

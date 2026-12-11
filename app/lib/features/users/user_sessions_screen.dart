@@ -25,8 +25,7 @@ class UserSessionsScreen extends ConsumerStatefulWidget {
   final String? tab;
 
   @override
-  ConsumerState<UserSessionsScreen> createState() =>
-      _UserSessionsScreenState();
+  ConsumerState<UserSessionsScreen> createState() => _UserSessionsScreenState();
 }
 
 class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {

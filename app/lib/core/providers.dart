@@ -1511,7 +1511,10 @@ final userSearchProvider = FutureProvider.family<List<UserListEntry>, String>((
 /// `friends_visibility` shuts me out (profile's `canSeeFriends`).
 final userFriendsProvider = FutureProvider.autoDispose
     .family<List<UserListEntry>, String>((ref, id) async {
-      final items = await _allPages(ref.watch(apiProvider), '/users/$id/friends');
+      final items = await _allPages(
+        ref.watch(apiProvider),
+        '/users/$id/friends',
+      );
       return items.map(UserListEntry.fromJson).toList();
     });
 

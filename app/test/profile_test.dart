@@ -184,34 +184,35 @@ void main() {
     expect(find.text('friends'), findsNothing);
   });
 
-  testWidgets("Raka's friends list puts you first, then your friends, by name", (
-    tester,
-  ) async {
-    await _pump(tester, '/user/u-raka');
+  testWidgets(
+    "Raka's friends list puts you first, then your friends, by name",
+    (tester) async {
+      await _pump(tester, '/user/u-raka');
 
-    // A screen reader hears a button it can activate.
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('21 friends')),
-      isSemantics(isButton: true, hasTapAction: true),
-    );
-    await tester.tap(find.text('friends'));
-    await tester.pumpAndSettle();
-    expect(find.byType(UserFriendsScreen), findsOneWidget);
-    expect(find.text("Raka's friends"), findsOneWidget);
-    final names = ['Alvin Wijaya', 'Dimas', 'Tika', 'Andre Putra', 'Lina'];
-    final tops = [for (final n in names) tester.getTopLeft(find.text(n)).dy];
-    expect(tops, [...tops]..sort());
-    expect(find.text('You'), findsOneWidget);
+      // A screen reader hears a button it can activate.
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('21 friends')),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+      await tester.tap(find.text('friends'));
+      await tester.pumpAndSettle();
+      expect(find.byType(UserFriendsScreen), findsOneWidget);
+      expect(find.text("Raka's friends"), findsOneWidget);
+      final names = ['Alvin Wijaya', 'Dimas', 'Tika', 'Andre Putra', 'Lina'];
+      final tops = [for (final n in names) tester.getTopLeft(find.text(n)).dy];
+      expect(tops, [...tops]..sort());
+      expect(find.text('You'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'and');
-    await tester.pumpAndSettle();
-    expect(find.text('Andre Putra'), findsOneWidget);
-    expect(find.text('Tika'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'and');
+      await tester.pumpAndSettle();
+      expect(find.text('Andre Putra'), findsOneWidget);
+      expect(find.text('Tika'), findsNothing);
 
-    await tester.tap(find.text('Andre Putra'));
-    await tester.pumpAndSettle();
-    expect(find.text('Report Andre'), findsOneWidget);
-  });
+      await tester.tap(find.text('Andre Putra'));
+      await tester.pumpAndSettle();
+      expect(find.text('Report Andre'), findsOneWidget);
+    },
+  );
 
   testWidgets("Yoga's hosted count opens his sessions on the Hosted tab", (
     tester,
@@ -246,26 +247,27 @@ void main() {
     expect(find.text('Morning Cycling'), findsOneWidget);
   });
 
-  testWidgets("Dita's hidden friends list shows a lock, and 0 hosted still opens", (
-    tester,
-  ) async {
-    await _pump(tester, '/user/u-dita');
+  testWidgets(
+    "Dita's hidden friends list shows a lock, and 0 hosted still opens",
+    (tester) async {
+      await _pump(tester, '/user/u-dita');
 
-    expect(
-      find.byWidgetPredicate(
-        (w) => w is TikumIcon && w.icon == TikumIcons.lock,
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('friend'));
-    await tester.pumpAndSettle();
-    expect(find.byType(UserFriendsScreen), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is TikumIcon && w.icon == TikumIcons.lock,
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('friend'));
+      await tester.pumpAndSettle();
+      expect(find.byType(UserFriendsScreen), findsNothing);
 
-    await tester.tap(find.text('hosted'));
-    await tester.pumpAndSettle();
-    expect(find.byType(UserSessionsScreen), findsOneWidget);
-    expect(find.text('No hosted sessions yet'), findsOneWidget);
-  });
+      await tester.tap(find.text('hosted'));
+      await tester.pumpAndSettle();
+      expect(find.byType(UserSessionsScreen), findsOneWidget);
+      expect(find.text('No hosted sessions yet'), findsOneWidget);
+    },
+  );
 
   testWidgets('Who can see my friends saves Only me', (tester) async {
     await _pump(tester, '/settings');
@@ -277,7 +279,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Who can see my friends'));
     await tester.pumpAndSettle();
-    expect(find.text('Everyone still sees how many friends you have.'), findsOneWidget);
+    expect(
+      find.text('Everyone still sees how many friends you have.'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Only me'));
     await tester.pumpAndSettle();
 

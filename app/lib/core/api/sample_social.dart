@@ -456,22 +456,27 @@ class _SocialStore {
         : _b._isFriend(u['id'] as String)
         ? 1
         : 2;
-    final friends = [
-      for (final f in _b._friendships)
-        if (f['status'] == 'accepted' &&
-            (f['requester_id'] == id || f['addressee_id'] == id))
-          if (_b._person(
-                (f['requester_id'] == id ? f['addressee_id'] : f['requester_id'])
-                    as String,
-              )
-              case final u?
-              when !isBlocked(u['id'] as String) &&
-                  (q == null || _usernameMatches(u, q) || _nameMatches(u, q)))
-            u,
-    ]..sort((a, b) {
-        final byRank = rank(a).compareTo(rank(b));
-        return byRank != 0 ? byRank : _byName(a, b);
-      });
+    final friends =
+        [
+          for (final f in _b._friendships)
+            if (f['status'] == 'accepted' &&
+                (f['requester_id'] == id || f['addressee_id'] == id))
+              if (_b._person(
+                    (f['requester_id'] == id
+                            ? f['addressee_id']
+                            : f['requester_id'])
+                        as String,
+                  )
+                  case final u?
+                  when !isBlocked(u['id'] as String) &&
+                      (q == null ||
+                          _usernameMatches(u, q) ||
+                          _nameMatches(u, q)))
+                u,
+        ]..sort((a, b) {
+          final byRank = rank(a).compareTo(rank(b));
+          return byRank != 0 ? byRank : _byName(a, b);
+        });
     final items = [
       for (final u in friends)
         {
