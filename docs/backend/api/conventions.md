@@ -158,7 +158,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 400 | `INVALID_FILE_PATH` | A storage path is outside the caller's allowed prefix, or the object doesn't exist. |
 | 401 | `UNAUTHENTICATED` | Token missing, malformed, expired or not signed by the project. |
 | 403 | `PROFILE_REQUIRED` | Token is valid but onboarding (`POST /me`) hasn't happened. Not returned by `POST /me`, `GET /me`, `GET /categories` and `GET /areas/districts`. |
-| 403 | `NOT_HOST` | Only the session's host may do this. |
+| 403 | `NOT_HOST` | Only the session's host may do this, pinning in its chat included. |
 | 403 | `NOT_FRIEND_OF_HOST` | `friend_only` session and the caller isn't the host's friend. |
 | 403 | `NOT_FRIENDS` | The target users must be the caller's friends (group chat members, friend invitations). |
 | 403 | `MESSAGE_NOT_ALLOWED` | Recipient's `message_permission` or a block prevents messaging. |
@@ -182,6 +182,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 409 | `INVITATION_EXPIRED` | Invitation no longer valid: session full, deadline passed, or session not joinable. |
 | 409 | `INVALID_TRANSITION` | Status change not allowed from the current status (e.g. accepting an accepted invitation with a different outcome). |
 | 409 | `ATTENDANCE_WINDOW_CLOSED` | Attendance can be recorded from start time until 48 hours after end time. |
+| 409 | `EDIT_WINDOW_CLOSED` | A message can be edited for 15 minutes after it was sent ([chats.md § Edits](chats.md#edits)). |
 | 409 | `CHAT_ARCHIVED` | Archived chats are read-only. |
 | 409 | `MESSAGE_ID_CONFLICT` | A client message id was reused for a different message. |
 | 409 | `ALREADY_FRIENDS` | Friend request to an existing friend. |
