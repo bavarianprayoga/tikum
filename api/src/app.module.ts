@@ -52,3 +52,15 @@ import { UsersModule } from './users/users.module.js';
   ],
 })
 export class AppModule {}
+
+// _____________________________
+// / may this slop held it's own \
+// | weight atleast until thesis |
+// \ defence                     /
+// -----------------------------
+//        \   ^__^
+//         \  (oo)\_______
+//            (__)\       )\/\
+//                ||----w |
+//                ||     ||
+
