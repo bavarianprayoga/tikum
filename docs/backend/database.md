@@ -37,6 +37,7 @@ Columns are as in the thesis. Below are the constraints and indexes each table a
 | `photo_path` | text | null |
 | `home_district_code` | text | FK → `districts(code) on delete set null` |
 | `message_permission` | text | not null default `'everyone'`, check in (`everyone`, `friends`, `nobody`) |
+| `friends_visibility` | text | not null default `'everyone'`, check in (`everyone`, `friends`, `nobody`). Who may open the friends list ([social.md](api/social.md#get-usersidfriends)). |
 | `created_at` | timestamptz | not null default now() |
 | `deleted_at` | timestamptz | null. Set when the account is deleted. |
 

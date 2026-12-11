@@ -186,8 +186,10 @@ Data: [chats.md](../backend/api/chats.md).
 
 ## Profile and friends
 
-- **Own profile** with Edit profile: name, username, photo, interests. The friend count opens the Friends page.
-- **Other user's profile:** attendance ("attended 12 of 13"), the friend button, Report and Block.
+- **Own profile** with Edit profile: name, username, photo, interests. The friend count opens the Friends page; the attended and hosted counts open my sessions page.
+- **Other user's profile:** attendance ("attended 12 of 13"), the friend button, Report and Block. Each stat card with a chevron opens its list: attended and hosted open their sessions page, friends opens their friends list. A count of 0 doesn't open. When their "Who can see my friends" leaves me out, the friends card shows a lock instead of the chevron and the count stays.
+- **Someone's sessions** (`/user/:id/sessions?tab=attended|hosted`): Attended · N / Hosted · N tabs, the tapped stat picks the tab; past sessions as ticket rows under month headers, newest first ([social.md § GET /users/{id}/sessions](../backend/api/social.md#get-usersidsessions)).
+- **Someone's friends** (`/user/:id/friends`): search, then one list: me first, then my friends ("your friend"), then the others with their mutual friends, each by name. A row opens that profile ([social.md § GET /users/{id}/friends](../backend/api/social.md#get-usersidfriends)).
 - **Friend button:** Add friend → Requested (tap again to cancel the request); Accept request when the other person sent one; Friends, which opens an "Unfriend Raka?" dialog. Unfriending, declining and cancelling aren't announced to the other person.
 - **Friends page** (from the friend count on Profile): search, then the same list as [Social → Friends](#social), People search included, with + for Add friends. Back returns to Profile.
 - **Add friends** (from Social → Friends, the Friends page, or Find friends on Home): search by name or username, and People from your sessions, each with Add (Requested once sent).
@@ -196,7 +198,7 @@ Data: [social.md](../backend/api/social.md).
 
 ## Settings
 
-A row with choices (Text size, Theme, Who can message me) opens a sheet of options. Tapping one saves it and closes the sheet; a swipe down or a tap outside keeps the current one.
+A row with choices (Text size, Theme, Who can message me, Who can see my friends) opens a sheet of options. Tapping one saves it and closes the sheet; a swipe down or a tap outside keeps the current one.
 
 | Section | Contents |
 | --- | --- |
@@ -204,7 +206,7 @@ A row with choices (Text size, Theme, Who can message me) opens a sheet of optio
 | Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). When location is off, its centre is the origin for distance and for popular sessions nearby. Picked on a map (`/settings/home-area`): the user moves the map under the pin, searches a place or uses the current location, and the kecamatan of the nearest area (`GET /areas/nearby`) is saved. The point itself isn't saved. |
 | Push notifications | Session updates, Reminders, Messages, Invitations & friend requests, Recommendations ([me.md § Notification settings](../backend/api/me.md#notification-settings)) |
 | Display | Text size, Theme. Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark. Onboarding's Display step sets them too. |
-| Privacy & safety | Who can message me, Blocked users (Unblock) |
+| Privacy & safety | Who can message me; Who can see my friends (Everyone, Friends, Only me: who may open my friends list; everyone still sees the count); Blocked users (Unblock) |
 | About | Help & feedback, Terms & privacy policy |
 | | Log out, Delete account ([me.md § DELETE /me](../backend/api/me.md#delete-me)) |
 
