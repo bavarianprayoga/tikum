@@ -1,7 +1,7 @@
 info:
   name: List a user's sessions
   type: http
-  seq: 13
+  seq: 6
 
 http:
   method: GET
@@ -31,7 +31,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  The sessions behind the guest's `attended_count` (`role=attended`) or `hosted_count` (`role=hosted`), newest first: [`GET /users/{id}/sessions`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#get-usersidsessions). Items are [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session), as in `GET /me/sessions`.
+  The sessions behind the guest's `attended_count` (`role=attended`) or `hosted_count` (`role=hosted`), newest first: [`GET /users/{id}/sessions`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#get-usersidsessions). Items are [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session), as in `GET /me/sessions`. A `friend_only` session shows only to its host, the host's friends and the guest.
 
   | Status | `code` | When |
   | --- | --- | --- |

@@ -35,6 +35,7 @@ export const profileSchema = profileSummarySchema
     attendance_recorded_count: z.int(),
     friends_count: z.int(),
     mutual_friends_count: z.int(),
+    mutual_friends: z.array(profileSummarySchema),
     friendship: friendshipSchema.nullable(),
     is_blocked: z.boolean(),
     can_see_friends: z.boolean(),
@@ -70,6 +71,9 @@ export function presentProfile(
     // An aggregate subquery: one row, never null.
     friends_count: profile.friends_count!,
     mutual_friends_count: profile.mutual_friends_count,
+    mutual_friends: profile.mutual_friends.map((m) =>
+      presentProfileSummary(m, uploads),
+    ),
     // The other person of the friendship is this profile.
     friendship:
       profile.friendship &&

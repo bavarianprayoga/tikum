@@ -315,7 +315,7 @@ describe('Account (e2e)', () => {
         photo_url: null,
         home_district: DISTRICT,
         message_permission: 'everyone',
-        friends_visibility: 'everyone',
+        friends_visibility: 'friends',
         interests: [
           { id: 1, name: 'Sports', slug: 'sports' },
           { id: 2, name: 'Games', slug: 'games' },

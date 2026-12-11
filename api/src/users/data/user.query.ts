@@ -120,6 +120,39 @@ export class UserQuery {
         isFriend('p.id', viewerId).as('is_friend'),
         ...profileRecord(eb),
         mutualFriendsCount('p.id', viewerId).as('mutual_friends_count'),
+        // Up to 3 of them by name (objects.md § Profile): none on the
+        // viewer's own profile, when `friends_visibility` is `nobody`, or
+        // when the viewer blocked the user.
+        jsonArrayFrom(
+          eb
+            .selectFrom('friendships as mf')
+            .innerJoin('profiles as m', (join) =>
+              join.on(
+                sql<boolean>`m.id = case when mf.requester_id = p.id then mf.addressee_id else mf.requester_id end`,
+              ),
+            )
+            .select([
+              'm.id',
+              'm.username',
+              'm.name',
+              'm.photo_path',
+              sql<boolean>`true`.as('is_friend'),
+            ])
+            .where('mf.status', '=', 'accepted')
+            .where((w) =>
+              w.or([
+                w('mf.requester_id', '=', w.ref('p.id')),
+                w('mf.addressee_id', '=', w.ref('p.id')),
+              ]),
+            )
+            .where(isFriend('m.id', viewerId))
+            .where('p.id', '<>', viewerId)
+            .where('p.friends_visibility', '<>', 'nobody')
+            .where((w) => w.not(blockedByViewer(viewerId)))
+            .orderBy('m.name')
+            .orderBy('m.id')
+            .limit(3),
+        ).as('mutual_friends'),
         blockedByViewer(viewerId).as('is_blocked'),
         jsonObjectFrom(
           eb
@@ -176,9 +209,10 @@ export class UserQuery {
    * `GET /users/{id}/friends`: `limit + 1` of the user's live friends without
    * a block either way with the viewer: the viewer first, then the viewer's
    * friends, then the others, each by name, then id. `q` matches as on
-   * `GET /friends`.
+   * `GET /friends`. The rank answers `is_friend` (rank 1), so the friendship
+   * with the viewer is read once a row.
    */
-  friends(
+  async friends(
     db: Executor,
     viewerId: string,
     userId: string,
@@ -200,7 +234,6 @@ export class UserQuery {
         'u.username',
         'u.name',
         'u.photo_path',
-        isFriend('u.id', viewerId).as('is_friend'),
         mutualFriendsCount('u.id', viewerId).as('mutual_friends_count'),
         rank.as('rank'),
       ])
@@ -213,7 +246,7 @@ export class UserQuery {
       )
       .where('u.deleted_at', 'is', null)
       .where((eb) => eb.not(blockedEitherWay('u.id', viewerId)))
-      .orderBy(rank)
+      .orderBy('rank')
       .orderBy('u.name')
       .orderBy('u.id');
     if (q) {
@@ -229,7 +262,8 @@ export class UserQuery {
       query = query.where(
         sql<boolean>`(${rank}, u.name, u.id) > (${page.cursor[0]}::int, ${page.cursor[1]}, ${page.cursor[2]}::uuid)`,
       );
-    return query.limit(page.limit + 1).execute();
+    const rows = await query.limit(page.limit + 1).execute();
+    return rows.map((row) => ({ ...row, is_friend: row.rank === 1 }));
   }
 }
 

@@ -1,7 +1,7 @@
 info:
   name: List a user's friends
   type: http
-  seq: 12
+  seq: 5
 
 http:
   method: GET
@@ -19,6 +19,8 @@ runtime:
       value: "200"
     - expression: res.body.items
       operator: isArray
+    - expression: res.body.items
+      operator: isNotEmpty
     - expression: res.body.next_cursor
       operator: isNull
 
@@ -30,11 +32,11 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  The guest's friends list, opened from the friends count on their profile: [`GET /users/{id}/friends`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#get-usersidfriends). The caller first, then the caller's friends, then the others, each by name. Add `q` to filter by name or username.
+  The guest's friends list, opened from the friends count on their profile: [`GET /users/{id}/friends`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/social.md#get-usersidfriends). The caller first, then the caller's friends, then the others, each by name. Add `q` to filter by name or username. Run **Accept friend request** first: the caller is then the guest's friend, whom the default `friends_visibility` (`friends`) lets in, and the list holds the caller.
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 200 | | ProfileSummary & `mutual_friends_count` items |
+  | 200 | | ProfileSummary & `mutual_friends_count` items; empty when the caller blocked the guest |
   | 400 | `VALIDATION_FAILED` | Malformed id, `q` under 2 characters, a bad cursor |
-  | 403 | `FRIENDS_HIDDEN` | The guest's `friends_visibility` shuts the caller out, or the caller blocked them |
+  | 403 | `FRIENDS_HIDDEN` | The guest's `friends_visibility` shuts the caller out |
   | 404 | `NOT_FOUND` | No such user, a deleted one, or the user blocked the caller |

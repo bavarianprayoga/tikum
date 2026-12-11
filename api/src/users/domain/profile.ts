@@ -150,7 +150,7 @@ export class Profile {
       photoPath: null,
       homeDistrictCode: fields.homeDistrictCode,
       messagePermission: 'everyone',
-      friendsVisibility: 'everyone',
+      friendsVisibility: 'friends',
       interestIds: fields.interestIds,
     });
   }

@@ -138,14 +138,14 @@ describe('canSeeFriends', () => {
     }
   });
 
-  it('defaults new profiles to everyone', () => {
+  it('defaults new profiles to friends only', () => {
     const profile = Profile.create(ID, {
       username: 'alvin',
       name: 'Alvin',
       homeDistrictCode: null,
       interestIds: [],
     });
-    expect(profile.toState().friendsVisibility).toBe('everyone');
+    expect(profile.toState().friendsVisibility).toBe('friends');
     profile.update({ friendsVisibility: 'nobody' });
     expect(profile.toState().friendsVisibility).toBe('nobody');
   });

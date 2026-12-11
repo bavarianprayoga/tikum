@@ -204,7 +204,8 @@ export class UsersService {
 
   /**
    * `GET /users/{id}/friends`: `404` as `getProfile`, `403 FRIENDS_HIDDEN`
-   * when the user's `friends_visibility` shuts the viewer out.
+   * when the user's `friends_visibility` shuts the viewer out. A user the
+   * viewer blocked lists nothing, as `listSessions`.
    */
   async listFriends(
     viewerId: string,
@@ -214,6 +215,7 @@ export class UsersService {
   ): Promise<{ items: UserFriendView[]; nextCursor: string | null }> {
     const user = await this.users.access(this.db, viewerId, userId);
     if (!user) throw new UserNotFound();
+    if (user.is_blocked) return { items: [], nextCursor: null };
     const allowed = canSeeFriends(
       user.friends_visibility as FriendsVisibility,
       {
