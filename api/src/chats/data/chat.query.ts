@@ -115,6 +115,25 @@ function notHiddenFrom(alias: 'msg' | 't' | 'p' | 'side', viewerId: string) {
   )`;
 }
 
+/**
+ * Message `alias`'s shared location as the `location` object of objects.md §
+ * Message, `null` without one.
+ */
+function locationOf(alias: 'msg' | 't' | 'p' | 'q') {
+  const column = (name: string) => sql.ref(`${alias}.location_${name}`);
+  return sql<{
+    lat: number;
+    lng: number;
+    name: string | null;
+    address: string | null;
+  } | null>`case when ${column('lat')} is not null then json_build_object(
+    'lat', ${column('lat')},
+    'lng', ${column('lng')},
+    'name', ${column('name')},
+    'address', ${column('address')}
+  ) end`;
+}
+
 type ProfileExpressions = ExpressionBuilder<
   Database & { u: Database['profiles'] },
   'u'
@@ -243,6 +262,7 @@ export class ChatQuery {
                 .$notNull()
                 .as('sender'),
               'p.content',
+              locationOf('p').as('location'),
               sql<string[]>`array(
                 select a.media_type from message_attachments a
                 where a.message_id = p.id
@@ -404,6 +424,7 @@ export class ChatQuery {
               't.sender_id',
               't.event',
               't.content',
+              locationOf('t').as('location'),
               't.sent_at',
               't.unsent_at',
               // For the Inbox line of a system message: "Bima joined the
@@ -451,6 +472,7 @@ export class ChatQuery {
         'lm.sender_id as last_message_sender_id',
         'lm.event as last_message_event',
         'lm.content as last_message_content',
+        'lm.location as last_message_location',
         'lm.sent_at as last_message_sent_at',
         'lm.unsent_at as last_message_unsent_at',
         'lm.media_types as last_message_media_types',
@@ -509,6 +531,7 @@ export class ChatQuery {
       'msg.kind',
       'msg.event',
       'msg.content',
+      locationOf('msg').as('location'),
       'msg.is_forwarded',
       'msg.sent_at',
       'msg.edited_at',
@@ -546,6 +569,7 @@ export class ChatQuery {
               .$notNull()
               .as('sender'),
             'q.content',
+            locationOf('q').as('location'),
             sql<string[]>`array(
               select a.media_type from message_attachments a
               where a.message_id = q.id

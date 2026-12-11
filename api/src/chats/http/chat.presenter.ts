@@ -39,6 +39,14 @@ function iso(value: Date | string | null): string | null {
 
 const mediaTypeSchema = z.enum(['photo', 'video']);
 
+/** A shared location of [Message](docs/backend/api/objects.md#message), also on its previews. */
+const locationSchema = z.strictObject({
+  lat: z.number(),
+  lng: z.number(),
+  name: z.string().nullable(),
+  address: z.string().nullable(),
+});
+
 /** An attachment of [Message](docs/backend/api/objects.md#message), with its signed URLs. */
 const attachmentSchema = z.strictObject({
   id: z.uuid(),
@@ -78,6 +86,7 @@ export const chatRoomSchema = z
         event: z.string().nullable(),
         subject_name: z.string().nullable(),
         content: z.string().nullable(),
+        location: locationSchema.nullable(),
         media_types: z.array(mediaTypeSchema),
         sent_at: timestampSchema,
         unsent_at: timestampSchema.nullable(),
@@ -102,6 +111,7 @@ export const chatRoomDetailSchema = chatRoomSchema.extend({
       id: z.uuid(),
       sender: profileSummarySchema,
       content: z.string().nullable(),
+      location: locationSchema.nullable(),
       media_types: z.array(mediaTypeSchema),
       sent_at: timestampSchema,
     })
@@ -118,6 +128,7 @@ export const messageSchema = z
     event: z.string().nullable(),
     subject: profileSummarySchema.nullable(),
     content: z.string().nullable(),
+    location: locationSchema.nullable(),
     is_forwarded: z.boolean(),
     mentions: z.array(profileSummarySchema),
     reply_to: z
@@ -125,6 +136,7 @@ export const messageSchema = z
         id: z.uuid(),
         sender: profileSummarySchema,
         content: z.string().nullable(),
+        location: locationSchema.nullable(),
         media_types: z.array(mediaTypeSchema),
         unsent_at: timestampSchema.nullable(),
       })
@@ -190,6 +202,7 @@ export function presentChatRoom(
             event: room.last_message_event,
             subject_name: room.last_message_subject_name,
             content: room.last_message_content,
+            location: room.last_message_location,
             media_types: room.last_message_media_types! as MediaType[],
             sent_at: iso(room.last_message_sent_at!),
             unsent_at: iso(room.last_message_unsent_at),
@@ -216,6 +229,7 @@ export function presentChatRoomDetail(
       id: room.pinned_message.id,
       sender: presentProfileSummary(room.pinned_message.sender, uploads),
       content: room.pinned_message.content,
+      location: room.pinned_message.location,
       media_types: room.pinned_message.media_types as MediaType[],
       sent_at: iso(room.pinned_message.sent_at),
     },
@@ -279,12 +293,14 @@ export function presentMessage(
     event: message.event,
     subject: message.subject && presentProfileSummary(message.subject, uploads),
     content: message.content,
+    location: message.location,
     is_forwarded: message.is_forwarded,
     mentions: message.mentions.map((u) => presentProfileSummary(u, uploads)),
     reply_to: message.reply_to && {
       id: message.reply_to.id,
       sender: presentProfileSummary(message.reply_to.sender, uploads),
       content: message.reply_to.content,
+      location: message.reply_to.location,
       media_types: message.reply_to.media_types as MediaType[],
       unsent_at: iso(message.reply_to.unsent_at),
     },

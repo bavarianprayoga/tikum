@@ -44,6 +44,7 @@ import {
   Message,
   MessageNotFound,
   type MessageAttachmentState,
+  type MessageLocation,
   type ReactionEmoji,
 } from './domain/message.js';
 
@@ -309,6 +310,7 @@ export class ChatsService implements OnApplicationBootstrap {
       replyToId: string | null;
       isForwarded: boolean;
       mentionIds: string[];
+      location: MessageLocation | null;
       attachments: MessageAttachmentState[];
     },
   ): Promise<{ message: MessageView; created: boolean; media: SignedUrls }> {
@@ -320,6 +322,7 @@ export class ChatsService implements OnApplicationBootstrap {
       replyToId: fields.replyToId,
       isForwarded: fields.isForwarded,
       mentionIds: fields.mentionIds,
+      location: fields.location,
       attachments: fields.attachments,
     });
     await this.uploads.checkChatMedia(

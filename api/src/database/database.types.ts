@@ -133,6 +133,10 @@ export interface Messages {
   id: Generated<string>;
   is_forwarded: Generated<boolean>;
   kind: Generated<string>;
+  location_address: string | null;
+  location_lat: number | null;
+  location_lng: number | null;
+  location_name: string | null;
   reply_to_id: string | null;
   sender_id: string;
   sent_at: Generated<Timestamp>;

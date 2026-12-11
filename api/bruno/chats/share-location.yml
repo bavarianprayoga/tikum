@@ -1,0 +1,66 @@
+info:
+  name: Share a location
+  type: http
+  seq: 20
+
+http:
+  method: POST
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{locationMessageId}}",
+        "content": "Meet at the north gate.",
+        "location": {
+          "lat": -6.2722,
+          "lng": 106.7183,
+          "name": "GOR Bintaro",
+          "address": "Jl. Bintaro Utama 3A, Pondok Karya, Kec. Pondok Aren, Kota Tangerang Selatan, Banten 15225"
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const { v4: uuidv4 } = require("uuid");
+        bru.setVar("locationMessageId", uuidv4());
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.content
+      operator: eq
+      value: "'Meet at the north gate.'"
+    - expression: res.body.location.lat
+      operator: eq
+      value: "-6.2722"
+    - expression: res.body.location.lng
+      operator: eq
+      value: "106.7183"
+    - expression: res.body.location.name
+      operator: eq
+      value: "'GOR Bintaro'"
+    - expression: res.body.attachments.length
+      operator: eq
+      value: "0"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Shares a location in the direct chat: [`POST /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#share-a-location) with `location`, response object [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Start direct chat** first. A single point, not live: `lat` and `lng` required, `name` (≤ 100) and `address` (≤ 200) optional and trimmed, an empty one stored as `null`. `content` is an optional caption. The app fills `address` from **Reference data → Reverse geocode**.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | The new message with its `location` |
+  | 200 | | A retry: the caller's identical message with this `id` in this room, location included |
+  | 400 | `VALIDATION_FAILED` | `lat` outside −90 to 90, `lng` outside −180 to 180, `name` over 100 or `address` over 200 characters, or `attachments` sent with `location` |
+
+  Other statuses as in **Send message**.

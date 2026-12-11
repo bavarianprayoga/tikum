@@ -29,6 +29,10 @@ export const MAX_VIDEO_SECONDS = 60;
 /** How long the sender can edit a message after sending it (chats.md § Edit a message). */
 export const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
+/** A shared location's `name` and `address` (chats.md § Share a location). */
+export const MAX_LOCATION_NAME_LENGTH = 100;
+export const MAX_LOCATION_ADDRESS_LENGTH = 200;
+
 /** Members one message can mention (chats.md § Mentions). */
 export const MAX_MENTIONS = 20;
 
@@ -45,6 +49,14 @@ export interface MessageAttachmentState {
   height: number | null;
 }
 
+/** A shared location: one point, not live (chats.md § Share a location). */
+export interface MessageLocation {
+  lat: number;
+  lng: number;
+  name: string | null;
+  address: string | null;
+}
+
 export interface MessageState {
   id: string;
   chatRoomId: string;
@@ -56,6 +68,7 @@ export interface MessageState {
   isForwarded: boolean;
   /** The members the message mentions (chats.md § Mentions). */
   mentionIds: string[];
+  location: MessageLocation | null;
   /** `null` until the message is stored. */
   sentAt: Date | null;
   editedAt: Date | null;
@@ -169,8 +182,9 @@ export class Message {
   /**
    * A text message with its client-generated `id` (chats.md § POST
    * /chats/{id}/messages): `content` up to 4000 characters after trimming,
-   * required unless there are attachments (then an empty one is `null`),
-   * and at most 10 attachments.
+   * required unless there are attachments or a location (then an empty one
+   * is `null`), and at most 10 attachments. A location takes no
+   * attachments.
    */
   static text(fields: {
     id: string;
@@ -180,9 +194,22 @@ export class Message {
     replyToId?: string | null;
     isForwarded?: boolean;
     mentionIds?: string[];
+    location?: MessageLocation | null;
     attachments: MessageAttachmentState[];
   }): Message {
-    const content = textContent(fields.content, fields.attachments.length > 0);
+    const location = fields.location ? messageLocation(fields.location) : null;
+    const content = textContent(
+      fields.content,
+      fields.attachments.length > 0 || location !== null,
+    );
+    if (location && fields.attachments.length)
+      throw new ValidationFailed([
+        {
+          path: ['attachments'],
+          code: 'custom',
+          message: 'attachments must be empty with a location',
+        },
+      ]);
     if (fields.attachments.length > MAX_ATTACHMENTS)
       throw new ValidationFailed([
         {
@@ -200,6 +227,7 @@ export class Message {
       replyToId: fields.replyToId ?? null,
       isForwarded: fields.isForwarded ?? false,
       mentionIds: fields.mentionIds ?? [],
+      location,
       sentAt: null,
       editedAt: null,
       unsentAt: null,
@@ -296,8 +324,8 @@ export class Message {
   /**
    * A send with an `id` that's already stored as this message
    * (conventions.md § Idempotency and retries): a retry when it's the same
-   * sender's identical text, reply and attachments, in the same order, in
-   * the same room, with the same label and mentions, else `409
+   * sender's identical text, reply, location and attachments, in the same
+   * order, in the same room, with the same label and mentions, else `409
    * MESSAGE_ID_CONFLICT`.
    */
   checkRetry(sent: Message): void {
@@ -312,6 +340,10 @@ export class Message {
       a.isForwarded !== b.isForwarded ||
       a.mentionIds.length !== b.mentionIds.length ||
       !b.mentionIds.every((id) => a.mentionIds.includes(id)) ||
+      a.location?.lat !== b.location?.lat ||
+      a.location?.lng !== b.location?.lng ||
+      a.location?.name !== b.location?.name ||
+      a.location?.address !== b.location?.address ||
       a.attachments.length !== b.attachments.length ||
       !a.attachments.every((x, i) => x.equals(b.attachments[i]))
     )
@@ -334,13 +366,17 @@ export class Message {
   /**
    * Replaces the text within 15 minutes of sending (`409
    * EDIT_WINDOW_CLOSED`), under the content rules of sending: a message
-   * with attachments can lose its caption. The same text changes nothing.
+   * with attachments or a location can lose its caption. The location
+   * stays as sent. The same text changes nothing.
    * Returns whether the message changed.
    */
   edit(content: string, at: Date): boolean {
     if (at.getTime() - this.state.sentAt!.getTime() > EDIT_WINDOW_MS)
       throw new EditWindowClosed();
-    const next = textContent(content, this.state.attachments.length > 0);
+    const next = textContent(
+      content,
+      this.state.attachments.length > 0 || this.state.location !== null,
+    );
     if (next === this.state.content) return false;
     this.state.content = next;
     this.state.editedAt = at;
@@ -349,8 +385,8 @@ export class Message {
 
   /**
    * Unsend (Fungsi 8): the sender's own text messages only, `404` for
-   * anything else. Final: `content` and the attachments go, and repeating
-   * it changes nothing.
+   * anything else. Final: `content`, the location and the attachments go,
+   * and repeating it changes nothing.
    * Returns whether the message changed.
    */
   unsend(by: string, at: Date): boolean {
@@ -359,6 +395,7 @@ export class Message {
     if (this.state.unsentAt !== null) return false;
     this.state.unsentAt = at;
     this.state.content = null;
+    this.state.location = null;
     this.state.attachments = [];
     return true;
   }
@@ -372,6 +409,7 @@ export class Message {
     if (this.state.unsentAt !== null) return false;
     this.state.unsentAt = at;
     this.state.content = null;
+    this.state.location = null;
     this.state.attachments = [];
     return true;
   }
@@ -379,24 +417,63 @@ export class Message {
 
 /**
  * A text message's `content` (chats.md § POST /chats/{id}/messages): up to
- * 4000 characters after trimming, required unless there are attachments;
- * an empty one is then `null`.
+ * 4000 characters after trimming, required unless there are attachments or
+ * a location; an empty one is then `null`.
  */
-function textContent(
-  raw: string | null,
-  hasAttachments: boolean,
-): string | null {
+function textContent(raw: string | null, optional: boolean): string | null {
   const content = raw?.trim() ?? '';
   if (
-    (content.length === 0 && !hasAttachments) ||
+    (content.length === 0 && !optional) ||
     content.length > MAX_CONTENT_LENGTH
   )
     throw new ValidationFailed([
       {
         path: ['content'],
         code: content.length === 0 ? 'too_small' : 'too_big',
-        message: `content must be 1–${MAX_CONTENT_LENGTH} characters, or empty with attachments`,
+        message: `content must be 1–${MAX_CONTENT_LENGTH} characters, or empty with attachments or a location`,
       },
     ]);
   return content || null;
+}
+
+/**
+ * A shared location (chats.md § Share a location): `lat` −90 to 90, `lng`
+ * −180 to 180, `name` up to 100 and `address` up to 200 characters after
+ * trimming, an empty one `null`.
+ */
+function messageLocation(raw: MessageLocation): MessageLocation {
+  const name = raw.name?.trim() ?? '';
+  const address = raw.address?.trim() ?? '';
+  const issues: ValidationIssue[] = [];
+  if (raw.lat < -90 || raw.lat > 90)
+    issues.push({
+      path: ['location', 'lat'],
+      code: raw.lat < -90 ? 'too_small' : 'too_big',
+      message: 'lat must be between -90 and 90',
+    });
+  if (raw.lng < -180 || raw.lng > 180)
+    issues.push({
+      path: ['location', 'lng'],
+      code: raw.lng < -180 ? 'too_small' : 'too_big',
+      message: 'lng must be between -180 and 180',
+    });
+  if (name.length > MAX_LOCATION_NAME_LENGTH)
+    issues.push({
+      path: ['location', 'name'],
+      code: 'too_big',
+      message: `name must be at most ${MAX_LOCATION_NAME_LENGTH} characters`,
+    });
+  if (address.length > MAX_LOCATION_ADDRESS_LENGTH)
+    issues.push({
+      path: ['location', 'address'],
+      code: 'too_big',
+      message: `address must be at most ${MAX_LOCATION_ADDRESS_LENGTH} characters`,
+    });
+  if (issues.length) throw new ValidationFailed(issues);
+  return {
+    lat: raw.lat,
+    lng: raw.lng,
+    name: name || null,
+    address: address || null,
+  };
 }

@@ -564,6 +564,7 @@ describe('Chats (e2e)', () => {
             event: null,
             subject_name: null,
             content: 'Saw you at badminton.',
+            location: null,
             media_types: [],
             sent_at: expect.any(String),
             unsent_at: null,
@@ -1284,6 +1285,7 @@ describe('Chats (e2e)', () => {
         event: null,
         subject: null,
         content: 'm5',
+        location: null,
         is_forwarded: false,
         mentions: [],
         reply_to: null,
@@ -1653,6 +1655,35 @@ describe('Chats (e2e)', () => {
       expect(tokensPushed(message.id)).toEqual(
         new Set([tokens.get(mentioned)]),
       );
+    });
+
+    it('reads a location as 📍 and its name, or 📍 Location, unless it has a caption', async () => {
+      const kevin = await onboarded('Kevin');
+      const friend = await onboarded();
+      await befriend(kevin, friend);
+      const token = await device(friend);
+      const room = await direct(kevin, friend);
+      for (const [fields, body] of [
+        [{ location: { ...PIN, name: 'GOR Bintaro' } }, '📍 GOR Bintaro'],
+        [{ location: PIN }, '📍 Location'],
+        [
+          { content: 'Meet here', location: { ...PIN, name: 'GOR Bintaro' } },
+          'Meet here',
+        ],
+      ] as const) {
+        const { body: message } = await as(kevin)
+          .post(`/v1/chats/${room.id}/messages`, {
+            id: randomUUID(),
+            ...fields,
+          })
+          .expect(201);
+        await chats.pushMessage({ message_id: message.id });
+        expect(pushedFor(message.id)[0]).toMatchObject({
+          token,
+          title: 'Kevin',
+          body,
+        });
+      }
     });
   });
 
@@ -2594,6 +2625,7 @@ describe('Chats (e2e)', () => {
         id: first.id,
         sender: summary(caller, false, 'Bima'),
         content: 'Meet at gate 3',
+        location: null,
         media_types: [],
         sent_at: first.sent_at,
       });
@@ -3146,6 +3178,222 @@ describe('Chats (e2e)', () => {
       expect(await issues(sessionRoomId, { is_pinned: true })).toEqual([
         ['is_pinned'],
       ]);
+    });
+  });
+
+  describe('share a location', () => {
+    const PLACE = {
+      ...PIN,
+      name: 'GOR Bintaro',
+      address:
+        'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan',
+    };
+
+    const share = (
+      caller: TestUser,
+      roomId: string,
+      fields: object,
+      id = randomUUID(),
+    ) => as(caller).post(`/v1/chats/${roomId}/messages`, { id, ...fields });
+
+    const lastMessage = async (caller: TestUser, roomId: string) =>
+      (await list(caller)).items.find((r) => r.id === roomId)!
+        .last_message as Record<string, unknown>;
+
+    const history = async (caller: TestUser, roomId: string) =>
+      (await as(caller).get(`/v1/chats/${roomId}/messages`).expect(200)).body
+        .items as Record<string, unknown>[];
+
+    it('sends a point with an optional caption, name and address, in the history and the list', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+
+      const { body: captioned } = await share(caller, room.id, {
+        content: ' Meet here ',
+        location: { ...PLACE, name: ' GOR Bintaro ' },
+      }).expect(201);
+      expect(captioned).toMatchObject({
+        kind: 'text',
+        content: 'Meet here',
+        location: PLACE,
+        attachments: [],
+      });
+      const { body: bare } = await share(caller, room.id, {
+        location: { ...PIN, name: ' ', address: '' },
+      }).expect(201);
+      expect(bare).toMatchObject({
+        content: null,
+        location: { ...PIN, name: null, address: null },
+      });
+      expect(await lastMessage(friend, room.id)).toMatchObject({
+        id: bare.id,
+        content: null,
+        location: bare.location,
+        media_types: [],
+      });
+
+      const plain = await send(caller, room.id);
+      expect(plain.location).toBeNull();
+      expect((await lastMessage(friend, room.id)).location).toBeNull();
+      expect((await history(friend, room.id)).map((m) => m.location)).toEqual([
+        null,
+        bare.location,
+        PLACE,
+      ]);
+    });
+
+    it('refuses a point out of range, a long name or address, and a location with attachments', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const id = randomUUID();
+      for (const [fields, path] of [
+        [{ location: { ...PLACE, lat: 90.5 } }, ['location', 'lat']],
+        [{ location: { ...PLACE, lat: -91 } }, ['location', 'lat']],
+        [{ location: { ...PLACE, lng: 180.5 } }, ['location', 'lng']],
+        [{ location: { ...PLACE, lng: -181 } }, ['location', 'lng']],
+        [
+          { location: { ...PLACE, name: 'x'.repeat(101) } },
+          ['location', 'name'],
+        ],
+        [
+          { location: { ...PLACE, address: 'x'.repeat(201) } },
+          ['location', 'address'],
+        ],
+        [{ location: { lng: PIN.lng } }, ['location', 'lat']],
+        [
+          {
+            location: PLACE,
+            attachments: [
+              { file_path: `${room.id}/${id}/x.jpg`, media_type: 'photo' },
+            ],
+          },
+          ['attachments'],
+        ],
+      ] as const) {
+        const res = await share(caller, room.id, fields, id)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(res.body.issues).toContainEqual(
+          expect.objectContaining({ path }),
+        );
+      }
+      expect(await messagesOf(room.id)).toHaveLength(0);
+    });
+
+    it('compares the location on a retry of the same id', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const room = await direct(caller, friend);
+      const id = randomUUID();
+      const { body: message } = await share(
+        caller,
+        room.id,
+        { location: PLACE },
+        id,
+      ).expect(201);
+      const { body: retry } = await share(
+        caller,
+        room.id,
+        { location: PLACE },
+        id,
+      ).expect(200);
+      expect(retry).toEqual(message);
+      for (const fields of [
+        { location: { ...PLACE, lat: PLACE.lat + 0.0001 } },
+        { location: { ...PLACE, name: 'GOR Jaya' } },
+        { location: { ...PIN, name: PLACE.name } },
+        { content: 'Meet here' },
+      ])
+        await share(caller, room.id, fields, id)
+          .expect(409)
+          .expect(code('MESSAGE_ID_CONFLICT'));
+    });
+
+    it('is quoted, pinned and captioned like text, and unsending clears it', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const crew = await group(caller, [friend]);
+      const { body: located } = await share(caller, crew.id, {
+        content: 'Meet here',
+        location: PLACE,
+      }).expect(201);
+
+      const { body: reply } = await share(friend, crew.id, {
+        content: 'On my way',
+        reply_to_id: located.id,
+      }).expect(201);
+      expect(reply.location).toBeNull();
+      expect(reply.reply_to).toMatchObject({
+        id: located.id,
+        content: 'Meet here',
+        location: PLACE,
+        media_types: [],
+      });
+      await as(friend)
+        .put(`/v1/chats/${crew.id}/pinned-message`, { message_id: located.id })
+        .expect(204);
+      expect(
+        (await as(caller).get(`/v1/chats/${crew.id}`).expect(200)).body
+          .pinned_message,
+      ).toMatchObject({ id: located.id, location: PLACE });
+
+      // Editing removes the caption; the location stays.
+      const { body: edited } = await as(caller)
+        .patch(`/v1/chats/${crew.id}/messages/${located.id}`, { content: ' ' })
+        .expect(200);
+      expect(edited).toMatchObject({ content: null, location: PLACE });
+      expect(edited.edited_at).not.toBeNull();
+
+      await as(caller)
+        .delete(`/v1/chats/${crew.id}/messages/${located.id}`)
+        .expect(204);
+      await expect(
+        db
+          .selectFrom('messages')
+          .select([
+            'content',
+            'location_lat',
+            'location_lng',
+            'location_name',
+            'location_address',
+          ])
+          .where('id', '=', located.id)
+          .executeTakeFirstOrThrow(),
+      ).resolves.toEqual({
+        content: null,
+        location_lat: null,
+        location_lng: null,
+        location_name: null,
+        location_address: null,
+      });
+      const items = await history(friend, crew.id);
+      expect(items.find((m) => m.id === located.id)).toMatchObject({
+        location: null,
+        unsent_at: expect.any(String),
+      });
+      expect(items.find((m) => m.id === reply.id)!.reply_to).toMatchObject({
+        location: null,
+        unsent_at: expect.any(String),
+      });
+
+      const { body: last } = await share(caller, crew.id, {
+        location: PLACE,
+      }).expect(201);
+      await as(caller)
+        .delete(`/v1/chats/${crew.id}/messages/${last.id}`)
+        .expect(204);
+      expect(await lastMessage(friend, crew.id)).toMatchObject({
+        id: last.id,
+        content: null,
+        location: null,
+        unsent_at: expect.any(String),
+      });
     });
   });
 

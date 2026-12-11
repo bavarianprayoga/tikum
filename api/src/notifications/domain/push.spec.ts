@@ -102,6 +102,7 @@ describe('chatMessages', () => {
     roomName: 'Sunmori crew',
     senderName: 'Kevin',
     content: 'Parking is behind the hall.',
+    location: null,
     mediaTypes: [],
     opensRequest: false,
     ...fields,
@@ -153,6 +154,26 @@ describe('chatMessages', () => {
     expect(
       titleAndBody({ content: 'Court 3', mediaTypes: ['photo', 'photo'] })[1],
     ).toBe('Kevin: Court 3');
+  });
+
+  it('reads a location without a caption as 📍 and its name, else Location, and keeps a caption', () => {
+    expect(
+      titleAndBody({
+        roomType: 'direct',
+        roomName: null,
+        content: null,
+        location: { name: 'GOR Bintaro' },
+      })[1],
+    ).toBe('📍 GOR Bintaro');
+    expect(titleAndBody({ content: null, location: { name: null } })[1]).toBe(
+      'Kevin: 📍 Location',
+    );
+    expect(
+      titleAndBody({
+        content: 'Meet here',
+        location: { name: 'GOR Bintaro' },
+      })[1],
+    ).toBe('Kevin: Meet here');
   });
 
   it('announces the message that opens a request instead of showing it', () => {

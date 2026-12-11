@@ -152,7 +152,8 @@ export const listMediaQuerySchema = z.strictObject({
 
 /**
  * `POST /chats/{id}/messages`. The content length, the number of
- * attachments and the photo/video rules are the domain's (`Message.text`);
+ * attachments, the photo/video rules and the location's ranges and lengths
+ * are the domain's (`Message.text`);
  * the paths are checked against Storage (`400 INVALID_FILE_PATH`).
  * `file_path` is unique in `message_attachments`.
  */
@@ -184,6 +185,15 @@ export const sendMessageSchema = z.strictObject({
       message: 'attachments must have distinct file_path values',
     })
     .default([]),
+  /** A shared location (chats.md § Share a location). */
+  location: z
+    .strictObject({
+      lat: z.number(),
+      lng: z.number(),
+      name: z.string().optional(),
+      address: z.string().optional(),
+    })
+    .optional(),
 });
 
 /** `PATCH /chats/{id}/messages/{message_id}`. The content rules are the domain's (`Message.edit`). */

@@ -380,6 +380,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
     "event": null,
     "subject_name": null,
     "content": "Hi, is the 21 Nov session still on?",
+    "location": null,
     "media_types": [],
     "sent_at": "2026-11-14T10:05:00.000Z",
     "unsent_at": null
@@ -403,7 +404,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `is_pinned` | boolean | *Computed.* The caller pinned the room (`chat_members.pinned_at`) and it is in their `active` list, so a pin of a room that left the list (a cancelled session, a declined request) never shows ([chats.md § Pin and archive chats](chats.md#pin-and-archive-chats)). |
 | `is_archived_for_me` | boolean | *Computed.* The caller archived the room for themself (`chat_members.archived_at`). Not to be confused with `is_archived`. |
 | `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`, all of them when it's `null`. System messages don't count; unsent text messages do. |
-| `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `sender_name` and `subject_name` are the `profiles.name` of the sender and of the subject (the added person of `member_added`), so the Inbox can write "Bima joined the session"; `null` when there is none or the profile is gone. `content` is `null` when unsent. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". |
+| `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `sender_name` and `subject_name` are the `profiles.name` of the sender and of the subject (the added person of `member_added`), so the Inbox can write "Bima joined the session"; `null` when there is none or the profile is gone. `content` is `null` when unsent. `location` is the shared location, as on [Message](#message), so the app can show "📍 GOR Bintaro" or "📍 Location"; `null` when unsent or not a location. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". |
 
 `GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id, `other_last_seen_at` and `pinned_message`:
 
@@ -416,6 +417,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
   "id": "b7d0…",
   "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "is_friend": false },
   "content": "Meet at gate 3.",
+  "location": null,
   "media_types": [],
   "sent_at": "2026-11-14T10:05:00.000Z"
 }
@@ -425,7 +427,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 
 `other_last_seen_at` is the other member's last activity in a direct room, for the header's "online" or "last seen". `null` in group and session chats, and whenever the two don't share it with each other ([me.md § Last seen](me.md#last-seen)).
 
-`pinned_message` is the room's pinned message as it is now, with its `id`, `sender`, `content`, `media_types` (as on MessagePreview) and `sent_at`. `null` without a pin, and for a member the message is hidden from: they deleted it for themselves, or it came from someone they blocked ([chats.md § Pinned message](chats.md#pinned-message)).
+`pinned_message` is the room's pinned message as it is now, with its `id`, `sender`, `content`, `location` and `media_types` (as on MessagePreview) and `sent_at`. `null` without a pin, and for a member the message is hidden from: they deleted it for themselves, or it came from someone they blocked ([chats.md § Pinned message](chats.md#pinned-message)).
 
 ## Message
 
@@ -440,12 +442,14 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
   "event": null,
   "subject": null,
   "content": "Parking is behind the hall.",
+  "location": null,
   "is_forwarded": false,
   "mentions": [],
   "reply_to": {
     "id": "5c2a…",
     "sender": { "id": "…", "username": "sari", "name": "Sari", "photo_path": null, "photo_url": null, "is_friend": true },
     "content": "Where do we park?",
+    "location": null,
     "media_types": [],
     "unsent_at": null
   },
@@ -478,13 +482,17 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
 | `kind` | `text` \| `system` | `system`: a centred event line ([chats.md § System messages](chats.md#system-messages)). |
 | `event` | string? | System messages only: `group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`, `message_pinned`. `null` for text messages. |
 | `subject` | ProfileSummary? | *Computed* from `subject_id`. The second person of a `member_added` event (who was added). `null` otherwise. |
-| `content` | string? | ≤ 4000 characters. `null` for attachment-only messages, unsent messages and system messages. |
+| `content` | string? | ≤ 4000 characters. `null` for attachment-only and location-only messages, unsent messages and system messages. |
+| `location` | object? | A shared point, not live ([chats.md § Share a location](chats.md#share-a-location)). `null` when unsent or not a location. |
+| `location.lat`, `lng` | number | Latitude −90 to 90, longitude −180 to 180. |
+| `location.name` | string? | ≤ 100 characters, as the user typed it. |
+| `location.address` | string? | ≤ 200 characters, usually filled from [`GET /places/reverse-geocode`](reference-data.md#get-placesreverse-geocode). |
 | `is_forwarded` | boolean | Sent with the "Forwarded" label ([chats.md § Forwarding](chats.md#forwarding)). |
 | `mentions` | ProfileSummary[] | *Computed.* The members the message mentions, by name. Empty when there are none ([chats.md § Mentions](chats.md#mentions)). |
-| `reply_to` | object? | *Computed* from `reply_to_id`: the quoted message of a reply as it is now, with its `id`, `sender`, `content`, `media_types` (as on MessagePreview) and `unsent_at`. Once it's unsent, `content` is `null` and `unsent_at` is set. `null` for other messages ([chats.md § Replies](chats.md#replies)). |
+| `reply_to` | object? | *Computed* from `reply_to_id`: the quoted message of a reply as it is now, with its `id`, `sender`, `content`, `location` and `media_types` (as on MessagePreview) and `unsent_at`. Once it's unsent, `content` and `location` are `null` and `unsent_at` is set. `null` for other messages ([chats.md § Replies](chats.md#replies)). |
 | `reactions` | Reaction[] | *Computed.* One entry per emoji, the most chosen first (ties: the earliest reaction first), each with its `users` in the order they reacted. A member has at most one reaction per message. Empty when there are none ([chats.md § Reactions](chats.md#reactions)). |
 | `edited_at` | timestamp? | The last edit; `null` for a message never edited ([chats.md § Edits](chats.md#edits)). |
-| `unsent_at` | timestamp? | Set when the sender unsends. `content` and `attachments` are then empty. |
+| `unsent_at` | timestamp? | Set when the sender unsends. `content`, `location` and `attachments` are then empty. |
 | `attachments` | Attachment[] | At most 10, in the order they were sent (`message_attachments.position`). |
 | `attachments[].media_type` | `photo` \| `video` | |
 | `attachments[].url` / `url_expires_at` | string / timestamp | *Computed.* Signed download URL, valid 1 hour ([storage.md](../storage.md#reading-files)). The app caches files by `file_path`, not by URL. |

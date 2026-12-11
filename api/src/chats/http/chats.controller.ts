@@ -187,6 +187,14 @@ export class ChatsController {
       replyToId: body.reply_to_id ?? null,
       isForwarded: body.is_forwarded,
       mentionIds: body.mentions,
+      location: body.location
+        ? {
+            lat: body.location.lat,
+            lng: body.location.lng,
+            name: body.location.name ?? null,
+            address: body.location.address ?? null,
+          }
+        : null,
       attachments: body.attachments.map((a) => ({
         filePath: a.file_path,
         mediaType: a.media_type,
