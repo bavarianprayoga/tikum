@@ -52,7 +52,7 @@ docs: |
   | 201 | | `{ bucket: "chat-media", path: "{chat_room_id}/{message_id}/{uuid}.{ext}", token, signed_url, expires_at }`, valid 2 hours |
   | 400 | `VALIDATION_FAILED` | `content_type` not JPEG, PNG, WebP or MP4; `chat_room_id` missing or not a UUID; `message_id` missing or not a UUID v4 |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
-  | 403 | `MESSAGE_NOT_ALLOWED` | Direct room and a block either way |
+  | 403 | `MESSAGE_NOT_ALLOWED` | Direct room and the caller blocked the other member (a block the other way allows it, as sending does) |
   | 403 | `MESSAGE_REQUEST_DECLINED` | The recipient declined this message request |
   | 404 | `NOT_FOUND` | Not a member of the room |
   | 409 | `CHAT_ARCHIVED` | The session chat is archived |

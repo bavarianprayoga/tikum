@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 import { DomainError } from '../common/domain-error.js';
 import type { Database } from '../database/executor.js';
 import {
@@ -21,6 +21,8 @@ export class ProfileRequired extends DomainError {
  * lifecycle): `403 PROFILE_REQUIRED` without a `profiles` row, unless the
  * route is `@AllowWithoutProfile()`, and `401 UNAUTHENTICATED` for a deleted
  * profile on every route, so a deleted account's remaining tokens stop working.
+ * The same statement records the request as activity: a live profile's
+ * `last_seen_at` becomes now when it's over a minute old (me.md § Last seen).
  */
 @Injectable()
 export class ProfileGuard implements CanActivate {
@@ -37,7 +39,23 @@ export class ProfileGuard implements CanActivate {
       return true;
 
     const { user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    // A data-modifying CTE runs even though the select doesn't read it, and
+    // the select sees the row as it was, which is all it needs.
     const profile = await this.db
+      .with('seen', (db) =>
+        db
+          .updateTable('profiles')
+          .set({ last_seen_at: sql`now()` })
+          .where('id', '=', user.id)
+          .where('deleted_at', 'is', null)
+          .where((eb) =>
+            eb.or([
+              eb('last_seen_at', 'is', null),
+              eb('last_seen_at', '<', sql<Date>`now() - interval '1 minute'`),
+            ]),
+          )
+          .returning('id'),
+      )
       .selectFrom('profiles')
       .select('deleted_at')
       .where('id', '=', user.id)

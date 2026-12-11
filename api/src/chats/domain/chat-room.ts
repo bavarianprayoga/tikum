@@ -27,7 +27,11 @@ export interface DirectRecipient {
   blocked: boolean;
 }
 
-/** What sending depends on beyond the room: a block between the two members of a direct room. */
+/**
+ * What sending depends on beyond the room: in a direct room, whether the
+ * caller blocked the other member. A block the other way doesn't refuse:
+ * the message is hidden from the blocker (chats.md § Blocks).
+ */
 export interface SendContext {
   blocked: boolean;
 }

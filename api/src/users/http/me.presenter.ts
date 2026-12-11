@@ -11,6 +11,7 @@ import type { MeView } from '../data/me.query.js';
 import type { NotificationSetting } from '../domain/notification-setting.js';
 import type {
   FriendsVisibility,
+  LastSeenVisibility,
   MessagePermission,
 } from '../domain/profile.js';
 
@@ -26,6 +27,7 @@ export const meSchema = z
     home_district: districtSchema.nullable(),
     message_permission: z.enum(['everyone', 'friends', 'nobody']),
     friends_visibility: z.enum(['everyone', 'friends', 'nobody']),
+    last_seen_visibility: z.enum(['everyone', 'friends', 'nobody']),
     interests: z.array(categorySchema),
     created_at: timestampSchema,
     hosted_count: z.int(),
@@ -75,6 +77,7 @@ export function presentMe(
     },
     message_permission: me.message_permission as MessagePermission,
     friends_visibility: me.friends_visibility as FriendsVisibility,
+    last_seen_visibility: me.last_seen_visibility as LastSeenVisibility,
     interests: me.interests.map(presentCategory),
     created_at: me.created_at.toISOString(),
     hosted_count: me.hosted_count,

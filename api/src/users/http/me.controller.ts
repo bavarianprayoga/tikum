@@ -79,6 +79,7 @@ export class MeController {
       homeDistrictCode: body.home_district_code,
       messagePermission: body.message_permission,
       friendsVisibility: body.friends_visibility,
+      lastSeenVisibility: body.last_seen_visibility,
       interestIds: body.interest_category_ids,
     });
     return presentMe(me, user, this.uploads);

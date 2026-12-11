@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Database, Executor } from '../../database/executor.js';
-import { isFriend, sessionSummary } from '../../sessions/data/session.query.js';
+import {
+  blockedEitherWay,
+  isFriend,
+  sessionSummary,
+} from '../../sessions/data/session.query.js';
 
 export type ChatsFilter = 'active' | 'archived' | 'requests';
 
@@ -17,8 +21,13 @@ export type ChatsCursor = [filter: ChatsFilter, key: string, id: string];
 // (objects.md § Me, `unread_chat_count` and `message_request_count`). They
 // read `chat_rooms as r` and the viewer's own `chat_members as m` row.
 
-/** `true` when the room has any message. */
-const hasMessage = sql<boolean>`exists (select 1 from messages msg where msg.chat_room_id = r.id)`;
+/** `true` when the room has a message the viewer didn't hide. */
+function hasMessage(viewerId: string) {
+  return sql<boolean>`exists (
+    select 1 from messages msg
+    where msg.chat_room_id = r.id and ${notHiddenFrom('msg', viewerId)}
+  )`;
+}
 
 /**
  * `true` when room `r` is in the viewer's `filter` list of GET /chats:
@@ -35,7 +44,7 @@ export function listedIn(filter: ChatsFilter, viewerId: string) {
         not r.is_archived
         and r.request_status is distinct from 'declined'
         and (r.request_status is distinct from 'pending' or r.created_by = ${viewerId}::uuid)
-        and (r.type <> 'direct' or r.created_by = ${viewerId}::uuid or ${hasMessage})
+        and (r.type <> 'direct' or r.created_by = ${viewerId}::uuid or ${hasMessage(viewerId)})
       )`;
     case 'archived':
       return sql<boolean>`r.is_archived`;
@@ -43,7 +52,7 @@ export function listedIn(filter: ChatsFilter, viewerId: string) {
       return sql<boolean>`(
         r.request_status = 'pending'
         and r.created_by <> ${viewerId}::uuid
-        and ${hasMessage}
+        and ${hasMessage(viewerId)}
       )`;
   }
 }
@@ -51,14 +60,16 @@ export function listedIn(filter: ChatsFilter, viewerId: string) {
 /**
  * The `from … where` of the viewer's unread messages in room `r`: `text`
  * messages from others after the viewer's `last_read_at`, all of them when
- * it's `null`. System messages don't count; unsent ones do.
+ * it's `null`, except those hidden from the viewer. System messages don't
+ * count; unsent ones do.
  */
 function unreadMessages(viewerId: string) {
   return sql`from messages msg
     where msg.chat_room_id = r.id
       and msg.kind = 'text'
       and msg.sender_id <> ${viewerId}::uuid
-      and (m.last_read_at is null or msg.sent_at > m.last_read_at)`;
+      and (m.last_read_at is null or msg.sent_at > m.last_read_at)
+      and ${notHiddenFrom('msg', viewerId)}`;
 }
 
 /** ChatRoom's `unread_count`. */
@@ -71,7 +82,10 @@ export function hasUnread(viewerId: string) {
   return sql<boolean>`exists (select 1 ${unreadMessages(viewerId)})`;
 }
 
-/** `true` unless the viewer deleted message `alias` for themselves (`message_hides`). */
+/**
+ * `true` unless message `alias` is hidden from the viewer (`message_hides`):
+ * they deleted it for themselves, or it came from someone they blocked.
+ */
 function notHiddenFrom(alias: 'msg' | 't', viewerId: string) {
   return sql<boolean>`not exists (
     select 1 from message_hides h
@@ -125,12 +139,14 @@ export class ChatQuery {
 
   /**
    * `GET /chats/{id}`: the room as a member sees it, with every member by
-   * `joined_at`, then user id. The recipient's `last_read_at` is hidden
-   * from the sender while a request is pending (chats.md § Message requests).
+   * `joined_at`, then user id. Another member's `last_read_at` is hidden
+   * from the sender while a request is pending (chats.md § Message
+   * requests) and in a direct room with a block either way (§ Blocks).
+   * `other_last_seen_at` follows me.md § Last seen.
    */
   find(db: Executor, viewerId: string, id: string) {
     return this.select(db, viewerId)
-      .select((eb) =>
+      .select((eb) => [
         jsonArrayFrom(
           eb
             .selectFrom('chat_members as cm')
@@ -145,9 +161,11 @@ export class ChatQuery {
                 .as('user'),
               'cm.joined_at',
               sql<Date | null>`case
-                when r.request_status = 'pending'
-                  and r.created_by = ${viewerId}::uuid
-                  and cm.user_id <> ${viewerId}::uuid
+                when cm.user_id <> ${viewerId}::uuid
+                  and (
+                    (r.request_status = 'pending' and r.created_by = ${viewerId}::uuid)
+                    or (r.type = 'direct' and ${blockedEitherWay('cm.user_id', viewerId)})
+                  )
                 then null
                 else cm.last_read_at
               end`.as('last_read_at'),
@@ -156,7 +174,29 @@ export class ChatQuery {
             .orderBy('cm.joined_at')
             .orderBy('cm.user_id'),
         ).as('members'),
-      )
+        // Direct rooms only: the other member's last activity, when both
+        // share it with each other (me.md § Last seen).
+        eb
+          .selectFrom('chat_members as cm')
+          .innerJoin('profiles as u', 'u.id', 'cm.user_id')
+          .select(
+            sql<Date | null>`case
+              when u.deleted_at is null
+                and (r.request_status is null or r.request_status = 'accepted')
+                and not ${blockedEitherWay('u.id', viewerId)}
+                and (select me.last_seen_visibility from profiles me where me.id = ${viewerId}::uuid) <> 'nobody'
+                and (
+                  u.last_seen_visibility = 'everyone'
+                  or (u.last_seen_visibility = 'friends' and ${isFriend('u.id', viewerId)})
+                )
+              then u.last_seen_at
+            end`.as('last_seen_at'),
+          )
+          .whereRef('cm.chat_room_id', '=', 'r.id')
+          .where('r.type', '=', 'direct')
+          .where('cm.user_id', '<>', viewerId)
+          .as('other_last_seen_at'),
+      ])
       .where('r.id', '=', id)
       .executeTakeFirst();
   }
@@ -353,6 +393,18 @@ export class ChatQuery {
               .as('user'),
           ])
           .whereRef('x.message_id', '=', 'msg.id')
+          // In a direct room, the reactions someone set after the viewer
+          // blocked them are hidden from the viewer (chats.md § Blocks).
+          .where(
+            sql<boolean>`not exists (
+              select 1 from blocks b
+              join chat_rooms br on br.id = msg.chat_room_id
+              where br.type = 'direct'
+                and b.blocker_id = ${viewerId}::uuid
+                and b.blocked_id = x.user_id
+                and x.reacted_at > b.created_at
+            )`,
+          )
           .orderBy('x.reacted_at')
           .orderBy('x.user_id'),
       ).as('reactions'),

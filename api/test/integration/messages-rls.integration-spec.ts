@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import type { Database } from '../../src/database/executor.js';
 import { actAs, createUser, db, rolledBack } from './database.js';
 
@@ -29,9 +29,9 @@ async function createRoom(
   return id;
 }
 
-describe('messages RLS (Realtime path)', () => {
-  afterAll(() => db.destroy());
+afterAll(() => db.destroy());
 
+describe('messages RLS (Realtime path)', () => {
   it('a member reads the messages of their rooms only', () =>
     rolledBack(async (trx) => {
       const raka = await createUser(trx, 'raka');
@@ -50,6 +50,31 @@ describe('messages RLS (Realtime path)', () => {
         { chat_room_id: rakaRoom },
         { chat_room_id: rakaRoom },
       ]);
+    }));
+
+  it('a member doesn’t read the messages hidden from them', () =>
+    rolledBack(async (trx) => {
+      const raka = await createUser(trx, 'raka');
+      const bima = await createUser(trx, 'bima');
+      const room = await createRoom(trx, [raka, bima]);
+      const fromBima = await trx
+        .selectFrom('messages')
+        .select('id')
+        .where('chat_room_id', '=', room)
+        .where('sender_id', '=', bima)
+        .executeTakeFirstOrThrow();
+      await trx
+        .insertInto('message_hides')
+        .values({ message_id: fromBima.id, user_id: raka })
+        .execute();
+
+      await actAs(trx, raka);
+      const rows = await trx
+        .selectFrom('messages')
+        .select('sender_id')
+        .execute();
+
+      expect(rows).toEqual([{ sender_id: raka }]);
     }));
 
   it('a non-member reads no messages', () =>
@@ -119,5 +144,149 @@ describe('messages RLS (Realtime path)', () => {
       expect(
         await trx.selectFrom('message_hides').selectAll().execute(),
       ).toEqual([]);
+    }));
+});
+
+describe('typing on chat:{room} (Realtime Authorization)', () => {
+  /** Realtime sets the topic before it evaluates the policies on `realtime.messages`. */
+  const onTopic = (trx: Transaction<Database>, topic: string) =>
+    sql`select set_config('realtime.topic', ${topic}, true)`.execute(trx);
+
+  const check = async (
+    trx: Transaction<Database>,
+    fn: 'can_read_chat_topic' | 'can_type_in_chat_topic',
+    topic: string,
+  ) =>
+    (
+      await sql<{
+        allowed: boolean;
+      }>`select private.${sql.raw(fn)}(${topic}) as allowed`.execute(trx)
+    ).rows[0].allowed;
+
+  it('members receive and send on their room’s topic; others and other topics get nothing', () =>
+    rolledBack(async (trx) => {
+      const raka = await createUser(trx, 'raka');
+      const bima = await createUser(trx, 'bima');
+      const sari = await createUser(trx, 'sari');
+      const room = await createRoom(trx, [raka, bima]);
+      const topic = `chat:${room}`;
+      await trx
+        .insertInto('chat_rooms')
+        .values({ type: 'direct', created_by: sari })
+        .execute();
+
+      await actAs(trx, sari);
+      expect(await check(trx, 'can_read_chat_topic', topic)).toBe(false);
+      expect(await check(trx, 'can_type_in_chat_topic', topic)).toBe(false);
+      await actAs(trx, raka);
+      for (const other of [
+        `chat:${room.slice(0, 35)}`,
+        'chat:not-a-uuid',
+        `room:${room}`,
+      ])
+        expect(await check(trx, 'can_read_chat_topic', other)).toBe(false);
+
+      // Through the policies, as Realtime checks a join and a first send.
+      await onTopic(trx, topic);
+      await trx
+        .insertInto('realtime.messages' as never)
+        .values({
+          topic,
+          extension: 'broadcast',
+          event: 'typing',
+          private: true,
+        } as never)
+        .execute();
+      const { rows } = await sql<{
+        event: string;
+      }>`select event from realtime.messages where topic = ${topic}`.execute(
+        trx,
+      );
+      expect(rows).toEqual([{ event: 'typing' }]);
+    }));
+
+  it('sending follows the send rules: no block either way in a direct room, a live request, not archived', () =>
+    rolledBack(async (trx) => {
+      const raka = await createUser(trx, 'raka');
+      const bima = await createUser(trx, 'bima');
+      const sari = await createUser(trx, 'sari');
+      const direct = await createRoom(trx, [raka, bima]);
+      const crew = await trx
+        .insertInto('chat_rooms')
+        .values({ type: 'group', name: 'Crew', created_by: raka })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+        .then((r) => r.id);
+      await trx
+        .insertInto('chat_members')
+        .values(
+          [raka, bima].map((user_id) => ({ chat_room_id: crew, user_id })),
+        )
+        .execute();
+      const request = await trx
+        .insertInto('chat_rooms')
+        .values({ type: 'direct', created_by: sari, request_status: 'pending' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+        .then((r) => r.id);
+      await trx
+        .insertInto('chat_members')
+        .values(
+          [sari, raka].map((user_id) => ({ chat_room_id: request, user_id })),
+        )
+        .execute();
+      const types = async (user: string, room: string) => {
+        await actAs(trx, user);
+        const allowed = await check(
+          trx,
+          'can_type_in_chat_topic',
+          `chat:${room}`,
+        );
+        await sql`reset role`.execute(trx);
+        return allowed;
+      };
+
+      expect(await types(raka, direct)).toBe(true);
+      // The recipient of a pending request doesn't, until they reply.
+      expect(await types(sari, request)).toBe(true);
+      expect(await types(raka, request)).toBe(false);
+      await trx
+        .updateTable('chat_rooms')
+        .set({ request_status: 'declined' })
+        .where('id', '=', request)
+        .execute();
+      expect(await types(sari, request)).toBe(false);
+
+      // A block stops both in the direct room, not in the group.
+      await trx
+        .insertInto('blocks')
+        .values({ blocker_id: bima, blocked_id: raka })
+        .execute();
+      expect(await types(raka, direct)).toBe(false);
+      expect(await types(bima, direct)).toBe(false);
+      expect(await types(raka, crew)).toBe(true);
+      expect(await types(bima, crew)).toBe(true);
+
+      await trx
+        .updateTable('chat_rooms')
+        .set({ is_archived: true })
+        .where('id', '=', crew)
+        .execute();
+      expect(await types(raka, crew)).toBe(false);
+
+      // Through the policy, a refused send is an RLS violation.
+      await actAs(trx, raka);
+      await onTopic(trx, `chat:${direct}`);
+      await expect(
+        trx
+          .insertInto('realtime.messages' as never)
+          .values({
+            topic: `chat:${direct}`,
+            extension: 'broadcast',
+            event: 'typing',
+            private: true,
+          } as never)
+          .execute(),
+      ).rejects.toThrow(/row-level security/);
     }));
 });

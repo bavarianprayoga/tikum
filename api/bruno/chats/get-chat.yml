@@ -31,7 +31,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Room header and members: [`GET /chats/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#get-chatsid), response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom) with `members`. Run **Start direct chat** first. While a request is `pending`, its sender reads the recipient's `last_read_at` as `null`.
+  Room header and members: [`GET /chats/{id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#get-chatsid), response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom) with `members` and `other_last_seen_at`. Run **Start direct chat** first. While a request is `pending`, its sender reads the recipient's `last_read_at` as `null`, and `other_last_seen_at` is `null` for both ([me.md § Last seen](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#last-seen)).
 
   | Status | `code` | When |
   | --- | --- | --- |

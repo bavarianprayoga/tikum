@@ -163,6 +163,8 @@ export interface Profiles {
   friends_visibility: Generated<string>;
   home_district_code: string | null;
   id: string;
+  last_seen_at: Timestamp | null;
+  last_seen_visibility: Generated<string>;
   message_permission: Generated<string>;
   name: string;
   photo_path: string | null;

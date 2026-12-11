@@ -57,6 +57,7 @@ export class ProfileRepository {
         'p.home_district_code',
         'p.message_permission',
         'p.friends_visibility',
+        'p.last_seen_visibility',
         sql<
           number[]
         >`array(select ui.category_id from user_interests ui where ui.user_id = p.id order by ui.category_id)`.as(
@@ -76,6 +77,8 @@ export class ProfileRepository {
         row.message_permission as ProfileState['messagePermission'],
       friendsVisibility:
         row.friends_visibility as ProfileState['friendsVisibility'],
+      lastSeenVisibility:
+        row.last_seen_visibility as ProfileState['lastSeenVisibility'],
       interestIds: row.interest_ids,
     });
   }
@@ -156,7 +159,7 @@ export class ProfileRepository {
       await db.deleteFrom(table).where('user_id', '=', state.id).execute();
     await db
       .updateTable('profiles')
-      .set({ ...toRow(state), deleted_at: sql`now()` })
+      .set({ ...toRow(state), last_seen_at: null, deleted_at: sql`now()` })
       .where('id', '=', state.id)
       .execute();
   }
@@ -187,5 +190,6 @@ function toRow(state: Readonly<ProfileState>) {
     home_district_code: state.homeDistrictCode,
     message_permission: state.messagePermission,
     friends_visibility: state.friendsVisibility,
+    last_seen_visibility: state.lastSeenVisibility,
   };
 }

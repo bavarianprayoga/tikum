@@ -92,7 +92,7 @@ docs: |
   | 200 | | A retry: the caller's identical message with this `id` in this room |
   | 400 | `VALIDATION_FAILED` | `id` isn't a UUID v4, `content` over 4000 characters or empty without attachments, over 10 attachments, a video without `thumbnail_path` or `duration_seconds` 1–60, a photo with either, a repeated `file_path`, or an unknown field |
   | 400 | `INVALID_FILE_PATH` | A `file_path` or `thumbnail_path` that isn't an uploaded file under `{chat_room_id}/{id}/` in `chat-media` (thumbnails: JPEG) |
-  | 403 | `MESSAGE_NOT_ALLOWED` | Direct room and a block either way |
+  | 403 | `MESSAGE_NOT_ALLOWED` | Direct room and the caller blocked the other member. When the other member blocked the caller, the send succeeds and the message stays hidden from them |
   | 403 | `MESSAGE_REQUEST_DECLINED` | The recipient declined this message request |
   | 404 | `NOT_FOUND` | Not a member of the room |
   | 409 | `CHAT_ARCHIVED` | The session chat is archived |

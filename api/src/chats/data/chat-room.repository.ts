@@ -68,20 +68,48 @@ export class ChatRoomRepository {
     return row !== undefined;
   }
 
-  /** Whether a member of the room other than `userId` and `userId` blocked each other, either way. */
-  async blockedWithOthers(
+  /**
+   * The blocks between `userId` and the other member of direct room
+   * `roomId`: `blocking` when `userId` blocked them, and `blockedBy`, the
+   * other member's id when they blocked `userId`, else `null`.
+   */
+  async directBlock(
     db: Executor,
     roomId: string,
     userId: string,
-  ): Promise<boolean> {
+  ): Promise<{ blocking: boolean; blockedBy: string | null }> {
     const row = await db
       .selectFrom('chat_members as cm')
-      .select('cm.user_id')
+      .select((eb) => [
+        'cm.user_id',
+        eb
+          .exists(
+            eb
+              .selectFrom('blocks as b')
+              .select('b.id')
+              .where('b.blocker_id', '=', userId)
+              .whereRef('b.blocked_id', '=', 'cm.user_id'),
+          )
+          .$castTo<boolean>()
+          .as('blocking'),
+        eb
+          .exists(
+            eb
+              .selectFrom('blocks as b')
+              .select('b.id')
+              .whereRef('b.blocker_id', '=', 'cm.user_id')
+              .where('b.blocked_id', '=', userId),
+          )
+          .$castTo<boolean>()
+          .as('blocked_by'),
+      ])
       .where('cm.chat_room_id', '=', roomId)
       .where('cm.user_id', '<>', userId)
-      .where(blockedEitherWay('cm.user_id', userId))
-      .executeTakeFirst();
-    return row !== undefined;
+      .executeTakeFirstOrThrow();
+    return {
+      blocking: row.blocking,
+      blockedBy: row.blocked_by ? row.user_id : null,
+    };
   }
 
   /**
@@ -235,7 +263,8 @@ export class ChatRoomRepository {
   /**
    * `POST /chats/{id}/read`: read up to now, under the member row's lock.
    * `readNew` says others' text messages were unread until now, which
-   * changes their read receipts. `null` when the user isn't a member.
+   * changes their read receipts; messages hidden from the user don't count.
+   * `null` when the user isn't a member.
    */
   async markRead(
     db: Executor,
@@ -258,6 +287,17 @@ export class ChatRoomRepository {
       .where('kind', '=', 'text')
       .where('sender_id', '<>', userId)
       .$if(since !== null, (q) => q.where('sent_at', '>', since!))
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('message_hides as h')
+              .select('h.message_id')
+              .whereRef('h.message_id', '=', 'messages.id')
+              .where('h.user_id', '=', userId),
+          ),
+        ),
+      )
       .limit(1)
       .executeTakeFirst();
     await db

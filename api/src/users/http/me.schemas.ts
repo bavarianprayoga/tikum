@@ -36,6 +36,7 @@ export const updateMeSchema = z.strictObject({
   home_district_code: districtCode.nullable().optional(),
   message_permission: z.enum(['everyone', 'friends', 'nobody']).optional(),
   friends_visibility: z.enum(['everyone', 'friends', 'nobody']).optional(),
+  last_seen_visibility: z.enum(['everyone', 'friends', 'nobody']).optional(),
   interest_category_ids: interestCategoryIds.optional(),
 });
 
