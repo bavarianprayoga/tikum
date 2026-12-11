@@ -151,7 +151,7 @@ Centred event lines in a chat ("Bima joined the session", "Bima added Sari to th
 | `rescheduled` | [`POST /sessions/{id}/reschedule`](sessions.md#post-sessionsidreschedule) | The old session's chat (archived in the same transaction) | Host | — | Lina rescheduled the session to Sun 16 Nov (date from the session's `rescheduled_to`) |
 | `cancelled` | [`POST /sessions/{id}/cancel`](sessions.md#post-sessionsidcancel), and [`DELETE /me`](me.md#delete-me) for the sessions the deleted user hosts (`cancel_reason = 'account_deleted'`) | The session chat (archived in the same transaction) | Host | — | Lina cancelled the session |
 
-System cancellations by the deadline and start jobs (`cancel_reason = 'under_minimum'`) insert no system message: they have no actor, and `sender_id` is not null. The archived chat's header states the cancellation.
+System cancellations by the deadline and start jobs (`cancel_reason = 'under_minimum'`) and removals by a report decision (`cancel_reason = 'removed'`, [social.md § Reviewing reports](social.md#reviewing-reports)) insert no system message: they have no actor, and `sender_id` is not null. The archived chat's header states the cancellation.
 
 System messages don't count towards `unread_count` and send no push. They can't be unsent: `DELETE /chats/{id}/messages/{message_id}` answers `404 NOT_FOUND` for them.
 

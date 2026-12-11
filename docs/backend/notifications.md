@@ -22,7 +22,7 @@ A rolled-back change therefore creates neither the row nor the push, and a retri
 
 In the code, `NotificationsService.notify(trx, notice, userIds)` drops the actor, reads the recipients and the actor's display name in one query, renders the rows with `NotificationFactory` (`src/notifications/domain/notification-factory.ts`) and inserts them through `NotificationRepository.insert`, the only insert path.
 
-**Implementation status.** Step 1 is implemented for the types the session and participation endpoints and the session jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum`, `session_reminder`, `session_recommended`, `join_request`, `participant_joined`, `participant_left`, `request_approved`, `request_rejected`, `price_changed` and `invitation` (friend and reschedule invitations), for `friend_request` and `friend_accepted`, which the friendship endpoints create ([api/social.md](api/social.md#post-friends)) without a session (`session_id` is `null`), and for the System types `password_changed`, `report_reviewed` and `terms_updated`, without a session or an actor. Step 2 is implemented in `NotificationRepository.insert`, so every caller gets it: the insert returns the new ids and types, and `JobScheduler.deliverNotifications` queues one `notification-delivery` job per row whose type `pushSettingsType` (`src/notifications/domain/push.ts`) maps to a settings type, on the same transaction. It isn't called when no row is pushed. The feed endpoints ([api/notifications.md](api/notifications.md)) are implemented in `NotificationsController`, with `NotificationQuery` (`src/notifications/data/notification.query.ts`) computing `needs_action` and `refs` in SQL on every read.
+**Implementation status.** Step 1 is implemented for the types the session and participation endpoints and the session jobs create: `session_updated`, `session_cancelled`, `request_expired`, `under_minimum`, `session_reminder`, `session_recommended`, `join_request`, `participant_joined`, `participant_left`, `request_approved`, `request_rejected`, `price_changed` and `invitation` (friend and reschedule invitations), for `friend_request` and `friend_accepted`, which the friendship endpoints create ([api/social.md](api/social.md#post-friends)) without a session (`session_id` is `null`), and for the System types `password_changed`, `report_reviewed`, `account_warning` and `terms_updated`, without a session or an actor. Step 2 is implemented in `NotificationRepository.insert`, so every caller gets it: the insert returns the new ids and types, and `JobScheduler.deliverNotifications` queues one `notification-delivery` job per row whose type `pushSettingsType` (`src/notifications/domain/push.ts`) maps to a settings type, on the same transaction. It isn't called when no row is pushed. The feed endpoints ([api/notifications.md](api/notifications.md)) are implemented in `NotificationsController`, with `NotificationQuery` (`src/notifications/data/notification.query.ts`) computing `needs_action` and `refs` in SQL on every read.
 
 The caller never notifies themselves. When the actor is also a recipient (a host cancelling their own session), the actor is skipped.
 
@@ -40,23 +40,24 @@ Settings types are the push toggles in [Settings](../frontend/app-structure.md#s
 | `request_expired` | sessions | `session_updates` | Requester | Still pending at the deadline | yes | — |
 | `session_updated` | sessions | `session_updates` | Joined participants and pending requesters; at confirmation, the host too, unless the host's edit confirmed it | A regular edit that changes a field; the session is confirmed | yes | — |
 | `price_changed` | sessions | `session_updates` | Remaining joined participants, the host included | Someone leaves a `split_total` session and `fee_per_person.current` rises | yes | — |
-| `session_cancelled` | sessions | `session_updates` | Joined participants, pending requesters and pending invitees; on a system cancellation, the host too | The host cancels or deletes their account; auto-cancel at the deadline; cancellation at start | yes | — |
+| `session_cancelled` | sessions | `session_updates` | Joined participants, pending requesters and pending invitees; on a system cancellation, the host too; on a removal, not the host | The host cancels or deletes their account; auto-cancel at the deadline; cancellation at start; a removal by a report decision (`cli.ts review-report`, [api/social.md § Reviewing reports](api/social.md#reviewing-reports)) | yes | — |
 | `under_minimum` | sessions | `session_updates` | Host | Deadline passed below the minimum, `auto_cancel` off | yes | Until the host reschedules or cancels, or the session starts |
 | `invitation` | sessions | `invitations` | Invitee | The host invites a friend; a reschedule invites old participants and pending invitees | yes | While the invitation is `pending` and valid |
 | `session_reminder` | sessions | `reminders` | Host and joined participants; the deadline and attendance reminders the host only | [Reminder jobs](jobs.md#session-reminder) | yes | — |
 | `session_recommended` | sessions | `recommendations` | Users it suits ([§ Recommendations](#recommendations)) | A session is published: created open, a draft published, or a reschedule's replacement | yes | — |
 | `friend_request` | friends | `invitations` | Addressee | A friend request is sent | yes | While the request is `pending` |
 | `friend_accepted` | friends | `invitations` | Requester | The request is accepted | yes | — |
-| `report_reviewed` | system | — | Reporter, unless their account is deleted | A developer marks the report reviewed: `cli.ts review-report` ([api/social.md § Reviewing reports](api/social.md#reviewing-reports)) | no | — |
+| `report_reviewed` | system | — | Each reporter of the closed reports, unless their account is deleted | A developer reviews a report: `cli.ts review-report` closes every pending report on its target ([api/social.md § Reviewing reports](api/social.md#reviewing-reports)) | no | — |
+| `account_warning` | system | — | The offender, unless their account is deleted | A developer reviews a report with `warn`: `cli.ts review-report` | no | — |
 | `password_changed` | system | — | The user | [`POST /me/password-changed`](api/me.md#post-mepassword-changed), which the app calls after changing the password in Supabase Auth | no | — |
 | `message_request_removed` | system | — | Sender | *Reserved.* Not specified yet | — | — |
 | `terms_updated` | system | — | Every user whose account isn't deleted | A developer runs the broadcast: `cli.ts notify-terms-updated` | no | — |
 
-The System tab types come from the Notifications screen ([app-structure.md § Navigation](../frontend/app-structure.md#navigation)) and the app's mock data. They are account notices: `session_id` and `actor_id` are `null`, and none is pushed. Tikum has no moderation panel, so the development team reviews reports and announces terms changes with the commands of `src/cli.ts`, not with endpoints ([README.md § Developer commands](../../README.md#developer-commands)):
+The System tab types come from the Notifications screen ([app-structure.md § Navigation](../frontend/app-structure.md#navigation)) and the app's mock data, and `account_warning` from report moderation. They are account notices: `session_id` and `actor_id` are `null`, and none is pushed. Tikum has no moderation panel, so the development team reviews reports and announces terms changes with the commands of `src/cli.ts`, not with endpoints ([README.md § Developer commands](../../README.md#developer-commands)):
 
 | Command | Effects |
 | --- | --- |
-| `review-report <report_id>` | One transaction: `update reports set status = 'reviewed' where id = $1 and status = 'pending'`. When a row changed and the reporter's profile isn't deleted, the reporter gets `report_reviewed`. Prints `reviewed`, `already_reviewed` (no second notice) or `not_found` (exit code 1). A deleted reporter's report is still marked reviewed: account deletion deleted their notifications, and a new row would never be read. |
+| `review-report <report_id> <decision>` | One transaction: every `pending` report on the report's target is closed with the `decision`, and each reporter whose profile isn't deleted gets `report_reviewed`. `warn` also sends the offender `account_warning`; a removed session sends `session_cancelled` to its participants (below). Prints `reviewed` with the number of reports closed, `already_reviewed` (no second notice) or `not_found` (exit code 1). A deleted reporter's report is still closed: account deletion deleted their notifications, and a new row would never be read. The decisions: [api/social.md § Reviewing reports](api/social.md#reviewing-reports). |
 | `notify-terms-updated` | One transaction: `terms_updated` to every profile with `deleted_at is null`, through `NotificationsService.notify` in chunks of 500 ids, so each recipients query stays bounded. A failed run creates nothing and can be rerun. Prints the number of users notified. |
 
 `message_request_removed` is in the `type` check constraint so the feed can show it, but nothing creates it. Removing a message request would need someone to find the ones that break the rules: Tikum has no automated message filtering, and the development team doesn't read message requests one by one. What removal would do to the room isn't specified either.
@@ -96,6 +97,7 @@ The implemented templates (`{when}` is "Sun 15 Nov at 19:00", `{time}` the time 
 | `session_updated` | Confirmed | {name} is confirmed for {when}. |
 | `session_cancelled` | By the host, `account_deleted` included | The host cancelled {name}. |
 | `session_cancelled` | `under_minimum` (deadline or start) | {name} was cancelled because it didn't reach {min} participants. |
+| `session_cancelled` | `removed` (a report decision) | Tikum removed {name}. |
 | `request_expired` | | Your request to join {name} expired. |
 | `under_minimum` | | {name} has {filled} of {min} minimum participants. Reschedule or cancel it. |
 | `session_reminder` | `deadline_3h` | {name} has {filled} of {min} minimum participants. The deadline is {when}. |
@@ -117,9 +119,14 @@ The implemented templates (`{when}` is "Sun 15 Nov at 19:00", `{time}` the time 
 | `friend_accepted` | `PATCH /friends/{id}`, or a request back to the requester | {actor} accepted your friend request. |
 | `password_changed` | | You're signed out on your other devices. |
 | `report_reviewed` | | We've reviewed your report. |
+| `account_warning` | A message | We removed your message for {reason}. |
+| `account_warning` | A session | We removed {name} for {reason}. |
+| `account_warning` | A user | You were reported for {reason}. |
 | `terms_updated` | | Tap to read what changed. |
 
 Supabase Auth revokes the user's other sessions when the password changes ([`User.UpdatePassword`](https://github.com/supabase/auth/blob/master/internal/models/user.go)). Their access tokens stay valid until they expire, then those devices are signed out, so `password_changed` is in practice read on the device that made the change.
+
+`{reason}` of `account_warning` is the phrase for the given report's `reason` code ([api/social.md § Reviewing reports](api/social.md#reviewing-reports)).
 
 A reschedule invitation names the old session, which the invitee joined, and `{when}` is the new session's start; "rescheduled" is used only when the start moved ([app-structure.md § Rescheduled or replaced](../frontend/app-structure.md#rescheduled-or-replaced)). Its `session_id` is the new session.
 

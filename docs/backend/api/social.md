@@ -204,7 +204,7 @@ Reports a message, a session or a user (Fungsi 8). Exactly one target, enforced 
 | `message_id` \| `session_id` \| `user_id` | Exactly one. The target must be visible to the caller (below). A message must not be sent by the caller, a session must not be hosted by the caller (drafts included), and a user must not be the caller: `400 VALIDATION_FAILED` on the target field. |
 | `reason` | One of the codes below for the target type. |
 | `details` | Optional, ≤ 500 characters ("Details (optional)"). |
-| `hide_session` | Session reports only, default `false`. Hides the session from the caller's Home and search, whatever the report's `status` (v1 reviews no report). The session can still be opened by id. |
+| `hide_session` | Session reports only, default `false`. Hides the session from the caller's Home and search, whatever the report's `status`. The session can still be opened by id. |
 | `block_user` | User reports only, default `false`. Also blocks the user ("Also block …"), in the same transaction as [`POST /blocks`](#post-blocks). |
 
 | Target | `reason` codes (labels from the report sheet) |
@@ -227,4 +227,56 @@ The target is looked up first, so a target the caller can't see answers `404` be
 
 ### Reviewing reports
 
-Tikum has no moderation panel and no endpoint that changes a report: reports are recorded, and the development team reviews them against the database. A reviewed report is closed with the developer command `review-report <report_id>` of `src/cli.ts` ([README.md § Developer commands](../../../README.md#developer-commands)). In one transaction it sets `status = reviewed` on a `pending` report and, unless the reporter's account is deleted, sends the reporter `report_reviewed` ("We've reviewed your report.", System tab, no push; [notifications.md § Types](../notifications.md#types)). A report that is already `reviewed` gets no second notice. Whatever the review decides about the target (a block, a deleted session) is outside this command.
+Tikum has no admin role, no moderation panel and no endpoint that changes a report: reports are recorded, and the development team reviews them with the developer commands of `src/cli.ts` ([README.md § Developer commands](../../../README.md#developer-commands)).
+
+| Command | Effects |
+| --- | --- |
+| `list-reports` | Pending reports, oldest first, one line each: id, created date, target type and id, `reason`, the number of pending reports on the same target, the offender's username (or `deleted`), their `strike_count` and, while they're suspended, `suspended_until`. "No pending reports." when there are none. |
+| `show-report <report_id>` | The report (reporter, `reason`, `details`, dates, `status`, `decision`, `reviewed_at`, `hide_session`), its target (a message's text or "unsent", attachment count, sender, room and `sent_at`; a session's name, host, start, status and place; a user's name and username) and the offender (username, `strike_count`, `suspended_until`, whether deleted, and their earlier reports with decisions and dates). `not_found` and exit code 1 for an unknown id. |
+| `review-report <report_id> <decision>` | Closes the report and every other `pending` report on the same target, and applies the decision (below). |
+| `unsuspend-user <user_id>` | Sets `suspended_until = null` when the user is suspended. Prints `unsuspended` or `not_suspended`. Sessions, device tokens and strikes aren't restored. |
+
+The **offender** of a report is the user it holds against: the reported user, a message's sender, or a session's host.
+
+#### `review-report`
+
+`decision` is `none`, `warn`, `suspend <days>` (an integer from 1 to 365) or `ban`. Missing or invalid arguments print the usage and exit with 1. An unknown id prints `not_found` (exit code 1). A report that is already `reviewed` prints `already_reviewed` and changes nothing. Otherwise the command prints `reviewed` with the number of reports it closed. Everything below runs in one transaction; `ban` adds one step before it.
+
+1. **Closing.** The `pending` reports on the same target are locked in id order, so two reviews of one target can't deadlock, and each gets `status = reviewed`, the `decision` and `reviewed_at = now()`. Every reporter whose account isn't deleted gets `report_reviewed` ("We've reviewed your report.", System tab, no push; [notifications.md § Types](../notifications.md#types)), one per reporter: a reporter has at most one pending report per target ([`POST /reports`](#post-reports)). A deleted reporter gets none: deleting the account deleted their notifications.
+2. **`none`** stops here.
+3. **Removal**, for `warn`, `suspend` and `ban`:
+   - A message gets the state the sender's own unsend leaves ([chats.md § DELETE /chats/{id}/messages/{message_id}](chats.md#delete-chatsidmessagesmessage_id)), whoever sent it, in an archived room too: `content` and the attachments go, and their Storage objects are deleted after the commit. Clients show it as unsent. An unsent message is skipped.
+   - A session that is `open` or `confirmed` and before its start is cancelled as a **removal**: `cancel_reason = 'removed'`; pending participations and invitations expire and the session chat is archived, as for any cancellation, without a system message, because there is no actor ([chats.md § System messages](chats.md#system-messages)). The joined participants, the former pending requesters and the former pending invitees get `session_cancelled` ("Tikum removed {name}.", `actor_id` `null`). The host doesn't: the decision is their notice. Any other session is skipped.
+   - A user report has nothing to remove.
+4. **Strike.** The offender's `strike_count` goes up by 1.
+5. **`warn`:** the offender gets `account_warning` (System tab, no push, `session_id` and `actor_id` `null`). Its text names the target and the given report's `reason` (table below): "We removed your message for {reason}.", "We removed {session name} for {reason}." or "You were reported for {reason}.".
+6. **`suspend <days>`:** `suspended_until = now() + days`. The offender's device tokens are deleted, so no push reaches them while they're suspended; the app registers its token again after the next sign-in. The offender is withdrawn from their upcoming sessions as [`DELETE /me`](me.md#delete-me) steps 1 and 2 withdraw a deleted account, except that the sessions they host are cancelled as removals (step 3), not with `account_deleted`. No `account_warning`: a suspended user can't read the feed, and the app's suspension screen is the notice. Until `suspended_until` passes, `ProfileGuard` answers `403 ACCOUNT_SUSPENDED` with `suspended_until` to every guarded route ([conventions.md § Error codes](conventions.md#error-codes)). Nothing clears the column when it passes: a past value means the suspension is over.
+7. **`ban`:** what `DELETE /me` does to the account ([me.md § DELETE /me](me.md#delete-me)): the withdrawal of step 6, with hosted sessions cancelled as removals; the social rows, device tokens, settings, interests and notifications deleted; the profile anonymised with `deleted_at`; the avatar removed after the commit. The Auth user is **banned** instead of soft-deleted: a soft delete obfuscates the email and the identities, so the same email or Google account could sign up again. `AuthAdmin.banUser` calls `auth.admin.updateUserById(id, { ban_duration: '876000h' })`, about 100 years, and Supabase Auth refuses sign-in and token refresh for a banned user ([Supabase: updateUserById](https://supabase.com/docs/reference/javascript/auth-admin-updateuserbyid)). The ban runs first, before the transaction: when it fails, the command exits with 1 and nothing has changed. When the transaction then fails, a rerun bans again, which changes nothing, and runs the transaction.
+
+When the offender's account is already deleted, the reports are closed and the content removed, but there is no strike, notice, suspension or ban, and the command prints a note saying so.
+
+| `reason` | `{reason}` in `account_warning` |
+| --- | --- |
+| `sexual_or_violent_content` | sexual or violent content |
+| `spam_or_scam` | spam or scams |
+| `harassment_or_unsafe_behaviour` | harassment or unsafe behaviour |
+| `asks_for_personal_or_payment_details` | asking for personal or payment details |
+| `misleading_or_fake` | misleading or fake details |
+| `spam_or_advertising` | spam or advertising |
+| `unsafe_or_illegal` | unsafe or illegal activity |
+| `wrong_category` | using the wrong category |
+| `no_show` | not showing up |
+| `asked_for_more_than_listed_fee` | asking for more than the listed fee |
+| `misleading_session_details` | misleading session details |
+| `something_else` | breaking our guidelines |
+
+#### Moderation policy
+
+The team follows a three-strike ladder. It decides each case itself, with the offender's strike count from `list-reports` or `show-report`: nothing escalates automatically, and strikes don't expire.
+
+| Decision | When |
+| --- | --- |
+| `none` | Not a violation. `no_show`: the host's attendance record already shows absences ([participation.md § PUT /sessions/{id}/attendance](participation.md#put-sessionsidattendance)). `wrong_category`. |
+| `warn` (a strike) | Spam or advertising, misleading or fake sessions, asking for personal or payment details, asking for more than the listed fee. Fee disputes get only a warning because payment happens outside Tikum. |
+| `suspend 7` | Harassment or unsafe behaviour, sexual or violent content, unsafe or illegal activity, or a second strike. |
+| `ban` | Threats, a scam that took money, anything involving minors, or a strike after a suspension. |
