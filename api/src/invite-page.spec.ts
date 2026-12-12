@@ -1,9 +1,4 @@
-import {
-  categoryImage,
-  escapeHtml,
-  inviteDetail,
-  renderInvitePage,
-} from './invite-page.js';
+import { escapeHtml, inviteDetail, renderInvitePage } from './invite-page.js';
 
 const ID = '0b6f3c1e-8a2d-4c5e-9f10-2a3b4c5d6e7f';
 const URL = `https://tikum.example:10000/s/${ID}`;
@@ -14,16 +9,6 @@ describe('invite page', () => {
     expect(inviteDetail(new Date('2026-12-12T05:00:00Z'), 'hachi grill')).toBe(
       'Sat 12 Dec, 12:00 · hachi grill',
     );
-    expect(inviteDetail(null, ' hachi grill ')).toBe('hachi grill');
-    expect(inviteDetail(new Date('2026-12-12T05:00:00Z'), '  ')).toBe(
-      'Sat 12 Dec, 12:00',
-    );
-  });
-
-  it('falls back to the Others photo for an unknown category', () => {
-    expect(categoryImage('games')).toBe('games.jpg');
-    expect(categoryImage(null)).toBe('others.jpg');
-    expect(categoryImage('../secret')).toBe('others.jpg');
   });
 
   it('escapes the session text in tags and body', () => {

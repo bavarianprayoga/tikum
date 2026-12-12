@@ -16,14 +16,11 @@ const CATEGORY_DIR = new URL('../assets/categories/', import.meta.url);
 /**
  * The address the request came to, as the person's browser or a chat app's
  * link preview saw it: Tailscale Funnel forwards it in `X-Forwarded-Proto`
- * and `X-Forwarded-Host`.
+ * and `X-Forwarded-Host`, which Express reads from the hops `trust proxy`
+ * trusts (app.setup.ts).
  */
 function requestOrigin(request: Request): string {
-  const header = (name: string) =>
-    request.get(name)?.split(',')[0]?.trim() || undefined;
-  const proto = header('x-forwarded-proto') ?? request.protocol;
-  const host = header('x-forwarded-host') ?? header('host');
-  return `${proto}://${host}`;
+  return `${request.protocol}://${request.host}`;
 }
 
 @Controller()

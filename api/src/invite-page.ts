@@ -42,22 +42,14 @@ const TIME = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 
-/** "Sat 12 Dec, 12:00 · hachi grill" in Asia/Jakarta; either part may be missing. */
-export function inviteDetail(start: Date | null, place: string | null): string {
-  return [
-    start === null ? null : `${DATE.format(start)}, ${TIME.format(start)}`,
-    place?.trim() || null,
-  ]
-    .filter((part) => part !== null)
-    .join(' · ');
+/** "Sat 12 Dec, 12:00 · hachi grill" in Asia/Jakarta. */
+export function inviteDetail(start: Date, place: string): string {
+  return `${DATE.format(start)}, ${TIME.format(start)} · ${place}`;
 }
 
-/** The category photo of `slug`, `others.jpg` for an unknown one. */
-export function categoryImage(slug: string | null): string {
-  const file = `${slug}.jpg`;
-  return (CATEGORY_IMAGES as readonly string[]).includes(file)
-    ? file
-    : 'others.jpg';
+/** The category photo of `slug`, one of `CATEGORY_IMAGES`. */
+export function categoryImage(slug: string): string {
+  return `${slug}.jpg`;
 }
 
 const ESCAPES: Record<string, string> = {
@@ -74,7 +66,7 @@ export function escapeHtml(text: string): string {
 
 /**
  * The page of the session `id`, reached at `url`. Without `preview` (an
- * unknown id or a draft) it names no session. Anyone who can see a session
+ * unknown id, a draft or a `friend_only` session) it names no session. Anyone who can see a session
  * shares the same link, so the copy doesn't say "invited".
  */
 export function renderInvitePage(

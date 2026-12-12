@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { Kysely, sql, type NotNull } from 'kysely';
 import { setTimeout } from 'node:timers/promises';
 import type { Database } from './database/executor.js';
 import {
@@ -46,7 +46,7 @@ export class AppService {
   ): Promise<InvitePreview | null> {
     const row = await this.db
       .selectFrom('sessions as s')
-      .leftJoin('categories as c', 'c.id', 's.category_id')
+      .innerJoin('categories as c', 'c.id', 's.category_id')
       .select([
         's.name',
         's.start_time',
@@ -57,8 +57,14 @@ export class AppService {
       .where('s.id', '=', id)
       .where('s.status', '<>', 'draft')
       .where('s.privacy', '<>', 'friend_only')
+      // sessions_complete_check: a session that isn't a draft has them all.
+      .$narrowType<{
+        name: NotNull;
+        start_time: NotNull;
+        place_name: NotNull;
+      }>()
       .executeTakeFirst();
-    if (!row?.name) return null;
+    if (!row) return null;
     return {
       name: row.name,
       detail: inviteDetail(row.start_time, row.place_name),
