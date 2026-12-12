@@ -492,7 +492,7 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
 | `reply_to` | object? | *Computed* from `reply_to_id`: the quoted message of a reply as it is now, with its `id`, `sender`, `content`, `location` and `media_types` (as on MessagePreview) and `unsent_at`. Once it's unsent, `content` and `location` are `null` and `unsent_at` is set. `null` for other messages ([chats.md § Replies](chats.md#replies)). |
 | `reactions` | Reaction[] | *Computed.* One entry per emoji, the most chosen first (ties: the earliest reaction first), each with its `users` in the order they reacted. A member has at most one reaction per message. Empty when there are none ([chats.md § Reactions](chats.md#reactions)). |
 | `edited_at` | timestamp? | The last edit; `null` for a message never edited ([chats.md § Edits](chats.md#edits)). |
-| `unsent_at` | timestamp? | Set when the sender unsends. `content`, `location` and `attachments` are then empty. |
+| `unsent_at` | timestamp? | Set when the sender unsends. `content`, `location`, `attachments` and `reactions` are then empty. |
 | `attachments` | Attachment[] | At most 10, in the order they were sent (`message_attachments.position`). |
 | `attachments[].media_type` | `photo` \| `video` | |
 | `attachments[].url` / `url_expires_at` | string / timestamp | *Computed.* Signed download URL, valid 1 hour ([storage.md](../storage.md#reading-files)). The app caches files by `file_path`, not by URL. |

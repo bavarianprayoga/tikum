@@ -1,7 +1,7 @@
 info:
   name: Unsend message
   type: http
-  seq: 21
+  seq: 25
 
 http:
   method: DELETE
@@ -38,7 +38,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Unsends the caller's message: [`DELETE /chats/{id}/messages/{message_id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#delete-chatsidmessagesmessage_id). Run **Send message** first. The row stays with `content: null` and `unsent_at` set, its attachments go, and their Storage objects are deleted after the commit; the post-response script checks that the photo's signed URL no longer serves it. Unsending again answers `204` and changes nothing.
+  Unsends the caller's message: [`DELETE /chats/{id}/messages/{message_id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#delete-chatsidmessagesmessage_id). Run **Send message** first. The row stays with `content: null` and `unsent_at` set, its attachments and reactions go, and the attachments' Storage objects are deleted after the commit; the post-response script checks that the photo's signed URL no longer serves it. Unsending again answers `204` and changes nothing.
 
   | Status | `code` | When |
   | --- | --- | --- |

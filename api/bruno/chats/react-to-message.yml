@@ -1,0 +1,55 @@
+info:
+  name: React to a message
+  type: http
+  seq: 22
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/messages/{{chatMessageId}}/reaction"
+  body:
+    type: json
+    data: |-
+      { "emoji": "👍" }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+    - expression: bru.getVar("chatReactionShown")
+      operator: eq
+      value: "true"
+  scripts:
+    - type: after-response
+      code: |-
+        // The reaction shows on the message, grouped by emoji.
+        const { data } = await bru.sendRequest({
+          method: "GET",
+          url: bru.interpolate("{{baseUrl}}/chats/{{chatRoomId}}/messages?around={{chatMessageId}}&limit=30"),
+          headers: { Authorization: "Bearer " + bru.getVar("accessToken") },
+        });
+        const message = data.items.find((m) => m.id === bru.getVar("chatMessageId"));
+        bru.setVar(
+          "chatReactionShown",
+          message.reactions.length === 1 && message.reactions[0].emoji === "👍",
+        );
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Reacts to the message from **Send message**: [`PUT /chats/{id}/messages/{message_id}/reaction`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#put-chatsidmessagesmessage_idreaction). Run **Send message** first. One reaction per member, one of 👍 ❤️ 😂 😮 😢 🙏; another emoji replaces it. The post-response script reads it back from the message's `reactions` ([Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message)). The recipient's reaction accepts a pending message request, as a reply does.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Reacted, or already that emoji |
+  | 400 | `VALIDATION_FAILED` | `emoji` isn't one of the six |
+  | 403 | `MESSAGE_NOT_ALLOWED` | Direct room and the caller blocked the other member |
+  | 403 | `MESSAGE_REQUEST_DECLINED` | The recipient declined this message request |
+  | 404 | `NOT_FOUND` | Not a member, or not a text message of this room, or unsent |
+  | 409 | `CHAT_ARCHIVED` | The session chat is archived |

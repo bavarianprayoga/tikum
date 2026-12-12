@@ -347,22 +347,33 @@ export class ChatRoomRepository {
   }
 
   /**
-   * `POST /chats/{id}/read`: read up to now, under the member row's lock.
-   * `readNew` says others' text messages were unread until now, which
-   * changes their read receipts; messages hidden from the user don't count.
+   * `POST /chats/{id}/read`: read up to now. `readNew` says others' text
+   * messages were unread until now, which changes their read receipts;
+   * messages hidden from the user don't count. `requestStatus` and
+   * `createdBy` tell whether the user is a pending request's recipient.
    * `null` when the user isn't a member.
    */
   async markRead(
     db: Executor,
     roomId: string,
     userId: string,
-  ): Promise<{ readNew: boolean } | null> {
+  ): Promise<{
+    readNew: boolean;
+    requestStatus: RequestStatus | null;
+    createdBy: string;
+  } | null> {
+    // The room lock comes first, as in every chat write: a send (room
+    // `FOR UPDATE`, then its member row) waits instead of deadlocking with
+    // `touch`'s foreign key check on `chat_rooms`. Two reads by the same
+    // user at once at worst touch twice.
     const member = await db
-      .selectFrom('chat_members')
-      .select('last_read_at')
-      .where('chat_room_id', '=', roomId)
-      .where('user_id', '=', userId)
-      .forUpdate()
+      .selectFrom('chat_rooms as r')
+      .innerJoin('chat_members as m', (join) =>
+        join.onRef('m.chat_room_id', '=', 'r.id').on('m.user_id', '=', userId),
+      )
+      .select(['m.last_read_at', 'r.request_status', 'r.created_by'])
+      .where('r.id', '=', roomId)
+      .forKeyShare('r')
       .executeTakeFirst();
     if (!member) return null;
     const since = member.last_read_at;
@@ -392,7 +403,11 @@ export class ChatRoomRepository {
       .where('chat_room_id', '=', roomId)
       .where('user_id', '=', userId)
       .execute();
-    return { readNew: unread !== undefined };
+    return {
+      readNew: unread !== undefined,
+      requestStatus: member.request_status as RequestStatus | null,
+      createdBy: member.created_by,
+    };
   }
 
   /**

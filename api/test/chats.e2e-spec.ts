@@ -2390,6 +2390,54 @@ describe('Chats (e2e)', () => {
       await as(friend).post(`/v1/chats/${pair.id}/read`).expect(204);
       expect(await changedAt(pair.id)).toEqual(read);
     });
+
+    it('signals no read by a pending request’s recipient, whose reaction accepts it', async () => {
+      const sender = await onboarded();
+      const recipient = await onboarded();
+      const room = await direct(sender, recipient);
+      const message = await send(sender, room.id);
+      const react = (user: TestUser) =>
+        as(user).put(`/v1/chats/${room.id}/messages/${message.id}/reaction`, {
+          emoji: '👍',
+        });
+
+      await as(recipient).post(`/v1/chats/${room.id}/read`).expect(204);
+      expect(await changedAt(room.id)).toBeUndefined();
+      // The sender's own reaction doesn't accept.
+      await react(sender).expect(204);
+      expect((await roomRow(room.id)).request_status).toBe('pending');
+
+      await react(recipient).expect(204);
+      expect((await roomRow(room.id)).request_status).toBe('accepted');
+      const { body } = await as(sender).get(`/v1/chats/${room.id}`).expect(200);
+      expect(
+        (
+          body.members as { user: { id: string }; last_read_at: unknown }[]
+        ).find((m) => m.user.id === recipient.id)!.last_read_at,
+      ).toEqual(expect.any(String));
+    });
+
+    it('clears the reactions of an unsent message', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const pair = await direct(caller, friend);
+      const message = await send(caller, pair.id);
+      await as(friend)
+        .put(`/v1/chats/${pair.id}/messages/${message.id}/reaction`, {
+          emoji: '❤️',
+        })
+        .expect(204);
+
+      await as(caller)
+        .delete(`/v1/chats/${pair.id}/messages/${message.id}`)
+        .expect(204);
+
+      expect(await messageOf(friend, pair.id, message.id)).toMatchObject({
+        unsent_at: expect.any(String),
+        reactions: [],
+      });
+    });
   });
 
   describe('edit, forward, pins and mentions', () => {

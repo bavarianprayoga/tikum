@@ -1,0 +1,53 @@
+info:
+  name: Reply to a message
+  type: http
+  seq: 21
+
+http:
+  method: POST
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{replyMessageId}}",
+        "content": "Yes, two.",
+        "reply_to_id": "{{chatMessageId}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const { v4: uuidv4 } = require("uuid");
+        bru.setVar("replyMessageId", uuidv4());
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.reply_to.id
+      operator: eq
+      value: "{{chatMessageId}}"
+    - expression: res.body.reply_to.content
+      operator: eq
+      value: "'Parking is in front of the hall.'"
+    - expression: res.body.reply_to.unsent_at
+      operator: isNull
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Replies to the message from **Send message**: [`POST /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#replies) with `reply_to_id`, response object [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Send message** first. `reply_to` is the quoted message as it is now, with its `sender`, `content` (the text from **Edit message**), `location`, `media_types` and `unsent_at`; once the quoted message is unsent, its `content` and `location` are `null`. Stores `replyMessageId` for **Delete a message for me**.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 201 | | The new message, `reply_to` set |
+  | 400 | `VALIDATION_FAILED` | `reply_to_id` isn't a text message of this room, or it's unsent |
+
+  Other statuses as in **Send message**.

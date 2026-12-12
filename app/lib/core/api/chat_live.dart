@@ -7,11 +7,16 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// raw row, so it's only a signal: the screen reloads the messages through
 /// the API.
 abstract interface class ChatLive {
-  /// Calls [onChange] on every INSERT or UPDATE of a message or of the
-  /// change signal of [chatRoomId], and each time the channel
-  /// (re)subscribes, since missed events aren't replayed. Returns a
-  /// function that removes the channel.
-  void Function() watch(String chatRoomId, void Function() onChange);
+  /// Calls [onMessage] on every INSERT or UPDATE of a message of
+  /// [chatRoomId], and each time the channel (re)subscribes, since missed
+  /// events aren't replayed. Calls [onRoomChange] on every change signal
+  /// (a reaction, a pin or someone's read), which brings no new message.
+  /// Returns a function that removes the channel.
+  void Function() watch(
+    String chatRoomId, {
+    required void Function() onMessage,
+    required void Function() onRoomChange,
+  });
 }
 
 /// The live channel when the app runs against Supabase (main.dart overrides
@@ -26,7 +31,11 @@ class SupabaseChatLive implements ChatLive {
   final SupabaseClient _client;
 
   @override
-  void Function() watch(String chatRoomId, void Function() onChange) {
+  void Function() watch(
+    String chatRoomId, {
+    required void Function() onMessage,
+    required void Function() onRoomChange,
+  }) {
     final inRoom = PostgresChangeFilter(
       type: PostgresChangeFilterType.eq,
       column: 'chat_room_id',
@@ -39,18 +48,18 @@ class SupabaseChatLive implements ChatLive {
           schema: 'public',
           table: 'messages',
           filter: inRoom,
-          callback: (_) => onChange(),
+          callback: (_) => onMessage(),
         )
-        // Reactions and reads (realtime.md § Reactions and reads).
+        // Reactions, pins and reads (realtime.md § Reactions and reads).
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'chat_room_changes',
           filter: inRoom,
-          callback: (_) => onChange(),
+          callback: (_) => onRoomChange(),
         )
         .subscribe((status, _) {
-          if (status == RealtimeSubscribeStatus.subscribed) onChange();
+          if (status == RealtimeSubscribeStatus.subscribed) onMessage();
         });
     return () => _client.removeChannel(channel);
   }

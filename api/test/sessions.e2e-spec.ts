@@ -2626,5 +2626,17 @@ describe('Sessions (e2e)', () => {
       expect(html).not.toContain('Badminton Doubles');
       expect(html).toContain('Someone shared a Tikum session with you');
     });
+
+    it('names no session for a friend_only session', async () => {
+      const host = await onboarded();
+      const session = await create(host, { privacy: 'friend_only' });
+
+      const html = await page(session.id);
+
+      expect(html).not.toContain('og:');
+      expect(html).not.toContain('Badminton Doubles');
+      expect(html).not.toContain('GOR Bintaro');
+      expect(html).toContain('Someone shared a Tikum session with you');
+    });
   });
 });
