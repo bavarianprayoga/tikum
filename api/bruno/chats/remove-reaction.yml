@@ -1,0 +1,44 @@
+info:
+  name: Remove a reaction
+  type: http
+  seq: 23
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/messages/{{chatMessageId}}/reaction"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+    - expression: bru.getVar("chatReactionShown")
+      operator: eq
+      value: "false"
+  scripts:
+    - type: after-response
+      code: |-
+        const { data } = await bru.sendRequest({
+          method: "GET",
+          url: bru.interpolate("{{baseUrl}}/chats/{{chatRoomId}}/messages?around={{chatMessageId}}&limit=30"),
+          headers: { Authorization: "Bearer " + bru.getVar("accessToken") },
+        });
+        const message = data.items.find((m) => m.id === bru.getVar("chatMessageId"));
+        bru.setVar("chatReactionShown", message.reactions.length > 0);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Removes the caller's reaction: [`DELETE /chats/{id}/messages/{message_id}/reaction`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#delete-chatsidmessagesmessage_idreaction). Run **React to a message** first. The post-response script checks that the message's `reactions` ([Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message)) are empty again.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Removed, or there was none |
+  | 404 | `NOT_FOUND` | Not a member, or not a message of this room |
+  | 409 | `CHAT_ARCHIVED` | The session chat is archived |

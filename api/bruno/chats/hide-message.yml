@@ -1,0 +1,46 @@
+info:
+  name: Delete a message for me
+  type: http
+  seq: 24
+
+http:
+  method: POST
+  url: "{{baseUrl}}/chats/{{chatRoomId}}/messages/{{replyMessageId}}/hide"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+    - expression: bru.getVar("replyMessageListed")
+      operator: eq
+      value: "false"
+  scripts:
+    - type: after-response
+      code: |-
+        // Gone from the caller's messages; the guest still has it.
+        const { data } = await bru.sendRequest({
+          method: "GET",
+          url: bru.interpolate("{{baseUrl}}/chats/{{chatRoomId}}/messages?limit=30"),
+          headers: { Authorization: "Bearer " + bru.getVar("accessToken") },
+        });
+        bru.setVar(
+          "replyMessageListed",
+          data.items.some((m) => m.id === bru.getVar("replyMessageId")),
+        );
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Deletes the reply for the signed-in user only ("Delete for me"): [`POST /chats/{id}/messages/{message_id}/hide`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chatsidmessagesmessage_idhide). Run **Reply to a message** first. The message leaves the caller's `GET /chats/{id}/messages` and `last_message`; others keep it, and it isn't unsent. Any text message of the room, archived rooms too. No body. Final: the app's Undo delays this request.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Hidden, or already hidden |
+  | 404 | `NOT_FOUND` | Not a member, a system message, or not a message of this room |
