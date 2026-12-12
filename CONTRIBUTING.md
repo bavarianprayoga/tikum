@@ -31,7 +31,7 @@ Stacked pull requests are fine for large features, but each one has to build, pa
 The schema lives only in `supabase/migrations/`. Details: [docs/backend/database.md](docs/backend/database.md).
 
 - Create migrations with `pnpm exec supabase migration new <name>` and write them in SQL. Don't change the schema in Studio or the hosted dashboard, and don't let any tool in the API generate migrations.
-- Every new table enables row level security in the same migration. Add policies only for tables the app reads directly (currently `messages`, for Realtime).
+- Every new table enables row level security in the same migration. Add policies only for tables the app reads directly. Currently that's Realtime: select on `messages` and `chat_room_changes` (Postgres Changes), and select and insert on `realtime.messages` (the typing Broadcast).
 - `pnpm exec supabase db reset` must succeed on the branch before review.
 - Regenerate the API's database types after a schema change (`pnpm --filter api db:types`, after `db reset`) and commit them with the migration. The `db` CI job fails when they don't match the migrations.
 - Applied migrations are immutable. Fix a merged migration with a new migration.
