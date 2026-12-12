@@ -24,7 +24,7 @@ A direct chat started by someone who isn't the recipient's friend is a message r
 
 - `request_status = pending` from creation. The recipient, the member who isn't `created_by`, sees the room under Requests (`is_incoming_request = true`) and can open the sender's profile before answering.
 - The sender sees the room in their normal list and can keep sending until the recipient decides.
-- The recipient can accept (`PATCH request_status: accepted`), delete (`declined`) or block. Replying also accepts.
+- The recipient can accept (`PATCH request_status: accepted`), delete (`declined`) or block. Replying or reacting also accepts: a reaction is a reply.
 - While `pending`, the recipient's `last_read_at` is hidden from the sender, so reading creates no pressure to reply.
 - Between friends, `request_status` is `null`.
 
@@ -276,7 +276,7 @@ After commit, Realtime delivers the new row to members with the room open who do
 
 Unsend (Fungsi 8). Sender only, text messages of this room only (`404 NOT_FOUND` otherwise, checked first). Not in archived rooms (`409 CHAT_ARCHIVED`). The room row is locked first.
 
-**Effects:** `unsent_at = now()`, `content = null`, the location cleared ([§ Share a location](#share-a-location)), attachment rows deleted. Unsending the pinned message clears the pin ([§ Pinned message](#pinned-message)). After commit the Storage objects are deleted. The update reaches open chats through Realtime. Unsending is final. The app's undo snackbar delays this request instead of reverting it.
+**Effects:** `unsent_at = now()`, `content = null`, the location cleared ([§ Share a location](#share-a-location)), attachment and reaction rows deleted. Unsending the pinned message clears the pin ([§ Pinned message](#pinned-message)). After commit the Storage objects are deleted. The update reaches open chats through Realtime. Unsending is final. The app's undo snackbar delays this request instead of reverting it.
 
 **Responses:** `204`, also when already unsent.
 
@@ -303,7 +303,7 @@ Checked in this order, under the room's row lock:
 | A text message of this room, not unsent | `404 NOT_FOUND` |
 | As for sending: not archived, and in a direct room the caller didn't block the other member and the request isn't `declined` | `409 CHAT_ARCHIVED`, `403 MESSAGE_NOT_ALLOWED`, `403 MESSAGE_REQUEST_DECLINED` |
 
-**Effects:** the caller's row in `message_reactions` (inserted, or its emoji replaced). A change touches the room's `chat_room_changes` row, which Realtime passes to open chats ([realtime.md](../realtime.md)), unless the other member of a direct room blocked the caller ([§ Blocks](#blocks)). No push.
+**Effects:** the caller's row in `message_reactions` (inserted, or its emoji replaced). From the recipient of a `pending` request it also sets `request_status = accepted`, as a reply does ([§ Message requests](#message-requests)). A change touches the room's `chat_room_changes` row, which Realtime passes to open chats ([realtime.md](../realtime.md)), unless the other member of a direct room blocked the caller ([§ Blocks](#blocks)). No push.
 
 **Responses:** `204`, also when it was already that emoji.
 
@@ -431,6 +431,6 @@ Only the rooms of the caller's Messages take them, archived by the caller or not
 
 Marks the room read up to now. No body.
 
-**Effects:** `chat_members.last_read_at = now()` for the caller, under the member row's lock. When others' text messages that aren't hidden from the caller were unread until now, the room's `chat_room_changes` row is touched, so the senders' chats update their read receipts through Realtime. A read with nothing new touches nothing: the chat screen marks the room read on every Realtime event, so touching on every read would keep two open chats waking each other.
+**Effects:** `chat_members.last_read_at = now()` for the caller. The room's row is locked first (`FOR KEY SHARE`), as in every chat write, so a send waits for the read instead of deadlocking with it. When others' text messages that aren't hidden from the caller were unread until now, the room's `chat_room_changes` row is touched, so the senders' chats update their read receipts through Realtime. Not for the recipient of a `pending` request: their reading stays hidden until they reply ([§ Message requests](#message-requests)). A read with nothing new touches nothing, so a chat screen that marks the room read on opening or reconnecting doesn't wake the others' chats.
 
 **Responses:** `204`.

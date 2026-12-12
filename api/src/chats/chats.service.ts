@@ -38,6 +38,7 @@ import { MessageRepository } from './data/message.repository.js';
 import {
   ChatNotFound,
   ChatRoom,
+  isIncomingRequest,
   MessageNotAllowed,
 } from './domain/chat-room.js';
 import {
@@ -456,9 +457,10 @@ export class ChatsService implements OnApplicationBootstrap {
    * `PUT /chats/{id}/messages/{message_id}/reaction`: the caller's reaction,
    * replacing their earlier one. Like sending: not in an archived room, and
    * not in a direct room where the caller blocked the other member or with
-   * a declined request. A change touches the room's `chat_room_changes`
-   * row for Realtime, unless the other member of a direct room blocked the
-   * caller: they don't see the reaction (chats.md § Blocks).
+   * a declined request; the recipient's reaction accepts a pending request,
+   * as a reply does. A change touches the room's `chat_room_changes` row for
+   * Realtime, unless the other member of a direct room blocked the caller:
+   * they don't see the reaction (chats.md § Blocks).
    */
   react(
     callerId: string,
@@ -476,6 +478,7 @@ export class ChatsService implements OnApplicationBootstrap {
           ? await this.rooms.directBlock(trx, roomId, callerId)
           : null;
       room.checkSend({ blocked: block?.blocking ?? false });
+      if (room.acceptOnReply(callerId)) await this.rooms.update(trx, room);
       if (
         (await this.messages.react(trx, messageId, callerId, emoji)) &&
         !block?.blockedBy
@@ -579,13 +582,19 @@ export class ChatsService implements OnApplicationBootstrap {
    * `POST /chats/{id}/read`. Archived rooms too. Reading others' new
    * messages touches the room's `chat_room_changes` row, so their read
    * receipts update through Realtime; reading nothing new doesn't, or two
-   * open chats would keep waking each other.
+   * open chats would keep waking each other. Nor does a pending request's
+   * recipient reading it: that stays hidden until they reply (chats.md §
+   * Message requests).
    */
   markRead(callerId: string, roomId: string): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const read = await this.rooms.markRead(trx, roomId, callerId);
       if (!read) throw new ChatNotFound();
-      if (read.readNew) await this.rooms.touch(trx, roomId);
+      if (
+        read.readNew &&
+        !isIncomingRequest(read.requestStatus, read.createdBy, callerId)
+      )
+        await this.rooms.touch(trx, roomId);
     });
   }
 

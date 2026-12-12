@@ -303,7 +303,7 @@ export class MessageRepository {
     return rows.map((r) => r.token);
   }
 
-  /** Unsending: the message keeps its row without `content` and its location, and its attachments go. */
+  /** Unsending: the message keeps its row without `content` and its location, and its attachments and reactions go. */
   async unsend(db: Executor, message: Message): Promise<void> {
     const { id, content, location, unsentAt } = message.toState();
     await db
@@ -320,6 +320,10 @@ export class MessageRepository {
       .execute();
     await db
       .deleteFrom('message_attachments')
+      .where('message_id', '=', id)
+      .execute();
+    await db
+      .deleteFrom('message_reactions')
       .where('message_id', '=', id)
       .execute();
   }

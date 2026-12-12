@@ -47,7 +47,8 @@ export class AppController {
    * links and deep links). Chrome opens the Play Store listing when the app
    * isn't installed. Its Open Graph tags give chat apps the session's name,
    * time, place and cover for their link preview: no more than the share
-   * text says, as the link needs no sign-in. Outside `/v1` (app.setup.ts).
+   * text says, as the link needs no sign-in, and nothing for a `friend_only`
+   * session. Outside `/v1` (app.setup.ts).
    */
   @Public()
   @Get('s/:id')

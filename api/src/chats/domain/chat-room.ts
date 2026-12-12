@@ -141,7 +141,7 @@ export class ChatRoom {
       throw new MessageRequestDeclined();
   }
 
-  /** A reply by the recipient of a pending request accepts it. Returns whether it did. */
+  /** A reply or a reaction by the recipient of a pending request accepts it. Returns whether it did. */
   acceptOnReply(senderId: string): boolean {
     if (
       !isIncomingRequest(
