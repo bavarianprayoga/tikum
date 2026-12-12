@@ -249,5 +249,3 @@ Release builds are currently signed with the debug keystore (`app/android/app/bu
 | [docs/](docs/README.md) | API contract, product rules, database, storage, realtime, jobs, notifications, backend and app architecture, open items |
 | [docs/frontend/app-structure.md](docs/frontend/app-structure.md) | Screens and navigation |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Branching, reviews, commits, migrations, secrets |
-| [Thesis proposal (Google Docs)](https://docs.google.com/document/d/1X2S1lRzOGmt1qdVoK19C7KvodCsgn83g2SmdZjiSM00/edit?tab=t.69n0gs1no1n4) | Requirements, use cases, UML, data design (§3.3.4) |
-| [Figma: Tikum Mockup 8 Golden Rules](https://www.figma.com/design/F8buiiPa6ZqeIUYt66Yz2d/?node-id=644-16270) | UI design |

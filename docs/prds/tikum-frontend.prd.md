@@ -28,7 +28,7 @@ We'll know we're right when **all 8 use cases (UC-01 to UC-08) can be completed 
 
 ## Scope
 **MVP**
-- Every screen and state on the Figma page "Tikum Mockup 8 Golden Rules" (file `F8buiiPa6ZqeIUYt66Yz2d`, page `644:16270`), clickable and running on sample data, in the dark theme the mockup uses.
+- Every screen and state on the Figma page "Tikum Mockup 8 Golden Rules", clickable and running on sample data, in the dark theme the mockup uses.
 - Build order: the 8 use-case flows first, then supporting functions (account, notifications, profile, friends, report/block, settings).
 - Screens the Figma lacks are designed and built directly in Flutter, following the mockup's design system. Known candidates, to confirm against the frame list: the free-text category for "Others" (`custom_category`), the reserved-slots field on the create form (`reserved_slots`), and the recipient's view of a friend invitation (`invitations.source = friend`).
 - Session states shown by sample data, including those the backend produces on its own: under the minimum at the deadline, auto-cancelled, rescheduled, expired request, expired invitation.
