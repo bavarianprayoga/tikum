@@ -34,17 +34,17 @@ In the migration that creates `messages` (`create_chats`), together with the pol
 alter publication supabase_realtime add table public.messages;
 ```
 
-The default replica identity (primary key) is enough: Tikum subscribes to `INSERT` and `UPDATE`, and `UPDATE` payloads carry the full new row. `DELETE` isn't used (unsend and edits are `UPDATE`s).
+The default replica identity (primary key) is enough: the app subscribes to every event, but only `INSERT` and `UPDATE` happen, and `UPDATE` payloads carry the full new row. `DELETE` isn't used (unsend and edits are `UPDATE`s).
 
 ### Reactions and reads
 
-A reaction lives in `message_reactions` and a read in `chat_members.last_read_at`, so neither changes a `messages` row. Publishing those tables would show members data they shouldn't see (who muted the room, or a request's recipient reading before they reply), and Postgres Changes can't filter `DELETE` events by room. Instead the API upserts one row per room in `chat_room_changes` (`chat_room_id`, `changed_at`) in the same transaction, when a reaction is set, changed or removed, when a direct room's pin is set or any room's pin is removed ([chats.md § Pinned message](api/chats.md#pinned-message); a new pin in a group or session chat adds a `message_pinned` line instead), and when `POST /chats/{id}/read` reads others' new messages ([chats.md § POST /chats/{id}/read](api/chats.md#post-chatsidread)). The migration `add_message_replies_reactions_hides` publishes the table with a members-only select policy like the one on `messages`:
+A reaction lives in `message_reactions` and a read in `chat_members.last_read_at`, so neither changes a `messages` row. Publishing those tables would show members data they shouldn't see (who muted the room, or a request's recipient reading before they reply), and Postgres Changes can't filter `DELETE` events by room. Instead the API upserts one row per room in `chat_room_changes` (`chat_room_id`, `changed_at`) in the same transaction, when a reaction is set, changed or removed, when a direct room's pin is set or any room's pin is removed ([chats.md § Pinned message](api/chats.md#pinned-message); a new pin in a group or session chat adds a `message_pinned` line instead), and when `POST /chats/{id}/read` reads others' new messages ([chats.md § POST /chats/{id}/read](api/chats.md#post-chatsidread)), except a pending request's recipient's read, which stays hidden until they reply. The migration `add_message_replies_reactions_hides` publishes the table with a members-only select policy like the one on `messages`:
 
 ```sql
 alter publication supabase_realtime add table public.chat_room_changes;
 ```
 
-The row says only that something in the room changed. A read that finds nothing new touches nothing, so two open chats marking the room read don't keep waking each other.
+The row says only that something in the room changed. A read that finds nothing new touches nothing, and the chat screen answers a `chat_room_changes` event with a reload, not a read ([Handling events](#handling-events)), so one new message costs each open chat one read.
 
 ([Supabase: Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes), [Realtime authorization](https://supabase.com/docs/guides/realtime/authorization))
 
@@ -64,9 +64,9 @@ final channel = supabase
         column: 'chat_room_id',
         value: roomId,
       ),
-      callback: (_) => onChange(),
+      callback: (_) => onMessage(),
     )
-    // Reactions and reads (same filter).
+    // Reactions, pins and reads (same filter).
     .onPostgresChanges(
       event: PostgresChangeEvent.all,
       schema: 'public',
@@ -76,11 +76,11 @@ final channel = supabase
         column: 'chat_room_id',
         value: roomId,
       ),
-      callback: (_) => onChange(),
+      callback: (_) => onRoomChange(),
     )
     .onBroadcast(event: 'typing', callback: onTyping)
     .subscribe((status, _) {
-      if (status == RealtimeSubscribeStatus.subscribed) onChange();
+      if (status == RealtimeSubscribeStatus.subscribed) onMessage();
     });
 
 // while typing, at most every 3 s; typing: false on send, clear and close
@@ -99,11 +99,13 @@ supabase.removeChannel(channel);
 
 ### Handling events
 
-In v1 the payload is only a signal, and every event is handled the same way. On each `INSERT` or `UPDATE` in the room, of `messages` or `chat_room_changes`, the chat screen marks the room read and reloads it:
+In v1 the payload is only a signal. On each `INSERT` or `UPDATE` of the room's `messages`, the chat screen marks the room read and reloads it:
 
 1. `POST /v1/chats/{room}/read`.
 2. `GET /v1/chats/{room}`, for the members and read receipts.
 3. `GET /v1/chats/{room}/messages`, every page, as [Message](api/objects.md#message) objects with sender profiles and attachments.
+
+On a `chat_room_changes` event it reloads (steps 2 and 3) without marking the room read: a reaction, a pin or someone else's read brings no new message. Marking the room read there too would let one new message in a room with k open chats cause k reads, each touching the row and waking the k chats again: k² more reads and reloads.
 
 The Social tab's lists are refreshed too. New messages, system messages, attachments and unsends all appear through that reload. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. An unsent message drops out of the list. The sender's own message comes back as an event too, so its app reloads once after the `POST` and once more on the event.
 
@@ -142,7 +144,7 @@ The integration tests check both functions and both policies as `authenticated` 
 | Limit | Value | Effect |
 | --- | --- | --- |
 | Concurrent connections | 200 on the free plan | One socket per app, shared by its channels. Only open chat screens hold a channel. |
-| Messages per second | 100 on the free plan | Each insert to a watched room counts once per subscriber, and so does each typing event. Typing is at most one event per 3 s per typing member. |
+| Messages per second | 100 on the free plan | Each insert or update in a watched room, of `messages` or `chat_room_changes`, counts once per subscriber, and so does each typing event. Typing is at most one event per 3 s per typing member. |
 | RLS checks | One per change per subscriber | Postgres Changes runs on a single thread and checks each row for each subscriber. Supabase advises Broadcast at large scale. |
 
 ([Supabase: Realtime limits](https://supabase.com/docs/guides/realtime/limits), [Postgres Changes: limitations](https://supabase.com/docs/guides/realtime/postgres-changes#limitations))

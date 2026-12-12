@@ -884,6 +884,10 @@ class ChatActions {
     _refresh(chatId);
   }
 
+  /// Reloads the chat and the lists without marking it read: a reaction, a
+  /// pin or someone's read changed it (realtime.md § Handling events).
+  void reload(String chatId) => _refresh(chatId);
+
   /// DELETE /chats/{id}/messages/{message_id} (own text messages; final).
   /// The screen's Undo delays this call instead of reverting it.
   Future<void> unsend(String chatId, String messageId) async {

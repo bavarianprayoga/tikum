@@ -186,11 +186,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _markRead();
-      // realtime.md: a change (or a resubscribe, which replays nothing) is
-      // a signal to reload through the API; reading marks the room read.
-      _unwatch = ref.read(chatLiveProvider)?.watch(widget.chatId, () {
-        if (mounted) _markRead();
-      });
+      // realtime.md § Handling events: a message (or a resubscribe, which
+      // replays nothing) marks the room read and reloads it; a reaction, pin
+      // or someone's read only reloads it.
+      _unwatch = ref
+          .read(chatLiveProvider)
+          ?.watch(
+            widget.chatId,
+            onMessage: () {
+              if (mounted) _markRead();
+            },
+            onRoomChange: () {
+              if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
+            },
+          );
     });
   }
 
