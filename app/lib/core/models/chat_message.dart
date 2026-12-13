@@ -171,12 +171,13 @@ class ChatMessage {
   /// By emoji, the most chosen first.
   final List<MessageReaction> reactions;
 
-  /// My messages: `read` ("Read") once another member's `last_read_at`
-  /// reaches them, else `sent`. Set by the provider from the room's members.
+  /// My messages: `read` once every other member's `last_read_at` reaches
+  /// them, else `sent`. Null on unsent messages. Set by the provider from
+  /// the room's members.
   final String? status;
 
   /// My messages in group and session chats: how many others have read
-  /// them ("Read by 2"). Null in direct chats.
+  /// them ("Read by 2", also while still `sent`). Null in direct chats.
   final int? readers;
 
   /// Sent by the current user.
@@ -218,7 +219,7 @@ class ChatMessage {
 
   /// What the status icon announces: "Read" / "Read by 2" / "Sent" / null.
   String? get statusLabel => switch (status) {
-    'read' when readers != null => 'Read by $readers',
+    'read' || 'sent' when (readers ?? 0) > 0 => 'Read by $readers',
     'read' => 'Read',
     'sent' => 'Sent',
     _ => null,

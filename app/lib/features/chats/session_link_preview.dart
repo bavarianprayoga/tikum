@@ -13,9 +13,10 @@ import '../discover/browse_session_card.dart' show openSession;
 /// The session an invite link in a message points to, as a ticket stub
 /// inside the bubble (the parts of Home's ticket wallet): the category
 /// date block, a perforation, then the title, "Sat 07:00 · place" and
-/// "6 of 8 going". The whole stub opens the session. A shimmering stub
-/// while it loads; nothing when it can't be loaded, e.g. a deleted
-/// session: the link in the bubble still opens the session page.
+/// "5 of 8 going · 1 reserved" (joined people, then reserved spots). The
+/// whole stub opens the session. A shimmering stub while it loads; nothing
+/// when it can't be loaded, e.g. a deleted session: the link in the bubble
+/// still opens the session page.
 class SessionLinkPreview extends ConsumerWidget {
   const SessionLinkPreview(this.sessionId, {super.key, this.mine = false});
 
@@ -71,7 +72,10 @@ class _TicketStub extends StatelessWidget {
     final month = shortDateLabel(start).split(' ').last.toUpperCase();
     final when = '${dayLabel(start).split(' ').first} ${timeLabel(start)}';
     final where = s.placeName.isEmpty ? when : '$when · ${s.placeName}';
-    final going = '${s.takenCount} of ${s.maxParticipants} going';
+    final going = [
+      '${s.joinedCount} of ${s.maxParticipants} going',
+      if (s.reservedSlots > 0) '${s.reservedSlots} reserved',
+    ].join(' · ');
 
     final fill = mine
         ? Color.alphaBlend(_shade, TikumColors.accent)
