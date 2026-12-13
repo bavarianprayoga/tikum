@@ -223,7 +223,7 @@ Fields sent with their current value count as unchanged.
 
 ## `DELETE /sessions/{id}`
 
-Deletes a draft, from the drafts sheet ([app-structure.md § Drafts](../../frontend/app-structure.md#drafts)). Host only.
+Deletes a draft, from the drafts sheet ([app-structure.md § Drafts](../../frontend/app-structure.md#drafts)). Host only. Nothing else removes a draft: it is kept until the host publishes or deletes it.
 
 **Responses:** `204`. `409 NOT_A_DRAFT` for any other status (cancel instead), `403 NOT_HOST`, `404 NOT_FOUND`. The cover object, if any, is deleted after commit.
 
