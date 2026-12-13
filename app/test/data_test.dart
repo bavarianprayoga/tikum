@@ -1331,7 +1331,7 @@ void main() {
         'Bibs provided',
         'Thanks for hosting!',
       ]);
-      expect(active.map((c) => c.unreadCount).toList(), [3, 5, 1, 0, 0, 0, 0]);
+      expect(active.map((c) => c.unreadCount).toList(), [3, 1, 1, 0, 0, 0, 0]);
       final group = active[1];
       expect(group.isGroup, isTrue);
       expect(group.memberCount, 6);

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -439,6 +441,44 @@ void main() {
           .where((r) => r.preview.startsWith('Read-only'));
       expect(archived, isNotEmpty);
       expect(archived.every((r) => r.onLongPress == null), isTrue);
+    });
+
+    test("a declined request leaves its sender's Messages too", () async {
+      // Sari declined the chat I started (chats.md § GET /chats).
+      final api = TikumApi(
+        backend: SampleBackend(
+          loadAsset: (key) async {
+            final text = File(key).readAsStringSync();
+            if (!key.endsWith('/chat_rooms.json')) return text;
+            return jsonEncode([
+              for (final r in asJsonList(jsonDecode(text)))
+                r['id'] == 'c-dm-sari'
+                    ? {...r, 'request_status': 'declined'}
+                    : r,
+            ]);
+          },
+        ),
+      );
+      for (final filter in ['active', 'archived']) {
+        final list = asItems(
+          await api.get('/chats', query: {'filter': filter}),
+        );
+        expect(list.map((r) => r['id']), isNot(contains('c-dm-sari')));
+      }
+      Matcher refused(int code) => throwsA(
+        isA<TikumApiException>().having((e) => e.statusCode, 'code', code),
+      );
+      await expectLater(
+        api.patch('/chats/c-dm-sari', body: {'is_pinned': true}),
+        refused(400),
+      );
+      await expectLater(
+        api.post(
+          '/chats/c-dm-sari/messages',
+          body: {'id': 'msg-declined', 'content': 'Hi'},
+        ),
+        refused(403),
+      );
     });
 
     testWidgets('a chat I archived can still be written in', (tester) async {
