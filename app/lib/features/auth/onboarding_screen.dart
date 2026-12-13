@@ -715,6 +715,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget _displayStep(BuildContext context) {
     final theme = ref.watch(themeProvider);
     final textSize = ref.watch(textSizeProvider);
+    final accent = ref.watch(accentProvider);
     return _stepPage(
       context,
       title: 'Make it comfortable',
@@ -758,6 +759,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         _TextSizePicker(
           value: textSize,
           onChanged: (v) => ref.read(textSizeProvider.notifier).set(v),
+        ),
+        const SizedBox(height: 20),
+        _fieldLabel(context, 'Accent colour'),
+        const SizedBox(height: 8),
+        _AccentPicker(
+          value: accent,
+          onChanged: (v) => ref.read(accentProvider.notifier).set(v),
         ),
       ],
     );
@@ -860,7 +868,7 @@ class _ThemeCard extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
-            color: selected ? TikumColors.accent : colors.border,
+            color: selected ? context.colors.accent : colors.border,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -947,7 +955,7 @@ class _TextSizePicker extends StatelessWidget {
                         key: ValueKey('text-size-$size'),
                         onTap: () => onChanged(size),
                         child: Container(
-                          color: value == size ? TikumColors.accent : null,
+                          color: value == size ? context.colors.accent : null,
                           alignment: Alignment.center,
                           child: Text(
                             'Aa',
@@ -957,7 +965,7 @@ class _TextSizePicker extends StatelessWidget {
                               fontSize: fontSize,
                               fontWeight: FontWeight.w500,
                               color: value == size
-                                  ? TikumColors.onColor
+                                  ? colors.onAccent
                                   : colors.ink,
                             ),
                           ),
@@ -989,6 +997,57 @@ class _TextSizePicker extends StatelessWidget {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// The accent presets as a row of swatches in the current mode's tone; the
+/// selected one has a check.
+class _AccentPicker extends StatelessWidget {
+  const _AccentPicker({required this.value, required this.onChanged});
+
+  final TikumAccent value;
+  final ValueChanged<TikumAccent> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        for (final accent in TikumAccent.values)
+          Semantics(
+            button: true,
+            selected: value == accent,
+            label: accent.label,
+            excludeSemantics: true,
+            child: InkWell(
+              key: ValueKey('accent-${accent.name}'),
+              onTap: () => onChanged(accent),
+              customBorder: const CircleBorder(),
+              child: SizedBox.square(
+                dimension: 48,
+                child: Center(
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: dark ? accent.light : accent.deep,
+                    ),
+                    child: value == accent
+                        ? TikumIcon(
+                            TikumIcons.check,
+                            size: 20,
+                            color: context.colors.onAccent,
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

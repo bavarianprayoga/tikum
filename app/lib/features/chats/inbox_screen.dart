@@ -94,7 +94,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         preview: c.preview,
         unreadCount: c.unreadCount,
         groupColors: (
-          others.isEmpty ? TikumColors.accent : avatarColorFor(others[0].id),
+          others.isEmpty ? TikumColors.violet : avatarColorFor(others[0].id),
           others.length < 2
               ? context.colors.inkSubtle
               : avatarColorFor(others[1].id),
@@ -192,9 +192,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     );
   }
 
-  Widget _loading() => const Padding(
+  Widget _loading() => Padding(
     padding: EdgeInsets.symmetric(vertical: 32),
-    child: Center(child: CircularProgressIndicator(color: TikumColors.accent)),
+    child: Center(
+      child: CircularProgressIndicator(color: context.colors.accent),
+    ),
   );
 
   List<Widget> _messages(

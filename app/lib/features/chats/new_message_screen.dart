@@ -55,7 +55,7 @@ Widget _friendsState(AsyncValue<List<FriendEntry>> async) {
   }
   return const Padding(
     padding: EdgeInsets.symmetric(vertical: 32),
-    child: Center(child: CircularProgressIndicator(color: TikumColors.accent)),
+    child: Center(child: CircularProgressIndicator()),
   );
 }
 

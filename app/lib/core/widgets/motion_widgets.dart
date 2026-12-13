@@ -229,11 +229,8 @@ class TikumChangeFlash extends StatefulWidget {
   /// How long the tint stays.
   static const duration = Duration(milliseconds: 400);
 
-  /// The tint: #B7A3F0 in dark mode, Accent in light mode.
-  static Color tintOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-      ? const Color(0xFFB7A3F0)
-      : TikumColors.accent;
+  /// The tint: the accent.
+  static Color tintOf(BuildContext context) => context.colors.accent;
 
   @override
   State<TikumChangeFlash> createState() => _TikumChangeFlashState();

@@ -20,6 +20,7 @@ import 'clock.dart' show jakartaIso, tikumNow;
 import 'format.dart' show dateParam, textScaleFor;
 import 'location.dart';
 import 'models/models.dart';
+import 'theme.dart' show TikumAccent;
 
 export 'api/sample_backend.dart'
     show
@@ -1691,7 +1692,7 @@ Map<String, Object?> notificationSettingsBody(
 
 /// The keys kept in [displayPrefsProvider] (its allowList; reading any
 /// other key throws).
-const displayPrefsKeys = {'theme', 'text_size'};
+const displayPrefsKeys = {'theme', 'text_size', 'accent'};
 
 /// The device's own settings store ([displayPrefsKeys]). Overridden in
 /// `main()` with the device store; null in tests, so defaults apply and
@@ -1766,6 +1767,31 @@ class ThemeNotifier extends Notifier<String> {
 
 final themeProvider = NotifierProvider<ThemeNotifier, String>(
   ThemeNotifier.new,
+);
+
+/// The accent preset ([TikumAccent]), kept on the device in
+/// [displayPrefsProvider] under `accent` as the preset's name. Violet when
+/// nothing (or something invalid) is stored.
+class AccentNotifier extends Notifier<TikumAccent> {
+  @override
+  TikumAccent build() {
+    final stored = ref.watch(displayPrefsProvider)?.getString('accent');
+    return TikumAccent.values.asNameMap()[stored] ?? TikumAccent.violet;
+  }
+
+  /// Applies [accent] at once, then saves it on the device.
+  Future<void> set(TikumAccent accent) async {
+    state = accent;
+    try {
+      await ref.read(displayPrefsProvider)?.setString('accent', accent.name);
+    } on Object catch (_) {
+      // The accent still applies for this session; it just isn't saved.
+    }
+  }
+}
+
+final accentProvider = NotifierProvider<AccentNotifier, TikumAccent>(
+  AccentNotifier.new,
 );
 
 /// Profile, settings and account actions. Errors are thrown as

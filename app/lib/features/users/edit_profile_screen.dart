@@ -42,8 +42,8 @@ class EditProfileScreen extends ConsumerWidget {
                 icon: TikumIcons.alert,
                 title: "Couldn't load your profile",
               )
-            : const Center(
-                child: CircularProgressIndicator(color: TikumColors.accent),
+            : Center(
+                child: CircularProgressIndicator(color: context.colors.accent),
               ),
       );
     }

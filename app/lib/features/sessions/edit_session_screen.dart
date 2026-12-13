@@ -26,10 +26,6 @@ import 'location_screens.dart' show PickedLocation;
 
 const String _newTag = 'NEW SESSION';
 const String _newSessionHint = 'This change creates a new session';
-
-/// The "new session" line's colour in dark mode (Accent, lifted to read on
-/// the dark canvas); light mode uses Accent itself.
-const Color newSessionTintDark = Color(0xFFB7A3F0);
 const List<String> _feeTypes = ['free', 'per_person', 'split_total'];
 const List<String> _privacies = ['open', 'request', 'friend_only'];
 
@@ -62,8 +58,8 @@ class EditSessionScreen extends ConsumerWidget {
                 title: "Couldn't load this session",
               ),
             )
-          : const Center(
-              child: CircularProgressIndicator(color: TikumColors.accent),
+          : Center(
+              child: CircularProgressIndicator(color: context.colors.accent),
             ),
     );
   }
@@ -531,16 +527,13 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
   /// edit triggers it, tinted like the NEW SESSION tag. Hidden while the
   /// field shows an error.
   Widget _newSessionLine(bool visible) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return TikumReveal(
       visible: visible,
       child: Padding(
         padding: const EdgeInsets.only(top: 5),
         child: Text(
           _newSessionHint,
-          style: TikumText.body11.copyWith(
-            color: dark ? newSessionTintDark : TikumColors.accent,
-          ),
+          style: TikumText.body11.copyWith(color: context.colors.accent),
         ),
       ),
     );

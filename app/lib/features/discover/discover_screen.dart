@@ -362,13 +362,13 @@ class _DimmedResults extends StatelessWidget {
           child: child,
         ),
         if (stale)
-          const Positioned(
+          Positioned(
             top: 0,
             left: 0,
             right: 0,
             child: LinearProgressIndicator(
               minHeight: 2,
-              color: TikumColors.accent,
+              color: context.colors.accent,
               backgroundColor: Color(0x00000000),
               semanticsLabel: 'Loading sessions',
             ),

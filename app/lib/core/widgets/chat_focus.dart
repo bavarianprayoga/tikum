@@ -475,7 +475,7 @@ class TikumReactionBar extends StatelessWidget {
           excludeSemantics: true,
           child: Material(
             color: mine
-                ? TikumColors.accent.withValues(alpha: 0.26)
+                ? context.colors.accent.withValues(alpha: 0.26)
                 : const Color(0x00000000),
             shape: const CircleBorder(),
             clipBehavior: Clip.antiAlias,

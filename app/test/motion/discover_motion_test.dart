@@ -181,7 +181,7 @@ void main() {
         find.byType(LinearProgressIndicator),
       );
       expect(line.minHeight, 2);
-      expect(line.color, TikumColors.accent);
+      expect(line.color, TikumPalette.dark.accent);
 
       gate.releaseAll();
       await _frames(tester);

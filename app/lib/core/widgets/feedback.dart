@@ -461,15 +461,12 @@ class _TikumBannerState extends State<_TikumBanner>
                     width: 40,
                     height: 40,
                     alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: TikumColors.accent,
+                    // On the ink banner, like the toast action.
+                    decoration: BoxDecoration(
+                      color: colors.accentOnInk,
                       shape: BoxShape.circle,
                     ),
-                    child: TikumIcon(
-                      widget.icon,
-                      size: 20,
-                      color: TikumColors.onColor,
-                    ),
+                    child: TikumIcon(widget.icon, size: 20, color: colors.ink),
                   ),
                   const SizedBox(width: 12),
                   Expanded(

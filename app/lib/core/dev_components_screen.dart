@@ -35,7 +35,9 @@ List<(String, Color)> _colourSwatches(TikumPalette p) => [
   ('onColor', TikumColors.onColor),
   ('border', p.border),
   ('borderStrong', p.borderStrong),
-  ('accent', TikumColors.accent),
+  ('accent', p.accent),
+  ('onAccent', p.onAccent),
+  ('violet', TikumColors.violet),
   ('alert', TikumColors.alert),
   ('alertSubtle', p.alertSubtle),
   ('scrim', TikumColors.scrim),
@@ -704,7 +706,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       TikumParticipantsStrip(
         avatars: [
           ('AW', TikumColors.category('creative_learning')),
-          ('RK', TikumColors.accent),
+          ('RK', TikumColors.violet),
           ('TK', sports),
           ('SR', games),
           ('DM', TikumColors.category('food_drinks')),
@@ -809,7 +811,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         children: [
           TikumUserRow(
             initials: 'RK',
-            avatarColor: TikumColors.accent,
+            avatarColor: TikumColors.violet,
             name: 'Raka Pratama',
             subtitle: '@raka · attended 24 of 24',
             trailing: TikumApproveButtons(
@@ -1117,7 +1119,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         time: '5h',
         preview: 'You: Nice. See you at the arena at 4!',
         initials: 'RK',
-        avatarColor: TikumColors.accent,
+        avatarColor: TikumColors.violet,
         onTap: () => _toast('Chat tapped'),
       ),
       _caption('chat rows (archived)'),
@@ -1196,7 +1198,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         isMe: false,
         senderName: 'Raka',
         initials: 'RK',
-        avatarColor: TikumColors.accent,
+        avatarColor: TikumColors.violet,
         text: 'Splendor please 🙏',
         time: '20:20',
         onLongPress: longPress,
@@ -1234,7 +1236,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       TikumChatBubble(
         isMe: false,
         initials: 'RK',
-        avatarColor: TikumColors.accent,
+        avatarColor: TikumColors.violet,
         text: 'Bibs are provided on Sunday, just bring your shoes.',
         time: '14:02',
         media: [TikumMediaItem(imagePath: _categoryImage('sports'))],

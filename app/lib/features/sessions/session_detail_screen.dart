@@ -92,8 +92,8 @@ class SessionDetailScreen extends ConsumerWidget {
         ),
       );
     } else {
-      body = const Center(
-        child: CircularProgressIndicator(color: TikumColors.accent),
+      body = Center(
+        child: CircularProgressIndicator(color: context.colors.accent),
       );
     }
 
@@ -299,7 +299,7 @@ final List<Color> _avatarPalette = [
     'others',
   ])
     TikumColors.category(slug),
-  TikumColors.accent,
+  TikumColors.violet,
 ];
 
 Color _avatarColor(String userId) {

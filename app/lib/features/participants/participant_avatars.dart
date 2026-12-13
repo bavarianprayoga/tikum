@@ -16,7 +16,7 @@ final List<Color> _palette = [
     'others',
   ])
     TikumColors.category(slug),
-  TikumColors.accent,
+  TikumColors.violet,
 ];
 
 /// Colour of the current user's own avatar.

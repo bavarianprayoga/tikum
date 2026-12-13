@@ -12,6 +12,7 @@ import 'package:tikum/core/api/tikum_api.dart'
 import 'package:tikum/core/location.dart';
 import 'package:tikum/core/models/models.dart' show GeoPoint;
 import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/theme.dart' show TikumAccent;
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/auth/onboarding_screen.dart';
@@ -266,6 +267,11 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Large'));
     await tester.pumpAndSettle();
     expect(container.read(textSizeProvider), 'large');
+    await tester.ensureVisible(find.bySemanticsLabel('Pink'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Pink'));
+    await tester.pumpAndSettle();
+    expect(container.read(accentProvider), TikumAccent.pink);
 
     // Back goes to the location, Continue there sends the same area again
     // as nothing.

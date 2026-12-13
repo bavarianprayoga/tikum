@@ -125,6 +125,16 @@ void main() {
         }
       });
 
+      test('$name: accent fills stand out and keep onAccent readable', () {
+        expect(
+          _contrast(palette.onAccent, palette.accent),
+          greaterThanOrEqualTo(4.5),
+        );
+        for (final bg in [palette.canvas, palette.surface]) {
+          expect(_contrast(palette.accent, bg), greaterThanOrEqualTo(3));
+        }
+      });
+
       test('$name: the toast action (accentOnInk) is readable on ink', () {
         expect(
           _contrast(palette.accentOnInk, palette.ink),
@@ -146,6 +156,24 @@ void main() {
       );
     }
 
+    test('onColor text is readable on every category colour', () {
+      for (final slug in [
+        'sports',
+        'games',
+        'automotive',
+        'food_drinks',
+        'entertainment',
+        'creative_learning',
+        'others',
+      ]) {
+        expect(
+          _contrast(TikumColors.onColor, TikumColors.category(slug)),
+          greaterThanOrEqualTo(4.5),
+          reason: slug,
+        );
+      }
+    });
+
     test('the switch thumb (onColor) stands out on success', () {
       expect(
         _contrast(TikumColors.onColor, TikumColors.success),
@@ -153,10 +181,38 @@ void main() {
       );
     });
 
+    for (final accent in TikumAccent.values) {
+      for (final brightness in Brightness.values) {
+        test('${accent.name} in ${brightness.name} mode: accent fills, '
+            'onAccent, accentOnInk and the read tick stay readable', () {
+          final palette = tikumTheme(
+            brightness,
+            accent,
+          ).extension<TikumPalette>()!;
+          expect(
+            _contrast(palette.onAccent, palette.accent),
+            greaterThanOrEqualTo(4.5),
+          );
+          for (final bg in [palette.canvas, palette.surface]) {
+            expect(_contrast(palette.accent, bg), greaterThanOrEqualTo(3));
+          }
+          expect(
+            _contrast(palette.accentOnInk, palette.ink),
+            greaterThanOrEqualTo(4.5),
+          );
+          // The read tick on my chat bubble (the accent).
+          expect(
+            _contrast(palette.readTickOnAccent, palette.accent),
+            greaterThanOrEqualTo(3),
+          );
+        });
+      }
+    }
+
     test('light: accent and alert are readable on surface', () {
       const palette = TikumPalette.light;
       expect(
-        _contrast(TikumColors.accent, palette.surface),
+        _contrast(palette.accent, palette.surface),
         greaterThanOrEqualTo(4.5),
       );
       expect(
@@ -224,6 +280,29 @@ void main() {
     });
   });
 
+  group('accent preference', () {
+    setUp(() {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+    });
+
+    test('a chosen preset is saved on the device', () async {
+      final prefs = await devicePrefs();
+      final first = _container(prefs);
+      await first.read(accentProvider.notifier).set(TikumAccent.orange);
+      expect(first.read(accentProvider), TikumAccent.orange);
+      expect(prefs.getString('accent'), 'orange');
+
+      expect(_container(prefs).read(accentProvider), TikumAccent.orange);
+    });
+
+    test('an invalid stored value reads as violet', () async {
+      final prefs = await devicePrefs();
+      await prefs.setString('accent', 'green');
+      expect(_container(prefs).read(accentProvider), TikumAccent.violet);
+    });
+  });
+
   group('status bar icons follow the theme', () {
     Finder overlay(SystemUiOverlayStyle style) => find.byWidgetPredicate(
       (w) => w is AnnotatedRegion<SystemUiOverlayStyle> && w.value == style,
@@ -281,6 +360,32 @@ void main() {
     await choose('Same as device');
 
     expect(find.text('Same as device'), findsOneWidget);
+  });
+
+  testWidgets('Settings > Accent colour recolours the app and saves it', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final prefs = (await tester.runAsync(devicePrefs))!;
+    await pumpTikumApp(tester, prefs: prefs);
+
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/settings');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Violet'), findsOneWidget);
+    await tester.ensureVisible(find.text('Accent colour'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Accent colour'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Teal').last);
+    await tester.pumpAndSettle();
+
+    final theme = Theme.of(tester.element(find.byType(Scaffold).last));
+    expect(theme.extension<TikumPalette>()!.accent, TikumAccent.teal.light);
+    expect(theme.colorScheme.primary, TikumAccent.teal.light);
+    expect(find.text('Teal'), findsOneWidget);
+    expect(prefs.getString('accent'), 'teal');
   });
 
   testWidgets('light mode: the main screens paint no dark-only colour', (

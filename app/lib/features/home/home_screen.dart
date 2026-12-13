@@ -356,7 +356,7 @@ class _InterestsBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: TikumColors.accent,
+        color: context.colors.accent,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -366,12 +366,12 @@ class _InterestsBanner extends StatelessWidget {
           Text(
             'Get sessions picked for you',
             style: TikumText.body15SemiBold.copyWith(
-              color: TikumColors.onColor,
+              color: context.colors.onAccent,
             ),
           ),
           Text(
             'Choose your interests to see recommendations here.',
-            style: TikumText.body13.copyWith(color: TikumColors.onColor),
+            style: TikumText.body13.copyWith(color: context.colors.onAccent),
           ),
           TikumButton(
             label: 'Choose interests',

@@ -110,8 +110,8 @@ Future<SessionQuery?> pickDate(BuildContext context, SessionQuery query) async {
       data: Theme.of(context).copyWith(
         colorScheme: Theme.of(context).colorScheme.copyWith(
           brightness: Theme.of(context).brightness,
-          primary: TikumColors.accent,
-          onPrimary: TikumColors.onColor,
+          primary: context.colors.accent,
+          onPrimary: context.colors.onAccent,
           surface: context.colors.surface,
           onSurface: context.colors.ink,
         ),

@@ -20,6 +20,7 @@ import 'core/config.dart';
 import 'core/maps_loader.dart';
 import 'core/providers.dart'
     show
+        accentProvider,
         chatRequestsProvider,
         chatsProvider,
         displayPrefsKeys,
@@ -42,9 +43,10 @@ import 'features/auth/auth_gateway.dart';
 import 'features/auth/auth_state.dart';
 import 'firebase_options.dart';
 
-/// Opens the device settings store (theme and text size) before the first
-/// frame, so the app starts with the saved choices. A broken store is
-/// skipped: the app starts with the defaults and choices aren't saved.
+/// Opens the device settings store (theme, text size and accent) before
+/// the first frame, so the app starts with the saved choices. A broken
+/// store is skipped: the app starts with the defaults and choices aren't
+/// saved.
 ///
 /// Sample data only, unless `env.json` sets the API and Supabase
 /// (core/config.dart): then sign-in goes through Supabase Auth and the
@@ -232,10 +234,11 @@ class _TikumAppState extends ConsumerState<TikumApp> {
 
   @override
   Widget build(BuildContext context) {
+    final accent = ref.watch(accentProvider);
     return MaterialApp.router(
       title: 'Tikum',
-      theme: tikumTheme(Brightness.light),
-      darkTheme: tikumTheme(),
+      theme: tikumTheme(Brightness.light, accent),
+      darkTheme: tikumTheme(Brightness.dark, accent),
       themeMode: themeModeFor(ref.watch(themeProvider)),
       routerConfig: _router,
       debugShowCheckedModeBanner: false,

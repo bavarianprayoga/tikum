@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart' show sentAgoLabel;
 import '../../core/models/models.dart' show Friendship;
 import '../../core/providers.dart';
-import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
@@ -264,7 +263,7 @@ List<Widget> friendsListChildren(
 
 const _loading = Padding(
   padding: EdgeInsets.symmetric(vertical: 32),
-  child: Center(child: CircularProgressIndicator(color: TikumColors.accent)),
+  child: Center(child: CircularProgressIndicator()),
 );
 
 /// People: what GET /users?q= finds besides friends and people whose

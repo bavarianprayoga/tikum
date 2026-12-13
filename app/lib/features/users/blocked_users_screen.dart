@@ -41,10 +41,10 @@ class BlockedUsersScreen extends ConsumerWidget {
             title: "Couldn't load blocked users",
           )
         else
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 32),
             child: Center(
-              child: CircularProgressIndicator(color: TikumColors.accent),
+              child: CircularProgressIndicator(color: context.colors.accent),
             ),
           ),
       ];

@@ -679,8 +679,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   Widget build(BuildContext context) {
     final Widget body;
     if (_loading) {
-      body = const Center(
-        child: CircularProgressIndicator(color: TikumColors.accent),
+      body = Center(
+        child: CircularProgressIndicator(color: context.colors.accent),
       );
     } else if (_loadError != null) {
       body = const SingleChildScrollView(
@@ -1099,7 +1099,7 @@ class _CoverTile extends StatelessWidget {
                 DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: TikumColors.accent, width: 3),
+                    border: Border.all(color: context.colors.accent, width: 3),
                   ),
                   // On the photo, so it keeps the light check in both modes.
                   child: const Align(

@@ -1080,7 +1080,7 @@ class TikumSessionListRow extends StatelessWidget {
         ),
         const ColoredBox(color: _black45),
         if (status == TikumListStatus.ongoing)
-          ColoredBox(color: TikumColors.accent.withValues(alpha: 0.4)),
+          ColoredBox(color: TikumColors.violet.withValues(alpha: 0.4)),
         Positioned(
           top: 0,
           right: 0,
@@ -1313,8 +1313,8 @@ class TikumHeroTicket extends StatelessWidget {
     // The pill is painted with Ink so the ripple shows on top of the Accent
     // fill; the InkWell covers the whole 48px box round the 30px pill.
     final pill = Ink(
-      decoration: const BoxDecoration(
-        color: TikumColors.accent,
+      decoration: BoxDecoration(
+        color: context.colors.accent,
         borderRadius: _pillRadius,
       ),
       child: Padding(
@@ -1324,7 +1324,7 @@ class TikumHeroTicket extends StatelessWidget {
           maxLines: 1,
           style: TikumText.body13SemiBold.copyWith(
             fontWeight: FontWeight.w700,
-            color: TikumColors.onColor,
+            color: context.colors.onAccent,
           ),
         ),
       ),

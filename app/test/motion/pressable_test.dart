@@ -26,7 +26,7 @@ Future<void> _pumpApp(
 
 Widget _card({VoidCallback? onTap}) => TikumSessionCard(
   categoryName: 'Sports',
-  categoryColor: TikumColors.accent,
+  categoryColor: TikumColors.violet,
   whenLabel: '15 Nov, 16:00',
   title: 'Badminton Doubles',
   imagePath: '',
@@ -44,7 +44,7 @@ Widget _hero({VoidCallback? onAction, VoidCallback? onTap}) => SizedBox(
   width: 360,
   child: TikumHeroTicket(
     categoryName: 'Sports',
-    categoryColor: TikumColors.accent,
+    categoryColor: TikumColors.violet,
     whenLabel: 'Ongoing · to 18:00',
     title: 'Badminton Doubles',
     imagePath: '',
