@@ -116,7 +116,7 @@ Any combination of:
 
 | Field | Who | Rules |
 | --- | --- | --- |
-| `request_status` | The recipient of a pending request | `accepted` or `declined`. Delete on the Message requests screen is `declined`. After that the sender gets `403 MESSAGE_REQUEST_DECLINED` and the room leaves the recipient's lists. |
+| `request_status` | The recipient of a pending request | `accepted` or `declined`. Delete on the Message requests screen is `declined`. After that the sender gets `403 MESSAGE_REQUEST_DECLINED` and the room leaves both members' lists ([§ GET /chats](#get-chats)). |
 | `is_muted` | Any member, for themself | Muted rooms send no push unless the message mentions the member ([§ Mentions](#mentions)). They're still counted as unread. |
 | `name` | Any member of a `group` | 1–50 characters. |
 | `is_pinned` | Any member, for themself, in their Messages | `true` pins the room, `false` unpins it ([§ Pin and archive chats](#pin-and-archive-chats)). |
