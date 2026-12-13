@@ -2,7 +2,7 @@
 //
 // Each test name starts with the ID of the independent path it runs, as
 // listed in the white-box test plan. Paths that existing tests already run
-// (AL-4, AR-1, AF-1, AF-3, AF-4, AS-1, AS-4) are not repeated here.
+// (AR-1, AF-1, AF-3, AF-4, AS-1, AS-4) are not repeated here.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/format.dart';
 import 'package:tikum/core/models/models.dart';
@@ -100,11 +100,26 @@ void main() {
   });
 
   group('white-box: Session.canLeave (AL)', () {
-    test('AL-1 a joined participant can leave before the deadline', () {
+    test('AL-1a a joined participant can leave before the start', () {
       expect(_session({'my_participation_status': 'joined'}).canLeave, isTrue);
     });
 
-    test('AL-2 a pending request can be withdrawn before the deadline', () {
+    test(
+      'AL-1b a joined participant cannot leave once the session started',
+      () {
+        final started = _session({
+          'my_participation_status': 'joined',
+          'start_time': '2025-11-14T10:00:00Z',
+          'end_time': '2025-11-14T14:00:00Z',
+          'confirmation_deadline': '2025-11-14T09:00:00Z',
+          'status': 'confirmed',
+        });
+        expect(started.isUpcoming, isFalse);
+        expect(started.canLeave, isFalse);
+      },
+    );
+
+    test('AL-2 a pending request can be withdrawn before the start', () {
       expect(_session({'my_participation_status': 'pending'}).canLeave, isTrue);
     });
 
