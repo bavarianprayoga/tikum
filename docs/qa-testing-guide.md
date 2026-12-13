@@ -129,7 +129,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 - [ ] Type a new email and Continue: Create a password opens. Create one; on the deployed backend, Check your email takes the 6-digit code from the email. Onboarding follows: name and username, interests, location, notifications (Android 13+ only), display.
 - [ ] On the name page, the username follows what you type as the name until you edit it. A username someone has comes back with a free one filled in.
-- [ ] No permission dialog appears until you tap Allow location access or Turn on notifications. Deny location: the kecamatan search appears, and Continue waits for a pick. Deny notifications: a warning line and Continue. The picked kecamatan shows as Home area in Settings. On display, tapping a theme or text size changes the app at once.
+- [ ] No permission dialog appears until you tap Allow location access or Turn on notifications. Deny location: the kecamatan search appears, and Continue waits for a pick. Deny notifications: a warning line and Continue. The picked kecamatan shows as Home area in Settings. On display, tapping a theme, text size or accent colour changes the app at once.
 - [ ] Close the app on the interests page after the name page and open it again: onboarding opens again, without the name page.
 - [ ] A wrong password, a malformed email, a weak password (under 8 characters, or without a letter and a number), two different passwords and a wrong code each show a clear message, not a crash. An email that signed up with Google says "This account signs in with Google."
 - [ ] Log out (Settings), log back in: you land on Home with your data.
@@ -199,7 +199,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 - [ ] Notifications has Sessions, Friends and System tabs. Items that need an answer sit under "Needs your action". The Home icon shows a dot while anything is unread.
 - [ ] Chat messages never appear in Notifications, and notifications never appear in Social.
-- [ ] Settings → Display: Text size and Theme change the whole app at once and stay after restarting the app.
+- [ ] Settings → Display: Text size, Theme and Accent colour change the whole app at once and stay after restarting the app. Each accent colour shows in both dark and light theme and in the photo viewer; avatars and the map pin stay violet.
 - [ ] Home area, the push notification toggles, Who can message me and Change password all save.
 - [ ] Android Settings → Apps → tikum → Notifications lists five notification channels (Android may call them categories): Session updates, Reminders, Invitations, Messages, Recommendations.
 - [ ] Settings → Help & feedback → Contact us opens your mail app addressed to the team. Without a mail app, a message shows the address instead. A build without `CONTACT_EMAIL` has no Contact us row.
