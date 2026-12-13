@@ -119,7 +119,9 @@ Future<_ProgressUploader> _pumpChat(
 
 /// Picks one photo into the tray.
 Future<void> _attachPhoto(WidgetTester tester) async {
-  await tester.tap(find.bySemanticsLabel('Attach photos or videos'));
+  await tester.tap(
+    find.bySemanticsLabel('Attach photos, videos or a location'),
+  );
   await tester.pumpAndSettle();
   await tester.tap(find.text('Choose photos or videos'));
   await tester.pumpAndSettle();

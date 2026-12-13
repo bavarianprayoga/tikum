@@ -840,12 +840,15 @@ final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
   ];
 });
 
-/// For the Inbox tab dot: chats with unread messages (muted ones left out)
-/// plus pending message requests.
+/// For the Inbox tab dot: chats with unread messages (muted ones and the
+/// ones I archived left out) plus pending message requests.
 final unreadChatsCountProvider = FutureProvider<int>((ref) async {
   final chats = await ref.watch(chatsProvider.future);
   final requests = await ref.watch(chatRequestsProvider.future);
-  return chats.where((c) => c.hasUnread && !c.isMuted).length + requests.length;
+  return chats
+          .where((c) => c.hasUnread && !c.isMuted && !c.isArchivedForMe)
+          .length +
+      requests.length;
 });
 
 /// Chat actions. Each call goes through [TikumApi] and then refreshes the
@@ -864,7 +867,7 @@ class ChatActions {
   static String newMessageId() => const Uuid().v4();
 
   /// POST /chats/{id}/messages {id, content, attachments, reply_to_id,
-  /// is_forwarded, mentions}. [text] is the message or the caption. A
+  /// is_forwarded, mentions, location}. [text] is the message or the caption. A
   /// retry with the same [messageId] returns the stored message instead of
   /// a duplicate, so the body leaves out `is_forwarded` and `mentions`
   /// when they're the defaults, the same on every try.
@@ -877,6 +880,7 @@ class ChatActions {
     String? replyToId,
     bool isForwarded = false,
     List<String> mentions = const [],
+    ChatLocation? location,
   ]) async {
     final content = text.trim();
     final json = await _api.post(
@@ -889,6 +893,7 @@ class ChatActions {
         'reply_to_id': ?replyToId,
         if (isForwarded) 'is_forwarded': true,
         if (mentions.isNotEmpty) 'mentions': mentions,
+        'location': ?location?.toJson(),
       },
     );
     final meId = _ref.read(meProvider).value?.id;
@@ -1008,6 +1013,51 @@ class ChatActions {
   Future<ChatRoom> mute(String chatId, bool muted) =>
       _patch(chatId, {'is_muted': muted});
 
+  /// PATCH /chats/{id} {is_pinned}: on top of my Messages, at most 3
+  /// (`409 PIN_LIMIT`). Pinning an archived chat unarchives it.
+  Future<ChatRoom> setPinned(String chatId, bool pinned) =>
+      _patch(chatId, {'is_pinned': pinned});
+
+  /// PATCH /chats/{id} {is_archived_for_me}: into my Archived section and
+  /// out of the unread badge, still writable. Archiving unpins.
+  Future<ChatRoom> setArchivedForMe(String chatId, bool archived) =>
+      _patch(chatId, {'is_archived_for_me': archived});
+
+  /// GET /chats/{id}/messages?q=: one page of the text messages containing
+  /// [q], newest first; [before] is the previous page's cursor (chats.md §
+  /// Search in a chat).
+  Future<(List<ChatMessage>, String?)> search(
+    String chatId,
+    String q, {
+    String? before,
+  }) async {
+    final json = await _api.get(
+      '/chats/$chatId/messages',
+      query: {'q': q, 'limit': '20', 'before': ?before},
+    );
+    final meId = _ref.read(meProvider).value?.id;
+    return (
+      [for (final j in asItems(json)) ChatMessage.fromJson(j, meId: meId)],
+      nextCursorOf(json),
+    );
+  }
+
+  /// GET /chats/{id}/media: one page of the room's photos and videos,
+  /// newest first; [cursor] is the previous page's `next_cursor`.
+  Future<(List<ChatMediaItem>, String?)> media(
+    String chatId, {
+    String? cursor,
+  }) async {
+    final json = await _api.get(
+      '/chats/$chatId/media',
+      query: {'limit': '30', 'cursor': ?cursor},
+    );
+    return (
+      asItems(json).map(ChatMediaItem.fromJson).toList(),
+      nextCursorOf(json),
+    );
+  }
+
   Future<ChatRoom> _patch(String chatId, Map<String, Object?> body) async {
     final json = await _api.patch('/chats/$chatId', body: body);
     _refresh(chatId);
@@ -1042,6 +1092,7 @@ class OutgoingMessage {
     this.replyTo,
     this.isForwarded = false,
     this.mentions = const [],
+    this.location,
     this.status = OutgoingStatus.sending,
     this.error,
     this.errorCode,
@@ -1062,6 +1113,10 @@ class OutgoingMessage {
 
   /// The user ids "@Name" in [text] stands for (chats.md § Mentions).
   final List<String> mentions;
+
+  /// A shared location (chats.md § Share a location); [text] is its
+  /// caption.
+  final ChatLocation? location;
 
   /// Sample-mode picks, sent as they are.
   final List<NewAttachment> attachments;
@@ -1109,6 +1164,7 @@ class OutgoingMessage {
     replyTo: replyTo,
     isForwarded: isForwarded,
     mentions: mentions,
+    location: location,
     status: status,
     error: error,
     errorCode: errorCode,
@@ -1141,8 +1197,9 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
 
   /// [attachments] are sample-mode picks; [device] media are uploaded
   /// first, and each compressed video's file is deleted once it's sent.
-  /// [replyTo] makes it a reply, [isForwarded] a forwarded copy, and
-  /// [mentions] are the user ids its "@Name"s stand for.
+  /// [replyTo] makes it a reply, [isForwarded] a forwarded copy,
+  /// [mentions] are the user ids its "@Name"s stand for, and [location]
+  /// makes it a shared location with [text] as the caption.
   void send(
     String text, {
     List<NewAttachment> attachments = const [],
@@ -1150,6 +1207,7 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
     MessageQuote? replyTo,
     bool isForwarded = false,
     List<String> mentions = const [],
+    ChatLocation? location,
   }) {
     state = [
       ...state,
@@ -1162,6 +1220,7 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
         replyTo: replyTo,
         isForwarded: isForwarded,
         mentions: mentions,
+        location: location,
       ),
     ];
     unawaited(_drain());
@@ -1295,6 +1354,7 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
             o.replyTo?.id,
             o.isForwarded,
             o.mentions,
+            o.location,
           );
       _discardVideos(o, uploader);
       if (_current) _replace(o, o._as(OutgoingStatus.sent));

@@ -314,7 +314,9 @@
     "sent_at": "2025-11-13T20:31:00+07:00",
     "unsent_at": null,
     "kind": "text",
-    "mentions": ["u-alvin"]
+    "mentions": [
+      "u-alvin"
+    ]
   },
   {
     "id": "m-sunmori-6",
@@ -523,6 +525,21 @@
     "sent_at": "2025-11-10T09:02:00+07:00",
     "unsent_at": null,
     "kind": "text"
+  },
+  {
+    "id": "m-s19-4b",
+    "chat_room_id": "c-s19",
+    "sender_id": "u-alvin",
+    "content": null,
+    "sent_at": "2025-11-10T09:03:00+07:00",
+    "unsent_at": null,
+    "kind": "text",
+    "location": {
+      "lat": -6.2441,
+      "lng": 106.7809,
+      "name": "Seduh Lab",
+      "address": "Jl. Kebayoran Lama Raya No. 88, Kebayoran Lama, South Jakarta"
+    }
   },
   {
     "id": "m-s19-5",
