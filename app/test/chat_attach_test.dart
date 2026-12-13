@@ -163,15 +163,19 @@ Iterable<Map<Object?, Object?>> _sends(_RecordingTransport transport) => [
     if (method == 'POST' && path == '/chats/c-s1/messages') body! as Map,
 ];
 
+/// Bubbles of messages that weren't sent / are still on their way.
+final _failed = find.byWidgetPredicate(
+  (w) => w is TikumChatBubble && w.status == TikumMessageStatus.failed,
+);
+final _pending = find.byWidgetPredicate(
+  (w) => w is TikumChatBubble && w.status == TikumMessageStatus.pending,
+);
+
 /// Taps the message that wasn't sent, then [action] in its sheet, and lets
 /// any toast leave.
 Future<void> _onNotSent(WidgetTester tester, String action) async {
-  final bubble = find.ancestor(
-    of: find.text('Not sent'),
-    matching: find.byType(TikumChatBubble),
-  );
   await tester.tap(
-    find.descendant(of: bubble, matching: find.byType(InkWell)).first,
+    find.descendant(of: _failed, matching: find.byType(InkWell)).first,
   );
   await tester.pumpAndSettle();
   await tester.tap(find.text(action));
@@ -261,6 +265,27 @@ void main() {
     ]);
     expect(_inTray('Photo 1'), findsOneWidget);
     expect(_inTray('Video 2, 0:42'), findsOneWidget);
+  });
+
+  // The round button beside an empty field is the camera: it goes straight
+  // to Take photo / Record video.
+  testWidgets('the camera button beside the empty field takes a photo', (
+    tester,
+  ) async {
+    final (_, uploader) = await _pumpChat(tester);
+    expect(find.bySemanticsLabel('Send'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('Camera'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose photos or videos'), findsNothing);
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+
+    expect(uploader.picks.single.source, MediaSource.photoCamera);
+    expect(_inTray('Photo 1'), findsOneWidget);
+    // With something to send it is Send.
+    expect(find.bySemanticsLabel('Camera'), findsNothing);
+    expect(find.bySemanticsLabel('Send'), findsOneWidget);
   });
 
   // chats.md § POST /chats/{id}/messages: videos are 1–60 s.
@@ -417,13 +442,13 @@ void main() {
     transport.failures.add(const SocketException('offline'));
     await send(tester);
     expect(uploader.uploads, hasLength(3)); // photo, video, its poster
-    expect(find.text('Not sent'), findsOneWidget);
+    expect(_failed, findsOneWidget);
     expect(_inTray(RegExp('^(Photo|Video)')), findsNothing); // the tray is free
     expect(uploader.discarded, isEmpty); // kept for Send again
 
     await _onNotSent(tester, 'Send again');
     expect(uploader.uploads, hasLength(3));
-    expect(find.text('Not sent'), findsNothing);
+    expect(_failed, findsNothing);
     expect(uploader.discarded, ['small-clip.mp4']);
 
     await tester.enterText(find.byType(TextField), 'Thanks');
@@ -490,7 +515,40 @@ void main() {
       },
       {ids[2]},
     );
-    expect(find.text('Not sent'), findsNothing);
+    expect(_failed, findsNothing);
+  });
+
+  // A message that wasn't sent has an alert button beside it: Send again.
+  testWidgets('the alert beside a message that was not sent sends it again', (
+    tester,
+  ) async {
+    final (transport, _) = await _pumpChat(tester);
+    transport.failures.add(const SocketException('offline'));
+    await tester.enterText(find.byType(TextField), 'Running late');
+    await tester.pump();
+    await send(tester);
+
+    expect(_failed, findsOneWidget);
+    final bubble = tester.widget<TikumChatBubble>(_failed);
+    expect(bubble.pending, isFalse); // full opacity
+    expect(bubble.onRetry, isNotNull);
+    final retry = find.bySemanticsLabel('Not sent. Send again');
+    expect(retry, findsOneWidget);
+    expect(tester.getSize(retry), const Size(48, 48));
+    // Left of the bubble.
+    expect(
+      tester.getCenter(retry).dx,
+      lessThan(tester.getTopLeft(find.text('Running late')).dx),
+    );
+
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+
+    final ids = [for (final body in _sends(transport)) body['id']];
+    expect(ids, hasLength(2));
+    expect(ids[1], ids[0]);
+    expect(_failed, findsNothing);
+    expect(find.bySemanticsLabel('Not sent. Send again'), findsNothing);
   });
 
   // Like WhatsApp: the message shows at once and the next can be written
@@ -508,7 +566,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(uploader.uploads, hasLength(2)); // uploaded; the POST waits
-    expect(find.text('Sending…'), findsOneWidget);
+    expect(_pending, findsOneWidget);
     expect(
       find.text('Our court'),
       findsOneWidget,
@@ -519,7 +577,7 @@ void main() {
     await tester.pump();
     await tester.tap(_sendButton);
     await tester.pump();
-    expect(find.text('Sending…'), findsNWidgets(2));
+    expect(_pending, findsNWidgets(2));
     expect(_sends(transport), hasLength(1));
 
     final callsBefore = transport.calls.length;
@@ -533,7 +591,7 @@ void main() {
     hold.complete();
     await tester.pumpAndSettle();
     expect(_sends(transport), hasLength(2));
-    expect(find.text('Sending…'), findsOneWidget);
+    expect(_pending, findsOneWidget);
     expect(uploader.discarded, ['small-clip.mp4']);
     expect(reloads(), 0);
 
@@ -544,7 +602,7 @@ void main() {
       [for (final body in _sends(transport)) body['content']],
       ['Our court', 'See you there'],
     );
-    expect(find.text('Sending…'), findsNothing);
+    expect(_pending, findsNothing);
     // Each is shown once: the stored copy replaces the outbox's.
     expect(find.text('See you there'), findsOneWidget);
     expect(reloads(), 1); // one for both messages
@@ -570,7 +628,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await _onNotSent(tester, 'Delete message');
-    expect(find.text('Not sent'), findsNothing);
+    expect(_failed, findsNothing);
     expect(find.bySemanticsLabel('Video 1'), findsNothing);
     expect(uploader.discarded, ['small-clip.mp4']);
     expect(_sends(transport), hasLength(1));
@@ -648,13 +706,15 @@ void main() {
     tester,
   ) async {
     final (transport, _) = await _pumpChat(tester);
-    // m-s1-5: your message.
-    await tester.longPress(
-      find.text("Yes, there's parking in front. See you at 7!"),
-    );
+    // m-s1-5: your message. The chat opens at its unread messages.
+    const mine = "Yes, there's parking in front. See you at 7!";
+    await tester.ensureVisible(find.text(mine));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text(mine));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Unsend for everyone'));
-    await tester.pump();
+    // The focus view closes first, then the unsend starts.
+    await tester.pumpAndSettle();
     expect(find.text('Message unsent'), findsOneWidget);
     transport.calls.clear();
 
@@ -666,9 +726,11 @@ void main() {
   // Audit B1: a toast with an action stays forever by default, so the
   // DELETE has to wait for the toast to close, not for a timer of its own.
   Future<void> unsendMine(WidgetTester tester) async {
-    await tester.longPress(
-      find.text("Yes, there's parking in front. See you at 7!"),
-    );
+    const mine = "Yes, there's parking in front. See you at 7!";
+    // The chat opens at its unread messages; mine is below them.
+    await tester.ensureVisible(find.text(mine));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text(mine));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Unsend for everyone'));
     await tester.pumpAndSettle(); // the toast is in: its 4 s start now

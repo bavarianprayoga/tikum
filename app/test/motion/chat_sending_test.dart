@@ -10,7 +10,6 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/icon.dart';
-import 'package:tikum/core/widgets/motion_widgets.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 
 import '../test_app.dart';
@@ -78,6 +77,24 @@ Finder _bubbleWith(String text) => find.descendant(
   matching: find.text(text),
 );
 
+/// Bubbles still on their way (a clock in their meta).
+final _pending = find.byWidgetPredicate(
+  (w) => w is TikumChatBubble && w.status == TikumMessageStatus.pending,
+);
+
+/// The status icon in the bubble showing [text].
+Iterable<TikumIcons> _statusIcons(WidgetTester tester, String text) => tester
+    .widgetList<TikumIcon>(
+      find.descendant(
+        of: find.ancestor(
+          of: _bubbleWith(text),
+          matching: find.byType(TikumChatBubble),
+        ),
+        matching: find.byType(TikumIcon),
+      ),
+    )
+    .map((i) => i.icon);
+
 Future<void> _type(WidgetTester tester, String text) async {
   await tester.enterText(
     find.descendant(
@@ -102,7 +119,10 @@ void main() {
 
     expect(transport.sends, 1);
     expect(_bubbleWith(_text), findsOneWidget);
-    expect(find.text('Sending…'), findsOneWidget);
+    expect(_pending, findsOneWidget);
+    // A clock inside the bubble, no "Sending…" line under it.
+    expect(find.text('Sending…'), findsNothing);
+    expect(_statusIcons(tester, _text), contains(TikumIcons.clock));
     final bubble = tester.widget<TikumChatBubble>(
       find.ancestor(
         of: _bubbleWith(_text),
@@ -112,13 +132,15 @@ void main() {
     expect(bubble.pending, isTrue);
     expect(bubble.isMe, isTrue);
 
-    // It rises in.
+    // It rises in from the bottom right.
+    final entrance = find.ancestor(
+      of: _bubbleWith(_text),
+      matching: find.byType(TikumMessageEntrance),
+    );
+    expect(entrance, findsOneWidget);
     expect(
-      find.ancestor(
-        of: _bubbleWith(_text),
-        matching: find.byType(TikumStaggeredFadeIn),
-      ),
-      findsOneWidget,
+      tester.widget<TikumMessageEntrance>(entrance).from,
+      TikumEntrance.mine,
     );
 
     hold.complete();
@@ -131,13 +153,13 @@ void main() {
     await _type(tester, _text);
     await tester.tap(_sendButton);
     await tester.pump();
-    expect(find.text('Sending…'), findsOneWidget);
+    expect(_pending, findsOneWidget);
 
     hold.complete();
     await tester.pumpAndSettle();
 
     expect(_bubbleWith(_text), findsOneWidget);
-    expect(find.text('Sending…'), findsNothing);
+    expect(_pending, findsNothing);
     final bubble = tester.widget<TikumChatBubble>(
       find.ancestor(
         of: _bubbleWith(_text),
@@ -145,11 +167,13 @@ void main() {
       ),
     );
     expect(bubble.pending, isFalse);
-    expect(bubble.status, '✓ Sent');
+    expect(bubble.status, TikumMessageStatus.sent);
+    expect(_statusIcons(tester, _text), contains(TikumIcons.check));
+    expect(_statusIcons(tester, _text), isNot(contains(TikumIcons.clock)));
   });
 
   // The outbox keeps a message that wasn't sent: it leaves the Sending…
-  // state, at full opacity, so Not sent shows.
+  // state, at full opacity, with an alert icon.
   testWidgets('failure turns the pending bubble into Not sent', (tester) async {
     final transport = await _pumpChat(tester);
     final hold = transport.holdSend = Completer<void>();
@@ -157,7 +181,7 @@ void main() {
     await _type(tester, _text);
     await tester.tap(_sendButton);
     await tester.pump();
-    expect(find.text('Sending…'), findsOneWidget);
+    expect(_pending, findsOneWidget);
 
     hold.complete();
     await tester.pumpAndSettle();
@@ -170,8 +194,10 @@ void main() {
       ),
     );
     expect(bubble.pending, isFalse);
-    expect(bubble.status, 'Not sent');
-    expect(find.text('Sending…'), findsNothing);
+    expect(bubble.status, TikumMessageStatus.failed);
+    expect(bubble.onRetry, isNotNull);
+    expect(_statusIcons(tester, _text), contains(TikumIcons.alert));
+    expect(_pending, findsNothing);
     expect(find.text("Couldn't send."), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5)); // the toast leaves

@@ -171,12 +171,12 @@ class ChatMessage {
   /// By emoji, the most chosen first.
   final List<MessageReaction> reactions;
 
-  /// My messages: `read` ("✓✓ Read") once another member's `last_read_at`
+  /// My messages: `read` ("Read") once another member's `last_read_at`
   /// reaches them, else `sent`. Set by the provider from the room's members.
   final String? status;
 
   /// My messages in group and session chats: how many others have read
-  /// them ("✓✓ Read by 2"). Null in direct chats.
+  /// them ("Read by 2"). Null in direct chats.
   final int? readers;
 
   /// Sent by the current user.
@@ -216,11 +216,11 @@ class ChatMessage {
   /// Two or more attachments (album bubble).
   bool get isAlbum => attachments.length > 1;
 
-  /// "✓✓ Read" / "✓✓ Read by 2" / "✓ Sent" / null.
+  /// What the status icon announces: "Read" / "Read by 2" / "Sent" / null.
   String? get statusLabel => switch (status) {
-    'read' when readers != null => '✓✓ Read by $readers',
-    'read' => '✓✓ Read',
-    'sent' => '✓ Sent',
+    'read' when readers != null => 'Read by $readers',
+    'read' => 'Read',
+    'sent' => 'Sent',
     _ => null,
   };
 

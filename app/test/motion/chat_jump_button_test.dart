@@ -9,6 +9,7 @@ import 'package:tikum/core/models/chat_message.dart';
 import 'package:tikum/core/models/profile_summary.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 
 import '../test_app.dart';
@@ -29,22 +30,23 @@ class _Transport implements ApiTransport {
 }
 
 const _chatId = 'c-s1';
-const _pillText = 'New messages ↓';
-const _pillLabel = 'New messages, scroll to latest';
-const _pillKey = ValueKey('chat-new-messages-pill');
+const _label = 'Scroll to latest';
+const _fade = TikumJumpToLatest.fadeKey;
 
 const _raka = ProfileSummary(id: 'u-raka-test', name: 'Raka', username: 'raka');
 
+/// Before my last read in Board Game Night (13 Nov 20:15), so the chat
+/// opens at the bottom without an unread divider.
 ChatMessage _message(int i, String text) => ChatMessage(
   id: 'm-test-$i',
   chatRoomId: _chatId,
   sender: _raka,
-  sentAt: DateTime(2026, 12, 10, 9).add(Duration(minutes: i)),
+  sentAt: DateTime.parse('2025-11-13T09:00:00+07:00').add(Duration(minutes: i)),
   content: text,
 );
 
-/// The chat with 60 messages from Raka (enough to scroll well past
-/// 200 px); [messages] is what the messages provider returns on each load.
+/// The chat with 60 messages from Raka (enough to scroll several screens);
+/// the returned list is what the messages provider returns on each load.
 Future<List<ChatMessage>> _pumpChat(
   WidgetTester tester, {
   bool reduced = false,
@@ -104,73 +106,114 @@ Future<void> _arrive(
   messages.add(_message(messages.length, text));
   ProviderScope.containerOf(tester.element(find.byType(ChatScreen)))
       .invalidate(chatMessagesProvider(_chatId));
-  // Reload, notify, then build the pill.
+  // Reload, notify, then build the button.
   await tester.pump();
   await tester.pump();
   await tester.pump();
 }
 
-double _opacity(WidgetTester tester) => tester
-    .renderObject<RenderAnimatedOpacity>(find.byKey(_pillKey))
-    .opacity
-    .value;
+double _opacity(WidgetTester tester) =>
+    tester.renderObject<RenderAnimatedOpacity>(find.byKey(_fade)).opacity.value;
 
-double _pillTop(WidgetTester tester) =>
-    tester.getTopLeft(find.text(_pillText)).dy;
+Finder get _button => find.byType(TikumJumpToLatest);
 
-Future<void> _scrollUp(WidgetTester tester) async {
-  _position(tester).jumpTo(800);
+double _top(WidgetTester tester) => tester
+    .getTopLeft(
+      find.descendant(of: _button, matching: find.byType(GestureDetector)),
+    )
+    .dy;
+
+/// The badge's count, or null without a badge.
+String? _badge(WidgetTester tester) => tester
+    .widgetList<Text>(find.descendant(of: _button, matching: find.byType(Text)))
+    .map((t) => t.data)
+    .firstOrNull;
+
+Future<void> _scrollTo(WidgetTester tester, double offset) async {
+  _position(tester).jumpTo(offset);
   await tester.pump();
 }
 
 void main() {
-  testWidgets('pill appears only when scrolled up', (tester) async {
+  testWidgets('the button shows once the list is half a screen up, without '
+      'any arrival', (tester) async {
     final semantics = tester.ensureSemantics();
-    final messages = await _pumpChat(tester);
+    await _pumpChat(tester);
+    final screen = _position(tester).viewportDimension;
 
-    // At the bottom the new message is in view: no pill.
-    await _arrive(tester, messages, 'At the bottom');
+    // At the bottom: hidden, not announced.
+    expect(_position(tester).pixels, 0);
+    expect(_opacity(tester), 0);
+    expect(find.semantics.byLabel(_label), findsNothing);
+
+    // Less than half a screen up: still hidden.
+    await _scrollTo(tester, screen * 0.4);
     await tester.pumpAndSettle();
     expect(_opacity(tester), 0);
-    expect(find.semantics.byLabel(_pillLabel), findsNothing);
 
-    await _scrollUp(tester);
-    await _arrive(tester, messages, 'While scrolled up');
-    expect(_position(tester).pixels, 800);
-
-    // It slides up and fades in: sample frames until part-way.
+    // More than half: it rises 8 px and fades in.
+    await _scrollTo(tester, screen * 0.6);
     final tops = <double>[];
     double? midOpacity;
     for (var i = 0; i < 30 && midOpacity == null; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      tops.add(_pillTop(tester));
+      tops.add(_top(tester));
       final o = _opacity(tester);
       if (o > 0 && o < 1) midOpacity = o;
     }
-    expect(midOpacity, isNotNull, reason: 'the pill should be fading in');
+    expect(midOpacity, isNotNull, reason: 'the button should be fading in');
 
     await tester.pumpAndSettle();
-    final settled = _pillTop(tester);
+    final settled = _top(tester);
     expect(_opacity(tester), 1);
     expect(tops.first, greaterThan(settled), reason: 'it rises into place');
-    expect(tops.first - settled, lessThanOrEqualTo(16));
-    expect(find.semantics.byLabel(_pillLabel), findsOne);
-    expect(
-      tester.getSemantics(find.text(_pillText)),
-      isSemantics(isButton: true, label: _pillLabel),
+    expect(tops.first - settled, lessThanOrEqualTo(8));
+    expect(_badge(tester), isNull);
+    expect(find.semantics.byLabel(_label), findsOne);
+    // A 48 px tap box at the bottom right of the list.
+    final box = tester.getSize(
+      find.descendant(of: _button, matching: find.byType(GestureDetector)),
     );
+    expect(box, const Size(48, 48));
+    final list = tester.getRect(find.byType(ListView));
+    expect(tester.getCenter(_button).dx, greaterThan(list.center.dx));
     semantics.dispose();
   });
 
-  testWidgets('my own message does not show the pill', (tester) async {
+  testWidgets('messages arriving while scrolled up count on the badge', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
     final messages = await _pumpChat(tester);
-    await _scrollUp(tester);
+
+    // At the bottom the new message is in view: no button, no badge.
+    await _arrive(tester, messages, 'At the bottom');
+    await tester.pumpAndSettle();
+    expect(_opacity(tester), 0);
+    expect(_badge(tester), isNull);
+
+    await _scrollTo(tester, 800);
+    await tester.pumpAndSettle();
+    await _arrive(tester, messages, 'One');
+    await tester.pumpAndSettle();
+    expect(_position(tester).pixels, 800);
+    expect(_badge(tester), '1');
+    await _arrive(tester, messages, 'Two');
+    await tester.pumpAndSettle();
+    expect(_badge(tester), '2');
+    expect(find.semantics.byLabel('$_label, 2 new'), findsOne);
+    semantics.dispose();
+  });
+
+  testWidgets('my own message does not count', (tester) async {
+    final messages = await _pumpChat(tester);
+    await _scrollTo(tester, 800);
     messages.add(
       ChatMessage(
         id: 'm-mine',
         chatRoomId: _chatId,
         sender: _raka,
-        sentAt: DateTime(2026, 12, 10, 11),
+        sentAt: DateTime.parse('2025-11-13T11:00:00+07:00'),
         content: 'Mine',
         isMine: true,
       ),
@@ -178,18 +221,20 @@ void main() {
     ProviderScope.containerOf(tester.element(find.byType(ChatScreen)))
         .invalidate(chatMessagesProvider(_chatId));
     await tester.pumpAndSettle();
-    expect(_opacity(tester), 0);
+    expect(_badge(tester), isNull);
   });
 
-  testWidgets('tap scrolls to bottom and hides', (tester) async {
+  testWidgets('a tap scrolls to the newest message and hides it', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     final messages = await _pumpChat(tester);
-    await _scrollUp(tester);
+    await _scrollTo(tester, 800);
     await _arrive(tester, messages, 'Look at this');
     await tester.pumpAndSettle();
     expect(_opacity(tester), 1);
 
-    await tester.tap(find.text(_pillText));
+    await tester.tap(_button);
     await tester.pump();
 
     // It scrolls there (not a jump: 800 px is under 2000).
@@ -204,14 +249,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(_position(tester).pixels, 0);
     expect(_opacity(tester), 0);
-    expect(find.semantics.byLabel(_pillLabel), findsNothing);
+    expect(_badge(tester), isNull);
+    expect(find.semantics.byLabel(RegExp(_label)), findsNothing);
     expect(find.text('Look at this'), findsOneWidget);
     semantics.dispose();
   });
 
-  testWidgets('manual scroll to bottom hides', (tester) async {
+  testWidgets('scrolling back to the bottom by hand hides it', (tester) async {
     final messages = await _pumpChat(tester);
-    await _scrollUp(tester);
+    await _scrollTo(tester, 800);
     await _arrive(tester, messages, 'Hello');
     await tester.pumpAndSettle();
     expect(_opacity(tester), 1);
@@ -221,31 +267,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(_position(tester).pixels, lessThanOrEqualTo(200));
     expect(_opacity(tester), 0);
+    expect(_badge(tester), isNull);
 
     // Hidden, it takes no taps.
     final before = _position(tester).pixels;
-    await tester.tap(find.text(_pillText), warnIfMissed: false);
+    await tester.tap(_button, warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(_position(tester).pixels, before);
   });
 
-  testWidgets('reduced motion: no slide, visible at once', (tester) async {
+  testWidgets('reduced motion: no rise, visible at once; the tap jumps', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
-    final messages = await _pumpChat(tester, reduced: true);
-    await _scrollUp(tester);
-    await _arrive(tester, messages, 'Quick');
+    await _pumpChat(tester, reduced: true);
+    await _scrollTo(tester, 800);
 
-    final top = _pillTop(tester);
-    // Reduced motion keeps a fade of at most 100 ms (no slide).
+    final top = _top(tester);
+    // Reduced motion keeps a fade of at most 100 ms (no rise).
     await tester.pump(const Duration(milliseconds: 100));
     expect(_opacity(tester), 1);
-    expect(find.semantics.byLabel(_pillLabel), findsOne);
+    expect(find.semantics.byLabel(_label), findsOne);
 
     await tester.pumpAndSettle();
-    expect(_pillTop(tester), top);
+    expect(_top(tester), top);
 
-    // The tap jumps.
-    await tester.tap(find.text(_pillText));
+    await tester.tap(_button);
     await tester.pump();
     expect(_position(tester).pixels, 0);
     semantics.dispose();

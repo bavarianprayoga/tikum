@@ -823,9 +823,9 @@ final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
     );
   }
 
+  // Unsent messages stay, shown as "This message was unsent" (as WhatsApp).
   return [
-    for (final m in messages)
-      if (!m.isUnsent) m.isMine ? withStatus(m) : m,
+    for (final m in messages) m.isMine && !m.isUnsent ? withStatus(m) : m,
   ];
 });
 
@@ -980,7 +980,7 @@ final chatActionsProvider = Provider<ChatActions>((ref) => ChatActions(ref));
 enum OutgoingStatus { sending, sent, failed }
 
 /// A message written on this device that the chat's messages don't have
-/// yet. It shows after them, as "Sending…", "✓ Sent" or "Not sent".
+/// yet. It shows after them, with a clock, a ✓ or an alert.
 class OutgoingMessage {
   OutgoingMessage({
     required this.id,
@@ -1022,9 +1022,10 @@ class OutgoingMessage {
 
   bool get isFailed => status == OutgoingStatus.failed;
 
+  /// What its status icon announces.
   String get statusLabel => switch (status) {
-    OutgoingStatus.sending => 'Sending…',
-    OutgoingStatus.sent => '✓ Sent',
+    OutgoingStatus.sending => 'Sending',
+    OutgoingStatus.sent => 'Sent',
     OutgoingStatus.failed => 'Not sent',
   };
 

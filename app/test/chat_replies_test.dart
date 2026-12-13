@@ -10,6 +10,7 @@ import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/core/widgets/labels.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
+import 'package:tikum/features/chats/message_info_screen.dart';
 
 import 'test_app.dart';
 
@@ -48,11 +49,15 @@ final _sendButton = find.byWidgetPredicate(
 );
 
 Finder _inPicker(String emoji) => find.descendant(
-  of: find.byType(TikumReactionPicker),
+  of: find.byType(TikumReactionBar),
   matching: find.text(emoji),
 );
 
-Finder get _pills => find.byType(TikumReactionPills);
+Finder get _chip => find.byType(TikumReactionChip);
+
+/// The reply bar above the field, quoting [name] ("You" or a first name).
+Finder _replyBar(String name) =>
+    find.descendant(of: find.byType(TikumComposer), matching: find.text(name));
 
 const _tikaAsks = 'Coming to the Morning Run on Sunday?';
 const _mine = 'Glad you came! See you next time.';
@@ -64,14 +69,15 @@ void main() {
 
     await tester.drag(find.text(_tikaAsks), const Offset(90, 0));
     await tester.pumpAndSettle();
-    expect(find.text('Replying to Tika'), findsOneWidget);
+    expect(_replyBar('Tika'), findsOneWidget);
+    expect(find.text('Replying to Tika'), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'Yes, see you there!');
     await tester.pump();
     await tester.tap(_sendButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('Replying to Tika'), findsNothing);
+    expect(_replyBar('Tika'), findsNothing);
     // The message, and its quote in the reply.
     expect(find.text(_tikaAsks), findsNWidgets(2));
     final page = asJson(await api.get('/chats/c-dm-tika/messages'));
@@ -79,19 +85,95 @@ void main() {
         .firstWhere((m) => m['content'] == 'Yes, see you there!');
     expect(asJson(reply['reply_to'])['id'], 'm-dm-tika-3');
 
-    // The quote scrolls to the quoted message and tints it.
+    // The quote scrolls to the quoted message, whose bubble pulses.
     await tester.tap(find.bySemanticsLabel('Reply to Tika: $_tikaAsks'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
-    final tinted = tester
-        .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
-        .where((c) {
-          final decoration = c.decoration;
-          return decoration is BoxDecoration && (decoration.color?.a ?? 0) > 0;
-        });
-    expect(tinted, hasLength(1));
+    final pulsing = tester
+        .widgetList<TikumChatBubble>(find.byType(TikumChatBubble))
+        .where((b) => b.highlighted);
+    expect(pulsing, hasLength(1));
+    expect(pulsing.single.text, _tikaAsks);
     await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(
+      tester
+          .widgetList<TikumChatBubble>(find.byType(TikumChatBubble))
+          .where((b) => b.highlighted),
+      isEmpty,
+    );
+  });
+
+  testWidgets('my own message can be swiped to reply too', (tester) async {
+    await _pumpChat(tester, 'c-dm-tika');
+
+    await tester.drag(find.text(_mine), const Offset(90, 0));
+    await tester.pumpAndSettle();
+    expect(_replyBar('You'), findsOneWidget);
+  });
+
+  testWidgets('a swipe whose gesture is cancelled does not reply', (
+    tester,
+  ) async {
+    await _pumpChat(tester, 'c-dm-tika');
+    final start = tester.getTopLeft(find.text(_tikaAsks)).dx;
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text(_tikaAsks)),
+    );
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+    }
+    // Armed: the bubble is past the 56 px trigger.
+    expect(
+      tester.getTopLeft(find.text(_tikaAsks)).dx - start,
+      greaterThanOrEqualTo(56),
+    );
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+
+    expect(_replyBar('Tika'), findsNothing);
+    expect(tester.getTopLeft(find.text(_tikaAsks)).dx, closeTo(start, 0.5));
+  });
+
+  testWidgets('a message already shown keeps its row when another one comes '
+      'in', (tester) async {
+    await _pumpChat(tester, 'c-dm-tika');
+    Future<void> send(String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump();
+      await tester.tap(_sendButton);
+      await tester.pumpAndSettle();
+    }
+
+    // The first one's entrance, by its state.
+    State<StatefulWidget> entranceOf(String text) => tester.state(
+      find
+          .descendant(
+            of: find.ancestor(
+              of: find.text(text),
+              matching: find.byType(TikumMessageEntrance),
+            ),
+            matching: find.byType(TweenAnimationBuilder<double>),
+          )
+          .first,
+    );
+
+    await send('First new one');
+    final first = entranceOf('First new one');
+    await send('Second new one');
+
+    // Not built again as new: same state, so no second entrance.
+    expect(identical(entranceOf('First new one'), first), isTrue);
+  });
+
+  test('the swipe follows the finger, then resists past 56 px', () {
+    expect(TikumSwipeToReply.follow(30), 30);
+    expect(TikumSwipeToReply.follow(56), 56);
+    expect(TikumSwipeToReply.follow(76), closeTo(63, 0.001));
+    expect(TikumSwipeToReply.follow(400), 84);
+    expect(TikumSwipeToReply.follow(-10), 0);
   });
 
   testWidgets('closing the keyboard lets go of the field, so a sheet '
@@ -109,22 +191,27 @@ void main() {
     await tester.pump();
 
     expect(field.focusNode?.hasFocus, isFalse);
-    expect(find.text('Replying to Tika'), findsOneWidget);
+    expect(_replyBar('Tika'), findsOneWidget);
   });
 
-  testWidgets('Reply in the message sheet quotes it; the close button '
-      'drops it', (tester) async {
+  testWidgets('Reply in the focus view quotes it; the close button drops it', (
+    tester,
+  ) async {
     await _pumpChat(tester, 'c-dm-tika');
 
     await tester.longPress(find.text(_tikaAsks));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Reply'));
     await tester.pumpAndSettle();
-    expect(find.text('Replying to Tika'), findsOneWidget);
+    expect(_replyBar('Tika'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Replying to Tika: $_tikaAsks'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.bySemanticsLabel('Cancel reply'));
     await tester.pumpAndSettle();
-    expect(find.text('Replying to Tika'), findsNothing);
+    expect(_replyBar('Tika'), findsNothing);
   });
 
   testWidgets('holding a message reacts; picking the same emoji removes it', (
@@ -138,9 +225,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.descendant(of: _pills, matching: find.text('👍')),
+      find.descendant(of: _chip, matching: find.text('👍')),
       findsOneWidget,
     );
+    // One chip with a 48 px tap box, over the bubble's bottom edge.
+    expect(tester.getSize(_chip).height, 48);
     final page = asJson(await api.get('/chats/c-dm-tika/messages'));
     final asked = asJsonList(page['items'])
         .firstWhere((m) => m['id'] == 'm-dm-tika-3');
@@ -152,22 +241,19 @@ void main() {
     await tester.tap(_inPicker('❤️'));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: _pills, matching: find.text('❤️')),
+      find.descendant(of: _chip, matching: find.text('❤️')),
       findsOneWidget,
     );
-    expect(
-      find.descendant(of: _pills, matching: find.text('👍')),
-      findsNothing,
-    );
+    expect(find.descendant(of: _chip, matching: find.text('👍')), findsNothing);
 
-    // The pills list who reacted; my row removes mine.
-    await tester.tap(_pills);
+    // The chip lists who reacted; my row removes mine.
+    await tester.tap(_chip);
     await tester.pumpAndSettle();
     expect(find.text('Reactions'), findsOneWidget);
     expect(find.text('Tap to remove'), findsOneWidget);
     await tester.tap(find.text('Tap to remove'));
     await tester.pumpAndSettle();
-    expect(_pills, findsNothing);
+    expect(_chip, findsNothing);
   });
 
   testWidgets('Delete for me folds the message away; it stays gone', (
@@ -209,6 +295,13 @@ void main() {
   testWidgets("a group member's avatar offers their profile", (tester) async {
     await _pumpChat(tester, 'c-sunmori');
 
+    // Names sit inside the run's first bubble, in the sender's colour.
+    final named = tester
+        .widgetList<TikumChatBubble>(find.byType(TikumChatBubble))
+        .where((b) => b.senderName == 'Bima');
+    expect(named, isNotEmpty);
+    expect(named.every((b) => b.first && b.showAvatar), isTrue);
+
     await tester.tap(find.bySemanticsLabel("Bima's profile").last);
     await tester.pumpAndSettle();
     expect(find.text('View profile'), findsOneWidget);
@@ -219,16 +312,19 @@ void main() {
     expect(find.text('User page u-bima'), findsOneWidget);
   });
 
-  testWidgets('in a direct chat the avatar and the header open the profile', (
-    tester,
-  ) async {
+  testWidgets('a direct chat has no avatars by the bubbles; the header opens '
+      'the profile', (tester) async {
     await _pumpChat(tester, 'c-dm-tika');
 
-    await tester.tap(find.bySemanticsLabel("Tika's profile").first);
-    await tester.pumpAndSettle();
-    expect(find.text('User page u-tika'), findsOneWidget);
+    expect(find.bySemanticsLabel("Tika's profile"), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(TikumChatBubble),
+        matching: find.byType(TikumAvatar),
+      ),
+      findsNothing,
+    );
 
-    await _pumpChat(tester, 'c-dm-tika');
     await tester.tap(
       find.descendant(
         of: find.byType(TikumChatHeader),
@@ -249,23 +345,42 @@ void main() {
     expect(find.text('You'), findsOneWidget);
   });
 
-  testWidgets('my messages in a group say how many read them; Message info '
-      'names them', (tester) async {
+  testWidgets("my messages in a group say how many read them; Message info "
+      "lists who has and who hasn't", (tester) async {
     await _pumpChat(tester, 'c-sunmori');
     const puncak = "Let's do Puncak, the weather looks good.";
 
-    // m-sunmori-7: Bima and Sari have read up to it.
-    expect(find.text('✓✓ Read by 2'), findsOneWidget);
+    // m-sunmori-7: Bima and Sari have read up to it; the message says so.
+    expect(find.bySemanticsLabel(RegExp(r', Read by 2$')), findsOneWidget);
+    expect(find.text('✓✓ Read by 2'), findsNothing);
 
     await tester.longPress(find.text(puncak));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Message info'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Read by'), findsOneWidget);
-    expect(find.text('Not read yet'), findsOneWidget);
-    expect(find.textContaining('Bima'), findsWidgets);
-    expect(find.textContaining('Sari'), findsWidgets);
+    final page = find.byType(MessageInfoScreen);
+    expect(page, findsOneWidget);
+    Finder onPage(Finder f) => find.descendant(of: page, matching: f);
+    // The message itself on top, then Read by, Not read yet and Sent.
+    expect(
+      onPage(find.widgetWithText(TikumChatBubble, puncak)),
+      findsOneWidget,
+    );
+    expect(onPage(find.text('Read by')), findsOneWidget);
+    expect(onPage(find.text('Not read yet')), findsOneWidget);
+    expect(onPage(find.text('Sent')), findsOneWidget);
+    final readBy = tester.getTopLeft(onPage(find.text('Read by'))).dy;
+    final notYet = tester.getTopLeft(onPage(find.text('Not read yet'))).dy;
+    for (final name in ['Bima', 'Sari']) {
+      final y = tester.getTopLeft(onPage(find.textContaining(name)).first).dy;
+      expect(y, greaterThan(readBy));
+      expect(y, lessThan(notYet));
+    }
+    expect(
+      tester.getTopLeft(onPage(find.text('Sent'))).dy,
+      greaterThan(notYet),
+    );
   });
 
   test('the sample backend quotes replies and groups reactions', () async {

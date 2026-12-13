@@ -141,6 +141,11 @@ Future<void> _tapSend(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Bubbles still on their way.
+final _pending = find.byWidgetPredicate(
+  (w) => w is TikumChatBubble && w.status == TikumMessageStatus.pending,
+);
+
 void main() {
   testWidgets('progress bar appears and tracks the fraction', (tester) async {
     final uploader = await _pumpChat(tester);
@@ -182,12 +187,12 @@ void main() {
     );
     await tester.pump();
     await _tapSend(tester);
-    expect(find.text('Sending…'), findsNWidgets(2));
+    expect(_pending, findsNWidgets(2));
     expect(uploader.uploads, 1);
 
     hold.complete();
     await tester.pumpAndSettle();
-    expect(find.text('Sending…'), findsNothing);
+    expect(_pending, findsNothing);
     expect(uploader.uploads, 1);
   });
 

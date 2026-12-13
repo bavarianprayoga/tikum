@@ -114,7 +114,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hello'), findsOneWidget);
-    expect(find.text('✓ Sent'), findsWidgets);
+    // The ✓ inside the bubble announces "Sent".
+    expect(find.bySemanticsLabel(RegExp(r'\bSent$')), findsWidgets);
   });
 
   testWidgets("Message requests shows Andre's request and Delete removes it", (

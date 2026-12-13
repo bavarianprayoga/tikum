@@ -17,6 +17,8 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
     required this.borderStrong,
     required this.alertSubtle,
     required this.accentOnInk,
+    required this.accentText,
+    required this.alertText,
   });
 
   /// Dark mode (the default).
@@ -32,6 +34,8 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
     borderStrong: Color(0xFF55534E),
     alertSubtle: Color(0xFF3A1D20),
     accentOnInk: Color(0xFF613DC1),
+    accentText: Color(0xFFA98CF0),
+    alertText: Color(0xFFF26B7A),
   );
 
   /// Light mode.
@@ -47,6 +51,8 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
     borderStrong: Color(0xFFBDB9AD),
     alertSubtle: Color(0xFFFBE4E6),
     accentOnInk: Color(0xFFB7A3F0),
+    accentText: Color(0xFF613DC1),
+    alertText: Color(0xFFC21F35),
   );
 
   final Color canvas;
@@ -66,6 +72,13 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
   /// dark mode (cream fill), a light purple in light mode (dark fill).
   final Color accentOnInk;
 
+  /// Accent text and links on the canvas or a surface (the accent is too
+  /// dark to read on the dark canvas).
+  final Color accentText;
+
+  /// Alert text and icons on the canvas or a surface.
+  final Color alertText;
+
   @override
   TikumPalette copyWith({
     Color? canvas,
@@ -79,6 +92,8 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
     Color? borderStrong,
     Color? alertSubtle,
     Color? accentOnInk,
+    Color? accentText,
+    Color? alertText,
   }) => TikumPalette(
     canvas: canvas ?? this.canvas,
     surface: surface ?? this.surface,
@@ -91,6 +106,8 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
     borderStrong: borderStrong ?? this.borderStrong,
     alertSubtle: alertSubtle ?? this.alertSubtle,
     accentOnInk: accentOnInk ?? this.accentOnInk,
+    accentText: accentText ?? this.accentText,
+    alertText: alertText ?? this.alertText,
   );
 
   @override
@@ -108,6 +125,8 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
       borderStrong: Color.lerp(borderStrong, other.borderStrong, t)!,
       alertSubtle: Color.lerp(alertSubtle, other.alertSubtle, t)!,
       accentOnInk: Color.lerp(accentOnInk, other.accentOnInk, t)!,
+      accentText: Color.lerp(accentText, other.accentText, t)!,
+      alertText: Color.lerp(alertText, other.alertText, t)!,
     );
   }
 }
@@ -129,6 +148,10 @@ abstract final class TikumColors {
   /// Switch on.
   static const success = Color(0xFF2F855A);
   static const scrim = Color(0x99000000); // black 60%
+
+  /// Read ✓✓ on my (accent) chat bubbles: the Entertainment hue lightened,
+  /// about 4.7:1 on the accent.
+  static const readTick = Color(0xFFF0CF73);
 
   static const _sports = Color(0xFF6D9E88);
   static const _games = Color(0xFF9366AB);

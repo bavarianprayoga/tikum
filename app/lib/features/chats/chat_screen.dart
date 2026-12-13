@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/rendering.dart'
+    show CustomSemanticsAction, RenderAbstractViewport;
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +21,7 @@ import '../../core/models/models.dart'
         NewAttachment,
         ProfileSummary,
         Session,
+        mediaSummary,
         reactionEmojis;
 import '../../core/api/chat_live.dart';
 import '../../core/api/media_uploader.dart';
@@ -34,6 +38,7 @@ import '../../core/widgets/rows.dart' show TikumUserRow;
 import '../participants/participant_avatars.dart';
 import '../users/report_sheet.dart';
 import 'chat_navigation.dart';
+import 'message_info_screen.dart';
 import 'session_link_preview.dart';
 
 const _white = Color(0xFFFFFFFF);
@@ -130,6 +135,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Undo toast, as for [_unsending].
   final Set<String> _deleting = {};
 
+  /// Unsent messages deleted for me whose hide request is on its way: they
+  /// stay folded although the list still has them unsent.
+  final Set<String> _hiding = {};
+
   /// Messages unsent or deleted for me on screen, folded away until the
   /// reloaded list drops them; Undo or a failed request opens them back
   /// (motion #26).
@@ -138,18 +147,47 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// [_hidden] messages whose fold has finished; only an empty box is left.
   final Set<String> _folded = {};
 
-  /// A message from someone else arrived while the list was scrolled up:
-  /// the "New messages ↓" pill shows (motion #24).
-  final ValueNotifier<bool> _newMessages = ValueNotifier(false);
+  /// The list is more than half a screen up from the newest message: the
+  /// jump-to-latest button shows.
+  final ValueNotifier<bool> _scrolledUp = ValueNotifier(false);
+
+  /// Messages from others that arrived while the list was scrolled up: the
+  /// jump button's badge (motion #24).
+  final ValueNotifier<int> _arrivals = ValueNotifier(0);
 
   /// Within this distance of the newest message the list counts as at the
-  /// bottom: arrivals don't show the pill, and scrolling here hides it.
+  /// bottom: arrivals don't count, and scrolling here clears the badge.
   static const _nearBottom = 200.0;
 
-  /// Farther than this, the pill jumps to the newest message.
+  /// Farther than this, the jump button jumps to the newest message.
   static const _jumpDistance = 2000.0;
 
-  static const _pillKey = ValueKey('chat-new-messages-pill');
+  /// The list's own key, to find where its top is.
+  final GlobalKey _listKey = GlobalKey();
+
+  /// The day of each message on screen, for the floating day chip.
+  final Map<String, String> _dayOf = {};
+
+  /// The day of the topmost message in view, floated at the top of the
+  /// list while it is scrolled by hand.
+  final ValueNotifier<String?> _floatingDay = ValueNotifier(null);
+  final ValueNotifier<bool> _scrolling = ValueNotifier(false);
+  Timer? _scrollIdle;
+
+  /// My `last_read_at` as the chat opened, read before marking it read;
+  /// [_lastReadKnown] once it has been read (it may be null).
+  DateTime? _openedLastRead;
+  bool _lastReadKnown = false;
+
+  /// The unread divider, worked out once when the chat opened: before
+  /// [_unreadId], counting [_unreadCount] messages. It stays until the
+  /// chat is opened again.
+  bool _unreadDone = false;
+  String? _unreadId;
+  int _unreadCount = 0;
+
+  /// The divider's key in [_anchors].
+  static const _unreadAnchor = '\u0000unread';
 
   /// Removes the Realtime channel of this chat (null on sample data).
   void Function()? _unwatch;
@@ -172,9 +210,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// reply scrolls to its message ([_jumpTo]).
   final Map<String, BuildContext> _anchors = {};
 
-  /// The message a quote jumped to, tinted for a moment.
+  /// The message a quote jumped to, pulsing for a moment.
   String? _highlighted;
   Timer? _highlightTimer;
+
+  /// The message held in the focus view: its row is hidden meanwhile (the
+  /// view draws it again).
+  String? _focusedId;
+
+  /// Messages an emoji is flying to: their reaction chip waits unseen.
+  final Set<String> _flying = {};
+
+  /// Messages whose reaction chip pops in this frame.
+  final Set<String> _popping = {};
 
   @override
   void initState() {
@@ -184,23 +232,41 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _uploader = ref.read(mediaUploaderProvider);
     _actions = ref.read(chatActionsProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _markRead();
-      // realtime.md § Handling events: a message (or a resubscribe, which
-      // replays nothing) marks the room read and reloads it; a reaction, pin
-      // or someone's read only reloads it.
-      _unwatch = ref
-          .read(chatLiveProvider)
-          ?.watch(
-            widget.chatId,
-            onMessage: () {
-              if (mounted) _markRead();
-            },
-            onRoomChange: () {
-              if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
-            },
-          );
+      if (mounted) _open();
     });
+  }
+
+  /// Reads my last read position for the unread divider, then marks the
+  /// chat read.
+  Future<void> _open() async {
+    try {
+      final room = await ref.read(chatProvider(widget.chatId).future);
+      // Opened straight from a push or link, Me may still be loading.
+      final meId = room.meId ?? (await ref.read(meProvider.future)).id;
+      _openedLastRead = room.memberRows
+          .where((m) => m.user.id == meId)
+          .firstOrNull
+          ?.lastReadAt;
+    } on Object catch (_) {
+      // No divider; the screen shows the error.
+    }
+    if (!mounted) return;
+    setState(() => _lastReadKnown = true);
+    _markRead();
+    // realtime.md § Handling events: a message (or a resubscribe, which
+    // replays nothing) marks the room read and reloads it; a reaction, pin
+    // or someone's read only reloads it.
+    _unwatch = ref
+        .read(chatLiveProvider)
+        ?.watch(
+          widget.chatId,
+          onMessage: () {
+            if (mounted) _markRead();
+          },
+          onRoomChange: () {
+            if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
+          },
+        );
   }
 
   /// The keyboard's height at the last metrics change.
@@ -235,13 +301,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     _deleting.clear();
     _highlightTimer?.cancel();
+    _scrollIdle?.cancel();
     _focus.dispose();
     // Compressed videos still in the tray aren't needed any more. Sent ones
     // belong to the outbox, which deletes them once they're sent.
     _devicePicked.forEach(_discard);
     _text.dispose();
     _scroll.dispose();
-    _newMessages.dispose();
+    _scrolledUp.dispose();
+    _arrivals.dispose();
+    _floatingDay.dispose();
+    _scrolling.dispose();
     super.dispose();
   }
 
@@ -254,9 +324,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// Scrolls to the newest message (long, enter); jumps when it is more
-  /// than [_jumpDistance] away or under reduced motion. Hides the pill.
+  /// than [_jumpDistance] away or under reduced motion. Clears the badge.
   void _toLatest() {
-    _newMessages.value = false;
+    _arrivals.value = 0;
     if (!_scroll.hasClients) return;
     // The list is reversed: offset 0 is the newest message.
     final duration = TikumMotion.of(context, TikumMotion.long);
@@ -267,17 +337,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  /// Reaching the bottom by hand hides the pill.
+  /// Half a screen up shows the jump button; reaching the bottom by hand
+  /// clears its badge.
   void _onScroll() {
-    if (_newMessages.value &&
-        _scroll.hasClients &&
-        _scroll.offset <= _nearBottom) {
-      _newMessages.value = false;
-    }
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    _scrolledUp.value = position.pixels > position.viewportDimension / 2;
+    if (position.pixels <= _nearBottom) _arrivals.value = 0;
   }
 
-  /// Shows the pill when [next] brings someone else's newest message while
-  /// the list is scrolled up.
+  /// Counts the messages from others that [next] brings while the list is
+  /// scrolled up.
   void _onMessages(
     AsyncValue<List<ChatMessage>>? previous,
     AsyncValue<List<ChatMessage>> next,
@@ -285,11 +355,53 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final before = previous?.value;
     final after = next.value;
     if (before == null || after == null || after.isEmpty) return;
-    final newest = after.last;
-    if (newest.isMine || before.any((m) => m.id == newest.id)) return;
-    if (_scroll.hasClients && _scroll.offset > _nearBottom) {
-      _newMessages.value = true;
+    final known = {for (final m in before) m.id};
+    final arrived = after
+        .where((m) => !m.isMine && !m.isSystem && !known.contains(m.id))
+        .length;
+    if (arrived > 0 && _scroll.hasClients && _scroll.offset > _nearBottom) {
+      _arrivals.value += arrived;
     }
+  }
+
+  /// A drag shows the day of the topmost message over the list; it fades
+  /// out 1.2 s after the scrolling stops.
+  bool _onScrollNotification(ScrollNotification n) {
+    if (n.depth != 0) return false;
+    if (n is ScrollStartNotification && n.dragDetails != null) {
+      _scrollIdle?.cancel();
+      _updateFloatingDay();
+      _scrolling.value = true;
+    } else if (n is ScrollUpdateNotification && _scrolling.value) {
+      _scrollIdle?.cancel();
+      _updateFloatingDay();
+    } else if (n is ScrollEndNotification && _scrolling.value) {
+      _scrollIdle?.cancel();
+      _scrollIdle = Timer(const Duration(milliseconds: 1200), () {
+        if (mounted) _scrolling.value = false;
+      });
+    }
+    return false;
+  }
+
+  /// The day of the topmost message row in view.
+  void _updateFloatingDay() {
+    final list = _listKey.currentContext?.findRenderObject();
+    if (list is! RenderBox || !list.hasSize) return;
+    final top = list.localToGlobal(Offset.zero).dy;
+    String? day;
+    var highest = double.infinity;
+    for (final MapEntry(:key, :value) in _anchors.entries) {
+      final label = _dayOf[key];
+      if (label == null || !value.mounted) continue;
+      final box = value.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      final y = box.localToGlobal(Offset.zero).dy;
+      if (y + box.size.height <= top || y >= highest) continue;
+      highest = y;
+      day = label;
+    }
+    if (day != null) _floatingDay.value = day;
   }
 
   /// The message shows at once as "Sending…" and the composer is free for
@@ -302,6 +414,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       showTikumToast(context, tooManyAttachmentsMessage);
       return;
     }
+    // Like WhatsApp, sending jumps straight to the newest message, so the
+    // new bubble is built in this frame even when the chat was scrolled up
+    // (it opens at the unread divider).
+    if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
     ref
         .read(chatOutboxProvider(widget.chatId).notifier)
         .send(text, List.of(_picked), List.of(_devicePicked), _replyTo);
@@ -483,7 +599,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     // Timed out, swiped away or replaced by another toast. The bubble stays
-    // folded until the reloaded list leaves it out.
+    // folded until the reloaded list has it unsent, then shows that line.
     _actions.unsend(widget.chatId, m.id).catchError((Object e) {
       if (!mounted) return;
       setState(() => _reveal(m.id));
@@ -514,11 +630,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (mounted) setState(() => _reveal(m.id));
       return;
     }
-    _actions.hide(widget.chatId, m.id).catchError((Object e) {
+    unawaited(_hide(m.id));
+  }
+
+  /// Sends the hide request for [id]. Until it is through and the list
+  /// reloaded, an unsent message stays folded ([_hiding]); a failure opens
+  /// it back.
+  Future<void> _hide(String id) async {
+    _hiding.add(id);
+    try {
+      try {
+        await _actions.hide(widget.chatId, id);
+      } on Object catch (e) {
+        if (!mounted) return;
+        setState(() => _reveal(id));
+        if (e is TikumApiException) showTikumToast(context, e.message);
+        return;
+      }
       if (!mounted) return;
-      setState(() => _reveal(m.id));
-      if (e is TikumApiException) showTikumToast(context, e.message);
-    });
+      // The reloaded list leaves it out.
+      await ref
+          .read(chatMessagesProvider(widget.chatId).future)
+          .catchError((Object _) => const <ChatMessage>[]);
+    } finally {
+      _hiding.remove(id);
+    }
   }
 
   /// Sets ([emoji]) or removes (null) my reaction. It shows at once and
@@ -579,16 +715,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   String _nameOf(ProfileSummary p, String meId) =>
       p.id == meId ? 'You' : p.firstName;
 
+  /// [p]'s name colour in a quote: accent text for me, else their avatar
+  /// colour.
+  Color _colorOf(ProfileSummary p, String meId) =>
+      p.id == meId ? context.colors.accentText : avatarColorFor(p.id);
+
   /// [q] for a bubble ([jump]: tapping it shows the quoted message) or the
   /// composer.
   TikumQuote _quote(MessageQuote q, String meId, {bool jump = true}) =>
       TikumQuote(
         name: _nameOf(q.sender, meId),
         text: q.text,
+        color: _colorOf(q.sender, meId),
         onTap: jump && q.unsentAt == null ? () => _jumpTo(q.id) : null,
       );
 
-  /// Scrolls to the message [id] and tints it for a moment. Rows are built
+  /// Scrolls to the message [id] and pulses its bubble. Rows are built
   /// only as they scroll in, so the list moves up a screen at a time until
   /// the row is built.
   Future<void> _jumpTo(String id) async {
@@ -630,6 +772,89 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     setState(() => _highlighted = id);
     _highlightTimer = Timer(const Duration(milliseconds: 1200), () {
       if (mounted) setState(() => _highlighted = null);
+    });
+  }
+
+  /// Keeps the divider 8 px under the top for the first second: rows below
+  /// it can still grow as they load (an invite link's ticket stub), which
+  /// would push it out of view. Stops as soon as the user scrolls.
+  Future<void> _holdUnread() async {
+    // Growth below the divider doesn't change the offset of a reversed
+    // list; any other change means something else scrolled it.
+    var expected = _scroll.position.pixels;
+    for (var i = 0; i < 60 && mounted; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      if (position.isScrollingNotifier.value ||
+          (position.pixels - expected).abs() > 1) {
+        return;
+      }
+      final anchor = _anchors[_unreadAnchor];
+      final box = anchor != null && anchor.mounted
+          ? anchor.findRenderObject()
+          : null;
+      final viewport = box == null ? null : RenderAbstractViewport.maybeOf(box);
+      if (box == null || viewport == null) return;
+      final atTop = math.min(
+        viewport.getOffsetToReveal(box, 1).offset + 8,
+        position.maxScrollExtent,
+      );
+      if ((position.pixels - atTop).abs() > 1) position.jumpTo(atTop);
+      expected = position.pixels;
+    }
+  }
+
+  /// Opens the list with the unread divider in view, 8 px under the top of
+  /// the list (the bottom stays put when it is in view already). Rows are
+  /// built only as they scroll in, so the list moves up a screen at a time
+  /// until the divider is built.
+  Future<void> _revealUnread() async {
+    for (var i = 0; i < 100 && mounted; i++) {
+      if (!_scroll.hasClients) return;
+      final position = _scroll.position;
+      final anchor = _anchors[_unreadAnchor];
+      final box = anchor != null && anchor.mounted
+          ? anchor.findRenderObject()
+          : null;
+      if (box != null) {
+        final viewport = RenderAbstractViewport.maybeOf(box);
+        if (viewport == null) return;
+        // Reversed: a larger offset moves the divider down the screen.
+        final atTop = viewport.getOffsetToReveal(box, 1).offset + 8;
+        if (position.pixels < atTop) {
+          position.jumpTo(math.min(atTop, position.maxScrollExtent));
+          await _holdUnread();
+        }
+        return;
+      }
+      if (position.pixels >= position.maxScrollExtent) return;
+      position.jumpTo(
+        math.min(
+          position.maxScrollExtent,
+          position.pixels + position.viewportDimension * 0.8,
+        ),
+      );
+      await WidgetsBinding.instance.endOfFrame;
+    }
+  }
+
+  /// Works out the unread divider once, when my last read and the messages
+  /// are both known: before the first message from someone else after it.
+  void _placeUnread(List<ChatMessage> messages) {
+    if (_unreadDone || !_lastReadKnown) return;
+    _unreadDone = true;
+    final since = _openedLastRead;
+    if (since == null) return;
+    final unread = [
+      for (final m in messages)
+        if (!m.isMine && !m.isSystem && m.sentAt.isAfter(since)) m,
+    ];
+    if (unread.isEmpty) return;
+    _unreadId = unread.first.id;
+    _unreadCount = unread.length;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _revealUnread();
     });
   }
 
@@ -703,14 +928,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ),
   );
 
-  Widget _sheetLabel(BuildContext context, String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-    child: Text(
-      text,
-      style: TikumText.body13Medium.copyWith(color: context.colors.inkMuted),
-    ),
-  );
-
   /// Members of a group or session chat; a tap opens the person's profile.
   void _openMembers(ChatRoom room, String meId) {
     final members = [
@@ -742,32 +959,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  /// Message info (my messages): who has read it, and who hasn't yet.
-  void _openInfo(ChatRoom room, ChatMessage m, String meId) {
-    final readers = room.readersOf(m.sentAt, meId);
-    final unread = [
-      for (final p in room.othersThan(meId))
-        if (!readers.any((r) => r.id == p.id)) p,
-    ];
-    showTikumSheet<void>(
-      context,
-      builder: (sheetContext) => TikumSheet(
-        title: 'Message info',
-        subtitle: 'Sent ${dayTimeLabel(m.sentAt)}',
-        children: [
-          _sheetLabel(sheetContext, 'Read by'),
-          if (readers.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-              child: Text('No one yet', style: TikumText.body14),
-            )
-          else
-            _people([for (final p in readers) _personRow(p, meId)]),
-          if (unread.isNotEmpty) ...[
-            _sheetLabel(sheetContext, 'Not read yet'),
-            _people([for (final p in unread) _personRow(p, meId)]),
-          ],
-        ],
+  /// Message info (my messages): a page with the message, who has read it
+  /// and when it was sent.
+  void _openInfo(ChatMessage m) {
+    Navigator.of(context).push(
+      messageInfoRoute(
+        context,
+        MessageInfoScreen(
+          chatId: widget.chatId,
+          messageId: m.id,
+          bubble: (room, message, meId) => _bubbleFor(
+            room,
+            message,
+            meId,
+            first: true,
+            last: true,
+            live: false,
+          ),
+        ),
       ),
     );
   }
@@ -801,132 +1010,304 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  /// Long press on a message: the reactions, then Reply, Copy text,
-  /// Message info (mine), Unsend (mine), Delete for me and Report (others').
-  void _openMessageSheet(ChatRoom room, ChatMessage m, String meId) {
-    final canWrite = !room.isReadOnly && m.canQuote;
-    final canUnsend = m.isMine && !room.isReadOnly;
-    final mine = _reactionOf(m, meId);
-    showTikumSheet<void>(
+  // ------------------------------------------------------------ focus view
+
+  /// The focus view is waiting for the keyboard to close.
+  bool _opening = false;
+
+  /// Lets go of the composer and waits until the keyboard is down (its
+  /// inset is 0) and the list has laid out once more; at most ~300 ms.
+  Future<void> _closeKeyboard() async {
+    _focus.unfocus();
+    bool down() => View.of(context).viewInsets.bottom == 0;
+    if (down()) return;
+    final clock = Stopwatch()..start();
+    for (var i = 0; i < 30 && clock.elapsedMilliseconds < 300; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      if (down()) {
+        await WidgetsBinding.instance.endOfFrame;
+        return;
+      }
+    }
+  }
+
+  /// The row of [id] on screen, in global coordinates.
+  Rect? _rowRect(String id) {
+    final anchor = _anchors[id];
+    final box = anchor != null && anchor.mounted
+        ? anchor.findRenderObject()
+        : null;
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  /// Holds [id]'s row in the focus view ([showTikumMessageFocus]): the row
+  /// is hidden while the view draws it again; the chosen row's action runs
+  /// once the view has closed.
+  Future<void> _openFocus({
+    required String id,
+    required bool isMe,
+    double leadingInset = 0,
+    required Widget Function(double lift) bubble,
+    List<String> emojis = const [],
+    String? selected,
+    void Function(String emoji, Rect from)? onReact,
+    required List<TikumFocusAction> actions,
+    List<TikumFocusAction> destructive = const [],
+  }) async {
+    if (_focusedId != null || _opening) return;
+    if (_focus.hasFocus) {
+      // The keyboard closes first: the list moves as it goes, so the row
+      // is measured once it has settled.
+      _opening = true;
+      try {
+        await _closeKeyboard();
+      } finally {
+        _opening = false;
+      }
+      if (!mounted || _focusedId != null) return;
+    }
+    final rect = _rowRect(id);
+    if (rect == null) return;
+    setState(() => _focusedId = id);
+    final chosen = await showTikumMessageFocus(
       context,
-      builder: (sheetContext) => TikumSheet(
-        children: [
-          if (canWrite)
-            TikumReactionPicker(
-              emojis: reactionEmojis,
-              selected: mine,
-              onPick: (emoji) {
-                Navigator.of(sheetContext).pop();
-                _react(m, emoji == mine ? null : emoji);
-              },
-            ),
-          if (canWrite)
-            TikumSheetActionRow(
-              icon: TikumIcons.reply,
-              label: 'Reply',
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _startReply(m);
-              },
-            ),
-          if (m.hasText)
-            TikumSheetActionRow(
-              icon: TikumIcons.copy,
-              label: 'Copy text',
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _copy(m.text);
-              },
-            ),
-          if (m.isMine)
-            TikumSheetActionRow(
-              icon: TikumIcons.info,
-              label: 'Message info',
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _openInfo(room, m, meId);
-              },
-            ),
-          if (canUnsend)
-            TikumSheetActionRow(
-              icon: TikumIcons.trash,
-              label: 'Unsend for everyone',
-              tone: TikumTone.alert,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _unsend(m);
-              },
-            ),
-          TikumSheetActionRow(
-            icon: TikumIcons.trash,
-            label: 'Delete for me',
-            tone: TikumTone.alert,
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              _deleteForMe(m);
-            },
-          ),
-          if (!m.isMine)
-            TikumSheetActionRow(
-              icon: TikumIcons.flag,
-              label: 'Report message',
-              tone: TikumTone.alert,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                showReportSheet(
-                  context,
-                  ref,
-                  target: ReportTarget.message(
-                    messageId: m.id,
-                    senderId: m.sender.id,
-                    name: m.sender.firstName,
-                  ),
-                );
-              },
-            ),
-        ],
+      rect: rect,
+      isMe: isMe,
+      leadingInset: leadingInset,
+      bubble: bubble,
+      emojis: emojis,
+      selected: selected,
+      onReact: onReact,
+      actions: actions,
+      destructive: destructive,
+    );
+    if (!mounted) return;
+    setState(() => _focusedId = null);
+    chosen?.onSelected();
+  }
+
+  /// Long press on a message: the reactions above it, then Reply, Copy
+  /// text, Message info (mine) and, set apart, Unsend (mine), Delete for me
+  /// and Report (others'). An unsent message offers only Delete for me.
+  void _openMessageFocus(
+    ChatRoom room,
+    ChatMessage m,
+    String meId, {
+    required bool first,
+    required bool last,
+  }) {
+    final unsent = m.isUnsent;
+    final canWrite = !room.isReadOnly && m.canQuote;
+    final canUnsend = m.isMine && !unsent && !room.isReadOnly;
+    // The copy keeps the reactions it was held with while the view closes.
+    final reactions = _reactionCounts(m, meId);
+    // The view shows the message as it was held; an action runs on it as
+    // it is now, and does nothing once it's gone (or unsent, or the room
+    // can't be written to any more, for the actions that write).
+    VoidCallback now(
+      void Function(ChatMessage m) run, {
+      bool unsentOk = false,
+      bool write = false,
+    }) => () {
+      final current = _current(m.id, unsentOk: unsentOk, write: write);
+      if (current != null) run(current);
+    };
+    _openFocus(
+      id: m.id,
+      isMe: m.isMine,
+      leadingInset: _insetOf(room, m),
+      bubble: (lift) => _bubbleFor(
+        room,
+        m,
+        meId,
+        first: first,
+        last: last,
+        live: false,
+        lift: lift,
+        reactions: reactions,
       ),
+      emojis: canWrite ? reactionEmojis : const [],
+      selected: _reactionOf(m, meId),
+      onReact: (emoji, from) {
+        final current = _current(m.id, write: true);
+        if (current != null) _pickReaction(room, current, meId, emoji, from);
+      },
+      // An unsent message only offers Delete for me.
+      actions: [
+        if (canWrite)
+          TikumFocusAction(
+            icon: TikumIcons.reply,
+            label: 'Reply',
+            onSelected: now(_startReply, write: true),
+          ),
+        if (!unsent && m.hasText)
+          TikumFocusAction(
+            icon: TikumIcons.copy,
+            label: 'Copy text',
+            onSelected: now((current) => _copy(current.text)),
+          ),
+        if (m.isMine && !unsent)
+          TikumFocusAction(
+            icon: TikumIcons.info,
+            label: 'Message info',
+            onSelected: now(_openInfo),
+          ),
+      ],
+      destructive: [
+        if (canUnsend)
+          TikumFocusAction(
+            icon: TikumIcons.trash,
+            label: 'Unsend for everyone',
+            alert: true,
+            onSelected: now(_unsend, write: true),
+          ),
+        TikumFocusAction(
+          icon: TikumIcons.trash,
+          label: 'Delete for me',
+          alert: true,
+          onSelected: now(_deleteForMe, unsentOk: true),
+        ),
+        if (!m.isMine && !unsent)
+          TikumFocusAction(
+            icon: TikumIcons.flag,
+            label: 'Report message',
+            alert: true,
+            onSelected: now(
+              (current) => showReportSheet(
+                context,
+                ref,
+                target: ReportTarget.message(
+                  messageId: current.id,
+                  senderId: current.sender.id,
+                  name: current.sender.firstName,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
-  /// A message of this device's outbox: Copy text, plus Send again and
-  /// Delete message once it wasn't sent.
-  void _openOutgoingSheet(OutgoingMessage o) {
-    final outbox = ref.read(chatOutboxProvider(widget.chatId).notifier);
-    showTikumSheet<void>(
+  /// Message [id] as the chat has it now; null once it's gone or folded
+  /// away here, once it's unsent (unless [unsentOk]), or, for an action
+  /// that [write]s, once the room is read-only.
+  ChatMessage? _current(
+    String id, {
+    bool unsentOk = false,
+    bool write = false,
+  }) {
+    if (_hidden.contains(id)) return null;
+    final messages = ref.read(chatMessagesProvider(widget.chatId)).value;
+    final m = messages?.where((x) => x.id == id).firstOrNull;
+    if (m == null || (m.isUnsent && !unsentOk)) return null;
+    final room = ref.read(chatProvider(widget.chatId)).value;
+    if (write && (room == null || room.isReadOnly)) return null;
+    return m;
+  }
+
+  /// Where others' bubbles start in their row: after the avatar column in
+  /// group and session chats.
+  static double _insetOf(ChatRoom room, ChatMessage m) =>
+      !m.isMine && !room.isDirect ? TikumChatBubble.avatarIndent : 0;
+
+  /// An emoji picked in the focus view. My current one removes it;
+  /// another sets it at once and flies from its button to the chip's spot
+  /// on the bubble, where the chip pops in (it fades in under reduced
+  /// motion).
+  void _pickReaction(
+    ChatRoom room,
+    ChatMessage m,
+    String meId,
+    String emoji,
+    Rect from,
+  ) {
+    if (emoji == _reactionOf(m, meId)) {
+      _react(m, null);
+      return;
+    }
+    _react(m, emoji);
+    if (TikumMotion.reduced(context)) {
+      _popChip(m.id);
+      return;
+    }
+    setState(() => _flying.add(m.id));
+    final inset = _insetOf(room, m);
+    flyTikumReaction(
       context,
-      builder: (sheetContext) => TikumSheet(
-        children: [
-          if (o.isFailed)
-            TikumSheetActionRow(
-              icon: TikumIcons.send,
-              label: 'Send again',
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                outbox.retry(o.id);
-              },
-            ),
-          if (o.text.isNotEmpty)
-            TikumSheetActionRow(
-              icon: TikumIcons.copy,
-              label: 'Copy text',
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _copy(o.text);
-              },
-            ),
-          if (o.isFailed)
-            TikumSheetActionRow(
-              icon: TikumIcons.trash,
-              label: 'Delete message',
-              tone: TikumTone.alert,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                outbox.remove(o.id);
-              },
-            ),
-        ],
+      emoji: emoji,
+      from: from.center,
+      to: () => _chipSpot(m.id, mine: m.isMine, inset: inset),
+      onLanded: () {
+        if (!mounted) return;
+        setState(() => _flying.remove(m.id));
+        _popChip(m.id);
+      },
+    );
+  }
+
+  /// Pops [id]'s reaction chip in, with a tick.
+  void _popChip(String id) {
+    HapticFeedback.selectionClick();
+    setState(() => _popping.add(id));
+    // Only the change pops it; later builds leave it be.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _popping.remove(id));
+  }
+
+  /// The middle of the first emoji of [id]'s reaction chip, in global
+  /// coordinates: 8 px (plus the chip's padding) in from the bubble's
+  /// sender side, 5 px under the bubble.
+  Offset? _chipSpot(String id, {required bool mine, required double inset}) {
+    final r = _rowRect(id);
+    if (r == null) return null;
+    final y = r.bottom - TikumChatBubble.reactionOverhang + 5;
+    return Offset(mine ? r.right - 8 - 16 : r.left + inset + 8 + 16, y);
+  }
+
+  /// A message of this device's outbox in the focus view: Copy text, plus
+  /// Send again and Delete message once it wasn't sent. No reactions.
+  void _openOutgoingFocus(
+    OutgoingMessage o,
+    String meId, {
+    required bool first,
+    required bool last,
+  }) {
+    final outbox = ref.read(chatOutboxProvider(widget.chatId).notifier);
+    _openFocus(
+      id: o.id,
+      isMe: true,
+      bubble: (lift) => _outgoingBubble(
+        o,
+        meId,
+        first: first,
+        last: last,
+        live: false,
+        lift: lift,
       ),
+      actions: [
+        if (o.isFailed)
+          TikumFocusAction(
+            icon: TikumIcons.send,
+            label: 'Send again',
+            onSelected: () => outbox.retry(o.id),
+          ),
+        if (o.text.isNotEmpty)
+          TikumFocusAction(
+            icon: TikumIcons.copy,
+            label: 'Copy text',
+            onSelected: () => _copy(o.text),
+          ),
+      ],
+      destructive: [
+        if (o.isFailed)
+          TikumFocusAction(
+            icon: TikumIcons.trash,
+            label: 'Delete message',
+            alert: true,
+            onSelected: () => outbox.remove(o.id),
+          ),
+      ],
     );
   }
 
@@ -1090,7 +1471,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final others = room.othersThan(meId);
       return TikumGroupAvatar(
         size: 36,
-        ringColor: context.colors.canvas,
+        ringColor: context.colors.surface,
         colors: (
           others.isEmpty ? TikumColors.accent : avatarColorFor(others[0].id),
           others.length < 2
@@ -1178,114 +1559,239 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (!opened && mounted) showTikumToast(context, "Couldn't open the link");
   }
 
-  /// The session card under a message with an invite link (the first one
-  /// in [text]).
-  Widget? _linkPreview(String messageId, String text) {
+  /// The ticket stub in a message with an invite link (the first one in
+  /// [text]); [mine] in my bubble.
+  Widget? _linkPreview(String text, {required bool mine}) {
     for (final link in findLinks(text)) {
       final id = inviteLinkSessionId(link.uri);
-      if (id != null) {
-        return SessionLinkPreview(id, heroSurface: 'chat-$messageId');
-      }
+      if (id != null) return SessionLinkPreview(id, mine: mine);
     }
     return null;
   }
 
-  Widget _message(ChatRoom room, ChatMessage m, String meId) {
-    final key = _isNew(m.id) ? null : ValueKey(m.id);
-    final Widget row;
-    if (m.isSystem) {
-      row = TikumSystemMessage(m.text, key: key);
-    } else {
-      final media = [for (final a in m.attachments) _attachmentItem(a)];
-      final quote = m.replyTo;
-      final reactions = _reactionCounts(m, meId);
-      row = TikumSwipeToReply(
-        key: key,
-        onReply: !room.isReadOnly && m.canQuote ? () => _startReply(m) : null,
-        child: TikumChatBubble(
-          isMe: m.isMine,
-          senderName: m.isMine || room.isDirect ? null : m.sender.firstName,
-          text: m.hasText ? m.text : null,
-          time: timeLabel(m.sentAt),
-          status: m.isMine ? m.statusLabel : null,
-          initials: m.sender.initials,
-          avatarColor: avatarColorFor(m.sender.id),
-          media: media,
-          mediaHeroId: m.id,
-          onMediaTap: media.isEmpty
-              ? null
-              : (i) => context.push('/chat/${widget.chatId}/media/${m.id}/$i'),
-          onLongPress: () => _openMessageSheet(room, m, meId),
-          onLinkTap: _openLink,
-          linkPreview: m.hasText ? _linkPreview(m.id, m.text) : null,
-          quote: quote == null ? null : _quote(quote, meId),
-          reactions: reactions,
-          onReactionsTap: reactions.isEmpty
-              ? null
-              : () => _openReactions(room, m, meId),
-          onAvatarTap: m.isMine ? null : () => _openPerson(room, m.sender),
-          avatarLabel: "${m.sender.firstName}'s profile",
-        ),
-      );
-    }
-    return _row(m.id, row);
+  /// Read once another member's `last_read_at` reaches it, else sent.
+  static TikumMessageStatus _statusOf(ChatMessage m) =>
+      m.isRead ? TikumMessageStatus.read : TikumMessageStatus.sent;
+
+  static const _replyAction = CustomSemanticsAction(label: 'Reply');
+  static const _reactAction = CustomSemanticsAction(label: 'React');
+  static const _infoAction = CustomSemanticsAction(label: 'Message info');
+  static const _deleteAction = CustomSemanticsAction(label: 'Delete for me');
+  static const _retryAction = CustomSemanticsAction(label: 'Send again');
+  static const _discardAction = CustomSemanticsAction(label: 'Delete message');
+
+  /// What a screen reader says for a message: "Tika, 19:02, Coming to the
+  /// run?, Reactions 👍 1, Read".
+  static String _messageLabel({
+    required String sender,
+    required String time,
+    required String body,
+    List<TikumReactionCount> reactions = const [],
+    String? status,
+  }) => [
+    sender,
+    time,
+    if (body.isNotEmpty) body,
+    if (reactions.isNotEmpty)
+      'Reactions ${[for (final r in reactions) '${r.emoji} ${r.count}'].join(', ')}',
+    ?status,
+  ].join(', ');
+
+  /// "Photo, caption", "Hi", or the unsent line.
+  static String _bodyOf(
+    List<String> mediaTypes,
+    String text, {
+    bool unsent = false,
+  }) {
+    if (unsent) return 'This message was unsent';
+    return [
+      mediaSummary(mediaTypes),
+      text.trim(),
+    ].where((s) => s.isNotEmpty).join(', ');
   }
 
-  /// "Sending…" at 60% (motion #13) until it's stored. Tapping one that
-  /// wasn't sent opens Send again and Delete message.
-  Widget _outgoingMessage(OutgoingMessage o, String meId) {
-    final open = o.isFailed || o.text.isNotEmpty
-        ? () => _openOutgoingSheet(o)
-        : null;
-    final quote = o.replyTo;
+  Widget _message(ChatRoom room, ChatMessage m, String meId, _Placed p) {
+    if (m.isSystem) {
+      return _row(
+        m.id,
+        TikumSystemMessage(m.text, key: _isNew(m.id) ? null : ValueKey(m.id)),
+        TikumEntrance.other,
+      );
+    }
     return _row(
-      o.id,
-      // Not stored yet: no replies. The stored copy takes over this tree.
-      TikumSwipeToReply(
-        key: _isNew(o.id) ? null : ValueKey(o.id),
-        child: TikumChatBubble(
-          isMe: true,
-          text: o.text.isEmpty ? null : o.text,
-          time: timeLabel(o.writtenAt),
-          status: o.statusLabel,
-          alertStatus: o.isFailed,
-          pending: o.status == OutgoingStatus.sending,
-          media: [
-            for (final a in o.attachments) _pickedItem(a),
-            for (final d in o.device) _deviceItem(d),
-          ],
-          onMediaTap: o.isFailed ? (_) => _openOutgoingSheet(o) : null,
-          onTap: o.isFailed ? open : null,
-          onLongPress: open,
-          onLinkTap: _openLink,
-          linkPreview: _linkPreview(o.id, o.text),
-          quote: quote == null ? null : _quote(quote, meId),
-        ),
-      ),
+      m.id,
+      _bubbleFor(room, m, meId, first: p.first, last: p.last),
+      m.isMine ? TikumEntrance.mine : TikumEntrance.theirs,
     );
   }
 
-  /// [row] in its fold. A new one rises in; its wrapper is keyed by the
-  /// message id, so the outbox's bubble keeps its row when the stored copy
-  /// takes over and doesn't rise again.
-  Widget _row(String id, Widget row) {
+  /// [m]'s bubble. [live] in the list: it opens the focus view, replies,
+  /// reacts and is one node for screen readers. Otherwise it is a
+  /// read-only copy (the focus view, Message info) with [lift] and the
+  /// [reactions] it was held with.
+  TikumChatBubble _bubbleFor(
+    ChatRoom room,
+    ChatMessage m,
+    String meId, {
+    required bool first,
+    required bool last,
+    bool live = true,
+    double lift = 0,
+    List<TikumReactionCount>? reactions,
+  }) {
+    final media = [for (final a in m.attachments) _attachmentItem(a)];
+    final quote = m.replyTo;
+    final counts = reactions ?? _reactionCounts(m, meId);
+    final group = !room.isDirect;
+    final canWrite = !room.isReadOnly && m.canQuote;
+    final status = m.isMine ? _statusOf(m) : null;
+    void open() => _openMessageFocus(room, m, meId, first: first, last: last);
+    return TikumChatBubble(
+      key: live && !_isNew(m.id) ? ValueKey(m.id) : null,
+      isMe: m.isMine,
+      senderName: m.isMine || !group || !first ? null : m.sender.firstName,
+      senderColor: avatarColorFor(m.sender.id),
+      text: m.hasText ? m.text : null,
+      unsent: m.isUnsent,
+      time: timeLabel(m.sentAt),
+      status: status,
+      statusLabel: m.isMine ? m.statusLabel : null,
+      first: first,
+      last: last,
+      showAvatar: group,
+      initials: m.sender.initials,
+      avatarColor: avatarColorFor(m.sender.id),
+      media: media,
+      mediaHeroId: live ? m.id : null,
+      onMediaTap: !live || media.isEmpty
+          ? null
+          : (i) => context.push('/chat/${widget.chatId}/media/${m.id}/$i'),
+      onLongPress: live ? open : null,
+      onReply: live && canWrite ? () => _startReply(m) : null,
+      onLinkTap: _openLink,
+      linkPreview: m.hasText ? _linkPreview(m.text, mine: m.isMine) : null,
+      quote: quote == null ? null : _quote(quote, meId, jump: live),
+      reactions: counts,
+      onReactionsTap: !live || counts.isEmpty
+          ? null
+          : () => _openReactions(room, m, meId),
+      onAvatarTap: !live || m.isMine ? null : () => _openPerson(room, m.sender),
+      avatarLabel: "${m.sender.firstName}'s profile",
+      highlighted: live && m.id == _highlighted,
+      lift: lift,
+      reactionHidden: live && _flying.contains(m.id),
+      reactionPop: live && _popping.contains(m.id),
+      semanticsLabel: !live
+          ? null
+          : _messageLabel(
+              sender: m.isMine ? 'You' : m.sender.firstName,
+              time: timeLabel(m.sentAt),
+              body: _bodyOf(
+                [for (final a in m.attachments) a.mediaType],
+                m.text,
+                unsent: m.isUnsent,
+              ),
+              reactions: counts,
+              status: status == null ? null : m.statusLabel ?? status.label,
+            ),
+      semanticsActions: !live
+          ? null
+          : {
+              if (canWrite) _replyAction: () => _startReply(m),
+              if (canWrite) _reactAction: open,
+              if (m.isMine && !m.isUnsent) _infoAction: () => _openInfo(m),
+              _deleteAction: () => _deleteForMe(m),
+            },
+    );
+  }
+
+  /// At 60% with a clock (motion #13) until it's stored. One that wasn't
+  /// sent has an alert beside it that sends it again; tapping it opens the
+  /// focus view with Send again and Delete message.
+  Widget _outgoingMessage(OutgoingMessage o, String meId, _Placed p) {
+    return _row(
+      o.id,
+      _outgoingBubble(o, meId, first: p.first, last: p.last),
+      TikumEntrance.mine,
+    );
+  }
+
+  /// [o]'s bubble; [live] and [lift] as in [_bubbleFor].
+  TikumChatBubble _outgoingBubble(
+    OutgoingMessage o,
+    String meId, {
+    required bool first,
+    required bool last,
+    bool live = true,
+    double lift = 0,
+  }) {
+    final canOpen = live && (o.isFailed || o.text.isNotEmpty);
+    void open() => _openOutgoingFocus(o, meId, first: first, last: last);
+    void retry() =>
+        ref.read(chatOutboxProvider(widget.chatId).notifier).retry(o.id);
+    void discard() =>
+        ref.read(chatOutboxProvider(widget.chatId).notifier).remove(o.id);
+    final quote = o.replyTo;
+    // Not stored yet: no replies. The stored copy takes over this tree.
+    return TikumChatBubble(
+      key: live && !_isNew(o.id) ? ValueKey(o.id) : null,
+      isMe: true,
+      text: o.text.isEmpty ? null : o.text,
+      time: timeLabel(o.writtenAt),
+      status: switch (o.status) {
+        OutgoingStatus.sending => TikumMessageStatus.pending,
+        OutgoingStatus.sent => TikumMessageStatus.sent,
+        OutgoingStatus.failed => TikumMessageStatus.failed,
+      },
+      statusLabel: o.statusLabel,
+      pending: o.status == OutgoingStatus.sending,
+      first: first,
+      last: last,
+      media: [
+        for (final a in o.attachments) _pickedItem(a),
+        for (final d in o.device) _deviceItem(d),
+      ],
+      onMediaTap: live && o.isFailed ? (_) => open() : null,
+      onTap: canOpen && o.isFailed ? open : null,
+      onLongPress: canOpen ? open : null,
+      onRetry: o.isFailed ? retry : null,
+      onLinkTap: _openLink,
+      linkPreview: _linkPreview(o.text, mine: true),
+      quote: quote == null ? null : _quote(quote, meId, jump: live),
+      lift: lift,
+      semanticsLabel: !live
+          ? null
+          : _messageLabel(
+              sender: 'You',
+              time: timeLabel(o.writtenAt),
+              body: _bodyOf([
+                for (final a in o.attachments) a.isVideo ? 'video' : 'photo',
+                for (final d in o.device) d is PickedVideo ? 'video' : 'photo',
+              ], o.text),
+              status: o.statusLabel,
+            ),
+      semanticsActions: !live || !o.isFailed
+          ? null
+          : {_retryAction: retry, _discardAction: discard},
+    );
+  }
+
+  /// [row] in its fold. A new one comes in ([from]); its wrapper is keyed
+  /// by the message id, so the outbox's bubble keeps its row when the
+  /// stored copy takes over and doesn't come in again. While the focus view
+  /// holds it, it is hidden (the view draws it again).
+  Widget _row(String id, Widget row, TikumEntrance from) {
     row = _ChatAnchor(
       id: id,
       anchors: _anchors,
-      child: AnimatedContainer(
-        duration: TikumMotion.of(context, TikumMotion.medium),
-        curve: TikumMotion.standard,
-        decoration: BoxDecoration(
-          color: TikumColors.accent.withValues(
-            alpha: id == _highlighted ? 0.12 : 0,
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: row,
-      ),
+      child: Opacity(opacity: id == _focusedId ? 0 : 1, child: row),
     );
     if (!_isNew(id)) return _fold(id, ValueKey('fold-$id'), row);
-    return _fold(id, ValueKey(id), TikumStaggeredFadeIn(index: 0, child: row));
+    return _fold(
+      id,
+      ValueKey(id),
+      TikumMessageEntrance(from: from, child: row),
+    );
   }
 
   /// [child] in a fold that closes while it is unsent ([_hidden]). A
@@ -1306,6 +1812,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _hidden.contains(id) && _folded.add(id)) setState(() {});
     });
+  }
+
+  /// Who wrote [item], for runs; null for a system message.
+  static String? _authorOf(Object item) => switch (item) {
+    final ChatMessage m when m.isSystem => null,
+    final ChatMessage m when m.isMine => _me,
+    final ChatMessage m => m.sender.id,
+    OutgoingMessage() => _me,
+    _ => null,
+  };
+
+  static const _me = '\u0000me';
+
+  static String? _idOf(Object item) => switch (item) {
+    final ChatMessage m => m.id,
+    final OutgoingMessage o => o.id,
+    _ => null,
+  };
+
+  /// [b] follows [a] in one run: the same sender, the same day, under 3
+  /// minutes later, and no unread divider between them.
+  bool _joins((DateTime, Object) a, (DateTime, Object) b) {
+    final author = _authorOf(a.$2);
+    if (author == null || author != _authorOf(b.$2)) return false;
+    if (_unreadId != null && _idOf(b.$2) == _unreadId) return false;
+    if (!isSameJakartaDay(a.$1, b.$1)) return false;
+    return b.$1.difference(a.$1).inSeconds.abs() < 180;
   }
 
   Widget _messages(
@@ -1334,92 +1867,109 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       for (final o in outgoing) (o.writtenAt, o),
     ];
     final rows = <Object>[];
+    // Each row's key, so a row keeps its state (entrance, link preview,
+    // swipe, thumbnails) when a new message comes in at index 0.
+    final keys = <String>[];
     for (var i = items.length - 1; i >= 0; i--) {
       final (at, item) = items[i];
-      rows.add(item);
-      if (i == 0 || !isSameJakartaDay(items[i - 1].$1, at)) {
-        rows.add(chatDayLabel(at));
+      final id = _idOf(item)!;
+      final newDay = i == 0 || !isSameJakartaDay(items[i - 1].$1, at);
+      final unread = id == _unreadId;
+      final day = chatDayLabel(at);
+      _dayOf[id] = day;
+      rows.add(
+        _Placed(
+          item,
+          first: i == 0 || !_joins(items[i - 1], items[i]),
+          last: i == items.length - 1 || !_joins(items[i], items[i + 1]),
+          gap: newDay || unread
+              ? 0
+              : _joins(items[i - 1], items[i])
+              ? 2
+              : 10,
+        ),
+      );
+      keys.add(id);
+      if (unread) {
+        rows.add(_Unread(_unreadCount));
+        keys.add('unread');
+      }
+      if (newDay) {
+        rows.add(day);
+        // The day's first message names it: two days can share a label
+        // ("Mon 3 Nov" a year apart).
+        keys.add('day-$id');
       }
     }
-    return ListView.separated(
-      controller: _scroll,
-      reverse: true,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      itemCount: rows.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 12),
-      itemBuilder: (context, index) => switch (rows[index]) {
-        final ChatMessage m => _message(room, m, meId),
-        final OutgoingMessage o => _outgoingMessage(o, meId),
-        final String day => TikumChatDay(day),
-        _ => const SizedBox.shrink(),
-      },
+    final indexOf = {for (var i = 0; i < keys.length; i++) keys[i]: i};
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScrollNotification,
+      child: ListView.builder(
+        key: _listKey,
+        controller: _scroll,
+        reverse: true,
+        padding: const EdgeInsets.fromLTRB(0, 4, 0, 16),
+        itemCount: rows.length,
+        findChildIndexCallback: (key) =>
+            key is ValueKey<String> ? indexOf[key.value] : null,
+        itemBuilder: (context, index) => KeyedSubtree(
+          key: ValueKey(keys[index]),
+          child: switch (rows[index]) {
+            final _Placed p => Padding(
+              padding: EdgeInsets.fromLTRB(12, p.gap, 12, 0),
+              child: switch (p.item) {
+                final ChatMessage m => _message(room, m, meId, p),
+                final OutgoingMessage o => _outgoingMessage(o, meId, p),
+                _ => const SizedBox.shrink(),
+              },
+            ),
+            final _Unread u => _ChatAnchor(
+              id: _unreadAnchor,
+              anchors: _anchors,
+              child: TikumUnreadDivider(u.count),
+            ),
+            final String day => TikumChatDay(day),
+            _ => const SizedBox.shrink(),
+          },
+        ),
+      ),
     );
   }
 
-  /// "New messages ↓" (motion #24): slides up 16 px and fades in (medium,
-  /// enter), leaves short with exit. Hidden, it takes no taps and isn't
-  /// announced.
-  Widget _newMessagesPill() {
-    return ValueListenableBuilder<bool>(
-      valueListenable: _newMessages,
-      builder: (context, visible, _) {
-        final colors = context.colors;
-        final duration = visible ? TikumMotion.medium : TikumMotion.short;
-        final curve = visible ? TikumMotion.enter : TikumMotion.exit;
-        return IgnorePointer(
-          ignoring: !visible,
-          child: ExcludeSemantics(
-            excluding: !visible,
-            child: AnimatedOpacity(
-              key: _pillKey,
-              opacity: visible ? 1 : 0,
-              duration: TikumMotion.fadeOf(context, duration),
-              curve: curve,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: visible ? 0 : 16),
-                duration: TikumMotion.of(context, duration),
-                curve: curve,
-                builder: (context, dy, child) =>
-                    Transform.translate(offset: Offset(0, dy), child: child),
-                child: Semantics(
-                  button: true,
-                  label: 'New messages, scroll to latest',
-                  onTap: _toLatest,
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _toLatest,
-                    child: SizedBox(
-                      height: 48,
-                      child: Center(
-                        widthFactor: 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.ink,
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            child: Text(
-                              'New messages ↓',
-                              style: TikumText.body13Medium.copyWith(
-                                color: colors.onInk,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+  /// The day of the topmost message, floating over the list while it is
+  /// dragged; it fades out (short) 1.2 s after the scrolling stops.
+  Widget _floatingDayChip() {
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_scrolling, _floatingDay]),
+          builder: (context, _) {
+            final day = _floatingDay.value;
+            final shown = _scrolling.value && day != null;
+            return AnimatedOpacity(
+              opacity: shown ? 1 : 0,
+              duration: TikumMotion.fadeOf(context, TikumMotion.short),
+              curve: shown ? TikumMotion.enter : TikumMotion.exit,
+              child: day == null
+                  ? const SizedBox.shrink()
+                  : TikumChatDay(day, floating: true),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// The round jump-to-latest button: half a screen up, or once someone
+  /// wrote while the list was scrolled up (motion #24).
+  Widget _jumpButton() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([_scrolledUp, _arrivals]),
+      builder: (context, _) => TikumJumpToLatest(
+        visible: _scrolledUp.value || _arrivals.value > 0,
+        count: _arrivals.value,
+        onTap: _toLatest,
+      ),
     );
   }
 
@@ -1429,8 +1979,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final messagesAsync = ref.watch(chatMessagesProvider(widget.chatId));
     final meId = ref.watch(meProvider).value?.id ?? '';
     final room = roomAsync.value;
-    // Unsent ones stay in the list, folded ([_hidden]).
     final messages = messagesAsync.value;
+    // Once the DELETE is through, the reloaded message is unsent: its fold
+    // opens again on the "This message was unsent" line, as on WhatsApp.
+    if (messages != null) {
+      for (final m in messages) {
+        if (m.isUnsent &&
+            !_unsending.contains(m.id) &&
+            !_deleting.contains(m.id) &&
+            !_hiding.contains(m.id)) {
+          _reveal(m.id);
+        }
+      }
+    }
     // A message is the outbox's to show until the stored ones have it.
     final stored = {...?messages?.map((m) => m.id)};
     final outgoing = [
@@ -1460,6 +2021,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     final Widget body;
     if (room != null && messages != null) {
+      _placeUnread(messages);
       body = _messages(room, messages, outgoing, meId);
     } else if (roomAsync.hasError || messagesAsync.hasError) {
       body = const SingleChildScrollView(
@@ -1495,16 +2057,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ?pinned,
           ?notice,
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(child: body),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 4,
-                  child: Center(child: _newMessagesPill()),
-                ),
-              ],
+            child: TikumChatWallpaper(
+              child: Stack(
+                children: [
+                  Positioned.fill(child: body),
+                  Positioned(
+                    top: 8,
+                    left: 0,
+                    right: 0,
+                    child: _floatingDayChip(),
+                  ),
+                  Positioned(right: 10, bottom: 10, child: _jumpButton()),
+                ],
+              ),
             ),
           ),
           if (room != null)
@@ -1518,6 +2083,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               readOnly: room.isReadOnly,
               onSend: _compressing ? null : _send,
               onAttach: _compressing ? null : _openAttachSheet,
+              onCamera: _compressing ? null : () => _openPicker(camera: true),
               attachments: [
                 for (final a in _picked) _pickedItem(a),
                 for (final d in _devicePicked) _deviceItem(d),
@@ -1582,6 +2148,33 @@ class _ChatAnchorState extends State<_ChatAnchor> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// A message in the list with its place in its run.
+class _Placed {
+  const _Placed(
+    this.item, {
+    required this.first,
+    required this.last,
+    required this.gap,
+  });
+
+  /// A [ChatMessage] or an [OutgoingMessage].
+  final Object item;
+
+  /// The first and the last message of its run.
+  final bool first, last;
+
+  /// The space above it: 2 inside a run, 10 between runs, 0 under a day
+  /// label or the unread divider.
+  final double gap;
+}
+
+/// The unread divider's row.
+class _Unread {
+  const _Unread(this.count);
+
+  final int count;
 }
 
 // ---------------------------------------------------------------------------
