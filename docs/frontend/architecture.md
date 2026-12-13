@@ -120,7 +120,11 @@ Money is integer rupiah. Formatting (`Rp500k`, `Rp62.5k`) follows the Figma copy
 
 ## Realtime chat
 
-One channel per open chat screen with two `postgres_changes` listeners, on `messages` and `chat_room_changes` (reactions and reads), both filtered by `chat_room_id` (`lib/core/api/chat_live.dart`). In v1 the chat screen reloads when it opens, on every Realtime event, and every time the channel subscribes again, since missed events aren't replayed. It marks the room read and then refetches the room and every page of its messages. Details and the snippet: [realtime.md](../backend/realtime.md#subscribing-from-the-app).
+One private channel per open chat screen with two `postgres_changes` listeners, on `messages` and `chat_room_changes` (reactions and reads), both filtered by `chat_room_id`, and the typing Broadcast (`lib/core/api/chat_live.dart`). Everything shares the one channel because a second channel on the same topic would collide with it on the socket. In v1 the chat screen reloads when it opens, on every Realtime event, and every time the channel subscribes again, since missed events aren't replayed. It marks the room read and then refetches the room and every page of its messages. Details and the snippet: [realtime.md](../backend/realtime.md#subscribing-from-the-app).
+
+Typing ([realtime.md § Typing](../backend/realtime.md#typing)): while the composer has text and focus, the screen sends `typing: true` at most every 3 s, and `typing: false` once when a message is sent, the field is cleared or loses focus, or the chat closes. Another member's `true` shows in the header for 5 s after the last one; their `false` removes it at once. Events from me or from someone who isn't a member are ignored. On sample data there is no channel, so nothing is sent or shown.
+
+Online and last seen ([me.md § Last seen](../backend/api/me.md#last-seen)): an open direct chat refetches `GET /chats/{id}` every minute through a small provider of its own (`chatLastSeenProvider`) and works the label out again, so "online" turns into "last seen …" by the clock. `chatProvider` isn't touched, because the messages provider awaits it and would refetch every page each minute. There is no heartbeat: the API records activity from the requests the app already makes.
 
 ## Uploads
 
