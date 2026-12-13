@@ -15,6 +15,7 @@ import '../../core/format.dart';
 import '../../core/links.dart';
 import '../../core/models/models.dart'
     show
+        ChatLocation,
         ChatMessage,
         ChatRoom,
         MessageAttachment,
@@ -40,6 +41,7 @@ import '../participants/participant_avatars.dart';
 import '../users/report_sheet.dart';
 import 'chat_navigation.dart';
 import 'forward_screen.dart';
+import 'share_location_screen.dart';
 import 'message_info_screen.dart';
 import 'session_link_preview.dart';
 
@@ -616,7 +618,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _cancelEdit();
       return;
     }
-    if (text.isEmpty && !m.hasMedia) return;
+    if (text.isEmpty && !m.hasMedia && m.location == null) return;
     _stopTyping();
     setState(() => _saving = true);
     try {
@@ -791,6 +793,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             label: 'Choose photos or videos',
             onTap: () => Navigator.of(sheetContext).pop(false),
           ),
+          TikumSheetActionRow(
+            icon: TikumIcons.pin,
+            label: 'Location',
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(_shareLocation());
+            },
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: Text(
@@ -805,6 +815,42 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
     if (camera != null && mounted) await _openPicker(camera: camera);
   }
+
+  /// "Location" in the attach sheet: the picked point goes out as a
+  /// message, with its caption (chats.md § Share a location).
+  Future<void> _shareLocation() async {
+    final picked = await Navigator.of(context).push(shareLocationRoute());
+    if (picked == null || !mounted) return;
+    if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
+    ref
+        .read(chatOutboxProvider(widget.chatId).notifier)
+        .send(picked.caption, replyTo: _replyTo, location: picked.location);
+    setState(() => _replyTo = null);
+    _scrollToBottom();
+  }
+
+  /// A shared location in Google Maps, outside Tikum (Maps URLs).
+  void _openMap(ChatLocation l) => unawaited(
+    _launch(
+      Uri.parse(
+        'https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}',
+      ),
+    ),
+  );
+
+  /// [l] in its bubble; [live] bubbles open it in Google Maps.
+  Widget _locationCard(
+    ChatLocation l, {
+    required bool mine,
+    bool live = true,
+  }) => TikumLocationCard(
+    lat: l.lat,
+    lng: l.lng,
+    name: l.name,
+    address: l.address,
+    onAccent: mine,
+    onTap: live ? () => _openMap(l) : null,
+  );
 
   Future<void> _openPicker({bool camera = false}) async {
     final uploader = ref.read(mediaUploaderProvider);
@@ -1625,7 +1671,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           !blocked &&
           !_hidden.contains(m.id) &&
           m.canEditAt(tikumNow()),
-      forward: text && !m.hasMedia && (m.content?.trim().isNotEmpty ?? false),
+      forward:
+          text &&
+          !m.hasMedia &&
+          ((m.content?.trim().isNotEmpty ?? false) || m.location != null),
       pin: text && !blocked && _mayPin(room),
       pinned: room.pinnedMessage?.id == m.id,
     );
@@ -1635,7 +1684,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// as a new message each. One chat opens; several are counted in a
   /// toast.
   Future<void> _forward(ChatMessage m) async {
-    final sent = await Navigator.of(context).push(forwardRoute(m.text));
+    final sent = await Navigator.of(context)
+        .push(forwardRoute(m.text, location: m.location));
     if (!mounted || sent == null || sent.isEmpty) return;
     if (sent.length == 1) {
       if (sent.single != widget.chatId) context.push('/chat/${sent.single}');
@@ -1901,6 +1951,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return true;
   }
 
+  /// Search in the chat; a picked result scrolls here and pulses.
+  Future<void> _openSearch() async {
+    final id = await context.push<String>('/chat/${widget.chatId}/search');
+    if (id != null && mounted) await _jumpTo(id);
+  }
+
   void _openOptions(ChatRoom room, String meId) {
     final other = room.isDirect ? room.otherUser : null;
     final name = other?.firstName ?? room.title;
@@ -1911,6 +1967,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         void close() => Navigator.of(sheetContext).pop();
         return TikumSheet(
           children: [
+            TikumSheetActionRow(
+              icon: TikumIcons.search,
+              label: 'Search',
+              onTap: () {
+                close();
+                unawaited(_openSearch());
+              },
+            ),
+            TikumSheetActionRow(
+              icon: TikumIcons.image,
+              label: 'Media',
+              onTap: () {
+                close();
+                context.push('/chat/${room.id}/media');
+              },
+            ),
             if (room.isSession && sessionId != null)
               TikumSheetActionRow(
                 icon: TikumIcons.ticket,
@@ -2139,15 +2211,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ?status,
   ].join(', ');
 
-  /// "Photo, caption", "Hi", or the unsent line.
+  /// "Photo, caption", "Location, GOR Bintaro, caption", "Hi", or the
+  /// unsent line.
   static String _bodyOf(
     List<String> mediaTypes,
     String text, {
     bool unsent = false,
+    ChatLocation? location,
   }) {
     if (unsent) return 'This message was unsent';
     return [
       mediaSummary(mediaTypes),
+      if (location != null) ...['Location', ?location.name, ?location.address],
       text.trim(),
     ].where((s) => s.isNotEmpty).join(', ');
   }
@@ -2222,7 +2297,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       onLongPress: live ? open : null,
       onReply: live && canWrite ? () => _startReply(m) : null,
       onLinkTap: _openLink,
-      linkPreview: m.hasText ? _linkPreview(m.text, mine: m.isMine) : null,
+      linkPreview: switch (m.location) {
+        final l? when !m.isUnsent => _locationCard(
+          l,
+          mine: m.isMine,
+          live: live,
+        ),
+        _ => m.hasText ? _linkPreview(m.text, mine: m.isMine) : null,
+      },
       quote: quote == null ? null : _quote(quote, meId, jump: live),
       reactions: counts,
       onReactionsTap: !live || counts.isEmpty
@@ -2243,6 +2325,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 [for (final a in m.attachments) a.mediaType],
                 m.text,
                 unsent: m.isUnsent,
+                location: m.location,
               ),
               forwarded: m.isForwarded && !m.isUnsent,
               edited: m.isEdited && !m.isUnsent,
@@ -2319,7 +2402,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       onLongPress: canOpen ? open : null,
       onRetry: o.isFailed ? retry : null,
       onLinkTap: _openLink,
-      linkPreview: _linkPreview(o.text, mine: true),
+      linkPreview: switch (o.location) {
+        final l? => _locationCard(l, mine: true, live: false),
+        _ => _linkPreview(o.text, mine: true),
+      },
       quote: quote == null ? null : _quote(quote, meId, jump: live),
       lift: lift,
       semanticsLabel: !live
@@ -2327,10 +2413,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           : _messageLabel(
               sender: 'You',
               time: timeLabel(o.writtenAt),
-              body: _bodyOf([
-                for (final a in o.attachments) a.isVideo ? 'video' : 'photo',
-                for (final d in o.device) d is PickedVideo ? 'video' : 'photo',
-              ], o.text),
+              body: _bodyOf(
+                [
+                  for (final a in o.attachments) a.isVideo ? 'video' : 'photo',
+                  for (final d in o.device)
+                    d is PickedVideo ? 'video' : 'photo',
+                ],
+                o.text,
+                location: o.location,
+              ),
               status: o.statusLabel,
             ),
       semanticsActions: !live || !o.isFailed
@@ -2686,7 +2777,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               onCancelReply: () => setState(() => _replyTo = null),
               editing: editing == null ? null : editing.content ?? '',
               onCancelEdit: _cancelEdit,
-              editCanBeEmpty: editing?.hasMedia ?? false,
+              editCanBeEmpty:
+                  (editing?.hasMedia ?? false) || editing?.location != null,
               readOnly: room.isReadOnly,
               onSend: _compressing || _saving ? null : _send,
               onAttach: _compressing || editing != null

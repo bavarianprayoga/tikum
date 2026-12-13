@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
-import '../../core/models/models.dart' show ChatRoom;
+import '../../core/models/models.dart' show ChatLocation, ChatRoom;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -24,11 +24,13 @@ List<ChatRoom> forwardTargets(List<ChatRoom> rooms) => [
 ];
 
 /// "Forward to", full screen over the chat. Pops with the ids of the chats
-/// [text] went to, or null when closed.
-Route<List<String>> forwardRoute(String text) => MaterialPageRoute(
-  fullscreenDialog: true,
-  builder: (_) => ForwardScreen(text: text),
-);
+/// [text] (and [location], a shared one's point) went to, or null when
+/// closed.
+Route<List<String>> forwardRoute(String text, {ChatLocation? location}) =>
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => ForwardScreen(text: text, location: location),
+    );
 
 /// Forward to: my chats as on the Inbox, each with a check circle, and a
 /// search by title. Up to [maxForwardChats] can be ticked; Send puts
@@ -36,10 +38,13 @@ Route<List<String>> forwardRoute(String text) => MaterialPageRoute(
 /// (`is_forwarded: true`) and pops with their ids. A send that fails stays
 /// "Not sent" in its own chat.
 class ForwardScreen extends ConsumerStatefulWidget {
-  const ForwardScreen({super.key, required this.text});
+  const ForwardScreen({super.key, required this.text, this.location});
 
-  /// The text message being forwarded.
+  /// The text message being forwarded, or a shared location's caption.
   final String text;
+
+  /// A shared location's point, sent again as it was.
+  final ChatLocation? location;
 
   @override
   ConsumerState<ForwardScreen> createState() => _ForwardScreenState();
@@ -69,7 +74,7 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
     for (final id in picked) {
       ref
           .read(chatOutboxProvider(id).notifier)
-          .send(widget.text, isForwarded: true);
+          .send(widget.text, isForwarded: true, location: widget.location);
     }
     Navigator.of(context).pop(picked);
   }

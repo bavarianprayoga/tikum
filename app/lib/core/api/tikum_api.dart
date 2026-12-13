@@ -146,6 +146,7 @@ const Set<String> liveRoutes = {
   'PATCH /chats/:id/messages/:messageId',
   'PUT /chats/:id/pinned-message',
   'DELETE /chats/:id/pinned-message',
+  'GET /chats/:id/media',
   'POST /uploads',
   'PUT /me/device-token',
   'DELETE /me/device-token/:token',

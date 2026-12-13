@@ -463,7 +463,9 @@ void main() {
     testWidgets('attach sits inside the pill field, 48 px', (tester) async {
       final (_, taps) = await pumpComposer(tester);
 
-      final attach = find.bySemanticsLabel('Attach photos or videos');
+      final attach = find.bySemanticsLabel(
+        'Attach photos, videos or a location',
+      );
       expect(tester.getSize(attach), const Size(48, 48));
       final field = tester.getRect(find.byType(TextField));
       final button = tester.getRect(find.bySemanticsLabel('Camera'));

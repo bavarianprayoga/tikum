@@ -105,9 +105,9 @@ class PickedLocation {
   );
 }
 
-/// Where the pin starts without a picked location when the current
-/// location isn't known: central Jakarta Selatan.
-const GeoPoint _defaultPoint = (lat: -6.2615, lng: 106.8106);
+/// Where a map pin starts when the current location isn't known (and
+/// nothing was picked): central Jakarta Selatan.
+const GeoPoint defaultMapPoint = (lat: -6.2615, lng: 106.8106);
 
 /// Shown when Use current location finds no position.
 const String _noLocationMessage = "Couldn't get your location";
@@ -115,7 +115,7 @@ const String _noLocationMessage = "Couldn't get your location";
 /// The current location for Use current location. Without one yet, reads
 /// it again, asking for the permission if Android still allows it. Null
 /// after a toast when there's no position.
-Future<GeoPoint?> _currentLocation(BuildContext context, WidgetRef ref) async {
+Future<GeoPoint?> locateOrToast(BuildContext context, WidgetRef ref) async {
   final point = await ref
       .read(currentLocationProvider.notifier)
       .locate(ask: true);
@@ -285,7 +285,7 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     _ignoreNextIdle = true;
     if (_picked == null) {
       // The pin starts at the current location when it's known.
-      final start = ref.read(currentLocationProvider) ?? _defaultPoint;
+      final start = ref.read(currentLocationProvider) ?? defaultMapPoint;
       _center = start;
       _lookUp(start);
     }
@@ -323,7 +323,7 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
 
   /// Moves the pin to the current location; without one, it stays.
   Future<void> _useCurrentLocation() async {
-    final point = await _currentLocation(context, ref);
+    final point = await locateOrToast(context, ref);
     if (point == null || !mounted) return;
     _moveCamera(point);
     await _lookUp(point);
@@ -398,7 +398,7 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     }
     return GoogleMap(
       initialCameraPosition: CameraPosition(
-        target: _latLng(_picked?.location ?? _center ?? _defaultPoint),
+        target: _latLng(_picked?.location ?? _center ?? defaultMapPoint),
         zoom: 16,
       ),
       onMapCreated: (c) {
@@ -574,7 +574,7 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
   @override
   void initState() {
     super.initState();
-    _center = _pin = ref.read(currentLocationProvider) ?? _defaultPoint;
+    _center = _pin = ref.read(currentLocationProvider) ?? defaultMapPoint;
   }
 
   @override
@@ -594,7 +594,7 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
   }
 
   Future<void> _useCurrentLocation() async {
-    final point = await _currentLocation(context, ref);
+    final point = await locateOrToast(context, ref);
     if (point != null && mounted) _moveTo(point);
   }
 
@@ -789,7 +789,7 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
     setState(() => _picking = true);
     PickedLocation? pin;
     try {
-      final point = await _currentLocation(context, ref);
+      final point = await locateOrToast(context, ref);
       if (point != null) pin = await _pinAt(ref, point);
     } on TikumApiException catch (e) {
       if (mounted) showTikumToast(context, e.message);

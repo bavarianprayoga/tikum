@@ -24,6 +24,7 @@ import '../links.dart';
 import '../motion.dart';
 import '../theme.dart';
 import 'buttons.dart';
+import 'host_widgets.dart' show TikumMapPreview;
 import 'icon.dart';
 import 'image.dart';
 import 'labels.dart';
@@ -311,6 +312,8 @@ class TikumChatRow extends StatelessWidget {
     this.categoryColor = TikumColors.accent,
     this.groupColors,
     this.onTap,
+    this.onLongPress,
+    this.pinned = false,
     this.checked,
   });
 
@@ -325,6 +328,12 @@ class TikumChatRow extends StatelessWidget {
   /// Defaults to (accent, the palette's inkSubtle).
   final (Color, Color)? groupColors;
   final VoidCallback? onTap;
+
+  /// The row's options (Inbox: pin and archive).
+  final VoidCallback? onLongPress;
+
+  /// Pinned on top of Messages: a pin before the time.
+  final bool pinned;
 
   /// Non-null in a picker (Forward to): a check circle at the end, ticked
   /// when true.
@@ -348,8 +357,16 @@ class TikumChatRow extends StatelessWidget {
                 style: TikumText.title16,
               ),
             ),
-            if (time.isNotEmpty) ...[
+            if (pinned) ...[
               const SizedBox(width: 8),
+              TikumIcon(
+                TikumIcons.pushpin,
+                size: 14,
+                color: context.colors.inkMuted,
+              ),
+            ],
+            if (time.isNotEmpty) ...[
+              SizedBox(width: pinned ? 4 : 8),
               Text(time, maxLines: 1, style: _mono11Muted(context)),
             ],
           ],
@@ -484,12 +501,15 @@ class TikumChatRow extends StatelessWidget {
     final label = StringBuffer('$title. $preview');
     if (time.isNotEmpty) label.write('. $time');
     if (unreadCount > 0) label.write('. $unreadCount unread');
+    if (pinned) label.write('. Pinned');
 
     return Semantics(
       button: onTap != null,
       checked: checked,
       label: label.toString(),
       onTap: onTap,
+      onLongPress: onLongPress,
+      onLongPressHint: onLongPress == null ? null : 'Chat options',
       excludeSemantics: true,
       child: Material(
         color: context.colors.surface,
@@ -497,9 +517,94 @@ class TikumChatRow extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
+          onLongPress: onLongPress,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
             child: content,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Location card
+// ---------------------------------------------------------------------------
+
+/// A shared location inside a bubble (chats.md § Share a location): a still
+/// map with the pin, then the name and the address. [onTap] opens the point
+/// in Google Maps. [onAccent] for my (Accent) bubbles.
+class TikumLocationCard extends StatelessWidget {
+  const TikumLocationCard({
+    super.key,
+    required this.lat,
+    required this.lng,
+    this.name,
+    this.address,
+    this.onAccent = false,
+    this.onTap,
+  });
+
+  final double lat, lng;
+  final String? name, address;
+  final bool onAccent;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = onAccent ? TikumColors.onColor : context.colors.ink;
+    final muted = onAccent
+        ? TikumColors.onColor.withValues(alpha: 0.72)
+        : context.colors.inkMuted;
+    final title = name?.trim() ?? '';
+    final place = address?.trim() ?? '';
+    return Semantics(
+      button: onTap != null,
+      label: [
+        'Location',
+        if (title.isNotEmpty) title,
+        if (place.isNotEmpty) place,
+      ].join(', '),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+          width: 240,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TikumMapPreview(
+                center: (lat: lat, lng: lng),
+                height: 140,
+                showMovePin: false,
+              ),
+              if (title.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 5, 0),
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TikumText.body14.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                    ),
+                  ),
+                ),
+              if (place.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(6, title.isEmpty ? 6 : 1, 5, 0),
+                  child: Text(
+                    place,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TikumText.body12.copyWith(color: muted),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -1560,7 +1665,7 @@ class TikumComposer extends StatelessWidget {
                     Opacity(
                       opacity: onAttach == null ? 0.4 : 1,
                       child: _IconTap(
-                        label: 'Attach photos or videos',
+                        label: 'Attach photos, videos or a location',
                         onTap: onAttach,
                         child: TikumIcon(
                           TikumIcons.image,
