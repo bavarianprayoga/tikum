@@ -85,17 +85,16 @@ class SupabaseChatLive implements ChatLive {
         .onBroadcast(
           event: 'typing',
           callback: (raw) {
-            // realtime_client hands over the whole broadcast message, whose
-            // user fields sit under `payload` or, depending on the server
-            // and client version, at the top level. Anything else that
-            // doesn't look like a typing event is ignored, since Broadcast
-            // passes on whatever a member sends.
-            final data = raw['payload'] is Map
-                ? Map<String, dynamic>.from(raw['payload'] as Map)
-                : raw;
-            final userId = data['user_id'];
-            final typing = data['typing'];
-            if (userId is String && typing is bool) onTyping(userId, typing);
+            // realtime_client hands over the whole broadcast message, with
+            // the sender's fields under `payload`. Anything that doesn't
+            // look like a typing event is ignored, since Broadcast passes
+            // on whatever a member sends.
+            if (raw['payload'] case {
+              'user_id': final String userId,
+              'typing': final bool typing,
+            }) {
+              onTyping(userId, typing);
+            }
           },
         )
         .subscribe((status, _) {

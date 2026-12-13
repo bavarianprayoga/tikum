@@ -42,7 +42,8 @@ String _lastSeenVisibilityLabel(String value) => switch (value) {
 };
 
 /// The last seen setting is reciprocal (me.md § Last seen).
-const _lastSeenNote = "If you hide yours, you won't see other people's.";
+const _lastSeenNote =
+    "Choosing Nobody also hides other people's last seen from you.";
 
 /// Settings ('/settings', Figma 2e / 2i): account, push notification
 /// toggles (PUT /me/notification-settings), display (text size, theme),

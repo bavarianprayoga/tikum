@@ -78,7 +78,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: stub, matching: find.textContaining(' going')),
+      find.descendant(of: stub, matching: find.text('8 of 10 going')),
       findsOneWidget,
     );
     expect(
@@ -97,6 +97,21 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Session page s11'), findsOneWidget);
+  });
+
+  testWidgets("the stub shows a session's reserved spots apart from the "
+      'people going', (tester) async {
+    await _pumpChat(tester);
+    // Coffee Cupping: 1 of its 6 spots is reserved.
+    await _send(tester, 'Join us https://tikum.app/s/s19');
+
+    expect(
+      find.descendant(
+        of: find.byType(SessionLinkPreview),
+        matching: find.textContaining(RegExp(r'^\d of 6 going · 1 reserved$')),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('tapping the invite link in the text opens the session here', (

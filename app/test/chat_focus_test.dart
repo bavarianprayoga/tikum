@@ -22,7 +22,8 @@ const _tikaAsks = 'Coming to the Morning Run on Sunday?';
 const _mine = 'Glad you came! See you next time.';
 
 /// Answers from the sample backend; [unsent] comes back unsent in the
-/// chat's messages (the sample backend leaves unsent messages out). While
+/// chat's messages (the sample backend leaves unsent messages out), as a
+/// reply to the chat's newest other message (`reply_to` stays). While
 /// [hold] is open, requests that change something (but marking read) wait.
 class _Transport implements ApiTransport {
   _Transport(this._backend, {this.unsent, this.hold});
@@ -51,16 +52,23 @@ class _Transport implements ApiTransport {
       return answer;
     }
     final page = asJson(answer);
+    final items = asJsonList(page['items']);
+    final quoted = items.firstWhere((m) => m['id'] != unsent);
     return <String, Object?>{
       ...page,
       'items': <Object?>[
-        for (final m in asJsonList(page['items']))
+        for (final m in items)
           m['id'] == unsent
               ? <String, Object?>{
                   ...m,
                   'content': null,
                   'unsent_at': '2025-11-20T10:00:00+07:00',
                   'reactions': const <Object?>[],
+                  'reply_to': <String, Object?>{
+                    'id': quoted['id'],
+                    'sender': quoted['sender'],
+                    'content': quoted['content'],
+                  },
                 }
               : m,
       ],
@@ -274,6 +282,13 @@ void main() {
     expect(bubble.semanticsActions!.keys.map((a) => a.label), [
       'Delete for me',
     ]);
+    // No quote of the message it replied to, and no ✓ ("Sent").
+    expect(bubble.quote, isNull);
+    expect(bubble.status, isNull);
+    expect(
+      bubble.semanticsLabel,
+      'You, ${bubble.time}, This message was unsent',
+    );
 
     await tester.longPress(find.text('This message was unsent').first);
     await tester.pumpAndSettle();
