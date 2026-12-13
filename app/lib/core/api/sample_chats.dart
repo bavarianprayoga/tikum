@@ -473,6 +473,7 @@ class _ChatStore {
       if (withMembers && otherId != null)
         'other_last_seen_at': _otherLastSeen(room, otherId),
       if (withMembers) 'pinned_message': _pinnedJson(room),
+      if (withMembers) 'is_host': session?['host_id'] == _me,
       if (withMembers)
         'members': [
           for (final m in roomMembers)

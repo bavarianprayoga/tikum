@@ -231,11 +231,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// My message the composer edits ("Edit"); exclusive with [_replyTo].
   ChatMessage? _editing;
 
+  /// What the field held before "Edit", put back when edit mode ends.
+  TextEditingValue _draft = TextEditingValue.empty;
+
   /// The edit's PATCH is on its way: Save waits.
   bool _saving = false;
 
-  /// Mentions picked in the composer, by the first name written after
-  /// "@": the user ids sent in `mentions` (chats.md § Mentions).
+  /// Mentions picked in the composer: user id to the name written after
+  /// "@". The ids are sent in `mentions` (chats.md § Mentions).
   final Map<String, String> _mentioned = {};
 
   /// Members offered for the "@…" word at the cursor; empty when none.
@@ -544,6 +547,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   ) {
     final before = previous?.value;
     final after = next.value;
+    // The message being edited was unsent or deleted elsewhere.
+    final editing = _editing;
+    if (editing != null && after != null) {
+      final now = after.where((m) => m.id == editing.id).firstOrNull;
+      if (now == null || now.isUnsent) _cancelEdit();
+    }
     if (before == null || after == null || after.isEmpty) return;
     final known = {for (final m in before) m.id};
     final arrived = after
@@ -639,9 +648,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   // ------------------------------------------------------------ editing
 
   /// "Edit": the composer holds [m]'s text, focused, with the edit bar in
-  /// place of a reply.
+  /// place of a reply. The field's draft waits in [_draft].
   void _startEdit(ChatMessage m) {
     final text = m.content ?? '';
+    if (_editing == null) _draft = _text.value;
     setState(() {
       _editing = m;
       _replyTo = null;
@@ -655,11 +665,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _focus.requestFocus();
   }
 
-  /// Leaves edit mode and empties the field.
+  /// Leaves edit mode and puts the draft back in the field.
   void _cancelEdit() {
     if (_editing == null) return;
     setState(() => _editing = null);
-    _text.clear();
+    _text.value = _draft;
+    _draft = TextEditingValue.empty;
   }
 
   /// PATCH /chats/{id}/messages/{message_id} with the field's text. The
@@ -699,8 +710,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// A name goes on after "@Bima" in "@Bimasakti".
   static final _nameChar = RegExp(r'[A-Za-z0-9_]');
 
-  /// The ids of [_mentioned] whose "@FirstName" is still in [text],
-  /// distinct, at most 20 (chats.md § Mentions).
+  /// The ids of [_mentioned] whose "@Name" is still in [text], at most 20
+  /// (chats.md § Mentions).
   List<String> _mentionIds(String text) {
     bool written(String name) {
       final needle = '@$name';
@@ -716,7 +727,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     return {
       for (final MapEntry(:key, :value) in _mentioned.entries)
-        if (written(key)) value,
+        if (written(value)) key,
     }.take(20).toList();
   }
 
@@ -783,17 +794,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// Puts "@FirstName " in place of the "@…" word and remembers whom it
-  /// stands for.
+  /// stands for. When another member has the same first name, it's
+  /// "@Full Name ", so each name stands for one member.
   void _pickMention(ProfileSummary p) {
     final word = _mentionWord;
     if (word == null) return;
     final text = _text.text;
     if (word.end > text.length) return;
-    final insert = '@${p.firstName} ';
+    final shared = ref
+        .read(chatProvider(widget.chatId))
+        .requireValue
+        .members
+        .any((o) => o.id != p.id && o.firstName == p.firstName);
+    final name = shared ? p.name : p.firstName;
+    final insert = '@$name ';
     final end = word.end < text.length && text[word.end] == ' '
         ? word.end + 1
         : word.end;
-    _mentioned[p.firstName] = p.id;
+    _mentioned[p.id] = name;
     _text.value = TextEditingValue(
       text: text.replaceRange(word.start, end, insert),
       selection: TextSelection.collapsed(offset: word.start + insert.length),
@@ -1107,12 +1125,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// Swipe or "Reply": the composer quotes [m] and takes the focus. A reply
-  /// leaves edit mode, emptying the field.
+  /// leaves edit mode, with the draft back in the field.
   void _startReply(ChatMessage m) {
-    if (_editing != null) {
-      _editing = null;
-      _text.clear();
-    }
+    _cancelEdit();
     setState(() => _replyTo = MessageQuote.of(m));
     _focus.requestFocus();
   }
@@ -1657,27 +1672,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// I may pin and unpin in [room]: it isn't archived, and in a session
-  /// chat the session isn't known to be someone else's. Only a session
-  /// already loaded (its page was open) is asked, so opening the chat
-  /// fetches none; the API answers `403 NOT_HOST` otherwise.
-  bool _mayPin(ChatRoom room) {
-    if (room.isReadOnly) return false;
-    final id = room.sessionId;
-    if (!room.isSession || id == null) return true;
-    if (!ref.read(sessionProvider(id).exists)) return true;
-    return ref.read(sessionProvider(id)).value?.isHost != false;
-  }
+  /// chat I host the session (ChatRoom `is_host`, chats.md § Pinned
+  /// message).
+  bool _mayPin(ChatRoom room) =>
+      !room.isReadOnly && (!room.isSession || room.isHost);
 
   /// Which of Edit, Forward and Pin / Unpin [m] offers, in the focus view
   /// and as screen reader actions alike. Edit: my text message for 15
   /// minutes. Forward: text without attachments. Pin: a text message;
-  /// [pinned] when it is the room's pinned message (then Unpin).
+  /// [pinned] when it is the room's pinned message (then Unpin). Having
+  /// blocked the other member stops a pin but not an unpin (chats.md §
+  /// Pinned message).
   ({bool edit, bool forward, bool pin, bool pinned}) _offers(
     ChatRoom room,
     ChatMessage m,
   ) {
     final text = m.kind == 'text' && !m.isUnsent;
     final blocked = _blockedIn(room);
+    final pinned = room.pinnedMessage?.id == m.id;
     return (
       edit:
           text &&
@@ -1686,8 +1698,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           !_hidden.contains(m.id) &&
           m.canEditAt(tikumNow()),
       forward: text && !m.hasMedia && (m.content?.trim().isNotEmpty ?? false),
-      pin: text && !blocked && _mayPin(room),
-      pinned: room.pinnedMessage?.id == m.id,
+      pin: text && (pinned || !blocked) && _mayPin(room),
+      pinned: pinned,
     );
   }
 

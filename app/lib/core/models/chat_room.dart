@@ -167,6 +167,7 @@ class ChatRoom {
     this.lastMessage,
     this.otherLastSeenAt,
     this.pinnedMessage,
+    this.isHost = false,
     this.meId,
   });
 
@@ -199,6 +200,7 @@ class ChatRoom {
     pinnedMessage: json['pinned_message'] == null
         ? null
         : MessageQuote.fromJson(asJson(json['pinned_message'])),
+    isHost: json['is_host'] as bool? ?? false,
     meId: meId,
   );
 
@@ -245,6 +247,11 @@ class ChatRoom {
   /// /chats/{id} only; null in lists, without a pin, and when it's hidden
   /// from me.
   final MessageQuote? pinnedMessage;
+
+  /// I host the session of this session chat, so I may pin and unpin
+  /// (chats.md § Pinned message). From GET /chats/{id} only; false in
+  /// lists and in direct and group chats.
+  final bool isHost;
   final String? meId;
 
   bool get isSession => type == 'session';
