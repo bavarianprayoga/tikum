@@ -19,11 +19,12 @@ const _tikaAsks = 'Coming to the Morning Run on Sunday?';
 const _mine = 'Glad you came! See you next time.';
 
 /// Answers from the sample backend and records every request as
-/// `METHOD /path` with its body.
+/// `METHOD /path` with its body. [rewrite] may change an answer.
 class _Transport implements ApiTransport {
-  _Transport(this._backend);
+  _Transport(this._backend, this.rewrite);
 
   final SampleBackend _backend;
+  final Object? Function(String call, Object? answer)? rewrite;
   final calls = <String>[];
   final bodies = <Object?>[];
 
@@ -48,18 +49,29 @@ class _Transport implements ApiTransport {
   }) async {
     calls.add('$method $path');
     bodies.add(body);
-    return _backend.handle(method, path, query: query, body: body);
+    final answer = await _backend.handle(
+      method,
+      path,
+      query: query,
+      body: body,
+    );
+    return rewrite?.call('$method $path', answer) ?? answer;
   }
 }
 
 /// Chat [chatId] as Alvin in the 412x917 frame, with stand-in profile and
-/// session pages.
-Future<_Transport> _pumpChat(WidgetTester tester, String chatId) async {
+/// session pages, on [backend] (a fresh sample one by default).
+Future<_Transport> _pumpChat(
+  WidgetTester tester,
+  String chatId, {
+  SampleBackend? backend,
+  Object? Function(String call, Object? answer)? rewrite,
+}) async {
   tester.view.physicalSize = const Size(1236, 2751);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  final backend = fileBackedBackend();
-  final transport = _Transport(backend);
+  backend ??= fileBackedBackend();
+  final transport = _Transport(backend, rewrite);
   final router = GoRouter(
     initialLocation: '/chat/$chatId',
     routes: [
@@ -324,6 +336,49 @@ void main() {
       expect(transport.startingWith('PATCH '), isEmpty);
     });
 
+    testWidgets('the draft waits while editing and comes back after cancel '
+        'and save', (tester) async {
+      await _pumpChat(tester, 'c-dm-tika');
+      await _send(tester, 'See you at 8');
+      await tester.enterText(find.byType(TextField), 'half typed');
+      await tester.pump();
+
+      await _choose(tester, 'See you at 8', 'Edit');
+      expect(_fieldText(tester), 'See you at 8');
+      await tester.tap(find.bySemanticsLabel('Cancel edit'));
+      await tester.pumpAndSettle();
+      expect(_fieldText(tester), 'half typed');
+
+      await _choose(tester, 'See you at 8', 'Edit');
+      await tester.enterText(find.byType(TextField), 'See you at 9');
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Save edit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit message'), findsNothing);
+      expect(find.text('See you at 9'), findsOneWidget);
+      expect(_fieldText(tester), 'half typed');
+    });
+
+    testWidgets('unsent on another device: edit mode ends with the draft '
+        'back', (tester) async {
+      final transport = await _pumpChat(tester, 'c-dm-tika');
+      await _send(tester, 'See you at 8');
+      final id =
+          (transport.bodiesOf('POST /chats/c-dm-tika/messages').single!
+              as Map<Object?, Object?>)['id'];
+      await tester.enterText(find.byType(TextField), 'half typed');
+      await tester.pump();
+      await _choose(tester, 'See you at 8', 'Edit');
+
+      final container = _container(tester);
+      await container.read(apiProvider).delete('/chats/c-dm-tika/messages/$id');
+      container.invalidate(chatMessagesProvider('c-dm-tika'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit message'), findsNothing);
+      expect(_fieldText(tester), 'half typed');
+    });
+
     testWidgets('after 15 minutes the save is refused with a toast and the '
         'text stays', (tester) async {
       await _pumpChat(tester, 'c-dm-tika');
@@ -392,6 +447,20 @@ void main() {
       expect(find.text('You can forward to up to 5 chats.'), findsOneWidget);
       expect(tester.widget<TikumChatRow>(rows.at(5)).checked, isFalse);
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('a direct chat with someone I blocked is left out', (
+      tester,
+    ) async {
+      final backend = fileBackedBackend();
+      await backend.handle('POST', '/blocks', body: {'user_id': 'u-raka'});
+      await _pumpChat(tester, 'c-dm-tika', backend: backend);
+      await _choose(tester, _tikaAsks, 'Forward');
+
+      expect(find.byKey(const ValueKey('forward-c-dm-sari')), findsOneWidget);
+      expect(find.byKey(const ValueKey('forward-c-dm-raka')), findsNothing);
+      // Raka is in the group, which blocks don't affect.
+      expect(find.byKey(const ValueKey('forward-c-sunmori')), findsOneWidget);
     });
 
     testWidgets('sending to two chats posts the text twice as forwarded', (
@@ -508,24 +577,81 @@ void main() {
       expect(_pinnedBar, findsNothing);
     });
 
-    testWidgets("a session chat I don't host: no Pin once the session says "
-        "so, and the API's refusal as a toast otherwise", (tester) async {
-      await _pumpChat(tester, 'c-s11');
-
-      // Not known yet: offered, and the API says no.
-      await _choose(tester, 'Court 3, bring water', 'Pin');
-      expect(
-        find.text('Only the host can pin messages in a session chat.'),
-        findsOneWidget,
+    testWidgets("a session chat I don't host: no Pin, Unpin or X", (
+      tester,
+    ) async {
+      // Raka, the host, pinned his message.
+      final transport = await _pumpChat(
+        tester,
+        'c-s11',
+        rewrite: (call, answer) => call == 'GET /chats/c-s11'
+            ? {
+                ...asJson(answer),
+                'pinned_message': {
+                  'id': 'm-s11-6',
+                  'sender': _person('u-raka', 'Raka Pratama'),
+                  'content': 'Court 3, bring water',
+                  'media_types': const <String>[],
+                  'sent_at': '2025-11-14T18:00:00+07:00',
+                },
+              }
+            : null,
       );
-      await tester.pumpAndSettle();
 
-      // Cached from the session's page: not offered.
-      await _container(tester).read(sessionProvider('s11').future);
+      expect(_onBar('Court 3, bring water'), findsOneWidget);
+      expect(find.bySemanticsLabel('Unpin message'), findsNothing);
       await _hold(tester, 'Court 3, bring water');
       expect(find.text('Reply'), findsOneWidget);
+      expect(find.text('Unpin'), findsNothing);
+      await _closeFocus(tester);
+      await _hold(tester, "I have one, I'll bring it.");
       expect(find.text('Pin'), findsNothing);
       await _closeFocus(tester);
+      expect(transport.startingWith('GET /sessions/'), isEmpty);
+    });
+
+    testWidgets('a session chat I host: Pin, then the X unpins', (
+      tester,
+    ) async {
+      final transport = await _pumpChat(tester, 'c-s1');
+
+      await _choose(tester, 'Splendor please 🙏', 'Pin');
+      expect(transport.bodiesOf('PUT /chats/c-s1/pinned-message'), [
+        {'message_id': 'm-s1-2'},
+      ]);
+      expect(_onBar('Splendor please 🙏'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Unpin message'));
+      await tester.pumpAndSettle();
+      expect(transport.calls, contains('DELETE /chats/c-s1/pinned-message'));
+      expect(_pinnedBar, findsNothing);
+    });
+
+    testWidgets('having blocked the other person: Unpin but no Pin', (
+      tester,
+    ) async {
+      final backend = fileBackedBackend();
+      await backend.handle(
+        'PUT',
+        '/chats/c-dm-raka/pinned-message',
+        body: {'message_id': 'm-dm-raka-2'},
+      );
+      await backend.handle('POST', '/blocks', body: {'user_id': 'u-raka'});
+      final transport = await _pumpChat(tester, 'c-dm-raka', backend: backend);
+
+      await _hold(
+        tester,
+        'Bibs are provided on Sunday, just bring your shoes.',
+      );
+      expect(find.text('Pin'), findsNothing);
+      await _closeFocus(tester);
+
+      await _choose(tester, 'Nice. See you at the arena at 4!', 'Unpin');
+      expect(
+        transport.calls,
+        contains('DELETE /chats/c-dm-raka/pinned-message'),
+      );
+      expect(_pinnedBar, findsNothing);
     });
   });
 
@@ -589,6 +715,88 @@ void main() {
           transport.bodiesOf('POST /chats/c-sunmori/messages').single!
               as Map<Object?, Object?>;
       expect(body.containsKey('mentions'), isFalse);
+    });
+
+    testWidgets('two members with the same first name: each pick writes the '
+        'full name and is sent', (tester) async {
+      // Bima and Dimas, renamed to share a first name.
+      const renamed = {'u-bima': 'Muhammad Bima', 'u-dimas': 'Muhammad Dimas'};
+      final transport = await _pumpChat(
+        tester,
+        'c-sunmori',
+        rewrite: (call, answer) {
+          if (call != 'GET /chats/c-sunmori') return null;
+          final room = asJson(answer);
+          return {
+            ...room,
+            'members': [
+              for (final m in asJsonList(room['members']))
+                {
+                  ...m,
+                  'user': {
+                    ...asJson(m['user']),
+                    'name':
+                        renamed[asJson(m['user'])['id']] ??
+                        asJson(m['user'])['name'],
+                  },
+                },
+            ],
+          };
+        },
+      );
+
+      Future<void> pick(String typed, String name) async {
+        await tester.enterText(find.byType(TextField), typed);
+        await tester.pump();
+        await tester.tap(
+          find.descendant(of: _suggestions, matching: find.text(name)),
+        );
+        await tester.pump();
+      }
+
+      await pick('@Muh', 'Muhammad Bima');
+      expect(_fieldText(tester), '@Muhammad Bima ');
+      await pick('@Muhammad Bima @Muh', 'Muhammad Dimas');
+      expect(_fieldText(tester), '@Muhammad Bima @Muhammad Dimas ');
+      await tester.tap(_sendButton);
+      await tester.pumpAndSettle();
+
+      final body =
+          transport.bodiesOf('POST /chats/c-sunmori/messages').single!
+              as Map<Object?, Object?>;
+      expect(body['mentions'], unorderedEquals(['u-bima', 'u-dimas']));
+    });
+
+    testWidgets('in the bubble the longest name wins: "@Muhammad Ali" opens '
+        'Ali', (tester) async {
+      final opened = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: tikumTheme(),
+          home: Scaffold(
+            body: TikumLinkText(
+              '@Muhammad Ali and @Muhammad Rizki',
+              style: const TextStyle(),
+              mentions: [
+                TikumMention(
+                  names: const ['Muhammad', 'Muhammad Rizki'],
+                  onTap: () => opened.add('rizki'),
+                ),
+                TikumMention(
+                  names: const ['Muhammad', 'Muhammad Ali'],
+                  onTap: () => opened.add('ali'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      for (final name in ['@Muhammad Ali', '@Muhammad Rizki']) {
+        final span = _span(tester, '@Muhammad Ali', name);
+        (span.recognizer! as TapGestureRecognizer).onTap!();
+      }
+      expect(opened, ['ali', 'rizki']);
     });
 
     testWidgets('a direct chat offers no one', (tester) async {

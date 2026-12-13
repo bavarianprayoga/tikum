@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
-import '../../core/models/models.dart' show ChatLocation, ChatRoom;
+import '../../core/models/models.dart' show BlockedUser, ChatLocation, ChatRoom;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -17,10 +17,14 @@ import '../participants/participant_avatars.dart';
 const maxForwardChats = 5;
 
 /// The chats a message can be forwarded to: the ones I can write in, with
-/// message requests to me left out.
-List<ChatRoom> forwardTargets(List<ChatRoom> rooms) => [
+/// message requests to me and direct chats with people I blocked
+/// ([blocked], user ids) left out.
+List<ChatRoom> forwardTargets(List<ChatRoom> rooms, Set<String> blocked) => [
   for (final c in rooms)
-    if (!c.isReadOnly && !c.isIncomingRequest) c,
+    if (!c.isReadOnly &&
+        !c.isIncomingRequest &&
+        !blocked.contains(c.otherUser?.id))
+      c,
 ];
 
 /// "Forward to", full screen over the chat. Pops with the ids of the chats
@@ -177,7 +181,12 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(chatsProvider);
     final meId = ref.watch(meProvider).value?.id ?? '';
-    final rooms = forwardTargets(async.value ?? const []);
+    final blocked = {
+      for (final b
+          in ref.watch(blockedUsersProvider).value ?? const <BlockedUser>[])
+        b.userId,
+    };
+    final rooms = forwardTargets(async.value ?? const [], blocked);
     final q = _query.trim().toLowerCase();
     final shown = [
       for (final c in rooms)

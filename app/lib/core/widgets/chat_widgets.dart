@@ -987,25 +987,25 @@ class _TikumLinkTextState extends State<TikumLinkText> {
     ];
     bool free(int start, int end) =>
         parts.every((p) => end <= p.start || start >= p.end);
-    // Addresses first; then each mention, its longest name first, where
-    // the text isn't taken yet.
-    for (var i = 0; i < widget.mentions.length; i++) {
-      final names = [
+    // Addresses first; then the mentions' names, the longest first across
+    // all mentions, where the text isn't taken yet: "@Muhammad Rizki" goes
+    // to Rizki even when another mentioned Muhammad comes first.
+    final names = [
+      for (var i = 0; i < widget.mentions.length; i++)
         for (final n in widget.mentions[i].names)
-          if (n.trim().isNotEmpty) n.trim(),
-      ]..sort((a, b) => b.length.compareTo(a.length));
-      for (final name in names) {
-        final needle = '@$name';
-        var from = 0;
-        while (from < text.length) {
-          final at = text.indexOf(needle, from);
-          if (at < 0) break;
-          final end = at + needle.length;
-          from = end;
-          if (end < text.length && _nameChar.hasMatch(text[end])) continue;
-          if (!free(at, end)) continue;
-          parts.add((start: at, end: end, uri: null, mention: i));
-        }
+          if (n.trim().isNotEmpty) (name: n.trim(), mention: i),
+    ]..sort((a, b) => b.name.length.compareTo(a.name.length));
+    for (final (:name, :mention) in names) {
+      final needle = '@$name';
+      var from = 0;
+      while (from < text.length) {
+        final at = text.indexOf(needle, from);
+        if (at < 0) break;
+        final end = at + needle.length;
+        from = end;
+        if (end < text.length && _nameChar.hasMatch(text[end])) continue;
+        if (!free(at, end)) continue;
+        parts.add((start: at, end: end, uri: null, mention: mention));
       }
     }
     if (parts.isEmpty) {

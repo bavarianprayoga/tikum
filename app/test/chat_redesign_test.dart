@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/api/tikum_api.dart' show ApiTransport, TikumApi;
+import 'package:tikum/core/clock.dart' show tikumNow;
 import 'package:tikum/core/models/models.dart' show ChatMessage, ProfileSummary;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
@@ -42,6 +47,26 @@ Future<void> _pumpChat(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Answers from the sample backend; while [holdRead] is set, POST
+/// /chats/{id}/read waits for it, as on a slow network.
+class _HeldRead implements ApiTransport {
+  _HeldRead(this._backend);
+
+  final SampleBackend _backend;
+  Completer<void>? holdRead;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (method == 'POST' && path.endsWith('/read')) await holdRead?.future;
+    return _backend.handle(method, path, query: query, body: body);
+  }
 }
 
 /// One bubble on its own, in a phone-wide column.
@@ -222,8 +247,101 @@ void main() {
     });
 
     testWidgets('none when everything was read', (tester) async {
-      await _pumpChat(tester, 'c-sunmori');
+      await _pumpChat(tester, 'c-s11');
       expect(find.byType(TikumUnreadDivider), findsNothing);
+    });
+
+    testWidgets('counts every message from others when I never read the '
+        'chat', (tester) async {
+      // Sunmori Crew: my last_read_at is null; 5 text messages from others
+      // and Bima's system line, which doesn't count.
+      await _pumpChat(tester, 'c-sunmori');
+      expect(find.text('5 unread messages'), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(TikumUnreadDivider)).bottom,
+        lessThanOrEqualTo(
+          tester.getRect(find.textContaining('Made a group')).top,
+        ),
+      );
+    });
+
+    testWidgets('shows again for what arrived while the chat was closed', (
+      tester,
+    ) async {
+      const tika = ProfileSummary(id: 'u-tika', name: 'Tika', username: 'tika');
+      ChatMessage fromTika(String id, DateTime sentAt, String text) =>
+          ChatMessage(
+            id: id,
+            chatRoomId: 'c-dm-tika',
+            sender: tika,
+            sentAt: sentAt,
+            content: text,
+          );
+      // After my last read (8 Nov 09:45).
+      final messages = [
+        fromTika('m-1', DateTime.parse('2025-11-10T09:00:00+07:00'), 'First'),
+      ];
+      final backend = fileBackedBackend();
+      final transport = _HeldRead(backend);
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => Scaffold(
+              body: TextButton(
+                onPressed: () => context.push('/chat/c-dm-tika'),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/chat/:id',
+            builder: (context, state) =>
+                ChatScreen(chatId: state.pathParameters['id']!),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: tikumRetry,
+          overrides: [
+            apiProvider.overrideWithValue(
+              TikumApi(backend: backend, live: transport),
+            ),
+            chatMessagesProvider('c-dm-tika')
+                .overrideWith((ref) async => List.of(messages)),
+          ],
+          child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 unread message'), findsOneWidget);
+
+      // Back to the list; Tika writes after the chat was marked read.
+      router.pop();
+      await tester.pumpAndSettle();
+      messages.add(
+        fromTika('m-2', tikumNow().add(const Duration(hours: 1)), 'Second'),
+      );
+
+      // The chat shows what it had until marking it read reloads it.
+      final read = transport.holdRead = Completer<void>();
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Second'), findsNothing);
+      read.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('1 unread message'), findsOneWidget);
+      final divider = tester.getRect(find.byType(TikumUnreadDivider));
+      expect(
+        divider.top,
+        greaterThan(tester.getRect(find.text('First')).bottom),
+      );
+      expect(
+        divider.bottom,
+        lessThanOrEqualTo(tester.getRect(find.text('Second')).top),
+      );
     });
   });
 
