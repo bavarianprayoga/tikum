@@ -21,7 +21,7 @@ PostgreSQL 17 with PostGIS, provided by Supabase. The schema is derived from the
 | Foreign keys | Explicit `on delete`. `cascade` only for pure children (`message_attachments` → `messages`, `chat_members` → `chat_rooms`, `user_interests` and `device_tokens` → `profiles`, `session_reminders` → `sessions`). Everything else is `restrict` or `set null`. |
 | RLS | Enabled on every table in the migration that creates it ([Row level security](#row-level-security)). |
 
-Extensions: `postgis` and `pg_trgm` (keyword search), both created `with schema extensions` as Supabase recommends, so migrations write `extensions.geography` and `extensions.gin_trgm_ops`. `gen_random_uuid()` is built in from Postgres 13 and needs no extension ([Supabase: Postgres extensions](https://supabase.com/docs/guides/database/extensions)).
+Extensions: `postgis`, created `with schema extensions` as Supabase recommends, so migrations write `extensions.geography`. `pg_trgm` was dropped with the trigram indexes it served (§ Indexes). `gen_random_uuid()` is built in from Postgres 13 and needs no extension ([Supabase: Postgres extensions](https://supabase.com/docs/guides/database/extensions)).
 
 ## Tables
 
@@ -53,7 +53,7 @@ Email and password live in `auth.users`, managed by Supabase Auth (thesis note b
 
 ### `user_interests`
 
-PK (`user_id`, `category_id`). `user_id` FK → `profiles on delete cascade`, `category_id` FK → `categories`.
+PK (`user_id`, `category_id`). `user_id` FK → `profiles on delete cascade`, `category_id` FK → `categories`. Index (`category_id`, `user_id`) for the recipients of a recommendation, who are found by the session's category.
 
 ### `districts`
 
@@ -120,7 +120,7 @@ A check constraint makes every non-draft row complete: `status = 'draft' or (nam
 
 Rules that depend on the clock (`start_time ≥ now + 1 h`) or on other rows (capacity, the 6 nearest areas) are checked in the API, not in constraints.
 
-Indexes: (`status`, `start_time`) for feeds and search, GiST on `location`, (`host_id`, `start_time`), (`host_id`, `updated_at`) where `status = 'draft'`, GIN `gin_trgm_ops` on `name`, `place_name` and `custom_category`.
+Indexes: (`status`, `start_time`) for feeds and search, GiST on `location`, (`host_id`, `start_time`), (`host_id`, `updated_at`) where `status = 'draft'`. The keyword search has no trigram index ([sessions.md § GET /sessions](api/sessions.md#get-sessions)).
 
 ### `participations`
 
@@ -295,7 +295,8 @@ Summarised from the tables above. Every foreign key used in a join or a cascade 
 
 | Purpose | Index |
 | --- | --- |
-| Feed and search | `sessions (status, start_time)`, GiST `sessions (location)`, trigram GIN on `sessions (name)`, `(place_name)`, `(custom_category)` |
+| Feed and search | `sessions (status, start_time)`, GiST `sessions (location)` |
+| Recommendations | `user_interests (category_id, user_id)` |
 | Nearest area, district filter | GiST `areas (center)`, `areas (district_code)` |
 | Capacity and membership | unique `participations (session_id, user_id)`, `participations (session_id, status)`, `participations (user_id, status)` |
 | Chat list and history | `chat_members (user_id)`, `messages (chat_room_id, sent_at desc, id desc)` |
