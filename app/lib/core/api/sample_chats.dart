@@ -520,16 +520,22 @@ class _ChatStore {
 
   // ------------------------------------------------------------ routes
 
-  /// When I pinned [room], while it's in my Messages and not archived by
-  /// me (a pin of a room that left the list doesn't show), else null.
+  /// When I pinned [room], while it takes a pin ([_pinnable]) and isn't
+  /// archived by me (a pin of a room that left the list doesn't show), else
+  /// null.
   String? _pinnedAt(_Row room) {
     final me = _member(room['id'] as String, _me);
     final at = me?['pinned_at'] as String?;
-    if (at == null || me?['archived_at'] != null || !_inMessages(room)) {
+    if (at == null || me?['archived_at'] != null || !_pinnable(room)) {
       return null;
     }
     return at;
   }
+
+  /// The rooms that take a pin or an archive: the API's Messages
+  /// (chat.query.ts `inMessages`), which leave a declined request out for
+  /// both members, while the sample still lists it for its sender.
+  bool _pinnable(_Row r) => _inMessages(r) && r['request_status'] != 'declined';
 
   /// The rooms of my Messages, archived by me or not (chats.md § Pin and
   /// archive chats): not archived session chats, not requests to me or
@@ -867,7 +873,7 @@ class _ChatStore {
     if ((pin != null && pin is! bool) ||
         (archive != null && archive is! bool) ||
         (pin == true && archive == true) ||
-        !_inMessages(room)) {
+        !_pinnable(room)) {
       throw const TikumApiException(
         400,
         "This chat can't be pinned or archived.",

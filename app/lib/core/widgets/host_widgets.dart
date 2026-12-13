@@ -889,8 +889,9 @@ class TikumVenueSheetBody extends StatelessWidget {
   }
 }
 
-/// 150px map preview (radius 12) with the pin on the centre, a "Move pin"
-/// pill and the "Google" label.
+/// Map preview of [height] (150px by default, radius 12) with the pin on
+/// the centre, the "Google" label and, with [showMovePin], a "Move pin"
+/// pill.
 class TikumMapPreview extends StatelessWidget {
   const TikumMapPreview({
     super.key,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -7,11 +9,15 @@ import 'package:tikum/core/api/tikum_api.dart';
 import 'package:tikum/core/models/models.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/chat_tools_screens.dart';
 import 'package:tikum/features/chats/inbox_screen.dart';
+import 'package:tikum/features/chats/share_location_screen.dart';
+import 'package:tikum/features/sessions/location_screens.dart'
+    show LocationMapCallbacks;
 
 import 'test_app.dart';
 
@@ -24,6 +30,12 @@ class _Transport implements ApiTransport {
   final calls = <String>[];
   final queries = <Map<String, String>?>[];
   final bodies = <Object?>[];
+
+  /// Searches come in pages of 2, so they have later pages.
+  bool smallPages = false;
+
+  /// A search's later pages fail.
+  bool failLaterPages = false;
 
   List<Object?> bodiesOf(String call) => [
     for (var i = 0; i < calls.length; i++)
@@ -42,10 +54,16 @@ class _Transport implements ApiTransport {
     Map<String, String>? query,
     Object? body,
   }) async {
+    final q = smallPages && query?['q'] != null
+        ? {...query!, 'limit': '2'}
+        : query;
     calls.add('$method $path');
-    queries.add(query);
+    queries.add(q);
     bodies.add(body);
-    return _backend.handle(method, path, query: query, body: body);
+    if (failLaterPages && q?['before'] != null) {
+      throw const TikumApiException(503, "Couldn't load more messages.");
+    }
+    return _backend.handle(method, path, query: q, body: body);
   }
 }
 
@@ -151,6 +169,63 @@ List<String> _resultKeys(WidgetTester tester) => [
       value,
 ];
 
+/// The Share location screen over a page, with a stand-in map whose
+/// camera the test drives and address lookups the test answers.
+class _Share {
+  final lookups = <GeoPoint, Completer<PinLookup>>{};
+  late LocationMapCallbacks map;
+
+  /// What Send popped with.
+  SharedLocation? sent;
+
+  void answer(GeoPoint point, String address) =>
+      lookups[point]!.complete(PinLookup(address: address));
+}
+
+Future<_Share> _pumpShare(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(1236, 2751);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  final h = _Share();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        apiProvider.overrideWithValue(fileBackedApi()),
+        fixedLocation(),
+        pinLookupProvider.overrideWith(
+          (ref, point) => (h.lookups[point] ??= Completer<PinLookup>()).future,
+        ),
+      ],
+      child: MaterialApp(
+        theme: tikumTheme(),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              h.sent = await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ShareLocationScreen(
+                    mapBuilder: (map) {
+                      h.map = map;
+                      return const ColoredBox(color: Color(0xFF000000));
+                    },
+                  ),
+                ),
+              );
+            },
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open'));
+  await tester.pumpAndSettle();
+  return h;
+}
+
+TikumButton _sendLocation(WidgetTester tester) =>
+    tester.widget(find.widgetWithText(TikumButton, 'Send location'));
+
 void main() {
   group('search', () {
     testWidgets('lists matches newest first and opens one in the chat', (
@@ -191,6 +266,48 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
       expect(find.text('No messages found'), findsOneWidget);
+    });
+
+    testWidgets('a later page that fails offers Try again and scrolling '
+        "doesn't repeat it", (tester) async {
+      final transport = await _pump(tester, '/chat/c-sunmori');
+      transport
+        ..smallPages = true
+        ..failLaterPages = true;
+      await _chatOption(tester, 'Search');
+      await tester.enterText(find.byType(TextField), 'un');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(_resultKeys(tester), ['search-m-sunmori-8', 'search-m-sunmori-7']);
+      List<Map<String, String>?> later() => [
+        for (final q in transport.queriesOf('GET /chats/c-sunmori/messages'))
+          if (q?['before'] != null) q,
+      ];
+      final list = find.descendant(
+        of: find.byType(ChatSearchScreen),
+        matching: find.byType(ListView),
+      );
+
+      await tester.drag(list, const Offset(0, -200));
+      await tester.pump();
+      expect(later(), hasLength(1));
+      expect(find.text("Couldn't load more messages."), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+
+      await tester.drag(list, const Offset(0, -200));
+      await tester.pump();
+      expect(later(), hasLength(1));
+
+      transport.failLaterPages = false;
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      expect(later(), hasLength(2));
+      expect(_resultKeys(tester), [
+        'search-m-sunmori-8',
+        'search-m-sunmori-7',
+        'search-m-sunmori-5',
+        'search-m-sunmori-4',
+      ]);
     });
 
     test('the sample pages matches with before', () async {
@@ -367,6 +484,66 @@ void main() {
       expect(location['lat'], isA<double>());
       expect(body.containsKey('attachments'), isFalse);
       expect(find.text('North gate'), findsOneWidget);
+    });
+
+    testWidgets('Send waits for the address of the point the map stopped '
+        'at', (tester) async {
+      final h = await _pumpShare(tester);
+      const b = (lat: -6.25, lng: 106.80);
+      const c = (lat: -6.24, lng: 106.79);
+      h.lookups.values.single.complete(PinLookup(address: 'Start address'));
+      await tester.pump();
+      h.map.onIdle(); // the start position
+      await tester.pump();
+      expect(find.text('Start address'), findsOneWidget);
+      expect(_sendLocation(tester).onPressed, isNotNull);
+
+      // While the map moves the old address is gone and Send waits.
+      h.map
+        ..onMoveStarted()
+        ..onMove(b);
+      await tester.pump();
+      expect(find.text('Start address'), findsNothing);
+      expect(_sendLocation(tester).onPressed, isNull);
+      h.map.onIdle();
+      await tester.pump();
+
+      // B's address lands during the next move: it's for the point left
+      // behind.
+      h.map
+        ..onMoveStarted()
+        ..onMove(c);
+      h.answer(b, 'B address');
+      await tester.pump();
+      expect(find.text('B address'), findsNothing);
+      expect(_sendLocation(tester).onPressed, isNull);
+
+      h.map.onIdle();
+      h.answer(c, 'C address');
+      await tester.pump();
+      expect(find.text('C address'), findsOneWidget);
+      await tester.tap(find.text('Send location'));
+      await tester.pumpAndSettle();
+      expect(h.sent?.location.lat, c.lat);
+      expect(h.sent?.location.address, 'C address');
+    });
+
+    testWidgets('the name is up to 100 characters and the address is cut '
+        'to 200', (tester) async {
+      final h = await _pumpShare(tester);
+      h.lookups.values.single.complete(PinLookup(address: 'a' * 250));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField).first, 'n' * 101);
+      await tester.tap(find.text('Send location'));
+      await tester.pumpAndSettle();
+      expect(find.text('Use 100 characters or fewer.'), findsOneWidget);
+      expect(h.sent, isNull);
+
+      await tester.enterText(find.byType(TextField).first, 'n' * 100);
+      await tester.tap(find.text('Send location'));
+      await tester.pumpAndSettle();
+      expect(h.sent?.location.name, 'n' * 100);
+      expect(h.sent?.location.address, 'a' * 200);
     });
 
     testWidgets('the bubble opens Google Maps', (tester) async {

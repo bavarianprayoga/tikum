@@ -69,9 +69,12 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
 
   bool get done => _done;
 
-  /// Loads the next page when the list is within a screen of its end.
+  /// Loads the next page when the list is within a screen of its end;
+  /// after a failed page only Try again loads it ([footer]).
   bool onScroll(ScrollNotification n) {
-    if (n.metrics.extentAfter < n.metrics.viewportDimension) unawaited(more());
+    if (error == null && n.metrics.extentAfter < n.metrics.viewportDimension) {
+      unawaited(more());
+    }
     return false;
   }
 
@@ -79,6 +82,25 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
     padding: EdgeInsets.symmetric(vertical: 24),
     child: Center(child: CircularProgressIndicator(color: TikumColors.accent)),
   );
+
+  /// The end of a list with more to load: a spinner, or the failed
+  /// page's error with Try again.
+  Widget footer() {
+    final e = error;
+    if (e == null) return spinner();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 24),
+      child: Row(
+        children: [
+          Expanded(child: TikumErrorLine(e.message)),
+          TikumTextButton(
+            label: 'Try again',
+            onPressed: () => unawaited(more()),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget errorState() => TikumEmptyState(
     icon: TikumIcons.alert,
@@ -236,7 +258,7 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
           padding: const EdgeInsets.only(bottom: 24),
           itemCount: items.length + (done ? 0 : 1),
           itemBuilder: (context, i) =>
-              i < items.length ? _result(items[i]) : spinner(),
+              i < items.length ? _result(items[i]) : footer(),
         ),
       );
     }
@@ -250,6 +272,7 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
             child: TikumSearchField(
               hint: 'Search messages',
               autofocus: true,
+              maxLength: 100,
               onChanged: _onChanged,
             ),
           ),
@@ -343,15 +366,22 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
     } else {
       body = NotificationListener<ScrollNotification>(
         onNotification: onScroll,
-        child: GridView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            mainAxisSpacing: 4,
-            crossAxisSpacing: 4,
-          ),
-          itemCount: items.length,
-          itemBuilder: (context, i) => _tile(items[i]),
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              sliver: SliverGrid.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 4,
+                  crossAxisSpacing: 4,
+                ),
+                itemCount: items.length,
+                itemBuilder: (context, i) => _tile(items[i]),
+              ),
+            ),
+            if (error != null) SliverToBoxAdapter(child: footer()),
+          ],
         ),
       );
     }

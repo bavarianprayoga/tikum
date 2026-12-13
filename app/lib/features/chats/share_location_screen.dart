@@ -13,7 +13,8 @@ import '../../core/widgets/buttons.dart';
 import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
-import '../sessions/location_screens.dart' show defaultMapPoint, locateOrToast;
+import '../sessions/location_screens.dart'
+    show LocationMapCallbacks, defaultMapPoint, locateOrToast;
 
 /// What [ShareLocationScreen] pops with: the point and an optional caption.
 typedef SharedLocation = ({ChatLocation location, String caption});
@@ -29,9 +30,14 @@ Route<SharedLocation> shareLocationRoute() => MaterialPageRoute(
 /// location; the address is looked up once the map stops (GET
 /// /places/reverse-geocode). No place search: picking a suggestion would
 /// bill Place Details. An optional name and caption, then Send location
-/// pops with a [SharedLocation].
+/// pops with a [SharedLocation]; it waits while the map moves and the
+/// address is looked up, so the address is always the point's.
 class ShareLocationScreen extends ConsumerStatefulWidget {
-  const ShareLocationScreen({super.key});
+  const ShareLocationScreen({super.key, this.mapBuilder});
+
+  /// For tests: builds a stand-in for the map, which drives the camera
+  /// callbacks itself.
+  final Widget Function(LocationMapCallbacks map)? mapBuilder;
 
   @override
   ConsumerState<ShareLocationScreen> createState() =>
@@ -49,10 +55,11 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
   /// The camera is moving: the pin is lifted.
   bool _moving = false;
 
-  /// The address at [_point]; null while it's looked up or when none was
-  /// found ([_lookingUp] tells which).
+  /// The address at [_point]; null while the map moves, while it's looked
+  /// up, or when none was found ([_lookingUp] tells which).
   String? _address;
   bool _lookingUp = false;
+  String? _nameError;
 
   /// Numbers the lookups: only the latest one's answer is used.
   int _lookups = 0;
@@ -102,6 +109,20 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
     await _lookUp(point);
   }
 
+  void _onCameraMoveStarted() {
+    if (_moving) return;
+    setState(() {
+      _moving = true;
+      // A move of the user's: the address on its way is for the point left
+      // behind, and the stop looks up the new one.
+      if (!_ignoreNextIdle) {
+        _lookups++;
+        _lookingUp = true;
+        _address = null;
+      }
+    });
+  }
+
   void _onCameraIdle() {
     if (_moving) setState(() => _moving = false);
     if (_ignoreNextIdle) {
@@ -111,14 +132,24 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
     unawaited(_lookUp(_point));
   }
 
+  /// Pops with the point. The name is at most 100 characters and the
+  /// address is cut to 200 (chats.md § Share a location); Google's
+  /// formatted address has no limit.
   void _send() {
     final name = _name.text.trim();
+    if (name.length > 100) {
+      setState(() => _nameError = 'Use 100 characters or fewer.');
+      return;
+    }
+    final address = _address;
     Navigator.of(context).pop<SharedLocation>((
       location: ChatLocation(
         lat: _point.lat,
         lng: _point.lng,
         name: name.isEmpty ? null : name,
-        address: _address,
+        address: address != null && address.length > 200
+            ? address.substring(0, 200)
+            : address,
       ),
       caption: _caption.text.trim(),
     ));
@@ -127,13 +158,19 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
   static LatLng _latLng(GeoPoint p) => LatLng(p.lat, p.lng);
 
   Widget _mapView() {
+    final mapBuilder = widget.mapBuilder;
+    if (mapBuilder != null) {
+      return mapBuilder((
+        onMoveStarted: _onCameraMoveStarted,
+        onMove: (p) => _point = p,
+        onIdle: _onCameraIdle,
+      ));
+    }
     if (!Env.hasMaps) return const TikumMapView(showAttribution: false);
     return GoogleMap(
       initialCameraPosition: CameraPosition(target: _latLng(_point), zoom: 16),
       onMapCreated: (c) => _map = c,
-      onCameraMoveStarted: () {
-        if (!_moving) setState(() => _moving = true);
-      },
+      onCameraMoveStarted: _onCameraMoveStarted,
       onCameraMove: (p) =>
           _point = (lat: p.target.latitude, lng: p.target.longitude),
       onCameraIdle: _onCameraIdle,
@@ -235,6 +272,10 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
                     label: 'Name (optional)',
                     hint: 'e.g. North gate',
                     controller: _name,
+                    errorText: _nameError,
+                    onChanged: (_) {
+                      if (_nameError != null) setState(() => _nameError = null);
+                    },
                     textInputAction: TextInputAction.next,
                   ),
                   TikumTextField(
@@ -244,7 +285,7 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
                   ),
                   TikumButton(
                     label: 'Send location',
-                    onPressed: _lookingUp ? null : _send,
+                    onPressed: _moving || _lookingUp ? null : _send,
                   ),
                 ],
               ),
