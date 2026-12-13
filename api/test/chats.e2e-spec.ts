@@ -935,7 +935,11 @@ describe('Chats (e2e)', () => {
           name: 'Badminton Doubles',
           status: 'open',
         }),
+        is_host: false,
       });
+      expect(
+        (await as(host).get(`/v1/chats/${roomId}`).expect(200)).body.is_host,
+      ).toBe(true);
       expect(await listIds(joiner)).toContain(roomId);
       const { body: lines } = await as(joiner)
         .get(`/v1/chats/${roomId}/messages`)
@@ -2667,6 +2671,10 @@ describe('Chats (e2e)', () => {
       const crew = await group(caller, [friend]);
       const first = await send(caller, crew.id, 'Meet at gate 3');
       const second = await send(friend, crew.id, 'Bring water');
+      // Only a session has a host: not even the group's creator is one.
+      expect(
+        (await as(caller).get(`/v1/chats/${crew.id}`).expect(200)).body.is_host,
+      ).toBe(false);
 
       await pin(friend, crew.id, first.id).expect(204);
       expect(await pinnedFor(caller, crew.id)).toEqual({
@@ -2761,6 +2769,9 @@ describe('Chats (e2e)', () => {
       const pair = await direct(caller, friend);
       const mine = await send(caller, pair.id);
       const theirs = await send(friend, pair.id);
+      expect(
+        (await as(caller).get(`/v1/chats/${pair.id}`).expect(200)).body.is_host,
+      ).toBe(false);
       await pin(caller, pair.id, mine.id).expect(204);
       // No line in a direct room: the change signal tells open chats.
       expect(await pinLines(pair.id)).toEqual([]);

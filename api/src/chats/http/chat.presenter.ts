@@ -96,7 +96,7 @@ export const chatRoomSchema = z
   })
   .meta({ id: 'ChatRoom' });
 
-/** ChatRoom with `members`, `other_last_seen_at` and `pinned_message` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
+/** ChatRoom with `members`, `other_last_seen_at`, `pinned_message` and `is_host` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
 export const chatRoomDetailSchema = chatRoomSchema.extend({
   members: z.array(
     z.strictObject({
@@ -116,6 +116,7 @@ export const chatRoomDetailSchema = chatRoomSchema.extend({
       sent_at: timestampSchema,
     })
     .nullable(),
+  is_host: z.boolean(),
 });
 
 /** [Message](docs/backend/api/objects.md#message). */
@@ -211,7 +212,7 @@ export function presentChatRoom(
   };
 }
 
-/** ChatRoom with `members`, `other_last_seen_at` and `pinned_message` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
+/** ChatRoom with `members`, `other_last_seen_at`, `pinned_message` and `is_host` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
 export function presentChatRoomDetail(
   room: ChatRoomDetailView,
   viewerId: string,
@@ -233,6 +234,7 @@ export function presentChatRoomDetail(
       media_types: room.pinned_message.media_types as MediaType[],
       sent_at: iso(room.pinned_message.sent_at),
     },
+    is_host: room.is_host,
   };
 }
 
