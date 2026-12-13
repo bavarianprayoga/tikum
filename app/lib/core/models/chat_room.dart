@@ -1,5 +1,5 @@
 import '../format.dart' show dayLabel, dayTimeLabel;
-import 'chat_message.dart' show mediaSummary;
+import 'chat_message.dart' show MessageQuote, mediaSummary;
 import 'json.dart';
 import 'profile_summary.dart';
 import 'session_summary.dart';
@@ -72,6 +72,8 @@ class MessagePreview {
         return 'Session rescheduled';
       case 'cancelled':
         return 'Session cancelled';
+      case 'message_pinned':
+        return '$who pinned a message';
     }
     final c = content?.trim() ?? '';
     return c.isNotEmpty ? c : mediaSummary(mediaTypes);
@@ -85,6 +87,7 @@ class MessagePreview {
     'left_session' => 'You left the session',
     'rescheduled' => 'You rescheduled the session',
     'cancelled' => 'You cancelled the session',
+    'message_pinned' => 'You pinned a message',
     _ => null,
   };
 
@@ -163,6 +166,8 @@ class ChatRoom {
     this.unreadCount = 0,
     this.lastMessage,
     this.otherLastSeenAt,
+    this.pinnedMessage,
+    this.isHost = false,
     this.meId,
   });
 
@@ -192,6 +197,10 @@ class ChatRoom {
         : MessagePreview.fromJson(asJson(json['last_message'])),
     createdAt: parseTime(json['created_at']),
     otherLastSeenAt: parseTimeOrNull(json['other_last_seen_at']),
+    pinnedMessage: json['pinned_message'] == null
+        ? null
+        : MessageQuote.fromJson(asJson(json['pinned_message'])),
+    isHost: json['is_host'] as bool? ?? false,
     meId: meId,
   );
 
@@ -233,6 +242,16 @@ class ChatRoom {
   /// ("online", "last seen …"); null when hidden, in lists, and in group
   /// and session chats (me.md § Last seen).
   final DateTime? otherLastSeenAt;
+
+  /// The room's one pinned message (chats.md § Pinned message), from GET
+  /// /chats/{id} only; null in lists, without a pin, and when it's hidden
+  /// from me.
+  final MessageQuote? pinnedMessage;
+
+  /// I host the session of this session chat, so I may pin and unpin
+  /// (chats.md § Pinned message). From GET /chats/{id} only; false in
+  /// lists and in direct and group chats.
+  final bool isHost;
   final String? meId;
 
   bool get isSession => type == 'session';

@@ -863,9 +863,11 @@ class ChatActions {
   /// attachments are uploaded under it before [send].
   static String newMessageId() => const Uuid().v4();
 
-  /// POST /chats/{id}/messages {id, content, attachments, reply_to_id}.
-  /// [text] is the message or the caption. A retry with the same
-  /// [messageId] returns the stored message instead of a duplicate.
+  /// POST /chats/{id}/messages {id, content, attachments, reply_to_id,
+  /// is_forwarded, mentions}. [text] is the message or the caption. A
+  /// retry with the same [messageId] returns the stored message instead of
+  /// a duplicate, so the body leaves out `is_forwarded` and `mentions`
+  /// when they're the defaults, the same on every try.
   /// Doesn't refresh: see [ChatOutbox].
   Future<ChatMessage> send(
     String chatId,
@@ -873,6 +875,8 @@ class ChatActions {
     List<NewAttachment> attachments = const [],
     String? messageId,
     String? replyToId,
+    bool isForwarded = false,
+    List<String> mentions = const [],
   ]) async {
     final content = text.trim();
     final json = await _api.post(
@@ -883,10 +887,46 @@ class ChatActions {
         if (attachments.isNotEmpty)
           'attachments': [for (final a in attachments) a.toJson()],
         'reply_to_id': ?replyToId,
+        if (isForwarded) 'is_forwarded': true,
+        if (mentions.isNotEmpty) 'mentions': mentions,
       },
     );
     final meId = _ref.read(meProvider).value?.id;
     return ChatMessage.fromJson(asJson(json), meId: meId);
+  }
+
+  /// PATCH /chats/{id}/messages/{message_id} {content}: my text message,
+  /// within 15 minutes of sending it (`409 EDIT_WINDOW_CLOSED` after, `404
+  /// NOT_FOUND` once unsent).
+  Future<ChatMessage> edit(
+    String chatId,
+    String messageId,
+    String content,
+  ) async {
+    final json = await _api.patch(
+      '/chats/$chatId/messages/$messageId',
+      body: {'content': content.trim()},
+    );
+    _refresh(chatId);
+    final meId = _ref.read(meProvider).value?.id;
+    return ChatMessage.fromJson(asJson(json), meId: meId);
+  }
+
+  /// PUT /chats/{id}/pinned-message {message_id}: pins a text message,
+  /// replacing the room's earlier pin (`403 NOT_HOST` for a session chat
+  /// member who isn't the host). `204`: the room is reloaded.
+  Future<void> pin(String chatId, String messageId) async {
+    await _api.put(
+      '/chats/$chatId/pinned-message',
+      body: {'message_id': messageId},
+    );
+    _refresh(chatId);
+  }
+
+  /// DELETE /chats/{id}/pinned-message. `204`: the room is reloaded.
+  Future<void> unpin(String chatId) async {
+    await _api.delete('/chats/$chatId/pinned-message');
+    _refresh(chatId);
   }
 
   /// POST /chats/{id}/read (call when the chat is opened).
@@ -1000,6 +1040,8 @@ class OutgoingMessage {
     required this.device,
     required this.writtenAt,
     this.replyTo,
+    this.isForwarded = false,
+    this.mentions = const [],
     this.status = OutgoingStatus.sending,
     this.error,
     this.errorCode,
@@ -1014,6 +1056,12 @@ class OutgoingMessage {
 
   /// The message this one replies to.
   final MessageQuote? replyTo;
+
+  /// Sent with the "Forwarded" label (chats.md § Forwarding).
+  final bool isForwarded;
+
+  /// The user ids "@Name" in [text] stands for (chats.md § Mentions).
+  final List<String> mentions;
 
   /// Sample-mode picks, sent as they are.
   final List<NewAttachment> attachments;
@@ -1059,6 +1107,8 @@ class OutgoingMessage {
     device: device,
     writtenAt: writtenAt,
     replyTo: replyTo,
+    isForwarded: isForwarded,
+    mentions: mentions,
     status: status,
     error: error,
     errorCode: errorCode,
@@ -1091,13 +1141,16 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
 
   /// [attachments] are sample-mode picks; [device] media are uploaded
   /// first, and each compressed video's file is deleted once it's sent.
-  /// [replyTo] makes it a reply.
+  /// [replyTo] makes it a reply, [isForwarded] a forwarded copy, and
+  /// [mentions] are the user ids its "@Name"s stand for.
   void send(
-    String text, [
+    String text, {
     List<NewAttachment> attachments = const [],
     List<PickedMedia> device = const [],
     MessageQuote? replyTo,
-  ]) {
+    bool isForwarded = false,
+    List<String> mentions = const [],
+  }) {
     state = [
       ...state,
       OutgoingMessage(
@@ -1107,6 +1160,8 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
         device: device,
         writtenAt: tikumNow(),
         replyTo: replyTo,
+        isForwarded: isForwarded,
+        mentions: mentions,
       ),
     ];
     unawaited(_drain());
@@ -1232,7 +1287,15 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
       if (!_current) return;
       await ref
           .read(chatActionsProvider)
-          .send(chatId, o.text, items, o.id, o.replyTo?.id);
+          .send(
+            chatId,
+            o.text,
+            items,
+            o.id,
+            o.replyTo?.id,
+            o.isForwarded,
+            o.mentions,
+          );
       _discardVideos(o, uploader);
       if (_current) _replace(o, o._as(OutgoingStatus.sent));
     } on TikumApiException catch (e) {

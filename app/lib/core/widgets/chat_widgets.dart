@@ -109,15 +109,20 @@ class _SendOrCamera extends StatelessWidget {
     required this.typing,
     required this.onSend,
     required this.onCamera,
+    this.editing = false,
   });
 
   final bool typing;
   final VoidCallback? onSend, onCamera;
 
+  /// Editing a message: a check that saves it ("Save edit").
+  final bool editing;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final onTap = typing ? onSend : onCamera;
+    final ready = typing || editing;
+    final onTap = ready ? onSend : onCamera;
     final spin = TikumMotion.of(context, TikumMotion.short);
     final fade = TikumMotion.fadeOf(context, TikumMotion.short);
     Widget face(TikumIcons icon, Color color, bool shown, double away) =>
@@ -140,7 +145,7 @@ class _SendOrCamera extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: onTap != null,
-      label: typing ? 'Send' : 'Camera',
+      label: editing ? 'Save edit' : (typing ? 'Send' : 'Camera'),
       onTap: onTap,
       excludeSemantics: true,
       child: Opacity(
@@ -155,13 +160,20 @@ class _SendOrCamera extends StatelessWidget {
             height: 48,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: typing ? TikumColors.accent : colors.surfaceMuted,
+              color: ready ? TikumColors.accent : colors.surfaceMuted,
             ),
             child: Stack(
               alignment: Alignment.center,
               children: [
-                face(TikumIcons.camera, colors.ink, !typing, -0.25),
-                face(TikumIcons.send, TikumColors.onColor, typing, 0.25),
+                face(TikumIcons.camera, colors.ink, !ready, -0.25),
+                face(
+                  TikumIcons.send,
+                  TikumColors.onColor,
+                  typing && !editing,
+                  0.25,
+                ),
+                if (editing)
+                  face(TikumIcons.check, TikumColors.onColor, true, 0),
               ],
             ),
           ),
@@ -299,6 +311,7 @@ class TikumChatRow extends StatelessWidget {
     this.categoryColor = TikumColors.accent,
     this.groupColors,
     this.onTap,
+    this.checked,
   });
 
   final TikumChatRowType type;
@@ -312,6 +325,10 @@ class TikumChatRow extends StatelessWidget {
   /// Defaults to (accent, the palette's inkSubtle).
   final (Color, Color)? groupColors;
   final VoidCallback? onTap;
+
+  /// Non-null in a picker (Forward to): a check circle at the end, ticked
+  /// when true.
+  final bool? checked;
 
   static const _radius = BorderRadius.all(Radius.circular(14));
 
@@ -388,7 +405,7 @@ class TikumChatRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget content;
+    Widget content;
     if (type == TikumChatRowType.session) {
       content = Stack(
         alignment: AlignmentDirectional.centerStart,
@@ -431,6 +448,38 @@ class TikumChatRow extends StatelessWidget {
         ),
       );
     }
+    final tick = checked;
+    if (tick != null) {
+      final colors = context.colors;
+      content = Row(
+        children: [
+          Expanded(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 64),
+              child: content,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: tick ? colors.ink : colors.surface,
+                border: tick
+                    ? null
+                    : Border.all(color: colors.border, width: 1.5),
+              ),
+              child: tick
+                  ? TikumIcon(TikumIcons.check, size: 16, color: colors.onInk)
+                  : null,
+            ),
+          ),
+        ],
+      );
+    }
 
     final label = StringBuffer('$title. $preview');
     if (time.isNotEmpty) label.write('. $time');
@@ -438,6 +487,7 @@ class TikumChatRow extends StatelessWidget {
 
     return Semantics(
       button: onTap != null,
+      checked: checked,
       label: label.toString(),
       onTap: onTap,
       excludeSemantics: true,
@@ -656,9 +706,85 @@ class _ReplyBar extends StatelessWidget {
   }
 }
 
+/// The message being edited, above the composer's field: "Edit message",
+/// one line of its text as sent, and a close button.
+class _EditBar extends StatelessWidget {
+  const _EditBar({required this.text, this.onCancel});
+
+  final String text;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final style = TikumText.body12.copyWith(fontSize: 12.5);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surfaceMuted,
+          borderRadius: const BorderRadius.all(Radius.circular(12)),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: TikumIcon(
+                  TikumIcons.pencil,
+                  size: 16,
+                  color: colors.accentText,
+                ),
+              ),
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  label: 'Edit message: $text',
+                  excludeSemantics: true,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Edit message',
+                          maxLines: 1,
+                          style: style.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: colors.accentText,
+                          ),
+                        ),
+                        Text(
+                          text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: style.copyWith(color: colors.inkMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              _IconTap(
+                label: 'Cancel edit',
+                onTap: onCancel,
+                child: TikumIcon(TikumIcons.x, size: 16, color: colors.ink),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// [text] in [style], with each web address in it ([findLinks]) underlined
-/// and passed to [onTap] when tapped. A long press still reaches the bubble
-/// (the message sheet). Without [onTap] it's plain text.
+/// and passed to [onTap] when tapped, and each of [mentions]' "@Name" in
+/// [mentionColor], semibold, opening that member when tapped. A long press
+/// still reaches the bubble (the message sheet). Without [onTap] and
+/// [mentions] it's plain text.
 class TikumLinkText extends StatefulWidget {
   const TikumLinkText(
     this.text, {
@@ -666,6 +792,8 @@ class TikumLinkText extends StatefulWidget {
     required this.style,
     this.onTap,
     this.linkColor,
+    this.mentions = const [],
+    this.mentionColor,
   });
 
   final String text;
@@ -674,10 +802,18 @@ class TikumLinkText extends StatefulWidget {
 
   /// The addresses' colour; null = the text's.
   final Color? linkColor;
+  final List<TikumMention> mentions;
+
+  /// The mentions' colour; null = the text's.
+  final Color? mentionColor;
 
   @override
   State<TikumLinkText> createState() => _TikumLinkTextState();
 }
+
+/// A tappable part of a [TikumLinkText]: an address, or a mention (the
+/// index of its [TikumMention]).
+typedef _TextPart = ({int start, int end, Uri? uri, int mention});
 
 class _TikumLinkTextState extends State<TikumLinkText> {
   TextStyle get _linkStyle => TextStyle(
@@ -686,13 +822,24 @@ class _TikumLinkTextState extends State<TikumLinkText> {
     decorationColor: widget.linkColor,
   );
 
+  TextStyle get _mentionStyle =>
+      TextStyle(color: widget.mentionColor, fontWeight: FontWeight.w600);
+
+  /// A name goes on after "@Bima" in "@Bimasakti": not a mention of Bima.
+  static final _nameChar = RegExp(r'[A-Za-z0-9_]');
+
   final _recognizers = <TapGestureRecognizer>[];
 
-  /// Null: no address in the text, or no [TikumLinkText.onTap].
+  /// Null: no address (or no [TikumLinkText.onTap]) and no mention in the
+  /// text.
   List<InlineSpan>? _spans;
 
-  /// Where the addresses are in the text.
+  /// Where the tappable parts are in the text.
   List<TextRange> _links = const [];
+
+  /// What decides the parts besides the text: the mentions' names.
+  static String _mentionKey(List<TikumMention> mentions) =>
+      [for (final m in mentions) m.names.join('\u0001')].join('\u0002');
 
   @override
   void initState() {
@@ -705,6 +852,8 @@ class _TikumLinkTextState extends State<TikumLinkText> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.text != widget.text ||
         oldWidget.linkColor != widget.linkColor ||
+        oldWidget.mentionColor != widget.mentionColor ||
+        _mentionKey(oldWidget.mentions) != _mentionKey(widget.mentions) ||
         (oldWidget.onTap == null) != (widget.onTap == null)) {
       _disposeRecognizers();
       _split();
@@ -727,32 +876,69 @@ class _TikumLinkTextState extends State<TikumLinkText> {
   void _split() {
     final text = widget.text;
     final links = widget.onTap == null ? const <TextLink>[] : findLinks(text);
-    if (links.isEmpty) {
+    final parts = <_TextPart>[
+      for (final link in links)
+        (start: link.start, end: link.end, uri: link.uri, mention: -1),
+    ];
+    bool free(int start, int end) =>
+        parts.every((p) => end <= p.start || start >= p.end);
+    // Addresses first; then the mentions' names, the longest first across
+    // all mentions, where the text isn't taken yet: "@Muhammad Rizki" goes
+    // to Rizki even when another mentioned Muhammad comes first.
+    final names = [
+      for (var i = 0; i < widget.mentions.length; i++)
+        for (final n in widget.mentions[i].names)
+          if (n.trim().isNotEmpty) (name: n.trim(), mention: i),
+    ]..sort((a, b) => b.name.length.compareTo(a.name.length));
+    for (final (:name, :mention) in names) {
+      final needle = '@$name';
+      var from = 0;
+      while (from < text.length) {
+        final at = text.indexOf(needle, from);
+        if (at < 0) break;
+        final end = at + needle.length;
+        from = end;
+        if (end < text.length && _nameChar.hasMatch(text[end])) continue;
+        if (!free(at, end)) continue;
+        parts.add((start: at, end: end, uri: null, mention: mention));
+      }
+    }
+    if (parts.isEmpty) {
       _spans = null;
+      _links = const [];
       return;
     }
+    parts.sort((a, b) => a.start.compareTo(b.start));
     final spans = <InlineSpan>[];
     var at = 0;
-    for (final link in links) {
-      if (link.start > at) {
-        spans.add(TextSpan(text: text.substring(at, link.start)));
+    for (final part in parts) {
+      if (part.start > at) {
+        spans.add(TextSpan(text: text.substring(at, part.start)));
       }
+      final uri = part.uri;
+      final mention = part.mention;
       final recognizer = TapGestureRecognizer()
-        ..onTap = () => widget.onTap?.call(link.uri);
+        ..onTap = uri != null
+            ? () => widget.onTap?.call(uri)
+            : () {
+                // The latest widget's callback: the names are the same.
+                final mentions = widget.mentions;
+                if (mention < mentions.length) mentions[mention].onTap?.call();
+              };
       _recognizers.add(recognizer);
       spans.add(
         TextSpan(
-          text: text.substring(link.start, link.end),
-          style: _linkStyle,
+          text: text.substring(part.start, part.end),
+          style: uri != null ? _linkStyle : _mentionStyle,
           recognizer: recognizer,
         ),
       );
-      at = link.end;
+      at = part.end;
     }
     if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
     _spans = spans;
     _links = [
-      for (final link in links) TextRange(start: link.start, end: link.end),
+      for (final part in parts) TextRange(start: part.start, end: part.end),
     ];
   }
 
@@ -1040,95 +1226,107 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Pinned session
+// Pinned message
 // ---------------------------------------------------------------------------
 
-/// Session card pinned above the messages of a session chat. The whole card
-/// is the "View" tap target. The screen adds the 10,16 outer padding.
-class TikumPinnedSession extends StatelessWidget {
-  const TikumPinnedSession({
+/// The room's pinned message above the chat's messages: a full-width
+/// Surface bar with a pin, the sender's [name] in accent text and one line
+/// of [text]. Tapping it ([onTap]) shows the message; [onUnpin] adds an
+/// Unpin button at the end.
+class TikumPinnedMessage extends StatelessWidget {
+  const TikumPinnedMessage({
     super.key,
-    required this.timeLabel,
-    required this.categoryColor,
-    required this.title,
-    required this.detail,
-    this.onView,
+    required this.name,
+    required this.text,
+    this.onTap,
+    this.onUnpin,
   });
 
-  final String timeLabel;
-  final Color categoryColor;
-  final String title, detail;
-  final VoidCallback? onView;
+  /// The sender's first name.
+  final String name;
+
+  /// The message on one line ("Photo" for a photo without a caption).
+  final String text;
+  final VoidCallback? onTap, onUnpin;
 
   @override
   Widget build(BuildContext context) {
-    final shape = RoundedRectangleBorder(
-      borderRadius: const BorderRadius.all(Radius.circular(12)),
-      side: BorderSide(color: context.colors.border),
-    );
-    return Semantics(
-      button: onView != null,
-      label: '$title, $timeLabel. $detail. View session',
-      onTap: onView,
-      excludeSemantics: true,
-      child: Material(
-        color: context.colors.surface,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onView,
-          customBorder: shape,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: categoryColor,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    timeLabel,
-                    maxLines: 1,
-                    style: TikumText.tag12.copyWith(
-                      fontSize: 16,
-                      letterSpacing: 0,
-                      color: TikumColors.onColor,
+    final colors = context.colors;
+    final unpin = onUnpin;
+    return Material(
+      color: colors.surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: colors.border)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                button: onTap != null,
+                label: 'Pinned message from $name: $text',
+                onTap: onTap,
+                excludeSemantics: true,
+                child: InkWell(
+                  onTap: onTap,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        8,
+                        unpin == null ? 16 : 4,
+                        8,
+                      ),
+                      child: Row(
+                        children: [
+                          TikumIcon(
+                            TikumIcons.pushpin,
+                            size: 16,
+                            color: colors.inkMuted,
+                          ),
+                          const SizedBox(width: 10),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 140),
+                            child: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TikumText.body13.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: colors.accentText,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              text,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TikumText.body13.copyWith(
+                                color: colors.ink,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TikumText.body15SemiBold,
-                      ),
-                      Text(
-                        detail,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TikumText.body13.copyWith(
-                          color: context.colors.inkMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text('View', style: TikumText.body13Medium),
-              ],
+              ),
             ),
-          ),
+            if (unpin != null)
+              _IconTap(
+                label: 'Unpin message',
+                onTap: unpin,
+                child: TikumIcon(
+                  TikumIcons.x,
+                  size: 16,
+                  color: colors.inkMuted,
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -1166,6 +1364,9 @@ class TikumComposer extends StatelessWidget {
     this.uploadLabel,
     this.replyTo,
     this.onCancelReply,
+    this.editing,
+    this.onCancelEdit,
+    this.editCanBeEmpty = false,
   });
 
   final TextEditingController? controller;
@@ -1199,6 +1400,16 @@ class TikumComposer extends StatelessWidget {
   /// The message being replied to: its sender and text above the field.
   final TikumQuote? replyTo;
   final VoidCallback? onCancelReply;
+
+  /// The text of the message being edited, as sent: the edit bar above the
+  /// field, and Send turns into a check that saves it ("Save edit").
+  /// Editing and [replyTo] don't go together.
+  final String? editing;
+  final VoidCallback? onCancelEdit;
+
+  /// Editing a caption: Save stays enabled with an empty field (the API
+  /// then removes the caption). Otherwise an empty field disables it.
+  final bool editCanBeEmpty;
 
   static final _noText = ValueNotifier<TextEditingValue>(
     TextEditingValue.empty,
@@ -1274,6 +1485,7 @@ class TikumComposer extends StatelessWidget {
     final hint =
         uploadLabel ?? (attachments.isEmpty ? 'Message' : 'Add a caption');
     final quote = replyTo;
+    final edit = editing;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1283,7 +1495,9 @@ class TikumComposer extends StatelessWidget {
           duration: TikumMotion.of(context, TikumMotion.medium),
           curve: TikumMotion.enter,
           alignment: Alignment.bottomCenter,
-          child: quote != null
+          child: edit != null
+              ? _EditBar(text: edit, onCancel: onCancelEdit)
+              : quote != null
               ? _ReplyBar(quote: quote, onCancel: onCancelReply)
               : const SizedBox(width: double.infinity),
         ),
@@ -1363,12 +1577,15 @@ class TikumComposer extends StatelessWidget {
             ValueListenableBuilder<TextEditingValue>(
               valueListenable: controller ?? _noText,
               builder: (context, value, _) {
-                final typing =
-                    value.text.trim().isNotEmpty || attachments.isNotEmpty;
+                final hasText = value.text.trim().isNotEmpty;
+                final typing = hasText || attachments.isNotEmpty;
                 final canSend =
-                    onSend != null && attachments.length <= maxAttachments;
+                    onSend != null &&
+                    attachments.length <= maxAttachments &&
+                    (edit == null || hasText || editCanBeEmpty);
                 return _SendOrCamera(
                   typing: typing,
+                  editing: edit != null,
                   onSend: canSend ? onSend : null,
                   onCamera: onCamera,
                 );

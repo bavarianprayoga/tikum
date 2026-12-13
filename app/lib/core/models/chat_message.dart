@@ -109,6 +109,9 @@ class ChatMessage {
     this.status,
     this.readers,
     this.isMine = false,
+    this.editedAt,
+    this.isForwarded = false,
+    this.mentions = const [],
   });
 
   /// [meId], the signed-in user, decides [isMine].
@@ -137,6 +140,11 @@ class ChatMessage {
           .map(MessageReaction.fromJson)
           .toList(),
       isMine: kind == 'text' && meId != null && sender.id == meId,
+      editedAt: parseTimeOrNull(json['edited_at']),
+      isForwarded: json['is_forwarded'] as bool? ?? false,
+      mentions: asJsonList(json['mentions'])
+          .map(ProfileSummary.fromJson)
+          .toList(),
     );
   }
 
@@ -183,9 +191,30 @@ class ChatMessage {
   /// Sent by the current user.
   final bool isMine;
 
+  /// Set once the sender edited the text ("Edited").
+  final DateTime? editedAt;
+
+  /// Sent with the "Forwarded" label (chats.md § Forwarding).
+  final bool isForwarded;
+
+  /// The members the message mentions ("@Bima"), sorted by name.
+  final List<ProfileSummary> mentions;
+
+  /// How long after sending the sender may edit (chats.md § Edits).
+  static const editWindow = Duration(minutes: 15);
+
   bool get isSystem => kind == 'system';
   bool get isUnsent => unsentAt != null;
   bool get isRead => status == 'read';
+  bool get isEdited => editedAt != null;
+
+  /// My text message that isn't unsent, within [editWindow] of sending at
+  /// [now].
+  bool canEditAt(DateTime now) =>
+      isMine &&
+      kind == 'text' &&
+      !isUnsent &&
+      now.isBefore(sentAt.add(editWindow));
 
   /// Replies and reactions take text messages that aren't unsent.
   bool get canQuote => !isSystem && !isUnsent;
@@ -205,6 +234,7 @@ class ChatMessage {
       'left_session' => '$who left the session',
       'rescheduled' => '$who rescheduled the session',
       'cancelled' => '$who cancelled the session',
+      'message_pinned' => '$who pinned a message',
       _ => content ?? '',
     };
   }
@@ -241,6 +271,9 @@ class ChatMessage {
     status: status,
     readers: readers,
     isMine: isMine,
+    editedAt: editedAt,
+    isForwarded: isForwarded,
+    mentions: mentions,
   );
 
   Json toJson() => {
@@ -255,6 +288,9 @@ class ChatMessage {
     'reactions': reactions.map((r) => r.toJson()).toList(),
     'sent_at': timeToJson(sentAt),
     'unsent_at': timeToJson(unsentAt),
+    'edited_at': timeToJson(editedAt),
+    'is_forwarded': isForwarded,
+    'mentions': mentions.map((p) => p.toJson()).toList(),
     'attachments': attachments.map((a) => a.toJson()).toList(),
   };
 }

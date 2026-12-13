@@ -499,7 +499,7 @@ void main() {
   });
 
   testWidgets('each message is one node for screen readers, with Reply, '
-      'React, Message info and Delete for me', (tester) async {
+      'React, Forward, Pin, Message info and Delete for me', (tester) async {
     final semantics = tester.ensureSemantics();
     await _pumpChat(tester, 'c-dm-tika');
 
@@ -507,6 +507,8 @@ void main() {
     expect(theirs.semanticsActions!.keys.map((a) => a.label), [
       'Reply',
       'React',
+      'Forward',
+      'Pin',
       'Delete for me',
     ]);
     final theirsNode = find.bySemanticsLabel(
@@ -526,6 +528,8 @@ void main() {
     expect(mine.semanticsActions!.keys.map((a) => a.label), [
       'Reply',
       'React',
+      'Forward',
+      'Pin',
       'Message info',
       'Delete for me',
     ]);

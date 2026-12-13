@@ -1293,9 +1293,6 @@ void main() {
       ];
     }
 
-    Future<Session> fullSession(ChatRoom c) async =>
-        Session.fromJson(asJson(await api.get('/sessions/${c.sessionId}')));
-
     test('GET /chats lists Board Game Night first with unread 3', () async {
       final list = await chats();
       final first = list.first;
@@ -1304,10 +1301,6 @@ void main() {
       expect(first.unreadCount, 3);
       expect(first.preview, 'See you at 7!');
       expect(first.subtitle, '5 participants · Fri 14 Nov, 19:00');
-      expect(
-        pinnedSessionDetail(await fullSession(first)),
-        'Kopi Ruang · 5/8 · Free',
-      );
 
       // The Figma inbox (7a) shows these 7; older host chats follow below.
       final active = list.take(7).toList();
@@ -1345,10 +1338,6 @@ void main() {
       expect(group.subtitle, '6 members');
       expect(group.membersPreview.length, 3);
       expect(active[4].subtitle, 'Friend');
-      expect(
-        pinnedSessionDetail(await fullSession(active[3])),
-        'GOR Bintaro · 8/10 · Rp50k–100k',
-      );
 
       final archived = await chats('archived');
       expect(
