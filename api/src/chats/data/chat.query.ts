@@ -195,6 +195,8 @@ export class ChatQuery {
    * requests) and in a direct room with a block either way (§ Blocks).
    * `other_last_seen_at` follows me.md § Last seen. `pinned_message` is
    * `null` for a viewer the message is hidden from (§ Pinned message).
+   * `is_host`: the viewer hosts the room's session, `false` outside a
+   * session chat.
    */
   find(db: Executor, viewerId: string, id: string) {
     return this.select(db, viewerId)
@@ -273,6 +275,10 @@ export class ChatQuery {
             .whereRef('p.id', '=', 'r.pinned_message_id')
             .where(notHiddenFrom('p', viewerId)),
         ).as('pinned_message'),
+        sql<boolean>`exists (
+          select 1 from sessions s
+          where s.id = r.session_id and s.host_id = ${viewerId}::uuid
+        )`.as('is_host'),
       ])
       .where('r.id', '=', id)
       .executeTakeFirst();

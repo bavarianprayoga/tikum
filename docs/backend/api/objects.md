@@ -406,7 +406,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`, all of them when it's `null`. System messages don't count; unsent text messages do. |
 | `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `sender_name` and `subject_name` are the `profiles.name` of the sender and of the subject (the added person of `member_added`), so the Inbox can write "Bima joined the session"; `null` when there is none or the profile is gone. `content` is `null` when unsent. `location` is the shared location, as on [Message](#message), so the app can show "📍 GOR Bintaro" or "📍 Location"; `null` when unsent or not a location. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". |
 
-`GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id, `other_last_seen_at` and `pinned_message`:
+`GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id, `other_last_seen_at`, `pinned_message` and `is_host`:
 
 ```json
 "members": [
@@ -420,7 +420,8 @@ Tables `chat_rooms` and the caller's `chat_members` row.
   "location": null,
   "media_types": [],
   "sent_at": "2026-11-14T10:05:00.000Z"
-}
+},
+"is_host": false
 ```
 
 `last_read_at` drives read receipts. It's `null` for the recipient of a pending request until they reply ([chats.md § Message requests](chats.md#message-requests)), and for the other member of a direct room when either blocked the other ([chats.md § Blocks](chats.md#blocks)).
@@ -428,6 +429,8 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 `other_last_seen_at` is the other member's last activity in a direct room, for the header's "online" or "last seen". `null` in group and session chats, and whenever the two don't share it with each other ([me.md § Last seen](me.md#last-seen)).
 
 `pinned_message` is the room's pinned message as it is now, with its `id`, `sender`, `content`, `location` and `media_types` (as on MessagePreview) and `sent_at`. `null` without a pin, and for a member the message is hidden from: they deleted it for themselves, or it came from someone they blocked ([chats.md § Pinned message](chats.md#pinned-message)).
+
+`is_host` is *computed*: the caller hosts the room's session (`sessions.host_id`), so the app offers Pin and Unpin in a session chat only to them ([chats.md § Pinned message](chats.md#pinned-message)). `false` in direct and group chats.
 
 ## Message
 

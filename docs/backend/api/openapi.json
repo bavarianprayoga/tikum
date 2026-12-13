@@ -4312,6 +4312,9 @@
                         "sent_at"
                       ],
                       "additionalProperties": false
+                    },
+                    "is_host": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -4333,7 +4336,8 @@
                     "created_at",
                     "members",
                     "other_last_seen_at",
-                    "pinned_message"
+                    "pinned_message",
+                    "is_host"
                   ],
                   "additionalProperties": false
                 }
@@ -4732,6 +4736,9 @@
                         "sent_at"
                       ],
                       "additionalProperties": false
+                    },
+                    "is_host": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -4753,7 +4760,8 @@
                     "created_at",
                     "members",
                     "other_last_seen_at",
-                    "pinned_message"
+                    "pinned_message",
+                    "is_host"
                   ],
                   "additionalProperties": false
                 }

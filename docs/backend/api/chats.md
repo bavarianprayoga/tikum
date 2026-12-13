@@ -106,7 +106,7 @@ A group's `member_ids` must not include the caller (`400 VALIDATION_FAILED` on `
 
 Room header and member list, for opening a chat from a notification or a deep link without the list.
 
-`members` are ordered by `joined_at`, then user id.
+`members` are ordered by `joined_at`, then user id. `is_host` is `true` for the host of the room's session ([§ Pinned message](#pinned-message)).
 
 **Responses:** `200` [ChatRoom](objects.md#chatroom) with `members` ([objects.md](objects.md#chatroom)).
 
@@ -116,7 +116,7 @@ Any combination of:
 
 | Field | Who | Rules |
 | --- | --- | --- |
-| `request_status` | The recipient of a pending request | `accepted` or `declined`. Delete on the Message requests screen is `declined`. After that the sender gets `403 MESSAGE_REQUEST_DECLINED` and the room leaves the recipient's lists. |
+| `request_status` | The recipient of a pending request | `accepted` or `declined`. Delete on the Message requests screen is `declined`. After that the sender gets `403 MESSAGE_REQUEST_DECLINED` and the room leaves both members' lists ([§ GET /chats](#get-chats)). |
 | `is_muted` | Any member, for themself | Muted rooms send no push unless the message mentions the member ([§ Mentions](#mentions)). They're still counted as unread. |
 | `name` | Any member of a `group` | 1–50 characters. |
 | `is_pinned` | Any member, for themself, in their Messages | `true` pins the room, `false` unpins it ([§ Pin and archive chats](#pin-and-archive-chats)). |
@@ -389,7 +389,7 @@ A mention lets the push through a muted room, and through a room the member arch
 
 ## Pinned message
 
-Each room has at most one pinned message, shown above the chat. WhatsApp keeps up to four pins, each for 24 hours, 7 days or always ([WhatsApp: How to pin a message](https://faq.whatsapp.com/294619079641794)); Tikum keeps one until it's unpinned or replaced. Any member pins in direct and group chats; in a session chat only the host does. ChatRoom's `pinned_message` carries it on [`GET /chats/{id}`](#get-chatsid) only, where the chat opens; the list doesn't show it ([objects.md § ChatRoom](objects.md#chatroom)). It is `null` for a member the message is hidden from: they deleted it for themselves, or it came from someone they blocked ([§ Blocks](#blocks)). A block doesn't change pins otherwise, as it doesn't in group chats: in a direct room the blocked member's pin of an earlier message shows to the blocker. A pin of a message hidden from the blocker still replaces the earlier pin, so the blocker then sees none, also after unblocking. Unsending the pinned message clears the pin.
+Each room has at most one pinned message, shown above the chat. WhatsApp keeps up to four pins, each for 24 hours, 7 days or always ([WhatsApp: How to pin a message](https://faq.whatsapp.com/294619079641794)); Tikum keeps one until it's unpinned or replaced. Any member pins in direct and group chats; in a session chat only the host does, and the app offers Pin and Unpin there only when ChatRoom's `is_host` is `true` ([objects.md § ChatRoom](objects.md#chatroom)). ChatRoom's `pinned_message` carries it on [`GET /chats/{id}`](#get-chatsid) only, where the chat opens; the list doesn't show it ([objects.md § ChatRoom](objects.md#chatroom)). It is `null` for a member the message is hidden from: they deleted it for themselves, or it came from someone they blocked ([§ Blocks](#blocks)). A block doesn't change pins otherwise, as it doesn't in group chats: in a direct room the blocked member's pin of an earlier message shows to the blocker. A pin of a message hidden from the blocker still replaces the earlier pin, so the blocker then sees none, also after unblocking. Unsending the pinned message clears the pin.
 
 ### `PUT /chats/{id}/pinned-message`
 
