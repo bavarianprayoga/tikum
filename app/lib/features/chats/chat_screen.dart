@@ -202,13 +202,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// their last `typing: true`.
   final Map<String, Timer> _typing = {};
 
-  /// A direct chat's minute refresh of the header's last seen.
+  /// A direct chat's refresh of the header's last seen, a minute after the
+  /// room last loaded ([_restartLastSeen]).
   Timer? _lastSeenTimer;
 
-  /// The minute refresh has run: the header reads [chatLastSeenProvider]
-  /// from then on. Before it, the room's own `other_last_seen_at` serves,
-  /// so opening the chat costs no second GET /chats/{id}.
+  /// The refresh has run since the room last loaded: the header reads
+  /// [chatLastSeenProvider], the newer value. Until then the room's own
+  /// `other_last_seen_at` serves, so opening the chat costs no second
+  /// GET /chats/{id}.
   bool _lastSeenPolled = false;
+
+  /// The app is in the background (hidden or paused), where it makes no
+  /// request (me.md § Last seen).
+  bool _inBackground = false;
+
+  /// The Unblock prompt after a refused send is open: further refusals
+  /// don't open another.
+  bool _unblockOffered = false;
 
   final FocusNode _focus = FocusNode();
 
@@ -259,16 +269,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Reads my last read position for the unread divider, then marks the
   /// chat read.
   Future<void> _open() async {
-    ChatRoom? opened;
     String? meId;
     // Messages kept from an earlier visit lack what came since: the divider
     // waits for the reload that marking the chat read brings.
     final cached = ref.read(chatMessagesProvider(widget.chatId)).hasValue;
     try {
-      final room = await ref.read(chatProvider(widget.chatId).future);
-      opened = room;
       // Opened straight from a push or link, Me may still be loading.
-      meId = room.meId ?? (await ref.read(meProvider.future)).id;
+      meId = (await ref.read(meProvider.future)).id;
+      final room = await ref.read(chatProvider(widget.chatId).future);
       _openedLastRead = room.memberRows
           .where((m) => m.user.id == meId)
           .firstOrNull
@@ -278,32 +286,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     if (!mounted) return;
     final read = _markRead();
-    // A direct chat's "online" / "last seen" follows the clock and the
-    // other person: every minute the small last seen provider refetches,
-    // and the label is worked out again (me.md § Last seen).
-    if (opened?.isDirect ?? false) {
-      _lastSeenTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-        if (!mounted) return;
-        ref.invalidate(chatLastSeenProvider(widget.chatId));
-        setState(() => _lastSeenPolled = true);
-      });
-    }
+    _restartLastSeen();
     // realtime.md § Handling events: a message (or a resubscribe, which
     // replays nothing) marks the room read and reloads it; a reaction, pin
-    // or someone's read only reloads it.
-    _channel = ref
-        .read(chatLiveProvider)
-        ?.watch(
-          widget.chatId,
-          meId: meId ?? ref.read(meProvider).value?.id ?? '',
-          onMessage: () {
-            if (mounted) _markRead();
-          },
-          onRoomChange: () {
-            if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
-          },
-          onTyping: _onTyping,
-        );
+    // or someone's read only reloads it. Without Me (GET /me failed) the
+    // room can't load either.
+    if (meId != null) {
+      _channel = ref
+          .read(chatLiveProvider)
+          ?.watch(
+            widget.chatId,
+            meId: meId,
+            onMessage: () {
+              if (mounted) _markRead();
+            },
+            onRoomChange: () {
+              if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
+            },
+            onTyping: _onTyping,
+          );
+    }
     if (cached) {
       await read;
       try {
@@ -316,6 +318,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     setState(() => _lastReadKnown = true);
   }
 
+  /// A direct chat's "online" / "last seen" follows the clock and the
+  /// other person (me.md § Last seen): a minute after the room last loaded
+  /// (each load brings a fresh `other_last_seen_at`), and every minute
+  /// after that, the small last seen provider refetches and the label is
+  /// worked out again. Not in the background, and not while my own last
+  /// seen is Nobody, which hides everyone else's from me.
+  void _restartLastSeen() {
+    _lastSeenTimer?.cancel();
+    _lastSeenTimer = null;
+    final room = ref.read(chatProvider(widget.chatId)).value;
+    if (_inBackground || room == null || !room.isDirect) return;
+    _lastSeenTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted) return;
+      if (ref.read(meProvider).value?.lastSeenVisibility == 'nobody') return;
+      ref.invalidate(chatLastSeenProvider(widget.chatId));
+      setState(() => _lastSeenPolled = true);
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _inBackground = false;
+        _restartLastSeen();
+      case AppLifecycleState.hidden || AppLifecycleState.paused:
+        _inBackground = true;
+        _lastSeenTimer?.cancel();
+        _lastSeenTimer = null;
+      case AppLifecycleState.inactive || AppLifecycleState.detached:
+        break;
+    }
+  }
+
   // ------------------------------------------------------------ typing
 
   /// Sends my typing state as the composer changes (realtime.md § Typing):
@@ -323,7 +359,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// once when that ends.
   void _onComposerChange() {
     final channel = _channel;
-    if (channel == null) return;
+    final room = ref.read(chatProvider(widget.chatId)).value;
+    // The insert policy refuses typing from the recipient of a pending
+    // request and in a declined one (realtime.md § Authorization).
+    if (channel == null ||
+        room == null ||
+        room.isIncomingRequest ||
+        room.requestStatus == 'declined') {
+      return;
+    }
     if (!_focus.hasFocus || _text.text.trim().isEmpty) {
       _stopTyping();
       return;
@@ -336,10 +380,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     });
   }
 
-  /// Sends `typing: false` if a `true` went out since the last one.
+  /// Sends `typing: false` if a `true` went out since the last one. The
+  /// 3 s between `true`s keeps running, so typing, clearing and typing
+  /// again doesn't send one per keystroke.
   void _stopTyping() {
-    _typingThrottle?.cancel();
-    _typingThrottle = null;
     if (!_typingSent) return;
     _typingSent = false;
     _channel?.sendTyping(false);
@@ -409,6 +453,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _text.removeListener(_onComposerChange);
     _focus.removeListener(_onComposerChange);
     _stopTyping();
+    _typingThrottle?.cancel();
     _channel?.close();
     for (final timer in _typing.values) {
       timer.cancel();
@@ -1490,9 +1535,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// after the API refused a send or a reaction. Unblocking brings the
   /// composer back (blockedUsersProvider reloads); a message that wasn't
   /// sent stays, ready for Send again.
-  void _confirmUnblock(ProfileSummary other, {bool toSend = false}) {
+  Future<void> _confirmUnblock(ProfileSummary other, {bool toSend = false}) {
     final name = other.firstName;
-    showTikumDialog<void>(
+    return showTikumDialog<void>(
       context,
       builder: (dialogContext) => TikumDialog(
         title: toSend ? 'Unblock $name to send a message?' : 'Unblock $name?',
@@ -1522,8 +1567,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final room = ref.read(chatProvider(widget.chatId)).value;
     final other = room != null && room.isDirect ? room.otherUser : null;
     if (other == null) return false;
+    // One prompt, however many queued messages were refused.
+    if (_unblockOffered) return true;
+    _unblockOffered = true;
     ref.invalidate(blockedUsersProvider);
-    _confirmUnblock(other, toSend: true);
+    _confirmUnblock(
+      other,
+      toSend: true,
+    ).whenComplete(() => _unblockOffered = false);
     return true;
   }
 
@@ -2182,18 +2233,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
     });
     ref.listen(chatOutboxProvider(widget.chatId), (before, after) {
-      // One Unblock prompt, however many queued messages it refused.
-      var offered = false;
       for (final o in after) {
         final error = o.error;
-        if (error != null && !(before?.contains(o) ?? false)) {
-          if (o.errorCode == 'MESSAGE_NOT_ALLOWED' && offered) continue;
-          if (_offerUnblock(o.errorCode)) {
-            offered = true;
-          } else {
-            showTikumToast(context, error);
-          }
+        if (error != null &&
+            !(before?.contains(o) ?? false) &&
+            !_offerUnblock(o.errorCode)) {
+          showTikumToast(context, error);
         }
+      }
+    });
+    // Each load of the room brings a fresh other_last_seen_at: the header
+    // reads it again, and the refresh waits for another quiet minute. The
+    // build that follows shows it.
+    ref.listen(chatProvider(widget.chatId), (_, next) {
+      if (next case AsyncData(isLoading: false)) {
+        _lastSeenPolled = false;
+        _restartLastSeen();
       }
     });
 

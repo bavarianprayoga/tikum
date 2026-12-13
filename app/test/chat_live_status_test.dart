@@ -225,6 +225,36 @@ void main() {
       expect(sent, [true, false]);
     });
 
+    testWidgets('clearing and typing again waits out the 3 s', (tester) async {
+      final live = _FakeChatLive();
+      await _pumpChat(tester, 'c-dm-tika', live: live);
+      final sent = live.channel.sent;
+
+      await tester.enterText(find.byType(TextField), 'H');
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'H');
+      await tester.pump();
+      expect(sent, [true, false]);
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.enterText(find.byType(TextField), 'Hi');
+      await tester.pump();
+      expect(sent, [true, false, true]);
+    });
+
+    testWidgets('nothing is sent as the recipient of a message request', (
+      tester,
+    ) async {
+      final live = _FakeChatLive();
+      await _pumpChat(tester, 'c-dm-andre', live: live);
+
+      await tester.enterText(find.byType(TextField), 'Hi');
+      await tester.pump();
+      expect(live.channel.sent, isEmpty);
+    });
+
     testWidgets('leaving the chat sends false and closes the channel', (
       tester,
     ) async {
@@ -325,6 +355,89 @@ void main() {
       expect(transport.count('GET /chats/c-dm-raka'), rooms + 1);
       expect(transport.count('GET /chats/c-dm-raka/messages'), pages);
     });
+
+    testWidgets('a reload of the room shows its newer last seen and the '
+        'refresh waits a minute from it', (tester) async {
+      final backend = fileBackedBackend();
+      final transport = _Transport(backend)
+        ..overrideLastSeen = true
+        ..lastSeen = '2025-11-14T08:15:00+07:00';
+      final live = _FakeChatLive();
+      await _pumpChat(
+        tester,
+        'c-dm-raka',
+        live: live,
+        api: TikumApi(backend: backend, live: transport),
+      );
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('last seen today at 08:15'), findsOneWidget);
+
+      // Raka writes: the room reloads with Raka online.
+      await tester.pump(const Duration(seconds: 30));
+      transport.lastSeen = '2025-11-14T19:29:30+07:00';
+      live.onMessage!();
+      await tester.pumpAndSettle();
+      expect(find.text('online'), findsOneWidget);
+
+      final rooms = transport.count('GET /chats/c-dm-raka');
+      await tester.pump(const Duration(seconds: 45));
+      expect(transport.count('GET /chats/c-dm-raka'), rooms);
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
+      expect(transport.count('GET /chats/c-dm-raka'), rooms + 1);
+    });
+
+    testWidgets('no refresh in the background, again once back', (
+      tester,
+    ) async {
+      final backend = fileBackedBackend();
+      final transport = _Transport(backend);
+      await _pumpChat(
+        tester,
+        'c-dm-raka',
+        api: TikumApi(backend: backend, live: transport),
+      );
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      final rooms = transport.count('GET /chats/c-dm-raka');
+
+      // Home: Android goes through inactive and hidden to paused.
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump(const Duration(minutes: 3));
+      await tester.pumpAndSettle();
+      expect(transport.count('GET /chats/c-dm-raka'), rooms);
+
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(transport.count('GET /chats/c-dm-raka'), rooms + 1);
+    });
+
+    testWidgets('no refresh while my own last seen is Nobody', (tester) async {
+      final backend = fileBackedBackend();
+      final transport = _Transport(backend);
+      final api = TikumApi(backend: backend, live: transport);
+      await api.patch('/me', body: {'last_seen_visibility': 'nobody'});
+      await _pumpChat(tester, 'c-dm-raka', api: api);
+      final rooms = transport.count('GET /chats/c-dm-raka');
+
+      await tester.pump(const Duration(minutes: 2));
+      await tester.pumpAndSettle();
+      expect(transport.count('GET /chats/c-dm-raka'), rooms);
+    });
   });
 
   group('blocks', () {
@@ -371,6 +484,26 @@ void main() {
     });
   });
 
+  testWidgets('two refused messages open one Unblock prompt', (tester) async {
+    final api = fileBackedApi();
+    await _pumpChat(tester, 'c-dm-tika', api: api);
+    await api.post('/blocks', body: {'user_id': 'u-tika'});
+
+    // Both queued before the first is refused.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ChatScreen)),
+    );
+    container.read(chatOutboxProvider('c-dm-tika').notifier)
+      ..send('Hello')
+      ..send('Are you there?');
+    await tester.pumpAndSettle();
+    final refused = container
+        .read(chatOutboxProvider('c-dm-tika'))
+        .where((o) => o.errorCode == 'MESSAGE_NOT_ALLOWED');
+    expect(refused, hasLength(2));
+    expect(find.text('Unblock Tika to send a message?'), findsOneWidget);
+  });
+
   group('settings', () {
     testWidgets('Who can see my last seen saves Nobody', (tester) async {
       final backend = fileBackedBackend();
@@ -402,7 +535,9 @@ void main() {
       await tester.ensureVisible(find.text('Who can see my last seen'));
       await tester.pumpAndSettle();
       expect(
-        find.text("If you hide yours, you won't see other people's."),
+        find.text(
+          "Choosing Nobody also hides other people's last seen from you.",
+        ),
         findsOneWidget,
       );
       await tester.tap(find.text('Who can see my last seen'));
