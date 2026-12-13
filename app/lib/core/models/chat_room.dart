@@ -162,6 +162,7 @@ class ChatRoom {
     this.isMuted = false,
     this.unreadCount = 0,
     this.lastMessage,
+    this.otherLastSeenAt,
     this.meId,
   });
 
@@ -190,6 +191,7 @@ class ChatRoom {
         ? null
         : MessagePreview.fromJson(asJson(json['last_message'])),
     createdAt: parseTime(json['created_at']),
+    otherLastSeenAt: parseTimeOrNull(json['other_last_seen_at']),
     meId: meId,
   );
 
@@ -226,6 +228,11 @@ class ChatRoom {
   final int unreadCount;
   final MessagePreview? lastMessage;
   final DateTime createdAt;
+
+  /// The other member's last moment in the app, for a direct chat's header
+  /// ("online", "last seen …"); null when hidden, in lists, and in group
+  /// and session chats (me.md § Last seen).
+  final DateTime? otherLastSeenAt;
   final String? meId;
 
   bool get isSession => type == 'session';

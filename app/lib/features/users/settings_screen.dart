@@ -35,6 +35,15 @@ String _friendsVisibilityLabel(String value) => switch (value) {
   _ => 'Everyone',
 };
 
+String _lastSeenVisibilityLabel(String value) => switch (value) {
+  'friends' => 'Friends',
+  'nobody' => 'Nobody',
+  _ => 'Everyone',
+};
+
+/// The last seen setting is reciprocal (me.md § Last seen).
+const _lastSeenNote = "If you hide yours, you won't see other people's.";
+
 /// Settings ('/settings', Figma 2e / 2i): account, push notification
 /// toggles (PUT /me/notification-settings), display (text size, theme),
 /// privacy & safety, about, log out and delete account.
@@ -222,6 +231,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await _run(() => _actions.updateProfile(friendsVisibility: picked));
   }
 
+  /// Who sees my online / last seen in a direct chat's header (me.md §
+  /// Last seen).
+  Future<void> _pickLastSeenVisibility(Me me) async {
+    final picked = await _choose(
+      title: 'Who can see my last seen',
+      subtitle: _lastSeenNote,
+      options: const [
+        ('everyone', 'Everyone'),
+        ('friends', 'Friends'),
+        ('nobody', 'Nobody'),
+      ],
+      current: me.lastSeenVisibility,
+    );
+    if (picked == null || picked == me.lastSeenVisibility || !mounted) return;
+    await _run(() => _actions.updateProfile(lastSeenVisibility: picked));
+  }
+
   // ------------------------------------------------------------ account
 
   Future<void> _signOut() async {
@@ -362,6 +388,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   label: 'Who can see my friends',
                   value: _friendsVisibilityLabel(me.friendsVisibility),
                   onTap: () => _pickFriendsVisibility(me),
+                ),
+                TikumSettingsRow(
+                  icon: TikumIcons.clock,
+                  label: 'Who can see my last seen',
+                  description: _lastSeenNote,
+                  value: _lastSeenVisibilityLabel(me.lastSeenVisibility),
+                  onTap: () => _pickLastSeenVisibility(me),
                 ),
                 TikumSettingsRow(
                   icon: TikumIcons.ban,

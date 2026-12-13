@@ -189,8 +189,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// The divider's key in [_anchors].
   static const _unreadAnchor = '\u0000unread';
 
-  /// Removes the Realtime channel of this chat (null on sample data).
-  void Function()? _unwatch;
+  /// This chat's Realtime channel (null on sample data).
+  ChatChannel? _channel;
+
+  /// A `typing: true` went out and no `false` since.
+  bool _typingSent = false;
+
+  /// Runs for 3 s after a `typing: true`; the next goes out once it's done.
+  Timer? _typingThrottle;
+
+  /// Other members typing, each with the timer that removes them 5 s after
+  /// their last `typing: true`.
+  final Map<String, Timer> _typing = {};
+
+  /// A direct chat's minute refresh of the header's last seen.
+  Timer? _lastSeenTimer;
+
+  /// The minute refresh has run: the header reads [chatLastSeenProvider]
+  /// from then on. Before it, the room's own `other_last_seen_at` serves,
+  /// so opening the chat costs no second GET /chats/{id}.
+  bool _lastSeenPolled = false;
 
   final FocusNode _focus = FocusNode();
 
@@ -228,6 +246,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    _text.addListener(_onComposerChange);
+    _focus.addListener(_onComposerChange);
     WidgetsBinding.instance.addObserver(this);
     _uploader = ref.read(mediaUploaderProvider);
     _actions = ref.read(chatActionsProvider);
@@ -239,10 +259,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Reads my last read position for the unread divider, then marks the
   /// chat read.
   Future<void> _open() async {
+    ChatRoom? opened;
+    String? meId;
     try {
       final room = await ref.read(chatProvider(widget.chatId).future);
+      opened = room;
       // Opened straight from a push or link, Me may still be loading.
-      final meId = room.meId ?? (await ref.read(meProvider.future)).id;
+      meId = room.meId ?? (await ref.read(meProvider.future)).id;
       _openedLastRead = room.memberRows
           .where((m) => m.user.id == meId)
           .firstOrNull
@@ -253,20 +276,101 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (!mounted) return;
     setState(() => _lastReadKnown = true);
     _markRead();
+    // A direct chat's "online" / "last seen" follows the clock and the
+    // other person: every minute the small last seen provider refetches,
+    // and the label is worked out again (me.md § Last seen).
+    if (opened?.isDirect ?? false) {
+      _lastSeenTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (!mounted) return;
+        ref.invalidate(chatLastSeenProvider(widget.chatId));
+        setState(() => _lastSeenPolled = true);
+      });
+    }
     // realtime.md § Handling events: a message (or a resubscribe, which
     // replays nothing) marks the room read and reloads it; a reaction, pin
     // or someone's read only reloads it.
-    _unwatch = ref
+    _channel = ref
         .read(chatLiveProvider)
         ?.watch(
           widget.chatId,
+          meId: meId ?? ref.read(meProvider).value?.id ?? '',
           onMessage: () {
             if (mounted) _markRead();
           },
           onRoomChange: () {
             if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
           },
+          onTyping: _onTyping,
         );
+  }
+
+  // ------------------------------------------------------------ typing
+
+  /// Sends my typing state as the composer changes (realtime.md § Typing):
+  /// `true` while the field has text and focus, at most every 3 s; `false`
+  /// once when that ends.
+  void _onComposerChange() {
+    final channel = _channel;
+    if (channel == null) return;
+    if (!_focus.hasFocus || _text.text.trim().isEmpty) {
+      _stopTyping();
+      return;
+    }
+    if (_typingThrottle != null) return;
+    channel.sendTyping(true);
+    _typingSent = true;
+    _typingThrottle = Timer(const Duration(seconds: 3), () {
+      _typingThrottle = null;
+    });
+  }
+
+  /// Sends `typing: false` if a `true` went out since the last one.
+  void _stopTyping() {
+    _typingThrottle?.cancel();
+    _typingThrottle = null;
+    if (!_typingSent) return;
+    _typingSent = false;
+    _channel?.sendTyping(false);
+  }
+
+  /// Another member's typing event. Shown for 5 s after their last `true`;
+  /// my own id and anyone who isn't a member are ignored, since Broadcast
+  /// passes on whatever a member sends.
+  void _onTyping(String userId, bool typing) {
+    if (!mounted) return;
+    final room = ref.read(chatProvider(widget.chatId)).value;
+    final meId = room?.meId ?? ref.read(meProvider).value?.id;
+    if (room == null ||
+        userId == meId ||
+        !room.memberRows.any((m) => m.user.id == userId)) {
+      return;
+    }
+    setState(() {
+      _typing.remove(userId)?.cancel();
+      if (typing) {
+        _typing[userId] = Timer(const Duration(seconds: 5), () {
+          if (mounted) setState(() => _typing.remove(userId));
+        });
+      }
+    });
+  }
+
+  /// The header line while others type: "typing…" in a direct chat, else
+  /// "Bima is typing…", "Bima and Tika are typing…", "3 people are
+  /// typing…" (names in member order). Null while nobody types.
+  String? _typingLabel(ChatRoom room) {
+    if (_typing.isEmpty) return null;
+    if (room.isDirect) return 'typing…';
+    final names = [
+      for (final m in room.memberRows)
+        if (_typing.containsKey(m.user.id)) m.user.firstName,
+    ];
+    return switch (names) {
+      [] => null,
+      [final one] => '$one is typing…',
+      [final a, final b] => '$a and $b are typing…',
+      _ => '${names.length} people are typing…',
+    };
   }
 
   /// The keyboard's height at the last metrics change.
@@ -290,7 +394,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _unwatch?.call();
+    _text.removeListener(_onComposerChange);
+    _focus.removeListener(_onComposerChange);
+    _stopTyping();
+    _channel?.close();
+    for (final timer in _typing.values) {
+      timer.cancel();
+    }
+    _typing.clear();
+    _lastSeenTimer?.cancel();
     // Leaving the chat sends the unsends still waiting.
     for (final id in _unsending) {
       _actions.unsend(widget.chatId, id).catchError((Object _) {});
@@ -418,6 +530,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // new bubble is built in this frame even when the chat was scrolled up
     // (it opens at the unread divider).
     if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
+    _stopTyping();
     ref
         .read(chatOutboxProvider(widget.chatId).notifier)
         .send(text, List.of(_picked), List.of(_devicePicked), _replyTo);
@@ -673,7 +786,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
       await ref.read(chatMessagesProvider(widget.chatId).future);
     } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, e.message);
+      if (mounted && !_offerUnblock(e.code)) showTikumToast(context, e.message);
     } finally {
       if (mounted && _reactionRequests[m.id] == request) {
         setState(() {
@@ -1358,6 +1471,47 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  /// "Unblock Bima?", or with [toSend] "Unblock Bima to send a message?"
+  /// after the API refused a send or a reaction. Unblocking brings the
+  /// composer back (blockedUsersProvider reloads); a message that wasn't
+  /// sent stays, ready for Send again.
+  void _confirmUnblock(ProfileSummary other, {bool toSend = false}) {
+    final name = other.firstName;
+    showTikumDialog<void>(
+      context,
+      builder: (dialogContext) => TikumDialog(
+        title: toSend ? 'Unblock $name to send a message?' : 'Unblock $name?',
+        confirmLabel: 'Unblock',
+        confirmVariant: TikumButtonVariant.primary,
+        onConfirm: () async {
+          Navigator.of(dialogContext).pop();
+          try {
+            await ref.read(socialActionsProvider).unblock(other.id);
+          } on TikumApiException catch (e) {
+            if (mounted) showTikumToast(context, e.message);
+            return;
+          }
+          if (mounted) showTikumToast(context, '$name unblocked');
+        },
+      ),
+    );
+  }
+
+  /// A direct chat answered `403 MESSAGE_NOT_ALLOWED`: I blocked the other
+  /// person, maybe on another device (chats.md § Blocks). Offers Unblock
+  /// in place of the error and reloads my blocks, so the blocked bar
+  /// replaces the composer. False for any other error and in group and
+  /// session chats, which show the error as before.
+  bool _offerUnblock(String? code) {
+    if (code != 'MESSAGE_NOT_ALLOWED') return false;
+    final room = ref.read(chatProvider(widget.chatId)).value;
+    final other = room != null && room.isDirect ? room.otherUser : null;
+    if (other == null) return false;
+    ref.invalidate(blockedUsersProvider);
+    _confirmUnblock(other, toSend: true);
+    return true;
+  }
+
   void _openOptions(ChatRoom room, String meId) {
     final other = room.isDirect ? room.otherUser : null;
     final name = other?.firstName ?? room.title;
@@ -2011,10 +2165,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
     });
     ref.listen(chatOutboxProvider(widget.chatId), (before, after) {
+      // One Unblock prompt, however many queued messages it refused.
+      var offered = false;
       for (final o in after) {
         final error = o.error;
         if (error != null && !(before?.contains(o) ?? false)) {
-          showTikumToast(context, error);
+          if (o.errorCode == 'MESSAGE_NOT_ALLOWED' && offered) continue;
+          if (_offerUnblock(o.errorCode)) {
+            offered = true;
+          } else {
+            showTikumToast(context, error);
+          }
         }
       }
     });
@@ -2038,12 +2199,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     final pinned = room == null ? null : _pinned(room);
     final notice = room == null ? null : _archivedNotice(room);
-    final subtitle = room?.subtitle ?? '';
+    final other = room != null && room.isDirect ? room.otherUser : null;
+    // The other person of a direct chat, when I blocked them: the composer
+    // gives way to the Unblock bar (chats.md § Blocks).
+    final blocked =
+        other != null &&
+        (ref
+                .watch(blockedUsersProvider)
+                .value
+                ?.any((b) => b.userId == other.id) ??
+            false);
+    // Header: typing wins; a direct chat then shows online / last seen
+    // when the other person shares it, else the room's own subtitle.
+    final typing = room == null ? null : _typingLabel(room);
+    String? lastSeen;
+    if (room != null && room.isDirect) {
+      final fetched = _lastSeenPolled
+          ? ref.watch(chatLastSeenProvider(widget.chatId))
+          : null;
+      lastSeen = lastSeenLabel(
+        fetched != null && fetched.hasValue
+            ? fetched.value
+            : room.otherLastSeenAt,
+      );
+    }
+    final subtitle = typing ?? lastSeen ?? room?.subtitle ?? '';
 
     return Scaffold(
       appBar: TikumChatHeader(
         title: room?.title ?? '',
         subtitle: subtitle.isEmpty ? null : subtitle,
+        subtitleActive: typing != null || lastSeen == 'online',
         avatar: room == null ? null : _avatar(room, meId),
         onMore: room == null ? null : () => _openOptions(room, meId),
         onTitleTap: room == null ? null : () => _openTitle(room, meId),
@@ -2072,7 +2258,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
             ),
           ),
-          if (room != null)
+          if (other != null && blocked)
+            TikumComposer(
+              readOnly: true,
+              readOnlyLabel: 'You blocked ${other.firstName}. Tap to unblock.',
+              onReadOnlyTap: () => _confirmUnblock(other),
+            )
+          else if (room != null)
             TikumComposer(
               controller: _text,
               focusNode: _focus,

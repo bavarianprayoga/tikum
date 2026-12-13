@@ -23,6 +23,10 @@ const String tooManyAttachmentsMessage = 'You can send up to 10 items at once';
 /// - `chat_rooms.hidden_from_list`: a Figma state whose messages are dated
 ///   after the sample clock (archived Karaoke Night). It is left out of
 ///   GET /chats but opens through GET /chats/for-session/s5 and /chats/{id}.
+/// - `profiles.last_seen_seconds_ago` (people.json): how long before now
+///   the person was last in the app, read at request time so the demo
+///   stays "online" (Sari) or "last seen today" (Raka) on any clock. The
+///   API stores `last_seen_at`.
 ///
 /// GET /chats/{id} and GET /chats/for-session/{session_id} are sample
 /// helpers: the real API can return the room inside GET /chats and
@@ -189,6 +193,21 @@ class _ChatStore {
         409,
         'This chat is archived and read-only.',
         code: 'CHAT_ARCHIVED',
+      );
+    }
+  }
+
+  /// chats.md § Blocks: in a direct room whose other member I blocked, my
+  /// sends and reactions are refused (their side isn't simulated: nobody
+  /// blocks me in the sample).
+  void _checkNotBlocker(_Row room) {
+    if (room['type'] != 'direct') return;
+    final otherId = _otherId(room);
+    if (otherId != null && _b._social.isBlocked(otherId)) {
+      throw const TikumApiException(
+        403,
+        "You can't message this person.",
+        code: 'MESSAGE_NOT_ALLOWED',
       );
     }
   }
@@ -409,6 +428,8 @@ class _ChatStore {
       'unread_count': _unread(room),
       'last_message': last == null ? null : _previewJson(last),
       'created_at': room['created_at'],
+      if (withMembers && otherId != null)
+        'other_last_seen_at': _otherLastSeen(room, otherId),
       if (withMembers)
         'members': [
           for (final m in roomMembers)
@@ -419,6 +440,28 @@ class _ChatStore {
             },
         ],
     };
+  }
+
+  /// A direct room's `other_last_seen_at` (me.md § Last seen): their
+  /// sample `last_seen_seconds_ago` before now, when their
+  /// `last_seen_visibility` lets me see it, mine isn't `nobody`, there's no
+  /// block and no pending or declined request. Null otherwise.
+  String? _otherLastSeen(_Row room, String otherId) {
+    final other = _b._person(otherId);
+    final ago = (other?['last_seen_seconds_ago'] as num?)?.toInt();
+    if (other == null || ago == null) return null;
+    final theirs = other['last_seen_visibility'] as String? ?? 'everyone';
+    final shared =
+        theirs == 'everyone' || (theirs == 'friends' && _b._isFriend(otherId));
+    final mine = _b._me['last_seen_visibility'] as String? ?? 'everyone';
+    final request = room['request_status'];
+    if (!shared ||
+        mine == 'nobody' ||
+        _b._social.isBlocked(otherId) ||
+        (request != null && request != 'accepted')) {
+      return null;
+    }
+    return jakartaIso(tikumNow().subtract(Duration(seconds: ago)));
   }
 
   // ------------------------------------------------------------ routes
@@ -860,6 +903,7 @@ class _ChatStore {
         code: 'CHAT_ARCHIVED',
       );
     }
+    _checkNotBlocker(room);
     if (room['request_status'] == 'declined') {
       throw const TikumApiException(
         403,
@@ -965,6 +1009,7 @@ class _ChatStore {
       );
     }
     _checkWritable(room);
+    _checkNotBlocker(room);
     if (room['request_status'] == 'declined') {
       throw const TikumApiException(
         403,

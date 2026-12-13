@@ -884,10 +884,14 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
     this.onTitleTap,
     this.titleTapLabel,
     this.showMore = true,
+    this.subtitleActive = false,
   });
 
   final String title;
   final String? subtitle;
+
+  /// Draws [subtitle] in the accent text colour: "typing…", "online".
+  final bool subtitleActive;
   final Widget? avatar;
   final VoidCallback? onBack, onMore, onDownload;
   final bool media;
@@ -942,12 +946,28 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
                 ),
               ),
               if (subtitle != null)
-                Text(
-                  subtitle!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TikumText.body12.copyWith(
-                    color: context.colors.inkMuted,
+                AnimatedSwitcher(
+                  duration: TikumMotion.fadeOf(context, TikumMotion.short),
+                  switchInCurve: TikumMotion.enter,
+                  switchOutCurve: TikumMotion.exit,
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: AlignmentDirectional.centerStart,
+                    children: [...previous, ?current],
+                  ),
+                  child: Semantics(
+                    key: ValueKey(subtitle),
+                    // "typing…" and "online" are announced as they change.
+                    liveRegion: subtitleActive,
+                    child: Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TikumText.body12.copyWith(
+                        color: subtitleActive
+                            ? context.colors.accentText
+                            : context.colors.inkMuted,
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -1141,6 +1161,7 @@ class TikumComposer extends StatelessWidget {
     this.preparing = false,
     this.readOnly = false,
     this.readOnlyLabel = 'Archived chat · read-only',
+    this.onReadOnlyTap,
     this.uploadProgress,
     this.uploadLabel,
     this.replyTo,
@@ -1163,6 +1184,10 @@ class TikumComposer extends StatelessWidget {
   final bool readOnly;
   final String readOnlyLabel;
 
+  /// Makes the [readOnly] line a full-width button with a ban icon, e.g.
+  /// "You blocked Bima. Tap to unblock."
+  final VoidCallback? onReadOnlyTap;
+
   /// Null when nothing is uploading; else the uploaded fraction (0–1),
   /// shown as a 2px bar along the top. Send stays free: the chat's outbox
   /// queues the next message.
@@ -1180,23 +1205,41 @@ class TikumComposer extends StatelessWidget {
   );
 
   Widget _readOnlyLine(BuildContext context) {
-    return ConstrainedBox(
+    final tap = onReadOnlyTap;
+    final color = tap == null
+        ? context.colors.inkMuted
+        : context.colors.accentText;
+    final line = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 42),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          TikumIcon(TikumIcons.lock, size: 16, color: context.colors.inkMuted),
+          TikumIcon(
+            tap == null ? TikumIcons.lock : TikumIcons.ban,
+            size: 16,
+            color: color,
+          ),
           const SizedBox(width: 8),
           Flexible(
             child: Text(
               readOnlyLabel,
               textAlign: TextAlign.center,
-              style: TikumText.body13Medium.copyWith(
-                color: context.colors.inkMuted,
-              ),
+              style: TikumText.body13Medium.copyWith(color: color),
             ),
           ),
         ],
+      ),
+    );
+    if (tap == null) return line;
+    return Semantics(
+      button: true,
+      label: readOnlyLabel,
+      onTap: tap,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: tap,
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(width: double.infinity, child: line),
       ),
     );
   }
