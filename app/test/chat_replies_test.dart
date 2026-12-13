@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tikum/core/api/tikum_api.dart';
 import 'package:tikum/core/models/models.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
@@ -350,9 +349,31 @@ void main() {
     await _pumpChat(tester, 'c-sunmori');
     const puncak = "Let's do Puncak, the weather looks good.";
 
+    // I never read the chat, so it opens at the divider above the first
+    // message; Sunday's plan is further down.
+    await tester.dragUntilVisible(
+      find.text(puncak),
+      find.byType(ListView),
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+
     // m-sunmori-7: Bima and Sari have read up to it; the message says so.
     expect(find.bySemanticsLabel(RegExp(r', Read by 2$')), findsOneWidget);
     expect(find.text('✓✓ Read by 2'), findsNothing);
+    // Not everyone has: a plain ✓, not the gold ✓✓.
+    final tick = tester.widget<TikumIcon>(
+      find.descendant(
+        of: find.widgetWithText(TikumChatBubble, puncak),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is TikumIcon &&
+              (w.icon == TikumIcons.check || w.icon == TikumIcons.checkDouble),
+        ),
+      ),
+    );
+    expect(tick.icon, TikumIcons.check);
+    expect(tick.color, isNot(TikumColors.readTick));
 
     await tester.longPress(find.text(puncak));
     await tester.pumpAndSettle();
@@ -381,6 +402,46 @@ void main() {
       tester.getTopLeft(onPage(find.text('Sent'))).dy,
       greaterThan(notYet),
     );
+  });
+
+  test('a group message is read once every other member has read it', () async {
+    final room = asJson(await fileBackedApi().get('/chats/c-sunmori'));
+    // Everyone else has read up to Sunday's plan (m-sunmori-7), but Dimas
+    // only when [dimasRead].
+    Future<ChatMessage> plan({required bool dimasRead}) async {
+      final members = [
+        for (final m in asJsonList(room['members']))
+          {
+            ...m,
+            if (asJson(m['user'])['id'] != 'u-alvin')
+              'last_read_at': !dimasRead && asJson(m['user'])['id'] == 'u-dimas'
+                  ? null
+                  : '2025-11-14T12:00:00+07:00',
+          },
+      ];
+      final container = ProviderContainer(
+        overrides: [
+          chatProvider('c-sunmori').overrideWith(
+            (ref) => ChatRoom.fromJson({
+              ...room,
+              'members': members,
+            }, meId: 'u-alvin'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final messages = await container.read(
+        chatMessagesProvider('c-sunmori').future,
+      );
+      return messages.firstWhere((m) => m.id == 'm-sunmori-7');
+    }
+
+    final waiting = await plan(dimasRead: false);
+    expect(waiting.status, 'sent');
+    expect(waiting.readers, 4);
+    final read = await plan(dimasRead: true);
+    expect(read.status, 'read');
+    expect(read.readers, 5);
   });
 
   test('the sample backend quotes replies and groups reactions', () async {

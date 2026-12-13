@@ -790,9 +790,9 @@ final chatProvider = FutureProvider.family<ChatRoom, String>((ref, id) async {
 });
 
 /// GET /chats/{id}/messages, every page (`before` = next_cursor), oldest
-/// first. Unsent messages are left out. My messages get `read` once another
-/// member's `last_read_at` reaches them, and in group and session chats
-/// the number of members who have.
+/// first. Unsent messages stay, without a status. My other messages are
+/// `read` once every other member's `last_read_at` reaches them, else
+/// `sent`; in group and session chats they also get how many have.
 final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
   ref,
   id,
@@ -815,10 +815,11 @@ final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
   final messages = [
     for (final j in items.reversed) ChatMessage.fromJson(j, meId: meId),
   ];
+  final others = room.othersThan(meId).length;
   ChatMessage withStatus(ChatMessage m) {
     final readers = room.readersOf(m.sentAt, meId).length;
     return m.withStatus(
-      readers > 0 ? 'read' : 'sent',
+      readers > 0 && readers == others ? 'read' : 'sent',
       readers: room.isDirect ? null : readers,
     );
   }

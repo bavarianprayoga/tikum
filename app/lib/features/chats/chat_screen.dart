@@ -239,6 +239,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Reads my last read position for the unread divider, then marks the
   /// chat read.
   Future<void> _open() async {
+    // Messages kept from an earlier visit lack what came since: the divider
+    // waits for the reload that marking the chat read brings.
+    final cached = ref.read(chatMessagesProvider(widget.chatId)).hasValue;
     try {
       final room = await ref.read(chatProvider(widget.chatId).future);
       // Opened straight from a push or link, Me may still be loading.
@@ -251,8 +254,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       // No divider; the screen shows the error.
     }
     if (!mounted) return;
-    setState(() => _lastReadKnown = true);
-    _markRead();
+    final read = _markRead();
     // realtime.md § Handling events: a message (or a resubscribe, which
     // replays nothing) marks the room read and reloads it; a reaction, pin
     // or someone's read only reloads it.
@@ -267,6 +269,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
           },
         );
+    if (cached) {
+      await read;
+      try {
+        await ref.read(chatMessagesProvider(widget.chatId).future);
+      } on Object catch (_) {
+        // No divider; the screen shows the error.
+      }
+      if (!mounted) return;
+    }
+    setState(() => _lastReadKnown = true);
   }
 
   /// The keyboard's height at the last metrics change.
@@ -282,7 +294,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// POST /chats/{id}/read, which also reloads the room and its messages.
-  void _markRead() => ref
+  Future<void> _markRead() => ref
       .read(chatActionsProvider)
       .markRead(widget.chatId)
       .catchError((Object _) {});
@@ -840,15 +852,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// Works out the unread divider once, when my last read and the messages
-  /// are both known: before the first message from someone else after it.
+  /// are both known: before the first message from someone else after it,
+  /// or the first one at all when I have never read the chat.
   void _placeUnread(List<ChatMessage> messages) {
     if (_unreadDone || !_lastReadKnown) return;
     _unreadDone = true;
     final since = _openedLastRead;
-    if (since == null) return;
     final unread = [
       for (final m in messages)
-        if (!m.isMine && !m.isSystem && m.sentAt.isAfter(since)) m,
+        if (!m.isMine &&
+            !m.isSystem &&
+            (since == null || m.sentAt.isAfter(since)))
+          m,
     ];
     if (unread.isEmpty) return;
     _unreadId = unread.first.id;
@@ -1569,7 +1584,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return null;
   }
 
-  /// Read once another member's `last_read_at` reaches it, else sent.
+  /// Read once every other member has read it, else sent.
   static TikumMessageStatus _statusOf(ChatMessage m) =>
       m.isRead ? TikumMessageStatus.read : TikumMessageStatus.sent;
 
@@ -1644,7 +1659,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final counts = reactions ?? _reactionCounts(m, meId);
     final group = !room.isDirect;
     final canWrite = !room.isReadOnly && m.canQuote;
-    final status = m.isMine ? _statusOf(m) : null;
+    final status = m.isMine && !m.isUnsent ? _statusOf(m) : null;
     void open() => _openMessageFocus(room, m, meId, first: first, last: last);
     return TikumChatBubble(
       key: live && !_isNew(m.id) ? ValueKey(m.id) : null,
@@ -1670,7 +1685,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       onReply: live && canWrite ? () => _startReply(m) : null,
       onLinkTap: _openLink,
       linkPreview: m.hasText ? _linkPreview(m.text, mine: m.isMine) : null,
-      quote: quote == null ? null : _quote(quote, meId, jump: live),
+      quote: quote == null || m.isUnsent
+          ? null
+          : _quote(quote, meId, jump: live),
       reactions: counts,
       onReactionsTap: !live || counts.isEmpty
           ? null
