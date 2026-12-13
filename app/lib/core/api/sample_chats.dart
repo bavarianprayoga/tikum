@@ -30,8 +30,9 @@ const String tooManyAttachmentsMessage = 'You can send up to 10 items at once';
 ///
 /// GET /chats/{id} and GET /chats/for-session/{session_id} are sample
 /// helpers: the real API can return the room inside GET /chats and
-/// chat_room_id inside GET /sessions/{id}. PATCH /chats/{id}/messages/{id}
-/// {unsent_at: null} is the sample-only Undo of an unsend.
+/// chat_room_id inside GET /sessions/{id}. `chat_rooms.pinned_message_id`
+/// and the messages' `edited_at`, `is_forwarded` and `mentions` (user ids)
+/// are kept on the rows.
 class _ChatStore {
   _ChatStore(
     this._b, {
@@ -92,6 +93,12 @@ class _ChatStore {
         return null; // 204
       case ('DELETE', ['chats', final id, 'messages', final messageId]):
         return _unsend(id, messageId);
+      case ('PATCH', ['chats', final id, 'messages', final messageId]):
+        return _edit(id, messageId, body);
+      case ('PUT', ['chats', final id, 'pinned-message']):
+        return _pinMessage(id, body['message_id']);
+      case ('DELETE', ['chats', final id, 'pinned-message']):
+        return _unpinMessage(id);
       case (
         'PUT',
         ['chats', final id, 'messages', final messageId, 'reaction'],
@@ -365,9 +372,44 @@ class _ChatStore {
       'content': isSystem || unsent ? null : m['content'],
       'sent_at': m['sent_at'],
       'unsent_at': m['unsent_at'],
+      'edited_at': isSystem || unsent ? null : m['edited_at'],
+      'is_forwarded': m['is_forwarded'] == true,
+      'mentions': _mentionsJson(m),
       'attachments': unsent
           ? const <_Row>[]
           : _attachmentsOf(id).map(_attachmentJson).toList(),
+    };
+  }
+
+  /// Message `mentions`: the mentioned members as profile summaries, by
+  /// name.
+  List<_Row> _mentionsJson(_Row m) {
+    final ids = m['mentions'];
+    if (ids is! List || ids.isEmpty) return const [];
+    return [for (final id in ids) _b._summaryJson('$id')]..sort(
+      (a, b) =>
+          '${a['name']}'.toLowerCase().compareTo('${b['name']}'.toLowerCase()),
+    );
+  }
+
+  /// ChatRoom `pinned_message` (GET /chats/{id}): null without a pin, and
+  /// when the message is unsent or deleted for me.
+  _Row? _pinnedJson(_Row room) {
+    final pinId = room['pinned_message_id'];
+    if (pinId == null) return null;
+    final m = messages
+        .where((x) => x['id'] == pinId && x['chat_room_id'] == room['id'])
+        .firstOrNull;
+    if (m == null || m['unsent_at'] != null || _hiddenFromMe(m)) return null;
+    return {
+      'id': m['id'],
+      'sender': _b._summaryJson(m['sender_id'] as String),
+      'content': m['content'],
+      'media_types': [
+        for (final a in _attachmentsOf(m['id'] as String))
+          a['media_type'] as String,
+      ],
+      'sent_at': m['sent_at'],
     };
   }
 
@@ -430,6 +472,7 @@ class _ChatStore {
       'created_at': room['created_at'],
       if (withMembers && otherId != null)
         'other_last_seen_at': _otherLastSeen(room, otherId),
+      if (withMembers) 'pinned_message': _pinnedJson(room),
       if (withMembers)
         'members': [
           for (final m in roomMembers)
@@ -930,6 +973,15 @@ class _ChatStore {
         );
       }
     }
+    final forwarded = body['is_forwarded'];
+    if (forwarded != null && forwarded is! bool) {
+      throw const TikumApiException(
+        400,
+        'is_forwarded must be true or false.',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    final mentions = _mentionIds(room, body['mentions']);
     final now = _nowIso();
     final message = <String, Object?>{
       'id': messageId,
@@ -937,6 +989,8 @@ class _ChatStore {
       'sender_id': _me,
       'content': content.isEmpty ? null : content,
       'reply_to_id': replyToId,
+      'is_forwarded': forwarded == true,
+      'mentions': mentions,
       'sent_at': now,
       'unsent_at': null,
       'kind': 'text',
@@ -986,6 +1040,161 @@ class _ChatStore {
       m['content'] = null;
       attachments.removeWhere((a) => a['message_id'] == messageId);
     }
+    // Unsending the pinned message clears the pin (chats.md § Pinned
+    // message).
+    if (room['pinned_message_id'] == messageId) {
+      room['pinned_message_id'] = null;
+    }
+    return null; // 204
+  }
+
+  /// POST …/messages `mentions` (chats.md § Mentions): up to 20 distinct
+  /// members of a group or session chat other than me; none in a direct
+  /// chat. 400 VALIDATION_FAILED otherwise.
+  List<String> _mentionIds(_Row room, Object? raw) {
+    if (raw == null) return const [];
+    const invalid = TikumApiException(
+      400,
+      'mentions must be up to 20 other members of a group or session chat.',
+      code: 'VALIDATION_FAILED',
+    );
+    if (raw is! List) throw invalid;
+    final ids = [for (final u in raw) '$u'];
+    if (ids.isEmpty) return const [];
+    final roomId = room['id'] as String;
+    if (room['type'] == 'direct' ||
+        ids.length > 20 ||
+        ids.toSet().length != ids.length ||
+        ids.any((u) => u == _me || _member(roomId, u) == null)) {
+      throw invalid;
+    }
+    return ids;
+  }
+
+  /// PATCH /chats/{id}/messages/{message_id} {content}: my text message,
+  /// within 15 minutes of sending it (chats.md § Edits). The same text
+  /// changes nothing; otherwise `edited_at` is set.
+  _Row _edit(String id, String messageId, _Row body) {
+    final room = _room(id);
+    final m = messages
+        .where(
+          (x) =>
+              x['id'] == messageId &&
+              x['chat_room_id'] == id &&
+              x['sender_id'] == _me &&
+              x['kind'] != 'system' &&
+              x['unsent_at'] == null,
+        )
+        .firstOrNull;
+    if (m == null) {
+      throw TikumApiException(
+        404,
+        'Not found: /chats/$id/messages/$messageId',
+        code: 'NOT_FOUND',
+      );
+    }
+    _checkWritable(room);
+    _checkNotBlocker(room);
+    if (room['request_status'] == 'declined') {
+      throw const TikumApiException(
+        403,
+        'This message request was declined.',
+        code: 'MESSAGE_REQUEST_DECLINED',
+      );
+    }
+    final closes = _t(m['sent_at']).add(const Duration(minutes: 15));
+    if (!tikumNow().isBefore(closes)) {
+      throw const TikumApiException(
+        409,
+        'You can only edit a message for 15 minutes.',
+        code: 'EDIT_WINDOW_CLOSED',
+      );
+    }
+    final raw = body['content'];
+    final content = raw is String ? raw.trim() : '';
+    final hasMedia = _attachmentsOf(messageId).isNotEmpty;
+    if (content.length > 4000 || (content.isEmpty && !hasMedia)) {
+      throw const TikumApiException(
+        400,
+        'Write a message of up to 4000 characters.',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    final stored = (m['content'] as String?) ?? '';
+    if (content != stored) {
+      m['content'] = content.isEmpty ? null : content;
+      m['edited_at'] = _nowIso();
+    }
+    return _messageJson(m);
+  }
+
+  /// In a session chat only the host pins and unpins (403 NOT_HOST).
+  void _checkPinner(_Row room) {
+    if (room['type'] != 'session') return;
+    if (_session(room)?['host_id'] != _me) {
+      throw const TikumApiException(
+        403,
+        'Only the host can pin messages in a session chat.',
+        code: 'NOT_HOST',
+      );
+    }
+  }
+
+  /// PUT /chats/{id}/pinned-message {message_id}: a text message of the
+  /// room that isn't unsent, replacing the earlier pin. Group and session
+  /// chats get a `message_pinned` line from me; pinning the pinned message
+  /// changes nothing. 204.
+  Object? _pinMessage(String id, Object? messageId) {
+    final room = _room(id);
+    _checkPinner(room);
+    final m = messages
+        .where(
+          (x) =>
+              x['id'] == messageId &&
+              x['chat_room_id'] == id &&
+              x['kind'] != 'system' &&
+              x['unsent_at'] == null,
+        )
+        .firstOrNull;
+    if (m == null) {
+      throw TikumApiException(
+        404,
+        'Not found: /chats/$id/messages/$messageId',
+        code: 'NOT_FOUND',
+      );
+    }
+    _checkWritable(room);
+    _checkNotBlocker(room);
+    if (room['request_status'] == 'declined') {
+      throw const TikumApiException(
+        403,
+        'This message request was declined.',
+        code: 'MESSAGE_REQUEST_DECLINED',
+      );
+    }
+    if (room['pinned_message_id'] == messageId) return null;
+    room['pinned_message_id'] = messageId;
+    if (room['type'] != 'direct') {
+      messages.add({
+        'id': 'm-new-${_b._nextId++}',
+        'chat_room_id': id,
+        'sender_id': _me,
+        'content': null,
+        'event': 'message_pinned',
+        'sent_at': _nowIso(),
+        'unsent_at': null,
+        'kind': 'system',
+      });
+    }
+    return null; // 204
+  }
+
+  /// DELETE /chats/{id}/pinned-message. 204, also without a pin.
+  Object? _unpinMessage(String id) {
+    final room = _room(id);
+    _checkPinner(room);
+    _checkWritable(room);
+    room['pinned_message_id'] = null;
     return null; // 204
   }
 

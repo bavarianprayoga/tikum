@@ -159,7 +159,8 @@
     "content": "Bibs provided",
     "sent_at": "2025-11-13T18:02:00+07:00",
     "unsent_at": null,
-    "kind": "text"
+    "kind": "text",
+    "is_forwarded": true
   },
   {
     "id": "m-s9-1",
@@ -309,10 +310,11 @@
     "id": "m-sunmori-5",
     "chat_room_id": "c-sunmori",
     "sender_id": "u-lina",
-    "content": "Me too. Puncak again or somewhere new?",
+    "content": "@Alvin me too. Puncak again or somewhere new?",
     "sent_at": "2025-11-13T20:31:00+07:00",
     "unsent_at": null,
-    "kind": "text"
+    "kind": "text",
+    "mentions": ["u-alvin"]
   },
   {
     "id": "m-sunmori-6",
@@ -464,6 +466,7 @@
     "sender_id": "u-alvin",
     "content": "Just hanging out and coffee this time.",
     "sent_at": "2025-11-11T09:02:00+07:00",
+    "edited_at": "2025-11-11T09:06:00+07:00",
     "unsent_at": null,
     "kind": "text"
   },

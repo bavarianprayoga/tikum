@@ -461,11 +461,6 @@ String durationLabel(int seconds) {
   return '${s ~/ 60}:${_two(s % 60)}';
 }
 
-/// PinnedSession detail: "Kopi Ruang · 5/8 · Free",
-/// "GOR Bintaro · 8/10 · Rp50k–100k", "Futsal Arena · 8/12 · Rp40k".
-String pinnedSessionDetail(Session s) =>
-    '${s.placeName} · ${s.joinedCount}/${s.maxParticipants} · ${feeShort(s)}';
-
 // ---------------------------------------------------------------- milestone 5
 
 /// Notification time: "now", "12m ago", "5h ago", "1d ago", "1w ago"
