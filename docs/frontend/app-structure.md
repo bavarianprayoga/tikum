@@ -199,6 +199,8 @@ Data: [participation.md](../backend/api/participation.md).
 - **Media:** chat info lists the chat's photos and videos, newest first, archived chats included. Tapping one opens the full-screen viewer.
 - **Message options:** a long press dims and blurs the chat and lifts the message, with the emoji bar above it and a menu below: Reply, Copy text, Message info (mine), then Unsend for everyone (mine), Delete for me, and Report message on other people's messages. An unsent message offers only Delete for me. Back or a tap outside closes it. Delete for me hides the message from me only, with Undo on its toast, like unsend. With TalkBack each message is one item, with Reply, React, Message info and Delete for me as actions.
 - **People:** tapping someone's avatar or name opens their profile in a direct chat; in a group or session chat it offers View profile and Send message. The header (avatar and title) opens the other person's profile in a direct chat and the member list otherwise, where a tap opens a profile.
+- **Typing and last seen:** while someone types, the header's second line says "typing…" in a direct chat and "Bima is typing…", "Bima and Tika are typing…" or "3 people are typing…" in a group or session chat, in the accent colour. Otherwise a direct chat's header shows "online" (accent) or "last seen today at 08:15", "last seen yesterday at 21:03", "last seen 9 Dec", and falls back to "Friend" or "Not friends" when the other person's last seen is hidden ([me.md § Last seen](../backend/api/me.md#last-seen)). It refreshes a minute after the chat last updated, and not while the app is in the background.
+- **Blocked:** in a direct chat with someone I blocked, a bar "You blocked Bima. Tap to unblock." takes the composer's place; tapping it asks "Unblock Bima?". If a send or a reaction is refused because of a block made on another device, the chat asks "Unblock Bima to send a message?" instead of showing an error, and the message stays as not sent, ready for Send again. Group and session chats aren't affected by blocks.
 - **Chat options:** Report and Block. Direct messages also have View profile and Mute conversation; group and session chats have View members.
 
 Data: [chats.md](../backend/api/chats.md).
@@ -217,7 +219,7 @@ Data: [social.md](../backend/api/social.md).
 
 ## Settings
 
-A row with choices (Text size, Theme, Who can message me, Who can see my friends) opens a sheet of options. Tapping one saves it and closes the sheet; a swipe down or a tap outside keeps the current one.
+A row with choices (Text size, Theme, Who can message me, Who can see my friends, Who can see my last seen) opens a sheet of options. Tapping one saves it and closes the sheet; a swipe down or a tap outside keeps the current one.
 
 | Section | Contents |
 | --- | --- |
@@ -225,7 +227,7 @@ A row with choices (Text size, Theme, Who can message me, Who can see my friends
 | Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). When location is off, its centre is the origin for distance and for popular sessions nearby. Picked on a map (`/settings/home-area`): the user moves the map under the pin, searches a place or uses the current location, and the kecamatan of the nearest area (`GET /areas/nearby`) is saved. The point itself isn't saved. |
 | Push notifications | Session updates, Reminders, Messages, Invitations & friend requests, Recommendations ([me.md § Notification settings](../backend/api/me.md#notification-settings)) |
 | Display | Text size, Theme. Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark. Onboarding's Display step sets them too. |
-| Privacy & safety | Who can message me; Who can see my friends (Everyone, Friends by default, Only me: who may open my friends list; everyone still sees the count and our mutual friends); Blocked users (Unblock) |
+| Privacy & safety | Who can message me; Who can see my friends (Everyone, Friends by default, Only me: who may open my friends list; everyone still sees the count and our mutual friends); Who can see my last seen (Everyone by default, Friends, Nobody; choosing Nobody also hides other people's last seen from you); Blocked users (Unblock) |
 | About | Help & feedback, Terms & privacy policy |
 | | Log out, Delete account ([me.md § DELETE /me](../backend/api/me.md#delete-me)) |
 

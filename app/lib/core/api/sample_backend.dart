@@ -735,6 +735,7 @@ class SampleBackend {
       'home_district': district == null ? null : _districtJson(district),
       'message_permission': _me['message_permission'],
       'friends_visibility': _me['friends_visibility'] ?? 'friends',
+      'last_seen_visibility': _me['last_seen_visibility'] ?? 'everyone',
       'interests': [
         for (final c in _categories)
           if (_interestIds.contains(c['id'])) _categoryJson(c),
@@ -755,11 +756,12 @@ class SampleBackend {
   static const Map<String, List<String>> _profileChoices = {
     'message_permission': ['everyone', 'friends', 'nobody'],
     'friends_visibility': ['everyone', 'friends', 'nobody'],
+    'last_seen_visibility': ['everyone', 'friends', 'nobody'],
   };
 
   /// PATCH /me {name, username, photo_path, home_district_code,
-  /// message_permission, friends_visibility, interest_category_ids}
-  /// (me.md § PATCH /me).
+  /// message_permission, friends_visibility, last_seen_visibility,
+  /// interest_category_ids} (me.md § PATCH /me).
   /// Everything is checked before anything is saved; a username that
   /// someone else has is a `409 USERNAME_TAKEN` with [usernameTakenError].
   _Row _patchMe(_Row body) {

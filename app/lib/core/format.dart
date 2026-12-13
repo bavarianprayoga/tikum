@@ -435,6 +435,26 @@ bool isSameJakartaDay(DateTime a, DateTime b) => jakartaDay(a) == jakartaDay(b);
 String chatMediaTimeLabel(DateTime time, {DateTime? now}) =>
     '${chatDayLabel(time, now: now)}, ${timeLabel(time)}';
 
+/// A direct chat's header status from `other_last_seen_at` (me.md § Last
+/// seen): "online" under 2 minutes ago (or after now), "last seen today at
+/// 08:15", "last seen yesterday at 21:03", "last seen 9 Dec", "last seen 9
+/// Dec 2024" in another year. Null when [at] is null (hidden or unknown).
+String? lastSeenLabel(DateTime? at, {DateTime? now}) {
+  if (at == null) return null;
+  final current = now ?? tikumNow();
+  if (current.difference(at) < const Duration(minutes: 2)) return 'online';
+  switch (daysFromToday(at, now: current)) {
+    case 0:
+      return 'last seen today at ${timeLabel(at)}';
+    case -1:
+      return 'last seen yesterday at ${timeLabel(at)}';
+  }
+  final sameYear = toJakarta(at).year == toJakarta(current).year;
+  return sameYear
+      ? 'last seen ${shortDateLabel(at)}'
+      : 'last seen ${shortDateLabel(at)} ${toJakarta(at).year}';
+}
+
 /// Video length: 12 -> "0:12", 75 -> "1:15".
 String durationLabel(int seconds) {
   final s = seconds < 0 ? 0 : seconds;

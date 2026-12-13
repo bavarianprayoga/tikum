@@ -789,6 +789,16 @@ final chatProvider = FutureProvider.family<ChatRoom, String>((ref, id) async {
   return ChatRoom.fromJson(asJson(json), meId: meId);
 });
 
+/// GET /chats/{id}'s other_last_seen_at, refetched every minute by an open
+/// direct chat for its header (me.md § Last seen). Separate from
+/// [chatProvider], which [chatMessagesProvider] awaits: refreshing that one
+/// would reload every message page each minute.
+final chatLastSeenProvider = FutureProvider.autoDispose
+    .family<DateTime?, String>((ref, id) async {
+      final json = await ref.watch(apiProvider).get('/chats/$id');
+      return parseTimeOrNull(asJson(json)['other_last_seen_at']);
+    });
+
 /// GET /chats/{id}/messages, every page (`before` = next_cursor), oldest
 /// first. Unsent messages stay, without a status. My other messages are
 /// `read` once every other member's `last_read_at` reaches them, else
@@ -992,6 +1002,7 @@ class OutgoingMessage {
     this.replyTo,
     this.status = OutgoingStatus.sending,
     this.error,
+    this.errorCode,
     Map<PickedMedia, String>? uploaded,
   }) : uploaded = uploaded ?? {};
 
@@ -1015,6 +1026,10 @@ class OutgoingMessage {
   /// The API's reason for the last failure.
   final String? error;
 
+  /// The API's error code of the last failure, e.g. `MESSAGE_NOT_ALLOWED`
+  /// when I blocked the other member of a direct chat.
+  final String? errorCode;
+
   /// The stored path of each file already uploaded under [id] (a video's
   /// poster has its own entry). Send again reuses them, so a retry neither
   /// duplicates the message nor uploads a file twice (architecture.md §
@@ -1032,18 +1047,23 @@ class OutgoingMessage {
 
   /// A [newId] starts over: its files go to the new id's folder, so they're
   /// uploaded again.
-  OutgoingMessage _as(OutgoingStatus status, {String? error, String? newId}) =>
-      OutgoingMessage(
-        id: newId ?? id,
-        text: text,
-        attachments: attachments,
-        device: device,
-        writtenAt: writtenAt,
-        replyTo: replyTo,
-        status: status,
-        error: error,
-        uploaded: newId == null ? uploaded : null,
-      );
+  OutgoingMessage _as(
+    OutgoingStatus status, {
+    String? error,
+    String? errorCode,
+    String? newId,
+  }) => OutgoingMessage(
+    id: newId ?? id,
+    text: text,
+    attachments: attachments,
+    device: device,
+    writtenAt: writtenAt,
+    replyTo: replyTo,
+    status: status,
+    error: error,
+    errorCode: errorCode,
+    uploaded: newId == null ? uploaded : null,
+  );
 }
 
 /// One chat's [OutgoingMessage]s. [send] shows a message at once, so the
@@ -1224,6 +1244,7 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
         o._as(
           OutgoingStatus.failed,
           error: e.message,
+          errorCode: e.code,
           newId: e.code == 'MESSAGE_ID_CONFLICT'
               ? ChatActions.newMessageId()
               : null,
@@ -1665,6 +1686,8 @@ class SocialActions {
     _ref.invalidate(chatsProvider);
     _ref.invalidate(chatRequestsProvider);
     _ref.invalidate(chatProvider);
+    // A block hides last seen both ways (me.md § Last seen).
+    _ref.invalidate(chatLastSeenProvider);
   }
 }
 
@@ -1788,6 +1811,7 @@ class SettingsActions {
     String? homeDistrictCode,
     String? messagePermission,
     String? friendsVisibility,
+    String? lastSeenVisibility,
   }) => _patchMe({
     'name': ?name,
     'username': ?username,
@@ -1796,6 +1820,7 @@ class SettingsActions {
     'home_district_code': ?homeDistrictCode,
     'message_permission': ?messagePermission,
     'friends_visibility': ?friendsVisibility,
+    'last_seen_visibility': ?lastSeenVisibility,
   });
 
   /// PUT /me/notification-settings {items} with the changed rows; the
@@ -1819,6 +1844,9 @@ class SettingsActions {
   Future<Me> _patchMe(Map<String, Object?> body) async {
     final me = await _ref.read(meProvider.notifier).patch(body);
     _ref.invalidate(userProfileProvider);
+    if (body.containsKey('last_seen_visibility')) {
+      _ref.invalidate(chatLastSeenProvider);
+    }
     if (body.containsKey('interest_category_ids') ||
         body.containsKey('home_district_code')) {
       _ref.invalidate(homeFeedProvider);
