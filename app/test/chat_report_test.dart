@@ -60,7 +60,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // m-s1-6 "See you at 7!" from Nadia (u-nadia).
+    // m-s1-6 "See you at 7!" from Nadia (u-nadia), the newest: the chat
+    // opens at its unread messages, so scroll down to it.
+    await tester.drag(find.byType(ListView), const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('See you at 7!'));
+    await tester.pumpAndSettle();
     await tester.longPress(find.text('See you at 7!'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Report message'));

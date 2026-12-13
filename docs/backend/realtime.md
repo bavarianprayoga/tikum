@@ -107,7 +107,7 @@ In v1 the payload is only a signal. On each `INSERT` or `UPDATE` of the room's `
 
 On a `chat_room_changes` event it reloads (steps 2 and 3) without marking the room read: a reaction, a pin or someone else's read brings no new message. Marking the room read there too would let one new message in a room with k open chats cause k reads, each touching the row and waking the k chats again: k² more reads and reloads.
 
-The Social tab's lists are refreshed too. New messages, system messages, attachments and unsends all appear through that reload. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. An unsent message drops out of the list. The sender's own message comes back as an event too, so its app reloads once after the `POST` and once more on the event.
+The Social tab's lists are refreshed too. New messages, system messages, attachments and unsends all appear through that reload. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. An unsent message stays in place as "This message was unsent". The sender's own message comes back as an event too, so its app reloads once after the `POST` and once more on the event.
 
 The API's `after={last_known_id}` parameter ([chats.md § GET /chats/{id}/messages](api/chats.md#get-chatsidmessages)) would fetch only the newer messages. v1 doesn't use it.
 

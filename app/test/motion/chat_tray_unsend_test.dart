@@ -145,7 +145,8 @@ double _foldHeight(WidgetTester tester) => tester
     )
     .height;
 
-/// Sends [_text] and opens its sheet's "Unsend for everyone".
+/// Sends [_text] and chooses "Unsend for everyone" in its focus view, then
+/// waits for the view to close (the unsend starts once it has).
 Future<void> _sendThenUnsend(WidgetTester tester) async {
   await tester.enterText(
     find.descendant(
@@ -165,6 +166,14 @@ Future<void> _sendThenUnsend(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Unsend for everyone'));
   await tester.pump();
+  for (
+    var i = 0;
+    i < 30 && find.byType(TikumMessageFocus).evaluate().isNotEmpty;
+    i++
+  ) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  expect(find.byType(TikumMessageFocus), findsNothing);
 }
 
 /// Samples 16 ms frames until the fold is part-way between 0 and [full].

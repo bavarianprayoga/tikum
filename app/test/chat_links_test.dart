@@ -9,8 +9,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/models/models.dart' show Session;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/core/widgets/skeleton.dart';
+import 'package:tikum/core/widgets/ticket.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/session_link_preview.dart';
 import 'package:tikum/features/discover/browse_session_card.dart';
@@ -56,27 +58,60 @@ Future<void> _send(WidgetTester tester, String text) async {
 const _invite = 'https://tikum.app/s/s11';
 
 void main() {
-  testWidgets('an invite link shows the session card; tapping it opens the '
-      'session', (tester) async {
+  testWidgets('an invite link shows a ticket stub in the bubble; tapping it '
+      'opens the session', (tester) async {
     await _pumpChat(tester);
     await _send(tester, 'Come play $_invite tonight');
 
-    final card = find.descendant(
-      of: find.byType(SessionLinkPreview),
-      matching: find.byType(BrowseSessionCard),
-    );
-    expect(card, findsOneWidget);
+    final stub = find.byType(SessionLinkPreview);
+    expect(stub, findsOneWidget);
+    expect(find.byType(BrowseSessionCard), findsNothing);
+    // Inside the bubble, above the text.
     expect(
-      find.descendant(of: card, matching: find.text('Badminton Doubles')),
+      find.ancestor(of: stub, matching: find.byType(TikumChatBubble)),
       findsOneWidget,
     );
-    // The shimmering stand-in is as tall as the card, so nothing jumps.
-    expect(tester.getSize(card).height, SessionLinkPreview.loadingHeight);
-    expect(tester.getSize(card).width, SessionLinkPreview.width);
+    final link = find.textContaining(_invite, findRichText: true);
+    expect(tester.getBottomLeft(stub).dy, lessThan(tester.getTopLeft(link).dy));
+    expect(
+      find.descendant(of: stub, matching: find.text('Badminton Doubles')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: stub, matching: find.text('8 of 10 going')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: stub, matching: find.byType(TikumPerforation)),
+      findsOneWidget,
+    );
+    // The loading stub is as tall as the stub, so nothing jumps.
+    expect(tester.getSize(stub).height, SessionLinkPreview.loadingHeight);
+    expect(
+      tester.getSize(stub).width,
+      greaterThanOrEqualTo(SessionLinkPreview.width),
+    );
 
-    await tester.tap(card);
+    await tester.tap(
+      find.descendant(of: stub, matching: find.text('Badminton Doubles')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Session page s11'), findsOneWidget);
+  });
+
+  testWidgets("the stub shows a session's reserved spots apart from the "
+      'people going', (tester) async {
+    await _pumpChat(tester);
+    // Coffee Cupping: 1 of its 6 spots is reserved.
+    await _send(tester, 'Join us https://tikum.app/s/s19');
+
+    expect(
+      find.descendant(
+        of: find.byType(SessionLinkPreview),
+        matching: find.textContaining(RegExp(r'^\d of 6 going · 1 reserved$')),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('tapping the invite link in the text opens the session here', (
@@ -150,7 +185,7 @@ void main() {
     expect(find.text("Couldn't open the link"), findsOneWidget);
   });
 
-  testWidgets('a shimmering card stands in while the session loads', (
+  testWidgets('a shimmering stub stands in while the session loads', (
     tester,
   ) async {
     final loading = Completer<Session>();
@@ -162,7 +197,7 @@ void main() {
           home: const Scaffold(
             body: Align(
               alignment: Alignment.topLeft,
-              child: SessionLinkPreview('s11', heroSurface: 'test'),
+              child: SessionLinkPreview('s11'),
             ),
           ),
         ),

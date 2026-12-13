@@ -1189,7 +1189,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
             "Hi all! I'll bring Catan and Codenames. "
             'Anything else you want to play?',
         time: '20:14',
-        status: '✓✓ Read',
+        status: TikumMessageStatus.read,
         onLongPress: longPress,
       ),
       TikumChatBubble(
@@ -1216,7 +1216,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         isMe: true,
         text: "Yes, there's parking in front. See you at 7!",
         time: '09:02',
-        status: '✓✓ Read',
+        status: TikumMessageStatus.read,
         media: [TikumMediaItem(imagePath: _categoryImage('games'))],
         onMediaTap: mediaTap,
         onLongPress: longPress,
@@ -1244,7 +1244,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       TikumChatBubble(
         isMe: true,
         time: '14:10',
-        status: '✓ Sent',
+        status: TikumMessageStatus.sent,
         media: [
           TikumMediaItem(imagePath: _categoryImage('games')),
           TikumMediaItem(
@@ -1260,7 +1260,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         isMe: true,
         text: 'Games are set up at the long table at the back',
         time: '19:01',
-        status: '✓ Sent',
+        status: TikumMessageStatus.sent,
         media: [
           TikumMediaItem(imagePath: _categoryImage('games')),
           TikumMediaItem(imagePath: _categoryImage('food_drinks')),

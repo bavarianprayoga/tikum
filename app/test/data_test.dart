@@ -1451,7 +1451,7 @@ void main() {
       expect(chatDayLabel(list.first.sentAt), 'Yesterday');
       expect(chatDayLabel(list.last.sentAt), 'Today');
       expect(list.first.isMine, isTrue);
-      expect(list.first.statusLabel, '✓✓ Read');
+      expect(list.first.statusLabel, 'Read');
       expect(list[1].statusLabel, isNull);
       expect(list[3].isSystem, isTrue);
       expect(list[3].event, 'joined_session');
@@ -1459,7 +1459,7 @@ void main() {
         list[4].attachments.single.imagePath,
         'assets/images/sessions/board-game-night.jpg',
       );
-      expect(list[4].statusLabel, '✓✓ Read');
+      expect(list[4].statusLabel, 'Read');
       expect(list.last.sender.name, 'Nadia');
 
       final sari = await messages('c-dm-sari');
@@ -1480,7 +1480,7 @@ void main() {
       final list = await messages('c-s1');
       expect(list.where((m) => m.id == 'msg-1').length, 1);
       expect(list.last.text, 'Snacks are on me tonight');
-      expect(list.last.statusLabel, '✓ Sent');
+      expect(list.last.statusLabel, 'Sent');
       final first = (await chats()).first;
       expect(first.id, 'c-s1');
       expect(first.preview, 'You: Snacks are on me tonight');
@@ -1651,10 +1651,12 @@ void main() {
       // send doesn't refresh: the chat's outbox does (chat_attach_test.dart).
       final sent = await actions.send('c-dm-tika', 'Yes, see you there!');
       await actions.unsend('c-dm-tika', sent.id);
+      // It stays in the chat as "This message was unsent".
       expect(
         (await container.read(chatMessagesProvider('c-dm-tika').future))
-            .map((m) => m.id),
-        isNot(contains(sent.id)),
+            .firstWhere((m) => m.id == sent.id)
+            .isUnsent,
+        isTrue,
       );
 
       expect(await actions.openDirect('u-sari'), 'c-dm-sari');

@@ -91,7 +91,7 @@ void main() {
       expect(_hero(tag), findsOneWidget);
       expect(_heroEnabled(tester, _hero(tag)), isTrue);
 
-      await tester.tap(find.bySemanticsLabel('Photo 1'));
+      await tester.tap(find.bySemanticsLabel(RegExp(r'^Photo 1\b')));
       await tester.pump();
       // Part-way through the push the viewer is fading in.
       await tester.pump(const Duration(milliseconds: 100));
@@ -172,7 +172,7 @@ void main() {
       await _pumpChat(tester, reduced: true);
       expect(_heroEnabled(tester, _hero(tag)), isFalse);
 
-      await tester.tap(find.bySemanticsLabel('Photo 1'));
+      await tester.tap(find.bySemanticsLabel(RegExp(r'^Photo 1\b')));
       await tester.pump();
       final route = _viewerRoute(tester);
       expect(route.transitionDuration, const Duration(milliseconds: 100));

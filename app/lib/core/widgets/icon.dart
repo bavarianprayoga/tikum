@@ -16,6 +16,8 @@ enum TikumIcons {
   caretDown('caret-down'),
   chat('chat'),
   check('check'),
+  checkDouble('check-double'),
+  chevronDown('chevron-down'),
   chevronLeft('chevron-left'),
   chevronRight('chevron-right'),
   clear('clear'),
