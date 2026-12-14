@@ -174,8 +174,10 @@ export class MessageRepository {
 
   /**
    * A text message for `chat-message-push`, `null` when it's gone or
-   * unsent (jobs.md § Idempotency). `pendingRequest` is the room's request
-   * state now; `first` says no earlier text message is in the room.
+   * unsent (jobs.md § Idempotency), or in a declined message request: only
+   * its recipient could get the push, and they declined it before the job
+   * ran (notifications.md § Chat messages). `pendingRequest` is the room's
+   * request state now; `first` says no earlier text message is in the room.
    */
   async findForPush(
     db: Executor,
@@ -226,6 +228,7 @@ export class MessageRepository {
       ])
       .where('m.id', '=', id)
       .where('m.unsent_at', 'is', null)
+      .where('r.request_status', 'is distinct from', 'declined')
       .executeTakeFirst();
     if (!row) return null;
     const roomType = row.type as PushedChatMessage['roomType'];

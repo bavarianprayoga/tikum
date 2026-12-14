@@ -156,7 +156,7 @@ Created in the same transaction as the `notifications` row, data `{ notification
 
 ### `chat-message-push`
 
-Created in the same transaction as the message, data `{ message_id }`, by `POST /chats/{id}/messages` for a new message (not for a retried `id`). Pushes to every member except the sender who hasn't muted or archived the room (unless the message mentions them), hasn't blocked the sender, and has `messages` push enabled. A pending message request pushes the recipient once per request, not per message. Details: [notifications.md § Chat messages](notifications.md#chat-messages).
+Created in the same transaction as the message, data `{ message_id }`, by `POST /chats/{id}/messages` for a new message (not for a retried `id`). Pushes to every member except the sender who hasn't muted or archived the room (unless the message mentions them), hasn't blocked the sender, and has `messages` push enabled. A pending message request pushes the recipient once per request, not per message, and a declined one pushes nothing, also for a message sent before the decline. Details: [notifications.md § Chat messages](notifications.md#chat-messages).
 
 ## Maintenance jobs
 

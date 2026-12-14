@@ -572,8 +572,9 @@ export class ChatsService implements OnApplicationBootstrap {
 
   /**
    * `chat-message-push` (notifications.md § Chat messages): a message that
-   * is gone or unsent sends nothing, and a pending message request pushes
-   * its first message only, as "Kevin wants to send you a message".
+   * is gone or unsent, or in a request declined since, sends nothing, and a
+   * pending message request pushes its first message only, as "Kevin wants
+   * to send you a message".
    */
   async pushMessage(data: ChatMessagePushData): Promise<void> {
     const message = await this.messages.findForPush(this.db, data.message_id);
