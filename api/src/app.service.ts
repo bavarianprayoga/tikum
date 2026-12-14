@@ -40,8 +40,9 @@ export class AppService {
    * says (name, start, venue) and the cover, or the category photo served at
    * `{origin}/s/category/{slug}.jpg`. Null for an unknown id, a draft or a
    * `friend_only` session, which the app doesn't share, and for a session
-   * Tikum removed or whose host deleted their account: its cover and name
-   * stay in the table, but a public page shouldn't show them.
+   * Tikum removed or whose host deleted their account, past sessions
+   * included: its cover and name stay in the table, but a public page
+   * shouldn't show them.
    */
   async invitePreview(
     id: string,
@@ -50,6 +51,7 @@ export class AppService {
     const row = await this.db
       .selectFrom('sessions as s')
       .innerJoin('categories as c', 'c.id', 's.category_id')
+      .innerJoin('profiles as h', 'h.id', 's.host_id')
       .select([
         's.name',
         's.start_time',
@@ -60,6 +62,7 @@ export class AppService {
       .where('s.id', '=', id)
       .where('s.status', '<>', 'draft')
       .where('s.privacy', '<>', 'friend_only')
+      .where('h.deleted_at', 'is', null)
       .where((eb) =>
         eb.or([
           eb('s.cancel_reason', 'is', null),
