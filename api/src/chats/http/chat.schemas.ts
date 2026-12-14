@@ -140,7 +140,8 @@ export const listMessagesQuerySchema = z
 /** `GET /chats/{id}/media`: limit default 30, at most 60. */
 export const listMediaQuerySchema = z.strictObject({
   cursor: cursorSchema(
-    z.tuple([z.iso.datetime(), z.uuid(), z.int().min(0)]),
+    // `message_attachments.position` is a smallint.
+    z.tuple([z.iso.datetime(), z.uuid(), z.int().min(0).max(32_767)]),
   ).optional(),
   limit: z
     .string()
@@ -177,8 +178,8 @@ export const sendMessageSchema = z.strictObject({
         media_type: z.enum(['photo', 'video']),
         thumbnail_path: z.string().optional(),
         duration_seconds: z.int().optional(),
-        width: z.int().positive().optional(),
-        height: z.int().positive().optional(),
+        width: z.int32().positive().optional(),
+        height: z.int32().positive().optional(),
       }),
     )
     .refine((attachments) => distinct(attachments.map((a) => a.file_path)), {

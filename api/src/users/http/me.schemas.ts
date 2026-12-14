@@ -17,7 +17,7 @@ const districtCode = z
   .trim()
   .regex(/^\d{2}\.\d{2}\.\d{2}$/, 'home_district_code must be NN.NN.NN');
 const interestCategoryIds = z
-  .array(z.int().positive())
+  .array(z.int32().positive())
   .refine((ids) => new Set(ids).size === ids.length, {
     message: 'interest_category_ids must not contain duplicates',
   });
