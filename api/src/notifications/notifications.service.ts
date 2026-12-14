@@ -24,8 +24,11 @@ import {
   type PushMessage,
 } from './domain/push.js';
 
-/** The user ids per `notify` call of the terms broadcast. */
-const TERMS_CHUNK = 500;
+/**
+ * The recipients per `recipients` query and multi-row insert in `notify`,
+ * well under Postgres's 65,535 bind parameters per statement.
+ */
+const NOTIFY_CHUNK = 500;
 
 /**
  * Creates notifications in the caller's transaction
@@ -54,7 +57,9 @@ export class NotificationsService implements OnApplicationBootstrap {
 
   /**
    * One row per recipient. The actor is never notified; their name is read
-   * with the recipients, for the templates that name them.
+   * with the recipients, for the templates that name them. The recipients
+   * are read and inserted in chunks of `NOTIFY_CHUNK`, so a fan-out of any
+   * size stays within the statement limits.
    */
   async notify(
     db: Executor,
@@ -62,35 +67,30 @@ export class NotificationsService implements OnApplicationBootstrap {
     userIds: readonly string[],
   ): Promise<void> {
     const ids = userIds.filter((id) => id !== notice.actorId);
-    if (ids.length === 0) return;
-    const profiles = await this.notifications.recipients(
-      db,
-      notice.actorId === null ? ids : [...ids, notice.actorId],
-    );
-    const actor = profiles.find((p) => p.id === notice.actorId);
-    const recipients = profiles.filter((p) => p !== actor);
-    await this.notifications.insert(
-      db,
-      this.factory.build(notice, recipients, actor ? actor.name : null),
-    );
+    for (let i = 0; i < ids.length; i += NOTIFY_CHUNK) {
+      const chunk = ids.slice(i, i + NOTIFY_CHUNK);
+      const profiles = await this.notifications.recipients(
+        db,
+        notice.actorId === null ? chunk : [...chunk, notice.actorId],
+      );
+      const actor = profiles.find((p) => p.id === notice.actorId);
+      const recipients = profiles.filter((p) => p !== actor);
+      await this.notifications.insert(
+        db,
+        this.factory.build(notice, recipients, actor ? actor.name : null),
+      );
+    }
   }
 
   /**
    * `terms_updated` to every live profile (notifications.md § Types), run
    * by `cli.ts notify-terms-updated`. One transaction, so a failed run
-   * creates nothing and can be rerun; `notify` takes the ids in chunks, so
-   * each `recipients` query stays bounded. Returns how many users it
-   * notified.
+   * creates nothing and can be rerun. Returns how many users it notified.
    */
   notifyTermsUpdated(): Promise<number> {
     return this.db.transaction().execute(async (trx) => {
       const ids = await this.notifications.liveUserIds(trx);
-      for (let i = 0; i < ids.length; i += TERMS_CHUNK)
-        await this.notify(
-          trx,
-          { type: 'terms_updated', actorId: null },
-          ids.slice(i, i + TERMS_CHUNK),
-        );
+      await this.notify(trx, { type: 'terms_updated', actorId: null }, ids);
       return ids.length;
     });
   }

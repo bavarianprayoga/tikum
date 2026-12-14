@@ -4,7 +4,10 @@ import type { JobScheduler } from '../../src/jobs/job-scheduler.js';
 import type { JobsService } from '../../src/jobs/jobs.service.js';
 import type { NotificationQuery } from '../../src/notifications/data/notification.query.js';
 import { NotificationRepository } from '../../src/notifications/data/notification.repository.js';
-import { NotificationFactory } from '../../src/notifications/domain/notification-factory.js';
+import {
+  NotificationFactory,
+  type NewNotification,
+} from '../../src/notifications/domain/notification-factory.js';
 import type { PushSender } from '../../src/notifications/domain/push.js';
 import { NotificationsService } from '../../src/notifications/notifications.service.js';
 import { createUser, db, rolledBack } from './database.js';
@@ -32,6 +35,42 @@ function serviceOn(trx: Transaction<Database>, scheduler: JobScheduler) {
 
 describe('NotificationsService', () => {
   afterAll(() => db.destroy());
+
+  it('notify reads and inserts the recipients 500 at a time, the actor read with each chunk and never notified', async () => {
+    const actor = 'actor';
+    const repository = {
+      recipients: vi.fn((_db: unknown, ids: readonly string[]) =>
+        Promise.resolve(ids.map((id) => ({ id, name: `Name ${id}` }))),
+      ),
+      insert: vi.fn(() => Promise.resolve()),
+    };
+    const service = new NotificationsService(
+      db,
+      repository as unknown as NotificationRepository,
+      undefined as unknown as NotificationQuery,
+      new NotificationFactory(),
+      undefined as unknown as PushSender,
+      undefined as unknown as JobsService,
+    );
+    const ids = Array.from({ length: 1001 }, (_, i) => `user-${i}`);
+
+    await service.notify(db, { type: 'friend_request', actorId: actor }, [
+      actor,
+      ...ids,
+    ]);
+
+    expect(
+      repository.recipients.mock.calls.map(([, chunk]) => chunk.length),
+    ).toEqual([501, 501, 2]);
+    const inserted = (
+      repository.insert.mock.calls as unknown as [unknown, NewNotification[]][]
+    ).map(([, rows]) => rows);
+    expect(inserted.map((rows) => rows.length)).toEqual([500, 500, 1]);
+    expect(inserted.flat().map((row) => row.user_id)).toEqual(ids);
+    expect(
+      inserted.flat().every((row) => row.content.startsWith('Name actor ')),
+    ).toBe(true);
+  });
 
   it('notifyTermsUpdated sends one terms_updated per live profile, none to a deleted one, and queues no job', () =>
     rolledBack(async (trx) => {
