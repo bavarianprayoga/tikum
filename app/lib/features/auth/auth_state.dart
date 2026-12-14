@@ -179,15 +179,20 @@ class AuthNotifier extends Notifier<AuthState> {
   AuthState build() {
     final gateway = _gateway;
     if (gateway != null) {
+      // Supabase hands a new listener every auth event since launch, and
+      // each sign-out starts a new notifier (TikumRoot in main.dart): an
+      // event counts only while the session agrees with it.
       // A refresh that failed for good ends the session (architecture.md §
       // From session to profile, step 3).
       final ended = gateway.sessionEnded.listen((_) {
-        state = const AuthState();
+        if (!gateway.hasSession) state = const AuthState();
       });
       ref.onDispose(ended.cancel);
       // A reset link signed in: the router opens Set new password.
       final recovery = gateway.passwordRecovery.listen((_) {
-        state = const AuthState(settingPassword: true);
+        if (gateway.hasSession) {
+          state = const AuthState(settingPassword: true);
+        }
       });
       ref.onDispose(recovery.cancel);
     }
