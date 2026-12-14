@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { StorageClient } from '@supabase/storage-js';
-import { Kysely, sql } from 'kysely';
+import { Kysely, sql, type Transaction } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -118,6 +118,40 @@ describe('Account (e2e)', () => {
       })
       .expect(201);
     return body.id as string;
+  }
+
+  /**
+   * Holds the user's profile row lock in a transaction on another
+   * connection, starts `send`, waits until it's blocked on that
+   * transaction, then runs `change` in it and commits. `send`'s response.
+   */
+  async function behindProfileLock(
+    userId: string,
+    send: () => request.Test,
+    change: (trx: Transaction<Database>) => Promise<unknown>,
+  ): Promise<request.Response> {
+    let response!: Promise<request.Response>;
+    await db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('profiles')
+        .select('id')
+        .where('id', '=', userId)
+        .forUpdate()
+        .execute();
+      const { rows } = await sql<{
+        pid: number;
+      }>`select pg_backend_pid() as pid`.execute(trx);
+      response = send().then((r) => r);
+      await vi.waitFor(async () => {
+        const { rows: waiting } =
+          await sql`select 1 from pg_stat_activity where ${rows[0].pid} = any(pg_blocking_pids(pid))`.execute(
+            db,
+          );
+        expect(waiting).toHaveLength(1);
+      });
+      await change(trx);
+    });
+    return response;
   }
 
   async function uploadAvatar(caller: TestUser): Promise<string> {
@@ -428,6 +462,30 @@ describe('Account (e2e)', () => {
         .patch('/v1/me', { interest_category_ids: [] })
         .expect(200)
         .expect(({ body }) => expect(body.interests).toEqual([]));
+    });
+
+    it('keeps the interests a PATCH /me it waited for committed', async () => {
+      const caller = await onboarded();
+      // ProfileGuard doesn't wait for the row lock when last_seen_at is fresh.
+      await db
+        .updateTable('profiles')
+        .set({ last_seen_at: new Date() })
+        .where('id', '=', caller.id)
+        .execute();
+      const { status, body } = await behindProfileLock(
+        caller.id,
+        () => as(caller).patch('/v1/me', { name: 'Renamed' }),
+        (trx) =>
+          trx
+            .insertInto('user_interests')
+            .values({ user_id: caller.id, category_id: 4 })
+            .execute(),
+      );
+      expect(status).toBe(200);
+      expect(body).toMatchObject({
+        name: 'Renamed',
+        interests: [{ id: 4, name: 'Food & Drinks', slug: 'food_drinks' }],
+      });
     });
 
     it('answers 400 VALIDATION_FAILED for an unknown friends_visibility or last_seen_visibility', async () => {
