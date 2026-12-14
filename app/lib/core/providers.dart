@@ -459,21 +459,6 @@ final mySessionsProvider = _kept<List<Session>>(
         ..sort((a, b) => a.startTime.compareTo(b.startTime)),
 );
 
-/// Every page of GET /me/sessions?scope=[scope].
-Future<List<Session>> _allMySessions(TikumApi api, String scope) async {
-  final sessions = <Session>[];
-  String? cursor;
-  do {
-    final json = await api.get(
-      '/me/sessions',
-      query: {'scope': scope, 'cursor': ?cursor},
-    );
-    sessions.addAll(asItems(json).map(Session.fromJson));
-    cursor = nextCursorOf(json);
-  } while (cursor != null);
-  return sessions;
-}
-
 /// Home's Your tickets: GET /me/sessions?scope=upcoming, a page at a time
 /// until 3 sessions that haven't ended turn up (Home shows 2 and leaves
 /// out the one under Happening now). Today's ended and cancelled sessions
@@ -591,7 +576,10 @@ final participantsProvider = FutureProvider.autoDispose
 
 /// GET /me/sessions?scope=drafts: my drafts, last edited first (every page).
 final draftsProvider = FutureProvider<List<Session>>((ref) async {
-  return _allMySessions(ref.watch(apiProvider), 'drafts');
+  final drafts = await _allPages(ref.watch(apiProvider), '/me/sessions', {
+    'scope': 'drafts',
+  });
+  return drafts.map(Session.fromJson).toList();
 });
 
 /// My friends for the Invite friends screen (social.md § GET /friends has no
