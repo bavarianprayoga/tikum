@@ -75,6 +75,9 @@ void main() {
     await tester.tap(find.text('Also block Nadia'));
     await tester.pumpAndSettle();
     transport.calls.clear();
+    // The sheet scrolls; the test's 800x600 screen doesn't show it all.
+    await tester.ensureVisible(find.text('Submit report'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Submit report'));
     await tester.pumpAndSettle();
 
@@ -138,6 +141,9 @@ void main() {
     await tester.tap(find.text('Spam or scam'));
     await tester.pumpAndSettle();
     transport.calls.clear();
+    // The sheet scrolls; the test's 800x600 screen doesn't show it all.
+    await tester.ensureVisible(find.text('Submit report'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Submit report'));
     await tester.pumpAndSettle();
 

@@ -152,9 +152,7 @@ class _ProfileBody extends ConsumerWidget {
       context,
       builder: (dialogContext) => TikumDialog(
         title: 'Block $name?',
-        body:
-            "They can't message you, see your sessions or join them. You can "
-            'unblock them in Settings.',
+        body: blockDialogMessage,
         confirmLabel: 'Block',
         onConfirm: () => Navigator.of(dialogContext).pop(true),
       ),
