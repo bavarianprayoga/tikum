@@ -230,7 +230,7 @@ describe('GooglePlacesProvider', () => {
     );
   });
 
-  it('maps a details 404 or 400 to PlaceNotFound and other failures to UpstreamUnavailable', async () => {
+  it('maps a details 404 or invalid place id 400 to PlaceNotFound and other failures to UpstreamUnavailable', async () => {
     fetchMock.mockResolvedValueOnce(
       json(404, {
         error: { code: 404, status: 'NOT_FOUND', message: 'Not found' },
@@ -252,6 +252,28 @@ describe('GooglePlacesProvider', () => {
     );
     await expect(provider.details('ChIJAAAA', null)).rejects.toBeInstanceOf(
       PlaceNotFound,
+    );
+
+    // Google's answer for an invalid key (observed 14 Dec 2026).
+    fetchMock.mockResolvedValueOnce(
+      json(400, {
+        error: {
+          code: 400,
+          message: 'API key not valid. Please pass a valid API key.',
+          status: 'INVALID_ARGUMENT',
+          details: [
+            {
+              '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+              reason: 'API_KEY_INVALID',
+              domain: 'googleapis.com',
+              metadata: { service: 'places.googleapis.com' },
+            },
+          ],
+        },
+      }),
+    );
+    await expect(provider.locate('ChIJ1')).rejects.toBeInstanceOf(
+      UpstreamUnavailable,
     );
 
     fetchMock.mockResolvedValueOnce(
@@ -283,7 +305,7 @@ describe('GooglePlacesProvider', () => {
     await expect(
       provider.autocomplete('GOR Bin', SESSION, null),
     ).rejects.toBeInstanceOf(UpstreamUnavailable);
-    expect(fetchMock.mock.calls[4][1]!.signal).toBeInstanceOf(AbortSignal);
+    expect(fetchMock.mock.calls[5][1]!.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('answers null for ZERO_RESULTS and UpstreamUnavailable for an error status', async () => {
