@@ -5,6 +5,7 @@ import 'invitation.dart';
 import 'json.dart';
 import 'place.dart';
 import 'profile_summary.dart';
+import 'session_summary.dart' show attendanceOpen;
 
 /// A link to another session in a reschedule chain: {id, start_time}.
 class SessionLink {
@@ -339,6 +340,10 @@ class Session {
       !isInactive && status != 'finished' && now.isBefore(startTime);
 
   bool get isPastDeadline => !now.isBefore(confirmationDeadline);
+
+  /// The host can mark attendance now ([attendanceOpen]).
+  bool get isAttendanceOpen =>
+      attendanceOpen(status: status, start: startTime, end: endTime, now: now);
 
   /// Joined participants plus reserved spots: the number shown as "7/20".
   int get takenCount => joinedCount + reservedSlots;

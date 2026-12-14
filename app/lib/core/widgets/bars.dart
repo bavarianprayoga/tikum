@@ -28,7 +28,8 @@ class _AlertDot extends StatelessWidget {
 /// semantic labels "Notifications" / "Profile". onBack != null shows the back
 /// chevron (the slot grows in and folds away); onPast != null shows the Past
 /// pill, filled Accent and toggled while [pastSelected]. A new [title]
-/// crossfades in; the bell's unread dot scales in and out.
+/// crossfades in; the bell's unread dot scales in and out, and a screen
+/// reader hears it as the value "unread".
 class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   const TikumTopBar({
     super.key,
@@ -85,6 +86,8 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                   Semantics(
                     button: true,
                     label: 'Notifications',
+                    // The dot, for a screen reader: "Notifications, unread".
+                    value: unread ? 'unread' : null,
                     excludeSemantics: true,
                     child: InkWell(
                       onTap: onNotifications,
@@ -458,7 +461,7 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
 
 /// Bottom tab bar: Home, Discover, Create, Social, Sessions (indices 0-4).
 /// Includes bottom safe-area padding. Each tab is one tappable area with
-/// Semantics(button, selected, label).
+/// Semantics(button, selected, label), and a value while its dot shows.
 class TikumTabBar extends StatelessWidget {
   const TikumTabBar({
     super.key,
@@ -622,6 +625,10 @@ class TikumTabBar extends StatelessWidget {
       button: true,
       selected: active,
       label: label,
+      // The dot, for a screen reader: "Home, unread notifications".
+      value: dot
+          ? (index == 0 ? 'unread notifications' : 'new messages')
+          : null,
       excludeSemantics: true,
       child: InkWell(
         onTap: () => onTap(index),
