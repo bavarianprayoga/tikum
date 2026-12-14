@@ -35,7 +35,8 @@ class EditProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final meAsync = ref.watch(meProvider);
     final me = meAsync.value;
-    if (me == null) {
+    // Not on the device copy: saving sends every field.
+    if (me == null || ref.read(meProvider.notifier).showsCopy) {
       return Scaffold(
         appBar: const TikumPageHeader(title: 'Edit profile'),
         body: meAsync.hasError

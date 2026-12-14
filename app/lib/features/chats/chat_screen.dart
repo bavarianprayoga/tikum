@@ -2771,7 +2771,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     final Widget body;
     if (room != null && messages != null) {
-      _placeUnread(messages);
+      // Not on the device copy: it lacks what came since.
+      if (!ref.read(chatMessagesProvider(widget.chatId).notifier).showsCopy) {
+        _placeUnread(messages);
+      }
       body = _messages(room, messages, outgoing, meId);
     } else if (roomAsync.hasError || messagesAsync.hasError) {
       body = const SingleChildScrollView(

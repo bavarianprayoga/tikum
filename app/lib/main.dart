@@ -1,10 +1,14 @@
 import 'dart:async' show unawaited;
+import 'dart:io' show Directory;
 
 import 'package:firebase_core/firebase_core.dart' show Firebase;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart'
+    show getApplicationCacheDirectory;
 import 'package:shared_preferences/shared_preferences.dart'
     show SharedPreferencesWithCache, SharedPreferencesWithCacheOptions;
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
@@ -17,6 +21,7 @@ import 'core/api/sample_backend.dart' show SampleBackend;
 import 'core/api/tikum_api.dart' show apiTransportProvider, tikumRetry;
 import 'core/clock.dart' show tikumClock;
 import 'core/config.dart';
+import 'core/local_store.dart';
 import 'core/maps_loader.dart';
 import 'core/providers.dart'
     show
@@ -27,6 +32,7 @@ import 'core/providers.dart'
         displayPrefsProvider,
         friendListProviders,
         homeFeedProvider,
+        localStoreProvider,
         meProvider,
         mySessionsProvider,
         notificationsProvider,
@@ -52,7 +58,8 @@ import 'firebase_options.dart';
 ///
 /// Sample data only, unless `env.json` sets the API and Supabase
 /// (core/config.dart): then sign-in goes through Supabase Auth and the
-/// routes in `liveRoutes` to the API.
+/// routes in `liveRoutes` to the API, and on Android the signed-in user's
+/// answers are kept on the device ([LocalStore]).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SharedPreferencesWithCache? prefs;
@@ -68,6 +75,9 @@ Future<void> main() async {
   // Web: the Maps JavaScript API must be on the page before a GoogleMap.
   if (Env.hasMaps) await loadGoogleMaps(Env.mapsApiKey);
   SupabaseAuthGateway? gateway;
+  Directory? storeRoot;
+  // The last store's writes under way, which deleting the copies waits for.
+  var storeClosed = Future<void>.value();
   var push = false;
   if (Env.live) {
     await Supabase.initialize(
@@ -75,6 +85,10 @@ Future<void> main() async {
       publishableKey: Env.supabasePublishableKey,
     );
     gateway = SupabaseAuthGateway(Supabase.instance.client.auth);
+    if (!kIsWeb) {
+      final cache = await getApplicationCacheDirectory();
+      storeRoot = Directory('${cache.path}/local_store');
+    }
     if (pushSupported) {
       try {
         await Firebase.initializeApp(
@@ -116,6 +130,21 @@ Future<void> main() async {
           ),
           mediaUploaderProvider.overrideWith(LiveMediaUploader.new),
           if (push) pushServiceProvider.overrideWith(FcmPushService.new),
+          // The signed-in user's store; signing out deletes every copy.
+          if (storeRoot case final root?)
+            localStoreProvider.overrideWith((ref) {
+              final signedIn = ref.watch(
+                authProvider.select((auth) => auth.signedIn),
+              );
+              final userId = Supabase.instance.client.auth.currentUser?.id;
+              if (!signedIn || userId == null) {
+                unawaited(storeClosed.then((_) => LocalStore.clear(root)));
+                return null;
+              }
+              final store = LocalStore(root, userId);
+              ref.onDispose(() => storeClosed = store.close());
+              return store;
+            }),
         ],
       ],
       child: const TikumApp(),
@@ -158,6 +187,9 @@ class _TikumAppState extends ConsumerState<TikumApp> {
   void initState() {
     super.initState();
     _lifecycle; // starts listening
+    // Listened, so the device copy opens and is deleted with the sign-in
+    // state, even while no screen reads it.
+    ref.listenManual(localStoreProvider, (_, _) {});
     _auth = ValueNotifier(ref.read(authProvider));
     ref.listenManual<AuthState>(authProvider, (previous, next) {
       _auth.value = next;

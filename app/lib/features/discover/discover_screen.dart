@@ -160,7 +160,10 @@ class _CategoryList extends ConsumerWidget {
           child: Text('Browse categories', style: TikumText.title18),
         ),
         const SizedBox(height: 16),
+        // The device copy stays on screen while they load, and offline.
         categories.when(
+          skipLoadingOnReload: true,
+          skipError: true,
           loading: () => const BrowseLoading(layout: BrowseLoadingLayout.tiles),
           error: (error, _) => const TikumEmptyState(
             icon: TikumIcons.alert,

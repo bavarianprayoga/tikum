@@ -1,4 +1,4 @@
-import 'dart:async' show Zone, unawaited;
+import 'dart:async' show FutureOr, Zone, unawaited;
 import 'dart:math' show max;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +18,7 @@ import 'api/media_uploader.dart'
 import 'api/tikum_api.dart';
 import 'clock.dart' show jakartaIso, tikumNow;
 import 'format.dart' show dateParam, textScaleFor;
+import 'local_store.dart';
 import 'location.dart';
 import 'models/models.dart';
 import 'theme.dart' show TikumAccent;
@@ -46,22 +47,141 @@ final minuteTickProvider = StreamProvider.autoDispose<int>(
   (ref) => Stream.periodic(const Duration(minutes: 1), (i) => i),
 );
 
+// ---------------------------------------------------------------- device copy
+
+/// The signed-in user's [LocalStore]. Overridden in `main()` on Android
+/// when the app runs against the API; null in tests, on sample data, on the
+/// web and while signed out, so everything loads from the API only.
+final localStoreProvider = Provider<LocalStore?>((ref) => null);
+
+/// An [AsyncNotifier] whose API answer is kept on the device
+/// ([localStoreProvider]): the app opens on the last answer while it loads
+/// the current one (architecture.md § Data freshness).
+mixin KeepsCopy<T> on AsyncNotifier<T> {
+  /// The store the state's value was read from; null once it's an answer.
+  LocalStore? _copyFrom;
+
+  /// Whether the state's value is the signed-in user's device copy, not an
+  /// API answer: from [showCopy] until a build answers, also when that
+  /// build fails (offline). Screens of the user's own data keep a failed
+  /// load's value only then, as a reload after a sign-in still holds the
+  /// last account's answer; forms wait for the answer.
+  bool get showsCopy => _copyFrom != null;
+
+  /// Starts a build. On the provider's first build in an app run it shows
+  /// the device copy of [key] while the build goes on to load the API's
+  /// answer: the state is loading with the copy as its value, as Riverpod's
+  /// own offline persistence restores one, so `ref.listen` sees the copy
+  /// only as loading and `.future` waits for the answer. Returns what the
+  /// build calls with the answer's JSON to keep it as the copy; a build
+  /// another one replaced keeps nothing.
+  Future<void Function(Object? json)> showCopy(
+    String key,
+    FutureOr<T> Function(Object? json, LocalStore store) decode,
+  ) async {
+    // This build's ref and store: the ref unmounts when another build
+    // replaces this one, and the store closes when the user signs out.
+    final r = ref;
+    final store = r.watch(localStoreProvider);
+    if (!identical(store, _copyFrom)) _copyFrom = null;
+    void keep(Object? json) {
+      if (!r.mounted) return;
+      _copyFrom = null;
+      if (store != null) unawaited(store.write(key, json));
+    }
+
+    if (store == null || !r.isFirstBuild) return keep;
+    final json = await store.read(key);
+    if (json == null || !r.mounted) return keep;
+    final T copy;
+    try {
+      copy = await decode(json, store);
+    } on Object catch (_) {
+      // An older version of the app wrote it: the API's answer replaces it.
+      return keep;
+    }
+    if (!r.mounted) return keep;
+    _copyFrom = store;
+    // Loading with a value in one step: Riverpod has no public way to make
+    // it, and a value first would complete `.future` with the copy.
+    // ignore: invalid_use_of_internal_member
+    state = AsyncLoading<T>().copyWithPrevious(
+      AsyncData(copy),
+      isRefresh: false,
+    );
+    return keep;
+  }
+
+  /// Sets [value], an action's answer, and keeps its [json] as the copy of
+  /// [key] in [store], the store open when the action started.
+  void answer(T value, LocalStore? store, String key, Object? json) {
+    state = AsyncData(value);
+    _copyFrom = null;
+    unawaited(store?.write(key, json));
+  }
+}
+
+/// One API answer, kept on the device as [_key] ([KeepsCopy]). [_fetch]
+/// loads it as JSON, and [_decode] makes the value from it. With [_mine],
+/// [_decode] also gets my id, which a chat needs to tell mine from the
+/// others': Me's for an answer, the store's user for the device copy (the
+/// same id).
+class Kept<T> extends AsyncNotifier<T> with KeepsCopy<T> {
+  Kept(this._key, this._fetch, this._decode, {this._mine = false});
+
+  final String _key;
+  final Future<Object?> Function(Ref ref) _fetch;
+  final T Function(Object? json, String? meId) _decode;
+  final bool _mine;
+
+  @override
+  Future<T> build() async {
+    final keep = await showCopy(
+      _key,
+      (json, store) => _decode(json, _mine ? store.userId : null),
+    );
+    final meId = _mine ? await _myId(ref) : null;
+    final json = await _fetch(ref);
+    final value = _decode(json, meId);
+    keep(json);
+    return value;
+  }
+}
+
+/// A provider of one [Kept] answer.
+AsyncNotifierProvider<Kept<T>, T> _kept<T>(
+  String key,
+  Future<Object?> Function(Ref ref) fetch,
+  T Function(Object? json, String? meId) decode, {
+  bool mine = false,
+}) => AsyncNotifierProvider(() => Kept(key, fetch, decode, mine: mine));
+
+/// My id from [meProvider]. Me loading again with the same id doesn't
+/// rebuild the caller, so a chat's lists don't reload with it.
+Future<String> _myId(Ref ref) =>
+    ref.watch(meProvider.selectAsync((me) => me.id));
+
 // ---------------------------------------------------------------- me
 
-class MeNotifier extends AsyncNotifier<Me> {
+/// GET /me, kept on the device.
+class MeNotifier extends AsyncNotifier<Me> with KeepsCopy<Me> {
   @override
   Future<Me> build() async {
+    final keep = await showCopy('me', (json, _) => Me.fromJson(asJson(json)));
     final json = await ref.watch(apiProvider).get('/me');
-    return Me.fromJson(asJson(json));
+    final me = Me.fromJson(asJson(json));
+    keep(json);
+    return me;
   }
 
   /// PATCH /me {interest_category_ids}; refreshes Home (recommended vs
   /// popular).
   Future<void> setInterests(List<int> categoryIds) async {
+    final store = ref.read(localStoreProvider);
     final json = await ref
         .read(apiProvider)
         .patch('/me', body: {'interest_category_ids': categoryIds});
-    state = AsyncData(Me.fromJson(asJson(json)));
+    answer(Me.fromJson(asJson(json)), store, 'me', json);
     ref.invalidate(homeFeedProvider);
   }
 
@@ -93,9 +213,10 @@ class MeNotifier extends AsyncNotifier<Me> {
   /// the answer replaces the state. Throws [TikumApiException] (422) for
   /// invalid input, e.g. [usernameTakenError].
   Future<Me> patch(Map<String, Object?> body) async {
+    final store = ref.read(localStoreProvider);
     final json = await ref.read(apiProvider).patch('/me', body: body);
     final me = Me.fromJson(asJson(json));
-    state = AsyncData(me);
+    answer(me, store, 'me', json);
     return me;
   }
 }
@@ -115,11 +236,12 @@ Map<String, Object?> createProfileBody({
 
 // ---------------------------------------------------------------- lists
 
-/// GET /categories: `{items: Category[]}`.
-final categoriesProvider = FutureProvider<List<Category>>((ref) async {
-  final json = await ref.watch(apiProvider).get('/categories');
-  return asItems(json).map(Category.fromJson).toList();
-});
+/// GET /categories: `{items: Category[]}`, kept on the device.
+final categoriesProvider = _kept<List<Category>>(
+  'categories',
+  (ref) => ref.watch(apiProvider).get('/categories'),
+  (json, _) => asItems(json).map(Category.fromJson).toList(),
+);
 
 /// GET /areas/districts: `{items: District[]}`, by name then city. For the
 /// Discover Area filter and the Home area picker.
@@ -137,12 +259,12 @@ Map<String, String> _locationQuery(Ref ref) =>
       null => const {},
     };
 
-final homeFeedProvider = FutureProvider<HomeFeed>((ref) async {
-  final json = await ref
-      .watch(apiProvider)
-      .get('/home', query: _locationQuery(ref));
-  return HomeFeed.fromJson(asJson(json));
-});
+/// GET /home, kept on the device.
+final homeFeedProvider = _kept<HomeFeed>(
+  'home',
+  (ref) => ref.watch(apiProvider).get('/home', query: _locationQuery(ref)),
+  (json, _) => HomeFeed.fromJson(asJson(json)),
+);
 
 const Object _unset = Object();
 
@@ -306,23 +428,36 @@ final sessionSearchProvider = FutureProvider.autoDispose
       return SessionSearchResult(total: total, sessions: sessions);
     });
 
-final sessionProvider = FutureProvider.family<Session, String>((ref, id) async {
-  final json = await ref
-      .watch(apiProvider)
-      .get('/sessions/$id', query: _locationQuery(ref));
-  return Session.fromJson(asJson(json));
-});
+/// GET /sessions/{id}, kept on the device.
+final sessionProvider =
+    AsyncNotifierProvider.family<Kept<Session>, Session, String>(
+      (id) => Kept(
+        'session/$id',
+        (ref) => ref
+            .watch(apiProvider)
+            .get('/sessions/$id', query: _locationQuery(ref)),
+        (json, _) => Session.fromJson(asJson(json)),
+      ),
+    );
 
 /// GET /me/sessions with `scope=upcoming` and `scope=past`, each followed
 /// through `next_cursor`: sessions I joined, requested or host (also ended,
-/// cancelled and rescheduled ones), in one list sorted by start time.
-final mySessionsProvider = FutureProvider<List<Session>>((ref) async {
-  final api = ref.watch(apiProvider);
-  final upcoming = await _allMySessions(api, 'upcoming');
-  final past = await _allMySessions(api, 'past');
-  return [...past, ...upcoming]
-    ..sort((a, b) => a.startTime.compareTo(b.startTime));
-});
+/// cancelled and rescheduled ones), in one list sorted by start time. Kept
+/// on the device.
+final mySessionsProvider = _kept<List<Session>>(
+  'my_sessions',
+  (ref) async {
+    final api = ref.watch(apiProvider);
+    final upcoming = await _allPages(api, '/me/sessions', {
+      'scope': 'upcoming',
+    });
+    final past = await _allPages(api, '/me/sessions', {'scope': 'past'});
+    return [...past, ...upcoming];
+  },
+  (json, _) =>
+      asJsonList(json).map(Session.fromJson).toList()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime)),
+);
 
 /// Every page of GET /me/sessions?scope=[scope].
 Future<List<Session>> _allMySessions(TikumApi api, String scope) async {
@@ -342,25 +477,30 @@ Future<List<Session>> _allMySessions(TikumApi api, String scope) async {
 /// Home's Your tickets: GET /me/sessions?scope=upcoming, a page at a time
 /// until 3 sessions that haven't ended turn up (Home shows 2 and leaves
 /// out the one under Happening now). Today's ended and cancelled sessions
-/// come first in that scope, so a page can hold fewer.
-final yourTicketsProvider = FutureProvider<List<Session>>((ref) async {
-  final api = ref.watch(apiProvider);
-  final tickets = <Session>[];
-  String? cursor;
-  do {
-    final json = await api.get(
-      '/me/sessions',
-      query: {'scope': 'upcoming', 'limit': '10', 'cursor': ?cursor},
-    );
-    tickets.addAll(
-      asItems(json)
-          .map(Session.fromJson)
-          .where((s) => s.isUpcoming || s.isOngoing),
-    );
-    cursor = nextCursorOf(json);
-  } while (tickets.length < 3 && cursor != null);
-  return tickets.take(3).toList();
-});
+/// come first in that scope, so a page can hold fewer. Kept on the device;
+/// the copy leaves out the sessions that have ended since.
+final yourTicketsProvider = _kept<List<Session>>(
+  'your_tickets',
+  (ref) async {
+    final api = ref.watch(apiProvider);
+    final tickets = <Json>[];
+    String? cursor;
+    do {
+      final json = await api.get(
+        '/me/sessions',
+        query: {'scope': 'upcoming', 'limit': '10', 'cursor': ?cursor},
+      );
+      tickets.addAll(
+        asItems(json).where((j) => _isTicket(Session.fromJson(j))),
+      );
+      cursor = nextCursorOf(json);
+    } while (tickets.length < 3 && cursor != null);
+    return tickets.take(3).toList();
+  },
+  (json, _) => asJsonList(json).map(Session.fromJson).where(_isTicket).toList(),
+);
+
+bool _isTicket(Session s) => s.isUpcoming || s.isOngoing;
 
 // ---------------------------------------------------------------- actions
 
@@ -762,34 +902,46 @@ final hostActionsProvider = Provider<HostActions>((ref) => HostActions(ref));
 // ---------------------------------------------------------------- chat
 
 /// Every page of GET /chats?filter=[filter] (chats.md § GET /chats).
-Future<List<ChatRoom>> _chatPages(Ref ref, String filter) async {
-  final api = ref.watch(apiProvider);
-  final meId = (await ref.watch(meProvider.future)).id;
-  final items = await _allPages(api, '/chats', {'filter': filter});
-  return [for (final j in items) ChatRoom.fromJson(j, meId: meId)];
-}
+Future<List<Json>> _chatPages(Ref ref, String filter) =>
+    _allPages(ref.watch(apiProvider), '/chats', {'filter': filter});
+
+List<ChatRoom> _chatRooms(Object? json, String? meId) => [
+  for (final j in asJsonList(json)) ChatRoom.fromJson(j, meId: meId),
+];
 
 /// GET /chats `active` then `archived`: my chats, last message first, with
 /// the archived session chats after them. Message requests to me are in
-/// [chatRequestsProvider].
-final chatsProvider = FutureProvider<List<ChatRoom>>((ref) async {
-  final active = await _chatPages(ref, 'active');
-  final archived = await _chatPages(ref, 'archived');
-  return [...active, ...archived];
-});
+/// [chatRequestsProvider]. Kept on the device.
+final chatsProvider = _kept<List<ChatRoom>>(
+  'chats',
+  (ref) async => [
+    ...await _chatPages(ref, 'active'),
+    ...await _chatPages(ref, 'archived'),
+  ],
+  _chatRooms,
+  mine: true,
+);
 
-/// GET /chats?filter=requests: pending message requests to me.
-final chatRequestsProvider = FutureProvider<List<ChatRoom>>(
+/// GET /chats?filter=requests: pending message requests to me. Kept on the
+/// device.
+final chatRequestsProvider = _kept<List<ChatRoom>>(
+  'chat_requests',
   (ref) => _chatPages(ref, 'requests'),
+  _chatRooms,
+  mine: true,
 );
 
 /// GET /chats/{id}: one chat with its members, for the ChatHeader and the
-/// read receipts.
-final chatProvider = FutureProvider.family<ChatRoom, String>((ref, id) async {
-  final meId = (await ref.watch(meProvider.future)).id;
-  final json = await ref.watch(apiProvider).get('/chats/$id');
-  return ChatRoom.fromJson(asJson(json), meId: meId);
-});
+/// read receipts. Kept on the device.
+final chatProvider =
+    AsyncNotifierProvider.family<Kept<ChatRoom>, ChatRoom, String>(
+      (id) => Kept(
+        'chat/$id',
+        (ref) => ref.watch(apiProvider).get('/chats/$id'),
+        (json, meId) => ChatRoom.fromJson(asJson(json), meId: meId),
+        mine: true,
+      ),
+    );
 
 /// GET /chats/{id}'s other_last_seen_at, refetched every minute by an open
 /// direct chat for its header (me.md § Last seen). Separate from
@@ -802,26 +954,56 @@ final chatLastSeenProvider = FutureProvider.autoDispose
     });
 
 /// GET /chats/{id}/messages, every page (`before` = next_cursor), oldest
-/// first. Unsent messages stay, without a status. My other messages are
-/// `read` once every other member's `last_read_at` reaches them, else
-/// `sent`; in group and session chats they also get how many have.
-final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
-  ref,
-  id,
-) async {
-  final api = ref.watch(apiProvider);
-  final meId = (await ref.watch(meProvider.future)).id;
-  final room = await ref.watch(chatProvider(id).future);
-  final items = <Json>[];
-  String? before;
-  do {
-    final json = await api.get(
-      '/chats/$id/messages',
-      query: {'before': ?before},
-    );
-    items.addAll(asItems(json));
-    before = nextCursorOf(json);
-  } while (before != null);
+/// first, with statuses from [chatProvider] ([_withStatuses]). Kept on the
+/// device; the copy takes its statuses from the room's own copy.
+final chatMessagesProvider =
+    AsyncNotifierProvider.family<
+      ChatMessagesNotifier,
+      List<ChatMessage>,
+      String
+    >(ChatMessagesNotifier.new);
+
+class ChatMessagesNotifier extends AsyncNotifier<List<ChatMessage>>
+    with KeepsCopy<List<ChatMessage>> {
+  ChatMessagesNotifier(this.chatId);
+
+  final String chatId;
+
+  @override
+  Future<List<ChatMessage>> build() async {
+    final key = 'chat_messages/$chatId';
+    final keep = await showCopy(key, (json, store) async {
+      final room = await store.read('chat/$chatId');
+      return _withStatuses(
+        asJsonList(json),
+        ChatRoom.fromJson(asJson(room), meId: store.userId),
+        store.userId,
+      );
+    });
+    final api = ref.watch(apiProvider);
+    final meId = await _myId(ref);
+    final room = await ref.watch(chatProvider(chatId).future);
+    final items = <Json>[];
+    String? before;
+    do {
+      final json = await api.get(
+        '/chats/$chatId/messages',
+        query: {'before': ?before},
+      );
+      items.addAll(asItems(json));
+      before = nextCursorOf(json);
+    } while (before != null);
+    final messages = _withStatuses(items, room, meId);
+    keep(items);
+    return messages;
+  }
+}
+
+/// A room's message [items] as the API pages them, oldest first. Unsent
+/// messages stay, without a status. My other messages are `read` once every
+/// other member's `last_read_at` reaches them, else `sent`; in group and
+/// session chats they also get how many have.
+List<ChatMessage> _withStatuses(List<Json> items, ChatRoom room, String meId) {
   // Pages come newest first in the API's (sent_at, id) order: reversed,
   // oldest first with ties kept.
   final messages = [
@@ -840,7 +1022,7 @@ final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
   return [
     for (final m in messages) m.isMine && !m.isUnsent ? withStatus(m) : m,
   ];
-});
+}
 
 /// Chat actions. Each call goes through [TikumApi] and then refreshes the
 /// chat providers, except [send], whose [ChatOutbox] refreshes once for
@@ -1453,7 +1635,9 @@ Map<String, String> notificationsQuery(
 /// One tab of the Notifications screen, as the screen loads it with two
 /// calls: `needs_action=true` (every page) for "Needs your action", then the
 /// first page of `needs_action=false`; [loadMore] appends the next page.
-class NotificationsNotifier extends AsyncNotifier<NotificationsTab> {
+/// What the two calls load is kept on the device.
+class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
+    with KeepsCopy<NotificationsTab> {
   NotificationsNotifier(this.tab);
 
   /// `sessions`, `friends` or `system`.
@@ -1463,47 +1647,66 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab> {
 
   @override
   Future<NotificationsTab> build() async {
+    final key = 'notifications/$tab';
+    final keep = await showCopy(key, (json, _) => _decode(json));
     final api = ref.watch(apiProvider);
-    final needsAction = <TikumNotification>[];
+    final needsAction = <Json>[];
     String? cursor;
     do {
       final page = await _page(api, needsAction: true, cursor: cursor);
-      needsAction.addAll(page.items);
-      cursor = page.nextCursor;
+      needsAction.addAll(asItems(page));
+      cursor = nextCursorOf(page);
     } while (cursor != null);
-    final rest = await _page(api, needsAction: false);
+    final json = {
+      'needs_action': needsAction,
+      'rest': await _page(api, needsAction: false),
+    };
+    final value = _decode(json);
+    keep(json);
+    return value;
+  }
+
+  /// `{needs_action: Notification[], rest: the first other page}`.
+  NotificationsTab _decode(Object? json) {
+    final rest = NotificationsPage.fromJson(asJson(asJson(json)['rest']));
     return NotificationsTab(
       tab: tab,
-      needsAction: needsAction,
+      needsAction: asJsonList(asJson(json)['needs_action'])
+          .map(TikumNotification.fromJson)
+          .toList(),
       items: rest.items,
       nextCursor: rest.nextCursor,
       unreadCounts: rest.unreadCounts,
     );
   }
 
-  Future<NotificationsPage> _page(
+  Future<Object?> _page(
     TikumApi api, {
     required bool needsAction,
     String? cursor,
-  }) async {
-    final json = await api.get(
-      '/notifications',
-      query: notificationsQuery(tab, needsAction: needsAction, cursor: cursor),
-    );
-    return NotificationsPage.fromJson(asJson(json));
-  }
+  }) => api.get(
+    '/notifications',
+    query: notificationsQuery(tab, needsAction: needsAction, cursor: cursor),
+  );
 
   /// Appends the next page of the other notifications, if there is one.
+  /// Not on the device copy: its pages make way for the API's.
   Future<void> loadMore() async {
     final current = state.value;
     final cursor = current?.nextCursor;
-    if (current == null || cursor == null || _loadingMore) return;
+    if (current == null || cursor == null || _loadingMore || showsCopy) {
+      return;
+    }
     _loadingMore = true;
     try {
-      final page = await _page(
-        ref.read(apiProvider),
-        needsAction: false,
-        cursor: cursor,
+      final page = NotificationsPage.fromJson(
+        asJson(
+          await _page(
+            ref.read(apiProvider),
+            needsAction: false,
+            cursor: cursor,
+          ),
+        ),
       );
       if (!ref.mounted) return;
       state = AsyncData(current.withPage(page));
@@ -1562,14 +1765,15 @@ final notificationActionsProvider = Provider<NotificationActions>(
 // ---------------------------------------------------------------- people
 
 /// GET /users/{id}: profile, stats, interests, hosting soon and our
-/// friendship (also works for my own id).
-final userProfileProvider = FutureProvider.family<UserProfile, String>((
-  ref,
-  id,
-) async {
-  final json = await ref.watch(apiProvider).get('/users/$id');
-  return UserProfile.fromJson(asJson(json));
-});
+/// friendship (also works for my own id). Kept on the device.
+final userProfileProvider =
+    AsyncNotifierProvider.family<Kept<UserProfile>, UserProfile, String>(
+      (id) => Kept(
+        'user/$id',
+        (ref) => ref.watch(apiProvider).get('/users/$id'),
+        (json, _) => UserProfile.fromJson(asJson(json)),
+      ),
+    );
 
 /// Every page of the cursor-paginated GET [path] (conventions.md §
 /// Collections and pagination): [query] plus `cursor` from `next_cursor`.
@@ -1588,32 +1792,37 @@ Future<List<Json>> _allPages(
   return items;
 }
 
+List<Friendship> _friendships(Object? json, String? _) =>
+    asJsonList(json).map(Friendship.fromJson).toList();
+
 /// GET /friends (`status=accepted`, every page): my friends by name, each
-/// with `next_session`.
-final friendsListProvider = FutureProvider<List<Friendship>>((ref) async {
-  final items = await _allPages(ref.watch(apiProvider), '/friends');
-  return items.map(Friendship.fromJson).toList();
-});
+/// with `next_session`. Kept on the device.
+final friendsListProvider = _kept<List<Friendship>>(
+  'friends',
+  (ref) => _allPages(ref.watch(apiProvider), '/friends'),
+  _friendships,
+);
 
 /// GET /friends?status=incoming (every page): friend requests to me,
-/// newest first.
-final friendRequestsProvider = FutureProvider<List<Friendship>>((ref) async {
-  final items = await _allPages(ref.watch(apiProvider), '/friends', const {
+/// newest first. Kept on the device.
+final friendRequestsProvider = _kept<List<Friendship>>(
+  'friend_requests',
+  (ref) => _allPages(ref.watch(apiProvider), '/friends', const {
     'status': 'incoming',
-  });
-  return items.map(Friendship.fromJson).toList();
-});
+  }),
+  _friendships,
+);
 
 /// GET /friends?status=outgoing (every page): requests I sent, newest
-/// first. Add friends shows these people as "Requested".
-final outgoingFriendRequestsProvider = FutureProvider<List<Friendship>>((
-  ref,
-) async {
-  final items = await _allPages(ref.watch(apiProvider), '/friends', const {
+/// first. Add friends shows these people as "Requested". Kept on the
+/// device.
+final outgoingFriendRequestsProvider = _kept<List<Friendship>>(
+  'outgoing_friend_requests',
+  (ref) => _allPages(ref.watch(apiProvider), '/friends', const {
     'status': 'outgoing',
-  });
-  return items.map(Friendship.fromJson).toList();
-});
+  }),
+  _friendships,
+);
 
 /// What Social → Friends and the Friends page list: friends, requests to
 /// me and requests I sent. They load again together on pull-to-refresh,
@@ -1680,11 +1889,13 @@ final friendSuggestionsProvider = FutureProvider<List<UserListEntry>>((
   return asItems(json).map(UserListEntry.fromSuggestionJson).toList();
 });
 
-/// GET /blocks (every page): people I blocked, last blocked first.
-final blockedUsersProvider = FutureProvider<List<BlockedUser>>((ref) async {
-  final items = await _allPages(ref.watch(apiProvider), '/blocks');
-  return items.map(BlockedUser.fromJson).toList();
-});
+/// GET /blocks (every page): people I blocked, last blocked first. Kept on
+/// the device (an open chat's composer depends on it).
+final blockedUsersProvider = _kept<List<BlockedUser>>(
+  'blocks',
+  (ref) => _allPages(ref.watch(apiProvider), '/blocks'),
+  (json, _) => asJsonList(json).map(BlockedUser.fromJson).toList(),
+);
 
 /// The POST /reports body (social.md § POST /reports): one target,
 /// `hide_session` and `block_user` only when set.

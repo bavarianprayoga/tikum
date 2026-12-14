@@ -1,4 +1,5 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Completer, unawaited;
+import 'dart:io' show Directory;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,8 @@ import 'package:material_ui/material_ui.dart' show RefreshIndicator, Scaffold;
 import 'package:tikum/core/api/push.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/local_store.dart';
+import 'package:tikum/core/models/models.dart' show Json, Me, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/bars.dart' show TikumTabBar;
 import 'package:tikum/features/auth/auth_state.dart';
@@ -52,6 +55,26 @@ class _RecordingTransport implements ApiTransport {
     friendStatuses.where((s) => s == 'incoming').length,
     friendStatuses.where((s) => s == 'outgoing').length,
   );
+}
+
+/// Answers each request from the sample backend once what [_held] returns
+/// for it completes, or fails as that does.
+class _HeldTransport implements ApiTransport {
+  _HeldTransport(this._backend, this._held);
+
+  final SampleBackend _backend;
+  final Future<void> Function() _held;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    await _held();
+    return _backend.handle(method, path, query: query, body: body);
+  }
 }
 
 /// Hands the test the `show` callback main.dart passes to
@@ -430,6 +453,135 @@ void main() {
 
       expect(find.text('Nadia asked to join.'), findsNothing);
       expect(_loads(transport, '/sessions/s19'), page + 1);
+    });
+  });
+
+  // architecture.md § Data freshness: the app opens on the device copy of
+  // the last answers while it loads the current ones.
+  group('the device copy', () {
+    late Directory root;
+    late Json me;
+    late SampleBackend backend;
+    setUp(() async {
+      root = Directory.systemTemp.createTempSync('tikum_store');
+      backend = SampleBackend();
+      me = asJson(await backend.handle('GET', '/me'));
+    });
+    tearDown(() => root.deleteSync(recursive: true));
+
+    /// A container whose GET /me waits for [held], with [store] for the
+    /// device copies.
+    ProviderContainer container(LocalStore store, Future<void> held) {
+      final container = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [
+          apiProvider.overrideWithValue(
+            TikumApi(
+              backend: backend,
+              live: _HeldTransport(backend, () => held),
+            ),
+          ),
+          localStoreProvider.overrideWithValue(store),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    /// The first state of Me with a value.
+    Future<AsyncValue<Me>> firstValue(ProviderContainer container) {
+      final shown = Completer<AsyncValue<Me>>();
+      container.listen(meProvider, (_, next) {
+        if (next.hasValue && !shown.isCompleted) shown.complete(next);
+      });
+      return shown.future;
+    }
+
+    test('shows while the answer loads, then the answer is kept', () async {
+      final store = LocalStore(root, me['id'] as String);
+      await store.write('me', {...me, 'name': 'Kept copy'});
+      final answer = Completer<void>();
+      final app = container(store, answer.future);
+      // A one-shot read, as an action makes: it gets the answer, not the
+      // copy.
+      final read = app.read(meProvider.future);
+
+      final shown = await firstValue(app);
+      expect(shown.isLoading, isTrue);
+      expect(shown.value!.name, 'Kept copy');
+      expect(app.read(meProvider.notifier).showsCopy, isTrue);
+
+      answer.complete();
+      expect((await read).name, me['name']);
+      expect(app.read(meProvider.notifier).showsCopy, isFalse);
+      expect(asJson(await store.read('me'))['name'], me['name']);
+    });
+
+    test('stays when the answer fails (offline)', () async {
+      final store = LocalStore(root, me['id'] as String);
+      await store.write('me', {...me, 'name': 'Kept copy'});
+      final answer = Completer<void>();
+      final app = container(store, answer.future);
+      await firstValue(app);
+
+      answer.completeError(const TikumApiException(0, connectionErrorMessage));
+      await expectLater(
+        app.read(meProvider.future),
+        throwsA(isA<TikumApiException>()),
+      );
+      final state = app.read(meProvider);
+      expect(state.hasError, isTrue);
+      expect(state.value!.name, 'Kept copy');
+      expect(app.read(meProvider.notifier).showsCopy, isTrue);
+    });
+
+    test(
+      "an answer loaded before a sign-in isn't kept for the next user",
+      () async {
+        final answers = <Completer<void>>[];
+        final api = apiProvider.overrideWithValue(
+          TikumApi(
+            backend: backend,
+            live: _HeldTransport(backend, () {
+              final answer = Completer<void>();
+              answers.add(answer);
+              return answer.future;
+            }),
+          ),
+        );
+        final app = ProviderContainer(
+          retry: (_, _) => null,
+          overrides: [
+            api,
+            localStoreProvider.overrideWithValue(LocalStore(root, 'u-before')),
+          ],
+        );
+        addTearDown(app.dispose);
+        app.listen(meProvider, (_, _) {});
+        while (answers.isEmpty) {
+          await Future<void>.delayed(Duration.zero);
+        }
+
+        // The next user signs in while the last user's GET /me loads.
+        final next = LocalStore(root, 'u-next');
+        app.updateOverrides([api, localStoreProvider.overrideWithValue(next)]);
+        while (answers.length < 2) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        answers.first.complete();
+        await pumpEventQueue();
+
+        expect(await next.read('me'), isNull);
+      },
+    );
+
+    test("is only the signed-in user's", () async {
+      await LocalStore(root, 'u-before').write('me', me);
+
+      // Opening the next user's store deletes the copies of the one before
+      // (whose sign-out was cut short).
+      expect(await LocalStore(root, 'u-next').read('me'), isNull);
+      expect(await LocalStore(root, 'u-before').read('me'), isNull);
     });
   });
 }

@@ -70,7 +70,7 @@ Future<List<ChatMessage>> _pumpChat(
           TikumApi(backend: backend, live: _Transport(backend)),
         ),
         chatMessagesProvider(_chatId)
-            .overrideWith((ref) async => List.of(messages)),
+            .overrideWithBuild((ref, _) async => List.of(messages)),
       ],
       child: MaterialApp.router(
         theme: tikumTheme(),
