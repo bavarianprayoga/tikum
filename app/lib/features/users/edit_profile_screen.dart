@@ -16,7 +16,13 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
-import '../auth/auth_state.dart' show nameRequiredMessage, nameTooLongMessage;
+import '../auth/auth_state.dart'
+    show
+        invalidUsernameMessage,
+        isValidUsername,
+        nameRequiredMessage,
+        nameTooLongMessage,
+        usernameRequiredMessage;
 
 /// Bundled images offered by the sample photo picker (no gallery in sample
 /// mode).
@@ -226,13 +232,18 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     final name = _name.text.trim();
     final handle = _handle.toLowerCase();
     setState(() {
-      // Onboarding's rule (PATCH /me takes 1–50 characters).
+      // Onboarding's rules (PATCH /me checks the same: 1–50 characters,
+      // and the username pattern).
       _nameError = name.isEmpty
           ? nameRequiredMessage
           : name.length > 50
           ? nameTooLongMessage
           : null;
-      _usernameError = handle.isEmpty ? 'Enter a username.' : null;
+      _usernameError = handle.isEmpty
+          ? usernameRequiredMessage
+          : !isValidUsername(handle)
+          ? invalidUsernameMessage
+          : null;
     });
     if (_nameError != null || _usernameError != null) return;
     setState(() => _saving = true);
