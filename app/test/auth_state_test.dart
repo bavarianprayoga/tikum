@@ -407,12 +407,33 @@ void main() {
     });
 
     test('a reset link that signed in asks for a new password', () async {
+      gateway.hasSession = true; // the link's code became a session
       gateway.recovery.add(null);
       await Future<void>.delayed(Duration.zero);
       expect(state(), const AuthState(settingPassword: true));
     });
 
+    // Supabase hands a new listener every auth event since launch, and
+    // each sign-out starts a new notifier.
+    test("a reset link from before a sign-out doesn't ask again", () async {
+      gateway.recovery.add(null);
+      await Future<void>.delayed(Duration.zero);
+      expect(state(), const AuthState());
+    });
+
+    test(
+      "a sign-out from before a reset link doesn't end its session",
+      () async {
+        gateway.hasSession = true;
+        gateway.recovery.add(null);
+        gateway.ended.add(null);
+        await Future<void>.delayed(Duration.zero);
+        expect(state(), const AuthState(settingPassword: true));
+      },
+    );
+
     test('the new password follows the sign-up rule', () async {
+      gateway.hasSession = true;
       gateway.recovery.add(null);
       await Future<void>.delayed(Duration.zero);
 
@@ -437,6 +458,7 @@ void main() {
       );
       addTearDown(container.dispose);
       state();
+      gateway.hasSession = true;
       gateway.recovery.add(null);
       await Future<void>.delayed(Duration.zero);
 

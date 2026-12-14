@@ -93,7 +93,9 @@ void main() {
 
     await _openLink(tester, 'tikum://auth-callback?code=c1');
     expect(find.byType(LoginScreen), findsOneWidget);
-    gateway.recovery.add(null); // supabase_flutter exchanged the code
+    // supabase_flutter exchanged the code for a session.
+    gateway.hasSession = true;
+    gateway.recovery.add(null);
     await tester.pumpAndSettle();
     expect(find.byType(SetPasswordScreen), findsOneWidget);
 
