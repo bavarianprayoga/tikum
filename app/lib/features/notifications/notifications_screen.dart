@@ -425,7 +425,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final tab = _tabs[_tab];
     final async = ref.watch(notificationsProvider(tab));
     final data = async.value;
-    if (data != null && data.tab == tab) _markTabRead(data);
+    // Not on the device copy: it lacks what came since, which marking the
+    // tab read would also mark.
+    if (data != null &&
+        data.tab == tab &&
+        !ref.read(notificationsProvider(tab).notifier).showsCopy) {
+      _markTabRead(data);
+    }
 
     List<int?>? badges;
     if (data != null) {

@@ -195,8 +195,13 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
       if (previous != next) _pastChanged(next);
     });
     final sessions = ref.watch(mySessionsProvider);
+    // The device copy stays on screen while the list loads, and when the
+    // load fails (offline); another account's list never does.
+    final onCopy = ref.read(mySessionsProvider.notifier).showsCopy;
 
     return sessions.when(
+      skipLoadingOnReload: onCopy,
+      skipError: onCopy,
       loading: () => const BrowseLoading(layout: BrowseLoadingLayout.rows),
       error: (error, _) => const Center(
         child: TikumEmptyState(

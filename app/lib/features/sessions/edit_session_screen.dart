@@ -43,7 +43,10 @@ class EditSessionScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(sessionProvider(sessionId));
     final session = async.value;
-    if (session != null) {
+    // Not on the device copy: the changes are worked out against the
+    // session the form opens with.
+    if (session != null &&
+        !ref.read(sessionProvider(sessionId).notifier).showsCopy) {
       return _EditSessionForm(key: ValueKey(session.id), session: session);
     }
     return Scaffold(

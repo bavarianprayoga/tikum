@@ -420,8 +420,8 @@ void main() {
       ];
       final container = ProviderContainer(
         overrides: [
-          chatProvider('c-sunmori').overrideWith(
-            (ref) => ChatRoom.fromJson({
+          chatProvider('c-sunmori').overrideWithBuild(
+            (ref, _) => ChatRoom.fromJson({
               ...room,
               'members': members,
             }, meId: 'u-alvin'),

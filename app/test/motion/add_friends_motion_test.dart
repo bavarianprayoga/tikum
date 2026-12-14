@@ -66,11 +66,11 @@ Future<void> _pumpScreen(
       overrides: [
         friendSuggestionsProvider.overrideWith((ref) async => suggestions),
         userSearchProvider.overrideWith((ref, text) => search(text)),
-        outgoingFriendRequestsProvider.overrideWith(
-          (ref) async => const <Friendship>[],
+        outgoingFriendRequestsProvider.overrideWithBuild(
+          (ref, _) async => const <Friendship>[],
         ),
-        friendRequestsProvider.overrideWith(
-          (ref) async => const <Friendship>[],
+        friendRequestsProvider.overrideWithBuild(
+          (ref, _) async => const <Friendship>[],
         ),
         socialActionsProvider.overrideWith(
           (ref) => _FakeSocialActions(ref, social),

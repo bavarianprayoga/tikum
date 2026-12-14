@@ -191,7 +191,9 @@ void main() {
     final loading = Completer<Session>();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sessionProvider.overrideWith((ref, id) => loading.future)],
+        overrides: [
+          sessionProvider.overrideWithBuild((ref, _) => loading.future),
+        ],
         child: MaterialApp(
           theme: tikumTheme(),
           home: const Scaffold(

@@ -43,8 +43,9 @@ Future<void> _pumpChat(
         apiProvider.overrideWithValue(fileBackedApi()),
         if (messages != null)
           chatMessagesProvider(chatId)
-              .overrideWith((ref) async => List.of(messages)),
-        if (room != null) chatProvider(chatId).overrideWith((ref) => room),
+              .overrideWithBuild((ref, _) async => List.of(messages)),
+        if (room != null)
+          chatProvider(chatId).overrideWithBuild((ref, _) => room),
       ],
       child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
     ),
@@ -322,7 +323,7 @@ void main() {
               TikumApi(backend: backend, live: transport),
             ),
             chatMessagesProvider('c-dm-tika')
-                .overrideWith((ref) async => List.of(messages)),
+                .overrideWithBuild((ref, _) async => List.of(messages)),
           ],
           child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
         ),

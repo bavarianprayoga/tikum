@@ -257,7 +257,10 @@ class SessionCategoryChips extends ConsumerWidget {
       children: [
         _TaggedLabel('Category', tagLabel: tagLabel),
         const SizedBox(height: 8),
+        // The device copy stays on screen while they load, and offline.
         categories.when(
+          skipLoadingOnReload: true,
+          skipError: true,
           data: (list) => Wrap(
             spacing: 8,
             runSpacing: 8,

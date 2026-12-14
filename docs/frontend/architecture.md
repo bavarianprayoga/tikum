@@ -12,6 +12,7 @@ app/lib/
   core/                config, clock, formatting, router (deep links), theme, shared widgets
     api/               TikumApi and ApiClient, the sample backends, uploads, chat Realtime, push
     models/            JSON models with hand-written fromJson/toJson (json.dart helpers)
+    local_store.dart   the signed-in user's last API answers, kept on the device
     providers.dart     Riverpod providers and the actions that call the API
   features/<feature>/  screens and their widgets: auth (with the auth state), home, discover,
                        sessions, participants, chats, notifications, users
@@ -49,6 +50,7 @@ The debug and profile manifests set `android:usesCleartextTraffic` for the local
 | Calendar, share | `add_2_calendar`, `share_plus` | Calendar insert intent, which works with any calendar app and needs no calendar permission. |
 | Display settings | [`shared_preferences`](https://pub.dev/packages/shared_preferences) | `SharedPreferencesWithCache` with the keys `text_size`, `theme` and `accent` (a `TikumAccent` name; missing or unknown reads as `violet`), opened in `main()` before the first frame so all three apply from the start. The older `SharedPreferences` API is "a legacy API that will be deprecated in the future" ([usage](https://pub.dev/packages/shared_preferences#sharedpreferences-vs-sharedpreferencesasync-vs-sharedpreferenceswithcache)). |
 | Client ids | [`uuid`](https://pub.dev/packages/uuid) | v4 ids for messages ([chats.md](../backend/api/chats.md#post-chatsidmessages)). |
+| Device copy | [`path_provider`](https://pub.dev/packages/path_provider) | `getApplicationCacheDirectory()` for the folder of the kept answers ([§ Data freshness](#data-freshness)): Android's cache directory, which the system may clear when storage runs low and which Settings → Clear cache empties ([Android: app-specific storage](https://developer.android.com/training/data-storage/app-specific#internal-remove-cache)). |
 
 ## Authentication
 
@@ -82,7 +84,7 @@ Email confirmation is on in the hosted project and off locally (`enable_confirma
    - `200` → Home (or the pending deep link).
    - `403 ACCOUNT_SUSPENDED` → the suspension screen.
    - `404 PROFILE_NOT_FOUND` → onboarding. Its first page takes the name (pre-filled from the Google profile's `user_metadata.name`) and a username made from it, and Continue sends `POST /v1/me`. `409 USERNAME_TAKEN` keeps the user there with the API's `suggestion` filled in ([me.md](../backend/api/me.md#post-me)). Interests, location, notifications and display follow ([app-structure.md § Sign-in and onboarding](app-structure.md#sign-in-and-onboarding)).
-3. `signedOut` → clear cached data and go to Log in.
+3. `signedOut` → delete the device copies ([§ Data freshness](#data-freshness)) and go to Log in.
 
 ## API client
 
@@ -188,7 +190,9 @@ Both run on the device with data the app already has (thesis §3.3.4c). No API c
 
 ## Data freshness
 
-There's no offline mode in v1. Lists (Home, Sessions, Social and the Friends page, Notifications) load on open, on pull-to-refresh, when the app returns to the foreground, and when a push for that area arrives. The Discover search results and category lists load on open, on pull-to-refresh, when the app returns to the foreground, and again each time one is reopened. A hosted session's participants load again each time Participants or Mark attendance is opened. The open chat is the only live screen. The session page refetches after every action the user takes on it, since responses return the updated [Session](../backend/api/objects.md#session). When the API refuses the action (a `409` because the session filled, the deadline passed or the invitation expired), the page, its participants and the lists load again too, so the page shows what changed meanwhile.
+The app keeps the signed-in user's last API answers on the device and opens on them while it loads the current ones, as WhatsApp does. `LocalStore` (`core/local_store.dart`) keeps each answer as the API's JSON, one file per key in `<cache>/local_store/<user id>/`, written to a new file that then replaces the old one. The kept answers are Me, Home, Your tickets, the categories, Sessions, the Social chats and message requests, each opened chat and its messages, the three Notifications tabs (needs your action and the first page), the friend lists, blocked users, and each opened session and profile. On a provider's first load in an app run, its copy shows while the request runs; the answer then replaces it and is kept. The state meanwhile is loading with the copy as its value, as Riverpod's own offline persistence restores a stored state ([offline](https://riverpod.dev/docs/concepts2/offline)), so a read of the provider's `.future` gets the answer, not the copy. Screens show the copy; what acts on the data waits for the answer (`KeepsCopy.showsCopy`): the unread divider in a chat, marking a Notifications tab read, loading more notifications, and the Edit profile and Edit session forms, which save against what they opened with. When the request fails, for example offline, the copy stays on screen. Screens of the user's own data keep a failed load's value only when it's the copy, since a provider that loads again after a sign-in still holds the last account's answer. Riverpod's `persist` itself isn't used: it deletes the stored state whenever the provider's state is an error ([`persist`](https://pub.dev/documentation/riverpod/latest/experimental_persist/NotifierPersistX/persist.html)), so a load that fails offline would delete the copy. The copy's statuses for my messages come from the room's own copy. A load that another one replaced keeps nothing, so an answer that arrives after a sign-out isn't kept for the next user. Signing out deletes every copy once the writes under way finish; opening a user's store deletes any other user's folder and the copies not written for 30 days. The web build and sample data keep none. Actions still need the API: nothing is queued offline except the messages a chat's outbox is already sending.
+
+Lists (Home, Sessions, Social and the Friends page, Notifications) load on open, on pull-to-refresh, when the app returns to the foreground, and when a push for that area arrives. The Discover search results and category lists load on open, on pull-to-refresh, when the app returns to the foreground, and again each time one is reopened. A hosted session's participants load again each time Participants or Mark attendance is opened. The open chat is the only live screen. The session page refetches after every action the user takes on it, since responses return the updated [Session](../backend/api/objects.md#session). When the API refuses the action (a `409` because the session filled, the deadline passed or the invitation expired), the page, its participants and the lists load again too, so the page shows what changed meanwhile.
 
 ## References
 
