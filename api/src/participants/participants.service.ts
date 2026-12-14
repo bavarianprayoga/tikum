@@ -128,7 +128,10 @@ export class ParticipantsService {
           reason!,
         );
       }
-      return this.sessionsService.find(trx, viewer(userId), id);
+      // A block with the host hid the session from all but its joined
+      // participants (sessions.md § Visibility), and the caller may have
+      // just stopped being one.
+      return this.sessionsService.find(trx, viewer(userId), id, true);
     });
   }
 

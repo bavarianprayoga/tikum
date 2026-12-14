@@ -70,17 +70,20 @@ export class NotificationRepository {
     return rows.map((r) => r.id);
   }
 
-  /** The notification with its recipient and session name, or `null` when it's gone. */
+  /** The notification with its recipient, actor and session name, or `null` when it's gone. */
   async findForDelivery(
     db: Executor,
     id: string,
-  ): Promise<(DeliveredNotification & { userId: string }) | null> {
+  ): Promise<
+    (DeliveredNotification & { userId: string; actorId: string | null }) | null
+  > {
     const row = await db
       .selectFrom('notifications as n')
       .leftJoin('sessions as s', 's.id', 'n.session_id')
       .select([
         'n.id',
         'n.user_id',
+        'n.actor_id',
         'n.type',
         'n.content',
         'n.session_id',
@@ -92,6 +95,7 @@ export class NotificationRepository {
     return {
       id: row.id,
       userId: row.user_id,
+      actorId: row.actor_id,
       type: row.type as NotificationType,
       content: row.content,
       // A notified session is published, and published sessions have a name.
@@ -102,11 +106,16 @@ export class NotificationRepository {
     };
   }
 
-  /** The user's device tokens when their `push` toggle of `settingsType` is on. */
+  /**
+   * The user's device tokens when their `push` toggle of `settingsType` is
+   * on, and none when the user and `actorId` blocked each other either way:
+   * the feed hides that notification (social.md § Blocks apply everywhere).
+   */
   async pushTokens(
     db: Executor,
     userId: string,
     settingsType: SettingsType,
+    actorId: string | null,
   ): Promise<string[]> {
     const rows = await db
       .selectFrom('device_tokens as t')
@@ -118,6 +127,9 @@ export class NotificationRepository {
       )
       .select('t.token')
       .where('t.user_id', '=', userId)
+      .$if(actorId !== null, (q) =>
+        q.where((eb) => eb.not(blockedEitherWay('t.user_id', actorId!))),
+      )
       .execute();
     return rows.map((r) => r.token);
   }

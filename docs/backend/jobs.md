@@ -152,7 +152,7 @@ Type `session_reminder`, settings type `reminders`. Instants already in the past
 
 ### `notification-delivery`
 
-Created in the same transaction as the `notifications` row, data `{ notification_id }`, for a type with "Push: yes" ([notifications.md § Types](notifications.md#types)); a feed-only type gets none. Sends push according to the recipient's settings. Details: [notifications.md § Push](notifications.md#push-fcm).
+Created in the same transaction as the `notifications` row, data `{ notification_id }`, for a type with "Push: yes" ([notifications.md § Types](notifications.md#types)); a feed-only type gets none. Sends push according to the recipient's settings, and none when its actor and the recipient blocked each other either way. Details: [notifications.md § Push](notifications.md#push-fcm).
 
 ### `chat-message-push`
 

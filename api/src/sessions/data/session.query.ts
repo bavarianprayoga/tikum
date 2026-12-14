@@ -60,6 +60,19 @@ export function blockedEitherWay(userRef: string, viewerId: string) {
   )`;
 }
 
+/**
+ * `true` when a block hides the session `s` from the viewer (sessions.md §
+ * Visibility): its host and the viewer blocked each other either way, and
+ * the viewer has no `joined` participation in it.
+ */
+export function hiddenByBlock(viewerId: string) {
+  return sql<boolean>`(${blockedEitherWay('s.host_id', viewerId)} and not exists (
+    select 1 from participations vp
+    where vp.session_id = s.id and vp.user_id = ${viewerId}::uuid
+      and vp.status = 'joined'
+  ))`;
+}
+
 /** Finished sessions hosted by the profile `userRef` names: `hosted_count` of [Me](docs/backend/api/objects.md#me). */
 export function hostedCount(userRef: string) {
   const user = sql.ref(userRef);
@@ -204,9 +217,16 @@ function draftTime(
  */
 @Injectable()
 export class SessionQuery {
-  /** The session as `viewer` sees it, or `undefined` when it doesn't exist or is hidden (sessions.md § Visibility). */
-  find(db: Executor, id: string, viewer: Viewer) {
-    return this.select(db, viewer).where('s.id', '=', id).executeTakeFirst();
+  /**
+   * The session as `viewer` sees it, or `undefined` when it doesn't exist or
+   * is hidden (sessions.md § Visibility). `acrossBlock` reads it whatever
+   * the blocks with its host: for the response of a leave, which ends the
+   * `joined` participation that kept it visible.
+   */
+  find(db: Executor, id: string, viewer: Viewer, acrossBlock = false) {
+    return this.select(db, viewer, acrossBlock)
+      .where('s.id', '=', id)
+      .executeTakeFirst();
   }
 
   /**
@@ -336,10 +356,10 @@ export class SessionQuery {
     return row.has_origin;
   }
 
-  private select(db: Executor, viewer: Viewer) {
+  private select(db: Executor, viewer: Viewer, acrossBlock = false) {
     const { userId } = viewer;
     const origin = viewerOrigin(viewer);
-    return db
+    const query = db
       .selectFrom('sessions as s')
       .select((eb) => {
         // ProfileSummary columns (objects.md § ProfileSummary) of `profiles`.
@@ -534,8 +554,10 @@ export class SessionQuery {
       })
       .where((eb) =>
         eb.or([eb('s.status', '<>', 'draft'), eb('s.host_id', '=', userId)]),
-      )
-      .where((eb) => eb.not(blockedEitherWay('s.host_id', userId)));
+      );
+    return acrossBlock
+      ? query
+      : query.where((eb) => eb.not(hiddenByBlock(userId)));
   }
 }
 

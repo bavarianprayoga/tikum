@@ -152,7 +152,7 @@ Firebase Cloud Messaging through the [Firebase Admin SDK](https://firebase.googl
 
 `notification-delivery` loads the notification, the recipient's settings and their `device_tokens`, then:
 
-1. Skips push when `push` is off for the type's settings type, the type has "Push: no", or the user has no tokens.
+1. Skips push when `push` is off for the type's settings type, the type has "Push: no", the user has no tokens, or the notification's actor and the user blocked each other in either direction. The feed hides that notification ([api/notifications.md § GET /notifications](api/notifications.md#get-notifications)), and the block is checked when the job runs, so a notification created just before a block isn't pushed after it. A notification without an actor is pushed as before.
 2. Sends one message per token with `getMessaging().sendEach(messages)` (up to 500 per call).
 3. Deletes tokens that answer `messaging/registration-token-not-registered` or `messaging/invalid-registration-token` ([FCM: error codes](https://firebase.google.com/docs/cloud-messaging/error-codes), [manage tokens](https://firebase.google.com/docs/cloud-messaging/manage-tokens)).
 4. Throws on `messaging/internal-error`, `messaging/server-unavailable` and quota errors, so pg-boss retries.

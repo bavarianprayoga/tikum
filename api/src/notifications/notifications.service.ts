@@ -98,7 +98,8 @@ export class NotificationsService implements OnApplicationBootstrap {
   /**
    * `notification-delivery` (notifications.md § Delivery): push to the
    * recipient's devices, unless the notification is gone, its type isn't
-   * pushed, or the recipient's `push` toggle for its settings type is off.
+   * pushed, the recipient's `push` toggle for its settings type is off, or
+   * its actor and the recipient blocked each other either way.
    */
   async deliver(data: NotificationDeliveryData): Promise<void> {
     const notification = await this.notifications.findForDelivery(
@@ -112,6 +113,7 @@ export class NotificationsService implements OnApplicationBootstrap {
       this.db,
       notification.userId,
       settingsType,
+      notification.actorId,
     );
     await this.push(notificationMessages(notification, tokens));
   }
