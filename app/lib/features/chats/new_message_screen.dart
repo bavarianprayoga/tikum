@@ -180,7 +180,28 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
       (_adding || _name.text.trim().isNotEmpty) &&
       _selected.isNotEmpty;
 
+  /// A group chat has at most this many members, me included (chats.md §
+  /// POST /chats/{id}/members).
+  static const _maxMembers = 50;
+
+  /// How many people can still be checked: 49 beside me in a new group, the
+  /// free places in the group when adding.
+  int get _room {
+    final chatId = widget.chatId;
+    final members = chatId == null
+        ? 1
+        : ref.read(chatProvider(chatId)).value?.memberCount ?? 1;
+    return _maxMembers - members;
+  }
+
   void _toggle(String id) {
+    if (!_selected.contains(id) && _selected.length >= _room) {
+      showTikumToast(
+        context,
+        'A group chat can have up to $_maxMembers members.',
+      );
+      return;
+    }
     setState(() {
       if (!_selected.remove(id)) _selected.add(id);
     });

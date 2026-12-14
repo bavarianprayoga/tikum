@@ -236,6 +236,35 @@ void main() {
     expect(find.text('Under minimum: 2 of 4 joined'), findsOneWidget);
   });
 
+  // sessions.md § POST /sessions/{id}/cancel: up to 300 characters, as a
+  // reason to leave.
+  testWidgets('s17: a cancel reason over 300 characters stays in the dialog', (
+    tester,
+  ) async {
+    final backend = _testBackend();
+    final transport = _Transport(backend);
+    await _pump(
+      tester,
+      const SessionDetailScreen(sessionId: 's17'),
+      api: TikumApi(backend: backend, live: transport),
+    );
+
+    await tester.tap(find.text('Cancel session'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(TikumDialog);
+    await tester.enterText(
+      find.descendant(of: dialog, matching: find.byType(TextField)),
+      'a' * 301,
+    );
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('Cancel session')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Keep it to 300 characters.'), findsOneWidget);
+    expect(transport.calls, isNot(contains(('POST', '/sessions/s17/cancel'))));
+  });
+
   // The same period rule as the joiner's notice.
   testWidgets('s17: the host sees the cancel reason with a period', (
     tester,
