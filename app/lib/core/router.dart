@@ -11,6 +11,7 @@ import '../features/auth/reset_password_screen.dart';
 import '../features/auth/set_password_screen.dart';
 import '../features/auth/suspended_screen.dart';
 import '../features/chats/chat_screen.dart';
+import '../features/chats/chat_tools_screens.dart';
 import '../features/chats/inbox_screen.dart';
 import '../features/chats/message_requests_screen.dart';
 import '../features/chats/media_viewer_screen.dart';
@@ -392,6 +393,16 @@ GoRouter createRouter({ValueListenable<AuthState>? auth}) {
           key: ValueKey('chat-${state.pathParameters['id']}'),
           chatId: state.pathParameters['id']!,
         ),
+      ),
+      GoRoute(
+        path: '/chat/:id/search',
+        builder: (context, state) =>
+            ChatSearchScreen(chatId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/chat/:id/media',
+        builder: (context, state) =>
+            ChatMediaScreen(chatId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/chat/:id/members/add',

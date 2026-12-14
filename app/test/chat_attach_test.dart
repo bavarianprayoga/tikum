@@ -151,7 +151,9 @@ final _sendButton = find.byWidgetPredicate(
 );
 
 Future<void> _chooseFromLibrary(WidgetTester tester) async {
-  await tester.tap(find.bySemanticsLabel('Attach photos or videos'));
+  await tester.tap(
+    find.bySemanticsLabel('Attach photos, videos or a location'),
+  );
   await tester.pumpAndSettle();
   await tester.tap(find.text('Choose photos or videos'));
   await tester.pumpAndSettle();
@@ -251,7 +253,9 @@ void main() {
     final (_, uploader) = await _pumpChat(tester);
 
     for (final choice in ['Take photo', 'Record video']) {
-      await tester.tap(find.bySemanticsLabel('Attach photos or videos'));
+      await tester.tap(
+        find.bySemanticsLabel('Attach photos, videos or a location'),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Take photo or video'));
       await tester.pumpAndSettle();

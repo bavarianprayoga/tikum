@@ -23,11 +23,16 @@ const String tooManyAttachmentsMessage = 'You can send up to 10 items at once';
 /// - `chat_rooms.hidden_from_list`: a Figma state whose messages are dated
 ///   after the sample clock (archived Karaoke Night). It is left out of
 ///   GET /chats but opens through GET /chats/for-session/s5 and /chats/{id}.
+/// - `profiles.last_seen_seconds_ago` (people.json): how long before now
+///   the person was last in the app, read at request time so the demo
+///   stays "online" (Sari) or "last seen today" (Raka) on any clock. The
+///   API stores `last_seen_at`.
 ///
 /// GET /chats/{id} and GET /chats/for-session/{session_id} are sample
 /// helpers: the real API can return the room inside GET /chats and
-/// chat_room_id inside GET /sessions/{id}. PATCH /chats/{id}/messages/{id}
-/// {unsent_at: null} is the sample-only Undo of an unsend.
+/// chat_room_id inside GET /sessions/{id}. `chat_rooms.pinned_message_id`
+/// and the messages' `edited_at`, `is_forwarded` and `mentions` (user ids)
+/// are kept on the rows.
 class _ChatStore {
   _ChatStore(
     this._b, {
@@ -80,7 +85,11 @@ class _ChatStore {
       case ('POST', ['chats', final id, 'members']):
         return _addMembers(id, body);
       case ('GET', ['chats', final id, 'messages']):
-        return _messagesPage(id, params);
+        return params['q'] == null
+            ? _messagesPage(id, params)
+            : _search(id, params);
+      case ('GET', ['chats', final id, 'media']):
+        return _media(id, params);
       case ('POST', ['chats', final id, 'messages']):
         return _send(id, body);
       case ('POST', ['chats', final id, 'read']):
@@ -88,6 +97,12 @@ class _ChatStore {
         return null; // 204
       case ('DELETE', ['chats', final id, 'messages', final messageId]):
         return _unsend(id, messageId);
+      case ('PATCH', ['chats', final id, 'messages', final messageId]):
+        return _edit(id, messageId, body);
+      case ('PUT', ['chats', final id, 'pinned-message']):
+        return _pinMessage(id, body['message_id']);
+      case ('DELETE', ['chats', final id, 'pinned-message']):
+        return _unpinMessage(id);
       case (
         'PUT',
         ['chats', final id, 'messages', final messageId, 'reaction'],
@@ -189,6 +204,21 @@ class _ChatStore {
         409,
         'This chat is archived and read-only.',
         code: 'CHAT_ARCHIVED',
+      );
+    }
+  }
+
+  /// chats.md § Blocks: in a direct room whose other member I blocked, my
+  /// sends and reactions are refused (their side isn't simulated: nobody
+  /// blocks me in the sample).
+  void _checkNotBlocker(_Row room) {
+    if (room['type'] != 'direct') return;
+    final otherId = _otherId(room);
+    if (otherId != null && _b._social.isBlocked(otherId)) {
+      throw const TikumApiException(
+        403,
+        "You can't message this person.",
+        code: 'MESSAGE_NOT_ALLOWED',
       );
     }
   }
@@ -302,6 +332,7 @@ class _ChatStore {
                 a['media_type'] as String,
             ],
       'unsent_at': quoted['unsent_at'],
+      'location': unsent ? null : quoted['location'],
     };
   }
 
@@ -346,9 +377,46 @@ class _ChatStore {
       'content': isSystem || unsent ? null : m['content'],
       'sent_at': m['sent_at'],
       'unsent_at': m['unsent_at'],
+      'edited_at': isSystem || unsent ? null : m['edited_at'],
+      'is_forwarded': m['is_forwarded'] == true,
+      'mentions': _mentionsJson(m),
+      'location': unsent ? null : m['location'],
       'attachments': unsent
           ? const <_Row>[]
           : _attachmentsOf(id).map(_attachmentJson).toList(),
+    };
+  }
+
+  /// Message `mentions`: the mentioned members as profile summaries, by
+  /// name.
+  List<_Row> _mentionsJson(_Row m) {
+    final ids = m['mentions'];
+    if (ids is! List || ids.isEmpty) return const [];
+    return [for (final id in ids) _b._summaryJson('$id')]..sort(
+      (a, b) =>
+          '${a['name']}'.toLowerCase().compareTo('${b['name']}'.toLowerCase()),
+    );
+  }
+
+  /// ChatRoom `pinned_message` (GET /chats/{id}): null without a pin, and
+  /// when the message is unsent or deleted for me.
+  _Row? _pinnedJson(_Row room) {
+    final pinId = room['pinned_message_id'];
+    if (pinId == null) return null;
+    final m = messages
+        .where((x) => x['id'] == pinId && x['chat_room_id'] == room['id'])
+        .firstOrNull;
+    if (m == null || m['unsent_at'] != null || _hiddenFromMe(m)) return null;
+    return {
+      'id': m['id'],
+      'sender': _b._summaryJson(m['sender_id'] as String),
+      'content': m['content'],
+      'media_types': [
+        for (final a in _attachmentsOf(m['id'] as String))
+          a['media_type'] as String,
+      ],
+      'location': m['location'],
+      'sent_at': m['sent_at'],
     };
   }
 
@@ -372,6 +440,7 @@ class _ChatStore {
             ],
       'sent_at': m['sent_at'],
       'unsent_at': m['unsent_at'],
+      'location': unsent ? null : m['location'],
     };
   }
 
@@ -406,9 +475,15 @@ class _ChatStore {
       'is_incoming_request': _isPendingRequest(room),
       'is_archived': _archived(room),
       'is_muted': _member(id, _me)?['is_muted'] == true,
+      'is_pinned': _pinnedAt(room) != null,
+      'is_archived_for_me': _member(id, _me)?['archived_at'] != null,
       'unread_count': _unread(room),
       'last_message': last == null ? null : _previewJson(last),
       'created_at': room['created_at'],
+      if (withMembers && otherId != null)
+        'other_last_seen_at': _otherLastSeen(room, otherId),
+      if (withMembers) 'pinned_message': _pinnedJson(room),
+      if (withMembers) 'is_host': session?['host_id'] == _me,
       if (withMembers)
         'members': [
           for (final m in roomMembers)
@@ -421,7 +496,56 @@ class _ChatStore {
     };
   }
 
+  /// A direct room's `other_last_seen_at` (me.md § Last seen): their
+  /// sample `last_seen_seconds_ago` before now, when their
+  /// `last_seen_visibility` lets me see it, mine isn't `nobody`, there's no
+  /// block and no pending or declined request. Null otherwise.
+  String? _otherLastSeen(_Row room, String otherId) {
+    final other = _b._person(otherId);
+    final ago = (other?['last_seen_seconds_ago'] as num?)?.toInt();
+    if (other == null || ago == null) return null;
+    final theirs = other['last_seen_visibility'] as String? ?? 'everyone';
+    final shared =
+        theirs == 'everyone' || (theirs == 'friends' && _b._isFriend(otherId));
+    final mine = _b._me['last_seen_visibility'] as String? ?? 'everyone';
+    final request = room['request_status'];
+    if (!shared ||
+        mine == 'nobody' ||
+        _b._social.isBlocked(otherId) ||
+        (request != null && request != 'accepted')) {
+      return null;
+    }
+    return jakartaIso(tikumNow().subtract(Duration(seconds: ago)));
+  }
+
   // ------------------------------------------------------------ routes
+
+  /// When I pinned [room], while it's in my Messages ([_inMessages]) and isn't
+  /// archived by me (a pin of a room that left the list doesn't show), else
+  /// null.
+  String? _pinnedAt(_Row room) {
+    final me = _member(room['id'] as String, _me);
+    final at = me?['pinned_at'] as String?;
+    if (at == null || me?['archived_at'] != null || !_inMessages(room)) {
+      return null;
+    }
+    return at;
+  }
+
+  /// The rooms of my Messages, archived by me or not (chats.md § Pin and
+  /// archive chats): not archived session chats, not requests to me, not
+  /// declined requests (for both members), and a direct room only once it
+  /// has a message.
+  bool _inMessages(_Row r) {
+    if (_archived(r) ||
+        _isPendingRequest(r) ||
+        r['request_status'] == 'declined') {
+      return false;
+    }
+    // A direct room without messages is hidden from the member who didn't
+    // start it; the sample lists rooms with messages.
+    return _roomMessages(r['id'] as String).isNotEmpty;
+  }
 
   /// Rooms in a GET /chats list, last message first.
   List<_Row> _sorted(List<_Row> list) {
@@ -455,18 +579,22 @@ class _ChatStore {
         case 'requests':
           return _isPendingRequest(r);
         case 'archived':
-          return _archived(r);
+          return _archived(r) ||
+              (_inMessages(r) && _member(id, _me)!['archived_at'] != null);
         default:
-          if (_archived(r) || _isPendingRequest(r)) return false;
-          if (r['request_status'] == 'declined' && _requestFromOther(r)) {
-            return false;
-          }
-          // A direct room without messages is hidden from the member who
-          // didn't start it; the sample lists rooms with messages.
-          return _roomMessages(id).isNotEmpty;
+          return _inMessages(r) && _member(id, _me)!['archived_at'] == null;
       }
     }).toList();
-    return [for (final r in _sorted(mine)) _roomJson(r)];
+    final sorted = _sorted(mine);
+    if (filter == 'active') {
+      // My pinned rooms first, the latest pin first.
+      final pinned = sorted.where((r) => _pinnedAt(r) != null).toList()
+        ..sort((a, b) => _pinnedAt(b)!.compareTo(_pinnedAt(a)!));
+      sorted
+        ..removeWhere((r) => _pinnedAt(r) != null)
+        ..insertAll(0, pinned);
+    }
+    return [for (final r in sorted) _roomJson(r)];
   }
 
   /// `unread_chat_count` of Me: active chats with unread messages.
@@ -695,6 +823,7 @@ class _ChatStore {
       }
       _myMember(room)['is_muted'] = muted;
     }
+    _pinOrArchive(room, body);
     if (body.containsKey('name')) {
       final name = body['name'];
       if (room['type'] != 'group' ||
@@ -729,6 +858,122 @@ class _ChatStore {
       room['request_status'] = value;
     }
     return _roomJson(room);
+  }
+
+  /// PATCH /chats/{id} `is_pinned` / `is_archived_for_me` (chats.md § Pin
+  /// and archive chats): only for the rooms of my Messages, never both
+  /// true, at most 3 pins; a pin unarchives and an archive unpins.
+  void _pinOrArchive(_Row room, _Row body) {
+    final pin = body['is_pinned'];
+    final archive = body['is_archived_for_me'];
+    if (pin == null && archive == null) return;
+    if ((pin != null && pin is! bool) ||
+        (archive != null && archive is! bool) ||
+        (pin == true && archive == true) ||
+        !_inMessages(room)) {
+      throw const TikumApiException(
+        400,
+        "This chat can't be pinned or archived.",
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    final me = _myMember(room);
+    if (pin == true && me['pinned_at'] == null) {
+      final pins = rooms.where(
+        (r) => r['id'] != room['id'] && _member(r['id'] as String, _me) != null,
+      );
+      if (pins.where((r) => _pinnedAt(r) != null).length >= 3) {
+        throw const TikumApiException(
+          409,
+          'You can pin up to 3 chats.',
+          code: 'PIN_LIMIT',
+        );
+      }
+    }
+    if (pin == true) {
+      me['pinned_at'] ??= _nowIso();
+      me['archived_at'] = null;
+    } else if (pin == false) {
+      me['pinned_at'] = null;
+    }
+    if (archive == true) {
+      me['archived_at'] ??= _nowIso();
+      me['pinned_at'] = null;
+    } else if (archive == false) {
+      me['archived_at'] = null;
+    }
+  }
+
+  /// GET /chats/{id}/messages?q= (chats.md § Search in a chat): my visible
+  /// text messages containing q, newest first, paged with `before`.
+  _Row _search(String id, Map<String, String> params) {
+    _room(id);
+    final q = params['q']!.trim().toLowerCase();
+    final limit = int.tryParse(params['limit'] ?? '') ?? 20;
+    if (q.length < 2 ||
+        q.length > 100 ||
+        params['after'] != null ||
+        params['around'] != null ||
+        limit < 1 ||
+        limit > 50) {
+      throw const TikumApiException(
+        400,
+        'q is 2-100 characters, without after or around.',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    var matches = _roomMessages(id)
+        .where(
+          (m) =>
+              !_hiddenFromMe(m) &&
+              m['kind'] != 'system' &&
+              '${m['content'] ?? ''}'.toLowerCase().contains(q),
+        )
+        .toList()
+        .reversed
+        .toList();
+    final before = params['before'];
+    if (before != null) {
+      final i = matches.indexWhere((m) => m['id'] == before);
+      matches = i < 0 ? const [] : matches.sublist(i + 1);
+    }
+    final page = matches.take(limit).toList();
+    return {
+      'items': [for (final m in page) _messageJson(m)],
+      'next_cursor': matches.length > limit ? page.last['id'] : null,
+    };
+  }
+
+  /// GET /chats/{id}/media (chats.md § GET /chats/{id}/media): the photos
+  /// and videos of my visible messages, newest message first, in sent order
+  /// within one. The cursor is the index of the next item.
+  _Row _media(String id, Map<String, String> params) {
+    _room(id);
+    final limit = int.tryParse(params['limit'] ?? '') ?? 30;
+    if (limit < 1 || limit > 60) {
+      throw const TikumApiException(
+        400,
+        'limit is 1-60.',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    final all = [
+      for (final m in _roomMessages(id).reversed)
+        if (!_hiddenFromMe(m))
+          for (final a in _attachmentsOf(m['id'] as String))
+            {
+              'message_id': m['id'],
+              'sent_at': m['sent_at'],
+              'sender': _b._summaryJson(m['sender_id'] as String),
+              'attachment': _attachmentJson(a),
+            },
+    ];
+    final start = int.tryParse(params['cursor'] ?? '') ?? 0;
+    final end = (start + limit).clamp(0, all.length);
+    return {
+      'items': start >= all.length ? const <_Row>[] : all.sublist(start, end),
+      'next_cursor': end < all.length ? '$end' : null,
+    };
   }
 
   /// GET /chats/{id}/messages (?before= | ?after=): one page with every
@@ -779,7 +1024,39 @@ class _ChatStore {
     };
   }
 
-  /// POST /chats/{id}/messages {id, content?, attachments?}.
+  /// A send's `location` (chats.md § Share a location), or null without one;
+  /// out of range or too long is 400.
+  _Row? _location(Object? raw) {
+    if (raw == null) return null;
+    final lat = raw is Map ? raw['lat'] : null;
+    final lng = raw is Map ? raw['lng'] : null;
+    final name = raw is Map && raw['name'] is String
+        ? (raw['name'] as String).trim()
+        : null;
+    final address = raw is Map && raw['address'] is String
+        ? (raw['address'] as String).trim()
+        : null;
+    if (lat is! num ||
+        lng is! num ||
+        lat.abs() > 90 ||
+        lng.abs() > 180 ||
+        (name?.length ?? 0) > 100 ||
+        (address?.length ?? 0) > 200) {
+      throw const TikumApiException(
+        400,
+        'Invalid location.',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    return {
+      'lat': lat.toDouble(),
+      'lng': lng.toDouble(),
+      'name': name == null || name.isEmpty ? null : name,
+      'address': address == null || address.isEmpty ? null : address,
+    };
+  }
+
+  /// POST /chats/{id}/messages {id, content?, attachments?, location?}.
   _Row _send(String id, _Row body) {
     final room = _room(id);
     final messageId = body['id'];
@@ -834,7 +1111,15 @@ class _ChatStore {
         'height': a['height'],
       });
     }
-    if (content.isEmpty && items.isEmpty) {
+    final location = _location(body['location']);
+    if (location != null && items.isNotEmpty) {
+      throw const TikumApiException(
+        400,
+        "A location can't have attachments.",
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    if (content.isEmpty && items.isEmpty && location == null) {
       throw const TikumApiException(
         400,
         'Write a message or add a photo or video.',
@@ -860,6 +1145,7 @@ class _ChatStore {
         code: 'CHAT_ARCHIVED',
       );
     }
+    _checkNotBlocker(room);
     if (room['request_status'] == 'declined') {
       throw const TikumApiException(
         403,
@@ -886,6 +1172,15 @@ class _ChatStore {
         );
       }
     }
+    final forwarded = body['is_forwarded'];
+    if (forwarded != null && forwarded is! bool) {
+      throw const TikumApiException(
+        400,
+        'is_forwarded must be true or false.',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    final mentions = _mentionIds(room, body['mentions']);
     final now = _nowIso();
     final message = <String, Object?>{
       'id': messageId,
@@ -893,6 +1188,9 @@ class _ChatStore {
       'sender_id': _me,
       'content': content.isEmpty ? null : content,
       'reply_to_id': replyToId,
+      'is_forwarded': forwarded == true,
+      'mentions': mentions,
+      'location': location,
       'sent_at': now,
       'unsent_at': null,
       'kind': 'text',
@@ -942,6 +1240,162 @@ class _ChatStore {
       m['content'] = null;
       attachments.removeWhere((a) => a['message_id'] == messageId);
     }
+    // Unsending the pinned message clears the pin (chats.md § Pinned
+    // message).
+    if (room['pinned_message_id'] == messageId) {
+      room['pinned_message_id'] = null;
+    }
+    return null; // 204
+  }
+
+  /// POST …/messages `mentions` (chats.md § Mentions): up to 20 distinct
+  /// members of a group or session chat other than me; none in a direct
+  /// chat. 400 VALIDATION_FAILED otherwise.
+  List<String> _mentionIds(_Row room, Object? raw) {
+    if (raw == null) return const [];
+    const invalid = TikumApiException(
+      400,
+      'mentions must be up to 20 other members of a group or session chat.',
+      code: 'VALIDATION_FAILED',
+    );
+    if (raw is! List) throw invalid;
+    final ids = [for (final u in raw) '$u'];
+    if (ids.isEmpty) return const [];
+    final roomId = room['id'] as String;
+    if (room['type'] == 'direct' ||
+        ids.length > 20 ||
+        ids.toSet().length != ids.length ||
+        ids.any((u) => u == _me || _member(roomId, u) == null)) {
+      throw invalid;
+    }
+    return ids;
+  }
+
+  /// PATCH /chats/{id}/messages/{message_id} {content}: my text message,
+  /// within 15 minutes of sending it (chats.md § Edits). The same text
+  /// changes nothing; otherwise `edited_at` is set.
+  _Row _edit(String id, String messageId, _Row body) {
+    final room = _room(id);
+    final m = messages
+        .where(
+          (x) =>
+              x['id'] == messageId &&
+              x['chat_room_id'] == id &&
+              x['sender_id'] == _me &&
+              x['kind'] != 'system' &&
+              x['unsent_at'] == null,
+        )
+        .firstOrNull;
+    if (m == null) {
+      throw TikumApiException(
+        404,
+        'Not found: /chats/$id/messages/$messageId',
+        code: 'NOT_FOUND',
+      );
+    }
+    _checkWritable(room);
+    _checkNotBlocker(room);
+    if (room['request_status'] == 'declined') {
+      throw const TikumApiException(
+        403,
+        'This message request was declined.',
+        code: 'MESSAGE_REQUEST_DECLINED',
+      );
+    }
+    final closes = _t(m['sent_at']).add(const Duration(minutes: 15));
+    if (!tikumNow().isBefore(closes)) {
+      throw const TikumApiException(
+        409,
+        'You can only edit a message for 15 minutes.',
+        code: 'EDIT_WINDOW_CLOSED',
+      );
+    }
+    final raw = body['content'];
+    final content = raw is String ? raw.trim() : '';
+    final hasMedia =
+        _attachmentsOf(messageId).isNotEmpty || m['location'] != null;
+    if (content.length > 4000 || (content.isEmpty && !hasMedia)) {
+      throw const TikumApiException(
+        400,
+        'Write a message of up to 4000 characters.',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    final stored = (m['content'] as String?) ?? '';
+    if (content != stored) {
+      m['content'] = content.isEmpty ? null : content;
+      m['edited_at'] = _nowIso();
+    }
+    return _messageJson(m);
+  }
+
+  /// In a session chat only the host pins and unpins (403 NOT_HOST).
+  void _checkPinner(_Row room) {
+    if (room['type'] != 'session') return;
+    if (_session(room)?['host_id'] != _me) {
+      throw const TikumApiException(
+        403,
+        'Only the host can pin messages in a session chat.',
+        code: 'NOT_HOST',
+      );
+    }
+  }
+
+  /// PUT /chats/{id}/pinned-message {message_id}: a text message of the
+  /// room that isn't unsent, replacing the earlier pin. Group and session
+  /// chats get a `message_pinned` line from me; pinning the pinned message
+  /// changes nothing. 204.
+  Object? _pinMessage(String id, Object? messageId) {
+    final room = _room(id);
+    _checkPinner(room);
+    final m = messages
+        .where(
+          (x) =>
+              x['id'] == messageId &&
+              x['chat_room_id'] == id &&
+              x['kind'] != 'system' &&
+              x['unsent_at'] == null,
+        )
+        .firstOrNull;
+    if (m == null) {
+      throw TikumApiException(
+        404,
+        'Not found: /chats/$id/messages/$messageId',
+        code: 'NOT_FOUND',
+      );
+    }
+    _checkWritable(room);
+    _checkNotBlocker(room);
+    if (room['request_status'] == 'declined') {
+      throw const TikumApiException(
+        403,
+        'This message request was declined.',
+        code: 'MESSAGE_REQUEST_DECLINED',
+      );
+    }
+    if (room['pinned_message_id'] == messageId) return null;
+    room['pinned_message_id'] = messageId;
+    if (room['type'] != 'direct') {
+      messages.add({
+        'id': 'm-new-${_b._nextId++}',
+        'chat_room_id': id,
+        'sender_id': _me,
+        'content': null,
+        'event': 'message_pinned',
+        'sent_at': _nowIso(),
+        'unsent_at': null,
+        'kind': 'system',
+      });
+    }
+    return null; // 204
+  }
+
+  /// DELETE /chats/{id}/pinned-message. 204, also without a pin.
+  Object? _unpinMessage(String id) {
+    final room = _room(id);
+    _checkPinner(room);
+    _checkWritable(room);
+    room['pinned_message_id'] = null;
     return null; // 204
   }
 
@@ -965,6 +1419,7 @@ class _ChatStore {
       );
     }
     _checkWritable(room);
+    _checkNotBlocker(room);
     if (room['request_status'] == 'declined') {
       throw const TikumApiException(
         403,

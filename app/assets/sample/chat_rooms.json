@@ -61,7 +61,8 @@
     "name": "Sunmori Crew",
     "request_status": null,
     "is_archived": false,
-    "created_at": "2025-11-12T20:55:00+07:00"
+    "created_at": "2025-11-12T20:55:00+07:00",
+    "pinned_message_id": "m-sunmori-8"
   },
   {
     "id": "c-dm-tika",

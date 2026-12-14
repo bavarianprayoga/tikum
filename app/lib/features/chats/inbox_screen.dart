@@ -60,6 +60,70 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
   void _open(ChatRoom c) => context.push('/chat/${c.id}');
 
+  /// Long press on a row: Pin or Unpin and Archive in Messages, Unarchive
+  /// on a chat I archived. An archived session chat has none (chats.md §
+  /// Pin and archive chats).
+  VoidCallback? _optionsOf(ChatRoom c) =>
+      c.isArchived || c.isIncomingRequest ? null : () => _openOptions(c);
+
+  Future<void> _openOptions(ChatRoom c) async {
+    final choice = await showTikumSheet<_RowAction>(
+      context,
+      builder: (sheetContext) {
+        void pick(_RowAction a) => Navigator.of(sheetContext).pop(a);
+        return TikumSheet(
+          title: c.title,
+          children: [
+            if (c.isArchivedForMe)
+              TikumSheetActionRow(
+                icon: TikumIcons.archive,
+                label: 'Unarchive chat',
+                onTap: () => pick(_RowAction.unarchive),
+              )
+            else ...[
+              TikumSheetActionRow(
+                icon: TikumIcons.pushpin,
+                label: c.isPinned ? 'Unpin chat' : 'Pin chat',
+                onTap: () =>
+                    pick(c.isPinned ? _RowAction.unpin : _RowAction.pin),
+              ),
+              TikumSheetActionRow(
+                icon: TikumIcons.archive,
+                label: 'Archive chat',
+                onTap: () => pick(_RowAction.archive),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+    if (choice == null || !mounted) return;
+    final actions = ref.read(chatActionsProvider);
+    try {
+      await switch (choice) {
+        _RowAction.pin => actions.setPinned(c.id, true),
+        _RowAction.unpin => actions.setPinned(c.id, false),
+        _RowAction.archive => actions.setArchivedForMe(c.id, true),
+        _RowAction.unarchive => actions.setArchivedForMe(c.id, false),
+      };
+    } on TikumApiException catch (e) {
+      if (!mounted) return;
+      showTikumToast(
+        context,
+        e.code == 'PIN_LIMIT' ? 'You can pin up to 3 chats.' : e.message,
+      );
+      return;
+    }
+    if (!mounted) return;
+    showTikumToast(context, switch (choice) {
+      _RowAction.pin => 'Chat pinned',
+      _RowAction.unpin => 'Chat unpinned',
+      _RowAction.archive =>
+        "Chat archived. You won't get notifications unless you're mentioned.",
+      _RowAction.unarchive => 'Chat unarchived',
+    });
+  }
+
   // ------------------------------------------------------------ rows
 
   Widget _row(ChatRoom c, String meId) {
@@ -81,7 +145,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         day: date.first,
         month: date.last,
         categoryColor: TikumColors.category(session.category.slug),
+        pinned: c.isPinned,
         onTap: () => _open(c),
+        onLongPress: _optionsOf(c),
       );
     }
     if (c.isGroup) {
@@ -99,7 +165,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               ? context.colors.inkSubtle
               : avatarColorFor(others[1].id),
         ),
+        pinned: c.isPinned,
         onTap: () => _open(c),
+        onLongPress: _optionsOf(c),
       );
     }
     final other = c.otherUser;
@@ -112,7 +180,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       unreadCount: c.unreadCount,
       initials: other?.initials ?? initialsOf(c.title),
       avatarColor: other == null ? null : avatarColorFor(other.id),
+      pinned: c.isPinned,
       onTap: () => _open(c),
+      onLongPress: _optionsOf(c),
     );
   }
 
@@ -235,8 +305,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         if (_query.trim().isEmpty || _matches(c.title) || _matches(c.preview))
           c,
     ];
-    final active = shown.where((c) => !c.isArchived).toList();
-    final archived = shown.where((c) => c.isArchived).toList();
+    final active = shown.where((c) => !c.inArchivedSection).toList();
+    final archived = shown.where((c) => c.inArchivedSection).toList();
     if (shown.isEmpty) {
       return [
         top,
@@ -419,3 +489,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     );
   }
 }
+
+/// A choice in a Messages row's long-press sheet.
+enum _RowAction { pin, unpin, archive, unarchive }

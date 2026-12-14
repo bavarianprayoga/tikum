@@ -10,10 +10,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/clock.dart' show tikumNow;
 import '../../core/format.dart';
 import '../../core/links.dart';
 import '../../core/models/models.dart'
     show
+        ChatLocation,
         ChatMessage,
         ChatRoom,
         MessageAttachment,
@@ -38,6 +40,8 @@ import '../../core/widgets/rows.dart' show TikumUserRow;
 import '../participants/participant_avatars.dart';
 import '../users/report_sheet.dart';
 import 'chat_navigation.dart';
+import 'forward_screen.dart';
+import 'share_location_screen.dart';
 import 'message_info_screen.dart';
 import 'session_link_preview.dart';
 
@@ -95,8 +99,9 @@ TikumMediaItem _deviceItem(PickedMedia d) => switch (d) {
 
 /// One chat (Figma 12a session, 12c archived, 12d direct, 12e group, 12i /
 /// 12j other session chats, message requests): messages grouped by day,
-/// the pinned session, long-press sheets, the options sheet and the
-/// composer with photo / video attachments (12p-12r).
+/// the pinned message, long-press sheets, the options sheet and the
+/// composer with photo / video attachments (12p-12r), replies, edits and
+/// @mentions.
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key, required this.chatId});
 
@@ -189,13 +194,60 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// The divider's key in [_anchors].
   static const _unreadAnchor = '\u0000unread';
 
-  /// Removes the Realtime channel of this chat (null on sample data).
-  void Function()? _unwatch;
+  /// This chat's Realtime channel (null on sample data).
+  ChatChannel? _channel;
+
+  /// A `typing: true` went out and no `false` since.
+  bool _typingSent = false;
+
+  /// Runs for 3 s after a `typing: true`; the next goes out once it's done.
+  Timer? _typingThrottle;
+
+  /// Other members typing, each with the timer that removes them 5 s after
+  /// their last `typing: true`.
+  final Map<String, Timer> _typing = {};
+
+  /// A direct chat's refresh of the header's last seen, a minute after the
+  /// room last loaded ([_restartLastSeen]).
+  Timer? _lastSeenTimer;
+
+  /// The refresh has run since the room last loaded: the header reads
+  /// [chatLastSeenProvider], the newer value. Until then the room's own
+  /// `other_last_seen_at` serves, so opening the chat costs no second
+  /// GET /chats/{id}.
+  bool _lastSeenPolled = false;
+
+  /// The app is in the background (hidden or paused), where it makes no
+  /// request (me.md § Last seen).
+  bool _inBackground = false;
+
+  /// The Unblock prompt after a refused send is open: further refusals
+  /// don't open another.
+  bool _unblockOffered = false;
 
   final FocusNode _focus = FocusNode();
 
   /// The message the composer replies to (swipe or "Reply").
   MessageQuote? _replyTo;
+
+  /// My message the composer edits ("Edit"); exclusive with [_replyTo].
+  ChatMessage? _editing;
+
+  /// What the field held before "Edit", put back when edit mode ends.
+  TextEditingValue _draft = TextEditingValue.empty;
+
+  /// The edit's PATCH is on its way: Save waits.
+  bool _saving = false;
+
+  /// Mentions picked in the composer: user id to the name written after
+  /// "@". The ids are sent in `mentions` (chats.md § Mentions).
+  final Map<String, String> _mentioned = {};
+
+  /// Members offered for the "@…" word at the cursor; empty when none.
+  List<ProfileSummary> _suggestions = const [];
+
+  /// Where that "@…" word is in the composer's text.
+  TextRange? _mentionWord;
 
   /// My reaction as just picked, shown until the reloaded messages have
   /// it (null = removed).
@@ -228,6 +280,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    _text.addListener(_onComposerChange);
+    _text.addListener(_onMentionChange);
+    _focus.addListener(_onComposerChange);
     WidgetsBinding.instance.addObserver(this);
     _uploader = ref.read(mediaUploaderProvider);
     _actions = ref.read(chatActionsProvider);
@@ -239,13 +294,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Reads my last read position for the unread divider, then marks the
   /// chat read.
   Future<void> _open() async {
+    String? meId;
     // Messages kept from an earlier visit lack what came since: the divider
     // waits for the reload that marking the chat read brings.
     final cached = ref.read(chatMessagesProvider(widget.chatId)).hasValue;
     try {
-      final room = await ref.read(chatProvider(widget.chatId).future);
       // Opened straight from a push or link, Me may still be loading.
-      final meId = room.meId ?? (await ref.read(meProvider.future)).id;
+      meId = (await ref.read(meProvider.future)).id;
+      final room = await ref.read(chatProvider(widget.chatId).future);
       _openedLastRead = room.memberRows
           .where((m) => m.user.id == meId)
           .firstOrNull
@@ -255,20 +311,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     if (!mounted) return;
     final read = _markRead();
+    _restartLastSeen();
     // realtime.md § Handling events: a message (or a resubscribe, which
     // replays nothing) marks the room read and reloads it; a reaction, pin
-    // or someone's read only reloads it.
-    _unwatch = ref
-        .read(chatLiveProvider)
-        ?.watch(
-          widget.chatId,
-          onMessage: () {
-            if (mounted) _markRead();
-          },
-          onRoomChange: () {
-            if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
-          },
-        );
+    // or someone's read only reloads it. Without Me (GET /me failed) the
+    // room can't load either.
+    if (meId != null) {
+      _channel = ref
+          .read(chatLiveProvider)
+          ?.watch(
+            widget.chatId,
+            meId: meId,
+            onMessage: () {
+              if (mounted) _markRead();
+            },
+            onRoomChange: () {
+              if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
+            },
+            onTyping: _onTyping,
+          );
+    }
     if (cached) {
       await read;
       try {
@@ -279,6 +341,117 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (!mounted) return;
     }
     setState(() => _lastReadKnown = true);
+  }
+
+  /// A direct chat's "online" / "last seen" follows the clock and the
+  /// other person (me.md § Last seen): a minute after the room last loaded
+  /// (each load brings a fresh `other_last_seen_at`), and every minute
+  /// after that, the small last seen provider refetches and the label is
+  /// worked out again. Not in the background, and not while my own last
+  /// seen is Nobody, which hides everyone else's from me.
+  void _restartLastSeen() {
+    _lastSeenTimer?.cancel();
+    _lastSeenTimer = null;
+    final room = ref.read(chatProvider(widget.chatId)).value;
+    if (_inBackground || room == null || !room.isDirect) return;
+    _lastSeenTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted) return;
+      if (ref.read(meProvider).value?.lastSeenVisibility == 'nobody') return;
+      ref.invalidate(chatLastSeenProvider(widget.chatId));
+      setState(() => _lastSeenPolled = true);
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _inBackground = false;
+        _restartLastSeen();
+      case AppLifecycleState.hidden || AppLifecycleState.paused:
+        _inBackground = true;
+        _lastSeenTimer?.cancel();
+        _lastSeenTimer = null;
+      case AppLifecycleState.inactive || AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------ typing
+
+  /// Sends my typing state as the composer changes (realtime.md § Typing):
+  /// `true` while the field has text and focus, at most every 3 s; `false`
+  /// once when that ends.
+  void _onComposerChange() {
+    final channel = _channel;
+    final room = ref.read(chatProvider(widget.chatId)).value;
+    // The insert policy refuses typing from the recipient of a pending
+    // request and in a declined one (realtime.md § Authorization).
+    if (channel == null ||
+        room == null ||
+        room.isIncomingRequest ||
+        room.requestStatus == 'declined') {
+      return;
+    }
+    if (!_focus.hasFocus || _text.text.trim().isEmpty) {
+      _stopTyping();
+      return;
+    }
+    if (_typingThrottle != null) return;
+    channel.sendTyping(true);
+    _typingSent = true;
+    _typingThrottle = Timer(const Duration(seconds: 3), () {
+      _typingThrottle = null;
+    });
+  }
+
+  /// Sends `typing: false` if a `true` went out since the last one. The
+  /// 3 s between `true`s keeps running, so typing, clearing and typing
+  /// again doesn't send one per keystroke.
+  void _stopTyping() {
+    if (!_typingSent) return;
+    _typingSent = false;
+    _channel?.sendTyping(false);
+  }
+
+  /// Another member's typing event. Shown for 5 s after their last `true`;
+  /// my own id and anyone who isn't a member are ignored, since Broadcast
+  /// passes on whatever a member sends.
+  void _onTyping(String userId, bool typing) {
+    if (!mounted) return;
+    final room = ref.read(chatProvider(widget.chatId)).value;
+    final meId = room?.meId ?? ref.read(meProvider).value?.id;
+    if (room == null ||
+        userId == meId ||
+        !room.memberRows.any((m) => m.user.id == userId)) {
+      return;
+    }
+    setState(() {
+      _typing.remove(userId)?.cancel();
+      if (typing) {
+        _typing[userId] = Timer(const Duration(seconds: 5), () {
+          if (mounted) setState(() => _typing.remove(userId));
+        });
+      }
+    });
+  }
+
+  /// The header line while others type: "typing…" in a direct chat, else
+  /// "Bima is typing…", "Bima and Tika are typing…", "3 people are
+  /// typing…" (names in member order). Null while nobody types.
+  String? _typingLabel(ChatRoom room) {
+    if (_typing.isEmpty) return null;
+    if (room.isDirect) return 'typing…';
+    final names = [
+      for (final m in room.memberRows)
+        if (_typing.containsKey(m.user.id)) m.user.firstName,
+    ];
+    return switch (names) {
+      [] => null,
+      [final one] => '$one is typing…',
+      [final a, final b] => '$a and $b are typing…',
+      _ => '${names.length} people are typing…',
+    };
   }
 
   /// The keyboard's height at the last metrics change.
@@ -302,7 +475,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _unwatch?.call();
+    _text.removeListener(_onComposerChange);
+    _text.removeListener(_onMentionChange);
+    _focus.removeListener(_onComposerChange);
+    _stopTyping();
+    _typingThrottle?.cancel();
+    _channel?.close();
+    for (final timer in _typing.values) {
+      timer.cancel();
+    }
+    _typing.clear();
+    _lastSeenTimer?.cancel();
     // Leaving the chat sends the unsends still waiting.
     for (final id in _unsending) {
       _actions.unsend(widget.chatId, id).catchError((Object _) {});
@@ -366,6 +549,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   ) {
     final before = previous?.value;
     final after = next.value;
+    // The message being edited was unsent or deleted elsewhere.
+    final editing = _editing;
+    if (editing != null && after != null) {
+      final now = after.where((m) => m.id == editing.id).firstOrNull;
+      if (now == null || now.isUnsent) _cancelEdit();
+    }
     if (before == null || after == null || after.isEmpty) return;
     final known = {for (final m in before) m.id};
     final arrived = after
@@ -418,21 +607,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// The message shows at once as "Sending…" and the composer is free for
   /// the next one; the outbox uploads and posts it after any still on
-  /// their way.
+  /// their way. While editing, Send saves the edit instead ([_saveEdit]).
   void _send() {
+    if (_editing != null) {
+      unawaited(_saveEdit());
+      return;
+    }
     final text = _text.text.trim();
     if (text.isEmpty && _picked.isEmpty && _devicePicked.isEmpty) return;
     if (_picked.length + _devicePicked.length > maxAttachmentsPerMessage) {
       showTikumToast(context, tooManyAttachmentsMessage);
       return;
     }
+    final room = ref.read(chatProvider(widget.chatId)).value;
+    final mentions = room == null || room.isDirect
+        ? const <String>[]
+        : _mentionIds(text);
     // Like WhatsApp, sending jumps straight to the newest message, so the
     // new bubble is built in this frame even when the chat was scrolled up
     // (it opens at the unread divider).
     if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
+    _stopTyping();
     ref
         .read(chatOutboxProvider(widget.chatId).notifier)
-        .send(text, List.of(_picked), List.of(_devicePicked), _replyTo);
+        .send(
+          text,
+          attachments: List.of(_picked),
+          device: List.of(_devicePicked),
+          replyTo: _replyTo,
+          mentions: mentions,
+        );
+    _mentioned.clear();
     _text.clear();
     setState(() {
       _picked.clear();
@@ -440,6 +645,210 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _replyTo = null;
     });
     _scrollToBottom();
+  }
+
+  // ------------------------------------------------------------ editing
+
+  /// "Edit": the composer holds [m]'s text, focused, with the edit bar in
+  /// place of a reply. The field's draft waits in [_draft].
+  void _startEdit(ChatMessage m) {
+    final text = m.content ?? '';
+    if (_editing == null) _draft = _text.value;
+    setState(() {
+      _editing = m;
+      _replyTo = null;
+      _suggestions = const [];
+      _mentionWord = null;
+    });
+    _text.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _focus.requestFocus();
+  }
+
+  /// Leaves edit mode and puts the draft back in the field.
+  void _cancelEdit() {
+    if (_editing == null) return;
+    setState(() => _editing = null);
+    _text.value = _draft;
+    _draft = TextEditingValue.empty;
+  }
+
+  /// PATCH /chats/{id}/messages/{message_id} with the field's text. The
+  /// same text as sent only leaves edit mode; on an error the text stays
+  /// in the field.
+  Future<void> _saveEdit() async {
+    final m = _editing;
+    if (m == null || _saving) return;
+    final text = _text.text.trim();
+    if (text == (m.content ?? '').trim()) {
+      _cancelEdit();
+      return;
+    }
+    if (text.isEmpty && !m.hasMedia && m.location == null) return;
+    _stopTyping();
+    setState(() => _saving = true);
+    try {
+      await _actions.edit(widget.chatId, m.id, text);
+    } on TikumApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      if (_offerUnblock(e.code)) return;
+      showTikumToast(context, switch (e.code) {
+        'EDIT_WINDOW_CLOSED' => 'You can only edit a message for 15 minutes.',
+        'NOT_FOUND' => "This message can't be edited any more.",
+        _ => e.message,
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (_editing?.id == m.id) _cancelEdit();
+  }
+
+  // ------------------------------------------------------------ mentions
+
+  /// A name goes on after "@Bima" in "@Bimasakti".
+  static final _nameChar = RegExp(r'[A-Za-z0-9_]');
+
+  /// The ids of [_mentioned] whose "@Name" is still in [text], at most 20
+  /// (chats.md § Mentions).
+  List<String> _mentionIds(String text) {
+    bool written(String name) {
+      final needle = '@$name';
+      var from = 0;
+      while (true) {
+        final at = text.indexOf(needle, from);
+        if (at < 0) return false;
+        final end = at + needle.length;
+        if (end >= text.length || !_nameChar.hasMatch(text[end])) return true;
+        from = end;
+      }
+    }
+
+    return {
+      for (final MapEntry(:key, :value) in _mentioned.entries)
+        if (written(value)) key,
+    }.take(20).toList();
+  }
+
+  /// The "@…" word the cursor is in, in a group or session chat: its range
+  /// and what follows the "@". Null elsewhere, while editing, and when the
+  /// text after "@" has a space.
+  (TextRange, String)? _mentionQuery() {
+    final value = _text.value;
+    final selection = value.selection;
+    if (!selection.isValid || !selection.isCollapsed) return null;
+    final text = value.text;
+    final cursor = selection.baseOffset;
+    if (cursor < 0 || cursor > text.length) return null;
+    var start = cursor;
+    while (start > 0 && !_isSpace(text[start - 1])) {
+      start--;
+    }
+    if (start >= text.length || text[start] != '@') return null;
+    var end = cursor;
+    while (end < text.length && !_isSpace(text[end])) {
+      end++;
+    }
+    final query = text.substring(start + 1, cursor);
+    if (query.contains('@')) return null;
+    return (TextRange(start: start, end: end), query);
+  }
+
+  static bool _isSpace(String c) => c.trim().isEmpty;
+
+  /// Offers the room's other members for the "@…" word at the cursor,
+  /// matched by the start of their first name, full name or username.
+  void _onMentionChange() {
+    if (!mounted) return;
+    final room = ref.read(chatProvider(widget.chatId)).value;
+    final meId = room?.meId ?? ref.read(meProvider).value?.id;
+    final found = room == null || room.isDirect || _editing != null
+        ? null
+        : _mentionQuery();
+    var matches = const <ProfileSummary>[];
+    if (room != null && found != null) {
+      final q = found.$2.toLowerCase();
+      matches = [
+        for (final p in room.members)
+          if (p.id != meId &&
+              (p.firstName.toLowerCase().startsWith(q) ||
+                  p.name.toLowerCase().startsWith(q) ||
+                  p.username.toLowerCase().startsWith(q)))
+            p,
+      ];
+    }
+    final word = matches.isEmpty ? null : found?.$1;
+    final same =
+        word == _mentionWord &&
+        matches.length == _suggestions.length &&
+        [
+          for (var i = 0; i < matches.length; i++)
+            matches[i].id == _suggestions[i].id,
+        ].every((s) => s);
+    if (same) return;
+    setState(() {
+      _suggestions = matches;
+      _mentionWord = word;
+    });
+  }
+
+  /// Puts "@FirstName " in place of the "@…" word and remembers whom it
+  /// stands for. When another member has the same first name, it's
+  /// "@Full Name ", so each name stands for one member.
+  void _pickMention(ProfileSummary p) {
+    final word = _mentionWord;
+    if (word == null) return;
+    final text = _text.text;
+    if (word.end > text.length) return;
+    final shared = ref
+        .read(chatProvider(widget.chatId))
+        .requireValue
+        .members
+        .any((o) => o.id != p.id && o.firstName == p.firstName);
+    final name = shared ? p.name : p.firstName;
+    final insert = '@$name ';
+    final end = word.end < text.length && text[word.end] == ' '
+        ? word.end + 1
+        : word.end;
+    _mentioned[p.id] = name;
+    _text.value = TextEditingValue(
+      text: text.replaceRange(word.start, end, insert),
+      selection: TextSelection.collapsed(offset: word.start + insert.length),
+    );
+  }
+
+  /// The members for the "@…" word above the composer: about four rows,
+  /// then it scrolls.
+  Widget _mentionList(String meId) {
+    final colors = context.colors;
+    return Material(
+      color: colors.surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: colors.border)),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 4 * 60),
+          child: ListView(
+            key: const ValueKey('mention-suggestions'),
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            children: [
+              for (final p in _suggestions)
+                _personRow(
+                  p,
+                  meId,
+                  subtitle: '@${p.username}',
+                  onTap: () => _pickMention(p),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   // ------------------------------------------------------------ attachments
@@ -459,6 +868,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             label: 'Choose photos or videos',
             onTap: () => Navigator.of(sheetContext).pop(false),
           ),
+          TikumSheetActionRow(
+            icon: TikumIcons.pin,
+            label: 'Location',
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(_shareLocation());
+            },
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: Text(
@@ -473,6 +890,42 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
     if (camera != null && mounted) await _openPicker(camera: camera);
   }
+
+  /// "Location" in the attach sheet: the picked point goes out as a
+  /// message, with its caption (chats.md § Share a location).
+  Future<void> _shareLocation() async {
+    final picked = await Navigator.of(context).push(shareLocationRoute());
+    if (picked == null || !mounted) return;
+    if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
+    ref
+        .read(chatOutboxProvider(widget.chatId).notifier)
+        .send(picked.caption, replyTo: _replyTo, location: picked.location);
+    setState(() => _replyTo = null);
+    _scrollToBottom();
+  }
+
+  /// A shared location in Google Maps, outside Tikum (Maps URLs).
+  void _openMap(ChatLocation l) => unawaited(
+    _launch(
+      Uri.parse(
+        'https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}',
+      ),
+    ),
+  );
+
+  /// [l] in its bubble; [live] bubbles open it in Google Maps.
+  Widget _locationCard(
+    ChatLocation l, {
+    required bool mine,
+    bool live = true,
+  }) => TikumLocationCard(
+    lat: l.lat,
+    lng: l.lng,
+    name: l.name,
+    address: l.address,
+    onAccent: mine,
+    onTap: live ? () => _openMap(l) : null,
+  );
 
   Future<void> _openPicker({bool camera = false}) async {
     final uploader = ref.read(mediaUploaderProvider);
@@ -685,7 +1138,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
       await ref.read(chatMessagesProvider(widget.chatId).future);
     } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, e.message);
+      if (mounted && !_offerUnblock(e.code)) showTikumToast(context, e.message);
     } finally {
       if (mounted && _reactionRequests[m.id] == request) {
         setState(() {
@@ -717,8 +1170,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return counts;
   }
 
-  /// Swipe or "Reply": the composer quotes [m] and takes the focus.
+  /// Swipe or "Reply": the composer quotes [m] and takes the focus. A reply
+  /// leaves edit mode, with the draft back in the field.
   void _startReply(ChatMessage m) {
+    _cancelEdit();
     setState(() => _replyTo = MessageQuote.of(m));
     _focus.requestFocus();
   }
@@ -1104,8 +1559,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// Long press on a message: the reactions above it, then Reply, Copy
-  /// text, Message info (mine) and, set apart, Unsend (mine), Delete for me
-  /// and Report (others'). An unsent message offers only Delete for me.
+  /// text, Edit (mine, for 15 minutes), Forward (text), Pin or Unpin,
+  /// Message info (mine) and, set apart, Unsend (mine), Delete for me and
+  /// Report (others'). An unsent message offers only Delete for me.
   void _openMessageFocus(
     ChatRoom room,
     ChatMessage m,
@@ -1116,6 +1572,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final unsent = m.isUnsent;
     final canWrite = !room.isReadOnly && m.canQuote;
     final canUnsend = m.isMine && !unsent && !room.isReadOnly;
+    final offers = _offers(room, m);
     // The copy keeps the reactions it was held with while the view closes.
     final reactions = _reactionCounts(m, meId);
     // The view shows the message as it was held; an action runs on it as
@@ -1162,6 +1619,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             icon: TikumIcons.copy,
             label: 'Copy text',
             onSelected: now((current) => _copy(current.text)),
+          ),
+        if (offers.edit)
+          TikumFocusAction(
+            icon: TikumIcons.pencil,
+            label: 'Edit',
+            onSelected: now(_startEdit, write: true),
+          ),
+        if (offers.forward)
+          TikumFocusAction(
+            icon: TikumIcons.forward,
+            label: 'Forward',
+            onSelected: now(_forward),
+          ),
+        if (offers.pin)
+          TikumFocusAction(
+            icon: TikumIcons.pushpin,
+            label: offers.pinned ? 'Unpin' : 'Pin',
+            onSelected: offers.pinned
+                ? now((_) => _unpin(), write: true)
+                : now(_pin, write: true),
           ),
         if (m.isMine && !unsent)
           TikumFocusAction(
@@ -1226,6 +1703,138 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// group and session chats.
   static double _insetOf(ChatRoom room, ChatMessage m) =>
       !m.isMine && !room.isDirect ? TikumChatBubble.avatarIndent : 0;
+
+  // ------------------------------------------------------------ edit, forward, pin
+
+  /// I blocked the other member of this direct chat (chats.md § Blocks).
+  bool _blockedIn(ChatRoom room) {
+    final other = room.isDirect ? room.otherUser : null;
+    if (other == null) return false;
+    return ref
+            .read(blockedUsersProvider)
+            .value
+            ?.any((b) => b.userId == other.id) ??
+        false;
+  }
+
+  /// I may pin and unpin in [room]: it isn't archived, and in a session
+  /// chat I host the session (ChatRoom `is_host`, chats.md § Pinned
+  /// message).
+  bool _mayPin(ChatRoom room) =>
+      !room.isReadOnly && (!room.isSession || room.isHost);
+
+  /// Which of Edit, Forward and Pin / Unpin [m] offers, in the focus view
+  /// and as screen reader actions alike. Edit: my text message for 15
+  /// minutes. Forward: text without attachments. Pin: a text message;
+  /// [pinned] when it is the room's pinned message (then Unpin). Having
+  /// blocked the other member stops a pin but not an unpin (chats.md §
+  /// Pinned message).
+  ({bool edit, bool forward, bool pin, bool pinned}) _offers(
+    ChatRoom room,
+    ChatMessage m,
+  ) {
+    final text = m.kind == 'text' && !m.isUnsent;
+    final blocked = _blockedIn(room);
+    final pinned = room.pinnedMessage?.id == m.id;
+    return (
+      edit:
+          text &&
+          !room.isReadOnly &&
+          !blocked &&
+          !_hidden.contains(m.id) &&
+          m.canEditAt(tikumNow()),
+      forward:
+          text &&
+          !m.hasMedia &&
+          ((m.content?.trim().isNotEmpty ?? false) || m.location != null),
+      pin: text && (pinned || !blocked) && _mayPin(room),
+      pinned: pinned,
+    );
+  }
+
+  /// "Forward": picks up to 5 chats ([ForwardScreen]), which get the text
+  /// as a new message each. One chat opens; several are counted in a
+  /// toast.
+  Future<void> _forward(ChatMessage m) async {
+    final sent = await Navigator.of(context)
+        .push(forwardRoute(m.text, location: m.location));
+    if (!mounted || sent == null || sent.isEmpty) return;
+    if (sent.length == 1) {
+      if (sent.single != widget.chatId) context.push('/chat/${sent.single}');
+      return;
+    }
+    showTikumToast(context, 'Forwarded to ${sent.length} chats');
+  }
+
+  /// The toast for a refused pin or unpin.
+  String _pinError(TikumApiException e) => e.code == 'NOT_HOST'
+      ? 'Only the host can pin messages in a session chat.'
+      : e.message;
+
+  /// "Pin": asks first when another message is pinned, since a room has
+  /// one (chats.md § Pinned message).
+  Future<void> _pin(ChatMessage m) async {
+    final pinned = ref.read(chatProvider(widget.chatId)).value?.pinnedMessage;
+    if (pinned != null && pinned.id != m.id) {
+      final replace = await showTikumDialog<bool>(
+        context,
+        builder: (dialogContext) => TikumDialog(
+          title: 'Replace the pinned message?',
+          body: 'Only one message can be pinned.',
+          confirmLabel: 'Replace',
+          confirmVariant: TikumButtonVariant.primary,
+          onConfirm: () => Navigator.of(dialogContext).pop(true),
+        ),
+      );
+      if (replace != true || !mounted) return;
+    }
+    try {
+      await _actions.pin(widget.chatId, m.id);
+    } on TikumApiException catch (e) {
+      if (mounted && !_offerUnblock(e.code)) {
+        showTikumToast(context, _pinError(e));
+      }
+      return;
+    }
+    if (mounted) showTikumToast(context, 'Message pinned');
+  }
+
+  /// "Unpin", in the focus view or on the pinned bar.
+  Future<void> _unpin() async {
+    try {
+      await _actions.unpin(widget.chatId);
+    } on TikumApiException catch (e) {
+      if (mounted) showTikumToast(context, _pinError(e));
+      return;
+    }
+    if (mounted) showTikumToast(context, 'Message unpinned');
+  }
+
+  /// The pinned message under the header, growing open and fading in
+  /// (closing and fading out when it's unpinned). A tap shows the message;
+  /// members who may unpin get an Unpin button.
+  Widget _pinnedBar(ChatRoom? room) {
+    final pin = room?.pinnedMessage;
+    return TikumAnimatedSize(
+      duration: TikumMotion.of(context, TikumMotion.medium),
+      curve: TikumMotion.standard,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: TikumMotion.fadeOf(context, TikumMotion.short),
+        switchInCurve: TikumMotion.enter,
+        switchOutCurve: TikumMotion.exit,
+        child: room == null || pin == null
+            ? const SizedBox(key: ValueKey('no-pin'), width: double.infinity)
+            : TikumPinnedMessage(
+                key: ValueKey('pin-${pin.id}'),
+                name: pin.sender.firstName,
+                text: pin.text,
+                onTap: () => _jumpTo(pin.id),
+                onUnpin: _mayPin(room) ? _unpin : null,
+              ),
+      ),
+    );
+  }
 
   /// An emoji picked in the focus view. My current one removes it;
   /// another sets it at once and flies from its button to the chip's spot
@@ -1373,6 +1982,59 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  /// "Unblock Bima?", or with [toSend] "Unblock Bima to send a message?"
+  /// after the API refused a send or a reaction. Unblocking brings the
+  /// composer back (blockedUsersProvider reloads); a message that wasn't
+  /// sent stays, ready for Send again.
+  Future<void> _confirmUnblock(ProfileSummary other, {bool toSend = false}) {
+    final name = other.firstName;
+    return showTikumDialog<void>(
+      context,
+      builder: (dialogContext) => TikumDialog(
+        title: toSend ? 'Unblock $name to send a message?' : 'Unblock $name?',
+        confirmLabel: 'Unblock',
+        confirmVariant: TikumButtonVariant.primary,
+        onConfirm: () async {
+          Navigator.of(dialogContext).pop();
+          try {
+            await ref.read(socialActionsProvider).unblock(other.id);
+          } on TikumApiException catch (e) {
+            if (mounted) showTikumToast(context, e.message);
+            return;
+          }
+          if (mounted) showTikumToast(context, '$name unblocked');
+        },
+      ),
+    );
+  }
+
+  /// A direct chat answered `403 MESSAGE_NOT_ALLOWED`: I blocked the other
+  /// person, maybe on another device (chats.md § Blocks). Offers Unblock
+  /// in place of the error and reloads my blocks, so the blocked bar
+  /// replaces the composer. False for any other error and in group and
+  /// session chats, which show the error as before.
+  bool _offerUnblock(String? code) {
+    if (code != 'MESSAGE_NOT_ALLOWED') return false;
+    final room = ref.read(chatProvider(widget.chatId)).value;
+    final other = room != null && room.isDirect ? room.otherUser : null;
+    if (other == null) return false;
+    // One prompt, however many queued messages were refused.
+    if (_unblockOffered) return true;
+    _unblockOffered = true;
+    ref.invalidate(blockedUsersProvider);
+    _confirmUnblock(
+      other,
+      toSend: true,
+    ).whenComplete(() => _unblockOffered = false);
+    return true;
+  }
+
+  /// Search in the chat; a picked result scrolls here and pulses.
+  Future<void> _openSearch() async {
+    final id = await context.push<String>('/chat/${widget.chatId}/search');
+    if (id != null && mounted) await _jumpTo(id);
+  }
+
   void _openOptions(ChatRoom room, String meId) {
     final other = room.isDirect ? room.otherUser : null;
     final name = other?.firstName ?? room.title;
@@ -1383,6 +2045,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         void close() => Navigator.of(sheetContext).pop();
         return TikumSheet(
           children: [
+            TikumSheetActionRow(
+              icon: TikumIcons.search,
+              label: 'Search',
+              onTap: () {
+                close();
+                unawaited(_openSearch());
+              },
+            ),
+            TikumSheetActionRow(
+              icon: TikumIcons.image,
+              label: 'Media',
+              onTap: () {
+                close();
+                context.push('/chat/${room.id}/media');
+              },
+            ),
             if (room.isSession && sessionId != null)
               TikumSheetActionRow(
                 icon: TikumIcons.ticket,
@@ -1459,11 +2137,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// The header's avatar and title: the other person's profile in a
-  /// direct chat, the members otherwise.
+  /// direct chat, the session's page in a session chat, the members in a
+  /// group (also under ⋯ → View members).
   void _openTitle(ChatRoom room, String meId) {
     final other = room.otherUser;
+    final sessionId = room.sessionId;
     if (room.isDirect) {
       if (other != null) context.push('/user/${other.id}');
+    } else if (room.isSession && sessionId != null) {
+      context.push('/session/$sessionId');
     } else {
       _openMembers(room, meId);
     }
@@ -1503,26 +2185,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  /// The room embeds a SessionSummary; the pinned card and the archived
-  /// notice need the full Session.
+  /// The room embeds a SessionSummary; the archived notice needs the full
+  /// Session. Only an archived chat asks for it, so an active session chat
+  /// opens without GET /sessions/{id}.
   Session? _fullSession(ChatRoom room) {
     final id = room.sessionId;
-    return id == null ? null : ref.watch(sessionProvider(id)).value;
-  }
-
-  Widget? _pinned(ChatRoom room) {
-    final s = _fullSession(room);
-    if (!room.isSession || room.isArchived || s == null) return null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: TikumPinnedSession(
-        timeLabel: timeLabel(s.startTime),
-        categoryColor: TikumColors.category(s.category.slug),
-        title: s.name,
-        detail: pinnedSessionDetail(s),
-        onView: () => context.push('/session/${s.id}'),
-      ),
-    );
+    if (id == null || !room.isArchived) return null;
+    return ref.watch(sessionProvider(id)).value;
   }
 
   Widget? _archivedNotice(ChatRoom room) {
@@ -1592,35 +2261,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   static const _reactAction = CustomSemanticsAction(label: 'React');
   static const _infoAction = CustomSemanticsAction(label: 'Message info');
   static const _deleteAction = CustomSemanticsAction(label: 'Delete for me');
+  static const _editAction = CustomSemanticsAction(label: 'Edit');
+  static const _forwardAction = CustomSemanticsAction(label: 'Forward');
+  static const _pinAction = CustomSemanticsAction(label: 'Pin');
+  static const _unpinAction = CustomSemanticsAction(label: 'Unpin');
   static const _retryAction = CustomSemanticsAction(label: 'Send again');
   static const _discardAction = CustomSemanticsAction(label: 'Delete message');
 
-  /// What a screen reader says for a message: "Tika, 19:02, Coming to the
-  /// run?, Reactions 👍 1, Read".
+  /// What a screen reader says for a message: "Tika, 19:02, Forwarded,
+  /// Coming to the run?, edited, Reactions 👍 1, Read".
   static String _messageLabel({
     required String sender,
     required String time,
     required String body,
+    bool forwarded = false,
+    bool edited = false,
     List<TikumReactionCount> reactions = const [],
     String? status,
   }) => [
     sender,
     time,
+    if (forwarded) 'Forwarded',
     if (body.isNotEmpty) body,
+    if (edited) 'edited',
     if (reactions.isNotEmpty)
       'Reactions ${[for (final r in reactions) '${r.emoji} ${r.count}'].join(', ')}',
     ?status,
   ].join(', ');
 
-  /// "Photo, caption", "Hi", or the unsent line.
+  /// "Photo, caption", "Location, GOR Bintaro, caption", "Hi", or the
+  /// unsent line.
   static String _bodyOf(
     List<String> mediaTypes,
     String text, {
     bool unsent = false,
+    ChatLocation? location,
   }) {
     if (unsent) return 'This message was unsent';
     return [
       mediaSummary(mediaTypes),
+      if (location != null) ...['Location', ?location.name, ?location.address],
       text.trim(),
     ].where((s) => s.isNotEmpty).join(', ');
   }
@@ -1660,6 +2340,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final group = !room.isDirect;
     final canWrite = !room.isReadOnly && m.canQuote;
     final status = m.isMine && !m.isUnsent ? _statusOf(m) : null;
+    final offers = live ? _offers(room, m) : null;
     void open() => _openMessageFocus(room, m, meId, first: first, last: last);
     return TikumChatBubble(
       key: live && !_isNew(m.id) ? ValueKey(m.id) : null,
@@ -1668,6 +2349,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       senderColor: avatarColorFor(m.sender.id),
       text: m.hasText ? m.text : null,
       unsent: m.isUnsent,
+      edited: m.isEdited && !m.isUnsent,
+      forwarded: m.isForwarded && !m.isUnsent,
+      mentions: [
+        if (!m.isUnsent)
+          for (final p in m.mentions)
+            TikumMention(
+              names: [p.firstName, p.name],
+              onTap: live ? () => context.push('/user/${p.id}') : null,
+            ),
+      ],
       time: timeLabel(m.sentAt),
       status: status,
       statusLabel: m.isMine ? m.statusLabel : null,
@@ -1684,7 +2375,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       onLongPress: live ? open : null,
       onReply: live && canWrite ? () => _startReply(m) : null,
       onLinkTap: _openLink,
-      linkPreview: m.hasText ? _linkPreview(m.text, mine: m.isMine) : null,
+      linkPreview: switch (m.location) {
+        final l? when !m.isUnsent => _locationCard(
+          l,
+          mine: m.isMine,
+          live: live,
+        ),
+        _ => m.hasText ? _linkPreview(m.text, mine: m.isMine) : null,
+      },
       quote: quote == null || m.isUnsent
           ? null
           : _quote(quote, meId, jump: live),
@@ -1707,7 +2405,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 [for (final a in m.attachments) a.mediaType],
                 m.text,
                 unsent: m.isUnsent,
+                location: m.location,
               ),
+              forwarded: m.isForwarded && !m.isUnsent,
+              edited: m.isEdited && !m.isUnsent,
               reactions: counts,
               status: status == null ? null : m.statusLabel ?? status.label,
             ),
@@ -1716,6 +2417,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           : {
               if (canWrite) _replyAction: () => _startReply(m),
               if (canWrite) _reactAction: open,
+              if (offers?.edit ?? false) _editAction: () => _startEdit(m),
+              if (offers?.forward ?? false) _forwardAction: () => _forward(m),
+              if (offers?.pin ?? false)
+                if (offers?.pinned ?? false)
+                  _unpinAction: _unpin
+                else
+                  _pinAction: () => _pin(m),
               if (m.isMine && !m.isUnsent) _infoAction: () => _openInfo(m),
               _deleteAction: () => _deleteForMe(m),
             },
@@ -1754,6 +2462,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       key: live && !_isNew(o.id) ? ValueKey(o.id) : null,
       isMe: true,
       text: o.text.isEmpty ? null : o.text,
+      forwarded: o.isForwarded,
       time: timeLabel(o.writtenAt),
       status: switch (o.status) {
         OutgoingStatus.sending => TikumMessageStatus.pending,
@@ -1773,7 +2482,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       onLongPress: canOpen ? open : null,
       onRetry: o.isFailed ? retry : null,
       onLinkTap: _openLink,
-      linkPreview: _linkPreview(o.text, mine: true),
+      linkPreview: switch (o.location) {
+        final l? => _locationCard(l, mine: true, live: false),
+        _ => _linkPreview(o.text, mine: true),
+      },
       quote: quote == null ? null : _quote(quote, meId, jump: live),
       lift: lift,
       semanticsLabel: !live
@@ -1781,10 +2493,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           : _messageLabel(
               sender: 'You',
               time: timeLabel(o.writtenAt),
-              body: _bodyOf([
-                for (final a in o.attachments) a.isVideo ? 'video' : 'photo',
-                for (final d in o.device) d is PickedVideo ? 'video' : 'photo',
-              ], o.text),
+              body: _bodyOf(
+                [
+                  for (final a in o.attachments) a.isVideo ? 'video' : 'photo',
+                  for (final d in o.device)
+                    d is PickedVideo ? 'video' : 'photo',
+                ],
+                o.text,
+                location: o.location,
+              ),
               status: o.statusLabel,
             ),
       semanticsActions: !live || !o.isFailed
@@ -2030,9 +2747,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ref.listen(chatOutboxProvider(widget.chatId), (before, after) {
       for (final o in after) {
         final error = o.error;
-        if (error != null && !(before?.contains(o) ?? false)) {
+        if (error != null &&
+            !(before?.contains(o) ?? false) &&
+            !_offerUnblock(o.errorCode)) {
           showTikumToast(context, error);
         }
+      }
+    });
+    // Each load of the room brings a fresh other_last_seen_at: the header
+    // reads it again, and the refresh waits for another quiet minute. The
+    // build that follows shows it.
+    ref.listen(chatProvider(widget.chatId), (_, next) {
+      if (next case AsyncData(isLoading: false)) {
+        _lastSeenPolled = false;
+        _restartLastSeen();
       }
     });
 
@@ -2053,25 +2781,52 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
     }
 
-    final pinned = room == null ? null : _pinned(room);
     final notice = room == null ? null : _archivedNotice(room);
-    final subtitle = room?.subtitle ?? '';
+    final other = room != null && room.isDirect ? room.otherUser : null;
+    // The other person of a direct chat, when I blocked them: the composer
+    // gives way to the Unblock bar (chats.md § Blocks).
+    final blocked =
+        other != null &&
+        (ref
+                .watch(blockedUsersProvider)
+                .value
+                ?.any((b) => b.userId == other.id) ??
+            false);
+    // Header: typing wins; a direct chat then shows online / last seen
+    // when the other person shares it, else the room's own subtitle.
+    final typing = room == null ? null : _typingLabel(room);
+    String? lastSeen;
+    if (room != null && room.isDirect) {
+      final fetched = _lastSeenPolled
+          ? ref.watch(chatLastSeenProvider(widget.chatId))
+          : null;
+      lastSeen = lastSeenLabel(
+        fetched != null && fetched.hasValue
+            ? fetched.value
+            : room.otherLastSeenAt,
+      );
+    }
+    final subtitle = typing ?? lastSeen ?? room?.subtitle ?? '';
+    final editing = _editing;
 
     return Scaffold(
       appBar: TikumChatHeader(
         title: room?.title ?? '',
         subtitle: subtitle.isEmpty ? null : subtitle,
+        subtitleActive: typing != null || lastSeen == 'online',
         avatar: room == null ? null : _avatar(room, meId),
         onMore: room == null ? null : () => _openOptions(room, meId),
         onTitleTap: room == null ? null : () => _openTitle(room, meId),
         titleTapLabel: room == null || room.isDirect
             ? 'View profile'
+            : room.isSession
+            ? 'View session'
             : 'View members',
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ?pinned,
+          _pinnedBar(room),
           ?notice,
           Expanded(
             child: TikumChatWallpaper(
@@ -2089,7 +2844,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
             ),
           ),
-          if (room != null)
+          if (other != null && blocked)
+            TikumComposer(
+              readOnly: true,
+              readOnlyLabel: 'You blocked ${other.firstName}. Tap to unblock.',
+              onReadOnlyTap: () => _confirmUnblock(other),
+            )
+          else if (room != null) ...[
+            if (_suggestions.isNotEmpty && !room.isReadOnly) _mentionList(meId),
             TikumComposer(
               controller: _text,
               focusNode: _focus,
@@ -2097,24 +2859,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   ? null
                   : _quote(_replyTo!, meId, jump: false),
               onCancelReply: () => setState(() => _replyTo = null),
+              editing: editing == null ? null : editing.content ?? '',
+              onCancelEdit: _cancelEdit,
+              editCanBeEmpty:
+                  (editing?.hasMedia ?? false) || editing?.location != null,
               readOnly: room.isReadOnly,
-              onSend: _compressing ? null : _send,
-              onAttach: _compressing ? null : _openAttachSheet,
-              onCamera: _compressing ? null : () => _openPicker(camera: true),
-              attachments: [
-                for (final a in _picked) _pickedItem(a),
-                for (final d in _devicePicked) _deviceItem(d),
-              ],
+              onSend: _compressing || _saving ? null : _send,
+              onAttach: _compressing || editing != null
+                  ? null
+                  : _openAttachSheet,
+              onCamera: _compressing || editing != null
+                  ? null
+                  : () => _openPicker(camera: true),
+              attachments: editing != null
+                  ? const []
+                  : [
+                      for (final a in _picked) _pickedItem(a),
+                      for (final d in _devicePicked) _deviceItem(d),
+                    ],
               onRemove: _removePicked,
               preparing: _compressing,
               onAddMore:
-                  _compressing || (_picked.isEmpty && _devicePicked.isEmpty)
+                  _compressing ||
+                      editing != null ||
+                      (_picked.isEmpty && _devicePicked.isEmpty)
                   ? null
                   : _openPicker,
               maxAttachments: maxAttachmentsPerMessage,
               uploadProgress: upload?.progress,
               uploadLabel: upload?.label,
             ),
+          ],
         ],
       ),
     );

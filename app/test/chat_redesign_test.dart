@@ -7,7 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport, TikumApi;
 import 'package:tikum/core/clock.dart' show tikumNow;
-import 'package:tikum/core/models/models.dart' show ChatMessage, ProfileSummary;
+import 'package:tikum/core/models/models.dart'
+    show ChatMessage, ChatRoom, ProfileSummary, asJson, asJsonList;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
@@ -18,11 +19,12 @@ import 'package:tikum/features/chats/chat_screen.dart';
 import 'test_app.dart';
 
 /// Chat [chatId] on the sample data (signed in as Alvin); [messages]
-/// replace its stored messages.
+/// replace its stored messages and [room] its room.
 Future<void> _pumpChat(
   WidgetTester tester,
   String chatId, {
   List<ChatMessage>? messages,
+  ChatRoom? room,
 }) async {
   final router = GoRouter(
     initialLocation: '/chat/$chatId',
@@ -42,6 +44,7 @@ Future<void> _pumpChat(
         if (messages != null)
           chatMessagesProvider(chatId)
               .overrideWith((ref) async => List.of(messages)),
+        if (room != null) chatProvider(chatId).overrideWith((ref) => room),
       ],
       child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
     ),
@@ -253,9 +256,19 @@ void main() {
 
     testWidgets('counts every message from others when I never read the '
         'chat', (tester) async {
-      // Sunmori Crew: my last_read_at is null; 5 text messages from others
+      // Sunmori Crew with my last_read_at null: 5 text messages from others
       // and Bima's system line, which doesn't count.
-      await _pumpChat(tester, 'c-sunmori');
+      final json = asJson(await fileBackedApi().get('/chats/c-sunmori'));
+      final room = ChatRoom.fromJson({
+        ...json,
+        'members': [
+          for (final m in asJsonList(json['members']))
+            asJson(m['user'])['id'] == 'u-alvin'
+                ? {...m, 'last_read_at': null}
+                : m,
+        ],
+      }, meId: 'u-alvin');
+      await _pumpChat(tester, 'c-sunmori', room: room);
       expect(find.text('5 unread messages'), findsOneWidget);
       expect(
         tester.getRect(find.byType(TikumUnreadDivider)).bottom,
@@ -581,7 +594,9 @@ void main() {
     testWidgets('attach sits inside the pill field, 48 px', (tester) async {
       final (_, taps) = await pumpComposer(tester);
 
-      final attach = find.bySemanticsLabel('Attach photos or videos');
+      final attach = find.bySemanticsLabel(
+        'Attach photos, videos or a location',
+      );
       expect(tester.getSize(attach), const Size(48, 48));
       final field = tester.getRect(find.byType(TextField));
       final button = tester.getRect(find.bySemanticsLabel('Camera'));

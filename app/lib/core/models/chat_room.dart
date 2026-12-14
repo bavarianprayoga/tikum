@@ -1,5 +1,5 @@
 import '../format.dart' show dayLabel, dayTimeLabel;
-import 'chat_message.dart' show mediaSummary;
+import 'chat_message.dart' show ChatLocation, MessageQuote, mediaSummary;
 import 'json.dart';
 import 'profile_summary.dart';
 import 'session_summary.dart';
@@ -16,6 +16,7 @@ class MessagePreview {
     this.content,
     this.mediaTypes = const [],
     this.unsentAt,
+    this.location,
   });
 
   factory MessagePreview.fromJson(Json json) => MessagePreview(
@@ -31,6 +32,7 @@ class MessagePreview {
     ],
     sentAt: parseTime(json['sent_at']),
     unsentAt: parseTimeOrNull(json['unsent_at']),
+    location: ChatLocation.fromJsonOrNull(json['location']),
   );
 
   final String id;
@@ -51,7 +53,10 @@ class MessagePreview {
   final DateTime sentAt;
   final DateTime? unsentAt;
 
-  /// "See you at 7!", "Photo", "3 photos", "Bima joined the session",
+  /// A shared location: "📍 GOR Bintaro" without a caption.
+  final ChatLocation? location;
+
+  /// "See you at 7!", "Photo", "3 photos", "📍 GOR Bintaro", "Bima joined the session",
   /// "Session rescheduled". "Someone" stands in for a missing name.
   String get text {
     if (unsentAt != null) return 'Message unsent';
@@ -72,9 +77,11 @@ class MessagePreview {
         return 'Session rescheduled';
       case 'cancelled':
         return 'Session cancelled';
+      case 'message_pinned':
+        return '$who pinned a message';
     }
     final c = content?.trim() ?? '';
-    return c.isNotEmpty ? c : mediaSummary(mediaTypes);
+    return c.isNotEmpty ? c : location?.label ?? mediaSummary(mediaTypes);
   }
 
   /// [text] of a system message I sent: "You joined the session".
@@ -85,6 +92,7 @@ class MessagePreview {
     'left_session' => 'You left the session',
     'rescheduled' => 'You rescheduled the session',
     'cancelled' => 'You cancelled the session',
+    'message_pinned' => 'You pinned a message',
     _ => null,
   };
 
@@ -103,6 +111,7 @@ class MessagePreview {
     'media_types': mediaTypes,
     'sent_at': timeToJson(sentAt),
     'unsent_at': timeToJson(unsentAt),
+    'location': location?.toJson(),
   };
 }
 
@@ -160,8 +169,13 @@ class ChatRoom {
     this.isIncomingRequest = false,
     this.isArchived = false,
     this.isMuted = false,
+    this.isPinned = false,
+    this.isArchivedForMe = false,
     this.unreadCount = 0,
     this.lastMessage,
+    this.otherLastSeenAt,
+    this.pinnedMessage,
+    this.isHost = false,
     this.meId,
   });
 
@@ -185,11 +199,18 @@ class ChatRoom {
     isIncomingRequest: json['is_incoming_request'] as bool? ?? false,
     isArchived: json['is_archived'] as bool? ?? false,
     isMuted: json['is_muted'] as bool? ?? false,
+    isPinned: json['is_pinned'] as bool? ?? false,
+    isArchivedForMe: json['is_archived_for_me'] as bool? ?? false,
     unreadCount: intOrNull(json['unread_count']) ?? 0,
     lastMessage: json['last_message'] == null
         ? null
         : MessagePreview.fromJson(asJson(json['last_message'])),
     createdAt: parseTime(json['created_at']),
+    otherLastSeenAt: parseTimeOrNull(json['other_last_seen_at']),
+    pinnedMessage: json['pinned_message'] == null
+        ? null
+        : MessageQuote.fromJson(asJson(json['pinned_message'])),
+    isHost: json['is_host'] as bool? ?? false,
     meId: meId,
   );
 
@@ -219,21 +240,48 @@ class ChatRoom {
 
   /// A pending message request to me (listed under Requests).
   final bool isIncomingRequest;
+
+  /// A cancelled or rescheduled session's chat: read-only.
   final bool isArchived;
   final bool isMuted;
+
+  /// I pinned it on top of my Messages (chats.md § Pin and archive chats).
+  final bool isPinned;
+
+  /// I archived it for myself: it sits in Archived but stays writable. Not
+  /// to be confused with [isArchived].
+  final bool isArchivedForMe;
 
   /// Text messages from others after my `last_read_at`.
   final int unreadCount;
   final MessagePreview? lastMessage;
   final DateTime createdAt;
+
+  /// The other member's last moment in the app, for a direct chat's header
+  /// ("online", "last seen …"); null when hidden, in lists, and in group
+  /// and session chats (me.md § Last seen).
+  final DateTime? otherLastSeenAt;
+
+  /// The room's one pinned message (chats.md § Pinned message), from GET
+  /// /chats/{id} only; null in lists, without a pin, and when it's hidden
+  /// from me.
+  final MessageQuote? pinnedMessage;
+
+  /// I host the session of this session chat, so I may pin and unpin
+  /// (chats.md § Pinned message). From GET /chats/{id} only; false in
+  /// lists and in direct and group chats.
+  final bool isHost;
   final String? meId;
 
   bool get isSession => type == 'session';
   bool get isDirect => type == 'direct';
   bool get isGroup => type == 'group';
 
-  /// Archived chats are read-only.
+  /// Archived session chats are read-only; a chat I archived isn't.
   bool get isReadOnly => isArchived;
+
+  /// In the Inbox's Archived section.
+  bool get inArchivedSection => isArchived || isArchivedForMe;
   bool get hasUnread => unreadCount > 0;
   bool get isPendingRequest => requestStatus == 'pending';
   bool get isRequest => isIncomingRequest;

@@ -889,12 +889,23 @@ class TikumVenueSheetBody extends StatelessWidget {
   }
 }
 
-/// 150px map preview (radius 12) with the pin on the centre, a "Move pin"
-/// pill and the "Google" label.
+/// Map preview of [height] (150px by default, radius 12) with the pin on
+/// the centre, the "Google" label and, with [showMovePin], a "Move pin"
+/// pill.
 class TikumMapPreview extends StatelessWidget {
-  const TikumMapPreview({super.key, this.onMovePin, this.center});
+  const TikumMapPreview({
+    super.key,
+    this.onMovePin,
+    this.center,
+    this.height = 150,
+    this.showMovePin = true,
+  });
 
   final VoidCallback? onMovePin;
+  final double height;
+
+  /// False for a preview that only shows a point (a shared location).
+  final bool showMovePin;
 
   /// The pin. With a Maps key the preview is a still Google map there;
   /// otherwise the static illustration.
@@ -905,7 +916,7 @@ class TikumMapPreview extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: SizedBox(
-        height: 150,
+        height: height,
         width: double.infinity,
         child: Stack(
           fit: StackFit.expand,
@@ -926,29 +937,30 @@ class TikumMapPreview extends StatelessWidget {
             else
               const TikumMapView(showLabels: false),
             const _CenteredPin(),
-            Positioned(
-              right: 10,
-              bottom: 10,
-              child: Semantics(
-                button: true,
-                enabled: onMovePin != null,
-                child: Material(
-                  color: context.colors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: onMovePin,
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
+            if (showMovePin)
+              Positioned(
+                right: 10,
+                bottom: 10,
+                child: Semantics(
+                  button: true,
+                  enabled: onMovePin != null,
+                  child: Material(
+                    color: context.colors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: onMovePin,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
+                        child: Text('Move pin', style: TikumText.body13Medium),
                       ),
-                      child: Text('Move pin', style: TikumText.body13Medium),
                     ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),

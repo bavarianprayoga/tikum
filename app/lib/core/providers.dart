@@ -790,6 +790,16 @@ final chatProvider = FutureProvider.family<ChatRoom, String>((ref, id) async {
   return ChatRoom.fromJson(asJson(json), meId: meId);
 });
 
+/// GET /chats/{id}'s other_last_seen_at, refetched every minute by an open
+/// direct chat for its header (me.md § Last seen). Separate from
+/// [chatProvider], which [chatMessagesProvider] awaits: refreshing that one
+/// would reload every message page each minute.
+final chatLastSeenProvider = FutureProvider.autoDispose
+    .family<DateTime?, String>((ref, id) async {
+      final json = await ref.watch(apiProvider).get('/chats/$id');
+      return parseTimeOrNull(asJson(json)['other_last_seen_at']);
+    });
+
 /// GET /chats/{id}/messages, every page (`before` = next_cursor), oldest
 /// first. Unsent messages stay, without a status. My other messages are
 /// `read` once every other member's `last_read_at` reaches them, else
@@ -831,12 +841,15 @@ final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
   ];
 });
 
-/// For the Inbox tab dot: chats with unread messages (muted ones left out)
-/// plus pending message requests.
+/// For the Inbox tab dot: chats with unread messages (muted ones and the
+/// ones I archived left out) plus pending message requests.
 final unreadChatsCountProvider = FutureProvider<int>((ref) async {
   final chats = await ref.watch(chatsProvider.future);
   final requests = await ref.watch(chatRequestsProvider.future);
-  return chats.where((c) => c.hasUnread && !c.isMuted).length + requests.length;
+  return chats
+          .where((c) => c.hasUnread && !c.isMuted && !c.isArchivedForMe)
+          .length +
+      requests.length;
 });
 
 /// Chat actions. Each call goes through [TikumApi] and then refreshes the
@@ -854,9 +867,11 @@ class ChatActions {
   /// attachments are uploaded under it before [send].
   static String newMessageId() => const Uuid().v4();
 
-  /// POST /chats/{id}/messages {id, content, attachments, reply_to_id}.
-  /// [text] is the message or the caption. A retry with the same
-  /// [messageId] returns the stored message instead of a duplicate.
+  /// POST /chats/{id}/messages {id, content, attachments, reply_to_id,
+  /// is_forwarded, mentions, location}. [text] is the message or the caption. A
+  /// retry with the same [messageId] returns the stored message instead of
+  /// a duplicate, so the body leaves out `is_forwarded` and `mentions`
+  /// when they're the defaults, the same on every try.
   /// Doesn't refresh: see [ChatOutbox].
   Future<ChatMessage> send(
     String chatId,
@@ -864,6 +879,9 @@ class ChatActions {
     List<NewAttachment> attachments = const [],
     String? messageId,
     String? replyToId,
+    bool isForwarded = false,
+    List<String> mentions = const [],
+    ChatLocation? location,
   ]) async {
     final content = text.trim();
     final json = await _api.post(
@@ -874,10 +892,47 @@ class ChatActions {
         if (attachments.isNotEmpty)
           'attachments': [for (final a in attachments) a.toJson()],
         'reply_to_id': ?replyToId,
+        if (isForwarded) 'is_forwarded': true,
+        if (mentions.isNotEmpty) 'mentions': mentions,
+        'location': ?location?.toJson(),
       },
     );
     final meId = _ref.read(meProvider).value?.id;
     return ChatMessage.fromJson(asJson(json), meId: meId);
+  }
+
+  /// PATCH /chats/{id}/messages/{message_id} {content}: my text message,
+  /// within 15 minutes of sending it (`409 EDIT_WINDOW_CLOSED` after, `404
+  /// NOT_FOUND` once unsent).
+  Future<ChatMessage> edit(
+    String chatId,
+    String messageId,
+    String content,
+  ) async {
+    final json = await _api.patch(
+      '/chats/$chatId/messages/$messageId',
+      body: {'content': content.trim()},
+    );
+    _refresh(chatId);
+    final meId = _ref.read(meProvider).value?.id;
+    return ChatMessage.fromJson(asJson(json), meId: meId);
+  }
+
+  /// PUT /chats/{id}/pinned-message {message_id}: pins a text message,
+  /// replacing the room's earlier pin (`403 NOT_HOST` for a session chat
+  /// member who isn't the host). `204`: the room is reloaded.
+  Future<void> pin(String chatId, String messageId) async {
+    await _api.put(
+      '/chats/$chatId/pinned-message',
+      body: {'message_id': messageId},
+    );
+    _refresh(chatId);
+  }
+
+  /// DELETE /chats/{id}/pinned-message. `204`: the room is reloaded.
+  Future<void> unpin(String chatId) async {
+    await _api.delete('/chats/$chatId/pinned-message');
+    _refresh(chatId);
   }
 
   /// POST /chats/{id}/read (call when the chat is opened).
@@ -959,6 +1014,51 @@ class ChatActions {
   Future<ChatRoom> mute(String chatId, bool muted) =>
       _patch(chatId, {'is_muted': muted});
 
+  /// PATCH /chats/{id} {is_pinned}: on top of my Messages, at most 3
+  /// (`409 PIN_LIMIT`). Pinning an archived chat unarchives it.
+  Future<ChatRoom> setPinned(String chatId, bool pinned) =>
+      _patch(chatId, {'is_pinned': pinned});
+
+  /// PATCH /chats/{id} {is_archived_for_me}: into my Archived section and
+  /// out of the unread badge, still writable. Archiving unpins.
+  Future<ChatRoom> setArchivedForMe(String chatId, bool archived) =>
+      _patch(chatId, {'is_archived_for_me': archived});
+
+  /// GET /chats/{id}/messages?q=: one page of the text messages containing
+  /// [q], newest first; [before] is the previous page's cursor (chats.md §
+  /// Search in a chat).
+  Future<(List<ChatMessage>, String?)> search(
+    String chatId,
+    String q, {
+    String? before,
+  }) async {
+    final json = await _api.get(
+      '/chats/$chatId/messages',
+      query: {'q': q, 'limit': '20', 'before': ?before},
+    );
+    final meId = _ref.read(meProvider).value?.id;
+    return (
+      [for (final j in asItems(json)) ChatMessage.fromJson(j, meId: meId)],
+      nextCursorOf(json),
+    );
+  }
+
+  /// GET /chats/{id}/media: one page of the room's photos and videos,
+  /// newest first; [cursor] is the previous page's `next_cursor`.
+  Future<(List<ChatMediaItem>, String?)> media(
+    String chatId, {
+    String? cursor,
+  }) async {
+    final json = await _api.get(
+      '/chats/$chatId/media',
+      query: {'limit': '30', 'cursor': ?cursor},
+    );
+    return (
+      asItems(json).map(ChatMediaItem.fromJson).toList(),
+      nextCursorOf(json),
+    );
+  }
+
   Future<ChatRoom> _patch(String chatId, Map<String, Object?> body) async {
     final json = await _api.patch('/chats/$chatId', body: body);
     _refresh(chatId);
@@ -991,8 +1091,12 @@ class OutgoingMessage {
     required this.device,
     required this.writtenAt,
     this.replyTo,
+    this.isForwarded = false,
+    this.mentions = const [],
+    this.location,
     this.status = OutgoingStatus.sending,
     this.error,
+    this.errorCode,
     Map<PickedMedia, String>? uploaded,
   }) : uploaded = uploaded ?? {};
 
@@ -1005,6 +1109,16 @@ class OutgoingMessage {
   /// The message this one replies to.
   final MessageQuote? replyTo;
 
+  /// Sent with the "Forwarded" label (chats.md § Forwarding).
+  final bool isForwarded;
+
+  /// The user ids "@Name" in [text] stands for (chats.md § Mentions).
+  final List<String> mentions;
+
+  /// A shared location (chats.md § Share a location); [text] is its
+  /// caption.
+  final ChatLocation? location;
+
   /// Sample-mode picks, sent as they are.
   final List<NewAttachment> attachments;
 
@@ -1015,6 +1129,10 @@ class OutgoingMessage {
 
   /// The API's reason for the last failure.
   final String? error;
+
+  /// The API's error code of the last failure, e.g. `MESSAGE_NOT_ALLOWED`
+  /// when I blocked the other member of a direct chat.
+  final String? errorCode;
 
   /// The stored path of each file already uploaded under [id] (a video's
   /// poster has its own entry). Send again reuses them, so a retry neither
@@ -1033,18 +1151,26 @@ class OutgoingMessage {
 
   /// A [newId] starts over: its files go to the new id's folder, so they're
   /// uploaded again.
-  OutgoingMessage _as(OutgoingStatus status, {String? error, String? newId}) =>
-      OutgoingMessage(
-        id: newId ?? id,
-        text: text,
-        attachments: attachments,
-        device: device,
-        writtenAt: writtenAt,
-        replyTo: replyTo,
-        status: status,
-        error: error,
-        uploaded: newId == null ? uploaded : null,
-      );
+  OutgoingMessage _as(
+    OutgoingStatus status, {
+    String? error,
+    String? errorCode,
+    String? newId,
+  }) => OutgoingMessage(
+    id: newId ?? id,
+    text: text,
+    attachments: attachments,
+    device: device,
+    writtenAt: writtenAt,
+    replyTo: replyTo,
+    isForwarded: isForwarded,
+    mentions: mentions,
+    location: location,
+    status: status,
+    error: error,
+    errorCode: errorCode,
+    uploaded: newId == null ? uploaded : null,
+  );
 }
 
 /// One chat's [OutgoingMessage]s. [send] shows a message at once, so the
@@ -1072,13 +1198,18 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
 
   /// [attachments] are sample-mode picks; [device] media are uploaded
   /// first, and each compressed video's file is deleted once it's sent.
-  /// [replyTo] makes it a reply.
+  /// [replyTo] makes it a reply, [isForwarded] a forwarded copy,
+  /// [mentions] are the user ids its "@Name"s stand for, and [location]
+  /// makes it a shared location with [text] as the caption.
   void send(
-    String text, [
+    String text, {
     List<NewAttachment> attachments = const [],
     List<PickedMedia> device = const [],
     MessageQuote? replyTo,
-  ]) {
+    bool isForwarded = false,
+    List<String> mentions = const [],
+    ChatLocation? location,
+  }) {
     state = [
       ...state,
       OutgoingMessage(
@@ -1088,6 +1219,9 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
         device: device,
         writtenAt: tikumNow(),
         replyTo: replyTo,
+        isForwarded: isForwarded,
+        mentions: mentions,
+        location: location,
       ),
     ];
     unawaited(_drain());
@@ -1213,7 +1347,16 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
       if (!_current) return;
       await ref
           .read(chatActionsProvider)
-          .send(chatId, o.text, items, o.id, o.replyTo?.id);
+          .send(
+            chatId,
+            o.text,
+            items,
+            o.id,
+            o.replyTo?.id,
+            o.isForwarded,
+            o.mentions,
+            o.location,
+          );
       _discardVideos(o, uploader);
       if (_current) _replace(o, o._as(OutgoingStatus.sent));
     } on TikumApiException catch (e) {
@@ -1225,6 +1368,7 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
         o._as(
           OutgoingStatus.failed,
           error: e.message,
+          errorCode: e.code,
           newId: e.code == 'MESSAGE_ID_CONFLICT'
               ? ChatActions.newMessageId()
               : null,
@@ -1666,6 +1810,8 @@ class SocialActions {
     _ref.invalidate(chatsProvider);
     _ref.invalidate(chatRequestsProvider);
     _ref.invalidate(chatProvider);
+    // A block hides last seen both ways (me.md § Last seen).
+    _ref.invalidate(chatLastSeenProvider);
   }
 }
 
@@ -1814,6 +1960,7 @@ class SettingsActions {
     String? homeDistrictCode,
     String? messagePermission,
     String? friendsVisibility,
+    String? lastSeenVisibility,
   }) => _patchMe({
     'name': ?name,
     'username': ?username,
@@ -1822,6 +1969,7 @@ class SettingsActions {
     'home_district_code': ?homeDistrictCode,
     'message_permission': ?messagePermission,
     'friends_visibility': ?friendsVisibility,
+    'last_seen_visibility': ?lastSeenVisibility,
   });
 
   /// PUT /me/notification-settings {items} with the changed rows; the
@@ -1845,6 +1993,9 @@ class SettingsActions {
   Future<Me> _patchMe(Map<String, Object?> body) async {
     final me = await _ref.read(meProvider.notifier).patch(body);
     _ref.invalidate(userProfileProvider);
+    if (body.containsKey('last_seen_visibility')) {
+      _ref.invalidate(chatLastSeenProvider);
+    }
     if (body.containsKey('interest_category_ids') ||
         body.containsKey('home_district_code')) {
       _ref.invalidate(homeFeedProvider);

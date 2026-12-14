@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 import '../motion.dart';
@@ -312,6 +313,7 @@ class TikumSearchField extends StatefulWidget {
     this.onSubmitted,
     this.onFilterTap,
     this.autofocus = false,
+    this.maxLength,
   });
 
   final String hint;
@@ -320,6 +322,9 @@ class TikumSearchField extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onFilterTap;
   final bool autofocus;
+
+  /// Typing stops at this many characters (an API's limit on the query).
+  final int? maxLength;
 
   @override
   State<TikumSearchField> createState() => _TikumSearchFieldState();
@@ -414,6 +419,10 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
               autofocus: widget.autofocus,
               onChanged: widget.onChanged,
               onSubmitted: widget.onSubmitted,
+              inputFormatters: [
+                if (widget.maxLength case final max?)
+                  LengthLimitingTextInputFormatter(max),
+              ],
               textInputAction: TextInputAction.search,
               style: textStyle,
               cursorColor: context.colors.accent,
