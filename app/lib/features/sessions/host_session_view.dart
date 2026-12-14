@@ -27,8 +27,9 @@ import 'location_screens.dart' show sessionLocationRow;
 /// Wraps the ticket while it rises in after publishing.
 const _riseKey = ValueKey('host-ticket-rise');
 
-/// Opens the share sheet with the session's invite link, as the options
-/// sheet's "Share link" does. Friend-only sessions have no link.
+/// Opens the share sheet with the session's invite link: the options sheet's
+/// "Share link" and the toast after publishing. Friend-only sessions have no
+/// link.
 Future<void> shareSessionInvite(BuildContext context, Session s) async {
   final text =
       '${s.name} · ${dayTimeLabel(s.startTime)} · ${s.placeName} '

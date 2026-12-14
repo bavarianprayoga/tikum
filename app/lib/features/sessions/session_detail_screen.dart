@@ -4,7 +4,6 @@ import 'package:flutter/services.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../core/copy_feedback.dart';
 import '../../core/format.dart';
@@ -463,7 +462,7 @@ List<Widget> _optionRows(
       TikumSheetActionRow(
         icon: TikumIcons.link,
         label: 'Share link',
-        onTap: then(() => _shareInvite(context, s)),
+        onTap: then(() => shareSessionInvite(context, s)),
       ),
       TikumSheetActionRow(
         icon: TikumIcons.copy,
@@ -528,17 +527,6 @@ Future<void> _addToCalendar(BuildContext context, Session s) async {
       .catchError((Object _) => false);
   if (!opened && context.mounted) {
     _toast(context, "Couldn't open the calendar");
-  }
-}
-
-Future<void> _shareInvite(BuildContext context, Session s) async {
-  final text =
-      '${s.name} · ${dayTimeLabel(s.startTime)} · ${s.placeName} '
-      '${inviteLink(s)}';
-  try {
-    await SharePlus.instance.share(ShareParams(text: text));
-  } catch (_) {
-    if (context.mounted) _toast(context, "Couldn't open the share sheet");
   }
 }
 
