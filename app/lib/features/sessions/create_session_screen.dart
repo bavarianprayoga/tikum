@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart';
 import '../../core/format.dart' show formatRupiahShort, shortDateLabel;
+import '../../core/api/api_client.dart' show apiErrorCopy;
 import '../../core/api/media_uploader.dart';
 import '../../core/api/tikum_api.dart' show ApiIssue;
 import '../../core/models/models.dart'
@@ -341,29 +342,34 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   bool get _hasChanges => !mapEquals(_body(), _initial);
 
   /// The rules the API checks on publishing (sessions.md § Validation for
-  /// `status: "open"`).
-  Map<String, String> _validate() {
+  /// `status: "open"`). A [draft] may leave fields empty and start at any
+  /// time, so it gets only the rules the API checks on a draft too: the
+  /// lengths, the numbers, the end after the start, the minimum within the
+  /// maximum and room beside the reserved spots.
+  Map<String, String> _validate({bool draft = false}) {
     final e = <String, String>{};
     final name = _name.text.trim();
     if (name.isEmpty) {
-      e['name'] = 'Give your session a name';
+      if (!draft) e['name'] = 'Give your session a name';
     } else if (name.length > 80) {
       e['name'] = 'Use 80 characters or fewer.';
     }
     if (_category == null) {
-      e['category'] = 'Choose a category so people can find it';
+      if (!draft) e['category'] = 'Choose a category so people can find it';
     } else if (_isOthers) {
       final activity = _activity.text.trim();
       if (activity.isEmpty) {
-        e['activity'] = 'Name the activity, e.g. Camping';
+        if (!draft) e['activity'] = 'Name the activity, e.g. Camping';
       } else if (activity.length > 30) {
         e['activity'] = 'Use 30 characters or fewer.';
       }
     }
-    if (_location == null) e['location'] = 'Add where the session happens';
+    if (!draft && _location == null) {
+      e['location'] = 'Add where the session happens';
+    }
 
     final now = tikumNow();
-    if (isStartTooSoon(_start)) e['start'] = startTooSoonMessage;
+    if (!draft && isStartTooSoon(_start)) e['start'] = startTooSoonMessage;
     if (!_end.isAfter(_start)) {
       e['end'] = 'The end time must be after the start time.';
     }
@@ -372,12 +378,12 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final max = int.tryParse(_max.text.trim());
     final reservedText = _reserved.text.trim();
     final reserved = reservedText.isEmpty ? 0 : int.tryParse(reservedText);
-    if (min == null || min < 2) {
+    if (min == null ? !draft : min < 2) {
       e['min'] = 'The minimum must be at least 2.';
     }
-    if (max == null || max < 1) {
+    if (max == null ? !draft : max < 1) {
       e['max'] = 'Enter the maximum number of people.';
-    } else if (max > 100) {
+    } else if (max != null && max > 100) {
       e['max'] = 'The maximum is 100.';
     }
     if (min != null &&
@@ -394,14 +400,14 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
           'Reserved spots must leave room for you and other participants.';
     }
 
-    if (_feeTypes[_feeIndex] != 'free') {
+    if (!draft && _feeTypes[_feeIndex] != 'free') {
       final fee = _fee();
       if (fee == null || fee < 1000) {
         e['price'] = 'Enter a price of at least Rp1.000.';
       }
     }
 
-    if (e['start'] == null && !_deadline.isAfter(now)) {
+    if (!draft && e['start'] == null && !_deadline.isAfter(now)) {
       e['deadline'] =
           'The confirmation deadline has already passed. Pick a later time.';
     }
@@ -499,20 +505,42 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     if (choice == _LeaveChoice.delete) {
       _leave();
     } else if (choice == _LeaveChoice.save) {
-      setState(() => _busy = true);
-      try {
-        final draft = await ref
-            .read(hostActionsProvider)
-            .saveDraft(_body(), draftId: widget.draftId);
-        final coverError = await _tryAttachCover(draft);
-        if (!mounted) return;
-        _leave();
-        if (coverError != null) showTikumToast(context, coverError);
-      } on TikumApiException catch (e) {
-        if (!mounted) return;
-        setState(() => _busy = false);
-        showTikumToast(context, e.message);
-      }
+      await _saveDraft();
+    }
+  }
+
+  /// Saves the form as a draft, then leaves. What the API refuses in a
+  /// draft too stays on the form under its field, as on Create session,
+  /// with the toast of the API's refusal.
+  Future<void> _saveDraft() async {
+    final errors = _validate(draft: true);
+    if (errors.isNotEmpty) {
+      setState(() {
+        _errors
+          ..clear()
+          ..addAll(errors);
+      });
+      _scrollToFirstError();
+      showTikumToast(context, apiErrorCopy['VALIDATION_FAILED']!);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final draft = await ref
+          .read(hostActionsProvider)
+          .saveDraft(_body(), draftId: widget.draftId);
+      final coverError = await _tryAttachCover(draft);
+      if (!mounted) return;
+      _leave();
+      if (coverError != null) showTikumToast(context, coverError);
+    } on TikumApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _errors.addAll(sessionFieldErrors(e.issues));
+      });
+      _scrollToFirstError();
+      showTikumToast(context, e.message);
     }
   }
 

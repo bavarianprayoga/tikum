@@ -604,8 +604,14 @@ class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
 
   Future<void> _submit() async {
     final reason = _reason.text.trim();
-    if (reason.isEmpty) {
-      setState(() => _error = _missingReason);
+    // The API takes up to 300 characters, as when leaving.
+    final error = reason.isEmpty
+        ? _missingReason
+        : reason.length > 300
+        ? 'Keep it to 300 characters.'
+        : null;
+    if (error != null) {
+      setState(() => _error = error);
       return;
     }
     setState(() => _saving = true);
@@ -639,7 +645,8 @@ class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
       body: body,
       cancelLabel: 'Keep',
       confirmLabel: 'Cancel session',
-      onConfirm: _saving ? null : _submit,
+      onConfirm: _submit,
+      confirmBusy: _saving,
       child: TikumTextField(
         label: 'Reason (shown to participants)',
         hint: 'e.g. Not enough people could join this week',
