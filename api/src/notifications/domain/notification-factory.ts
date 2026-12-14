@@ -105,15 +105,15 @@ const NUMBER = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
 
 /**
  * A rupiah amount the short way (notifications.md § Content templates):
- * "Rp500", "Rp62.5k", "Rp1.2M". Thousands and millions keep one decimal,
- * rounded up, so the text never shows less than the share (conventions.md §
- * Money).
+ * "Rp500", "Rp62.5k", "Rp1.2jt" (juta, as the app writes it: "M" reads as
+ * miliar). Thousands and millions keep one decimal, rounded up, so the text
+ * never shows less than the share (conventions.md § Money).
  */
 function rupiah(amount: number): string {
   if (amount < 1000) return `Rp${NUMBER.format(amount)}`;
   const hundreds = Math.ceil(amount / 100);
   if (hundreds < 10_000) return `Rp${NUMBER.format(hundreds / 10)}k`;
-  return `Rp${NUMBER.format(Math.ceil(amount / 100_000) / 10)}M`;
+  return `Rp${NUMBER.format(Math.ceil(amount / 100_000) / 10)}jt`;
 }
 
 /** "Sun 15 Nov at 19:00", in Asia/Jakarta (conventions.md § Time). */

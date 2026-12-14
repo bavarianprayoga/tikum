@@ -136,9 +136,9 @@ A reschedule invitation names the old session, which the invitee joined, and `{w
 | --- | --- | --- |
 | below 1,000 | As is | Rp500 |
 | 1,000 to 999,900 | Thousands with at most one decimal, rounded up to the next 100 | Rp62.5k (62,500), Rp41.7k (41,667), Rp50k |
-| from 999,901 | Millions with at most one decimal, rounded up to the next 100,000 | Rp1M (999,901), Rp1.3M (1,250,000) |
+| from 999,901 | Millions (`jt`, juta, as the app writes them) with at most one decimal, rounded up to the next 100,000 | Rp1jt (999,901), Rp1.3jt (1,250,000) |
 
-Rounding up follows the shares themselves, which are rounded up to the next rupiah ([conventions.md § Money and numbers](api/conventions.md#money-and-numbers)): the text never shows less than a participant pays. A trailing `.0` is dropped. The numbers use `Intl.NumberFormat` (`en-GB`, `maximumFractionDigits: 1`).
+Rounding up follows the shares themselves, which are rounded up to the next rupiah ([conventions.md § Money and numbers](api/conventions.md#money-and-numbers)): the text never shows less than a participant pays. The app's `formatRupiahShort` (`core/format.dart`) writes amounts the same way. A trailing `.0` is dropped. The numbers use `Intl.NumberFormat` (`en-GB`, `maximumFractionDigits: 1`).
 
 Dates carry no "today" or "tomorrow": the text isn't re-rendered, and a feed read days later would be wrong.
 
