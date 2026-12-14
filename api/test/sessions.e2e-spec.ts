@@ -1206,8 +1206,11 @@ describe('Sessions (e2e)', () => {
       );
     });
 
-    it('keeps the session open below the minimum without auto_cancel and alerts the host', async () => {
+    it('keeps the session open below the minimum without auto_cancel and alerts the host, once', async () => {
       const { host, session, data } = await pastDeadline();
+      await jobs.confirmationDeadline(data);
+      // A run after the commit (the worker was killed before pg-boss marked
+      // the job complete) alerts nobody again.
       await jobs.confirmationDeadline(data);
 
       await expect(statusOf(session.id)).resolves.toMatchObject({
@@ -1225,6 +1228,70 @@ describe('Sessions (e2e)', () => {
             'Badminton Doubles has 2 of 5 minimum participants. Reschedule or cancel it.',
         },
       ]);
+    });
+
+    it('decides on the participants as of the deadline, counting back a leave before the job ran', async () => {
+      const { host, joined, session, data } = await pastDeadline({
+        min_participants: 2,
+        auto_cancel: true,
+      });
+      await as(joined)
+        .post(`/v1/sessions/${session.id}/leave`, { reason: 'Sick' })
+        .expect(200);
+      await jobs.confirmationDeadline(data);
+
+      await expect(statusOf(session.id)).resolves.toEqual({
+        status: 'confirmed',
+        cancel_reason: null,
+      });
+      await expect(
+        notificationsOf(session.id).then((rows) =>
+          rows.filter((n) => n.type === 'session_updated'),
+        ),
+      ).resolves.toEqual([
+        expect.objectContaining({ user_id: host.id, type: 'session_updated' }),
+      ]);
+    });
+
+    it('confirms at its start a session that reached its minimum but whose deadline job never ran', async () => {
+      const host = await onboarded();
+      const joined = await onboarded();
+      const requester = await onboarded();
+      const session = await create(host, { min_participants: 2 });
+      await participate(session.id, joined, 'joined');
+      await participate(session.id, requester, 'pending');
+      await jobs.start({
+        session_id: session.id,
+        expected_at: session.start_time as string,
+      });
+
+      await expect(statusOf(session.id)).resolves.toEqual({
+        status: 'confirmed',
+        cancel_reason: null,
+      });
+      await expect(notificationsOf(session.id)).resolves.toEqual([
+        {
+          user_id: requester.id,
+          actor_id: null,
+          type: 'request_expired',
+          content: 'Your request to join Badminton Doubles expired.',
+        },
+        ...byUser(
+          [host, joined].map((u) => ({
+            user_id: u.id,
+            actor_id: null,
+            type: 'session_updated',
+            content: expect.stringMatching(/^Badminton Doubles is confirmed /),
+          })),
+        ),
+      ]);
+      await jobs.end({
+        session_id: session.id,
+        expected_at: session.end_time as string,
+      });
+      await expect(statusOf(session.id)).resolves.toMatchObject({
+        status: 'finished',
+      });
     });
 
     it('cancels a session still open at its start without a system message, and leaves a cancelled one', async () => {

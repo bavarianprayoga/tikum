@@ -50,8 +50,8 @@ export class SessionJobsService implements OnApplicationBootstrap {
 
   /**
    * `session-confirmation-deadline`: pending requests expire first, so the
-   * minimum is checked on the final participants (jobs.md
-   * § session-confirmation-deadline).
+   * minimum is checked on the final participants, counting back those who
+   * left since the deadline (jobs.md § session-confirmation-deadline).
    */
   confirmationDeadline(data: SessionJobData): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
@@ -59,35 +59,37 @@ export class SessionJobsService implements OnApplicationBootstrap {
         trx,
         data.session_id,
       ))!;
-      const outcome = session.resolveDeadline(new Date(data.expected_at));
+      const expectedAt = new Date(data.expected_at);
+      const outcome = session.resolveDeadline(
+        expectedAt,
+        await this.sessions.deadlineRecord(trx, session.id),
+      );
       if (outcome === null) return;
       if (outcome !== 'already_confirmed')
         await this.sessions.update(trx, session);
-      const { requesters, invitees } = await this.sessions.expirePending(
-        trx,
-        session.id,
-      );
-      const notice = { session: session.toNotice(), actorId: null };
-      await this.notifications.notify(
-        trx,
-        { ...notice, type: 'request_expired' },
-        requesters,
-      );
+      const invitees = await this.expirePending(trx, session);
       switch (outcome) {
         case 'confirmed':
-          await this.notifications.notify(
-            trx,
-            { ...notice, type: 'session_updated', change: 'confirmed' },
-            await this.sessions.participantIds(trx, session.id, 'joined'),
-          );
+          await this.notifyConfirmed(trx, session);
           return;
         case 'cancelled':
           await this.cancelBySystem(trx, session, invitees);
           return;
         case 'under_minimum':
+          // Recorded like a reminder, so a run after this commit sends nothing.
+          await this.sessions.recordReminder(
+            trx,
+            session.id,
+            'under_minimum',
+            expectedAt,
+          );
           await this.notifications.notify(
             trx,
-            { ...notice, type: 'under_minimum' },
+            {
+              type: 'under_minimum',
+              session: session.toNotice(),
+              actorId: null,
+            },
             [session.hostId],
           );
           return;
@@ -97,16 +99,29 @@ export class SessionJobsService implements OnApplicationBootstrap {
     });
   }
 
-  /** `session-start`: a session still `open` is under the minimum and is cancelled. */
+  /**
+   * `session-start`: a session still `open` either missed its deadline job
+   * and had its minimum then, and is confirmed as the deadline would have,
+   * or is under the minimum and is cancelled (jobs.md § session-start).
+   */
   start(data: SessionJobData): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const session = (await this.sessions.findForUpdate(
         trx,
         data.session_id,
       ))!;
-      if (!session.cancelAtStart(new Date(data.expected_at))) return;
+      const outcome = session.resolveStart(
+        new Date(data.expected_at),
+        await this.sessions.deadlineRecord(trx, session.id),
+      );
+      if (outcome === null) return;
       await this.sessions.update(trx, session);
-      await this.cancelBySystem(trx, session, []);
+      if (outcome === 'cancelled') {
+        await this.cancelBySystem(trx, session, []);
+        return;
+      }
+      await this.expirePending(trx, session);
+      await this.notifyConfirmed(trx, session);
     });
   }
 
@@ -166,6 +181,41 @@ export class SessionJobsService implements OnApplicationBootstrap {
           : await this.sessions.participantIds(trx, session.id, 'joined'),
       );
     });
+  }
+
+  /**
+   * The deadline's expiry: pending requests and invitations become
+   * `expired`, and each requester gets `request_expired`. Returns the
+   * invitees, who are told only of a cancellation.
+   */
+  private async expirePending(
+    trx: Executor,
+    session: Session,
+  ): Promise<string[]> {
+    const { requesters, invitees } = await this.sessions.expirePending(
+      trx,
+      session.id,
+    );
+    await this.notifications.notify(
+      trx,
+      { type: 'request_expired', session: session.toNotice(), actorId: null },
+      requesters,
+    );
+    return invitees;
+  }
+
+  /** The joined participants, the host among them, get the confirmation `session_updated`. */
+  private async notifyConfirmed(trx: Executor, session: Session) {
+    await this.notifications.notify(
+      trx,
+      {
+        type: 'session_updated',
+        change: 'confirmed',
+        session: session.toNotice(),
+        actorId: null,
+      },
+      await this.sessions.participantIds(trx, session.id, 'joined'),
+    );
   }
 
   /**

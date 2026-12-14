@@ -150,6 +150,26 @@ const REMINDER_LATENESS_MS = 15 * 60 * 1000;
 export type DeadlineOutcome =
   'confirmed' | 'cancelled' | 'under_minimum' | 'already_confirmed';
 
+/**
+ * What the deadline is decided on besides the session row
+ * (`SessionRepository.deadlineRecord`, jobs.md § session-confirmation-deadline).
+ */
+export interface DeadlineRecord {
+  /**
+   * Participants who left from the deadline on: `left` with `attended =
+   * false`, which only a leave after the deadline writes (participation.md
+   * § POST /sessions/{id}/leave). They count towards the minimum, so it's
+   * decided on the participants as of the deadline, not when the job runs.
+   */
+  leftSinceDeadline: number;
+  /**
+   * The deadline job already left the session `open` under the minimum and
+   * alerted the host (a `session_reminders` row of kind `under_minimum`):
+   * the deadline is decided.
+   */
+  underMinimumSent: boolean;
+}
+
 /** What a `PATCH` did, for the caller's side effects. */
 export interface SessionUpdate {
   /** The cover it replaced or removed, which the caller deletes from Storage after the commit. */
@@ -690,39 +710,62 @@ export class Session {
 
   /**
    * `session-confirmation-deadline` (jobs.md): confirms the session at its
-   * minimum, or below it cancels it with `auto_cancel` and otherwise leaves
-   * it `open` for the host. `null` when the job is stale (`expectedAt` isn't
-   * the current deadline) or the session is neither `open` nor `confirmed`.
+   * minimum as of the deadline, or below it cancels it with `auto_cancel`
+   * and otherwise leaves it `open` for the host. `null` when the job is
+   * stale (`expectedAt` isn't the current deadline), the session is neither
+   * `open` nor `confirmed`, or a run before already left it under the
+   * minimum.
    */
-  resolveDeadline(expectedAt: Date): DeadlineOutcome | null {
+  resolveDeadline(
+    expectedAt: Date,
+    record: DeadlineRecord,
+  ): DeadlineOutcome | null {
     if (expectedAt.getTime() !== this.state.confirmationDeadline!.getTime())
       return null;
     if (this.state.status === 'confirmed') return 'already_confirmed';
-    if (this.state.status !== 'open') return null;
-    if (this.filled >= this.state.minParticipants!) {
+    if (this.state.status !== 'open' || record.underMinimumSent) return null;
+    if (this.reachedMinimumAtDeadline(record)) {
       this.state.status = 'confirmed';
       return 'confirmed';
     }
     if (!this.state.autoCancel) return 'under_minimum';
-    this.state.status = 'cancelled';
-    this.state.cancelReason = UNDER_MINIMUM;
+    this.cancelUnderMinimum();
     return 'cancelled';
   }
 
   /**
-   * `session-start` (jobs.md): a session still `open` at its start is under
-   * the minimum and is cancelled. `false` when the job is stale or the
-   * session isn't `open`.
+   * `session-start` (jobs.md): a session still `open` at its start is
+   * confirmed when the deadline job never decided it (the API was down, or
+   * the job ran out of retries) and it had its minimum as of the deadline;
+   * otherwise it's under the minimum and is cancelled. `null` when the job
+   * is stale or the session isn't `open`.
    */
-  cancelAtStart(expectedAt: Date): boolean {
+  resolveStart(
+    expectedAt: Date,
+    record: DeadlineRecord,
+  ): 'confirmed' | 'cancelled' | null {
     if (
       this.state.status !== 'open' ||
       expectedAt.getTime() !== this.state.startTime!.getTime()
     )
-      return false;
+      return null;
+    if (!record.underMinimumSent && this.reachedMinimumAtDeadline(record)) {
+      this.state.status = 'confirmed';
+      return 'confirmed';
+    }
+    this.cancelUnderMinimum();
+    return 'cancelled';
+  }
+
+  private reachedMinimumAtDeadline(record: DeadlineRecord): boolean {
+    return (
+      this.filled + record.leftSinceDeadline >= this.state.minParticipants!
+    );
+  }
+
+  private cancelUnderMinimum(): void {
     this.state.status = 'cancelled';
     this.state.cancelReason = UNDER_MINIMUM;
-    return true;
   }
 
   /** `session-end` (jobs.md): `confirmed` → `finished`. `false` when stale or not `confirmed`. */

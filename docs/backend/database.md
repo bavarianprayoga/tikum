@@ -136,7 +136,7 @@ Indexes: **unique (`session_id`, `user_id`) where `status = 'pending'`** (one op
 
 ### `session_reminders`
 
-One row per `session-reminder` job that sent its notifications, inserted in the same transaction, so a retry sends nothing ([jobs.md § Idempotency](jobs.md#idempotency)). PK (`session_id`, `kind`, `expected_at`). `session_id` FK on delete cascade. `kind` check in (`deadline_3h`, `start_72h`, `start_24h`, `start_1h`, `attendance`). `expected_at` timestamptz not null: the instant the job was scheduled for, so a reminder moved by a deadline edit is a new row.
+One row per `session-reminder` job that sent its notifications, inserted in the same transaction, so a retry sends nothing ([jobs.md § Idempotency](jobs.md#idempotency)). Kind `under_minimum` is the `session-confirmation-deadline` job that left the session `open` under the minimum and alerted the host, recorded the same way. PK (`session_id`, `kind`, `expected_at`). `session_id` FK on delete cascade. `kind` check in (`deadline_3h`, `start_72h`, `start_24h`, `start_1h`, `attendance`, `under_minimum`). `expected_at` timestamptz not null: the instant the job was scheduled for (for `under_minimum`, the deadline), so a reminder moved by a deadline edit is a new row.
 
 ### `chat_rooms`
 

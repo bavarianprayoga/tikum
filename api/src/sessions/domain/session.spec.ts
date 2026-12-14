@@ -631,49 +631,89 @@ describe('Session', () => {
 
   // stored(): deadline at(47), start at(48), end at(50), minimum 5, 3 joined.
   describe('job transitions', () => {
+    /** Nobody left since the deadline, and no under_minimum alert yet. */
+    const NONE = { leftSinceDeadline: 0, underMinimumSent: false };
+
     it('confirms at the minimum at the deadline, once', () => {
       const session = stored({ reservedSlots: 2 });
-      expect(session.resolveDeadline(at(47))).toBe('confirmed');
+      expect(session.resolveDeadline(at(47), NONE)).toBe('confirmed');
       expect(session.status).toBe('confirmed');
       // A rerun, or a session an edit confirmed first: only requests expire.
-      expect(session.resolveDeadline(at(47))).toBe('already_confirmed');
+      expect(session.resolveDeadline(at(47), NONE)).toBe('already_confirmed');
       expect(session.status).toBe('confirmed');
       expect(
-        stored({ status: 'cancelled' }).resolveDeadline(at(47)),
+        stored({ status: 'cancelled' }).resolveDeadline(at(47), NONE),
       ).toBeNull();
     });
 
     it('cancels below the minimum with auto_cancel, and leaves it open for the host otherwise', () => {
       const auto = stored({ autoCancel: true });
-      expect(auto.resolveDeadline(at(47))).toBe('cancelled');
+      expect(auto.resolveDeadline(at(47), NONE)).toBe('cancelled');
       expect(auto.toState()).toMatchObject({
         status: 'cancelled',
         cancelReason: UNDER_MINIMUM,
       });
       const manual = stored();
-      expect(manual.resolveDeadline(at(47))).toBe('under_minimum');
+      expect(manual.resolveDeadline(at(47), NONE)).toBe('under_minimum');
       expect(manual.status).toBe('open');
     });
 
+    it('counts back those who left since the deadline, so the outcome is the one at the deadline', () => {
+      // 5 at the deadline, 2 of them left before the job ran.
+      const left = { leftSinceDeadline: 2, underMinimumSent: false };
+      const session = stored({ joinedCount: 3, autoCancel: true });
+      expect(session.resolveDeadline(at(47), left)).toBe('confirmed');
+      expect(
+        stored({ joinedCount: 2, autoCancel: true }).resolveDeadline(
+          at(47),
+          left,
+        ),
+      ).toBe('cancelled');
+    });
+
+    it('decides nothing again once the deadline left the session under the minimum', () => {
+      // A host edit since then would have confirmed it; a rerun doesn't.
+      const sent = { leftSinceDeadline: 2, underMinimumSent: true };
+      const session = stored();
+      expect(session.resolveDeadline(at(47), sent)).toBeNull();
+      expect(session.status).toBe('open');
+    });
+
     it('ignores a stale deadline job and sessions no longer open', () => {
-      expect(stored({ reservedSlots: 2 }).resolveDeadline(at(46))).toBeNull();
+      expect(
+        stored({ reservedSlots: 2 }).resolveDeadline(at(46), NONE),
+      ).toBeNull();
       const cancelled = stored({ status: 'cancelled', cancelReason: 'Rain' });
-      expect(cancelled.resolveDeadline(at(47))).toBeNull();
+      expect(cancelled.resolveDeadline(at(47), NONE)).toBeNull();
       expect(cancelled.status).toBe('cancelled');
     });
 
     it('cancels a session still open at its start, and leaves a confirmed one', () => {
       const open = stored();
-      expect(open.cancelAtStart(at(47))).toBe(false);
-      expect(open.cancelAtStart(at(48))).toBe(true);
+      expect(open.resolveStart(at(47), NONE)).toBeNull();
+      expect(open.resolveStart(at(48), NONE)).toBe('cancelled');
       expect(open.toState()).toMatchObject({
         status: 'cancelled',
         cancelReason: UNDER_MINIMUM,
       });
-      expect(open.cancelAtStart(at(48))).toBe(false);
+      expect(open.resolveStart(at(48), NONE)).toBeNull();
       const confirmed = stored({ status: 'confirmed' });
-      expect(confirmed.cancelAtStart(at(48))).toBe(false);
+      expect(confirmed.resolveStart(at(48), NONE)).toBeNull();
       expect(confirmed.status).toBe('confirmed');
+    });
+
+    it('confirms at its start a session whose deadline was never decided, at the minimum as of the deadline', () => {
+      const reached = stored({ reservedSlots: 2 });
+      expect(reached.resolveStart(at(48), NONE)).toBe('confirmed');
+      expect(reached.status).toBe('confirmed');
+      const left = { leftSinceDeadline: 2, underMinimumSent: false };
+      expect(stored().resolveStart(at(48), left)).toBe('confirmed');
+      // The deadline left it under the minimum: cancelled whatever the count.
+      const decided = stored({ reservedSlots: 2 });
+      expect(
+        decided.resolveStart(at(48), { ...NONE, underMinimumSent: true }),
+      ).toBe('cancelled');
+      expect(decided.status).toBe('cancelled');
     });
 
     it('finishes a confirmed session at its end only', () => {
