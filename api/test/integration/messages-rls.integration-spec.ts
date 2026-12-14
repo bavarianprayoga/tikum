@@ -290,3 +290,80 @@ describe('typing on chat:{room} (Realtime Authorization)', () => {
       ).rejects.toThrow(/row-level security/);
     }));
 });
+
+// ProfileGuard refuses a suspended or deleted account on the API, but its
+// token works until it expires: Realtime refuses it too (social.md §
+// Reviewing reports).
+describe('a suspended or deleted account on Realtime', () => {
+  const allowed = async (
+    trx: Transaction<Database>,
+    fn: 'can_read_chat_topic' | 'can_type_in_chat_topic',
+    topic: string,
+  ) =>
+    (
+      await sql<{
+        allowed: boolean;
+      }>`select private.${sql.raw(fn)}(${topic}) as allowed`.execute(trx)
+    ).rows[0].allowed;
+
+  /** What `userId` gets in `room`: messages, change signals, join, typing. */
+  const access = async (
+    trx: Transaction<Database>,
+    userId: string,
+    room: string,
+  ) => {
+    await actAs(trx, userId);
+    const result = {
+      messages: (await trx.selectFrom('messages').select('id').execute())
+        .length,
+      changes: (
+        await trx
+          .selectFrom('chat_room_changes')
+          .select('chat_room_id')
+          .execute()
+      ).length,
+      joins: await allowed(trx, 'can_read_chat_topic', `chat:${room}`),
+      types: await allowed(trx, 'can_type_in_chat_topic', `chat:${room}`),
+    };
+    await sql`reset role`.execute(trx);
+    return result;
+  };
+
+  it('gets no messages, change signals, join or typing until it is over', () =>
+    rolledBack(async (trx) => {
+      const raka = await createUser(trx, 'raka');
+      const bima = await createUser(trx, 'bima');
+      const room = await createRoom(trx, [raka, bima]);
+      await trx
+        .insertInto('chat_room_changes')
+        .values({ chat_room_id: room })
+        .execute();
+      const everything = { messages: 2, changes: 1, joins: true, types: true };
+      const nothing = { messages: 0, changes: 0, joins: false, types: false };
+      expect(await access(trx, raka, room)).toEqual(everything);
+
+      await trx
+        .updateTable('profiles')
+        .set({ suspended_until: sql<Date>`now() + interval '7 days'` })
+        .where('id', '=', raka)
+        .execute();
+      expect(await access(trx, raka, room)).toEqual(nothing);
+      // The other member still has everything.
+      expect(await access(trx, bima, room)).toEqual(everything);
+
+      // A past suspension is over (nothing clears the column).
+      await trx
+        .updateTable('profiles')
+        .set({ suspended_until: sql<Date>`now() - interval '1 minute'` })
+        .where('id', '=', raka)
+        .execute();
+      expect(await access(trx, raka, room)).toEqual(everything);
+
+      await trx
+        .updateTable('profiles')
+        .set({ deleted_at: sql<Date>`now()` })
+        .where('id', '=', raka)
+        .execute();
+      expect(await access(trx, raka, room)).toEqual(nothing);
+    }));
+});
