@@ -146,7 +146,7 @@ Tabel 3.39 ("Pengingat"): three hours before the confirmation deadline for the h
 
 "Under the minimum after its deadline" is `open`, `now ≥ confirmation_deadline` and `joined_count + reserved_slots < min_participants`. With a deadline of `start_time − 1 h` (the default for a session published less than 48 h ahead), `start_1h` and the deadline job are due at the same instant and may run in either order, so the condition doesn't depend on the deadline job having run. `attendance` and [`session-end`](#session-end) are due at the same instant too, so it accepts either status. A host who marked everyone during the session gets no `attendance` reminder.
 
-Type `session_reminder`, settings type `reminders`. Instants already in the past when the session is published aren't scheduled, and neither is a deadline reminder whose new instant has passed when the deadline is edited: a deadline less than 3 hours away gets no deadline reminder. Recipients are read when the job runs, so someone who joins after the reminder was due doesn't get it. A reminder that runs more than 15 minutes late (the API was down) is dropped instead of delivered out of context.
+Type `session_reminder`, settings type `reminders`. Instants already in the past when the session is published aren't scheduled, and neither is a deadline reminder whose new instant has passed when the deadline is edited: a deadline less than 3 hours away gets no deadline reminder. Recipients are read when the job runs, not at the reminder's instant: someone who joins between the instant and the run gets it, and someone who leaves before the run doesn't. A reminder that runs more than 15 minutes late (the API was down) is dropped instead of delivered out of context.
 
 ## Delivery jobs
 
