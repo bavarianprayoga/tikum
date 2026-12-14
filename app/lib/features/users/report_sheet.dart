@@ -267,6 +267,7 @@ class _ReportSheetState extends State<ReportSheet> {
                   hint: _detailsHint,
                   controller: _details,
                   multiline: true,
+                  maxLength: 500,
                 ),
                 TikumToggleRow(
                   label: _toggleLabel,

@@ -32,7 +32,12 @@ class TikumTextField extends StatefulWidget {
     this.semanticLabel,
     this.highlightColor,
     this.fieldWrapper,
+    this.maxLength,
   });
+
+  /// Typing and pasting stop at this many characters: the API's limit on
+  /// the field, so it never answers `400 VALIDATION_FAILED` for its length.
+  final int? maxLength;
 
   /// Border colour while set (a picker whose value just moved); an error
   /// or focus wins over it.
@@ -142,6 +147,10 @@ class _TikumTextFieldState extends State<TikumTextField> {
       keyboardType:
           widget.keyboardType ?? (multi ? TextInputType.multiline : null),
       textInputAction: widget.textInputAction,
+      inputFormatters: [
+        if (widget.maxLength case final max?)
+          LengthLimitingTextInputFormatter(max),
+      ],
       minLines: multi ? 2 : null,
       maxLines: multi ? 6 : 1,
       style: textStyle,

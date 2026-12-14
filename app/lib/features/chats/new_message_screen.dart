@@ -238,6 +238,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
               label: 'Group name',
               hint: 'e.g. Sunmori Crew',
               controller: _name,
+              maxLength: 50,
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 14),

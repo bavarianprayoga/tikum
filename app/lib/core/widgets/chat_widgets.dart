@@ -16,7 +16,7 @@ import 'package:flutter/rendering.dart'
         RenderParagraph,
         RenderProxyBox;
 import 'package:flutter/services.dart'
-    show HapticFeedback, SystemUiOverlayStyle;
+    show HapticFeedback, LengthLimitingTextInputFormatter, SystemUiOverlayStyle;
 import 'package:flutter_svg/flutter_svg.dart' show SvgAssetLoader, vg;
 import 'package:material_ui/material_ui.dart';
 
@@ -1634,6 +1634,12 @@ class TikumComposer extends StatelessWidget {
                         focusNode: focusNode,
                         minLines: 1,
                         maxLines: 5,
+                        // A message (or an edit, or a caption) holds up to
+                        // 4000 characters (chats.md § POST
+                        // /chats/{id}/messages): longer would only fail.
+                        inputFormatters: [
+                          LengthLimitingTextInputFormatter(4000),
+                        ],
                         keyboardType: TextInputType.multiline,
                         textCapitalization: TextCapitalization.sentences,
                         textAlignVertical: TextAlignVertical.center,

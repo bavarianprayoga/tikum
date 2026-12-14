@@ -281,6 +281,7 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
                   TikumTextField(
                     label: 'Caption (optional)',
                     controller: _caption,
+                    maxLength: 4000,
                     textInputAction: TextInputAction.done,
                   ),
                   TikumButton(

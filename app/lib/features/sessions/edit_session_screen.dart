@@ -129,6 +129,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       'name',
       'category',
       'activity',
+      'description',
       'start',
       'end',
       'location',
@@ -643,10 +644,14 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                 ],
               ),
               TikumTextField(
+                key: _fieldKeys['description'],
                 label: 'Description (optional)',
                 hint: 'What will you do and what should people bring?',
                 controller: _description,
                 multiline: true,
+                maxLength: 2000,
+                errorText: _errors['description'],
+                onChanged: (_) => _edited(['description']),
               ),
               _sectionTitle('When and where', tagged: true),
               SessionWhenFields(
