@@ -116,7 +116,9 @@ export class ChatRoomRepository {
   /**
    * The recipient of a new direct chat from `senderId`, as the sender
    * relates to them: a live profile's `message_permission`, friendship
-   * and blocks either way. `undefined` for an unknown or deleted user.
+   * and blocks either way. `undefined` for an unknown or deleted user, also
+   * one whose `DELETE /me` committed while this waited for its lock: the
+   * profile is locked `FOR KEY SHARE`, so `deleted_at` is read again.
    */
   directRecipient(db: Executor, senderId: string, userId: string) {
     return db
@@ -128,6 +130,7 @@ export class ChatRoomRepository {
       ])
       .where('u.id', '=', userId)
       .where('u.deleted_at', 'is', null)
+      .forKeyShare('u')
       .executeTakeFirst();
   }
 
@@ -171,26 +174,34 @@ export class ChatRoomRepository {
     return id;
   }
 
-  /** A group of `createdBy` and `memberIds`, with its `group_created` message from the creator. */
+  /**
+   * A group of `createdBy` and those of `memberIds` whose account isn't
+   * deleted, with its `group_created` message from the creator; `members`
+   * are the ids inserted. The profiles are locked `FOR KEY SHARE`, as in
+   * `addMembers`. The creator is inserted whatever `deleted_at` says: their
+   * own concurrent `DELETE /me` isn't covered.
+   */
   async insertGroup(
     db: Executor,
     createdBy: string,
     name: string,
     memberIds: readonly string[],
-  ): Promise<string> {
+  ): Promise<{ id: string; members: string[] }> {
     const { id } = await db
       .insertInto('chat_rooms')
       .values({ type: 'group', name, created_by: createdBy })
       .returning('id')
       .executeTakeFirstOrThrow();
-    await db
+    const rows = await db
       .insertInto('chat_members')
-      .values(
-        [createdBy, ...memberIds].map((userId) => ({
-          chat_room_id: id,
-          user_id: userId,
-        })),
+      .columns(['chat_room_id', 'user_id'])
+      .expression(
+        sql`select ${id}::uuid, p.id from profiles p
+          where p.id = any(${[createdBy, ...memberIds]}::uuid[])
+            and (p.deleted_at is null or p.id = ${createdBy}::uuid)
+          for key share`,
       )
+      .returning('user_id')
       .execute();
     await db
       .insertInto('messages')
@@ -201,7 +212,7 @@ export class ChatRoomRepository {
         event: 'group_created',
       })
       .execute();
-    return id;
+    return { id, members: rows.map((r) => r.user_id) };
   }
 
   /** The room's member ids. */
@@ -214,32 +225,49 @@ export class ChatRoomRepository {
     return rows.map((r) => r.user_id);
   }
 
-  /** Adds `userIds` to the room, each with a `member_added` message from the adder. Callers hold the room lock. */
+  /**
+   * Adds those of `userIds` whose account isn't deleted to the room, each
+   * with a `member_added` message from the adder, in the order of
+   * `userIds`, and returns their ids. Callers hold the room lock. Their
+   * profiles are locked `FOR KEY SHARE`, the lock the foreign key check
+   * takes anyway: an insert that waited for a concurrent `DELETE /me` reads
+   * `deleted_at` again after it and leaves that user out, where the foreign
+   * key check alone would pass on the anonymised row (me.md § DELETE /me).
+   */
   async addMembers(
     db: Executor,
     roomId: string,
     addedBy: string,
     userIds: readonly string[],
-  ): Promise<void> {
-    if (userIds.length === 0) return;
-    await db
+  ): Promise<string[]> {
+    if (userIds.length === 0) return [];
+    const rows = await db
       .insertInto('chat_members')
-      .values(
-        userIds.map((userId) => ({ chat_room_id: roomId, user_id: userId })),
+      .columns(['chat_room_id', 'user_id'])
+      .expression(
+        sql`select ${roomId}::uuid, p.id
+          from unnest(${userIds}::uuid[]) with ordinality as u(id, n)
+          join profiles p on p.id = u.id
+          where p.deleted_at is null
+          order by u.n
+          for key share of p`,
       )
+      .returning('user_id')
       .execute();
+    if (rows.length === 0) return [];
     await db
       .insertInto('messages')
       .values(
-        userIds.map((userId) => ({
+        rows.map(({ user_id }) => ({
           chat_room_id: roomId,
           sender_id: addedBy,
           kind: 'system',
           event: 'member_added',
-          subject_id: userId,
+          subject_id: user_id,
         })),
       )
       .execute();
+    return rows.map((r) => r.user_id);
   }
 
   async update(db: Executor, room: ChatRoom): Promise<void> {

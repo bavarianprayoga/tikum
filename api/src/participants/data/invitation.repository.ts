@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
 import {
   Invitation,
@@ -39,7 +40,14 @@ export class InvitationRepository {
       .execute();
   }
 
-  /** `pending` invitations of `source` for `userIds`, as created. */
+  /**
+   * `pending` invitations of `source` for those of `userIds` whose account
+   * isn't deleted, as created, in the order of `userIds`. Their profiles are
+   * locked `FOR KEY SHARE`, the lock the foreign key check takes anyway: an
+   * invitation that waited for a concurrent `DELETE /me` reads `deleted_at`
+   * again after it and leaves that user out, where the foreign key check
+   * alone would pass on the anonymised row (me.md § DELETE /me).
+   */
   insertInvitations(
     db: Executor,
     sessionId: string,
@@ -48,15 +56,16 @@ export class InvitationRepository {
   ) {
     return db
       .insertInto('invitations')
-      .values(
-        userIds.map((user_id) => ({
-          session_id: sessionId,
-          user_id,
-          source,
-          status: 'pending',
-        })),
+      .columns(['session_id', 'user_id', 'source', 'status'])
+      .expression(
+        sql`select ${sessionId}::uuid, p.id, ${source}, 'pending'
+          from unnest(${userIds}::uuid[]) with ordinality as u(id, n)
+          join profiles p on p.id = u.id
+          where p.deleted_at is null
+          order by u.n
+          for key share of p`,
       )
-      .returning(['id', 'session_id', 'source', 'status', 'sent_at'])
+      .returning(['id', 'session_id', 'user_id', 'source', 'status', 'sent_at'])
       .execute();
   }
 

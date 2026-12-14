@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
 import type { Block } from '../domain/block.js';
 
@@ -11,13 +10,19 @@ import type { Block } from '../domain/block.js';
  */
 @Injectable()
 export class BlockRepository {
-  /** Whether the user has a live profile: the one rule for who can be blocked. */
+  /**
+   * Whether the user has a live profile: the one rule for who can be
+   * blocked. Locked `FOR KEY SHARE`, so a check that waited for a
+   * concurrent `DELETE /me` reads `deleted_at` again after it, and no block
+   * outlives the deletion that removed the user's blocks.
+   */
   async isBlockable(db: Executor, userId: string): Promise<boolean> {
     const row = await db
       .selectFrom('profiles')
       .select('id')
       .where('id', '=', userId)
       .where('deleted_at', 'is', null)
+      .forKeyShare()
       .executeTakeFirst();
     return row !== undefined;
   }
@@ -48,37 +53,25 @@ export class BlockRepository {
    * expire, the blocked user's pending requests for the blocker's sessions
    * are rejected, and the blocker's pending requests for the blocked user's
    * sessions are withdrawn (the row is deleted, as leave does). `joined`
-   * participations and chats stay. The sessions concerned are locked first
-   * (lock order session → participations, conventions.md § Concurrency), so
-   * a concurrent approve or join on them waits for the block.
+   * participations and chats stay. Every `open` or `confirmed` session
+   * either of them hosts is locked first, in id order (lock order session →
+   * participations, conventions.md § Concurrency): those are the sessions a
+   * join, invitation, approval or acceptance can still change, and each of
+   * those locks the session first. One that holds the lock commits before
+   * the updates below read; one that waits for it reads the block after.
+   * Locking only the sessions with a pending row between the two would miss
+   * one whose request or invitation isn't committed yet.
    */
   async releaseSessions(db: Executor, blockerId: string, blockedId: string) {
     const hostedBy = (hostId: string) =>
       db.selectFrom('sessions').select('id').where('host_id', '=', hostId);
-    const pendingOf = (hostId: string, userId: string) =>
-      sql<boolean>`(s.host_id = ${hostId}::uuid and (
-        exists (
-          select 1 from participations p
-          where p.session_id = s.id and p.user_id = ${userId}::uuid
-            and p.status = 'pending'
-        )
-        or exists (
-          select 1 from invitations i
-          where i.session_id = s.id and i.user_id = ${userId}::uuid
-            and i.status = 'pending'
-        )
-      ))`;
 
     await db
-      .selectFrom('sessions as s')
-      .select('s.id')
-      .where((eb) =>
-        eb.or([
-          pendingOf(blockerId, blockedId),
-          pendingOf(blockedId, blockerId),
-        ]),
-      )
-      .orderBy('s.id')
+      .selectFrom('sessions')
+      .select('id')
+      .where('host_id', 'in', [blockerId, blockedId])
+      .where('status', 'in', ['open', 'confirmed'])
+      .orderBy('id')
       .forUpdate()
       .execute();
 

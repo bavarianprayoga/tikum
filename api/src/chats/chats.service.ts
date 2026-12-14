@@ -71,6 +71,16 @@ export interface MessagesPage {
 }
 
 /**
+ * `403 NOT_FRIENDS` naming those of `userIds` that a group insert left out
+ * (`inserted` lacks them): their `DELETE /me` committed while the insert
+ * waited for it, and removed the friendship too.
+ */
+function checkLive(userIds: readonly string[], inserted: readonly string[]) {
+  const deleted = userIds.filter((id) => !inserted.includes(id));
+  if (deleted.length) throw new NotFriends(deleted);
+}
+
+/**
  * Chats: docs/backend/api/chats.md (UC-08, Fungsi 8). Every `/chats/{id}` operation answers `404 NOT_FOUND` unless the
  * caller is a member. The room row is the last lock taken (conventions.md
  * § Concurrency); creating a direct room takes the pair lock first. Also the
@@ -184,7 +194,7 @@ export class ChatsService implements OnApplicationBootstrap {
       const added = userIds.filter((userId) => !members.has(userId));
       room.checkAddMembers(members.size, added.length);
       await this.checkFriends(trx, callerId, userIds);
-      await this.rooms.addMembers(trx, id, callerId, added);
+      checkLive(added, await this.rooms.addMembers(trx, id, callerId, added));
       return this.view(trx, callerId, id);
     });
   }
@@ -565,8 +575,9 @@ export class ChatsService implements OnApplicationBootstrap {
 
   /**
    * `chat-message-push` (notifications.md § Chat messages): a message that
-   * is gone or unsent sends nothing, and a pending message request pushes
-   * its first message only, as "Kevin wants to send you a message".
+   * is gone or unsent, or in a request declined since, sends nothing, and a
+   * pending message request pushes its first message only, as "Kevin wants
+   * to send you a message".
    */
   async pushMessage(data: ChatMessagePushData): Promise<void> {
     const message = await this.messages.findForPush(this.db, data.message_id);
@@ -661,7 +672,13 @@ export class ChatsService implements OnApplicationBootstrap {
       ]);
     return this.db.transaction().execute(async (trx) => {
       await this.checkFriends(trx, callerId, memberIds);
-      const id = await this.rooms.insertGroup(trx, callerId, name, memberIds);
+      const { id, members } = await this.rooms.insertGroup(
+        trx,
+        callerId,
+        name,
+        memberIds,
+      );
+      checkLive(memberIds, members);
       return { room: await this.view(trx, callerId, id), created: true };
     });
   }

@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { StorageClient } from '@supabase/storage-js';
-import { Kysely, sql } from 'kysely';
+import { Kysely, sql, type Transaction } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -120,6 +120,40 @@ describe('Account (e2e)', () => {
     return body.id as string;
   }
 
+  /**
+   * Holds the user's profile row lock in a transaction on another
+   * connection, starts `send`, waits until it's blocked on that
+   * transaction, then runs `change` in it and commits. `send`'s response.
+   */
+  async function behindProfileLock(
+    userId: string,
+    send: () => request.Test,
+    change: (trx: Transaction<Database>) => Promise<unknown>,
+  ): Promise<request.Response> {
+    let response!: Promise<request.Response>;
+    await db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('profiles')
+        .select('id')
+        .where('id', '=', userId)
+        .forUpdate()
+        .execute();
+      const { rows } = await sql<{
+        pid: number;
+      }>`select pg_backend_pid() as pid`.execute(trx);
+      response = send().then((r) => r);
+      await vi.waitFor(async () => {
+        const { rows: waiting } =
+          await sql`select 1 from pg_stat_activity where ${rows[0].pid} = any(pg_blocking_pids(pid))`.execute(
+            db,
+          );
+        expect(waiting).toHaveLength(1);
+      });
+      await change(trx);
+    });
+    return response;
+  }
+
   async function uploadAvatar(caller: TestUser): Promise<string> {
     const { body } = await as(caller)
       .post('/v1/uploads', { purpose: 'avatar', content_type: 'image/png' })
@@ -217,6 +251,15 @@ describe('Account (e2e)', () => {
           .execute();
       await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
     }
+    const rooms = db
+      .selectFrom('chat_rooms')
+      .select('id')
+      .where('created_by', 'in', ids);
+    await db
+      .deleteFrom('messages')
+      .where('chat_room_id', 'in', rooms)
+      .execute();
+    await db.deleteFrom('chat_rooms').where('created_by', 'in', ids).execute();
     await db
       .deleteFrom('friendships')
       .where((eb) =>
@@ -428,6 +471,30 @@ describe('Account (e2e)', () => {
         .patch('/v1/me', { interest_category_ids: [] })
         .expect(200)
         .expect(({ body }) => expect(body.interests).toEqual([]));
+    });
+
+    it('keeps the interests a PATCH /me it waited for committed', async () => {
+      const caller = await onboarded();
+      // ProfileGuard doesn't wait for the row lock when last_seen_at is fresh.
+      await db
+        .updateTable('profiles')
+        .set({ last_seen_at: new Date() })
+        .where('id', '=', caller.id)
+        .execute();
+      const { status, body } = await behindProfileLock(
+        caller.id,
+        () => as(caller).patch('/v1/me', { name: 'Renamed' }),
+        (trx) =>
+          trx
+            .insertInto('user_interests')
+            .values({ user_id: caller.id, category_id: 4 })
+            .execute(),
+      );
+      expect(status).toBe(200);
+      expect(body).toMatchObject({
+        name: 'Renamed',
+        interests: [{ id: 4, name: 'Food & Drinks', slug: 'food_drinks' }],
+      });
     });
 
     it('answers 400 VALIDATION_FAILED for an unknown friends_visibility or last_seen_visibility', async () => {
@@ -863,6 +930,142 @@ describe('Account (e2e)', () => {
           .where('id', '=', caller.id)
           .executeTakeFirstOrThrow();
         expect(profile.name).toBe('Deleted user');
+      },
+    );
+  });
+
+  describe('requests to a user whose DELETE /me commits while they wait', () => {
+    const befriend = (a: TestUser, b: TestUser) =>
+      db
+        .insertInto('friendships')
+        .values({
+          requester_id: a.id,
+          addressee_id: b.id,
+          status: 'accepted',
+        })
+        .execute();
+
+    it.each<
+      [
+        string,
+        (caller: TestUser, target: TestUser) => Promise<() => request.Test>,
+        number,
+      ]
+    >([
+      [
+        'POST /friends',
+        async (caller, target) => () =>
+          as(caller).post('/v1/friends', { user_id: target.id }),
+        404,
+      ],
+      [
+        'POST /blocks',
+        async (caller, target) => () =>
+          as(caller).post('/v1/blocks', { user_id: target.id }),
+        404,
+      ],
+      [
+        'POST /chats (direct)',
+        async (caller, target) => () =>
+          as(caller).post('/v1/chats', { type: 'direct', user_id: target.id }),
+        404,
+      ],
+      [
+        'POST /chats (group)',
+        async (caller, target) => {
+          await befriend(caller, target);
+          return () =>
+            as(caller).post('/v1/chats', {
+              type: 'group',
+              name: 'Crew',
+              member_ids: [target.id],
+            });
+        },
+        403,
+      ],
+      [
+        'POST /chats/{id}/members',
+        async (caller, target) => {
+          const friend = await onboarded();
+          await befriend(caller, friend);
+          await befriend(caller, target);
+          const { body } = await as(caller)
+            .post('/v1/chats', {
+              type: 'group',
+              name: 'Crew',
+              member_ids: [friend.id],
+            })
+            .expect(201);
+          return () =>
+            as(caller).post(`/v1/chats/${body.id}/members`, {
+              user_ids: [target.id],
+            });
+        },
+        403,
+      ],
+      [
+        'POST /sessions/{id}/invitations',
+        async (caller, target) => {
+          await befriend(caller, target);
+          const id = await publish(caller);
+          return () =>
+            as(caller).post(`/v1/sessions/${id}/invitations`, {
+              user_ids: [target.id],
+            });
+        },
+        403,
+      ],
+    ])(
+      'answers %s as after the deletion and leaves nothing for the user',
+      async (_route, prepare, expected) => {
+        const caller = await onboarded();
+        const target = await onboarded();
+        const send = await prepare(caller, target);
+        // As DELETE /me does: anonymise the locked row, drop the friendships.
+        const { status, body } = await behindProfileLock(
+          target.id,
+          send,
+          async (trx) => {
+            await trx
+              .deleteFrom('friendships')
+              .where((eb) =>
+                eb.or([
+                  eb('requester_id', '=', target.id),
+                  eb('addressee_id', '=', target.id),
+                ]),
+              )
+              .execute();
+            await trx
+              .updateTable('profiles')
+              .set({ name: 'Deleted user', deleted_at: new Date() })
+              .where('id', '=', target.id)
+              .execute();
+          },
+        );
+        expect(status).toBe(expected);
+        if (expected === 403)
+          expect(body).toMatchObject({
+            code: 'NOT_FRIENDS',
+            user_ids: [target.id],
+          });
+        const left = await Promise.all(
+          (
+            [
+              ['friendships', 'addressee_id'],
+              ['blocks', 'blocked_id'],
+              ['chat_members', 'user_id'],
+              ['invitations', 'user_id'],
+            ] as const
+          ).map(([table, column]) =>
+            db
+              .selectFrom(table)
+              .select(sql<number>`count(*)::int`.as('n'))
+              .where(column, '=', target.id)
+              .executeTakeFirstOrThrow()
+              .then((r) => r.n),
+          ),
+        );
+        expect(left).toEqual([0, 0, 0, 0]);
       },
     );
   });

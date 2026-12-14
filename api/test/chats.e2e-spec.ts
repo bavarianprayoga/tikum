@@ -1595,6 +1595,27 @@ describe('Chats (e2e)', () => {
         body: 'Yes, 7pm.',
       });
     });
+    it('pushes nothing for a request its recipient declined before the push ran', async () => {
+      const kevin = await onboarded('Kevin');
+      const recipient = await onboarded();
+      await device(recipient);
+      const room = await direct(kevin, recipient);
+      const message = await send(kevin, room.id, 'Hi, is the session on?');
+      await as(recipient)
+        .patch(`/v1/chats/${room.id}`, { request_status: 'declined' })
+        .expect(200);
+      // Only this call: the worker may have pushed it before the decline.
+      await pushJobSettled(message.id);
+      const before = push.sendEach.mock.calls.length;
+      await chats.pushMessage({ message_id: message.id });
+      expect(
+        push.sendEach.mock.calls
+          .slice(before)
+          .flatMap(([messages]) => messages)
+          .filter((m) => m.data.message_id === message.id),
+      ).toEqual([]);
+    });
+
     it('pushes a mention through a muted room, never to a blocker or a member who read it', async () => {
       const kevin = await onboarded('Kevin');
       const [mentioned, quiet, blocker, caughtUp] = await Promise.all(

@@ -313,7 +313,9 @@ export class ParticipantsService {
   /**
    * `POST /sessions/{id}/invitations` (Fungsi 12): friends already joined,
    * pending, or with a pending invitation are skipped; the others get a
-   * friend invitation and an `invitation` notification.
+   * friend invitation and an `invitation` notification. A friend whose
+   * `DELETE /me` committed while the insert waited for it isn't invited,
+   * and is no friend any more: `403 NOT_FRIENDS`, as after the deletion.
    */
   invite(hostId: string, id: string, userIds: readonly string[]) {
     return this.db.transaction().execute(async (trx) => {
@@ -337,6 +339,9 @@ export class ParticipantsService {
               'friend',
               invitees,
             );
+      const invited = new Set(created.map((i) => i.user_id));
+      const deleted = invitees.filter((u) => !invited.has(u));
+      if (deleted.length > 0) throw new NotFriends(deleted);
       await this.notifications.notify(
         trx,
         {
