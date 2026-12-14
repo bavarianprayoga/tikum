@@ -459,6 +459,71 @@ describe('Blocks and reports (e2e)', () => {
       expect(await blocks(caller)).toEqual([]);
     });
 
+    it.each([
+      ['an invitation', 'invitations', 'expired'],
+      ['a join request', 'participations', 'rejected'],
+    ] as const)(
+      'releases %s that commits while the block waits for the session',
+      async (_what, table, released) => {
+        const caller = await onboarded();
+        const target = await onboarded();
+        const session = await create(caller);
+        let response!: Promise<request.Response>;
+        // A join or invitation in progress holds the session lock, and its
+        // row isn't committed yet.
+        await db.transaction().execute(async (trx) => {
+          await trx
+            .selectFrom('sessions')
+            .select('id')
+            .where('id', '=', session.id)
+            .forUpdate()
+            .execute();
+          if (table === 'invitations')
+            await trx
+              .insertInto('invitations')
+              .values({
+                session_id: session.id,
+                user_id: target.id,
+                source: 'friend',
+                status: 'pending',
+              })
+              .execute();
+          else
+            await trx
+              .insertInto('participations')
+              .values({
+                session_id: session.id,
+                user_id: target.id,
+                status: 'pending',
+                requested_at: new Date(),
+              })
+              .execute();
+          const { rows } = await sql<{
+            pid: number;
+          }>`select pg_backend_pid() as pid`.execute(trx);
+          response = as(caller)
+            .post('/v1/blocks', { user_id: target.id })
+            .then((r) => r);
+          await vi.waitFor(async () => {
+            const { rows: waiting } =
+              await sql`select 1 from pg_stat_activity where ${rows[0].pid} = any(pg_blocking_pids(pid))`.execute(
+                db,
+              );
+            expect(waiting).toHaveLength(1);
+          });
+        });
+
+        expect((await response).status).toBe(201);
+        const row = await db
+          .selectFrom(table)
+          .select('status')
+          .where('session_id', '=', session.id)
+          .where('user_id', '=', target.id)
+          .executeTakeFirstOrThrow();
+        expect(row.status).toBe(released);
+      },
+    );
+
     it('leaves no friendship when a friend request and a block of the pair race', async () => {
       const results = await Promise.all(
         Array.from({ length: 4 }, async (_, i) => {

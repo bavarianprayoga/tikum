@@ -170,7 +170,7 @@ A deleted account's blocks are deleted with it, both ways ([me.md § DELETE /me]
 
 1. Insert the block (unique per pair and direction, [database.md § blocks](../database.md#blocks)). A user the caller blocked may block the caller back.
 2. Delete any friendship between the two, `pending` or `accepted`.
-3. Lock the sessions either of them hosts in which the other has a `pending` request or invitation (lock order session → participations, [conventions.md § Concurrency](conventions.md#concurrency)).
+3. Lock the `open` and `confirmed` sessions either of them hosts, in id order (lock order session → participations, [conventions.md § Concurrency](conventions.md#concurrency)). Joining, inviting, approving a request and accepting an invitation lock their session first, so one in progress commits before steps 4 and 5 read, and one that waited for the lock sees the block: the join answers `404 NOT_FOUND`, the invitation `403 NOT_FRIENDS` (the friendship is gone). Locking only the sessions with a `pending` row between the two would miss a request or invitation not yet committed.
 4. Expire `pending` invitations between them: to sessions one of them hosts, for the other.
 5. Reject the blocked user's `pending` requests for the caller's sessions, and withdraw the caller's `pending` requests for the blocked user's sessions (the row is deleted, as [leave](participation.md#post-sessionsidleave) does).
 
