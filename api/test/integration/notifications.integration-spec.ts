@@ -1,4 +1,5 @@
 import type { Kysely, Transaction } from 'kysely';
+import { randomUUID } from 'node:crypto';
 import type { Database } from '../../src/database/executor.js';
 import type { JobScheduler } from '../../src/jobs/job-scheduler.js';
 import type { JobsService } from '../../src/jobs/jobs.service.js';
@@ -133,6 +134,22 @@ describe('NotificationsService', () => {
           content: 'Tap to read what changed.',
         },
       ]);
+      expect(scheduler.deliverNotifications).not.toHaveBeenCalled();
+    }));
+
+  // A caller reads its recipients first (recommendationRecipients, a
+  // session's participants), and notify reads their profiles again: a user
+  // deleted in between leaves no row to insert, which isn't an error.
+  it('notify inserts nothing, and queues no job, when no recipient has a profile any more', () =>
+    rolledBack(async (trx) => {
+      const scheduler = { deliverNotifications: vi.fn() };
+
+      await serviceOn(trx, scheduler as unknown as JobScheduler).notify(
+        trx,
+        { type: 'terms_updated', actorId: null },
+        [randomUUID()],
+      );
+
       expect(scheduler.deliverNotifications).not.toHaveBeenCalled();
     }));
 });

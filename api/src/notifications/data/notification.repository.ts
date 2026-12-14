@@ -41,9 +41,11 @@ export class NotificationRepository {
    * The one insert path for notifications, with a `notification-delivery`
    * job per pushed row in the same transaction; a type that is never pushed
    * gets none (docs/backend/notifications.md § How a notification is
-   * created).
+   * created). No rows is nothing to do: an empty `values` list isn't valid
+   * SQL, and a recipient deleted after the caller read it leaves none.
    */
   async insert(db: Executor, rows: readonly NewNotification[]): Promise<void> {
+    if (rows.length === 0) return;
     const inserted = await db
       .insertInto('notifications')
       .values([...rows])
