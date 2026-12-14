@@ -811,6 +811,60 @@ describe('Account (e2e)', () => {
         expect(body.items).toEqual([]);
       }
     });
+
+    it.each([
+      [
+        'PATCH /me',
+        (caller: TestUser) => as(caller).patch('/v1/me', { name: 'Back' }),
+      ],
+      ['DELETE /me', (caller: TestUser) => as(caller).delete('/v1/me')],
+    ])(
+      'answers 401 to a %s that passed ProfileGuard before a deletion committed',
+      async (_route, send) => {
+        const caller = await onboarded();
+        // ProfileGuard doesn't wait for the row lock when last_seen_at is fresh.
+        await db
+          .updateTable('profiles')
+          .set({ last_seen_at: new Date() })
+          .where('id', '=', caller.id)
+          .execute();
+        let response!: Promise<request.Response>;
+        await db.transaction().execute(async (trx) => {
+          await trx
+            .selectFrom('profiles')
+            .select('id')
+            .where('id', '=', caller.id)
+            .forUpdate()
+            .execute();
+          const { rows } = await sql<{
+            pid: number;
+          }>`select pg_backend_pid() as pid`.execute(trx);
+          response = send(caller).then((r) => r);
+          await vi.waitFor(async () => {
+            const { rows: waiting } =
+              await sql`select 1 from pg_stat_activity where ${rows[0].pid} = any(pg_blocking_pids(pid))`.execute(
+                db,
+              );
+            expect(waiting).toHaveLength(1);
+          });
+          await trx
+            .updateTable('profiles')
+            .set({ name: 'Deleted user', deleted_at: new Date() })
+            .where('id', '=', caller.id)
+            .execute();
+        });
+
+        const { status, body } = await response;
+        expect(status).toBe(401);
+        expect(body.code).toBe('UNAUTHENTICATED');
+        const profile = await db
+          .selectFrom('profiles')
+          .select('name')
+          .where('id', '=', caller.id)
+          .executeTakeFirstOrThrow();
+        expect(profile.name).toBe('Deleted user');
+      },
+    );
   });
 
   // Last in the file: the rate limit test uses up this address's requests.
