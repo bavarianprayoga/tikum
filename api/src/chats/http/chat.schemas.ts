@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema, uuidV4Schema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
@@ -14,15 +15,15 @@ import {
 // docs/backend/api/chats.md. Request schemas are strict
 // (conventions.md § Requests).
 
-export const chatIdParamSchema = z.uuid();
-export const messageIdParamSchema = z.uuid();
+export const chatIdParamSchema = uuidSchema;
+export const messageIdParamSchema = uuidSchema;
 
 const distinct = (ids: string[]) => new Set(ids).size === ids.length;
 
 /** 1–49 distinct users: a group has at most 50 members with its creator. */
 const userIds = (field: string) =>
   z
-    .array(z.uuid())
+    .array(uuidSchema)
     .min(1)
     .max(49)
     .refine(distinct, { message: `${field} must be distinct` });
@@ -38,7 +39,7 @@ export const listChatsQuerySchema = z
         z.enum(['active', 'archived', 'requests']),
         z.iso.datetime().nullable(),
         z.iso.datetime(),
-        z.uuid(),
+        uuidSchema,
       ]),
     ).optional(),
     limit: limitSchema,
@@ -54,7 +55,7 @@ export const listChatsQuerySchema = z
 
 /** `POST /chats`: a direct chat or a group. */
 export const createChatSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('direct'), user_id: z.uuid() }),
+  z.strictObject({ type: z.literal('direct'), user_id: uuidSchema }),
   z.strictObject({
     type: z.literal('group'),
     name: groupName,
@@ -92,9 +93,9 @@ export const addMembersSchema = z.strictObject({
  */
 export const listMessagesQuerySchema = z
   .strictObject({
-    before: z.uuid().optional(),
-    after: z.uuid().optional(),
-    around: z.uuid().optional(),
+    before: uuidSchema.optional(),
+    after: uuidSchema.optional(),
+    around: uuidSchema.optional(),
     q: z.string().trim().min(2).max(100).optional(),
     limit: z
       .string()
@@ -141,7 +142,7 @@ export const listMessagesQuerySchema = z
 export const listMediaQuerySchema = z.strictObject({
   cursor: cursorSchema(
     // `message_attachments.position` is a smallint.
-    z.tuple([z.iso.datetime(), z.uuid(), z.int().min(0).max(32_767)]),
+    z.tuple([z.iso.datetime(), uuidSchema, z.int().min(0).max(32_767)]),
   ).optional(),
   limit: z
     .string()
@@ -159,15 +160,15 @@ export const listMediaQuerySchema = z.strictObject({
  * `file_path` is unique in `message_attachments`.
  */
 export const sendMessageSchema = z.strictObject({
-  id: z.uuidv4(),
+  id: uuidV4Schema,
   content: z.string().optional(),
   /** A reply's quoted message, checked against the room (`Message.checkQuotable`). */
-  reply_to_id: z.uuid().optional(),
+  reply_to_id: uuidSchema.optional(),
   /** The "Forwarded" label, set by the app (chats.md § Forward). */
   is_forwarded: z.boolean().default(false),
   /** Members of the group or session chat, checked against the room (`Message.checkMentions`). */
   mentions: z
-    .array(z.uuid())
+    .array(uuidSchema)
     .max(MAX_MENTIONS)
     .refine(distinct, { message: 'mentions must be distinct' })
     .default([]),
@@ -204,7 +205,7 @@ export const editMessageSchema = z.strictObject({
 
 /** `PUT /chats/{id}/pinned-message`. */
 export const pinMessageSchema = z.strictObject({
-  message_id: z.uuid(),
+  message_id: uuidSchema,
 });
 
 /** `PUT /chats/{id}/messages/{message_id}/reaction`. */

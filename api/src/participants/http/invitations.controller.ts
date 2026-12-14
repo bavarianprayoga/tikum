@@ -1,6 +1,6 @@
 import { Body, Controller, Param, Patch } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
-import { z } from 'zod';
+import { uuidSchema } from '../../common/validation.js';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import {
   presentSession,
@@ -25,7 +25,7 @@ export class InvitationsController {
   @ApiOkResponse({ standardSchema: sessionSchema })
   async respond(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: z.uuid() }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: respondToInvitationSchema }) body: RespondToInvitationBody,
   ) {
     const session = await this.participants.respond(user.id, id, body.status);

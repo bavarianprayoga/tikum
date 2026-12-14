@@ -66,6 +66,7 @@ Spec: [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) (bearer tokens), [Supab
 ## Identifiers
 
 - `uuid` v4 strings for every table except `categories` and `areas`, which use integer ids.
+- Requests may send UUIDs (path, query and body) in any letter case. The API lowercases them before use, and responses always return them lowercase.
 - `POST /chats/{id}/messages` takes a client-generated message id (see [Idempotency](#idempotency-and-retries)). No other endpoint accepts client ids.
 
 ## Time

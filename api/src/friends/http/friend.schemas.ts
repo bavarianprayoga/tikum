@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
@@ -13,7 +14,7 @@ import {
 // docs/backend/api/social.md. Request schemas are strict
 // (conventions.md § Requests).
 
-export const friendshipIdParamSchema = z.uuid();
+export const friendshipIdParamSchema = uuidSchema;
 
 /** `GET /friends`. A cursor only continues the list it came from. */
 export const listFriendsQuerySchema = z
@@ -22,8 +23,12 @@ export const listFriendsQuerySchema = z
     q: userQueryTextSchema.optional(),
     cursor: cursorSchema(
       z.union([
-        z.tuple([z.literal('accepted'), z.string(), z.uuid()]),
-        z.tuple([z.enum(['incoming', 'outgoing']), z.iso.datetime(), z.uuid()]),
+        z.tuple([z.literal('accepted'), z.string(), uuidSchema]),
+        z.tuple([
+          z.enum(['incoming', 'outgoing']),
+          z.iso.datetime(),
+          uuidSchema,
+        ]),
       ]),
     ).optional(),
     limit: limitSchema,
@@ -41,7 +46,7 @@ export const listFriendsQuerySchema = z
 export const suggestionsQuerySchema = z.strictObject({ limit: limitSchema });
 
 /** `POST /friends`. */
-export const sendFriendRequestSchema = z.strictObject({ user_id: z.uuid() });
+export const sendFriendRequestSchema = z.strictObject({ user_id: uuidSchema });
 
 /** `PATCH /friends/{id}`: accepting is the only change. */
 export const acceptFriendRequestSchema = z.strictObject({

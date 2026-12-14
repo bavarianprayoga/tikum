@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
@@ -79,7 +80,7 @@ export const cancelSessionSchema = z.strictObject({
   reason: text(300),
 });
 
-export const sessionIdParamSchema = z.uuid();
+export const sessionIdParamSchema = uuidSchema;
 
 const origin = {
   lat: lat.optional(),
@@ -101,7 +102,7 @@ export const getSessionQuerySchema = z
 export const mySessionsQuerySchema = z
   .strictObject({
     scope: z.enum(['upcoming', 'past', 'drafts']).default('upcoming'),
-    cursor: cursorSchema(z.tuple([z.iso.datetime(), z.uuid()])).optional(),
+    cursor: cursorSchema(z.tuple([z.iso.datetime(), uuidSchema])).optional(),
     limit: limitSchema,
     ...origin,
   })
