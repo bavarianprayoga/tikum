@@ -17,6 +17,49 @@ String mediaSummary(List<String> mediaTypes) {
   return '${mediaTypes.length} items';
 }
 
+/// A shared point on the map, not live (chats.md § Share a location).
+class ChatLocation {
+  const ChatLocation({
+    required this.lat,
+    required this.lng,
+    this.name,
+    this.address,
+  });
+
+  factory ChatLocation.fromJson(Json json) => ChatLocation(
+    lat: (json['lat'] as num).toDouble(),
+    lng: (json['lng'] as num).toDouble(),
+    name: json['name'] as String?,
+    address: json['address'] as String?,
+  );
+
+  /// `location` of a Message, MessagePreview or quote, or null.
+  static ChatLocation? fromJsonOrNull(Object? json) =>
+      json == null ? null : ChatLocation.fromJson(asJson(json));
+
+  final double lat, lng;
+
+  /// As the user typed it; optional.
+  final String? name;
+
+  /// Usually from GET /places/reverse-geocode; optional.
+  final String? address;
+
+  /// "📍 GOR Bintaro", or "📍 Location" without a name.
+  String get label {
+    final n = name?.trim() ?? '';
+    return '📍 ${n.isEmpty ? 'Location' : n}';
+  }
+
+  /// The body's `location`: `name` and `address` only when set.
+  Json toJson() => {
+    'lat': lat,
+    'lng': lng,
+    if (name?.trim() case final n? when n.isNotEmpty) 'name': n,
+    if (address?.trim() case final a? when a.isNotEmpty) 'address': a,
+  };
+}
+
 /// A reply's quoted message as it is now (objects.md § Message
 /// `reply_to`).
 class MessageQuote {
@@ -26,6 +69,7 @@ class MessageQuote {
     this.content,
     this.mediaTypes = const [],
     this.unsentAt,
+    this.location,
   });
 
   factory MessageQuote.fromJson(Json json) => MessageQuote(
@@ -36,6 +80,7 @@ class MessageQuote {
       for (final t in (json['media_types'] as List?) ?? const []) t as String,
     ],
     unsentAt: parseTimeOrNull(json['unsent_at']),
+    location: ChatLocation.fromJsonOrNull(json['location']),
   );
 
   /// The quote of [m], to show while a reply to it is written and sent.
@@ -44,6 +89,7 @@ class MessageQuote {
     sender: m.sender,
     content: m.content,
     mediaTypes: [for (final a in m.attachments) a.mediaType],
+    location: m.location,
   );
 
   final String id;
@@ -51,12 +97,13 @@ class MessageQuote {
   final String? content;
   final List<String> mediaTypes;
   final DateTime? unsentAt;
+  final ChatLocation? location;
 
-  /// "Bring the rackets?", "Photo", or "Message unsent".
+  /// "Bring the rackets?", "Photo", "📍 GOR Bintaro" or "Message unsent".
   String get text {
     if (unsentAt != null) return 'Message unsent';
     final c = content?.trim() ?? '';
-    return c.isNotEmpty ? c : mediaSummary(mediaTypes);
+    return c.isNotEmpty ? c : location?.label ?? mediaSummary(mediaTypes);
   }
 
   Json toJson() => {
@@ -65,6 +112,7 @@ class MessageQuote {
     'content': content,
     'media_types': mediaTypes,
     'unsent_at': timeToJson(unsentAt),
+    'location': location?.toJson(),
   };
 }
 
@@ -109,6 +157,10 @@ class ChatMessage {
     this.status,
     this.readers,
     this.isMine = false,
+    this.editedAt,
+    this.isForwarded = false,
+    this.mentions = const [],
+    this.location,
   });
 
   /// [meId], the signed-in user, decides [isMine].
@@ -137,6 +189,12 @@ class ChatMessage {
           .map(MessageReaction.fromJson)
           .toList(),
       isMine: kind == 'text' && meId != null && sender.id == meId,
+      editedAt: parseTimeOrNull(json['edited_at']),
+      isForwarded: json['is_forwarded'] as bool? ?? false,
+      mentions: asJsonList(json['mentions'])
+          .map(ProfileSummary.fromJson)
+          .toList(),
+      location: ChatLocation.fromJsonOrNull(json['location']),
     );
   }
 
@@ -183,9 +241,34 @@ class ChatMessage {
   /// Sent by the current user.
   final bool isMine;
 
+  /// Set once the sender edited the text ("Edited").
+  final DateTime? editedAt;
+
+  /// Sent with the "Forwarded" label (chats.md § Forwarding).
+  final bool isForwarded;
+
+  /// The members the message mentions ("@Bima"), sorted by name.
+  final List<ProfileSummary> mentions;
+
+  /// A shared point (chats.md § Share a location); [content] is then its
+  /// optional caption. Null once unsent.
+  final ChatLocation? location;
+
+  /// How long after sending the sender may edit (chats.md § Edits).
+  static const editWindow = Duration(minutes: 15);
+
   bool get isSystem => kind == 'system';
   bool get isUnsent => unsentAt != null;
   bool get isRead => status == 'read';
+  bool get isEdited => editedAt != null;
+
+  /// My text message that isn't unsent, within [editWindow] of sending at
+  /// [now].
+  bool canEditAt(DateTime now) =>
+      isMine &&
+      kind == 'text' &&
+      !isUnsent &&
+      now.isBefore(sentAt.add(editWindow));
 
   /// Replies and reactions take text messages that aren't unsent.
   bool get canQuote => !isSystem && !isUnsent;
@@ -205,6 +288,7 @@ class ChatMessage {
       'left_session' => '$who left the session',
       'rescheduled' => '$who rescheduled the session',
       'cancelled' => '$who cancelled the session',
+      'message_pinned' => '$who pinned a message',
       _ => content ?? '',
     };
   }
@@ -241,6 +325,10 @@ class ChatMessage {
     status: status,
     readers: readers,
     isMine: isMine,
+    editedAt: editedAt,
+    isForwarded: isForwarded,
+    mentions: mentions,
+    location: location,
   );
 
   Json toJson() => {
@@ -255,6 +343,33 @@ class ChatMessage {
     'reactions': reactions.map((r) => r.toJson()).toList(),
     'sent_at': timeToJson(sentAt),
     'unsent_at': timeToJson(unsentAt),
+    'edited_at': timeToJson(editedAt),
+    'is_forwarded': isForwarded,
+    'mentions': mentions.map((p) => p.toJson()).toList(),
+    'location': location?.toJson(),
     'attachments': attachments.map((a) => a.toJson()).toList(),
   };
+}
+
+/// One photo or video of a chat's Media page (chats.md § GET
+/// /chats/{id}/media).
+class ChatMediaItem {
+  const ChatMediaItem({
+    required this.messageId,
+    required this.sentAt,
+    required this.sender,
+    required this.attachment,
+  });
+
+  factory ChatMediaItem.fromJson(Json json) => ChatMediaItem(
+    messageId: json['message_id'] as String,
+    sentAt: parseTime(json['sent_at']),
+    sender: ProfileSummary.fromJson(asJson(json['sender'])),
+    attachment: MessageAttachment.fromJson(asJson(json['attachment'])),
+  );
+
+  final String messageId;
+  final DateTime sentAt;
+  final ProfileSummary sender;
+  final MessageAttachment attachment;
 }

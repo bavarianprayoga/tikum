@@ -16,6 +16,7 @@ class Me {
     this.homeDistrict,
     this.messagePermission = 'everyone',
     this.friendsVisibility = 'friends',
+    this.lastSeenVisibility = 'everyone',
     this.interests = const [],
     this.unreadNotificationCount = 0,
     this.attendedCount,
@@ -36,6 +37,7 @@ class Me {
         : District.fromJson(asJson(json['home_district'])),
     messagePermission: json['message_permission'] as String? ?? 'everyone',
     friendsVisibility: json['friends_visibility'] as String? ?? 'friends',
+    lastSeenVisibility: json['last_seen_visibility'] as String? ?? 'everyone',
     interests: asJsonList(json['interests']).map(Category.fromJson).toList(),
     unreadNotificationCount: intOrNull(json['unread_notification_count']) ?? 0,
     attendedCount: intOrNull(json['attended_count']),
@@ -64,6 +66,10 @@ class Me {
   /// Who may open my friends list: `everyone`, `friends` or `nobody`.
   /// Everyone always sees the count.
   final String friendsVisibility;
+
+  /// Who sees my online / last seen: `everyone`, `friends` or `nobody`.
+  /// Hiding mine hides everyone else's from me too (me.md § Last seen).
+  final String lastSeenVisibility;
   final List<Category> interests;
   final int unreadNotificationCount;
 
@@ -90,6 +96,7 @@ class Me {
     'home_district': homeDistrict?.toJson(),
     'message_permission': messagePermission,
     'friends_visibility': friendsVisibility,
+    'last_seen_visibility': lastSeenVisibility,
     'interests': interests.map((c) => c.toJson()).toList(),
     'unread_notification_count': unreadNotificationCount,
     'attended_count': attendedCount,

@@ -349,8 +349,7 @@ void main() {
     await _pumpChat(tester, 'c-sunmori');
     const puncak = "Let's do Puncak, the weather looks good.";
 
-    // I never read the chat, so it opens at the divider above the first
-    // message; Sunday's plan is further down.
+    // It opens at the unread divider; scroll until the message shows.
     await tester.dragUntilVisible(
       find.text(puncak),
       find.byType(ListView),
@@ -373,7 +372,7 @@ void main() {
       ),
     );
     expect(tick.icon, TikumIcons.check);
-    expect(tick.color, isNot(TikumColors.readTick));
+    expect(tick.color, isNot(TikumPalette.dark.readTickOnAccent));
 
     await tester.longPress(find.text(puncak));
     await tester.pumpAndSettle();

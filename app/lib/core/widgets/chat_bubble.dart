@@ -199,6 +199,9 @@ class TikumChatBubble extends StatelessWidget {
     this.reactionPop = false,
     this.semanticsLabel,
     this.semanticsActions,
+    this.edited = false,
+    this.forwarded = false,
+    this.mentions = const [],
   });
 
   final bool isMe;
@@ -283,6 +286,16 @@ class TikumChatBubble extends StatelessWidget {
   final String? semanticsLabel;
   final Map<CustomSemanticsAction, VoidCallback>? semanticsActions;
 
+  /// "Edited" before the time: the sender changed the text.
+  final bool edited;
+
+  /// A "Forwarded" line at the top of the bubble.
+  final bool forwarded;
+
+  /// The members the text mentions: their "@Name" is highlighted and
+  /// opens [TikumMention.onTap].
+  final List<TikumMention> mentions;
+
   static const double _mediaWidth = 232;
   static const _thumbRadius = BorderRadius.all(Radius.circular(12));
 
@@ -308,6 +321,7 @@ class TikumChatBubble extends StatelessWidget {
 
   bool get _jumbo =>
       !unsent &&
+      !forwarded &&
       media.isEmpty &&
       quote == null &&
       linkPreview == null &&
@@ -402,8 +416,36 @@ class TikumChatBubble extends StatelessWidget {
     isMe: isMe,
     status: isMe ? status : null,
     statusLabel: statusLabel,
+    edited: edited && !unsent,
     look: look,
   );
+
+  /// "Forwarded" with its icon, muted and italic, at the top of the bubble.
+  Widget _forwardedLine(BuildContext context) {
+    final muted = isMe
+        ? context.colors.onAccent.withValues(alpha: 0.72)
+        : context.colors.inkMuted;
+    return _quiet(
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TikumIcon(TikumIcons.forward, size: 13, color: muted),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              'Forwarded',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TikumText.body12.copyWith(
+                fontStyle: FontStyle.italic,
+                color: muted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   /// The sender's first name at the top of the bubble.
   Widget? _name(BuildContext context) {
@@ -457,6 +499,8 @@ class TikumChatBubble extends StatelessWidget {
         style: style,
         onTap: onLinkTap,
         linkColor: isMe ? context.colors.onAccent : context.colors.accent,
+        mentions: mentions,
+        mentionColor: isMe ? context.colors.onAccent : context.colors.accent,
       );
     }
     return _MetaFlow(
@@ -475,10 +519,16 @@ class TikumChatBubble extends StatelessWidget {
 
     final Widget inner;
     if (media.isEmpty) {
-      final hasTop = name != null || preview != null || quoted != null;
+      final hasTop =
+          name != null || forwarded || preview != null || quoted != null;
       final blocks = <Widget>[
         if (name != null)
           Padding(padding: const EdgeInsets.fromLTRB(6, 2, 5, 3), child: name),
+        if (forwarded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 2, 5, 3),
+            child: _forwardedLine(context),
+          ),
         if (preview != null)
           Padding(padding: const EdgeInsets.only(bottom: 6), child: preview),
         if (quoted != null)
@@ -522,6 +572,11 @@ class TikumChatBubble extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 0, 5, 4),
                   child: name,
+                ),
+              if (forwarded)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 5, 4),
+                  child: _forwardedLine(context),
                 ),
               if (quoted != null)
                 Padding(
@@ -950,6 +1005,7 @@ class _BubbleMeta extends StatelessWidget {
     required this.isMe,
     this.status,
     this.statusLabel,
+    this.edited = false,
     this.look = _MetaLook.bubble,
   });
 
@@ -957,6 +1013,9 @@ class _BubbleMeta extends StatelessWidget {
   final bool isMe;
   final TikumMessageStatus? status;
   final String? statusLabel;
+
+  /// "Edited" before the time.
+  final bool edited;
   final _MetaLook look;
 
   @override
@@ -984,6 +1043,18 @@ class _BubbleMeta extends StatelessWidget {
     Widget meta = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (edited) ...[
+          Text(
+            'Edited',
+            maxLines: 1,
+            style: TikumText.body12.copyWith(
+              fontSize: 11,
+              color: color,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
         Text(
           time,
           maxLines: 1,
@@ -1202,6 +1273,17 @@ class TikumQuote {
   /// The name's colour: the sender's avatar colour, the palette's
   /// accent for "You". Null = accent.
   final Color? color;
+  final VoidCallback? onTap;
+}
+
+/// A member a message mentions (chats.md § Mentions): "@" followed by one
+/// of their [names] in the text is highlighted, and a tap on it runs
+/// [onTap] (their profile).
+class TikumMention {
+  const TikumMention({required this.names, this.onTap});
+
+  /// What may follow "@": their first name and their full name.
+  final List<String> names;
   final VoidCallback? onTap;
 }
 
