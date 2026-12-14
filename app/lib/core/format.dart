@@ -63,27 +63,25 @@ String _two(int v) => v.toString().padLeft(2, '0');
 
 // ---------------------------------------------------------------- money
 
-/// 50000 -> "Rp50k", 62500 -> "Rp62.5k", 71428 -> "Rp71.4k",
-/// 1500000 -> "Rp1.5jt", 0 -> "Rp0", 500 -> "Rp500".
+/// 50000 -> "Rp50k", 62500 -> "Rp62.5k", 71429 -> "Rp71.5k",
+/// 1250000 -> "Rp1.3jt", 0 -> "Rp0", 500 -> "Rp500". Thousands and millions
+/// keep one decimal, rounded up to the next 100 or 100,000, so a share never
+/// shows less than it is; notifications write amounts the same way
+/// (notifications.md § Content templates).
 String formatRupiahShort(int amount) => 'Rp${_shortNumber(amount)}';
 
 String _shortNumber(int amount) {
   final sign = amount < 0 ? '-' : '';
   final a = amount.abs();
-  if (a >= 1000000) return '$sign${_oneDecimal(a / 1000000)}jt';
-  if (a >= 1000) {
-    final k = _oneDecimal(a / 1000);
-    // 999999 rounds to "1000k": show it as "1jt" instead.
-    if (k == '1000') return '${sign}1jt';
-    return '$sign${k}k';
-  }
-  return '$sign$a';
+  if (a < 1000) return '$sign$a';
+  final hundreds = (a + 99) ~/ 100;
+  if (hundreds < 10000) return '$sign${_tenths(hundreds)}k';
+  return '$sign${_tenths((a + 99999) ~/ 100000)}jt';
 }
 
-String _oneDecimal(double v) {
-  final s = v.toStringAsFixed(1);
-  return s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
-}
+/// 625 -> "62.5", 500 -> "50".
+String _tenths(int tenths) =>
+    tenths % 10 == 0 ? '${tenths ~/ 10}' : '${tenths ~/ 10}.${tenths % 10}';
 
 /// `⌈fee / divisor⌉`, as the API rounds shares (objects.md § Session).
 int _share(int fee, int divisor) =>

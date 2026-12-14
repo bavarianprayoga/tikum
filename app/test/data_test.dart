@@ -44,6 +44,13 @@ void main() {
       expect(formatRupiahShort(62500), 'Rp62.5k');
       expect(formatRupiahShort(1500000), 'Rp1.5jt');
       expect(formatRupiahShort(0), 'Rp0');
+      expect(formatRupiahShort(500), 'Rp500');
+      // Rounded up as the API writes notifications, so a share never shows
+      // less than it is.
+      expect(formatRupiahShort(33334), 'Rp33.4k');
+      expect(formatRupiahShort(999900), 'Rp999.9k');
+      expect(formatRupiahShort(999901), 'Rp1jt');
+      expect(formatRupiahShort(1250000), 'Rp1.3jt');
     });
 
     test('currentSplitShare', () async {
@@ -54,7 +61,7 @@ void main() {
       expect(currentSplitShare(s, joinedCount: 7), closeTo(71428, 1));
       expect(
         formatRupiahShort(currentSplitShare(s, joinedCount: 7)),
-        'Rp71.4k',
+        'Rp71.5k',
       );
     });
 

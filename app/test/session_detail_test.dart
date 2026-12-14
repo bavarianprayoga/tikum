@@ -138,7 +138,7 @@ void main() {
 
     expect(find.text('Leave Badminton Doubles?'), findsOneWidget);
     expect(find.text('Price rises for the others'), findsOneWidget);
-    expect(find.text('Rp62.5k → Rp71.4k / person'), findsOneWidget);
+    expect(find.text('Rp62.5k → Rp71.5k / person'), findsOneWidget);
     expect(find.text('Stay'), findsOneWidget);
     expect(find.text('Leave'), findsOneWidget);
 
@@ -440,7 +440,7 @@ void main() {
       matching: find.text(text),
     );
     expect(inPopup('Your share once you join'), findsOneWidget);
-    expect(inPopup('Rp83.3k / person'), findsOneWidget);
+    expect(inPopup('Rp83.4k / person'), findsOneWidget);
     expect(inPopup('Rp50k–100k for 5–10 people.'), findsOneWidget);
   });
 
