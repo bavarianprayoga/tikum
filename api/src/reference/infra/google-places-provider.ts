@@ -76,6 +76,14 @@ interface GeocodeResponse {
   }[];
 }
 
+/**
+ * google.rpc.Status, the error body of Places API (New)
+ * (https://google.aip.dev/193).
+ */
+interface ErrorResponse {
+  error: { code: number; message: string; status: string };
+}
+
 interface UpstreamResponse {
   ok: boolean;
   status: number;
@@ -207,12 +215,16 @@ export class GooglePlacesProvider
     // 404 NOT_FOUND: the place id is obsolete (Places API: Place IDs).
     if (response.status === 404) throw new PlaceNotFound();
     // 400 INVALID_ARGUMENT "The provided Place ID: … is not valid": an id
-    // Google never issued (observed 29 Nov 2026). An invalid key is also a
-    // 400, so the body is logged.
-    if (response.status === 400) {
-      this.logger.warn(
-        `Place Details answered HTTP 400: ${response.body.replace(/\s+/g, ' ').slice(0, 500)}`,
-      );
+    // Google never issued (observed 29 Nov 2026). That body carries no
+    // ErrorInfo, so its message is matched. Every other 400, such as an
+    // invalid key (ErrorInfo reason API_KEY_INVALID, observed 14 Dec 2026),
+    // is a provider failure.
+    if (
+      response.status === 400 &&
+      (JSON.parse(response.body) as ErrorResponse).error.message.startsWith(
+        'The provided Place ID: ',
+      )
+    ) {
       throw new PlaceNotFound();
     }
     if (!response.ok) this.failure('Place Details', response);
