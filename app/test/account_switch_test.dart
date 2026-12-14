@@ -10,7 +10,9 @@ import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/bars.dart' show TikumTabBar;
 import 'package:tikum/features/auth/auth_state.dart';
+import 'package:tikum/features/auth/login_screen.dart';
 import 'package:tikum/features/auth/set_password_screen.dart';
+import 'package:tikum/features/chats/inbox_screen.dart';
 import 'package:tikum/main.dart';
 
 import 'auth_state_test.dart' show FakeGateway;
@@ -138,5 +140,47 @@ void main() {
     gateway.recovery.add(null);
     await tester.pumpAndSettle();
     expect(find.byType(SetPasswordScreen), findsOneWidget);
+  });
+
+  // A session that ends on its own (a refresh that failed for good) signs
+  // out without Log out: Log in keeps the tab it was on, as before the new
+  // scope. (A page pushed over the tabs was never kept: the redirect runs
+  // on the tab under it.)
+  testWidgets('after a session ends on its own, logging in goes back', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1236, 2751);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final gateway = FakeGateway()..hasSession = true;
+    await tester.pumpWidget(
+      TikumRoot(
+        retry: tikumRetry,
+        overrides: [
+          apiProvider.overrideWithValue(fileBackedApi()),
+          authProvider.overrideWith(
+            () =>
+                AuthNotifier(AuthState(signedIn: gateway.hasSession), gateway),
+          ),
+          fixedLocation(),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    _router(tester).go('/inbox');
+    await tester.pumpAndSettle();
+    expect(find.byType(InboxScreen), findsOneWidget);
+
+    gateway.hasSession = false;
+    gateway.ended.add(null);
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+
+    gateway.hasSession = true;
+    await _container(tester)
+        .read(authProvider.notifier)
+        .signIn('alvin@mail.com', 'password123');
+    await tester.pumpAndSettle();
+    expect(find.byType(InboxScreen), findsOneWidget);
   });
 }
