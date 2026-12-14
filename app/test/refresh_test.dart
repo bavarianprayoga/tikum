@@ -8,7 +8,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' show RefreshIndicator, Scaffold;
 import 'package:tikum/core/api/push.dart';
 import 'package:tikum/core/api/sample_backend.dart';
-import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/api/tikum_api.dart'
+    show ApiTransport, TikumApiException;
 import 'package:tikum/core/local_store.dart';
 import 'package:tikum/core/models/models.dart' show Json, Me, asJson;
 import 'package:tikum/core/providers.dart';
@@ -367,6 +368,63 @@ void main() {
     unawaited(router.push('/session/s19'));
     await tester.pumpAndSettle();
     expect(loads(), before + 1);
+  });
+
+  // architecture.md § Data freshness: the user's own actions reload the
+  // lists they change.
+  group("the user's own action", () {
+    ProviderContainer container(WidgetTester tester) =>
+        ProviderScope.containerOf(tester.element(find.byType(TikumApp)));
+
+    // Joining and leaving add me to the session chat or take me out. A
+    // refused join reloads the lists too.
+    testWidgets('on a session loads Messages and Me again', (tester) async {
+      final transport = await _pumpHome(tester);
+      await _openTab(tester, 'Social');
+      final active = _chatLoads(transport, 'active');
+      final me = _loads(transport, '/me');
+
+      try {
+        await container(tester).read(sessionActionsProvider).join('s1');
+      } on TikumApiException {
+        // Refused or not, the lists load again.
+      }
+      await tester.pumpAndSettle();
+
+      expect(_chatLoads(transport, 'active'), active + 1);
+      expect(_loads(transport, '/me'), me + 1);
+    });
+
+    // Cancelling archives the session chat.
+    testWidgets('as the host loads Messages again', (tester) async {
+      final transport = await _pumpHome(tester);
+      await _openTab(tester, 'Social');
+      final active = _chatLoads(transport, 'active');
+
+      await container(tester)
+          .read(hostActionsProvider)
+          .cancel('s19', 'Not enough people');
+      await tester.pumpAndSettle();
+
+      expect(_chatLoads(transport, 'active'), active + 1);
+    });
+
+    // A block leaves the other's sessions out of search both ways.
+    testWidgets('blocking someone loads the search results again', (
+      tester,
+    ) async {
+      final transport = await _pumpHome(tester);
+      await _openDiscover(tester);
+      await tester.enterText(find.byType(EditableText), 'badminton');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(_searches(transport), 1);
+
+      await container(tester).read(socialActionsProvider).block('u-tika');
+      await tester.pumpAndSettle();
+
+      expect(_searches(transport), 2);
+    });
   });
 
   // architecture.md § Push notifications, Foreground: a push in the
