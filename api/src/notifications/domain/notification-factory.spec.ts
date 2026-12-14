@@ -113,8 +113,8 @@ describe('NotificationFactory', () => {
     expect(fee(62500)).toEqual(['Rp62.5k per person.']);
     expect(fee(62401)).toEqual(['Rp62.5k per person.']);
     expect(fee(999900)).toEqual(['Rp999.9k per person.']);
-    expect(fee(999901)).toEqual(['Rp1M per person.']);
-    expect(fee(1250000)).toEqual(['Rp1.3M per person.']);
+    expect(fee(999901)).toEqual(['Rp1jt per person.']);
+    expect(fee(1250000)).toEqual(['Rp1.3jt per person.']);
   });
 
   it('invites friends, and old participants with "rescheduled" only when the start moved', () => {
