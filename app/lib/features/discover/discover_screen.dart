@@ -100,6 +100,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             onSubmitted: _submit,
             onChanged: _onChanged,
             onFilterTap: keyword == null ? null : _openFilters,
+            // GET /sessions takes q up to 100 characters (sessions.md).
+            maxLength: 100,
           ),
           const SizedBox(height: 16),
           // Categories ↔ results crossfade (#10): out 100 ms, in 200 ms.

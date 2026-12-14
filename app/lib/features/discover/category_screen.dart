@@ -102,6 +102,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             controller: _search,
             onSubmitted: _setKeyword,
             onChanged: _onChanged,
+            // GET /sessions takes q up to 100 characters (sessions.md).
+            maxLength: 100,
           ),
           const SizedBox(height: 12),
           FilterBar(
