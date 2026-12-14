@@ -1996,6 +1996,9 @@ describe('Chats (e2e)', () => {
         [asPhoto(`${room.id}/${id}/../${id}/${photo.split('/')[2]}`)],
         [asPhoto(photo), asVideo(png)],
         [asVideo(`${room.id}/${id}/${randomUUID()}.jpg`)],
+        // The file's type must match media_type.
+        [asPhoto(video)],
+        [{ ...asVideo(photo), file_path: png }],
       ])
         await send(attachments).expect(400).expect(code('INVALID_FILE_PATH'));
 

@@ -28,6 +28,12 @@ export const CHAT_MEDIA_EXTENSIONS = {
 
 export type ChatMediaContentType = keyof typeof CHAT_MEDIA_EXTENSIONS;
 
+/** The extensions a chat attachment's `media_type` takes (docs/backend/api/chats.md § POST /chats/{id}/messages). */
+export const CHAT_MEDIA_TYPE_EXTENSIONS = {
+  photo: Object.values(IMAGE_EXTENSIONS),
+  video: [CHAT_MEDIA_EXTENSIONS['video/mp4']],
+} as const;
+
 /**
  * Object paths of the image buckets: `{folder}/{uuid}.{ext}`, where the
  * folder is the user id in `avatars` and the session id in `session-covers`

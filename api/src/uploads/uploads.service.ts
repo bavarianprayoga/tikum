@@ -9,7 +9,7 @@ import {
   type Bucket,
 } from './domain/object-storage.js';
 import {
-  CHAT_MEDIA_EXTENSIONS,
+  CHAT_MEDIA_TYPE_EXTENSIONS,
   ChatMediaPath,
   ImagePath,
   InvalidFilePath,
@@ -110,18 +110,27 @@ export class UploadsService implements OnApplicationBootstrap {
   /**
    * `400 INVALID_FILE_PATH` unless every path is an uploaded file in the
    * message's folder (docs/backend/api/chats.md § POST
-   * /chats/{id}/messages). Video thumbnails must be JPEGs.
+   * /chats/{id}/messages), of its `media_type`: a photo is a JPEG, PNG or
+   * WebP, a video an MP4. Video thumbnails must be JPEGs.
    */
   async checkChatMedia(
     chatRoomId: string,
     messageId: string,
-    files: string[],
+    files: {
+      path: string;
+      mediaType: keyof typeof CHAT_MEDIA_TYPE_EXTENSIONS;
+    }[],
     thumbnails: string[],
   ): Promise<void> {
-    const extensions = Object.values(CHAT_MEDIA_EXTENSIONS);
     if (
       files.some(
-        (path) => !ChatMediaPath.isIn(path, chatRoomId, messageId, extensions),
+        ({ path, mediaType }) =>
+          !ChatMediaPath.isIn(
+            path,
+            chatRoomId,
+            messageId,
+            CHAT_MEDIA_TYPE_EXTENSIONS[mediaType],
+          ),
       ) ||
       thumbnails.some(
         (path) => !ChatMediaPath.isIn(path, chatRoomId, messageId, ['jpg']),
@@ -129,7 +138,7 @@ export class UploadsService implements OnApplicationBootstrap {
     )
       throw new InvalidFilePath();
     const found = await Promise.all(
-      [...files, ...thumbnails].map((path) =>
+      [...files.map((f) => f.path), ...thumbnails].map((path) =>
         this.storage.exists('chat-media', path),
       ),
     );

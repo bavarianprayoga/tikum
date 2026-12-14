@@ -245,7 +245,7 @@ UC-08 steps 4–6.
 | `mentions` | Optional. Up to 20 distinct user ids ([Mentions](#mentions)): other members of a group or session chat, else `400 VALIDATION_FAILED` on `mentions`. |
 | `location` | Optional. A shared point, `{ "lat", "lng", "name"?, "address"? }` ([Share a location](#share-a-location)). |
 | `attachments` | ≤ 10 (UC-08 S-1, `too_big` issue on `attachments`). Absent or empty with `location` (`400 VALIDATION_FAILED` on `attachments`). Each `file_path` must be under `{chat_room_id}/{id}/` in `chat-media` and exist (`400 INVALID_FILE_PATH`). |
-| `attachments[].media_type` | `photo` \| `video` |
+| `attachments[].media_type` | `photo` \| `video`. A photo's `file_path` is a `jpg`, `png` or `webp` object, a video's an `mp4` (`400 INVALID_FILE_PATH`). |
 | `attachments[].thumbnail_path` | Required for videos, forbidden for photos. A `image/jpeg` object under the same folder, uploaded with its own `POST /uploads`. |
 | `attachments[].duration_seconds` | Required for videos, 1–60. |
 
