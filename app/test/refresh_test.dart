@@ -27,6 +27,9 @@ class _RecordingTransport implements ApiTransport {
   /// `outgoing`.
   final friendStatuses = <String?>[];
 
+  /// The `filter` of each GET /chats: `active`, `requests` or `archived`.
+  final chatFilters = <String?>[];
+
   @override
   Future<Object?> request(
     String method,
@@ -37,6 +40,7 @@ class _RecordingTransport implements ApiTransport {
     if (method == 'GET') {
       paths.add(path);
       if (path == '/friends') friendStatuses.add(query?['status']);
+      if (path == '/chats') chatFilters.add(query?['filter']);
     }
     return _backend.handle(method, path, query: query, body: body);
   }
@@ -102,6 +106,19 @@ Future<_RecordingTransport> _pumpHome(
 
 int _homeLoads(_RecordingTransport t) =>
     t.paths.where((p) => p == '/home').length;
+
+int _loads(_RecordingTransport t, String path) =>
+    t.paths.where((p) => p == path).length;
+
+int _chatLoads(_RecordingTransport t, String filter) =>
+    t.chatFilters.where((f) => f == filter).length;
+
+Future<void> _openTab(WidgetTester tester, String label) async {
+  await tester.tap(
+    find.descendant(of: find.byType(TikumTabBar), matching: find.text(label)),
+  );
+  await tester.pumpAndSettle();
+}
 
 int _searches(_RecordingTransport t) =>
     t.paths.where((p) => p == '/sessions').length;
@@ -327,5 +344,92 @@ void main() {
     unawaited(router.push('/session/s19'));
     await tester.pumpAndSettle();
     expect(loads(), before + 1);
+  });
+
+  // architecture.md § Push notifications, Foreground: a push in the
+  // foreground loads the lists of its area again.
+  group('a push in the foreground', () {
+    testWidgets('a message push loads Messages and Message requests again', (
+      tester,
+    ) async {
+      final push = _FakePush();
+      final transport = await _pumpHome(tester, push: push);
+      await _openTab(tester, 'Social');
+      final active = _chatLoads(transport, 'active');
+      final requests = _chatLoads(transport, 'requests');
+      expect(requests, greaterThan(0));
+
+      // A message request's first message is a `message` push too.
+      push.show(
+        const PushMessage(
+          title: 'Kevin',
+          body: 'Kevin wants to send you a message',
+          data: {
+            'type': 'message',
+            'chat_room_id': 'c-new',
+            'message_id': 'm-new',
+          },
+        ),
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+
+      expect(_chatLoads(transport, 'active'), greaterThan(active));
+      expect(_chatLoads(transport, 'requests'), greaterThan(requests));
+    });
+
+    testWidgets('a session push loads Home and Sessions again', (tester) async {
+      final push = _FakePush();
+      final transport = await _pumpHome(tester, push: push);
+      await _openTab(tester, 'Sessions');
+      final home = _homeLoads(transport);
+      final mine = _loads(transport, '/me/sessions');
+
+      push.show(
+        const PushMessage(
+          title: 'Board Game Night',
+          body: 'Your request to join was approved.',
+          data: {
+            'type': 'request_approved',
+            'notification_id': 'n-new',
+            'session_id': 's1',
+          },
+        ),
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+
+      // Sessions, on screen, loads at once; Home when it's shown again.
+      expect(_loads(transport, '/me/sessions'), greaterThan(mine));
+      await _openTab(tester, 'Home');
+      expect(_homeLoads(transport), home + 1);
+    });
+
+    // No banner shows on the session's own page, so the page loads again
+    // instead.
+    testWidgets('a push for the open session loads its page again', (
+      tester,
+    ) async {
+      final push = _FakePush();
+      final transport = await _pumpHome(tester, push: push);
+      final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+      unawaited(router.push('/session/s19'));
+      await tester.pumpAndSettle();
+      final page = _loads(transport, '/sessions/s19');
+
+      push.show(
+        const PushMessage(
+          title: 'Coffee Cupping',
+          body: 'Nadia asked to join.',
+          data: {
+            'type': 'join_request',
+            'notification_id': 'n-new',
+            'session_id': 's19',
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nadia asked to join.'), findsNothing);
+      expect(_loads(transport, '/sessions/s19'), page + 1);
+    });
   });
 }

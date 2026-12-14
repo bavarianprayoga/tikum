@@ -14,7 +14,8 @@ import 'test_app.dart';
 
 /// Answers from the sample backend, but refuses PATCH /sessions/s19 and
 /// POST /sessions/s19/reschedule with a `400 VALIDATION_FAILED` on
-/// `max_participants` and `address` (conventions.md § Errors).
+/// `max_participants`, `address` and `description` (conventions.md §
+/// Errors).
 class _RefusingTransport implements ApiTransport {
   _RefusingTransport(this._backend);
 
@@ -36,6 +37,7 @@ class _RefusingTransport implements ApiTransport {
         issues: [
           ApiIssue(path: ['max_participants'], code: 'too_small'),
           ApiIssue(path: ['address'], code: 'too_big'),
+          ApiIssue(path: ['description'], code: 'too_big'),
         ],
       );
     }
@@ -96,6 +98,7 @@ void main() {
       expect(find.text('Some details need fixing.'), findsOneWidget);
       expect(_errorUnder('Max participants'), findsOneWidget);
       expect(_errorUnder('Location'), findsOneWidget);
+      expect(_errorUnder('Description (optional)'), findsOneWidget);
 
       // Audit B10: typing clears the field's error, as in Create.
       await tester.enterText(

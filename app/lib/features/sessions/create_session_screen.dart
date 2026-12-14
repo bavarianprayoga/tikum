@@ -58,6 +58,7 @@ Map<String, String> sessionFieldErrors(List<ApiIssue> issues) => {
   for (final issue in issues)
     ?switch (issue.path.firstOrNull) {
       'name' => 'name',
+      'description' => 'description',
       'category_id' => 'category',
       'custom_category' => 'activity',
       'start_time' => 'start',
@@ -138,6 +139,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       'name',
       'category',
       'activity',
+      'description',
       'start',
       'end',
       'location',
@@ -783,10 +785,14 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             ],
           ),
           TikumTextField(
+            key: _fieldKeys['description'],
             label: 'Description (optional)',
             hint: 'What will you do and what should people bring?',
             controller: _description,
             multiline: true,
+            maxLength: 2000,
+            errorText: _errors['description'],
+            onChanged: (_) => _clearError('description'),
           ),
           const Padding(
             padding: EdgeInsets.only(top: 12),

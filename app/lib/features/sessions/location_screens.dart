@@ -1005,6 +1005,7 @@ class _LocationDetailsScreenState extends State<LocationDetailsScreen> {
               label: 'Note (optional)',
               hint: 'e.g. Court 3, 2nd floor',
               controller: _note,
+              maxLength: 200,
             ),
           ],
         ),

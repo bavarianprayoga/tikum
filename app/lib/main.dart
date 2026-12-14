@@ -30,6 +30,8 @@ import 'core/providers.dart'
         meProvider,
         mySessionsProvider,
         notificationsProvider,
+        participantsProvider,
+        sessionProvider,
         sessionSearchProvider,
         textScaleProvider,
         themeModeFor,
@@ -188,18 +190,36 @@ class _TikumAppState extends ConsumerState<TikumApp> {
     unawaited(_router.push(location));
   }
 
-  /// A push in the foreground: refresh the badge and lists, then a banner
-  /// at the top unless the user is already on that chat or session.
+  /// A push in the foreground: refresh the badge and the lists of its area
+  /// (architecture.md § Data freshness), then a banner at the top unless
+  /// the user is already on that chat or session.
   void _showPush(PushMessage message) {
     final type = message.data['type'];
     final isMessage = type == 'message';
     ref.invalidate(notificationsProvider);
     ref.invalidate(meProvider);
-    if (isMessage) ref.invalidate(chatsProvider);
+    if (isMessage) {
+      // The first message of a message request is a `message` push too.
+      ref
+        ..invalidate(chatsProvider)
+        ..invalidate(chatRequestsProvider);
+    }
     if (type == 'friend_request' || type == 'friend_accepted') {
       for (final list in friendListProviders) {
         ref.invalidate(list);
       }
+    }
+    final sessionId = message.data['session_id'];
+    if (sessionId is String && sessionId.isNotEmpty) {
+      // A session's push (approved, cancelled, changed, a join request):
+      // the lists that show it, and its page, which gets no banner while
+      // it's open.
+      ref
+        ..invalidate(homeFeedProvider)
+        ..invalidate(mySessionsProvider)
+        ..invalidate(yourTicketsProvider)
+        ..invalidate(sessionProvider(sessionId))
+        ..invalidate(participantsProvider(sessionId));
     }
     final route = pushRoute(message.data);
     // The top-most route, a pushed chat included (currentConfiguration.uri

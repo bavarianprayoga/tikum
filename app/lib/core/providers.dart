@@ -927,10 +927,18 @@ class ChatActions {
 
   /// POST /chats/{id}/read (call when the chat is opened).
   Future<void> markRead(String chatId) async {
+    // Whether the read can lower Me's unread_chat_count (the Social tab
+    // dot): unless my loaded list shows the room with nothing unread. An
+    // open chat reads on every new message, and loading Me again then
+    // would only delay the chat, whose providers wait for Me.
+    final chats = _ref.read(chatsProvider);
+    final room = chats.isLoading
+        ? null
+        : chats.value?.where((c) => c.id == chatId).firstOrNull;
+    final mayCount = room == null || room.hasUnread;
     await _api.post('/chats/$chatId/read');
     _refresh(chatId);
-    // Me's unread_chat_count: the Social tab dot.
-    _ref.invalidate(meProvider);
+    if (mayCount) _ref.invalidate(meProvider);
   }
 
   /// Reloads the chat and the lists without marking it read: a reaction, a
