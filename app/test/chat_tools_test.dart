@@ -39,6 +39,9 @@ class _Transport implements ApiTransport {
   /// A search's later pages fail.
   bool failLaterPages = false;
 
+  /// A search answers a page whose message the app can't read.
+  bool unreadablePages = false;
+
   List<Object?> bodiesOf(String call) => [
     for (var i = 0; i < calls.length; i++)
       if (calls[i] == call) bodies[i],
@@ -64,6 +67,14 @@ class _Transport implements ApiTransport {
     bodies.add(body);
     if (failLaterPages && q?['before'] != null) {
       throw const TikumApiException(503, "Couldn't load more messages.");
+    }
+    if (unreadablePages && q?['q'] != null) {
+      return <String, Object?>{
+        'items': [
+          {'id': 'm-broken'},
+        ],
+        'next_cursor': null,
+      };
     }
     return _backend.handle(method, path, query: q, body: body);
   }
@@ -310,6 +321,23 @@ void main() {
         'search-m-sunmori-5',
         'search-m-sunmori-4',
       ]);
+    });
+
+    testWidgets("a page the app can't read offers Try again instead of "
+        'spinning', (tester) async {
+      final transport = await _pump(tester, '/chat/c-sunmori');
+      transport.unreadablePages = true;
+      await _chatOption(tester, 'Search');
+      await tester.enterText(find.byType(TextField), 'puncak');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.text(genericErrorMessage), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+
+      transport.unreadablePages = false;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(_resultKeys(tester), ['search-m-sunmori-7', 'search-m-sunmori-5']);
     });
 
     test('the sample pages matches with before', () async {

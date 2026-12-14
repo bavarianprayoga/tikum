@@ -244,6 +244,35 @@ void main() {
       expect(sent, [true, false, true]);
     });
 
+    testWidgets("editing a sent message isn't typing", (tester) async {
+      tester.view.physicalSize = const Size(1236, 2751);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final live = _FakeChatLive();
+      await _pumpChat(tester, 'c-dm-tika', live: live);
+      final sent = live.channel.sent;
+
+      await tester.enterText(find.byType(TextField), 'See you at 8');
+      await tester.pump();
+      await tester.tap(_sendButton);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      expect(sent, [true, false]);
+
+      await tester.longPress(find.text('See you at 8').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit message'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'See you at 9');
+      await tester.pump();
+      expect(sent, [true, false]);
+
+      await tester.tap(find.bySemanticsLabel('Save edit'));
+      await tester.pumpAndSettle();
+      expect(sent, [true, false]);
+    });
+
     testWidgets('nothing is sent as the recipient of a message request', (
       tester,
     ) async {
