@@ -1,4 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/features/notifications/notifications_screen.dart';
 import 'package:tikum/features/users/profile_screen.dart';
@@ -12,6 +16,19 @@ Finder _inTabBar(String label) {
     of: find.byType(TikumTabBar),
     matching: find.text(label),
   );
+}
+
+/// The scale of the dot on tab [label]: 1 shown, 0 hidden.
+double _dotScale(WidgetTester tester, String label) {
+  final tab = find.ancestor(
+    of: _inTabBar(label),
+    matching: find.byType(InkWell),
+  );
+  return tester
+      .widget<AnimatedScale>(
+        find.descendant(of: tab, matching: find.byType(AnimatedScale)),
+      )
+      .scale;
 }
 
 Finder _inTopBar(String label) {
@@ -37,6 +54,44 @@ void main() {
     ('Sessions', 'Sessions', 'Today'),
     ('Home', _greeting, 'Happening now'),
   ];
+
+  // objects.md § Me: the Home dot is an unread notification, the Social dot
+  // an unread chat or a message request.
+  testWidgets("the Home and Social dots follow Me's badge counts", (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    final me = await ProviderScope.containerOf(
+      tester.element(find.byType(TikumTabBar)),
+    ).read(meProvider.future);
+    expect(me.unreadNotificationCount, greaterThan(0));
+    expect(me.unreadChatCount, greaterThan(0));
+
+    expect(_dotScale(tester, 'Home'), 1);
+    expect(_dotScale(tester, 'Social'), 1);
+    expect(_dotScale(tester, 'Discover'), 0);
+    expect(_dotScale(tester, 'Sessions'), 0);
+  });
+
+  testWidgets('the Social dot goes once nothing waits', (tester) async {
+    Widget bar(bool social) => MaterialApp(
+      theme: tikumTheme(),
+      home: Scaffold(
+        bottomNavigationBar: TikumTabBar(
+          currentIndex: 0,
+          showSocialDot: social,
+          onTap: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpWidget(bar(true));
+    expect(_dotScale(tester, 'Social'), 1);
+    expect(_dotScale(tester, 'Home'), 0);
+
+    await tester.pumpWidget(bar(false));
+    await tester.pumpAndSettle();
+    expect(_dotScale(tester, 'Social'), 0);
+  });
 
   testWidgets('tapping the Create tab opens the create entry sheet', (
     tester,
