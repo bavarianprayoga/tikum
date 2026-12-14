@@ -4,14 +4,22 @@ import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
 import {
   createLocalJWKSet,
+  createRemoteJWKSet,
+  customFetch,
   exportJWK,
   generateKeyPair,
   SignJWT,
   type CryptoKey,
+  type FetchImplementation,
+  type JSONWebKeySet,
   type JWTVerifyGetKey,
 } from 'jose';
 import { Public, type AuthenticatedRequest } from './auth.decorators.js';
-import { JwtAuthGuard, Unauthenticated } from './jwt-auth.guard.js';
+import {
+  JwtAuthGuard,
+  KeySetUnavailable,
+  Unauthenticated,
+} from './jwt-auth.guard.js';
 
 const SUPABASE_URL = 'http://127.0.0.1:54321';
 const ISSUER = `${SUPABASE_URL}/auth/v1`;
@@ -27,28 +35,39 @@ class TestController {
 
 let projectKey: CryptoKey;
 let otherKey: CryptoKey;
+let keySet: JSONWebKeySet;
 let jwks: JWTVerifyGetKey;
 
 beforeAll(async () => {
   const project = await generateKeyPair('ES256');
   projectKey = project.privateKey;
   otherKey = (await generateKeyPair('ES256')).privateKey;
-  jwks = createLocalJWKSet({
+  keySet = {
     keys: [
       { ...(await exportJWK(project.publicKey)), kid: 'project', alg: 'ES256' },
     ],
-  });
+  };
+  jwks = createLocalJWKSet(keySet);
 });
+
+/** The app's key set, with `fetch` replaced; `timeoutDuration` 1 ms makes a hanging fetch time out. */
+function remoteJwks(fetchImpl: FetchImplementation): JWTVerifyGetKey {
+  return createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks.json`), {
+    [customFetch]: fetchImpl,
+    timeoutDuration: 1,
+  });
+}
 
 function sign(
   overrides: { iss?: string; aud?: string; role?: string; exp?: number } = {},
   key = projectKey,
+  kid = 'project',
 ) {
   return new SignJWT({
     email: 'dina@example.com',
     role: overrides.role ?? 'authenticated',
   })
-    .setProtectedHeader({ alg: 'ES256', kid: 'project' })
+    .setProtectedHeader({ alg: 'ES256', kid })
     .setSubject(USER_ID)
     .setIssuer(overrides.iss ?? ISSUER)
     .setAudience(overrides.aud ?? 'authenticated')
@@ -60,10 +79,11 @@ function sign(
 function run(
   authorization: string | undefined,
   handler: 'guarded' | 'open' = 'guarded',
+  keys = jwks,
 ) {
   const guard = new JwtAuthGuard(
     new Reflector(),
-    jwks,
+    keys,
     new ConfigService({ SUPABASE_URL }),
   );
   const request = { headers: { authorization } } as AuthenticatedRequest;
@@ -110,6 +130,46 @@ describe('JwtAuthGuard', () => {
     await expect(result).rejects.toBeInstanceOf(Unauthenticated);
     expect(request.user).toBeUndefined();
   });
+
+  it.each<[string, FetchImplementation]>([
+    ['a network error', () => Promise.reject(new TypeError('fetch failed'))],
+    ['a non-200 response', async () => new Response(null, { status: 503 })],
+    ['an unparseable response', async () => new Response('<html>')],
+    [
+      'a timeout',
+      (_url, { signal }) =>
+        new Promise((_resolve, reject) =>
+          signal.addEventListener('abort', () => reject(signal.reason)),
+        ),
+    ],
+  ])(
+    'answers a valid token with UPSTREAM_UNAVAILABLE when fetching the key set fails with %s',
+    async (_case, fetchImpl) => {
+      const { request, result } = run(
+        `Bearer ${await sign()}`,
+        'guarded',
+        remoteJwks(fetchImpl),
+      );
+      await expect(result).rejects.toBeInstanceOf(KeySetUnavailable);
+      expect(request.user).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ['an unknown kid', () => sign({}, otherKey, 'rotated')],
+    ['a token signed by another key', () => sign({}, otherKey)],
+  ])(
+    'still rejects %s with UNAUTHENTICATED after fetching the key set',
+    async (_case, token) => {
+      const keys = remoteJwks(async () => Response.json(keySet));
+      await expect(
+        run(`Bearer ${await sign()}`, 'guarded', keys).result,
+      ).resolves.toBe(true);
+      await expect(
+        run(`Bearer ${await token()}`, 'guarded', keys).result,
+      ).rejects.toBeInstanceOf(Unauthenticated);
+    },
+  );
 
   it('lets @Public() routes through without a token', async () => {
     await expect(run(undefined, 'open').result).resolves.toBe(true);

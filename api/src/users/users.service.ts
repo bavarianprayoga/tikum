@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Kysely } from 'kysely';
+import { Unauthenticated } from '../auth/jwt-auth.guard.js';
 import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -100,7 +101,11 @@ export class UsersService {
     return me;
   }
 
-  /** `PATCH /me`. A replaced or removed avatar is deleted after the commit. */
+  /**
+   * `PATCH /me`. A replaced or removed avatar is deleted after the commit.
+   * `401` when a `DELETE /me` committed after `ProfileGuard` let the request
+   * through, so the deleted profile isn't written back.
+   */
   async updateProfile(userId: string, patch: ProfilePatch): Promise<MeView> {
     // Storage is checked before the transaction, which never waits on HTTP.
     if (typeof patch.photoPath === 'string')
@@ -110,6 +115,7 @@ export class UsersService {
       .transaction()
       .execute(async (trx) => {
         const profile = await this.profiles.findForUpdate(trx, userId);
+        if (!profile) throw new Unauthenticated();
         const removedPhoto = profile.update(patch);
         await this.profiles.update(trx, profile);
         return { me: (await this.me.find(trx, userId))!, removedPhoto };
@@ -148,7 +154,9 @@ export class UsersService {
    * reports), whose hosted sessions are removed (`hosted`): the profile
    * locked, the user withdrawn from their upcoming sessions, the social rows
    * deleted and the profile anonymised. Returns the avatar to delete after
-   * the commit, or `null`.
+   * the commit, or `null`. `401` for a profile already deleted, as by a
+   * concurrent `DELETE /me`; a ban locks the offender first and skips a
+   * deleted one.
    */
   async deleteProfile(
     trx: Executor,
@@ -157,6 +165,7 @@ export class UsersService {
     now: Date,
   ): Promise<string | null> {
     const profile = await this.profiles.findForUpdate(trx, userId);
+    if (!profile) throw new Unauthenticated();
     await this.participants.withdrawAccount(trx, userId, now, hosted);
     const photo = profile.delete();
     await this.profiles.delete(trx, profile);

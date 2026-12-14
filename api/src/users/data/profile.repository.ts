@@ -46,7 +46,12 @@ function toDomainError(error: unknown): unknown {
 /** Data Mapper for `Profile`: `profiles` and `user_interests`. */
 @Injectable()
 export class ProfileRepository {
-  async findForUpdate(db: Executor, id: string): Promise<Profile> {
+  /**
+   * Locks the live profile, or `null` for a deleted one. A request that
+   * waited for a concurrent deletion's lock gets `null` too: Postgres checks
+   * the `deleted_at` filter again on the row the deletion committed.
+   */
+  async findForUpdate(db: Executor, id: string): Promise<Profile | null> {
     const row = await db
       .selectFrom('profiles as p')
       .select([
@@ -65,8 +70,10 @@ export class ProfileRepository {
         ),
       ])
       .where('p.id', '=', id)
+      .where('p.deleted_at', 'is', null)
       .forUpdate('p')
-      .executeTakeFirstOrThrow();
+      .executeTakeFirst();
+    if (!row) return null;
     return Profile.fromPersistence({
       id: row.id,
       username: row.username,

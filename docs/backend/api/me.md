@@ -136,7 +136,7 @@ Partial update. Every field is optional.
 
 **Effects:** after commit, a replaced or removed avatar object is deleted from Storage.
 
-**Responses:** `200` [Me](objects.md#me). `409 USERNAME_TAKEN`, `400 INVALID_FILE_PATH`, `400 VALIDATION_FAILED`.
+**Responses:** `200` [Me](objects.md#me). `409 USERNAME_TAKEN`, `400 INVALID_FILE_PATH`, `400 VALIDATION_FAILED`. `401 UNAUTHENTICATED` when a `DELETE /me` commits before the update locks the profile row; nothing is written.
 
 `photo_path` must be exactly `{caller id}/{uuid}.{jpg|png|webp}`, the shape `POST /uploads` issues, and the object must exist in `avatars`. Both are checked before the transaction. The old object is removed only after the commit; a failed removal is logged and left to `storage-orphans`.
 
@@ -177,7 +177,7 @@ Steps 1 and 2 are `ParticipantsService.withdrawAccount`, which a report decision
 
 After the commit: `auth.admin.deleteUser(sub, true)`, then deletion of the caller's avatar. The second argument soft-deletes the Auth user: the `auth.users` row stays, so the `profiles` foreign key (`on delete cascade`) doesn't remove the anonymised profile, and the user can no longer sign in or refresh ([Supabase: deleteUser](https://supabase.com/docs/reference/javascript/auth-admin-deleteuser)). Either failure is logged and the response is still `204`: the profile is already deleted, so `ProfileGuard` answers `401 UNAUTHENTICATED` to every token the user still holds or could still obtain, and a failed avatar removal is left to `storage-orphans` ([storage.md](../storage.md#retention-and-cleanup)).
 
-**Responses:** `204`. `401 UNAUTHENTICATED` once the account is deleted, also on a repeated `DELETE /me`.
+**Responses:** `204`. `401 UNAUTHENTICATED` once the account is deleted, also on a repeated `DELETE /me` and on one that waited for a concurrent deletion's lock on the profile row.
 
 ## `PUT /me/device-token`
 

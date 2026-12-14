@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
-import { jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { DomainError } from '../common/domain-error.js';
 import type { AppConfigService } from '../config/env.js';
 import { IS_PUBLIC, type AuthenticatedRequest } from './auth.decorators.js';
@@ -17,6 +17,20 @@ export const JWKS = Symbol('JWKS');
 export class Unauthenticated extends DomainError {
   constructor() {
     super(401, 'UNAUTHENTICATED', 'Missing or invalid access token');
+  }
+}
+
+/**
+ * `502 UPSTREAM_UNAVAILABLE` (conventions.md § Error codes): Supabase Auth's
+ * key set couldn't be fetched or read, so the token can't be checked.
+ */
+export class KeySetUnavailable extends DomainError {
+  constructor() {
+    super(
+      502,
+      'UPSTREAM_UNAVAILABLE',
+      'The Supabase Auth key set could not be fetched',
+    );
   }
 }
 
@@ -56,12 +70,13 @@ export class JwtAuthGuard implements CanActivate {
 
     let claims: SupabaseClaims;
     try {
-      ({ payload: claims } = await jwtVerify<SupabaseClaims>(token, this.jwks, {
+      ({ payload: claims } = await jwtVerify<SupabaseClaims>(token, this.key, {
         algorithms: ['ES256'],
         issuer: this.issuer,
         audience: 'authenticated',
       }));
-    } catch {
+    } catch (error) {
+      if (error instanceof KeySetUnavailable) throw error;
       throw new Unauthenticated();
     }
     if (claims.role !== 'authenticated') throw new Unauthenticated();
@@ -69,4 +84,27 @@ export class JwtAuthGuard implements CanActivate {
     request.user = { id: claims.sub, email: claims.email };
     return true;
   }
+
+  /**
+   * The token's key from the key set. `jwtVerify` checks the `alg` first,
+   * so only ES256 tokens get here. `createRemoteJWKSet` fetches the set when
+   * its copy is over 10 minutes old or has no key with the token's `kid`,
+   * and a failed fetch throws from here: `JWKSTimeout`, a plain `JOSEError`
+   * for a non-200 or unparseable response, `JWKSInvalid` for a body that
+   * isn't a key set, and `fetch`'s own error for a network failure. Of the
+   * errors this call throws, only no key or several keys matching the token
+   * are about the token.
+   */
+  private readonly key: JWTVerifyGetKey = async (header, token) => {
+    try {
+      return await this.jwks(header, token);
+    } catch (error) {
+      if (
+        error instanceof errors.JWKSNoMatchingKey ||
+        error instanceof errors.JWKSMultipleMatchingKeys
+      )
+        throw error;
+      throw new KeySetUnavailable();
+    }
+  };
 }
