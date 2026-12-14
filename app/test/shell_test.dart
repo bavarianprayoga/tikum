@@ -73,6 +73,20 @@ void main() {
     expect(_dotScale(tester, 'Sessions'), 0);
   });
 
+  // A screen reader hears the dots too, as a chat row says "3 unread".
+  testWidgets('a screen reader hears the bell and tab dots', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpTikumApp(tester);
+
+    String valueOf(String label) =>
+        tester.getSemantics(find.bySemanticsLabel(label)).value;
+    expect(valueOf('Notifications'), 'unread');
+    expect(valueOf('Home'), 'unread notifications');
+    expect(valueOf('Social'), 'new messages');
+    expect(valueOf('Discover'), isEmpty);
+    semantics.dispose();
+  });
+
   testWidgets('the Social dot goes once nothing waits', (tester) async {
     Widget bar(bool social) => MaterialApp(
       theme: tikumTheme(),
@@ -91,6 +105,10 @@ void main() {
     await tester.pumpWidget(bar(false));
     await tester.pumpAndSettle();
     expect(_dotScale(tester, 'Social'), 0);
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(tester.getSemantics(find.bySemanticsLabel('Social')).value, isEmpty);
+    semantics.dispose();
   });
 
   testWidgets('tapping the Create tab opens the create entry sheet', (

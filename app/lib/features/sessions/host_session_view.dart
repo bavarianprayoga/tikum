@@ -241,7 +241,10 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
       context.push('/session/${s.id}/$page');
     }
 
-    if (_isAttendanceOpen(s)) {
+    // An open session at its start is about to be auto-cancelled, so only
+    // a confirmed or finished one has attendance (as the API's
+    // `Session.attendanceWindowOpen`).
+    if (s.isAttendanceOpen) {
       return TikumNavCard(
         icon: TikumIcons.check,
         title: 'Mark attendance',
@@ -294,14 +297,6 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     );
   }
 }
-
-/// A confirmed or finished session, from the start until 48 hours after the
-/// end, as the API allows (`Session.attendanceWindowOpen`). An open session at
-/// its start is about to be auto-cancelled.
-bool _isAttendanceOpen(Session s) =>
-    (s.status == 'confirmed' || s.status == 'finished') &&
-    !s.now.isBefore(s.startTime) &&
-    !s.now.isAfter(s.endTime.add(const Duration(hours: 48)));
 
 /// After the confirmation deadline, not started, and fewer people (joined +
 /// reserved) than the minimum: the host must cancel or reschedule (9e).

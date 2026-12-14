@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/clock.dart' show tikumNow;
 import '../../core/format.dart';
 import '../../core/models/models.dart'
     show NotificationsTab, Session, TikumNotification;
@@ -20,6 +21,24 @@ import '../users/user_widgets.dart';
 
 const List<String> _tabs = ['sessions', 'friends', 'system'];
 const List<String> _tabLabels = ['Sessions', 'Friends', 'System'];
+
+/// Where a tapped notification about a session opens at [now]; null
+/// without a session. The only reminder sent at or after the end is the
+/// host's attendance reminder (jobs.md § session-reminder): it opens Mark
+/// attendance while that's open, and later (or once the session was
+/// cancelled) the session, as the host page then offers nothing to mark
+/// and the API refuses `409 ATTENDANCE_WINDOW_CLOSED`.
+String? notificationSessionLocation(TikumNotification n, DateTime now) {
+  final session = n.session;
+  if (session == null) return null;
+  final attendance =
+      n.type == 'session_reminder' &&
+      !n.sentAt.isBefore(session.endTime) &&
+      session.isAttendanceOpenAt(now);
+  return attendance
+      ? '/session/${session.id}/attendance'
+      : '/session/${session.id}';
+}
 
 /// Notifications (Figma 3a Sessions, 3b / 3d Friends and System): unread
 /// badges per tab, "Needs your action" cards, New / Earlier groups. Opening
@@ -174,17 +193,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   void _openNotification(TikumNotification n) {
     _markRead(n.id, n.isRead);
-    final session = n.session;
-    if (session != null) {
-      // The only reminder sent at or after the end is the host's
-      // attendance reminder (jobs.md § session-reminder).
-      final attendance =
-          n.type == 'session_reminder' && !n.sentAt.isBefore(session.endTime);
-      context.push(
-        attendance
-            ? '/session/${session.id}/attendance'
-            : '/session/${session.id}',
-      );
+    final location = notificationSessionLocation(n, tikumNow());
+    if (location != null) {
+      context.push(location);
       return;
     }
     final actor = n.actor;

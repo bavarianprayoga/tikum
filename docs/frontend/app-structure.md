@@ -180,7 +180,7 @@ The banner of a replaced session says what changed, e.g. "Dimas changed the venu
 - **Requests** (Request sessions): Approve and Reject until the confirmation deadline ("Approve before Sat 22 Nov, 09:00"), each with the requester's attendance record. Requests still pending at the deadline expire: from then on, Approve is off and the list says "Requests expired at the deadline". A join request under "Needs your action" in Notifications follows the same rule.
 - **Invite friends**, with the invite link. The link follows the privacy: on Open sessions it joins, on Request sessions it sends a request ("People who open it still need your approval"), and Friend only sessions have no link.
 - **Reserved spots** are listed under Joined ("1 reserved spot") and changed in Edit session.
-- **Mark attendance** on a confirmed or finished session, from the start until 48 hours after the end: the joined participants A–Z with Check all, all checked as came by default, so the host unchecks the no-shows. The reminder at the end opens it ([jobs.md § session-reminder](../backend/jobs.md#session-reminder)).
+- **Mark attendance** on a confirmed or finished session, from the start until 48 hours after the end: the joined participants A–Z with Check all, all checked as came by default, so the host unchecks the no-shows. The reminder at the end opens it while that window lasts, and the session page once it has closed or the session was cancelled ([jobs.md § session-reminder](../backend/jobs.md#session-reminder)).
 
 Data: [participation.md](../backend/api/participation.md).
 
