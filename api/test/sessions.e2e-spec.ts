@@ -2638,5 +2638,37 @@ describe('Sessions (e2e)', () => {
       expect(html).not.toContain('GOR Bintaro');
       expect(html).toContain('Someone shared a Tikum session with you');
     });
+
+    it('names no session Tikum removed or whose host deleted their account', async () => {
+      const host = await onboarded();
+      for (const reason of ['removed', 'account_deleted']) {
+        const session = await create(host);
+        await db
+          .updateTable('sessions')
+          .set({ status: 'cancelled', cancel_reason: reason })
+          .where('id', '=', session.id)
+          .execute();
+
+        const html = await page(session.id);
+
+        expect(html).not.toContain('og:');
+        expect(html).not.toContain('Badminton Doubles');
+        expect(html).not.toContain('GOR Bintaro');
+      }
+    });
+
+    it('still names a session its host cancelled', async () => {
+      const host = await onboarded();
+      const session = await create(host);
+      await db
+        .updateTable('sessions')
+        .set({ status: 'cancelled', cancel_reason: 'Rain' })
+        .where('id', '=', session.id)
+        .execute();
+
+      expect(await page(session.id)).toContain(
+        '<meta property="og:title" content="Badminton Doubles">',
+      );
+    });
   });
 });
