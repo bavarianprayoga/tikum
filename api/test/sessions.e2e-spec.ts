@@ -2744,6 +2744,32 @@ describe('Sessions (e2e)', () => {
       }
     });
 
+    // DELETE /me cancels only the upcoming sessions it hosts.
+    it('names no past session whose host deleted their account', async () => {
+      const host = await onboarded();
+      const session = await create(host);
+      await db
+        .updateTable('sessions')
+        .set({
+          status: 'finished',
+          start_time: sql<Date>`now() - interval '3 hours'`,
+          end_time: sql<Date>`now() - interval '1 hour'`,
+        })
+        .where('id', '=', session.id)
+        .execute();
+      await db
+        .updateTable('profiles')
+        .set({ name: 'Deleted user', deleted_at: new Date() })
+        .where('id', '=', host.id)
+        .execute();
+
+      const html = await page(session.id);
+
+      expect(html).not.toContain('og:');
+      expect(html).not.toContain('Badminton Doubles');
+      expect(html).not.toContain('GOR Bintaro');
+    });
+
     it('still names a session its host cancelled', async () => {
       const host = await onboarded();
       const session = await create(host);
