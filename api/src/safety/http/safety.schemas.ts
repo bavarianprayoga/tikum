@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
@@ -9,16 +10,16 @@ import { blockSchema } from './safety.presenter.js';
 // docs/backend/api/social.md. Request schemas are strict
 // (conventions.md § Requests).
 
-export const blockedUserIdParamSchema = z.uuid();
+export const blockedUserIdParamSchema = uuidSchema;
 
 /** `GET /blocks`. */
 export const listBlocksQuerySchema = z.strictObject({
-  cursor: cursorSchema(z.tuple([z.iso.datetime(), z.uuid()])).optional(),
+  cursor: cursorSchema(z.tuple([z.iso.datetime(), uuidSchema])).optional(),
   limit: limitSchema,
 });
 
 /** `POST /blocks`. */
-export const blockUserSchema = z.strictObject({ user_id: z.uuid() });
+export const blockUserSchema = z.strictObject({ user_id: uuidSchema });
 
 const TARGETS = ['message_id', 'session_id', 'user_id'] as const;
 
@@ -29,9 +30,9 @@ const TARGETS = ['message_id', 'session_id', 'user_id'] as const;
  */
 export const createReportSchema = z
   .strictObject({
-    message_id: z.uuid().optional(),
-    session_id: z.uuid().optional(),
-    user_id: z.uuid().optional(),
+    message_id: uuidSchema.optional(),
+    session_id: uuidSchema.optional(),
+    user_id: uuidSchema.optional(),
     reason: z.string(),
     details: z.string().trim().min(1).max(500).optional(),
     hide_session: z.boolean().default(false),

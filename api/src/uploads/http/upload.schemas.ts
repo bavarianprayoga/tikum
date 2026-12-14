@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema, uuidV4Schema } from '../../common/validation.js';
 import { timestampSchema } from '../../common/time.js';
 
 const imageContentType = z.enum(['image/jpeg', 'image/png', 'image/webp']);
@@ -12,14 +13,14 @@ export const createUploadSchema = z.discriminatedUnion('purpose', [
   z.strictObject({
     purpose: z.literal('session_cover'),
     content_type: imageContentType,
-    session_id: z.uuid(),
+    session_id: uuidSchema,
   }),
   z.strictObject({
     purpose: z.literal('chat_media'),
     content_type: z.enum([...imageContentType.options, 'video/mp4']),
-    chat_room_id: z.uuid(),
+    chat_room_id: uuidSchema,
     // The client id of the message being composed, a UUID v4 as its `id`.
-    message_id: z.uuidv4(),
+    message_id: uuidV4Schema,
   }),
 ]);
 

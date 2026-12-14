@@ -802,7 +802,7 @@
                       "type": "integer",
                       "minimum": 0,
                       "exclusiveMinimum": true,
-                      "maximum": 9007199254740991
+                      "maximum": 2147483647
                     }
                   }
                 },
@@ -909,7 +909,7 @@
                       "type": "integer",
                       "minimum": 0,
                       "exclusiveMinimum": true,
-                      "maximum": 9007199254740991
+                      "maximum": 2147483647
                     }
                   }
                 },
@@ -1808,6 +1808,7 @@
                 "type": "object",
                 "properties": {
                   "attendance": {
+                    "minItems": 1,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -2029,7 +2030,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "exclusiveMinimum": true,
-                    "maximum": 9007199254740991
+                    "maximum": 2147483647
                   },
                   "custom_category": {
                     "nullable": true,
@@ -2102,7 +2103,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "exclusiveMinimum": true,
-                    "maximum": 9007199254740991
+                    "maximum": 2147483647
                   },
                   "fee_type": {
                     "nullable": true,
@@ -2116,7 +2117,7 @@
                   "fee_amount": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 9007199254740991
+                    "maximum": 2147483647
                   },
                   "min_participants": {
                     "nullable": true,
@@ -2476,7 +2477,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "exclusiveMinimum": true,
-                    "maximum": 9007199254740991
+                    "maximum": 2147483647
                   },
                   "custom_category": {
                     "nullable": true,
@@ -2549,7 +2550,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "exclusiveMinimum": true,
-                    "maximum": 9007199254740991
+                    "maximum": 2147483647
                   },
                   "fee_type": {
                     "nullable": true,
@@ -2563,7 +2564,7 @@
                   "fee_amount": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 9007199254740991
+                    "maximum": 2147483647
                   },
                   "min_participants": {
                     "nullable": true,
@@ -2737,7 +2738,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "exclusiveMinimum": true,
-                    "maximum": 9007199254740991
+                    "maximum": 2147483647
                   },
                   "custom_category": {
                     "nullable": true,
@@ -2810,7 +2811,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "exclusiveMinimum": true,
-                    "maximum": 9007199254740991
+                    "maximum": 2147483647
                   },
                   "fee_type": {
                     "nullable": true,
@@ -2824,7 +2825,7 @@
                   "fee_amount": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 9007199254740991
+                    "maximum": 2147483647
                   },
                   "min_participants": {
                     "nullable": true,
@@ -4947,13 +4948,13 @@
                           "type": "integer",
                           "minimum": 0,
                           "exclusiveMinimum": true,
-                          "maximum": 9007199254740991
+                          "maximum": 2147483647
                         },
                         "height": {
                           "type": "integer",
                           "minimum": 0,
                           "exclusiveMinimum": true,
-                          "maximum": 9007199254740991
+                          "maximum": 2147483647
                         }
                       },
                       "required": [

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema } from '../../common/validation.js';
 import {
   areaSchema,
   districtSchema,
@@ -33,7 +34,7 @@ export const nearbyAreasQuerySchema = z.strictObject({
 export const autocompleteQuerySchema = z
   .strictObject({
     q: z.string().trim().min(3),
-    session_token: z.uuid(),
+    session_token: uuidSchema,
     lat: lat.optional(),
     lng: lng.optional(),
   })
@@ -51,7 +52,7 @@ export const placeIdParamSchema = z
   .regex(/^[A-Za-z0-9_-]{1,512}$/, 'place_id is not a Google place id');
 
 export const placeQuerySchema = z.strictObject({
-  session_token: z.uuid().optional(),
+  session_token: uuidSchema.optional(),
 });
 
 export const reverseGeocodeQuerySchema = z.strictObject({ lat, lng });

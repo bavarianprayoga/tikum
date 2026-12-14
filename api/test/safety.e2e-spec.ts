@@ -436,10 +436,12 @@ describe('Blocks and reports (e2e)', () => {
 
     it('refuses the caller, unknown and deleted users, and bad bodies', async () => {
       const caller = await onboarded();
-      await as(caller)
-        .post('/v1/blocks', { user_id: caller.id })
-        .expect(400)
-        .expect(code('VALIDATION_FAILED'));
+      // UUIDs are case-insensitive: the API lowercases them.
+      for (const id of [caller.id, caller.id.toUpperCase()])
+        await as(caller)
+          .post('/v1/blocks', { user_id: id })
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
       const deleted = await onboarded();
       await softDelete(deleted);
       for (const id of [randomUUID(), deleted.id])
@@ -679,13 +681,15 @@ describe('Blocks and reports (e2e)', () => {
           .post('/v1/reports', { user_id: id, reason: 'something_else' })
           .expect(404)
           .expect(code('NOT_FOUND'));
-      const { body } = await as(caller)
-        .post('/v1/reports', { user_id: caller.id, reason: 'something_else' })
-        .expect(400)
-        .expect(code('VALIDATION_FAILED'));
-      expect(body.issues).toEqual([
-        expect.objectContaining({ path: ['user_id'] }),
-      ]);
+      for (const id of [caller.id, caller.id.toUpperCase()]) {
+        const { body } = await as(caller)
+          .post('/v1/reports', { user_id: id, reason: 'something_else' })
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        expect(body.issues).toEqual([
+          expect.objectContaining({ path: ['user_id'] }),
+        ]);
+      }
     });
 
     it('with block_user, blocks the user too, also on a repeat report', async () => {

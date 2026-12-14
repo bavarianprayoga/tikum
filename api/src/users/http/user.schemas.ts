@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
@@ -17,13 +18,13 @@ export const userQueryTextSchema = z
   .transform((q) => q.replace(/^@/, ''))
   .pipe(z.string().min(2));
 
-export const userIdParamSchema = z.uuid();
+export const userIdParamSchema = uuidSchema;
 
 /** `GET /users`. */
 export const searchUsersQuerySchema = z.strictObject({
   q: userQueryTextSchema,
   cursor: cursorSchema(
-    z.tuple([z.union([z.literal(0), z.literal(1)]), z.string(), z.uuid()]),
+    z.tuple([z.union([z.literal(0), z.literal(1)]), z.string(), uuidSchema]),
   ).optional(),
   limit: limitSchema,
 });
@@ -38,7 +39,7 @@ export const userFriendsQuerySchema = z.strictObject({
     z.tuple([
       z.union([z.literal(0), z.literal(1), z.literal(2)]),
       z.string(),
-      z.uuid(),
+      uuidSchema,
     ]),
   ).optional(),
   limit: limitSchema,
@@ -50,7 +51,7 @@ export const userFriendsResponseSchema = searchUsersResponseSchema;
 /** `GET /users/{id}/sessions`. */
 export const userSessionsQuerySchema = z.strictObject({
   role: z.enum(['attended', 'hosted']),
-  cursor: cursorSchema(z.tuple([z.iso.datetime(), z.uuid()])).optional(),
+  cursor: cursorSchema(z.tuple([z.iso.datetime(), uuidSchema])).optional(),
   limit: limitSchema,
 });
 

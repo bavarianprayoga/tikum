@@ -152,6 +152,7 @@ Fungsi 11: the host records attendance. Partial: only the listed participants ch
 | `status` is `confirmed` or `finished` and `start_time ≤ now ≤ end_time + 48 h`, so a wrong mark can be fixed without attendance changing long after the session | `409 ATTENDANCE_WINDOW_CLOSED` |
 | Each `user_id` has a `joined` participation and isn't the host | `400 VALIDATION_FAILED` (issue per entry) |
 | `attended` is `true`, `false` or `null` (clears the mark) | `400 VALIDATION_FAILED` |
+| `attendance` has at least one entry | `400 VALIDATION_FAILED` (`too_small` on `attendance`) |
 
 The window includes both instants: `start_time` itself and `end_time + 48 h` itself. Entry issues have the path `["attendance", index, "user_id"]` and code `custom`; one bad entry saves nothing.
 

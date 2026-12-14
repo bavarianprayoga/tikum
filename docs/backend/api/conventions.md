@@ -66,6 +66,7 @@ Spec: [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) (bearer tokens), [Supab
 ## Identifiers
 
 - `uuid` v4 strings for every table except `categories` and `areas`, which use integer ids.
+- Requests may send UUIDs (path, query and body) in any letter case. The API lowercases them before use, and responses always return them lowercase.
 - `POST /chats/{id}/messages` takes a client-generated message id (see [Idempotency](#idempotency-and-retries)). No other endpoint accepts client ids.
 
 ## Time
@@ -82,6 +83,7 @@ Spec: [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339), [IANA time zone databa
 ## Money and numbers
 
 - Money is an integer number of rupiah (`fee_amount: 500000`). No decimals, no currency field. Formatting (`Rp500k`) is the app's job.
+- Integers in requests are 32-bit: the columns that store them (`categories.id`, `areas.id`, `fee_amount`, attachment `width` and `height`) are `integer`. A value above 2,147,483,647 is a `too_big` issue (`400 VALIDATION_FAILED`).
 - Tikum handles no payment. It shows the fee, and the host collects it outside the app, which keeps payment providers, refunds and payouts out of v1. A host who asks for more than the listed fee can be reported (`asked_for_more_than_listed_fee`, [social.md § POST /reports](social.md#post-reports)).
 - Per-person shares of a `split_total` fee are rounded up to the next rupiah, so the shares never add up to less than the total.
 - Distances are kilometres as a number with one decimal place (`distance_km: 3.2`), straight-line (PostGIS geography distance).

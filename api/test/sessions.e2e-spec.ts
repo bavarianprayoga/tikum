@@ -434,6 +434,16 @@ describe('Sessions (e2e)', () => {
         .expect(({ body }) =>
           expect(body.issues[0].code).toBe('unrecognized_keys'),
         );
+
+      // `fee_amount` is an `integer` column: a larger value would fail the insert.
+      await as(host)
+        .post('/v1/sessions', body({ fee_amount: 2 ** 31 }))
+        .expect(400)
+        .expect(({ body }) =>
+          expect(body.issues).toEqual([
+            expect.objectContaining({ path: ['fee_amount'], code: 'too_big' }),
+          ]),
+        );
     });
 
     it('answers 400 AREA_NOT_NEAR_PIN for an area outside the 6 nearest, after the other rules', async () => {
@@ -2427,6 +2437,16 @@ describe('Sessions (e2e)', () => {
         await record([{ user_id: guest.id, attended: 'yes' as never }]).expect(
           400,
         );
+        await record([])
+          .expect(400)
+          .expect(({ body }) =>
+            expect(body.issues).toEqual([
+              expect.objectContaining({
+                path: ['attendance'],
+                code: 'too_small',
+              }),
+            ]),
+          );
 
         await timed(47 * HOUR, 'finished');
         await record([{ user_id: guest.id, attended: null }])

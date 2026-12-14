@@ -3,6 +3,7 @@ import { Controller, Get, Header, Param, Req, Res } from '@nestjs/common';
 import { ApiOkResponse, ApiProduces } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { uuidSchema } from './common/validation.js';
 import { AppService } from './app.service.js';
 import { Public } from './auth/auth.decorators.js';
 import { CATEGORY_IMAGES, renderInvitePage } from './invite-page.js';
@@ -54,7 +55,7 @@ export class AppController {
   @ApiProduces('text/html')
   @ApiOkResponse({ standardSchema: z.string() })
   async invitePage(
-    @Param('id', { schema: z.uuid() }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Req() request: Request,
   ): Promise<string> {
     const origin = requestOrigin(request);

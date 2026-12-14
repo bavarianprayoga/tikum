@@ -13,7 +13,7 @@
 import { NestFactory } from '@nestjs/core';
 import { Kysely } from 'kysely';
 import { PgBoss } from 'pg-boss';
-import { z } from 'zod';
+import { uuidSchema } from './common/validation.js';
 import { AppModule } from './app.module.js';
 import { NotificationsService } from './notifications/notifications.service.js';
 import { targetOf } from './safety/data/report.repository.js';
@@ -169,7 +169,7 @@ async function showReport(app: App, id: string): Promise<number> {
 }
 
 async function reviewReport(app: App, args: string[]): Promise<number> {
-  const id = z.uuid().safeParse(args[0]);
+  const id = uuidSchema.safeParse(args[0]);
   const decision = parseDecision(args.slice(1));
   if (!id.success || !decision) {
     console.error(USAGE);
@@ -206,14 +206,14 @@ async function run(app: App, [command, ...args]: string[]): Promise<number> {
       if (args.length !== 0) break;
       return listReports(app);
     case 'show-report': {
-      const id = z.uuid().safeParse(args[0]);
+      const id = uuidSchema.safeParse(args[0]);
       if (args.length !== 1 || !id.success) break;
       return showReport(app, id.data);
     }
     case 'review-report':
       return reviewReport(app, args);
     case 'unsuspend-user': {
-      const id = z.uuid().safeParse(args[0]);
+      const id = uuidSchema.safeParse(args[0]);
       if (args.length !== 1 || !id.success) break;
       const done = await app.get(UsersService).unsuspend(id.data);
       console.log(done ? 'unsuspended' : 'not_suspended');

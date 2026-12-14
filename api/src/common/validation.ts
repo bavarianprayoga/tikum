@@ -1,5 +1,5 @@
 import { StandardSchemaValidationPipe } from '@nestjs/common';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { ValidationFailed } from './domain-error.js';
 
 /**
@@ -11,3 +11,14 @@ export const validationPipe = new StandardSchemaValidationPipe({
   exceptionFactory: (issues) =>
     new ValidationFailed(issues as readonly z.core.$ZodIssue[]),
 });
+
+/**
+ * A UUID in a request, in any letter case, lowercased: Postgres returns ids
+ * lowercase, and the API compares ids as strings (self checks, lock keys,
+ * Storage paths). Every request schema takes UUIDs through this
+ * (docs/backend/api/conventions.md § Identifiers).
+ */
+export const uuidSchema = z.uuid().toLowerCase();
+
+/** A client-generated UUID v4 (a message id), lowercased as `uuidSchema`. */
+export const uuidV4Schema = z.uuidv4().toLowerCase();

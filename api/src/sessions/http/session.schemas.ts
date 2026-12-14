@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
@@ -15,7 +16,8 @@ import { sessionSchema } from './session.presenter.js';
 // (types, lengths, enum values). Required fields, cross-field and clock rules
 // depend on the status and, for PATCH, on the stored session, so the domain
 // checks them (`Session`). Strings are trimmed before validation
-// (conventions.md § Requests).
+// (conventions.md § Requests). Integers stored in `integer` columns are
+// int32, so a larger value fails here instead of in the insert.
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 /** An RFC 3339 instant with any offset, normalised to UTC (conventions.md § Time). */
@@ -28,7 +30,7 @@ const participants = z.int().min(2).max(100);
 const sessionFields = {
   name: text(80).nullable().optional(),
   description: text(2000).nullable().optional(),
-  category_id: z.int().positive().nullable().optional(),
+  category_id: z.int32().positive().nullable().optional(),
   custom_category: text(30).nullable().optional(),
   start_time: instant.nullable().optional(),
   end_time: instant.nullable().optional(),
@@ -44,10 +46,10 @@ const sessionFields = {
     .nullable()
     .optional(),
   location_note: text(200).nullable().optional(),
-  area_id: z.int().positive().nullable().optional(),
+  area_id: z.int32().positive().nullable().optional(),
   fee_type: z.enum(['free', 'per_person', 'split_total']).nullable().optional(),
   // Not nullable: the columns have defaults (0, 0, false) and no "empty" state.
-  fee_amount: z.int().min(0).optional(),
+  fee_amount: z.int32().min(0).optional(),
   min_participants: participants.nullable().optional(),
   max_participants: participants.nullable().optional(),
   reserved_slots: z.int().min(0).max(99).optional(),
@@ -78,7 +80,7 @@ export const cancelSessionSchema = z.strictObject({
   reason: text(300),
 });
 
-export const sessionIdParamSchema = z.uuid();
+export const sessionIdParamSchema = uuidSchema;
 
 const origin = {
   lat: lat.optional(),
@@ -100,15 +102,19 @@ export const getSessionQuerySchema = z
 export const mySessionsQuerySchema = z
   .strictObject({
     scope: z.enum(['upcoming', 'past', 'drafts']).default('upcoming'),
-    cursor: cursorSchema(z.tuple([z.iso.datetime(), z.uuid()])).optional(),
+    cursor: cursorSchema(z.tuple([z.iso.datetime(), uuidSchema])).optional(),
     limit: limitSchema,
     ...origin,
   })
   .refine(bothOrNeither, bothOrNeitherError);
 
-/** A whole number in a query string, at least `min`. */
+/** A whole number in a query string, at least `min`; int32, as the `integer` columns it's compared with. */
 const integerParam = (min: number) =>
-  z.string().trim().min(1).pipe(z.coerce.number<string>().int().min(min));
+  z
+    .string()
+    .trim()
+    .min(1)
+    .pipe(z.coerce.number<string>().pipe(z.int32().min(min)));
 /** A repeatable query parameter (`?category_id=1&category_id=3`), read as a list either way. */
 const repeatable = <T extends z.ZodType<unknown, string>>(item: T) =>
   z.union([z.array(item).min(1), item.transform((value) => [value])]);

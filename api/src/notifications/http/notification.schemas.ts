@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
@@ -19,11 +20,11 @@ export const listNotificationsQuerySchema = z.strictObject({
     .enum(['true', 'false'])
     .transform((value) => value === 'true')
     .optional(),
-  cursor: cursorSchema(z.tuple([z.iso.datetime(), z.uuid()])).optional(),
+  cursor: cursorSchema(z.tuple([z.iso.datetime(), uuidSchema])).optional(),
   limit: limitSchema,
 });
 
-export const notificationIdParamSchema = z.uuid();
+export const notificationIdParamSchema = uuidSchema;
 
 /** `PATCH /notifications/{id}`. */
 export const updateNotificationSchema = z.strictObject({

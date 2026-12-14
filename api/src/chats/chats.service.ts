@@ -329,7 +329,10 @@ export class ChatsService implements OnApplicationBootstrap {
     await this.uploads.checkChatMedia(
       roomId,
       message.id,
-      fields.attachments.map((a) => a.filePath),
+      fields.attachments.map((a) => ({
+        path: a.filePath,
+        mediaType: a.mediaType,
+      })),
       fields.attachments.flatMap((a) =>
         a.thumbnailPath === null ? [] : [a.thumbnailPath],
       ),
