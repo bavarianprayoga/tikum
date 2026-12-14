@@ -901,7 +901,8 @@ const List<(String, TikumIcons, String, String?)> pushNotificationRows = [
     'session_updates',
     TikumIcons.ticket,
     'Session updates',
-    'Approvals, changes, price changes, cancellations',
+    'Join requests and answers, changes, price changes, cancellations, low '
+        'sign-ups',
   ),
   (
     'reminders',

@@ -1479,7 +1479,9 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           TikumSettingsRow(
             icon: TikumIcons.bell,
             label: 'Session updates',
-            description: 'Approvals, changes, price changes, cancellations',
+            description:
+                'Join requests and answers, changes, price changes, '
+                'cancellations, low sign-ups',
             trailing: TikumSettingsTrailing.toggle,
             toggleValue: _pushSessionUpdates,
             onChanged: (value) => setState(() => _pushSessionUpdates = value),
