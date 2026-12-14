@@ -251,6 +251,15 @@ describe('Account (e2e)', () => {
           .execute();
       await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
     }
+    const rooms = db
+      .selectFrom('chat_rooms')
+      .select('id')
+      .where('created_by', 'in', ids);
+    await db
+      .deleteFrom('messages')
+      .where('chat_room_id', 'in', rooms)
+      .execute();
+    await db.deleteFrom('chat_rooms').where('created_by', 'in', ids).execute();
     await db
       .deleteFrom('friendships')
       .where((eb) =>
@@ -921,6 +930,142 @@ describe('Account (e2e)', () => {
           .where('id', '=', caller.id)
           .executeTakeFirstOrThrow();
         expect(profile.name).toBe('Deleted user');
+      },
+    );
+  });
+
+  describe('requests to a user whose DELETE /me commits while they wait', () => {
+    const befriend = (a: TestUser, b: TestUser) =>
+      db
+        .insertInto('friendships')
+        .values({
+          requester_id: a.id,
+          addressee_id: b.id,
+          status: 'accepted',
+        })
+        .execute();
+
+    it.each<
+      [
+        string,
+        (caller: TestUser, target: TestUser) => Promise<() => request.Test>,
+        number,
+      ]
+    >([
+      [
+        'POST /friends',
+        async (caller, target) => () =>
+          as(caller).post('/v1/friends', { user_id: target.id }),
+        404,
+      ],
+      [
+        'POST /blocks',
+        async (caller, target) => () =>
+          as(caller).post('/v1/blocks', { user_id: target.id }),
+        404,
+      ],
+      [
+        'POST /chats (direct)',
+        async (caller, target) => () =>
+          as(caller).post('/v1/chats', { type: 'direct', user_id: target.id }),
+        404,
+      ],
+      [
+        'POST /chats (group)',
+        async (caller, target) => {
+          await befriend(caller, target);
+          return () =>
+            as(caller).post('/v1/chats', {
+              type: 'group',
+              name: 'Crew',
+              member_ids: [target.id],
+            });
+        },
+        403,
+      ],
+      [
+        'POST /chats/{id}/members',
+        async (caller, target) => {
+          const friend = await onboarded();
+          await befriend(caller, friend);
+          await befriend(caller, target);
+          const { body } = await as(caller)
+            .post('/v1/chats', {
+              type: 'group',
+              name: 'Crew',
+              member_ids: [friend.id],
+            })
+            .expect(201);
+          return () =>
+            as(caller).post(`/v1/chats/${body.id}/members`, {
+              user_ids: [target.id],
+            });
+        },
+        403,
+      ],
+      [
+        'POST /sessions/{id}/invitations',
+        async (caller, target) => {
+          await befriend(caller, target);
+          const id = await publish(caller);
+          return () =>
+            as(caller).post(`/v1/sessions/${id}/invitations`, {
+              user_ids: [target.id],
+            });
+        },
+        403,
+      ],
+    ])(
+      'answers %s as after the deletion and leaves nothing for the user',
+      async (_route, prepare, expected) => {
+        const caller = await onboarded();
+        const target = await onboarded();
+        const send = await prepare(caller, target);
+        // As DELETE /me does: anonymise the locked row, drop the friendships.
+        const { status, body } = await behindProfileLock(
+          target.id,
+          send,
+          async (trx) => {
+            await trx
+              .deleteFrom('friendships')
+              .where((eb) =>
+                eb.or([
+                  eb('requester_id', '=', target.id),
+                  eb('addressee_id', '=', target.id),
+                ]),
+              )
+              .execute();
+            await trx
+              .updateTable('profiles')
+              .set({ name: 'Deleted user', deleted_at: new Date() })
+              .where('id', '=', target.id)
+              .execute();
+          },
+        );
+        expect(status).toBe(expected);
+        if (expected === 403)
+          expect(body).toMatchObject({
+            code: 'NOT_FRIENDS',
+            user_ids: [target.id],
+          });
+        const left = await Promise.all(
+          (
+            [
+              ['friendships', 'addressee_id'],
+              ['blocks', 'blocked_id'],
+              ['chat_members', 'user_id'],
+              ['invitations', 'user_id'],
+            ] as const
+          ).map(([table, column]) =>
+            db
+              .selectFrom(table)
+              .select(sql<number>`count(*)::int`.as('n'))
+              .where(column, '=', target.id)
+              .executeTakeFirstOrThrow()
+              .then((r) => r.n),
+          ),
+        );
+        expect(left).toEqual([0, 0, 0, 0]);
       },
     );
   });

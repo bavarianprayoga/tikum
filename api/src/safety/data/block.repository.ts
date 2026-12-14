@@ -11,13 +11,19 @@ import type { Block } from '../domain/block.js';
  */
 @Injectable()
 export class BlockRepository {
-  /** Whether the user has a live profile: the one rule for who can be blocked. */
+  /**
+   * Whether the user has a live profile: the one rule for who can be
+   * blocked. Locked `FOR KEY SHARE`, so a check that waited for a
+   * concurrent `DELETE /me` reads `deleted_at` again after it, and no block
+   * outlives the deletion that removed the user's blocks.
+   */
   async isBlockable(db: Executor, userId: string): Promise<boolean> {
     const row = await db
       .selectFrom('profiles')
       .select('id')
       .where('id', '=', userId)
       .where('deleted_at', 'is', null)
+      .forKeyShare()
       .executeTakeFirst();
     return row !== undefined;
   }
