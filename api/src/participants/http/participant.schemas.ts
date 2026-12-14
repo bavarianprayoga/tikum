@@ -24,14 +24,16 @@ export const decideRequestSchema = z.strictObject({
   status: z.enum(['joined', 'rejected']),
 });
 
-/** `PUT /sessions/{id}/attendance`: `null` clears a mark. */
+/** `PUT /sessions/{id}/attendance`: at least one entry; `null` clears a mark. */
 export const recordAttendanceSchema = z.strictObject({
-  attendance: z.array(
-    z.strictObject({
-      user_id: z.uuid(),
-      attended: z.boolean().nullable(),
-    }),
-  ),
+  attendance: z
+    .array(
+      z.strictObject({
+        user_id: z.uuid(),
+        attended: z.boolean().nullable(),
+      }),
+    )
+    .min(1),
 });
 
 /** `POST /sessions/{id}/invitations`: 1–20 distinct users. */

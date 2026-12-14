@@ -2360,6 +2360,16 @@ describe('Sessions (e2e)', () => {
         await record([{ user_id: guest.id, attended: 'yes' as never }]).expect(
           400,
         );
+        await record([])
+          .expect(400)
+          .expect(({ body }) =>
+            expect(body.issues).toEqual([
+              expect.objectContaining({
+                path: ['attendance'],
+                code: 'too_small',
+              }),
+            ]),
+          );
 
         await timed(47 * HOUR, 'finished');
         await record([{ user_id: guest.id, attended: null }])
