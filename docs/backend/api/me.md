@@ -267,7 +267,7 @@ The Sessions tab: one list grouped by date, with past dates above and upcoming b
 | `past` | The same set with `start_time <` start of today. Includes `cancelled`, `rescheduled` and `finished` sessions the caller was in when it happened. | `start_time` descending |
 | `drafts` | The caller's drafts. A draft whose `start_time` has passed is returned with `start_time`, `end_time` and `confirmation_deadline` set to `null`. | `updated_at` descending |
 
-Participations with status `left`, `rejected` or `expired` are excluded, and so are sessions hidden by a block ([sessions.md § Visibility](sessions.md#visibility)). Ties in the sort key are ordered by `id`, which the cursor carries with the key (microsecond precision), so pages never skip or repeat a session.
+Participations with status `left`, `rejected` or `expired` are excluded. A block with the host doesn't hide a session the caller has joined ([sessions.md § Visibility](sessions.md#visibility)), and it ends the caller's `pending` requests to that host ([social.md § POST /blocks](social.md#post-blocks)), so no session here is hidden by a block. Ties in the sort key are ordered by `id`, which the cursor carries with the key (microsecond precision), so pages never skip or repeat a session.
 
 **Responses:** `200 { "items": Session[], "next_cursor": string | null }`.
 

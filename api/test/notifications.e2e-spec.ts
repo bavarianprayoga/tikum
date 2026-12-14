@@ -921,6 +921,45 @@ describe('Notifications (e2e)', () => {
       expect(pushedFor(request)).toEqual([]);
     });
 
+    it('pushes nothing while the actor and the recipient are blocked, checked at delivery', async () => {
+      const recipient = await onboarded();
+      const actor = await onboarded();
+      const token = await device(recipient);
+      // The block commits with the notification, so the app's own worker
+      // can't deliver it before the block either.
+      const id = await db.transaction().execute(async (trx) => {
+        await notifications.notify(
+          trx,
+          { type: 'friend_request', actorId: actor.id },
+          [recipient.id],
+        );
+        await trx
+          .insertInto('blocks')
+          .values({ blocker_id: recipient.id, blocked_id: actor.id })
+          .execute();
+        return trx
+          .selectFrom('notifications')
+          .select('id')
+          .where('user_id', '=', recipient.id)
+          .where('type', '=', 'friend_request')
+          .executeTakeFirstOrThrow()
+          .then((n) => n.id);
+      });
+
+      await notifications.deliver({ notification_id: id });
+      expect(pushedFor(id)).toEqual([]);
+
+      await db
+        .deleteFrom('blocks')
+        .where('blocker_id', '=', recipient.id)
+        .execute();
+      await notifications.deliver({ notification_id: id });
+      // The app's own worker may also deliver it once unblocked.
+      expect(new Set(pushedFor(id).map((m) => m.token))).toEqual(
+        new Set([token]),
+      );
+    });
+
     it('deletes tokens FCM no longer accepts, and throws on a transient error so the job retries', async () => {
       const host = await onboarded();
       const guest = await onboarded();

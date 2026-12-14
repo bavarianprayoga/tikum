@@ -382,6 +382,47 @@ describe('Blocks and reports (e2e)', () => {
       expect(await participation(theirs.id, caller)).toBeNull();
     });
 
+    it('keeps the session visible to a joined participant across a block either way, until they leave', async () => {
+      const host = await onboarded();
+      const blockedByHost = await onboarded();
+      const blockingHost = await onboarded();
+      const outsider = await onboarded();
+      const session = await create(host);
+      for (const user of [blockedByHost, blockingHost])
+        await as(user).post(`/v1/sessions/${session.id}/join`).expect(200);
+      for (const user of [blockedByHost, outsider])
+        await as(host).post('/v1/blocks', { user_id: user.id }).expect(201);
+      await as(blockingHost)
+        .post('/v1/blocks', { user_id: host.id })
+        .expect(201);
+
+      for (const user of [blockedByHost, blockingHost]) {
+        const { body } = await as(user)
+          .get(`/v1/sessions/${session.id}`)
+          .expect(200);
+        expect(body.my_participation_status).toBe('joined');
+        const { body: mine } = await as(user)
+          .get('/v1/me/sessions?scope=upcoming')
+          .expect(200);
+        expect(mine.items.map((s: { id: string }) => s.id)).toContain(
+          session.id,
+        );
+      }
+      // Not joined: the block hides it, and joining stays refused.
+      await as(outsider).get(`/v1/sessions/${session.id}`).expect(404);
+      await as(outsider)
+        .post(`/v1/sessions/${session.id}/join`)
+        .expect(404)
+        .expect(code('NOT_FOUND'));
+
+      const { body: left } = await as(blockedByHost)
+        .post(`/v1/sessions/${session.id}/leave`, { reason: 'Blocked.' })
+        .expect(200);
+      expect(left.my_participation_status).toBe('left');
+      expect(await participation(session.id, blockedByHost)).toBe('left');
+      await as(blockedByHost).get(`/v1/sessions/${session.id}`).expect(404);
+    });
+
     it('lets a blocked user block the blocker back, one block per direction', async () => {
       const a = await onboarded();
       const b = await onboarded();

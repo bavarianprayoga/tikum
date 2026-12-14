@@ -457,9 +457,18 @@ export class SessionsService {
     return { now: new Date(), categories: await this.categories.list(this.db) };
   }
 
-  /** The session as `viewer` sees it; `404 NOT_FOUND` when it doesn't exist or is hidden (sessions.md § Visibility). */
-  async find(db: Executor, viewer: Viewer, id: string): Promise<SessionView> {
-    const view = await this.query.find(db, id, viewer);
+  /**
+   * The session as `viewer` sees it; `404 NOT_FOUND` when it doesn't exist
+   * or is hidden (sessions.md § Visibility). `acrossBlock` as
+   * `SessionQuery.find`.
+   */
+  async find(
+    db: Executor,
+    viewer: Viewer,
+    id: string,
+    acrossBlock = false,
+  ): Promise<SessionView> {
+    const view = await this.query.find(db, id, viewer, acrossBlock);
     if (!view) throw new SessionNotFound();
     return view;
   }

@@ -14,7 +14,7 @@ If either user blocked the other:
 - friend requests between them are refused (`404 NOT_FOUND`),
 - notifications whose actor is the other user are left out of the caller's feed ([notifications.md § GET /notifications](notifications.md#get-notifications)): its items, `unread_counts`, Me's `unread_notification_count`, `PATCH /notifications/{id}` (`404 NOT_FOUND`) and `POST /notifications/read` (which leaves them unread). The rows are kept, so unblocking brings them back.
 
-Existing shared sessions are unaffected: both stay participants, and the session chat stays shared.
+Existing shared sessions are unaffected: both stay participants, the session chat stays shared, and a `joined` participant still sees the session the other one hosts ([sessions.md § Visibility](sessions.md#visibility)). The host's notifications about it are still left out of their feed (above), and aren't pushed ([notifications.md § Delivery](../notifications.md#delivery)).
 
 ## `GET /users`
 
@@ -90,7 +90,7 @@ Added, not in the thesis: the profile's `attended_count` and `hosted_count` open
 | `attended` | Sessions of other hosts that went ahead (`confirmed` or `finished`) where the user's participation has `attended = true`: the sessions `attended_count` counts. |
 | `hosted` | `finished` sessions the user hosts: the sessions `hosted_count` counts. |
 
-Newest first (`start_time` descending, then id). Each session as the caller may see it ([sessions.md § Visibility](sessions.md#visibility)), so one whose host and the caller blocked each other is left out and the list can be shorter than the count. A user the caller blocked lists nothing, like their `hosting_soon`. A `friend_only` session is listed only to its host, the host's friends and the user themself, the audience discovery gives it ([sessions.md § GET /home](sessions.md#get-home)), so it's another way the list can be shorter than the count. `friends_visibility` covers the friends list only. `distance_km` is from the caller's home district: the sessions are past, so there's no `lat`/`lng`.
+Newest first (`start_time` descending, then id). Each session as the caller may see it ([sessions.md § Visibility](sessions.md#visibility)), so one whose host and the caller blocked each other is left out, unless the caller is `joined` in it, and the list can be shorter than the count. A user the caller blocked lists nothing, like their `hosting_soon`. A `friend_only` session is listed only to its host, the host's friends and the user themself, the audience discovery gives it ([sessions.md § GET /home](sessions.md#get-home)), so it's another way the list can be shorter than the count. `friends_visibility` covers the friends list only. `distance_km` is from the caller's home district: the sessions are past, so there's no `lat`/`lng`.
 
 **Responses:** `200 { "items": Session[], "next_cursor": … }` ([Session](objects.md#session)), the shape of [`GET /me/sessions`](me.md#get-mesessions). `400 VALIDATION_FAILED` without a known `role`. `404 NOT_FOUND` as [`GET /users/{id}`](#get-usersid).
 
@@ -174,7 +174,7 @@ A deleted account's blocks are deleted with it, both ways ([me.md § DELETE /me]
 4. Expire `pending` invitations between them: to sessions one of them hosts, for the other.
 5. Reject the blocked user's `pending` requests for the caller's sessions, and withdraw the caller's `pending` requests for the blocked user's sessions (the row is deleted, as [leave](participation.md#post-sessionsidleave) does).
 
-`joined` participations and session chats are unaffected ([§ Blocks apply everywhere](#blocks-apply-everywhere)). Blocking is silent: nobody is notified of the block or of anything it removes. When the caller had already blocked the user, nothing runs and the existing block is returned.
+`joined` participations and session chats are unaffected, and a `joined` participant keeps seeing the session, so they can still leave it ([§ Blocks apply everywhere](#blocks-apply-everywhere), [sessions.md § Visibility](sessions.md#visibility)). Blocking is silent: nobody is notified of the block or of anything it removes. When the caller had already blocked the user, nothing runs and the existing block is returned.
 
 The transaction starts with the pair lock, `pg_advisory_xact_lock` on the sorted pair of user ids ([database.md § chat_rooms](../database.md#chat_rooms)), which [`POST /friends`](#post-friends) also takes. A friend request and a block of the same pair therefore run one after the other, and no friendship is left next to a block.
 
@@ -215,7 +215,7 @@ Reports a message, a session or a user (Fungsi 8). Exactly one target, enforced 
 
 | Target | Visible when |
 | --- | --- |
-| Session | [sessions.md § Visibility](sessions.md#visibility): not someone else's draft, and no block either way with the host. |
+| Session | [sessions.md § Visibility](sessions.md#visibility): not someone else's draft, and no block either way with the host unless the caller is `joined` in it. |
 | User | As on [`GET /users/{id}`](#get-usersid): a profile that isn't deleted and whose user hasn't blocked the caller. A user the caller blocked can be reported. |
 | Message | A `text` message that isn't unsent, in a room where the caller has a `chat_members` row. A system line or an unsent message answers `404` like an invisible one: neither carries content to report. |
 

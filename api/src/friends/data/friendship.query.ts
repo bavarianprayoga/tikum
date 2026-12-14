@@ -4,6 +4,7 @@ import { jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
 import {
   blockedEitherWay,
+  hiddenByBlock,
   isFriend,
   sessionSummary,
 } from '../../sessions/data/session.query.js';
@@ -60,7 +61,7 @@ export class FriendshipQuery {
                 .where('p.status', '=', 'joined'),
             ),
           )
-          .where((w) => w.not(blockedEitherWay('s.host_id', viewerId)))
+          .where((w) => w.not(hiddenByBlock(viewerId)))
           .orderBy('s.start_time')
           .orderBy('s.id')
           .limit(1),

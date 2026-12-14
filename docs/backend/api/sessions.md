@@ -9,9 +9,11 @@ Finding, creating and managing sessions. Thesis: UC-01 (Mencari sesi), UC-04 (Me
 A session is visible to the caller unless:
 
 - it's a `draft` and the caller isn't the host,
-- the host blocked the caller or the caller blocked the host.
+- the host blocked the caller or the caller blocked the host, and the caller has no `joined` participation in it.
 
-Hidden sessions answer `404 NOT_FOUND` everywhere, including the host-only endpoints: for a hidden session they answer `404 NOT_FOUND`, for a visible session of another host `403 NOT_HOST` ([conventions.md § Errors](conventions.md#errors), 403 vs 404). The lists (Home, search, [`GET /me/sessions`](me.md#get-mesessions), [`GET /users/{id}/sessions`](social.md#get-usersidsessions)) apply more filters, described per endpoint.
+A block leaves a `joined` participant in the session ([social.md § POST /blocks](social.md#post-blocks)), so the session stays visible to them: they can still open it, follow its status and [leave](participation.md#post-sessionsidleave) it. Once their participation is no longer `joined`, the block hides it again; the leave's own response still returns it. Joining, join requests and invitations stay refused across a block.
+
+Hidden sessions answer `404 NOT_FOUND` everywhere, including the host-only endpoints: for a hidden session they answer `404 NOT_FOUND`, for a visible session of another host `403 NOT_HOST` ([conventions.md § Errors](conventions.md#errors), 403 vs 404). The lists (Home, search, [`GET /me/sessions`](me.md#get-mesessions), [`GET /users/{id}/sessions`](social.md#get-usersidsessions)) apply more filters, described per endpoint. Home's sections and search leave out every session whose host and the caller blocked each other, joined or not; `happening_now` and `GET /me/sessions` list the caller's own sessions, so they keep a joined one.
 
 ## `GET /home`
 
