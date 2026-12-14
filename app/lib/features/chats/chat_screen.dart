@@ -730,7 +730,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// [p]'s name colour in a quote: accent text for me, else their avatar
   /// colour.
   Color _colorOf(ProfileSummary p, String meId) =>
-      p.id == meId ? context.colors.accentText : avatarColorFor(p.id);
+      p.id == meId ? context.colors.accent : avatarColorFor(p.id);
 
   /// [q] for a bubble ([jump]: tapping it shows the quoted message) or the
   /// composer.
@@ -1488,7 +1488,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         size: 36,
         ringColor: context.colors.surface,
         colors: (
-          others.isEmpty ? TikumColors.accent : avatarColorFor(others[0].id),
+          others.isEmpty ? TikumColors.violet : avatarColorFor(others[0].id),
           others.length < 2
               ? context.colors.inkSubtle
               : avatarColorFor(others[1].id),
@@ -2048,8 +2048,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ),
       );
     } else {
-      body = const Center(
-        child: CircularProgressIndicator(color: TikumColors.accent),
+      body = Center(
+        child: CircularProgressIndicator(color: context.colors.accent),
       );
     }
 
@@ -2349,7 +2349,10 @@ class _PickerTile extends StatelessWidget {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: TikumColors.accent, width: 2),
+                      border: Border.all(
+                        color: context.colors.accent,
+                        width: 2,
+                      ),
                     ),
                   ),
                 ),
@@ -2362,13 +2365,15 @@ class _PickerTile extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: selected ? TikumColors.accent : _black40,
+                    color: selected ? context.colors.accent : _black40,
                     border: Border.all(color: _white, width: 1.5),
                   ),
                   child: selected
                       ? Text(
                           '$order',
-                          style: TikumText.body11Bold.copyWith(color: _white),
+                          style: TikumText.body11Bold.copyWith(
+                            color: context.colors.onAccent,
+                          ),
                         )
                       : null,
                 ),

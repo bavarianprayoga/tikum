@@ -20,7 +20,7 @@ Future<void> _pumpTabBar(WidgetTester tester, int index) async {
 }
 
 /// Active tab colour in dark mode (audit B12: light purple for contrast).
-final _activeDark = TikumPalette.light.accentOnInk;
+final _activeDark = TikumPalette.dark.accent;
 
 /// The accent indicator under the current tab.
 Rect _indicator(WidgetTester tester) => tester.getRect(

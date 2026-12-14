@@ -84,10 +84,10 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
               icon: TikumIcons.alert,
               title: "Couldn't load your friends",
             )
-          : const Padding(
+          : Padding(
               padding: EdgeInsets.symmetric(vertical: 32),
               child: Center(
-                child: CircularProgressIndicator(color: TikumColors.accent),
+                child: CircularProgressIndicator(color: context.colors.accent),
               ),
             );
     } else if (shown.isEmpty) {

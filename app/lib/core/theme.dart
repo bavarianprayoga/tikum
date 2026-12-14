@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The neutral colours that change between dark and light mode. Read them
-/// with [TikumPaletteOf.colors] (`context.colors.ink`).
+/// The colours that change between dark and light mode: the neutrals and
+/// the accent. Read them with [TikumPaletteOf.colors] (`context.colors.ink`).
 @immutable
 class TikumPalette extends ThemeExtension<TikumPalette> {
   const TikumPalette({
@@ -16,8 +16,10 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
     required this.border,
     required this.borderStrong,
     required this.alertSubtle,
+    required this.accent,
+    required this.onAccent,
     required this.accentOnInk,
-    required this.accentText,
+    required this.readTickOnAccent,
     required this.alertText,
   });
 
@@ -33,8 +35,10 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
     border: Color(0xFF353432),
     borderStrong: Color(0xFF55534E),
     alertSubtle: Color(0xFF3A1D20),
+    accent: Color(0xFFB7A3F0),
+    onAccent: Color(0xFF1F1F1F),
     accentOnInk: Color(0xFF613DC1),
-    accentText: Color(0xFFA98CF0),
+    readTickOnAccent: Color(0xFF613DC1),
     alertText: Color(0xFFF26B7A),
   );
 
@@ -50,8 +54,10 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
     border: Color(0xFFE2DFD5),
     borderStrong: Color(0xFFBDB9AD),
     alertSubtle: Color(0xFFFBE4E6),
+    accent: Color(0xFF613DC1),
+    onAccent: Color(0xFFF3EFE0),
     accentOnInk: Color(0xFFB7A3F0),
-    accentText: Color(0xFF613DC1),
+    readTickOnAccent: Color(0xFFF0CF73),
     alertText: Color(0xFFC21F35),
   );
 
@@ -68,13 +74,22 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
   final Color borderStrong;
   final Color alertSubtle;
 
-  /// Accent text (e.g. the toast action) on an [ink] fill: the accent in
-  /// dark mode (cream fill), a light purple in light mode (dark fill).
+  /// Fills (Create, the active segment, unread badges) and thin marks
+  /// (spinners, the cursor, selected borders): lavender in dark mode, where
+  /// the violet sinks into the canvas (2.9:1), violet in light mode.
+  final Color accent;
+
+  /// Text and icons on an [accent] fill.
+  final Color onAccent;
+
+  /// Accent on an [ink] fill (the toast action, the banner icon): violet in
+  /// dark mode (cream fill), lavender in light mode (dark fill).
   final Color accentOnInk;
 
-  /// Accent text and links on the canvas or a surface (the accent is too
-  /// dark to read on the dark canvas).
-  final Color accentText;
+  /// Read ✓✓ on my (accent) chat bubble: the preset's deep tone on the
+  /// light dark-mode accent (about 3.1:1), yellow on the deep light-mode
+  /// accent (about 4.6:1).
+  final Color readTickOnAccent;
 
   /// Alert text and icons on the canvas or a surface.
   final Color alertText;
@@ -91,8 +106,10 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
     Color? border,
     Color? borderStrong,
     Color? alertSubtle,
+    Color? accent,
+    Color? onAccent,
     Color? accentOnInk,
-    Color? accentText,
+    Color? readTickOnAccent,
     Color? alertText,
   }) => TikumPalette(
     canvas: canvas ?? this.canvas,
@@ -105,9 +122,51 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
     border: border ?? this.border,
     borderStrong: borderStrong ?? this.borderStrong,
     alertSubtle: alertSubtle ?? this.alertSubtle,
+    accent: accent ?? this.accent,
+    onAccent: onAccent ?? this.onAccent,
     accentOnInk: accentOnInk ?? this.accentOnInk,
-    accentText: accentText ?? this.accentText,
+    readTickOnAccent: readTickOnAccent ?? this.readTickOnAccent,
     alertText: alertText ?? this.alertText,
+  );
+
+  // By value: tikumTheme builds a new palette on every call, and ThemeData
+  // compares its extensions, so an equal theme mustn't animate a change.
+  @override
+  bool operator ==(Object other) =>
+      other is TikumPalette &&
+      other.canvas == canvas &&
+      other.surface == surface &&
+      other.surfaceMuted == surfaceMuted &&
+      other.ink == ink &&
+      other.inkMuted == inkMuted &&
+      other.inkSubtle == inkSubtle &&
+      other.onInk == onInk &&
+      other.border == border &&
+      other.borderStrong == borderStrong &&
+      other.alertSubtle == alertSubtle &&
+      other.accent == accent &&
+      other.onAccent == onAccent &&
+      other.accentOnInk == accentOnInk &&
+      other.readTickOnAccent == readTickOnAccent &&
+      other.alertText == alertText;
+
+  @override
+  int get hashCode => Object.hash(
+    canvas,
+    surface,
+    surfaceMuted,
+    ink,
+    inkMuted,
+    inkSubtle,
+    onInk,
+    border,
+    borderStrong,
+    alertSubtle,
+    accent,
+    onAccent,
+    accentOnInk,
+    readTickOnAccent,
+    alertText,
   );
 
   @override
@@ -124,8 +183,14 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
       border: Color.lerp(border, other.border, t)!,
       borderStrong: Color.lerp(borderStrong, other.borderStrong, t)!,
       alertSubtle: Color.lerp(alertSubtle, other.alertSubtle, t)!,
+      accent: Color.lerp(accent, other.accent, t)!,
+      onAccent: Color.lerp(onAccent, other.onAccent, t)!,
       accentOnInk: Color.lerp(accentOnInk, other.accentOnInk, t)!,
-      accentText: Color.lerp(accentText, other.accentText, t)!,
+      readTickOnAccent: Color.lerp(
+        readTickOnAccent,
+        other.readTickOnAccent,
+        t,
+      )!,
       alertText: Color.lerp(alertText, other.alertText, t)!,
     );
   }
@@ -136,30 +201,34 @@ extension TikumPaletteOf on BuildContext {
   TikumPalette get colors => Theme.of(this).extension<TikumPalette>()!;
 }
 
-/// Colours that are the same in dark and light mode: accent, alert,
-/// success, the text on them, the scrim and the category colours. The neutral colours
-/// live in [TikumPalette] (`context.colors`).
+/// Colours that are the same in dark and light mode: alert, success, the
+/// text on them, the scrim, violet and the category colours. The neutrals
+/// and the accent live in [TikumPalette] (`context.colors`).
 abstract final class TikumColors {
-  /// Text and icons on an accent, alert, success or category fill.
+  /// Text and icons on an alert, success, violet or category fill.
   static const onColor = Color(0xFFF3EFE0);
-  static const accent = Color(0xFF613DC1);
+
+  /// Avatars, the map pin and the ongoing-photo tint: under [onColor] or on
+  /// the light map in both modes, so it doesn't follow the accent.
+  static const violet = Color(0xFF613DC1);
   static const alert = Color(0xFFD7263D);
 
   /// Switch on.
   static const success = Color(0xFF2F855A);
   static const scrim = Color(0x99000000); // black 60%
 
-  /// Read ✓✓ on my (accent) chat bubbles: the Entertainment hue lightened,
-  /// about 4.7:1 on the accent.
+  /// Read ✓✓ over media (on the black meta pill): the Entertainment hue
+  /// lightened. On my accent bubble see [TikumPalette.readTickOnAccent].
   static const readTick = Color(0xFFF0CF73);
 
-  static const _sports = Color(0xFF6D9E88);
-  static const _games = Color(0xFF9366AB);
-  static const _automotive = Color(0xFFD05353);
-  static const _foodDrinks = Color(0xFF4A86C5);
-  static const _entertainment = Color(0xFFCFAC59);
-  static const _creativeLearning = Color(0xFFC46A95);
-  static const _others = Color(0xFF7D7A74);
+  // Deep enough for onColor text (about 4.9:1) on tags, stubs and avatars.
+  static const _sports = Color(0xFF3E715B);
+  static const _games = Color(0xFF83549B);
+  static const _automotive = Color(0xFFBA373C);
+  static const _foodDrinks = Color(0xFF2969A9);
+  static const _entertainment = Color(0xFF8C5D01);
+  static const _creativeLearning = Color(0xFFA24775);
+  static const _others = Color(0xFF6A6760);
 
   /// Category colour by `categories.slug`. Unknown slug -> others.
   static Color category(String slug) {
@@ -316,26 +385,57 @@ abstract final class TikumText {
   );
 }
 
-/// App theme for [brightness] (dark by default).
-ThemeData tikumTheme([Brightness brightness = Brightness.dark]) {
+/// The accent presets (Settings > Accent colour), kept on the device.
+/// [deep] is the light-mode accent and the dark-mode accentOnInk; [light]
+/// the dark-mode accent and the light-mode accentOnInk. Violet is the
+/// default ([TikumPalette.dark] and [TikumPalette.light]).
+enum TikumAccent {
+  violet('Violet', Color(0xFF613DC1), Color(0xFFB7A3F0)),
+  blue('Blue', Color(0xFF045AB0), Color(0xFF84B2EE)),
+  teal('Teal', Color(0xFF09675E), Color(0xFF56C0B4)),
+  orange('Orange', Color(0xFF944403), Color(0xFFEB9D71)),
+  pink('Pink', Color(0xFFA3296F), Color(0xFFE499BC));
+
+  const TikumAccent(this.label, this.deep, this.light);
+
+  final String label;
+  final Color deep;
+  final Color light;
+}
+
+/// App theme for [brightness] (dark by default) in the [accent] preset
+/// (violet by default).
+ThemeData tikumTheme([
+  Brightness brightness = Brightness.dark,
+  TikumAccent accent = TikumAccent.violet,
+]) {
   final isDark = brightness == Brightness.dark;
-  final palette = isDark ? TikumPalette.dark : TikumPalette.light;
+  final palette = isDark
+      ? TikumPalette.dark.copyWith(
+          accent: accent.light,
+          accentOnInk: accent.deep,
+          readTickOnAccent: accent.deep,
+        )
+      : TikumPalette.light.copyWith(
+          accent: accent.deep,
+          accentOnInk: accent.light,
+        );
   final scheme = isDark
       ? ColorScheme.dark(
-          primary: TikumColors.accent,
-          onPrimary: TikumColors.onColor,
-          secondary: TikumColors.accent,
-          onSecondary: TikumColors.onColor,
+          primary: palette.accent,
+          onPrimary: palette.onAccent,
+          secondary: palette.accent,
+          onSecondary: palette.onAccent,
           surface: palette.surface,
           onSurface: palette.ink,
           error: TikumColors.alert,
           onError: TikumColors.onColor,
         )
       : ColorScheme.light(
-          primary: TikumColors.accent,
-          onPrimary: TikumColors.onColor,
-          secondary: TikumColors.accent,
-          onSecondary: TikumColors.onColor,
+          primary: palette.accent,
+          onPrimary: palette.onAccent,
+          secondary: palette.accent,
+          onSecondary: palette.onAccent,
           surface: palette.surface,
           onSurface: palette.ink,
           error: TikumColors.alert,
@@ -352,10 +452,10 @@ ThemeData tikumTheme([Brightness brightness = Brightness.dark]) {
       displayColor: palette.ink,
       fontFamily: TikumFonts.sans,
     ),
-    textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: TikumColors.accent,
-      selectionHandleColor: TikumColors.accent,
-      selectionColor: Color(0x66613DC1),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: palette.accent,
+      selectionHandleColor: palette.accent,
+      selectionColor: palette.accent.withValues(alpha: 0.4),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: palette.canvas,

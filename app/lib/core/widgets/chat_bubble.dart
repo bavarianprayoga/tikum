@@ -415,7 +415,7 @@ class TikumChatBubble extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: TikumText.body12SemiBold.copyWith(
         fontSize: 12.5,
-        color: senderColor ?? context.colors.accentText,
+        color: senderColor ?? context.colors.accent,
       ),
     );
     final open = onAvatarTap;
@@ -436,7 +436,7 @@ class TikumChatBubble extends StatelessWidget {
     final Widget body;
     if (unsent) {
       final muted = isMe
-          ? TikumColors.onColor.withValues(alpha: 0.72)
+          ? context.colors.onAccent.withValues(alpha: 0.72)
           : context.colors.inkMuted;
       body = Row(
         mainAxisSize: MainAxisSize.min,
@@ -456,7 +456,7 @@ class TikumChatBubble extends StatelessWidget {
         text ?? '',
         style: style,
         onTap: onLinkTap,
-        linkColor: isMe ? TikumColors.onColor : context.colors.accentText,
+        linkColor: isMe ? context.colors.onAccent : context.colors.accent,
       );
     }
     return _MetaFlow(
@@ -467,8 +467,8 @@ class TikumChatBubble extends StatelessWidget {
 
   Widget _body(BuildContext context, double maxWidth, ShapeBorder shape) {
     final colors = context.colors;
-    final fill = isMe ? TikumColors.accent : colors.surfaceMuted;
-    final ink = isMe ? TikumColors.onColor : colors.ink;
+    final fill = isMe ? colors.accent : colors.surfaceMuted;
+    final ink = isMe ? colors.onAccent : colors.ink;
     final quoted = quote;
     final name = _name(context);
     final preview = linkPreview;
@@ -919,7 +919,7 @@ class _PulseRingState extends State<_PulseRing>
                 ? const []
                 : [
                     BoxShadow(
-                      color: TikumColors.accent.withValues(alpha: 0.75 * v),
+                      color: context.colors.accent.withValues(alpha: 0.75 * v),
                       spreadRadius: 3 * v,
                     ),
                   ],
@@ -968,12 +968,12 @@ class _BubbleMeta extends StatelessWidget {
     switch (look) {
       case _MetaLook.bubble:
         color = isMe
-            ? TikumColors.onColor.withValues(alpha: 0.86)
+            ? colors.onAccent.withValues(alpha: 0.86)
             : colors.inkMuted;
-        readColor = isMe ? TikumColors.readTick : colors.accentText;
+        readColor = isMe ? colors.readTickOnAccent : colors.accent;
       case _MetaLook.pill:
         color = colors.inkMuted;
-        readColor = colors.accentText;
+        readColor = colors.accent;
         fill = colors.surfaceMuted;
       case _MetaLook.overlay:
         color = _white;
@@ -1200,7 +1200,7 @@ class TikumQuote {
   final String text;
 
   /// The name's colour: the sender's avatar colour, the palette's
-  /// accentText for "You". Null = accentText.
+  /// accent for "You". Null = accent.
   final Color? color;
   final VoidCallback? onTap;
 }
@@ -1229,12 +1229,10 @@ class _QuoteBox extends StatelessWidget {
     final colors = context.colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final fill = onAccent
-        ? _white.withValues(alpha: 0.14)
+        ? colors.onAccent.withValues(alpha: 0.14)
         : _black.withValues(alpha: dark ? 0.22 : 0.05);
-    final nameColor = onAccent
-        ? TikumColors.onColor
-        : quote.color ?? colors.accentText;
-    final textColor = (onAccent ? TikumColors.onColor : colors.ink).withValues(
+    final nameColor = onAccent ? colors.onAccent : quote.color ?? colors.accent;
+    final textColor = (onAccent ? colors.onAccent : colors.ink).withValues(
       alpha: 0.78,
     );
     final style = TikumText.body12.copyWith(fontSize: 12.5);
@@ -1537,7 +1535,7 @@ class _ReplyIcon extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: armed ? TikumColors.accent : colors.surfaceMuted,
+        color: armed ? colors.accent : colors.surfaceMuted,
       ),
       child: TweenAnimationBuilder<double>(
         key: ValueKey(armed),
@@ -1549,7 +1547,7 @@ class _ReplyIcon extends StatelessWidget {
         child: TikumIcon(
           TikumIcons.reply,
           size: 16,
-          color: armed ? TikumColors.onColor : colors.ink,
+          color: armed ? colors.onAccent : colors.ink,
         ),
       ),
     );
@@ -1703,7 +1701,7 @@ class TikumUnreadDivider extends StatelessWidget {
           child: Text(
             count == 1 ? '1 unread message' : '$count unread messages',
             textAlign: TextAlign.center,
-            style: TikumText.body12SemiBold.copyWith(color: colors.accentText),
+            style: TikumText.body12SemiBold.copyWith(color: colors.accent),
           ),
         ),
       ),
@@ -1799,9 +1797,9 @@ class TikumJumpToLatest extends StatelessWidget {
                                 horizontal: 5,
                               ),
                               alignment: Alignment.center,
-                              decoration: const BoxDecoration(
-                                color: TikumColors.accent,
-                                borderRadius: BorderRadius.all(
+                              decoration: BoxDecoration(
+                                color: context.colors.accent,
+                                borderRadius: const BorderRadius.all(
                                   Radius.circular(9),
                                 ),
                               ),
@@ -1810,7 +1808,7 @@ class TikumJumpToLatest extends StatelessWidget {
                                 style: TikumText.body11Bold.copyWith(
                                   fontWeight: FontWeight.w600,
                                   height: 1,
-                                  color: TikumColors.onColor,
+                                  color: context.colors.onAccent,
                                 ),
                               ),
                             ),

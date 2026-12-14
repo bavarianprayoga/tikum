@@ -48,8 +48,8 @@ class ManageParticipantsScreen extends ConsumerWidget {
         ),
       );
     } else {
-      body = const Center(
-        child: CircularProgressIndicator(color: TikumColors.accent),
+      body = Center(
+        child: CircularProgressIndicator(color: context.colors.accent),
       );
     }
 

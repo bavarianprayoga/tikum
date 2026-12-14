@@ -72,10 +72,10 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
             title: "Couldn't load people",
           )
         else
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 32),
             child: Center(
-              child: CircularProgressIndicator(color: TikumColors.accent),
+              child: CircularProgressIndicator(color: context.colors.accent),
             ),
           ),
       ];
@@ -110,9 +110,9 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
       SizedBox(
         height: 2,
         child: stale
-            ? const LinearProgressIndicator(
+            ? LinearProgressIndicator(
                 minHeight: 2,
-                color: TikumColors.accent,
+                color: context.colors.accent,
                 backgroundColor: Colors.transparent,
               )
             : null,

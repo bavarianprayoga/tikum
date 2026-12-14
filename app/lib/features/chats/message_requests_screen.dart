@@ -98,10 +98,12 @@ class MessageRequestsScreen extends ConsumerWidget {
                 icon: TikumIcons.alert,
                 title: "Couldn't load your message requests",
               )
-            : const Padding(
+            : Padding(
                 padding: EdgeInsets.symmetric(vertical: 32),
                 child: Center(
-                  child: CircularProgressIndicator(color: TikumColors.accent),
+                  child: CircularProgressIndicator(
+                    color: context.colors.accent,
+                  ),
                 ),
               )
       else if (requests.isEmpty)

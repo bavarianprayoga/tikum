@@ -446,11 +446,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         ),
       ];
     } else {
-      body = const [
+      body = [
         Padding(
           padding: EdgeInsets.symmetric(vertical: 32),
           child: Center(
-            child: CircularProgressIndicator(color: TikumColors.accent),
+            child: CircularProgressIndicator(color: context.colors.accent),
           ),
         ),
       ];

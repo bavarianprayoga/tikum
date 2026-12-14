@@ -403,7 +403,7 @@ void main() {
           (w) => w is TikumIcon && w.icon == TikumIcons.checkDouble,
         ),
       );
-      expect(tick.color, TikumColors.readTick);
+      expect(tick.color, TikumPalette.dark.readTickOnAccent);
       expect(tick.size, 16);
       expect(find.bySemanticsLabel('Read'), findsOneWidget);
       expect(find.text('✓✓ Read'), findsNothing);
@@ -413,7 +413,7 @@ void main() {
           (w) => w is Material && w.shape is TikumBubbleShape,
         ),
       );
-      expect(body.color, TikumColors.accent);
+      expect(body.color, TikumPalette.dark.accent);
     });
 
     testWidgets('a group run shows the name and avatar on its first bubble '
@@ -428,7 +428,7 @@ void main() {
                   isMe: false,
                   showAvatar: true,
                   senderName: 'Bima',
-                  senderColor: TikumColors.accent,
+                  senderColor: TikumColors.violet,
                   initials: 'BM',
                   text: 'First',
                   time: '10:00',
@@ -482,7 +482,7 @@ void main() {
       expect(box.border, isNull);
       expect(box.borderRadius, const BorderRadius.all(Radius.circular(11)));
       final name = tester.widget<Text>(find.text('You'));
-      expect(name.style?.color, TikumPalette.dark.accentText);
+      expect(name.style?.color, TikumPalette.dark.accent);
     });
 
     testWidgets('reactions are one chip over the bubble edge with the total', (

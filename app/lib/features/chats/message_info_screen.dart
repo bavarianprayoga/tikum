@@ -163,7 +163,7 @@ class MessageInfoScreen extends ConsumerWidget {
   }
 }
 
-/// A Surface card (radius 14) with a muted label, its tick in accentText
+/// A Surface card (radius 14) with a muted label, its tick in accent
 /// once [read].
 class _InfoCard extends StatelessWidget {
   const _InfoCard({
@@ -199,7 +199,7 @@ class _InfoCard extends StatelessWidget {
                   child: TikumIcon(
                     tick,
                     size: 16,
-                    color: read ? colors.accentText : colors.inkMuted,
+                    color: read ? colors.accent : colors.inkMuted,
                   ),
                 ),
                 const SizedBox(width: 8),

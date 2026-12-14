@@ -210,7 +210,7 @@ void main() {
       final dark = Theme.of(tester.element(line)).brightness == Brightness.dark;
       expect(
         tester.widget<Text>(line).style!.color,
-        dark ? newSessionTintDark : TikumColors.accent,
+        dark ? TikumPalette.dark.accent : TikumPalette.light.accent,
       );
     });
   });

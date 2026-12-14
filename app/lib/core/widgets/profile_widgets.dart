@@ -177,7 +177,7 @@ class _AnswerPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final color = accepted ? TikumColors.onColor : colors.inkMuted;
+    final color = accepted ? colors.onAccent : colors.inkMuted;
     final label = accepted ? 'Friends' : 'Declined';
     return Semantics(
       liveRegion: true,
@@ -186,7 +186,7 @@ class _AnswerPill extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: accepted ? TikumColors.accent : null,
+          color: accepted ? context.colors.accent : null,
           borderRadius: BorderRadius.circular(16),
           border: accepted ? null : Border.all(color: colors.borderStrong),
         ),
@@ -245,8 +245,8 @@ class _UnreadDot extends StatelessWidget {
       child: Container(
         width: 8,
         height: 8,
-        decoration: const BoxDecoration(
-          color: TikumColors.accent,
+        decoration: BoxDecoration(
+          color: context.colors.accent,
           shape: BoxShape.circle,
         ),
       ),

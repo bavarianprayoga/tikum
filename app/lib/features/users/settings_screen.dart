@@ -36,8 +36,8 @@ String _friendsVisibilityLabel(String value) => switch (value) {
 };
 
 /// Settings ('/settings', Figma 2e / 2i): account, push notification
-/// toggles (PUT /me/notification-settings), display (text size, theme),
-/// privacy & safety, about, log out and delete account.
+/// toggles (PUT /me/notification-settings), display (text size, theme,
+/// accent), privacy & safety, about, log out and delete account.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -192,6 +192,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await ref.read(themeProvider.notifier).set(picked);
   }
 
+  /// Kept on the device ([accentProvider]), not on the account.
+  Future<void> _pickAccent() async {
+    final current = ref.read(accentProvider);
+    final picked = await _choose(
+      title: 'Accent colour',
+      subtitle: 'Colours buttons and highlights across the app.',
+      options: [for (final a in TikumAccent.values) (a.name, a.label)],
+      current: current.name,
+    );
+    if (picked == null || picked == current.name || !mounted) return;
+    await ref
+        .read(accentProvider.notifier)
+        .set(TikumAccent.values.byName(picked));
+  }
+
   Future<void> _pickMessagePermission(Me me) async {
     final picked = await _choose(
       title: 'Who can message me',
@@ -280,12 +295,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final blocked = ref.watch(blockedUsersProvider).value;
     final theme = ref.watch(themeProvider);
     final textSize = ref.watch(textSizeProvider);
+    final accent = ref.watch(accentProvider);
 
     if (me == null) {
-      return const Scaffold(
+      return Scaffold(
         appBar: TikumPageHeader(title: 'Settings'),
         body: Center(
-          child: CircularProgressIndicator(color: TikumColors.accent),
+          child: CircularProgressIndicator(color: context.colors.accent),
         ),
       );
     }
@@ -344,6 +360,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   label: 'Theme',
                   value: _themeLabel(theme),
                   onTap: _pickTheme,
+                ),
+                TikumSettingsRow(
+                  icon: TikumIcons.pencil,
+                  label: 'Accent colour',
+                  value: accent.label,
+                  onTap: _pickAccent,
                 ),
               ],
             ),

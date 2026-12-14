@@ -542,7 +542,7 @@ class _MapPinPainter extends CustomPainter {
       ..cubicTo(33, 26, 22, 36, 18, 43)
       ..close();
 
-    canvas.drawPath(path, Paint()..color = TikumColors.accent);
+    canvas.drawPath(path, Paint()..color = TikumColors.violet);
     canvas.drawPath(
       path,
       Paint()
@@ -663,7 +663,7 @@ class _TikumMapSearchBarState extends State<TikumMapSearchBar> {
       onSubmitted: widget.onSubmitted,
       textInputAction: TextInputAction.search,
       style: textStyle,
-      cursorColor: TikumColors.accent,
+      cursorColor: context.colors.accent,
       decoration: InputDecoration.collapsed(
         hintText: widget.hint,
         hintStyle: textStyle.copyWith(color: context.colors.inkMuted),

@@ -229,6 +229,6 @@ void main() {
     }
 
     expect(await activeLabelColor(Brightness.dark), const Color(0xFFB7A3F0));
-    expect(await activeLabelColor(Brightness.light), TikumColors.accent);
+    expect(await activeLabelColor(Brightness.light), const Color(0xFF613DC1));
   });
 }

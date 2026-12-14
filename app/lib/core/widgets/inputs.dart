@@ -144,7 +144,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
       minLines: multi ? 2 : null,
       maxLines: multi ? 6 : 1,
       style: textStyle,
-      cursorColor: TikumColors.accent,
+      cursorColor: context.colors.accent,
       decoration: InputDecoration.collapsed(
         hintText: widget.hint,
         hintStyle: textStyle.copyWith(color: colors.inkMuted),
@@ -287,14 +287,14 @@ class _InlineTag extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: TikumColors.accent,
+        color: context.colors.accent,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         child: Text(
           label.toUpperCase(),
-          style: TikumText.tag11.copyWith(color: TikumColors.onColor),
+          style: TikumText.tag11.copyWith(color: context.colors.onAccent),
         ),
       ),
     );
@@ -416,7 +416,7 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
               onSubmitted: widget.onSubmitted,
               textInputAction: TextInputAction.search,
               style: textStyle,
-              cursorColor: TikumColors.accent,
+              cursorColor: context.colors.accent,
               decoration: InputDecoration.collapsed(
                 hintText: widget.hint,
                 hintStyle: textStyle.copyWith(color: context.colors.inkMuted),
@@ -708,7 +708,7 @@ class TikumSegmentedControl extends StatelessWidget {
             child: FractionallySizedBox(
               widthFactor: n > 0 ? 1 / n : 1,
               heightFactor: 1,
-              child: const ColoredBox(color: TikumColors.accent),
+              child: ColoredBox(color: context.colors.accent),
             ),
           ),
           Row(
@@ -736,7 +736,7 @@ class _Segment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active ? TikumColors.onColor : context.colors.ink;
+    final color = active ? context.colors.onAccent : context.colors.ink;
     final style = DefaultTextStyle.of(context).style.merge(
       (active ? TikumText.body13SemiBold : TikumText.body13Medium).copyWith(
         color: color,
@@ -769,12 +769,12 @@ class _Segment extends StatelessWidget {
                     child: AnimatedOpacity(
                       opacity: active ? 1 : 0,
                       duration: short,
-                      child: const Padding(
+                      child: Padding(
                         padding: EdgeInsets.only(right: 6),
                         child: TikumIcon(
                           TikumIcons.check,
                           size: 16,
-                          color: TikumColors.onColor,
+                          color: context.colors.onAccent,
                         ),
                       ),
                     ),
@@ -803,7 +803,7 @@ class _Segment extends StatelessWidget {
 }
 
 /// Count pill drawn inline so inputs.dart does not depend on labels.dart.
-/// On the Accent (active) segment it uses the Ink tone to stay visible.
+/// On the active (Accent) segment it inverts: onAccent fill, accent text.
 /// One digit is a circle, more grow it into a pill.
 class _CountPill extends StatelessWidget {
   const _CountPill({required this.count, required this.onAccent});
@@ -819,7 +819,7 @@ class _CountPill extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
-        color: onAccent ? context.colors.ink : TikumColors.accent,
+        color: onAccent ? context.colors.onAccent : context.colors.accent,
         borderRadius: BorderRadius.circular(9),
       ),
       // Not the container's own alignment: that fills the segment's height
@@ -831,7 +831,7 @@ class _CountPill extends StatelessWidget {
           duration: short,
           style: DefaultTextStyle.of(context).style.merge(
             TikumText.body11Bold.copyWith(
-              color: onAccent ? context.colors.onInk : TikumColors.onColor,
+              color: onAccent ? context.colors.accent : context.colors.onAccent,
             ),
           ),
           child: Text('$count'),

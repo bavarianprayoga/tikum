@@ -111,7 +111,7 @@ void main() {
 
     await _pump(tester, pastSelected: true);
     await tester.pumpAndSettle();
-    expect(_pastFill(tester), TikumColors.accent);
+    expect(_pastFill(tester), TikumPalette.dark.accent);
     expect(
       tester.getSemantics(find.bySemanticsLabel('Past')),
       isSemantics(
@@ -131,7 +131,7 @@ void main() {
     final context = tester.element(find.byType(TikumTopBar));
     final mid = _pastFill(tester);
     expect(mid, isNot(context.colors.surface));
-    expect(mid, isNot(TikumColors.accent));
+    expect(mid, isNot(TikumPalette.dark.accent));
   });
 
   testWidgets('Past pill is tappable across its 48 px box', (tester) async {
@@ -251,7 +251,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(_pastFill(tester), TikumColors.accent);
+    expect(_pastFill(tester), TikumPalette.dark.accent);
     expect(_clockTurns(tester), -1);
     expect(_dotScale(tester), 1);
     expect(_dotOpacity(tester), 1);

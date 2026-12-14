@@ -154,6 +154,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(chatMessagesProvider(widget.chatId));
+    final accent = ref.watch(accentProvider);
     ChatMessage? message;
     for (final m in async.value ?? const <ChatMessage>[]) {
       if (m.id == widget.messageId) message = m;
@@ -222,9 +223,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
         ),
       );
     } else {
-      body = const Center(
-        child: CircularProgressIndicator(color: TikumColors.accent),
-      );
+      body = Center(child: CircularProgressIndicator(color: accent.light));
     }
 
     final shown = message;
@@ -234,7 +233,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Theme(
-        data: tikumTheme(Brightness.dark),
+        data: tikumTheme(Brightness.dark, accent),
         child: Scaffold(
           backgroundColor: _black,
           appBar: TikumChatHeader(
@@ -350,7 +349,7 @@ class _VideoPageState extends State<_VideoPage> {
       builder: (context, value, _) {
         if (!value.isInitialized) {
           return _poster(
-            overlay: const CircularProgressIndicator(color: TikumColors.accent),
+            overlay: CircularProgressIndicator(color: context.colors.accent),
           );
         }
         return Column(
@@ -384,9 +383,7 @@ class _VideoPageState extends State<_VideoPage> {
               child: VideoProgressIndicator(
                 player,
                 allowScrubbing: true,
-                colors: const VideoProgressColors(
-                  playedColor: TikumColors.accent,
-                ),
+                colors: VideoProgressColors(playedColor: context.colors.accent),
               ),
             ),
           ],

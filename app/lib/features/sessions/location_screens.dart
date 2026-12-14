@@ -209,10 +209,10 @@ class _AreaSheet extends ConsumerWidget {
         title: "Couldn't load the areas",
       );
     } else {
-      content = const Padding(
+      content = Padding(
         padding: EdgeInsets.all(24),
         child: Center(
-          child: CircularProgressIndicator(color: TikumColors.accent),
+          child: CircularProgressIndicator(color: context.colors.accent),
         ),
       );
     }
@@ -878,11 +878,11 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
                       title: "Couldn't search places",
                     )
                   else
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.all(24),
                       child: Center(
                         child: CircularProgressIndicator(
-                          color: TikumColors.accent,
+                          color: context.colors.accent,
                         ),
                       ),
                     ),

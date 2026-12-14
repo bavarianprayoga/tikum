@@ -85,10 +85,10 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
             title: "Couldn't load these sessions",
           )
         else
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 48),
             child: Center(
-              child: CircularProgressIndicator(color: TikumColors.accent),
+              child: CircularProgressIndicator(color: context.colors.accent),
             ),
           ),
       ];

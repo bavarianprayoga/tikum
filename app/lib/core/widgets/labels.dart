@@ -48,8 +48,8 @@ class TikumTag extends StatelessWidget {
         fill = TikumColors.alert;
         textColor = TikumColors.onColor;
       case TikumTagStyle.accent:
-        fill = TikumColors.accent;
-        textColor = TikumColors.onColor;
+        fill = context.colors.accent;
+        textColor = context.colors.onAccent;
       case TikumTagStyle.outline:
         fill = null;
         textColor = colors.inkMuted;
@@ -94,7 +94,7 @@ class TikumBadge extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: isAccent ? TikumColors.accent : context.colors.ink,
+          color: isAccent ? context.colors.accent : context.colors.ink,
           borderRadius: BorderRadius.circular(9),
         ),
         child: Padding(
@@ -102,7 +102,7 @@ class TikumBadge extends StatelessWidget {
           child: TikumCountTicker(
             '$count',
             style: TikumText.body11Bold.copyWith(
-              color: isAccent ? TikumColors.onColor : context.colors.onInk,
+              color: isAccent ? context.colors.onAccent : context.colors.onInk,
             ),
           ),
         ),
@@ -174,7 +174,7 @@ class TikumAvatar extends StatelessWidget {
   Widget _initials(BuildContext context) {
     final fill = isSelf
         ? context.colors.surfaceMuted
-        : (color ?? TikumColors.accent);
+        : (color ?? TikumColors.violet);
     final textColor = isSelf ? context.colors.ink : TikumColors.onColor;
     return Container(
       width: size,

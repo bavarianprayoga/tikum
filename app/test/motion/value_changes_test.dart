@@ -283,7 +283,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(
         _borderOf(tester, find.byType(SessionPickerField)),
-        TikumColors.accent,
+        TikumPalette.light.accent,
       );
       await tester.pumpAndSettle();
     });
@@ -296,7 +296,7 @@ void main() {
           label: 'Sports',
           activities: 'Futsal, badminton',
           imagePath: 'assets/images/categories/sports.jpg',
-          categoryColor: TikumColors.accent,
+          categoryColor: TikumColors.violet,
           selected: selected,
           onTap: () => setState(() => selected = !selected),
         ),
@@ -442,7 +442,7 @@ void main() {
               label: 'Sports',
               activities: 'Futsal, badminton',
               imagePath: 'assets/images/categories/sports.jpg',
-              categoryColor: TikumColors.accent,
+              categoryColor: TikumColors.violet,
               selected: selected,
             ),
             TextButton(

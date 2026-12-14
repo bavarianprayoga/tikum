@@ -217,14 +217,14 @@ Data: [social.md](../backend/api/social.md).
 
 ## Settings
 
-A row with choices (Text size, Theme, Who can message me, Who can see my friends) opens a sheet of options. Tapping one saves it and closes the sheet; a swipe down or a tap outside keeps the current one.
+A row with choices (Text size, Theme, Accent colour, Who can message me, Who can see my friends) opens a sheet of options. Tapping one saves it and closes the sheet; a swipe down or a tap outside keeps the current one.
 
 | Section | Contents |
 | --- | --- |
 | Account | Email, Change password |
 | Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). When location is off, its centre is the origin for distance and for popular sessions nearby. Picked on a map (`/settings/home-area`): the user moves the map under the pin, searches a place or uses the current location, and the kecamatan of the nearest area (`GET /areas/nearby`) is saved. The point itself isn't saved. |
 | Push notifications | Session updates, Reminders, Messages, Invitations & friend requests, Recommendations ([me.md § Notification settings](../backend/api/me.md#notification-settings)) |
-| Display | Text size, Theme. Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark. Onboarding's Display step sets them too. |
+| Display | Text size, Theme, Accent colour (Violet, Blue, Teal, Orange, Pink). Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark, Violet. Onboarding's Display step sets them too. Each accent preset has a deep tone (the light-mode accent) and a light tone (the dark-mode accent and the black media viewer); avatars, the map pin and the ongoing photo tint keep the fixed violet. |
 | Privacy & safety | Who can message me; Who can see my friends (Everyone, Friends by default, Only me: who may open my friends list; everyone still sees the count and our mutual friends); Blocked users (Unblock) |
 | About | Help & feedback, Terms & privacy policy |
 | | Log out, Delete account ([me.md § DELETE /me](../backend/api/me.md#delete-me)) |
@@ -243,7 +243,7 @@ A row with choices (Text size, Theme, Who can message me, Who can see my friends
   2. **Choose interests** ("What are you into?"), with Skip. Continue saves them with `PATCH /me` when they changed.
   3. **Location** ("Where are you?"), without Skip: Allow location access asks for the location permission and reads the position. Granted, it goes on. Denied, or with location off, the kecamatan search appears ([`GET /areas/districts`](../backend/api/reference-data.md#get-areasdistricts)); Pick my area instead opens it without asking. The picked one shows with Change, and Continue saves it as the Home area (`PATCH /me`).
   4. **Notifications** ("Stay in the loop"): Turn on notifications asks for the notification permission. Granted, it goes on. Denied, it shows "You won't hear when a session changes." and Continue. Skip doesn't ask. The step is left out when Android already allows notifications (below Android 13, where install grants them). The per-type toggles stay in Settings.
-  5. **Display** ("Make it comfortable"): Theme (Dark, Light, Same as device) and Text size (Small to Extra large), applied as they're tapped. Get started (or Skip) goes to Home.
+  5. **Display** ("Make it comfortable"): Theme (Dark, Light, Same as device), Text size (Small to Extra large) and Accent colour (one swatch per preset), applied as they're tapped. Get started (or Skip) goes to Home.
 
   The Home banner's Choose interests opens step 2 alone, where Continue saves and goes back.
 - **Suspended:** any API answer of `403 ACCOUNT_SUSPENDED`, `GET /me` at launch included, replaces the app with "Your account is suspended" and "You can use Tikum again on Fri 18 Dec 2026." (`suspended_until` as a date). There is no bottom bar, Back and links lead nowhere else, and the only button is Sign out, which goes to Log in ([architecture.md § API client](architecture.md#api-client)).

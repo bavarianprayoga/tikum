@@ -83,11 +83,11 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
           ),
         ];
       }
-      return const [
+      return [
         Padding(
           padding: EdgeInsets.only(top: 48),
           child: Center(
-            child: CircularProgressIndicator(color: TikumColors.accent),
+            child: CircularProgressIndicator(color: context.colors.accent),
           ),
         ),
       ];

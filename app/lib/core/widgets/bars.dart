@@ -253,7 +253,7 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   Widget _pastPill(BuildContext context) {
     final colors = context.colors;
     final short = TikumMotion.of(context, TikumMotion.short);
-    final content = pastSelected ? TikumColors.onColor : colors.ink;
+    final content = pastSelected ? colors.onAccent : colors.ink;
 
     return Semantics(
       button: true,
@@ -275,11 +275,11 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                 duration: short,
                 padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
                 decoration: BoxDecoration(
-                  color: pastSelected ? TikumColors.accent : colors.surface,
+                  color: pastSelected ? context.colors.accent : colors.surface,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: pastSelected
-                        ? TikumColors.accent
+                        ? context.colors.accent
                         : colors.borderStrong,
                   ),
                 ),
@@ -513,9 +513,9 @@ class TikumTabBar extends StatelessWidget {
                   left: tabWidth * currentIndex + (tabWidth - 56) / 2,
                   width: 56,
                   height: 4,
-                  child: const DecoratedBox(
+                  child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: TikumColors.accent,
+                      color: context.colors.accent,
                       borderRadius: BorderRadius.vertical(
                         top: Radius.circular(4),
                       ),
@@ -534,11 +534,7 @@ class TikumTabBar extends StatelessWidget {
     final (icon, label) = _tabs[index];
     final active = index == currentIndex;
     final colorDuration = TikumMotion.of(context, TikumMotion.short);
-    // The accent is 2.3:1 on the dark bar; the light purple reaches 7.5:1.
-    // In light mode the accent already passes (7.1:1 on white).
-    final activeColor = Theme.of(context).brightness == Brightness.dark
-        ? TikumPalette.light.accentOnInk
-        : TikumColors.accent;
+    final activeColor = context.colors.accent;
 
     final Widget iconBox;
     if (icon == TikumIcons.create) {
@@ -547,26 +543,26 @@ class TikumTabBar extends StatelessWidget {
         height: 32,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: TikumColors.accent,
+          color: context.colors.accent,
           borderRadius: BorderRadius.circular(24),
         ),
         child: AnimatedSwitcher(
           duration: TikumMotion.fadeOf(context, TikumMotion.short),
           child: createBusy
-              ? const SizedBox(
+              ? SizedBox(
                   key: ValueKey('create-busy'),
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: TikumColors.onColor,
+                    color: context.colors.onAccent,
                   ),
                 )
-              : const TikumIcon(
+              : TikumIcon(
                   TikumIcons.create,
                   key: ValueKey('create-icon'),
                   size: 22,
-                  color: TikumColors.onColor,
+                  color: context.colors.onAccent,
                 ),
         ),
       );

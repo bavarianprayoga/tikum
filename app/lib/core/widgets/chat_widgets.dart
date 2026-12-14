@@ -155,13 +155,13 @@ class _SendOrCamera extends StatelessWidget {
             height: 48,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: typing ? TikumColors.accent : colors.surfaceMuted,
+              color: typing ? colors.accent : colors.surfaceMuted,
             ),
             child: Stack(
               alignment: Alignment.center,
               children: [
                 face(TikumIcons.camera, colors.ink, !typing, -0.25),
-                face(TikumIcons.send, TikumColors.onColor, typing, 0.25),
+                face(TikumIcons.send, colors.onAccent, typing, 0.25),
               ],
             ),
           ),
@@ -296,7 +296,7 @@ class TikumChatRow extends StatelessWidget {
     this.avatarColor,
     this.day = '',
     this.month = '',
-    this.categoryColor = TikumColors.accent,
+    this.categoryColor = TikumColors.violet,
     this.groupColors,
     this.onTap,
   });
@@ -423,7 +423,7 @@ class TikumChatRow extends StatelessWidget {
               TikumGroupAvatar(
                 colors:
                     groupColors ??
-                    (TikumColors.accent, context.colors.inkSubtle),
+                    (TikumColors.violet, context.colors.inkSubtle),
               ),
             const SizedBox(width: 12),
             Expanded(child: _texts(context)),
@@ -629,7 +629,7 @@ class _ReplyBar extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: style.copyWith(
                             fontWeight: FontWeight.w600,
-                            color: quote.color ?? colors.accentText,
+                            color: quote.color ?? colors.accent,
                           ),
                         ),
                         Text(
@@ -1279,7 +1279,7 @@ class TikumComposer extends StatelessWidget {
                         textCapitalization: TextCapitalization.sentences,
                         textAlignVertical: TextAlignVertical.center,
                         style: TikumText.body14.copyWith(color: colors.ink),
-                        cursorColor: TikumColors.accent,
+                        cursorColor: colors.accent,
                         decoration: InputDecoration(
                           isDense: true,
                           hintText: hint,
@@ -1352,7 +1352,7 @@ class TikumComposer extends StatelessWidget {
           child: LinearProgressIndicator(
             value: uploadProgress ?? 1,
             minHeight: 2,
-            color: TikumColors.accent,
+            color: context.colors.accent,
             backgroundColor: const Color(0x00000000),
             semanticsLabel: 'Uploading',
           ),
@@ -1565,12 +1565,12 @@ class _PreparingTile extends StatelessWidget {
           color: context.colors.surfaceMuted,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: const SizedBox(
+        child: SizedBox(
           width: 20,
           height: 20,
           child: CircularProgressIndicator(
             strokeWidth: 2,
-            color: TikumColors.accent,
+            color: context.colors.accent,
           ),
         ),
       ),
