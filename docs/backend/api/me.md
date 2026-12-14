@@ -271,4 +271,4 @@ Participations with status `left`, `rejected` or `expired` are excluded, and so 
 
 **Responses:** `200 { "items": Session[], "next_cursor": string | null }`.
 
-The app loads `upcoming` first and `past` as the user scrolls up (Flutter `CustomScrollView` with a `center` key). Row notes like "Rescheduled to Sun 16 Nov" and "Cancelled · under minimum" come from `status`, `rescheduled_to` and `cancel_reason`.
+The app loads every page of both scopes, `upcoming` and then `past`, into one list kept on the device (`mySessionsProvider`), and shows it in a `CustomScrollView` with a `center` key: it opens at the upcoming sessions, and the past ones are above them. Row notes like "Rescheduled to Sun 16 Nov" and "Cancelled · under minimum" come from `status`, `rescheduled_to` and `cancel_reason`.
