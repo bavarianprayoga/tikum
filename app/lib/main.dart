@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart' show Firebase;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart'
@@ -106,7 +107,7 @@ Future<void> main() async {
     tikumClock = () => SampleBackend.sampleNow;
   }
   runApp(
-    ProviderScope(
+    TikumRoot(
       retry: tikumRetry,
       overrides: [
         if (prefs != null) displayPrefsProvider.overrideWithValue(prefs),
@@ -147,13 +148,52 @@ Future<void> main() async {
             }),
         ],
       ],
-      child: const TikumApp(),
+    ),
+  );
+}
+
+/// [TikumApp] in a [ProviderScope] that starts again empty after each
+/// sign-out (architecture.md § Data freshness). A provider that loads
+/// again keeps its last value meanwhile, so without it the next account
+/// would see the last one's name, chats and sessions until its own answers
+/// came, and for good if they failed.
+class TikumRoot extends StatefulWidget {
+  const TikumRoot({super.key, required this.overrides, this.retry});
+
+  /// The [ProviderScope]'s overrides, for every scope it starts.
+  final List<Override> overrides;
+
+  /// [ProviderScope.retry].
+  final Duration? Function(int retryCount, Object error)? retry;
+
+  @override
+  State<TikumRoot> createState() => _TikumRootState();
+}
+
+class _TikumRootState extends State<TikumRoot> {
+  /// Counts the sign-outs: each one keys a new [ProviderScope].
+  var _signOuts = 0;
+
+  @override
+  Widget build(BuildContext context) => ProviderScope(
+    key: ValueKey(_signOuts),
+    retry: widget.retry,
+    overrides: widget.overrides,
+    child: TikumApp(
+      onSignedOut: () {
+        if (mounted) setState(() => _signOuts++);
+      },
     ),
   );
 }
 
 class TikumApp extends ConsumerStatefulWidget {
-  const TikumApp({super.key});
+  const TikumApp({super.key, this.onSignedOut});
+
+  /// Called after the frame that signs out, once the scope has caught up
+  /// with it (push stopped, the device copies being deleted): [TikumRoot]
+  /// starts a new scope then.
+  final VoidCallback? onSignedOut;
 
   @override
   ConsumerState<TikumApp> createState() => _TikumAppState();
@@ -193,6 +233,17 @@ class _TikumAppState extends ConsumerState<TikumApp> {
     _auth = ValueNotifier(ref.read(authProvider));
     ref.listenManual<AuthState>(authProvider, (previous, next) {
       _auth.value = next;
+      // Not for a reset link's sign-in: the new scope couldn't tell it
+      // from a plain one, and would skip Set new password.
+      final onSignedOut = widget.onSignedOut;
+      if (onSignedOut != null &&
+          (previous?.signedIn ?? false) &&
+          !next.signedIn &&
+          !next.settingPassword) {
+        WidgetsBinding.instance
+          ..addPostFrameCallback((_) => onSignedOut())
+          ..scheduleFrame();
+      }
     });
     _router = createRouter(auth: _auth);
     final push = ref.read(pushServiceProvider);

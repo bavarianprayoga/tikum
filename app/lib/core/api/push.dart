@@ -89,10 +89,13 @@ class FcmPushService implements PushService {
   final Ref _ref;
   final _subscriptions = <StreamSubscription<Object?>>[];
   bool _started = false;
-  bool _initialHandled = false;
+
+  // Once per app run, so the scope [TikumRoot] starts after a sign-out
+  // (a new service) doesn't open the launching push again or ask again.
+  static bool _initialHandled = false;
 
   /// Set once onboarding's Notifications step has asked (or was skipped).
-  bool _permissionAsked = false;
+  static bool _permissionAsked = false;
   String? _token;
 
   FirebaseMessaging get _messaging => FirebaseMessaging.instance;
