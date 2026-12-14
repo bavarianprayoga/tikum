@@ -177,11 +177,26 @@ export interface PushedChatMessage {
 }
 
 /**
+ * "Photo", "Video", "3 photos", "2 videos" or "4 items", as the app's
+ * `mediaSummary` reads it; empty for none.
+ */
+function mediaSummary(mediaTypes: readonly string[]): string {
+  if (mediaTypes.length === 0) return '';
+  const photos = mediaTypes.filter((type) => type === 'photo').length;
+  const videos = mediaTypes.length - photos;
+  if (mediaTypes.length === 1) return photos === 1 ? 'Photo' : 'Video';
+  if (videos === 0) return `${photos} photos`;
+  if (photos === 0) return `${videos} videos`;
+  return `${mediaTypes.length} items`;
+}
+
+/**
  * The messages of a chat message, one per token (notifications.md § Chat
  * messages): titled with the room's name or, in a direct room, the sender's;
  * the body names the sender outside direct rooms. A location without a
  * caption reads "📍 <name>", or "📍 Location" without a name; media without
- * a caption "Photo", "Video" or "N items" (app-structure.md § Social). The
+ * a caption "Photo", "Video", "N photos", "N videos" or "N items" for a
+ * mix, as the app's chat list reads it (app-structure.md § Social). The
  * message opening a request reads "Kevin wants to send you a message". A
  * long text is clipped to `MAX_BODY_BYTES`.
  */
@@ -194,8 +209,7 @@ export function chatMessages(
   let text: string;
   if (message.content !== null) text = message.content;
   else if (location) text = `📍 ${location.name ?? 'Location'}`;
-  else if (mediaTypes.length > 1) text = `${mediaTypes.length} items`;
-  else text = mediaTypes[0] === 'photo' ? 'Photo' : 'Video';
+  else text = mediaSummary(mediaTypes);
   let body: string;
   if (message.opensRequest) body = `${senderName} wants to send you a message`;
   else if (roomType === 'direct') body = text;
