@@ -124,8 +124,9 @@ export class SessionJobsService implements OnApplicationBootstrap {
 
   /**
    * `session-reminder` at `now`. `deadline_3h` and `attendance` go to the
-   * host, the start reminders to every joined participant, read now, so
-   * someone who joined after the reminder was due doesn't get it.
+   * host, the start reminders to every participant joined now, not at the
+   * reminder's instant: someone who joined since gets it, someone who left
+   * doesn't.
    * `attendance` needs a participant the host hasn't marked. The reminder is
    * recorded in the same transaction, so a retry after its commit sends
    * nothing.

@@ -20,6 +20,9 @@ services:
       # ports bypass the host firewall.
       - "127.0.0.1:${API_PORT:-8080}:3000"
     restart: unless-stopped
+    # Docker's default of 10 s before SIGKILL cuts short pg-boss's graceful
+    # stop, which waits up to 30 s for running handlers (docs/backend/jobs.md).
+    stop_grace_period: 40s
     logging:
       options:
         max-size: 10m
