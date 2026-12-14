@@ -314,36 +314,32 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     if (name.isEmpty) {
       e['name'] = 'Give your session a name';
     } else if (name.length > 80) {
-      e['name'] = 'Use 80 characters or fewer';
+      e['name'] = sessionNameTooLongMessage;
     }
 
     if (_feeType != 'free') {
       final price = _int(_price);
       if (price == null || price < 1000) {
-        e['price'] = 'Enter a price of at least Rp1.000';
+        e['price'] = priceTooLowMessage;
       }
     }
 
     final min = _int(_min);
     final max = _int(_max);
     final reserved = _int(_reserved);
-    if (min == null) {
-      e['min'] = 'Enter a number';
-    } else if (min < 2) {
-      e['min'] = 'The minimum must be at least 2';
-    }
+    if (min == null || min < 2) e['min'] = minTooLowMessage;
     if (max == null) {
-      e['max'] = 'Enter a number';
+      e['max'] = maxRequiredMessage;
     } else if (max > 100) {
-      e['max'] = 'The maximum is 100';
+      e['max'] = maxTooHighMessage;
     }
-    if (reserved == null) e['reserved'] = 'Enter a number';
+    if (reserved == null) e['reserved'] = reservedRequiredMessage;
     if (min != null &&
         max != null &&
         !e.containsKey('min') &&
         !e.containsKey('max') &&
         min > max) {
-      e['min'] = "Can't be more than the maximum";
+      e['min'] = minAboveMaxMessage;
     }
     if (max != null &&
         reserved != null &&
@@ -352,9 +348,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       // The new session starts with only the host joined.
       if (newSession && reserved > max - 1) {
         e['reserved'] =
-            'Reserved spots must leave room for you and other participants';
+            'Reserved spots must leave room for you and other participants.';
       } else if (!newSession && o.joinedCount + reserved > max) {
-        e['reserved'] = 'Not enough free spots for that many reserved spots';
+        e['reserved'] = 'Not enough free spots for that many reserved spots.';
       }
     }
 
@@ -363,10 +359,10 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       if (activity.isEmpty) {
         e['activity'] = 'Name the activity, e.g. Camping';
       } else if (activity.length > 30) {
-        e['activity'] = 'Use 30 characters or fewer';
+        e['activity'] = activityTooLongMessage;
       }
     }
-    if (!_end.isAfter(_start)) e['end'] = 'Must be after the start time';
+    if (!_end.isAfter(_start)) e['end'] = endBeforeStartMessage;
     if (newSession && isStartTooSoon(_start)) e['start'] = startTooSoonMessage;
 
     final deadlineChanged = _deadlineHours != _originalDeadlineHours;
@@ -374,7 +370,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     if ((newSession || deadlineChanged) &&
         !e.containsKey('start') &&
         !deadline.isAfter(now)) {
-      e['deadline'] = 'This deadline has already passed. Pick a shorter one.';
+      e['deadline'] = deadlinePassedMessage;
     }
 
     setState(() => _errors = e);

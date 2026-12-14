@@ -247,12 +247,16 @@ void main() {
     expect((await _get(api, created.id)).customCategory, 'Hiking');
   });
 
+  // The same words as Create's (create_test.dart), so a rule reads the same
+  // on both.
   group('field checks match the API', () {
     for (final (label, value, error) in [
-      ('Min participants', '1', 'The minimum must be at least 2'),
-      ('Max participants', '101', 'The maximum is 100'),
-      ('Price per person', '500', 'Enter a price of at least Rp1.000'),
-      ('Session name', 'x' * 81, 'Use 80 characters or fewer'),
+      ('Min participants', '1', 'The minimum must be at least 2.'),
+      ('Min participants', '', 'The minimum must be at least 2.'),
+      ('Max participants', '101', 'The maximum is 100.'),
+      ('Max participants', '', 'Enter the maximum number of people.'),
+      ('Price per person', '500', 'Enter a price of at least Rp1.000.'),
+      ('Session name', 'x' * 81, 'Use 80 characters or fewer.'),
     ]) {
       testWidgets('$label $value', (tester) async {
         await _pumpEdit(tester, 's19');

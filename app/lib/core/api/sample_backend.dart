@@ -20,6 +20,24 @@ typedef _Row = Map<String, Object?>;
 const String startTooSoonMessage =
     'Pick a start time at least 1 hour from now.';
 
+/// Session form errors that Create, Edit and the host's sheet share, so a
+/// rule reads the same on each (sessions.md § Validation).
+const String sessionNameTooLongMessage = 'Use 80 characters or fewer.';
+const String activityTooLongMessage = 'Use 30 characters or fewer.';
+const String endBeforeStartMessage =
+    'The end time must be after the start time.';
+const String minTooLowMessage = 'The minimum must be at least 2.';
+const String maxRequiredMessage = 'Enter the maximum number of people.';
+const String maxTooHighMessage = 'The maximum is 100.';
+const String minAboveMaxMessage = "The minimum can't be more than the maximum.";
+const String reservedRequiredMessage = 'Enter a number of spots, or 0.';
+const String priceTooLowMessage = 'Enter a price of at least Rp1.000.';
+
+/// The deadline is picked as hours before the start, so a shorter one is
+/// later.
+const String deadlinePassedMessage =
+    'The confirmation deadline has already passed. Pick a shorter one.';
+
 /// [start] is less than 1 hour from now, so the API rejects it.
 bool isStartTooSoon(DateTime start) =>
     start.isBefore(tikumNow().add(const Duration(hours: 1)));
@@ -1383,10 +1401,7 @@ class SampleBackend {
       );
     }
     if (!deadline.isAfter(tikumNow())) {
-      throw const TikumApiException(
-        422,
-        'The confirmation deadline has already passed. Pick a later time.',
-      );
+      throw const TikumApiException(422, deadlinePassedMessage);
     }
   }
 
