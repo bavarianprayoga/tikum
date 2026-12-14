@@ -74,7 +74,7 @@ await boss.upsert('session-confirmation-deadline', { session_id, expected_at: de
 | Queue | Created by | Runs at | Purpose |
 | --- | --- | --- | --- |
 | [`session-confirmation-deadline`](#session-confirmation-deadline) | Publishing a session; deadline edit | `confirmation_deadline` | Expire pending requests; confirm, auto-cancel or alert the host |
-| [`session-start`](#session-start) | Publishing. Never moved: a new start time is an important edit and creates a new session | `start_time` | Cancel sessions still under the minimum |
+| [`session-start`](#session-start) | Publishing. Never moved: a new start time is an important edit and creates a new session | `start_time` | Cancel sessions still under the minimum; confirm one whose deadline job never ran |
 | [`session-end`](#session-end) | Publishing | `end_time` | `confirmed` → `finished` |
 | [`session-reminder`](#session-reminder) | Publishing; deadline edit | deadline − 3 h, start − 72 h, start − 24 h, start − 1 h, end | Reminder notifications |
 | [`notification-delivery`](#notification-delivery) | Every insert of a notification whose type is pushed | Immediately | Push (FCM) for one notification |
@@ -102,7 +102,7 @@ Every handler can run more than once (retry after a timeout, or a duplicate from
 3. Checks the status the transition starts from. A cancelled, rescheduled or already-confirmed session ends the job as a no-op, except that the deadline job still expires the pending requests of a session an edit confirmed first ([§ session-confirmation-deadline](#session-confirmation-deadline)).
 4. Writes the transition and its notifications, and commits.
 
-The checks and transitions are `Session` operations (`resolveDeadline`, `cancelAtStart`, `finish`, `isReminderDue`), so the handlers don't write status SQL. A transition makes a second run a no-op by step 3. A reminder changes no state, so it records itself instead: a [`session_reminders`](database.md#session_reminders) row for the session, `kind` and `expected_at`, inserted in the transaction that creates its notifications. A retry after that commit finds the row and sends nothing, and two kinds due at the same instant have a row each.
+The checks and transitions are `Session` operations (`resolveDeadline`, `resolveStart`, `finish`, `isReminderDue`), so the handlers don't write status SQL. A transition makes a second run a no-op by step 3. A reminder changes no state, so it records itself instead: a [`session_reminders`](database.md#session_reminders) row for the session, `kind` and `expected_at`, inserted in the transaction that creates its notifications. A retry after that commit finds the row and sends nothing, and two kinds due at the same instant have a row each. The deadline job's `under_minimum` outcome changes no state either and records itself the same way, as kind `under_minimum` with `expected_at` = the deadline. A run of the deadline job that finds the row ends as a no-op, so it neither alerts the host again nor decides again, and `session-start` reads it as the deadline already decided.
 
 Delivery jobs check the notification or message row, and skip it when it's gone or unsent.
 
@@ -114,7 +114,7 @@ Tabel 3.39 ("Pemeriksaan tenggat konfirmasi"). Request expiry runs first, in the
 
 1. Pending participations become `expired`. Each requester gets `request_expired`.
 2. Pending invitations become `expired`. Their invitees are told only if the session is auto-cancelled below (`session_cancelled`): an invitee hears of a cancellation or a reschedule, not of the other changes.
-3. Then, with `filled = joined_count + reserved_slots`:
+3. Then, with `filled = joined_count + reserved_slots + left since the deadline`:
 
 | Condition | Result | Notifications |
 | --- | --- | --- |
@@ -122,11 +122,18 @@ Tabel 3.39 ("Pemeriksaan tenggat konfirmasi"). Request expiry runs first, in the
 | below minimum, `auto_cancel = true` | `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message ([chats.md § System messages](api/chats.md#system-messages)) | Joined participants, host and the invitees of step 2: `session_cancelled` |
 | below minimum, `auto_cancel = false` | stays `open` | Host: `under_minimum` (needs action: reschedule or cancel; with no action by the start, [`session-start`](#session-start) cancels) |
 
-After the deadline nobody can join ([participation.md](api/participation.md)), so `filled` only rises through the host's regular edits (more `reserved_slots`, a lower `min_participants`). Participants can still leave until the start, as an absence on their attendance record, which lowers it; a `confirmed` session stays `confirmed` ([participation.md § POST /sessions/{id}/leave](api/participation.md#post-sessionsidleave)). A regular edit on an `open` session after its deadline that brings `filled` to the minimum confirms the session in the same transaction. The joined participants then get the confirmation `session_updated` instead of the edit's, and the host, who made the edit, gets none. If that edit lands before the deadline job runs (the job is retrying, or the edit came within the polling interval), the job finds the session `confirmed` and runs steps 1 and 2 only, so the pending requests still expire.
+"Left since the deadline" counts the participants who left from the deadline on: `left` with `attended = false`, which only a leave after the deadline writes ([participation.md § POST /sessions/{id}/leave](api/participation.md#post-sessionsidleave)); the host marks attendance only from the start, and only on `joined` participations. The outcome is therefore decided on the participants as of the deadline. Without them, a leave between the deadline and the job, which runs up to 30 s later or later still after a retry, could turn a session that had its minimum at the deadline into `under_minimum` or an auto-cancel. A participation that left because its account was deleted ([me.md § DELETE /me](api/me.md#delete-me)) records no absence, so it isn't counted back.
+
+After the deadline nobody can join ([participation.md](api/participation.md)), so the count only rises through the host's regular edits (more `reserved_slots`, a lower `min_participants`). Participants can still leave until the start, as an absence on their attendance record, which lowers `joined_count`; a `confirmed` session stays `confirmed` ([participation.md § POST /sessions/{id}/leave](api/participation.md#post-sessionsidleave)). A regular edit on an `open` session after its deadline that brings `joined_count + reserved_slots` to the minimum confirms the session in the same transaction. The joined participants then get the confirmation `session_updated` instead of the edit's, and the host, who made the edit, gets none. If that edit lands before the deadline job runs (the job is retrying, or the edit came within the polling interval), the job finds the session `confirmed` and runs steps 1 and 2 only, so the pending requests still expire.
 
 ### `session-start`
 
-At `start_time`, for a session still in `open`: it's under the minimum (otherwise it would be `confirmed`) and the host neither rescheduled nor cancelled. `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message, pending participations and invitations expired, `session_cancelled` to joined participants and the host. A `confirmed` session is untouched. "Ongoing" is derived from the clock ([objects.md § Lifecycle](api/objects.md#lifecycle)).
+At `start_time`, for a session still in `open`, one of two things holds:
+
+- The deadline job left it under the minimum (its `under_minimum` row in [`session_reminders`](database.md#session_reminders)), and the host neither rescheduled nor cancelled. `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message, pending participations and invitations expired, `session_cancelled` to joined participants and the host.
+- The deadline job never decided it: the API was down from the deadline until the start (at least 1 h), or the job used up its retries. The start then decides as the deadline would have, on `filled` as of the deadline ([§ session-confirmation-deadline](#session-confirmation-deadline)). At the minimum it's confirmed with the deadline's effects: pending participations and invitations expire, requesters get `request_expired`, and the joined participants and the host get the confirmation `session_updated`. [`session-end`](#session-end) then finishes it. Below the minimum it's cancelled as above, whatever `auto_cancel` says: it has reached its start under the minimum.
+
+A `confirmed` session is untouched. "Ongoing" is derived from the clock ([objects.md § Lifecycle](api/objects.md#lifecycle)).
 
 ### `session-end`
 
