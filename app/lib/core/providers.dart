@@ -563,6 +563,11 @@ class SessionActions {
     _ref.invalidate(sessionSearchProvider);
     // "Needs your action" lists pending invitations.
     _ref.invalidate(notificationsProvider);
+    // Joining and leaving add me to the session chat or take me out
+    // (chats.md § Room types and membership): the Social list and its dot
+    // (Me's unread_chat_count).
+    _ref.invalidate(chatsProvider);
+    _ref.invalidate(meProvider);
   }
 }
 
@@ -893,6 +898,12 @@ class HostActions {
     _ref.invalidate(sessionSearchProvider);
     // "Needs your action" lists my under-minimum sessions.
     _ref.invalidate(notificationsProvider);
+    // Publishing makes the session chat, approving adds to it, cancelling
+    // and rescheduling archive it, and an edit renames it (chats.md § Room
+    // types and membership): the Social list and its dot (Me's
+    // unread_chat_count).
+    _ref.invalidate(chatsProvider);
+    _ref.invalidate(meProvider);
     _ref.invalidate(userProfileProvider);
   }
 }
@@ -2008,6 +2019,9 @@ class SocialActions {
   }
 
   void _refreshPeople() {
+    // A block hides the other's sessions from search both ways, and an
+    // unblock brings them back (social.md § Blocks apply everywhere).
+    _ref.invalidate(sessionSearchProvider);
     _ref.invalidate(meProvider);
     _ref.invalidate(userProfileProvider);
     _ref.invalidate(userFriendsProvider);
