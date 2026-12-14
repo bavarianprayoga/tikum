@@ -58,10 +58,14 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
         _done = next == null;
         _loading = false;
       });
-    } on TikumApiException catch (e) {
+    } on Object catch (e) {
+      // Anything else (a page the models can't read, say) ends the same
+      // way, so the list never spins on with no Try again.
       if (!mounted || generation != _generation) return;
       setState(() {
-        error = e;
+        error = e is TikumApiException
+            ? e
+            : const TikumApiException(0, genericErrorMessage);
         _loading = false;
       });
     }

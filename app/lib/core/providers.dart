@@ -36,6 +36,7 @@ export 'api/tikum_api.dart'
         TikumApiException,
         apiProvider,
         connectionErrorMessage,
+        genericErrorMessage,
         tikumRetry;
 export 'location.dart' show currentLocationProvider;
 

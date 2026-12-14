@@ -381,8 +381,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// Sends my typing state as the composer changes (realtime.md § Typing):
   /// `true` while the field has text and focus, at most every 3 s; `false`
-  /// once when that ends.
+  /// once when that ends. Editing a sent message isn't typing a new one, so
+  /// it sends nothing (and ends a `true` already sent).
   void _onComposerChange() {
+    if (_editing != null) {
+      _stopTyping();
+      return;
+    }
     final channel = _channel;
     final room = ref.read(chatProvider(widget.chatId)).value;
     // The insert policy refuses typing from the recipient of a pending
