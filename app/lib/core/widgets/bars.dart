@@ -465,12 +465,19 @@ class TikumTabBar extends StatelessWidget {
     required this.currentIndex,
     required this.onTap,
     this.showHomeDot = false,
+    this.showSocialDot = false,
     this.createBusy = false,
   });
 
   final int currentIndex;
   final ValueChanged<int> onTap;
+
+  /// An unread notification (Me's `unread_notification_count`).
   final bool showHomeDot;
+
+  /// An unread chat or a message request (Me's `unread_chat_count` and
+  /// `message_request_count`).
+  final bool showSocialDot;
 
   /// The Create tab is opening (its drafts load): the "+" becomes a
   /// spinner.
@@ -535,6 +542,11 @@ class TikumTabBar extends StatelessWidget {
     final active = index == currentIndex;
     final colorDuration = TikumMotion.of(context, TikumMotion.short);
     final activeColor = context.colors.accent;
+    final dot = switch (index) {
+      0 => showHomeDot,
+      3 => showSocialDot,
+      _ => false,
+    };
 
     final Widget iconBox;
     if (icon == TikumIcons.create) {
@@ -584,8 +596,21 @@ class TikumTabBar extends StatelessWidget {
                   duration: colorDuration,
                   builder: (context, color, _) => TikumIcon(icon, color: color),
                 ),
-                if (index == 0 && showHomeDot)
-                  const Positioned(top: 0, right: 0, child: _AlertDot()),
+                // Stays mounted so it can scale in and out, like the bell's.
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: AnimatedScale(
+                    scale: dot ? 1 : 0,
+                    duration: colorDuration,
+                    curve: TikumMotion.enter,
+                    child: AnimatedOpacity(
+                      opacity: dot ? 1 : 0,
+                      duration: TikumMotion.of(context, TikumMotion.press),
+                      child: const _AlertDot(),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

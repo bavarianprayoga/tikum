@@ -529,6 +529,10 @@ class _AppShellState extends ConsumerState<_AppShell> {
       body: navigationShell,
       bottomNavigationBar: TikumTabBar(
         currentIndex: index,
+        // Me's badge counts (objects.md § Me), loaded again on resume, on a
+        // push and after reading (me.md § GET /me).
+        showHomeDot: (me?.unreadNotificationCount ?? 0) > 0,
+        showSocialDot: me?.hasUnreadSocial ?? false,
         createBusy: _openingCreate,
         onTap: (i) {
           if (i == 2) {

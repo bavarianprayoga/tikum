@@ -1622,20 +1622,25 @@ void main() {
       final subs = [
         container.listen(chatsProvider, (_, _) {}),
         container.listen(chatMessagesProvider('c-dm-tika'), (_, _) {}),
-        container.listen(unreadChatsCountProvider, (_, _) {}),
+        container.listen(meProvider, (_, _) {}),
       ];
       addTearDown(() {
         for (final s in subs) {
           s.close();
         }
       });
-      expect(await container.read(unreadChatsCountProvider.future), 5);
+      final before = (await container.read(meProvider.future)).unreadChatCount;
+      expect(before, greaterThan(0));
       final actions = container.read(chatActionsProvider);
       await actions.markRead('c-dm-tika');
       final tika = (await container.read(chatsProvider.future))
           .firstWhere((c) => c.id == 'c-dm-tika');
       expect(tika.unreadCount, 0);
-      expect(await container.read(unreadChatsCountProvider.future), 4);
+      // Reading reloads Me, whose count drives the Social tab dot.
+      expect(
+        (await container.read(meProvider.future)).unreadChatCount,
+        before - 1,
+      );
 
       // send doesn't refresh: the chat's outbox does (chat_attach_test.dart).
       final sent = await actions.send('c-dm-tika', 'Yes, see you there!');

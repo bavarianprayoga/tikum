@@ -19,6 +19,8 @@ class Me {
     this.lastSeenVisibility = 'everyone',
     this.interests = const [],
     this.unreadNotificationCount = 0,
+    this.unreadChatCount = 0,
+    this.messageRequestCount = 0,
     this.attendedCount,
     this.attendanceRecordedCount,
     this.hostedCount,
@@ -40,6 +42,8 @@ class Me {
     lastSeenVisibility: json['last_seen_visibility'] as String? ?? 'everyone',
     interests: asJsonList(json['interests']).map(Category.fromJson).toList(),
     unreadNotificationCount: intOrNull(json['unread_notification_count']) ?? 0,
+    unreadChatCount: intOrNull(json['unread_chat_count']) ?? 0,
+    messageRequestCount: intOrNull(json['message_request_count']) ?? 0,
     attendedCount: intOrNull(json['attended_count']),
     attendanceRecordedCount: intOrNull(json['attendance_recorded_count']),
     hostedCount: intOrNull(json['hosted_count']),
@@ -71,7 +75,19 @@ class Me {
   /// Hiding mine hides everyone else's from me too (me.md § Last seen).
   final String lastSeenVisibility;
   final List<Category> interests;
+
+  /// Home tab dot and the bell badge (objects.md § Me).
   final int unreadNotificationCount;
+
+  /// Chats in Social → Messages with an unread message, muted ones
+  /// included and the ones I archived left out (objects.md § Me).
+  final int unreadChatCount;
+
+  /// Pending message requests to me.
+  final int messageRequestCount;
+
+  /// The Social tab dot: an unread chat or a message request waits.
+  bool get hasUnreadSocial => unreadChatCount > 0 || messageRequestCount > 0;
 
   /// "attended 12 of 13": participations (not as host) with
   /// `attended = true` / with attendance recorded.
@@ -99,6 +115,8 @@ class Me {
     'last_seen_visibility': lastSeenVisibility,
     'interests': interests.map((c) => c.toJson()).toList(),
     'unread_notification_count': unreadNotificationCount,
+    'unread_chat_count': unreadChatCount,
+    'message_request_count': messageRequestCount,
     'attended_count': attendedCount,
     'attendance_recorded_count': attendanceRecordedCount,
     'hosted_count': hostedCount,

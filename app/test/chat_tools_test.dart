@@ -435,7 +435,9 @@ void main() {
         'and only Unarchive brings it back', (tester) async {
       final transport = await _pump(tester, '/inbox');
       final container = _container(tester);
-      final before = await container.read(unreadChatsCountProvider.future);
+      Future<int> unread() async =>
+          (await container.read(meProvider.future)).unreadChatCount;
+      final before = await unread();
 
       await _holdRow(tester, 'Sunmori Crew');
       await tester.tap(find.text('Archive chat'));
@@ -453,7 +455,7 @@ void main() {
       );
       expect(_activeTitles(tester), isNot(contains('Sunmori Crew')));
       expect(find.text('Sunmori Crew'), findsOneWidget);
-      expect(await container.read(unreadChatsCountProvider.future), before - 1);
+      expect(await unread(), before - 1);
 
       await _holdRow(tester, 'Sunmori Crew');
       expect(find.text('Pin chat'), findsNothing);

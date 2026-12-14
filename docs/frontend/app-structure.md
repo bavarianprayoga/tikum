@@ -12,7 +12,7 @@ The UI says "session" everywhere, including the Sessions tab. "Activity" names o
 
 | Element | Contents |
 | --- | --- |
-| Bottom bar | Home, Discover, Create, Social, Sessions. While notifications are unread, the Home icon shows a dot, so they're noticed from the other tabs. |
+| Bottom bar | Home, Discover, Create, Social, Sessions. While notifications are unread, the Home icon shows a dot, so they're noticed from the other tabs. While a chat in Messages has an unread message (muted ones too, not the ones I archived) or a message request waits, the Social icon shows one. Both come from Me's badge counts ([objects.md § Me](../backend/api/objects.md#me)), loaded again on resume, on a push, and after opening a chat, answering a request, or pinning or archiving a chat. |
 | Top bar | Home only: Profile and Notifications (with the unread badge). The other tabs and their sub-screens show their title and their own actions. |
 | Notifications | Three tabs ([api/notifications.md](../backend/api/notifications.md)). **Sessions:** invitations, approvals, changes, cancellations and reminders; items that need an answer are grouped under "Needs your action". **Friends:** friend requests (Decline, Accept) and accepted requests. **System:** account and safety notices (report reviewed, password changed, message request removed, terms updated, account warnings). |
 | Social | Messages and friends. Notifications never appear in Social, and chat messages never appear in Notifications ([notifications.md § Chat messages](../backend/notifications.md#chat-messages)). |

@@ -842,17 +842,6 @@ final chatMessagesProvider = FutureProvider.family<List<ChatMessage>, String>((
   ];
 });
 
-/// For the Inbox tab dot: chats with unread messages (muted ones and the
-/// ones I archived left out) plus pending message requests.
-final unreadChatsCountProvider = FutureProvider<int>((ref) async {
-  final chats = await ref.watch(chatsProvider.future);
-  final requests = await ref.watch(chatRequestsProvider.future);
-  return chats
-          .where((c) => c.hasUnread && !c.isMuted && !c.isArchivedForMe)
-          .length +
-      requests.length;
-});
-
 /// Chat actions. Each call goes through [TikumApi] and then refreshes the
 /// chat providers, except [send], whose [ChatOutbox] refreshes once for
 /// all the messages it sent. Errors are thrown as [TikumApiException]
@@ -940,6 +929,8 @@ class ChatActions {
   Future<void> markRead(String chatId) async {
     await _api.post('/chats/$chatId/read');
     _refresh(chatId);
+    // Me's unread_chat_count: the Social tab dot.
+    _ref.invalidate(meProvider);
   }
 
   /// Reloads the chat and the lists without marking it read: a reaction, a
@@ -1062,11 +1053,15 @@ class ChatActions {
 
   Future<ChatRoom> _patch(String chatId, Map<String, Object?> body) async {
     final json = await _api.patch('/chats/$chatId', body: body);
-    _refresh(chatId);
-    return ChatRoom.fromJson(
+    final room = ChatRoom.fromJson(
       asJson(json),
       meId: _ref.read(meProvider).value?.id,
     );
+    _refresh(chatId);
+    // Answering a request, archiving and pinning (which unarchives) change
+    // Me's unread_chat_count and message_request_count: the Social tab dot.
+    _ref.invalidate(meProvider);
+    return room;
   }
 
   void _refresh(String chatId) {
