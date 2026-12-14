@@ -11,6 +11,7 @@ import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../participants/participant_avatars.dart';
+import '../users/report_sheet.dart' show blockDialogMessage;
 
 /// Message requests ('/message-requests', Figma 7b), opened from the row at
 /// the top of the Social tab's Messages: each request with Block / Delete /
@@ -53,7 +54,7 @@ class MessageRequestsScreen extends ConsumerWidget {
       context,
       builder: (dialogContext) => TikumDialog(
         title: 'Block $name?',
-        body: "They can't message you or see your sessions.",
+        body: blockDialogMessage,
         confirmLabel: 'Block',
         onConfirm: () async {
           Navigator.of(dialogContext).pop();

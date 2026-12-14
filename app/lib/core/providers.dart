@@ -25,9 +25,19 @@ import 'theme.dart' show TikumAccent;
 
 export 'api/sample_backend.dart'
     show
+        activityTooLongMessage,
+        deadlinePassedMessage,
+        endBeforeStartMessage,
         maxAttachmentsPerMessage,
+        maxRequiredMessage,
+        maxTooHighMessage,
+        minAboveMaxMessage,
+        minTooLowMessage,
         isStartTooSoon,
+        priceTooLowMessage,
         reportTargetError,
+        reservedRequiredMessage,
+        sessionNameTooLongMessage,
         startTooSoonMessage,
         tooManyAttachmentsMessage,
         usernameTakenError;

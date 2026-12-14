@@ -1961,7 +1961,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       context,
       builder: (dialogContext) => TikumDialog(
         title: 'Block $name?',
-        body: "They can't message you or see your sessions.",
+        body: blockDialogMessage,
         confirmLabel: 'Block',
         onConfirm: () async {
           Navigator.of(dialogContext).pop();

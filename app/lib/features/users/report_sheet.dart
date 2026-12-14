@@ -17,6 +17,17 @@ const String reportSentMessage =
 /// (12h) or a person from their profile.
 enum ReportKind { host, session, message, user }
 
+/// What a block does, as the block dialogs and Report's "Also block" say it
+/// (social.md § Blocks apply everywhere): no direct messages from them, and
+/// neither sees the other's sessions; shared group and session chats stay.
+const String blockEffectMessage =
+    "They can't message you, and you won't see each other's sessions. Group "
+    'and session chats stay as they are.';
+
+/// The block dialogs' body.
+const String blockDialogMessage =
+    '$blockEffectMessage You can unblock them in Settings.';
+
 /// The thing a report is about. [id] is the user id (host, user), the
 /// session id or the message id; [name] is the first name of the person
 /// behind it (host, sender, profile), used in the sheet texts.
@@ -171,7 +182,7 @@ class _ReportSheetState extends State<ReportSheet> {
 
   String get _toggleDescription => _t.kind == ReportKind.session
       ? "It won't appear in your Home or Discover again."
-      : "You won't see each other's sessions or messages.";
+      : blockEffectMessage;
 
   Future<void> _submit() async {
     final reason = _reason;

@@ -352,7 +352,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     if (name.isEmpty) {
       if (!draft) e['name'] = 'Give your session a name';
     } else if (name.length > 80) {
-      e['name'] = 'Use 80 characters or fewer.';
+      e['name'] = sessionNameTooLongMessage;
     }
     if (_category == null) {
       if (!draft) e['category'] = 'Choose a category so people can find it';
@@ -361,7 +361,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       if (activity.isEmpty) {
         if (!draft) e['activity'] = 'Name the activity, e.g. Camping';
       } else if (activity.length > 30) {
-        e['activity'] = 'Use 30 characters or fewer.';
+        e['activity'] = activityTooLongMessage;
       }
     }
     if (!draft && _location == null) {
@@ -371,7 +371,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final now = tikumNow();
     if (!draft && isStartTooSoon(_start)) e['start'] = startTooSoonMessage;
     if (!_end.isAfter(_start)) {
-      e['end'] = 'The end time must be after the start time.';
+      e['end'] = endBeforeStartMessage;
     }
 
     final min = int.tryParse(_min.text.trim());
@@ -379,22 +379,22 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final reservedText = _reserved.text.trim();
     final reserved = reservedText.isEmpty ? 0 : int.tryParse(reservedText);
     if (min == null ? !draft : min < 2) {
-      e['min'] = 'The minimum must be at least 2.';
+      e['min'] = minTooLowMessage;
     }
     if (max == null ? !draft : max < 1) {
-      e['max'] = 'Enter the maximum number of people.';
+      e['max'] = maxRequiredMessage;
     } else if (max != null && max > 100) {
-      e['max'] = 'The maximum is 100.';
+      e['max'] = maxTooHighMessage;
     }
     if (min != null &&
         max != null &&
         !e.containsKey('min') &&
         !e.containsKey('max') &&
         min > max) {
-      e['min'] = "The minimum can't be more than the maximum.";
+      e['min'] = minAboveMaxMessage;
     }
     if (reserved == null || reserved < 0) {
-      e['reserved'] = 'Enter a number of spots, or 0.';
+      e['reserved'] = reservedRequiredMessage;
     } else if (max != null && max >= 1 && reserved >= max) {
       e['reserved'] =
           'Reserved spots must leave room for you and other participants.';
@@ -403,13 +403,12 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     if (!draft && _feeTypes[_feeIndex] != 'free') {
       final fee = _fee();
       if (fee == null || fee < 1000) {
-        e['price'] = 'Enter a price of at least Rp1.000.';
+        e['price'] = priceTooLowMessage;
       }
     }
 
     if (!draft && e['start'] == null && !_deadline.isAfter(now)) {
-      e['deadline'] =
-          'The confirmation deadline has already passed. Pick a later time.';
+      e['deadline'] = deadlinePassedMessage;
     }
     return e;
   }

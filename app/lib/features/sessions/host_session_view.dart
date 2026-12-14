@@ -535,7 +535,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                 label: 'Confirmation deadline',
                 value: deadlineLabel(_deadlineHours),
                 errorText: !_startPassed && _deadlinePassed
-                    ? 'This deadline has already passed. Pick a shorter one.'
+                    ? deadlinePassedMessage
                     : null,
                 onTap: _pickDeadline,
               ),

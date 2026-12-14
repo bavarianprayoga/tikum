@@ -137,7 +137,7 @@ describe('chatMessages', () => {
     ]);
   });
 
-  it('reads media without a caption as Photo, Video or N items, and keeps a caption', () => {
+  it('reads media without a caption as the app does, and keeps a caption', () => {
     const direct = { roomType: 'direct' as const, roomName: null };
     expect(
       titleAndBody({ ...direct, content: null, mediaTypes: ['photo'] })[1],
@@ -151,6 +151,15 @@ describe('chatMessages', () => {
         mediaTypes: ['photo', 'video', 'photo'],
       })[1],
     ).toBe('Kevin: 3 items');
+    expect(
+      titleAndBody({
+        content: null,
+        mediaTypes: ['photo', 'photo', 'photo'],
+      })[1],
+    ).toBe('Kevin: 3 photos');
+    expect(
+      titleAndBody({ content: null, mediaTypes: ['video', 'video'] })[1],
+    ).toBe('Kevin: 2 videos');
     expect(
       titleAndBody({ content: 'Court 3', mediaTypes: ['photo', 'photo'] })[1],
     ).toBe('Kevin: Court 3');

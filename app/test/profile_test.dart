@@ -16,6 +16,8 @@ import 'package:tikum/features/sessions/session_detail_screen.dart';
 import 'package:tikum/features/users/friends_screen.dart';
 import 'package:tikum/features/users/other_profile_screen.dart';
 import 'package:tikum/features/users/profile_screen.dart';
+import 'package:tikum/features/users/report_sheet.dart'
+    show blockDialogMessage, blockEffectMessage;
 import 'package:tikum/features/users/settings_screen.dart';
 import 'package:tikum/features/users/user_friends_screen.dart';
 import 'package:tikum/features/users/user_sessions_screen.dart';
@@ -174,6 +176,29 @@ void main() {
     expect(find.text('18 of 18'), findsOneWidget);
     expect(find.text('Report Raka'), findsOneWidget);
     expect(find.text('Message'), findsOneWidget);
+  });
+
+  // Block and Report's Also block say what a block does the same way, as
+  // the chat and Message requests dialogs do (blockDialogMessage).
+  testWidgets('Block and Also block describe a block the same way', (
+    tester,
+  ) async {
+    await _pump(tester, '/user/u-raka');
+
+    await tester.ensureVisible(find.text('Block Raka'));
+    await tester.tap(find.text('Block Raka'));
+    await tester.pumpAndSettle();
+    expect(find.text(blockDialogMessage), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Report Raka'));
+    await tester.tap(find.text('Report Raka'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Something else'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(blockEffectMessage));
+    expect(find.text(blockEffectMessage), findsOneWidget);
   });
 
   // BB-TM-01: Dita's sample profile has one friend.
