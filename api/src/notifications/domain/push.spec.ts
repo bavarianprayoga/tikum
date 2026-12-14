@@ -248,6 +248,8 @@ describe('sendOutcome', () => {
       'messaging/server-unavailable',
       'messaging/message-rate-exceeded',
       'messaging/device-message-rate-exceeded',
+      'app/network-error',
+      'app/network-timeout',
     ])
       expect(sendOutcome(messages, [null, code, null, null]).transient).toBe(
         code,

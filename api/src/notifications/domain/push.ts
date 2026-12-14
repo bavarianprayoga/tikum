@@ -45,14 +45,17 @@ const UNREGISTERED = new Set([
 
 /**
  * Codes that fail the job so pg-boss retries it: internal errors, an
- * unavailable server, and the quota errors (FCM's `QUOTA_EXCEEDED`, which
- * the Admin SDK reports as one of the two rate codes).
+ * unavailable server, the quota errors (FCM's `QUOTA_EXCEEDED`, which the
+ * Admin SDK reports as one of the two rate codes), and the network errors
+ * the Admin SDK reports for a message whose request got no response.
  */
 const TRANSIENT = new Set([
   'messaging/internal-error',
   'messaging/server-unavailable',
   'messaging/message-rate-exceeded',
   'messaging/device-message-rate-exceeded',
+  'app/network-error',
+  'app/network-timeout',
 ]);
 
 /** What a send's codes ask for: the tokens to delete, and the first transient code, if any. */

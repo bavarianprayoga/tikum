@@ -155,7 +155,7 @@ Firebase Cloud Messaging through the [Firebase Admin SDK](https://firebase.googl
 1. Skips push when `push` is off for the type's settings type, the type has "Push: no", or the user has no tokens.
 2. Sends one message per token with `getMessaging().sendEach(messages)` (up to 500 per call).
 3. Deletes tokens that answer `messaging/registration-token-not-registered` or `messaging/invalid-registration-token` ([FCM: error codes](https://firebase.google.com/docs/cloud-messaging/error-codes), [manage tokens](https://firebase.google.com/docs/cloud-messaging/manage-tokens)).
-4. Throws on `messaging/internal-error`, `messaging/server-unavailable` and quota errors, so pg-boss retries.
+4. Throws on `messaging/internal-error`, `messaging/server-unavailable`, quota errors, and `app/network-error` or `app/network-timeout` (the Admin SDK's codes for a message whose request got no response), so pg-boss retries.
 
 Feed-only types get no job ([How a notification is created](#how-a-notification-is-created)); step 1 still checks the type, for jobs queued before that rule. Any other per-message error code is left alone: the token stays and the job succeeds. When step 4 throws, the tokens of step 3 are already deleted, and the retry sends to every remaining token again.
 
