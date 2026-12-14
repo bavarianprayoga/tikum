@@ -2752,6 +2752,7 @@ describe('Sessions (e2e)', () => {
         .updateTable('sessions')
         .set({
           status: 'finished',
+          confirmation_deadline: sql<Date>`now() - interval '4 hours'`,
           start_time: sql<Date>`now() - interval '3 hours'`,
           end_time: sql<Date>`now() - interval '1 hour'`,
         })
