@@ -55,7 +55,8 @@ const Map<String, String> apiErrorCopy = {
       'Attendance can be marked from the start until 48 hours after the end.',
   'CHAT_ARCHIVED': 'This chat is archived and read-only.',
   'ALREADY_FRIENDS': "You're already friends.",
-  'UPSTREAM_UNAVAILABLE': "Maps aren't responding. Try again in a moment.",
+  'UPSTREAM_UNAVAILABLE':
+      "A service we rely on isn't responding. Try again in a moment.",
   'TOO_MANY_REQUESTS': 'Too many tries. Wait a minute and try again.',
 };
 
