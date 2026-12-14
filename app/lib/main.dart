@@ -174,26 +174,40 @@ class _TikumRootState extends State<TikumRoot> {
   /// Counts the sign-outs: each one keys a new [ProviderScope].
   var _signOuts = 0;
 
+  /// Where the last scope's router was when it signed out.
+  var _location = '/home';
+
   @override
   Widget build(BuildContext context) => ProviderScope(
     key: ValueKey(_signOuts),
     retry: widget.retry,
     overrides: widget.overrides,
     child: TikumApp(
-      onSignedOut: () {
-        if (mounted) setState(() => _signOuts++);
+      initialLocation: _location,
+      onSignedOut: (location) {
+        if (!mounted) return;
+        setState(() {
+          _signOuts++;
+          _location = location;
+        });
       },
     ),
   );
 }
 
 class TikumApp extends ConsumerStatefulWidget {
-  const TikumApp({super.key, this.onSignedOut});
+  const TikumApp({super.key, this.initialLocation = '/home', this.onSignedOut});
+
+  /// Where the router starts: the last scope's location after a sign-out,
+  /// so Log in keeps its `?from=` (a session that ended on its own goes
+  /// back to the tab it was on).
+  final String initialLocation;
 
   /// Called after the frame that signs out, once the scope has caught up
-  /// with it (push stopped, the device copies being deleted): [TikumRoot]
-  /// starts a new scope then.
-  final VoidCallback? onSignedOut;
+  /// with it (push stopped, the device copies being deleted, the router on
+  /// Log in), with the router's location: [TikumRoot] starts a new scope
+  /// then.
+  final void Function(String location)? onSignedOut;
 
   @override
   ConsumerState<TikumApp> createState() => _TikumAppState();
@@ -241,11 +255,18 @@ class _TikumAppState extends ConsumerState<TikumApp> {
           !next.signedIn &&
           !next.settingPassword) {
         WidgetsBinding.instance
-          ..addPostFrameCallback((_) => onSignedOut())
+          ..addPostFrameCallback(
+            (_) => onSignedOut(
+              _router.routerDelegate.currentConfiguration.uri.toString(),
+            ),
+          )
           ..scheduleFrame();
       }
     });
-    _router = createRouter(auth: _auth);
+    _router = createRouter(
+      auth: _auth,
+      initialLocation: widget.initialLocation,
+    );
     final push = ref.read(pushServiceProvider);
     if (push != null) {
       ref.listenManual<AuthState>(authProvider, (previous, next) {

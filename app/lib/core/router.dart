@@ -119,10 +119,14 @@ void fadeInHomeOnce() => _homeFadesIn = true;
 
 /// Builds a new router. A function (not a global) so every test gets a fresh
 /// one. [auth] drives the sign-in redirects and refreshes the router when it
-/// changes; null = always signed in (no redirects).
-GoRouter createRouter({ValueListenable<AuthState>? auth}) {
+/// changes; null = always signed in (no redirects). [initialLocation] is
+/// where the last scope's router was, after a sign-out (main.dart).
+GoRouter createRouter({
+  ValueListenable<AuthState>? auth,
+  String initialLocation = '/home',
+}) {
   return GoRouter(
-    initialLocation: '/home',
+    initialLocation: initialLocation,
     refreshListenable: auth,
     redirect: (context, state) {
       final current = auth?.value;
