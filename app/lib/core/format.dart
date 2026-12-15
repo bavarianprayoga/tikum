@@ -220,9 +220,12 @@ String dayTimeLabel(DateTime time) => '${dayLabel(time)}, ${timeLabel(time)}';
 String timeRangeLabel(DateTime start, DateTime end) =>
     '${timeLabel(start)}–${timeLabel(end)}';
 
-/// "Sat 15 Nov, 19:00–21:00".
+/// "Sat 15 Nov, 19:00–21:00", or both days when it ends on another day:
+/// "Sat 15 Nov, 23:00 – Sun 16 Nov, 01:00".
 String dateRangeLabel(DateTime start, DateTime end) =>
-    '${dayLabel(start)}, ${timeRangeLabel(start, end)}';
+    isSameJakartaDay(start, end)
+    ? '${dayLabel(start)}, ${timeRangeLabel(start, end)}'
+    : '${dayTimeLabel(start)} – ${dayTimeLabel(end)}';
 
 /// "Sat 15 Nov, 19:00–21:00" for a session.
 String sessionRangeLabel(Session s) => dateRangeLabel(s.startTime, s.endTime);
@@ -280,8 +283,8 @@ String distanceLabel(double km) => '${km.toStringAsFixed(1)} km';
 
 /// "3.2 km · Pondok Aren", or just "Pondok Aren" without a distance.
 String distanceAreaLabel(Session s) => s.distanceKm == null
-    ? s.area.name
-    : '${distanceLabel(s.distanceKm!)} · ${s.area.name}';
+    ? s.area.district
+    : '${distanceLabel(s.distanceKm!)} · ${s.area.district}';
 
 /// Slot caption: "8/10 joined · min 5", "7/20 joined · incl. 2 reserved · min 5".
 String slotsCaption(Session s) {

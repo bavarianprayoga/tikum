@@ -235,7 +235,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final location = [
       s.placeName,
       if (km != null) distanceLabel(km),
-      s.area.name,
+      s.area.district,
     ].join(' · ');
     final underMinimum = n.isUnderMinimum;
     // A host's join request: Approve or Reject the requester, as on Manage

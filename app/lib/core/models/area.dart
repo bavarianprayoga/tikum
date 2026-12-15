@@ -36,8 +36,9 @@ class Area {
   /// English city label (`city_label`), e.g. "South Tangerang".
   final String city;
 
-  /// "Pondok Aren, South Tangerang".
-  String get nameWithCity => '$name, $city';
+  /// "Pondok Aren, South Tangerang": the kecamatan, as sessions show places
+  /// (app-structure.md § Places).
+  String get nameWithCity => '$district, $city';
 
   Json toJson() => {
     'id': id,
