@@ -504,6 +504,7 @@ class _AppShellState extends ConsumerState<_AppShell> {
     final meAsync = ref.watch(meProvider);
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
     final slug = index == 1 ? _categorySlug : null;
+    final theme = Theme.of(context);
 
     final String title = switch (index) {
       0 => me == null ? 'Home' : greeting(me.firstName),
@@ -530,7 +531,23 @@ class _AppShellState extends ConsumerState<_AppShell> {
             : null,
         pastSelected: index == 4 && ref.watch(showPastProvider),
       ),
-      body: navigationShell,
+      // A category doesn't follow a held back gesture (predictive back):
+      // its route stays current in the Discover branch under another tab
+      // or a full-screen route, and Flutter's predictive back transition
+      // only checks its own navigator, so it took the gesture from the
+      // screen in view. The same Fade Forwards motion plays on release.
+      body: Theme(
+        data: theme.copyWith(
+          pageTransitionsTheme: PageTransitionsTheme(
+            builders: {
+              ...theme.pageTransitionsTheme.builders,
+              TargetPlatform.android:
+                  const FadeForwardsPageTransitionsBuilder(),
+            },
+          ),
+        ),
+        child: navigationShell,
+      ),
       bottomNavigationBar: TikumTabBar(
         currentIndex: index,
         // Me's badge counts (objects.md § Me), loaded again on resume, on a

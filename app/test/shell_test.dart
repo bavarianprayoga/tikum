@@ -1,10 +1,13 @@
+import 'package:flutter/services.dart' show MethodCall, StandardMethodCodec;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
+import 'package:tikum/features/discover/browse_session_card.dart';
 import 'package:tikum/features/notifications/notifications_screen.dart';
+import 'package:tikum/features/sessions/session_detail_screen.dart';
 import 'package:tikum/features/users/profile_screen.dart';
 
 import 'test_app.dart';
@@ -36,6 +39,35 @@ Finder _inTopBar(String label) {
     of: find.byType(TikumTopBar),
     matching: find.text(label),
   );
+}
+
+Future<void> _sendBackGesture(
+  WidgetTester tester,
+  String method, [
+  double progress = 0,
+]) => tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+  'flutter/backgesture',
+  const StandardMethodCodec().encodeMethodCall(
+    MethodCall(method, {
+      'touchOffset': <double>[400, 300],
+      'progress': progress,
+      'swipeEdge': 1,
+    }),
+  ),
+  (_) {},
+);
+
+/// Android's predictive back: a back swipe from the right edge, held at
+/// half way.
+Future<void> _holdBack(WidgetTester tester) async {
+  await _sendBackGesture(tester, 'startBackGesture');
+  await _sendBackGesture(tester, 'updateBackGestureProgress', 0.5);
+  await tester.pump();
+}
+
+Future<void> _releaseBack(WidgetTester tester) async {
+  await _sendBackGesture(tester, 'commitBackGesture');
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -170,6 +202,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(_inTopBar('Discover'), findsOneWidget);
     expect(find.text('Browse categories'), findsOneWidget);
+  });
+
+  // The category has no background of its own: shrunk by the gesture, it
+  // showed Discover through it.
+  testWidgets('holding back on a category keeps Discover hidden', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    await tester.tap(_inTabBar('Discover'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sports'));
+    await tester.pumpAndSettle();
+
+    await _holdBack(tester);
+    expect(find.text('Browse categories'), findsNothing);
+
+    await _releaseBack(tester);
+    expect(_inTopBar('Discover'), findsOneWidget);
+  });
+
+  // The category under the session took the gesture: both closed.
+  testWidgets('a back gesture on a session from a category returns to it', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    await tester.tap(_inTabBar('Discover'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sports'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BrowseSessionCard).first);
+    await tester.pumpAndSettle();
+
+    await _holdBack(tester);
+    await _releaseBack(tester);
+
+    expect(find.byType(SessionDetailScreen), findsNothing);
+    expect(_inTopBar('Sports'), findsOneWidget);
   });
 
   testWidgets('bell opens Notifications and Back returns to Home', (
