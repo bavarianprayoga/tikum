@@ -11,6 +11,7 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/profile_widgets.dart';
+import 'package:tikum/core/widgets/rows.dart' show TikumStat;
 import 'package:tikum/features/notifications/notifications_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 import 'package:tikum/features/users/friends_screen.dart';
@@ -284,18 +285,23 @@ void main() {
   });
 
   testWidgets(
-    "Dita's hidden friends list shows a lock, and 0 hosted still opens",
+    "Dita's hidden friends list says so on tap, and 0 hosted still opens",
     (tester) async {
       await _pump(tester, '/user/u-dita');
 
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is TikumIcon && w.icon == TikumIcons.lock,
-        ),
-        findsOneWidget,
+      // A lock and no chevron: the tap explains, it opens nothing.
+      final stat = find.ancestor(
+        of: find.text('friend'),
+        matching: find.byType(TikumStat),
       );
+      final icons = tester.widgetList<TikumIcon>(
+        find.descendant(of: stat, matching: find.byType(TikumIcon)),
+      );
+      expect(icons.map((i) => i.icon), [TikumIcons.lock]);
+
       await tester.tap(find.text('friend'));
       await tester.pumpAndSettle();
+      expect(find.text("Dita's friends list is hidden"), findsOneWidget);
       expect(find.byType(UserFriendsScreen), findsNothing);
 
       await tester.tap(find.text('hosted'));
@@ -304,6 +310,14 @@ void main() {
       expect(find.text('No hosted sessions yet'), findsOneWidget);
     },
   );
+
+  testWidgets('no stat of someone I blocked takes a tap', (tester) async {
+    await _pump(tester, '/user/u-dian');
+
+    final stats = tester.widgetList<TikumStat>(find.byType(TikumStat));
+    expect(stats, hasLength(3));
+    expect(stats.every((s) => s.onTap == null && !s.locked), isTrue);
+  });
 
   testWidgets('Who can see my friends saves Only me', (tester) async {
     await _pump(tester, '/settings');
