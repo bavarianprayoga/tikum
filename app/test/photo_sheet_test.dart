@@ -1,0 +1,147 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/api/media_uploader.dart';
+import 'package:tikum/core/providers.dart';
+import 'package:tikum/features/auth/auth_state.dart';
+import 'package:tikum/main.dart';
+
+import 'test_app.dart';
+
+/// The camera gives [photo] (null: closed without one), or throws
+/// [cameraError].
+class _FakeUploader implements MediaUploader {
+  _FakeUploader({this.photo, this.cameraError});
+
+  final PickedImage? photo;
+  final Exception? cameraError;
+  final sources = <MediaSource>[];
+  final uploads = <PickedMedia>[];
+
+  @override
+  Future<List<PickedMedia>> pickMedia(
+    MediaSource source, {
+    required int limit,
+  }) async {
+    sources.add(source);
+    if (cameraError case final error?) throw error;
+    return [?photo];
+  }
+
+  @override
+  Future<String> upload(
+    PickedMedia media, {
+    required String purpose,
+    Map<String, String> fields = const {},
+  }) async {
+    uploads.add(media);
+    return 'u-alvin/new.jpg';
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+PickedImage _photo() => PickedImage(
+  File('assets/images/sessions/board-game-night.jpg').readAsBytesSync(),
+  'image/jpeg',
+);
+
+Finder _memoryImage() =>
+    find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage);
+
+/// Opens [route] in the signed-in app, with device photos from [uploader].
+Future<void> _open(
+  WidgetTester tester,
+  _FakeUploader uploader,
+  String route,
+) async {
+  tester.view.physicalSize = const Size(1236, 2751);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      retry: tikumRetry,
+      overrides: [
+        apiProvider.overrideWithValue(fileBackedApi()),
+        mediaUploaderProvider.overrideWithValue(uploader),
+        authProvider.overrideWith(
+          () => AuthNotifier(const AuthState(signedIn: true)),
+        ),
+        fixedLocation(),
+      ],
+      child: const TikumApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  GoRouter.of(tester.element(find.byType(Scaffold).first)).push(route);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _takePhoto(WidgetTester tester, String button) async {
+  await tester.tap(find.text(button));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Take photo'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('Create session: a photo from the camera becomes the cover', (
+    tester,
+  ) async {
+    final uploader = _FakeUploader(photo: _photo());
+    await _open(tester, uploader, '/create/new');
+
+    await _takePhoto(tester, 'Add a cover photo');
+
+    expect(uploader.sources, [MediaSource.photoCamera]);
+    expect(_memoryImage(), findsOneWidget);
+    expect(find.text('Change photo'), findsOneWidget);
+  });
+
+  testWidgets('Create session: closing the camera keeps the form as it was', (
+    tester,
+  ) async {
+    await _open(tester, _FakeUploader(), '/create/new');
+
+    await _takePhoto(tester, 'Add a cover photo');
+
+    expect(_memoryImage(), findsNothing);
+    expect(find.text('Add a cover photo'), findsOneWidget);
+  });
+
+  testWidgets('a device without a camera says so', (tester) async {
+    final uploader = _FakeUploader(
+      cameraError: PlatformException(code: 'no_available_camera'),
+    );
+    await _open(tester, uploader, '/create/new');
+
+    await tester.tap(find.text('Add a cover photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Take photo'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(
+      find.text("Couldn't open the camera. Choose a photo."),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+  });
+
+  testWidgets('Edit profile: a photo from the camera is uploaded', (
+    tester,
+  ) async {
+    final uploader = _FakeUploader(photo: _photo());
+    await _open(tester, uploader, '/profile/edit');
+
+    await _takePhoto(tester, 'Change photo');
+
+    expect(uploader.sources, [MediaSource.photoCamera]);
+    expect(uploader.uploads, [uploader.photo]);
+  });
+}

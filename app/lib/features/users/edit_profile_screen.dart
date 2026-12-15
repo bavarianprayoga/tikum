@@ -16,6 +16,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/photo_sheet.dart';
 import '../auth/auth_state.dart'
     show
         invalidUsernameMessage,
@@ -157,38 +158,27 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     setState(() => _photoPath = choice.isEmpty ? null : choice);
   }
 
-  /// Live: a device photo uploaded to `avatars` (POST /uploads, purpose
+  /// Live: a photo from the camera or the device, uploaded to `avatars` (POST /uploads, purpose
   /// avatar); Save sends its path as photo_path.
   Future<void> _changeDevicePhoto(MediaUploader uploader) async {
-    final remove = await showTikumSheet<bool>(
+    final choice = await showPhotoSheet(
       context,
-      builder: (sheetContext) => TikumSheet(
-        title: 'Change photo',
-        children: [
-          TikumSheetActionRow(
-            icon: TikumIcons.image,
-            label: 'Choose from device',
-            onTap: () => Navigator.of(sheetContext).pop(false),
-          ),
-          if (_photoPath != null)
-            TikumSheetActionRow(
-              icon: TikumIcons.trash,
-              label: 'Remove photo',
-              tone: TikumTone.alert,
-              onTap: () => Navigator.of(sheetContext).pop(true),
-            ),
-        ],
-      ),
+      title: 'Change photo',
+      canRemove: _photoPath != null,
     );
-    if (remove == null || !mounted) return;
-    if (remove) {
+    if (choice == null || !mounted) return;
+    if (choice == PhotoChoice.remove) {
       setState(() {
         _photoPath = null;
         _photoBytes = null;
       });
       return;
     }
-    final image = await uploader.pickImage();
+    final image = await pickPhoto(
+      context,
+      uploader,
+      camera: choice == PhotoChoice.camera,
+    );
     if (image == null || !mounted) return;
     // The picked photo shows at once under a dim layer with the upload's
     // progress; a failed upload brings the previous photo back.
