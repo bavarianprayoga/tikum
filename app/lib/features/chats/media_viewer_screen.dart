@@ -69,6 +69,17 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   late final PageController _pages = PageController(initialPage: widget.index);
 
   @override
+  void initState() {
+    super.initState();
+    // Signed URLs last an hour (storage.md § Reading files), and a quiet
+    // chat may have loaded them longer ago: the messages load again for
+    // fresh ones before a video plays or a file is saved.
+    Future.microtask(() {
+      if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
+    });
+  }
+
+  @override
   void dispose() {
     _pages.dispose();
     super.dispose();
@@ -278,6 +289,18 @@ class _VideoPage extends StatefulWidget {
 class _VideoPageState extends State<_VideoPage> {
   VideoPlayerController? _player;
   bool _failed = false;
+
+  @override
+  void didUpdateWidget(_VideoPage old) {
+    super.didUpdateWidget(old);
+    // A fresh signed URL after a failed (expired) one: Play works again.
+    // build runs next, so no setState.
+    if (_failed && widget.url != old.url) {
+      _player?.dispose();
+      _player = null;
+      _failed = false;
+    }
+  }
 
   @override
   void dispose() {
