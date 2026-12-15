@@ -221,6 +221,52 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// request (me.md § Last seen).
   bool _inBackground = false;
 
+  /// This chat's route, watched for a page pushed over it (a profile, the
+  /// session): its secondary animation runs while one is.
+  ModalRoute<Object?>? _route;
+
+  /// Messages came while the chat couldn't be seen: they're marked read
+  /// once it can, not before, so read receipts and the push stay honest.
+  bool _readPending = false;
+
+  /// On screen: the app in the foreground and no page over the chat (a
+  /// sheet or dialog leaves it in view).
+  bool get _inView =>
+      !_inBackground && (_route?.secondaryAnimation?.isDismissed ?? true);
+
+  /// A new message: read if the chat is in view, else only reloaded.
+  void _onMessage() {
+    if (!mounted) return;
+    if (_inView) {
+      _markRead();
+    } else {
+      _readPending = true;
+      ref.read(chatActionsProvider).reload(widget.chatId);
+    }
+  }
+
+  /// The chat is in view again: what came meanwhile is read now.
+  void _catchUpRead() {
+    if (!mounted || !_readPending || !_inView) return;
+    _readPending = false;
+    _markRead();
+  }
+
+  void _onCovered(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) _catchUpRead();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != _route) {
+      _route?.secondaryAnimation?.removeStatusListener(_onCovered);
+      _route = route;
+      route?.secondaryAnimation?.addStatusListener(_onCovered);
+    }
+  }
+
   /// The Unblock prompt after a refused send is open: further refusals
   /// don't open another.
   bool _unblockOffered = false;
@@ -322,9 +368,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ?.watch(
             widget.chatId,
             meId: meId,
-            onMessage: () {
-              if (mounted) _markRead();
-            },
+            onMessage: _onMessage,
             onRoomChange: () {
               if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
             },
@@ -368,6 +412,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       case AppLifecycleState.resumed:
         _inBackground = false;
         _restartLastSeen();
+        _catchUpRead();
       case AppLifecycleState.hidden || AppLifecycleState.paused:
         _inBackground = true;
         _lastSeenTimer?.cancel();
@@ -480,6 +525,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _route?.secondaryAnimation?.removeStatusListener(_onCovered);
     _text.removeListener(_onComposerChange);
     _text.removeListener(_onMentionChange);
     _focus.removeListener(_onComposerChange);
@@ -1141,6 +1187,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       } else {
         await _actions.react(widget.chatId, m.id, emoji);
       }
+      // Left the chat meanwhile: a disposed screen can't read providers.
+      if (!mounted) return;
       await ref.read(chatMessagesProvider(widget.chatId).future);
     } on TikumApiException catch (e) {
       if (mounted && !_offerUnblock(e.code)) showTikumToast(context, e.message);
@@ -1965,6 +2013,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         confirmLabel: 'Block',
         onConfirm: () async {
           Navigator.of(dialogContext).pop();
+          // Read before the await: the screen may be gone after it.
+          final chats = ref.read(chatActionsProvider);
           try {
             await ref.read(socialActionsProvider).block(userId);
           } on TikumApiException catch (e) {
@@ -1974,9 +2024,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           // Their pending request goes with the block.
           if (room.isRequest) {
             try {
-              await ref
-                  .read(chatActionsProvider)
-                  .respondToRequest(room.id, false);
+              await chats.respondToRequest(room.id, false);
             } on TikumApiException catch (_) {
               // Already answered.
             }

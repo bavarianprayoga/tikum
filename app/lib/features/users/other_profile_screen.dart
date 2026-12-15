@@ -84,9 +84,12 @@ class _ProfileBody extends ConsumerWidget {
         !context.mounted) {
       return;
     }
+    // DELETE /friends/{id} takes the friendship's id, not the user's.
+    final friendshipId = profile.friendshipId;
+    if (friendshipId == null) return;
     await runWithToast(
       context,
-      () => ref.read(socialActionsProvider).declineOrRemoveFriend(profile.id),
+      () => ref.read(socialActionsProvider).declineOrRemoveFriend(friendshipId),
       message: 'Friend request cancelled',
     );
   }

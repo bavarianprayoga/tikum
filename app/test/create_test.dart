@@ -91,7 +91,25 @@ void main() {
     expect(find.text('Futsal Night'), findsOneWidget);
   });
 
-  testWidgets('a refused delete shows the error in the sheet', (tester) async {
+  testWidgets('Undo keeps the draft: the DELETE waits for the toast', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+
+    await tester.tap(_createTab());
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Delete draft').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(_createTab());
+    await tester.pumpAndSettle();
+    expect(find.text('Untitled session'), findsOneWidget);
+    expect(find.text('Futsal Night'), findsOneWidget);
+  });
+
+  testWidgets('a refused delete says so and keeps the draft', (tester) async {
     final backend = fileBackedBackend();
     await pumpTikumApp(
       tester,
@@ -102,16 +120,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Delete draft').first);
     await tester.pumpAndSettle();
+    expect(find.text('Draft deleted'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5)); // Undo passes
+    await tester.pumpAndSettle();
 
-    expect(
-      find.descendant(
-        of: find.byType(TikumSheet),
-        matching: find.text(connectionErrorMessage),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text(connectionErrorMessage), findsOneWidget);
+    await tester.tap(_createTab());
+    await tester.pumpAndSettle();
     expect(find.text('Untitled session'), findsOneWidget);
-    expect(find.text('Draft deleted'), findsNothing);
   });
 
   testWidgets('Create session with empty fields shows the required errors', (

@@ -113,9 +113,11 @@ class FcmPushService implements PushService {
   }) async {
     if (_started) return;
     _started = true;
+    // Signed in again: this run registers whichever token FCM has now.
+    _retireRetry?.cancel();
     try {
       // No profile yet (PROFILE_REQUIRED): onboarding first, then start
-      // runs again.
+      // runs again (and on resume, main.dart).
       await _ref.read(meProvider.future);
     } on Object catch (_) {
       _started = false;
@@ -210,9 +212,11 @@ class FcmPushService implements PushService {
       for (final subscription in subscriptions) {
         await subscription.cancel();
       }
-      // Already signed out (the session ended): nothing to send it with.
+      // Already signed out (the session ended): nothing to tell the API
+      // with, so the token is retired at FCM.
       if (!_ref.read(authProvider).signedIn) {
         _token = null;
+        await _retireToken();
         return;
       }
       // ignore: deprecated_member_use
@@ -223,8 +227,35 @@ class FcmPushService implements PushService {
           .read(apiProvider)
           .delete('/me/device-token/${Uri.encodeComponent(token)}')
           .timeout(const Duration(seconds: 5));
+      return;
     } on Object catch (_) {
-      // Signing out goes on; the API drops the token once FCM rejects it.
+      // Offline or the API failed: retired at FCM below.
+    }
+    await _retireToken();
+  }
+
+  /// Retries of [_retireToken] while it can't reach FCM. Static, so they
+  /// outlive the scope a sign-out ends; the next [start] cancels them.
+  static Timer? _retireRetry;
+
+  /// The API wasn't told (signed out offline, the session had ended, or the
+  /// DELETE failed): deletes the token at FCM, so the API's next send to it
+  /// fails and drops it, and the last account's pushes, message text
+  /// included, stop reaching this phone. Offline it tries again every
+  /// minute for a while.
+  Future<void> _retireToken([int attempt = 0]) async {
+    _retireRetry?.cancel();
+    try {
+      // The registration-token calls stay together (getToken above).
+      // ignore: deprecated_member_use
+      await _messaging.deleteToken();
+    } on Object catch (_) {
+      if (attempt < 10) {
+        _retireRetry = Timer(
+          const Duration(minutes: 1),
+          () => unawaited(_retireToken(attempt + 1)),
+        );
+      }
     }
   }
 }

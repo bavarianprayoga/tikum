@@ -360,7 +360,7 @@ class SessionRow extends StatelessWidget {
       isHost: s.isHost,
       locationLine: standalone
           ? '${s.placeName} · ${distanceAreaLabel(s)}'
-          : '${s.categoryLabel} · ${s.placeName} · ${s.area.name}',
+          : '${s.categoryLabel} · ${s.placeName} · ${s.area.district}',
       filled: s.takenCount,
       max: s.maxParticipants,
       reservedLabel: s.reservedSlots > 0 ? '${s.reservedSlots} reserved' : null,

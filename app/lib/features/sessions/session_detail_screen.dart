@@ -39,7 +39,7 @@ class SessionRouteExtra {
 /// [initial] (the list's copy of the session) is shown until the session
 /// loads, so the cover [Hero] tagged [heroTag] has somewhere to land; a
 /// link opens without it and shows the spinner.
-class SessionDetailScreen extends ConsumerWidget {
+class SessionDetailScreen extends ConsumerStatefulWidget {
   const SessionDetailScreen({
     super.key,
     required this.sessionId,
@@ -65,7 +65,27 @@ class SessionDetailScreen extends ConsumerWidget {
   final String? heroTag;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SessionDetailScreen> createState() =>
+      _SessionDetailScreenState();
+}
+
+class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // A visit after an earlier one loads the session again, showing the
+    // copy meanwhile: another member's change (an approval, the host's
+    // edit) never reached it. A first visit loads it anyway.
+    if (ref.read(sessionProvider(widget.sessionId).exists)) {
+      Future.microtask(() {
+        if (mounted) ref.invalidate(sessionProvider(widget.sessionId));
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final SessionDetailScreen(:sessionId, :initial, :heroTag) = widget;
     // Re-checks ongoing / past-deadline states every minute.
     ref.watch(minuteTickProvider);
     final async = ref.watch(sessionProvider(sessionId));
@@ -142,9 +162,16 @@ _View _viewOf(Session s) {
   }
   if (s.isRejected) return _View.rejected;
   if (s.isFull) return _View.full;
-  if (s.canJoin) return _View.canJoin;
+  // A friends-only session lists on the host's profile for everyone, but
+  // only friends (or the invited, above) can join (sessions.md).
+  if (joinable) return _View.canJoin;
   return _View.closed;
 }
+
+/// Closed to me only because it's friends-only and I'm not the host's
+/// friend.
+bool _friendsOnlyToMe(Session s) =>
+    s.canJoin && s.isFriendOnly && !s.host.isFriend;
 
 bool _invitedByReschedule(Session s) =>
     s.myInvitation != null &&
@@ -180,8 +207,9 @@ List<(String, TikumTagStyle)> _tags(Session s, _View v) {
     second = null;
   } else if (v == _View.ended) {
     second = 'ENDED';
-  } else if ((v == _View.joined || v == _View.host) &&
-      (s.isConfirmed || s.isPastDeadline)) {
+  } else if ((v == _View.joined || v == _View.host) && s.isConfirmed) {
+    // Only the status: past its deadline an under-minimum session without
+    // auto-cancel stays `open` for the host to decide (jobs.md).
     second = 'CONFIRMED';
   } else {
     second = _privacyLabel(s);
@@ -824,6 +852,11 @@ class _SessionDetailBody extends ConsumerWidget {
         'This session has ended',
         'It took place on ${sessionRangeLabel(s)}.',
       ),
+      _View.closed when _friendsOnlyToMe(s) => neutral(
+        TikumIcons.lock,
+        'Friends only',
+        "Only $host's friends can join.",
+      ),
       _View.closed => neutral(
         TikumIcons.lock,
         'Joining is closed',
@@ -1203,8 +1236,10 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
           primaryBusy: primaryBusy,
         );
       case _View.closed:
-        return const TikumActionBar(
-          primaryLabel: 'Joining is closed',
+        return TikumActionBar(
+          primaryLabel: _friendsOnlyToMe(s)
+              ? 'Friends only'
+              : 'Joining is closed',
           onPrimary: null,
         );
     }

@@ -175,6 +175,10 @@ class AuthNotifier extends Notifier<AuthState> {
   final AuthState _initial;
   final AuthGateway? _gateway;
 
+  /// The email [verifySignUpCode] confirmed, lowercase: a retry skips the
+  /// used code only for that address, since the session is that account's.
+  String? _verifiedEmail;
+
   @override
   AuthState build() {
     final gateway = _gateway;
@@ -277,9 +281,14 @@ class AuthNotifier extends Notifier<AuthState> {
     if (!RegExp(r'^\d{6}$').hasMatch(digits)) return codeRequiredMessage;
     final gateway = _gateway;
     if (gateway != null) {
+      final address = email.trim();
       try {
-        if (!gateway.hasSession) {
-          await gateway.verifySignUpCode(email: email.trim(), code: digits);
+        // Not on any session: after a failed password step, Back and a
+        // sign-up with another email would set its password on the first
+        // account.
+        if (!gateway.hasSession || _verifiedEmail != address.toLowerCase()) {
+          await gateway.verifySignUpCode(email: address, code: digits);
+          _verifiedEmail = address.toLowerCase();
         }
         await gateway.setPassword(password);
       } on AuthFailure catch (failure) {

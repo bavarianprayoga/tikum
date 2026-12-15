@@ -65,6 +65,22 @@ void main() {
       );
     });
 
+    test('a session ending on another day shows both days', () {
+      // 23:00–01:00 in Jakarta (UTC+7).
+      final start = DateTime.utc(2025, 11, 15, 16);
+      final end = start.add(const Duration(hours: 2));
+      expect(
+        dateRangeLabel(start, end),
+        'Sat 15 Nov, 23:00 – Sun 16 Nov, 01:00',
+      );
+    });
+
+    test('session places show the kecamatan, not the kelurahan', () async {
+      final s = await getSession('s11');
+      expect(s.area.nameWithCity, '${s.area.district}, ${s.area.city}');
+      expect(distanceAreaLabel(s), endsWith(s.area.district));
+    });
+
     test('date labels and greeting use the sample clock', () async {
       final s = await getSession('s11');
       expect(dayLabel(s.startTime), 'Sat 15 Nov');
@@ -664,7 +680,7 @@ void main() {
       expect(feed.sections.first.subtitle(), isNull);
     });
 
-    test('HostActions.deleteDraft and restoreDraft refresh drafts', () async {
+    test('HostActions.deleteDraft refreshes drafts', () async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
       final sub = container.listen(draftsProvider, (_, _) {});
@@ -676,17 +692,12 @@ void main() {
       ]);
       final actions = container.read(hostActionsProvider);
       final futsal = before.firstWhere((d) => d.id == 'd-futsal-night');
-      // DELETE answers 204; Undo posts the draft's own fields again.
+      // DELETE answers 204 (Undo only delays it, drafts_sheet.dart).
       await actions.deleteDraft(futsal.id);
       final afterDelete = await container.read(draftsProvider.future);
       expect(afterDelete.map((d) => d.displayName).toList(), [
         'Untitled session',
       ]);
-      await actions.restoreDraft(futsal.toBody());
-      final restored = await container.read(draftsProvider.future);
-      final again = restored.firstWhere((d) => d.displayName == 'Futsal Night');
-      expect(again.id, isNot(futsal.id));
-      expect(draftMetaLabel(again), startsWith('Sports · Thu 20 Nov, 20:00'));
     });
 
     test('HostActions.reschedule sends Jakarta times', () async {

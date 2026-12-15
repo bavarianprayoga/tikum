@@ -301,8 +301,10 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
 
 /// After the confirmation deadline, not started, and fewer people (joined +
 /// reserved) than the minimum: the host must cancel or reschedule (9e).
+/// A confirmed session stays confirmed after a late leave (jobs.md), so
+/// only an `open` one past its deadline is cancelled at the start.
 bool isUnderMinimum(Session s) =>
-    !s.isInactive &&
+    s.status == 'open' &&
     !s.isEnded &&
     !s.isOngoing &&
     s.isPastDeadline &&

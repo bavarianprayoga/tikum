@@ -45,6 +45,12 @@ class SupabaseChatLive implements ChatLive {
 
   final SupabaseClient _client;
 
+  /// Each open room's channel, shared by every screen watching that room
+  /// (the same chat pushed twice): a second channel on the topic makes
+  /// realtime_client leave the first one's (`leaveOpenTopic`), which would
+  /// leave the screen below without live messages.
+  final _rooms = <String, _Room>{};
+
   @override
   ChatChannel watch(
     String chatRoomId, {
@@ -53,6 +59,31 @@ class SupabaseChatLive implements ChatLive {
     required void Function() onRoomChange,
     required void Function(String userId, bool typing) onTyping,
   }) {
+    final watcher = _Watcher(onMessage, onRoomChange, onTyping);
+    final room = _rooms[chatRoomId] ??= _Room(_open(chatRoomId));
+    room.watchers.add(watcher);
+    return _SupabaseChatChannel(this, chatRoomId, watcher, meId);
+  }
+
+  /// Calls [call] for each screen watching [chatRoomId].
+  void _each(String chatRoomId, void Function(_Watcher w) call) {
+    for (final w in [...?_rooms[chatRoomId]?.watchers]) {
+      call(w);
+    }
+  }
+
+  /// Removes [watcher]; the last one out removes the channel.
+  void _leave(String chatRoomId, _Watcher watcher) {
+    final room = _rooms[chatRoomId];
+    if (room == null || !room.watchers.remove(watcher)) return;
+    if (room.watchers.isEmpty) {
+      _rooms.remove(chatRoomId);
+      unawaited(_client.removeChannel(room.channel));
+    }
+  }
+
+  RealtimeChannel _open(String chatRoomId) {
+    void onMessage() => _each(chatRoomId, (w) => w.onMessage());
     final inRoom = PostgresChangeFilter(
       type: PostgresChangeFilterType.eq,
       column: 'chat_room_id',
@@ -62,7 +93,7 @@ class SupabaseChatLive implements ChatLive {
     // topic would collide with this one on the socket (realtime.md
     // § Subscribing from the app). Private, so Realtime checks the
     // `realtime.messages` policies before joining and before each send.
-    final channel = _client
+    return _client
         .channel(
           'chat:$chatRoomId',
           opts: const RealtimeChannelConfig(private: true),
@@ -80,7 +111,7 @@ class SupabaseChatLive implements ChatLive {
           schema: 'public',
           table: 'chat_room_changes',
           filter: inRoom,
-          callback: (_) => onRoomChange(),
+          callback: (_) => _each(chatRoomId, (w) => w.onRoomChange()),
         )
         .onBroadcast(
           event: 'typing',
@@ -93,22 +124,39 @@ class SupabaseChatLive implements ChatLive {
               'user_id': final String userId,
               'typing': final bool typing,
             }) {
-              onTyping(userId, typing);
+              _each(chatRoomId, (w) => w.onTyping(userId, typing));
             }
           },
         )
         .subscribe((status, _) {
           if (status == RealtimeSubscribeStatus.subscribed) onMessage();
         });
-    return _SupabaseChatChannel(_client, channel, meId);
   }
 }
 
-class _SupabaseChatChannel implements ChatChannel {
-  _SupabaseChatChannel(this._client, this._channel, this._meId);
+/// One room's shared channel and the screens watching it.
+class _Room {
+  _Room(this.channel);
 
-  final SupabaseClient _client;
-  final RealtimeChannel _channel;
+  final RealtimeChannel channel;
+  final watchers = <_Watcher>[];
+}
+
+/// One [ChatLive.watch] call's callbacks.
+class _Watcher {
+  _Watcher(this.onMessage, this.onRoomChange, this.onTyping);
+
+  final void Function() onMessage;
+  final void Function() onRoomChange;
+  final void Function(String userId, bool typing) onTyping;
+}
+
+class _SupabaseChatChannel implements ChatChannel {
+  _SupabaseChatChannel(this._live, this._roomId, this._watcher, this._meId);
+
+  final SupabaseChatLive _live;
+  final String _roomId;
+  final _Watcher _watcher;
   final String _meId;
 
   @override
@@ -116,8 +164,10 @@ class _SupabaseChatChannel implements ChatChannel {
     // A new map each time: send() adds `type` and `event` to the map it
     // gets. Fire and forget: Realtime drops a refused send silently
     // (realtime.md § Authorization).
+    final channel = _live._rooms[_roomId]?.channel;
+    if (channel == null) return;
     unawaited(
-      _channel.sendBroadcastMessage(
+      channel.sendBroadcastMessage(
         event: 'typing',
         payload: {'user_id': _meId, 'typing': typing},
       ),
@@ -125,7 +175,5 @@ class _SupabaseChatChannel implements ChatChannel {
   }
 
   @override
-  void close() {
-    unawaited(_client.removeChannel(_channel));
-  }
+  void close() => _live._leave(_roomId, _watcher);
 }

@@ -318,7 +318,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider).value;
-    final settings = ref.watch(notificationSettingsProvider).value ?? const [];
+    final settingsAsync = ref.watch(notificationSettingsProvider);
+    // Unknown until loaded: a missing row reads as off, which isn't so.
+    final settings = settingsAsync.value;
     final blocked = ref.watch(blockedUsersProvider).value;
     final theme = ref.watch(themeProvider);
     final textSize = ref.watch(textSizeProvider);
@@ -367,9 +369,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             TikumSettingsSection(
               label: 'Push notifications',
               children: [
-                for (final (type, icon, label, description)
-                    in pushNotificationRows)
-                  _toggle(settings, type, icon, label, description),
+                if (settings != null)
+                  for (final (type, icon, label, description)
+                      in pushNotificationRows)
+                    _toggle(settings, type, icon, label, description)
+                else if (settingsAsync.hasError)
+                  TikumSettingsRow(
+                    icon: TikumIcons.alert,
+                    label: "Couldn't load these settings",
+                    description: 'Tap to try again',
+                    onTap: () => ref.invalidate(notificationSettingsProvider),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        color: context.colors.accent,
+                      ),
+                    ),
+                  ),
               ],
             ),
             _gap(),

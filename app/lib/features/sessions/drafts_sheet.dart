@@ -21,12 +21,16 @@ Future<void> showCreateEntry(
   VoidCallback? onLoaded,
 }) async {
   final router = GoRouter.of(context);
+  final deleting = ref.read(_deletingProvider);
   var drafts = const <Session>[];
   // A second tap on the tab while the drafts load would open a second
   // sheet. Only the load is guarded: the sheet then covers the tab bar.
   final first = await runOnce(() async {
     try {
-      drafts = await ref.read(draftsProvider.future);
+      drafts = [
+        for (final d in await ref.read(draftsProvider.future))
+          if (!deleting.contains(d.id)) d,
+      ];
     } on Object {
       // Opens the form, as with no drafts.
     }
@@ -46,18 +50,43 @@ Future<void> showCreateEntry(
         Uri(path: '/create/new', queryParameters: {'draft': id}).toString(),
       ),
       // The sheet closes after a delete, so the toast isn't hidden behind
-      // it. DELETE answers 204: Undo posts the draft again from its fields.
-      onDeleted: (body) {
-        if (!context.mounted) return;
-        showTikumToast(
-          context,
-          'Draft deleted',
-          actionLabel: 'Undo',
-          onAction: () => actions.restoreDraft(body),
-        );
-      },
+      // it.
+      onDeleted: (id) => _deleteAfterUndo(context, actions, deleting, id),
     ),
   );
+}
+
+/// Drafts whose Undo toast is showing; the sheet leaves them out. Per
+/// scope, so a sign-out (a new scope) starts without them.
+final _deletingProvider = Provider<Set<String>>((ref) => <String>{});
+
+/// DELETE /sessions/{id} once the Undo toast closes without Undo, as
+/// unsending a message waits: the API deletes the cover with the draft
+/// (storage.md), so Undo keeps the draft itself, id and cover included,
+/// instead of posting a copy. A refused DELETE says so in a toast.
+Future<void> _deleteAfterUndo(
+  BuildContext context,
+  HostActions actions,
+  Set<String> deleting,
+  String id,
+) async {
+  deleting.add(id);
+  try {
+    if (context.mounted) {
+      final closed = await showTikumToast(
+        context,
+        'Draft deleted',
+        actionLabel: 'Undo',
+        onAction: () {},
+      );
+      if (closed == SnackBarClosedReason.action) return;
+    }
+    await actions.deleteDraft(id);
+  } on TikumApiException catch (e) {
+    if (context.mounted) showTikumToast(context, e.message);
+  } finally {
+    deleting.remove(id);
+  }
 }
 
 class _CreateEntrySheet extends ConsumerStatefulWidget {
@@ -70,34 +99,25 @@ class _CreateEntrySheet extends ConsumerStatefulWidget {
   final VoidCallback onNew;
   final ValueChanged<String> onOpen;
 
-  /// After a delete, with the deleted draft's body for Undo.
-  final ValueChanged<Map<String, Object?>> onDeleted;
+  /// After a delete tap, with the draft's id: it's deleted once Undo passes.
+  final ValueChanged<String> onDeleted;
 
   @override
   ConsumerState<_CreateEntrySheet> createState() => _CreateEntrySheetState();
 }
 
 class _CreateEntrySheetState extends ConsumerState<_CreateEntrySheet> {
-  String? _error;
-
-  Future<void> _delete(Session draft) async {
-    final body = draft.toBody();
-    final onDeleted = widget.onDeleted;
-    setState(() => _error = null);
-    try {
-      await ref.read(hostActionsProvider).deleteDraft(draft.id);
-    } on TikumApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-      return;
-    }
-    // Undo is offered even if the sheet was dismissed meanwhile.
-    if (mounted) Navigator.of(context).pop();
-    onDeleted(body);
+  void _delete(Session draft) {
+    Navigator.of(context).pop();
+    widget.onDeleted(draft.id);
   }
 
   @override
   Widget build(BuildContext context) {
-    final drafts = ref.watch(draftsProvider).value ?? const <Session>[];
+    final drafts = [
+      for (final d in ref.watch(draftsProvider).value ?? const <Session>[])
+        if (!ref.read(_deletingProvider).contains(d.id)) d,
+    ];
 
     return TikumSheet(
       showCancel: false,
@@ -148,7 +168,6 @@ class _CreateEntrySheetState extends ConsumerState<_CreateEntrySheet> {
             ),
           ),
         ],
-        if (_error case final error?) TikumErrorLine(error),
       ],
     );
   }

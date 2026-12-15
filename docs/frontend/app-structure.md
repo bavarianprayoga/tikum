@@ -95,7 +95,7 @@ Copy addressed to the other participants leaves the host out, e.g. "The 7 partic
 ### Drafts
 
 - Close (X) or back after changing any field opens "Leave without creating?" with Save as draft and Delete. Save as draft first checks what the API also checks on a draft (the lengths, the numbers, the end after the start, the minimum within the maximum, the reserved spots); a field that fails is marked on the form, as on Create, and nothing is saved. Tapping outside the dialog returns to the form. With no changes, Close leaves directly.
-- With saved drafts, + on the bottom bar opens a sheet: New session at the top, then the drafts, newest edited first. Each shows its name (or "Untitled session"), category, start time and when it was last edited, with a delete icon. Deleting closes the sheet and offers Undo; when it fails, the sheet stays open with the error. Without drafts, + opens Create directly.
+- With saved drafts, + on the bottom bar opens a sheet: New session at the top, then the drafts, newest edited first. Each shows its name (or "Untitled session"), category, start time and when it was last edited, with a delete icon. Deleting closes the sheet and offers Undo. The draft is deleted once the toast closes without Undo, as unsending a message waits, so Undo keeps it as it was, cover included; a failed delete says so in a toast and the draft stays. Without drafts, + opens Create directly.
 - A draft whose start time has passed opens with the date and time cleared. Creating the session removes the draft.
 
 Data: [`GET /me/sessions`](../backend/api/me.md#get-mesessions) with `scope=drafts`, [`DELETE /sessions/{id}`](../backend/api/sessions.md#delete-sessionsid).

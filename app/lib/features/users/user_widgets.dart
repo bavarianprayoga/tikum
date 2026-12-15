@@ -125,7 +125,7 @@ class HostedSessionRow extends ConsumerWidget {
       untilLabel: until,
       title: s.name,
       isHost: s.isHost,
-      locationLine: '${s.categoryLabel} · ${s.placeName} · ${s.area.name}',
+      locationLine: '${s.categoryLabel} · ${s.placeName} · ${s.area.district}',
       filled: s.takenCount,
       max: s.maxParticipants,
       reservedLabel: s.reservedSlots > 0 ? '${s.reservedSlots} reserved' : null,

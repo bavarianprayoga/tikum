@@ -193,9 +193,13 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     final o = _o;
     final m = <String, Object?>{};
     if (_category.id != o.category.id) m['category_id'] = _category.id;
+    // The pin and place id count on their own: a corrected entrance keeps
+    // the name, address and area. GeoPoint is a record, compared by value.
     if (_placeName != o.placeName ||
         _address != o.address ||
-        _area.id != o.area.id) {
+        _area.id != o.area.id ||
+        _location != o.location ||
+        _placeId != o.placeId) {
       m['place_name'] = _placeName;
       m['address'] = _address;
       m['area_id'] = _area.id;
