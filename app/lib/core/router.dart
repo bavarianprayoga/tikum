@@ -516,7 +516,7 @@ class _AppShellState extends ConsumerState<_AppShell> {
     return Scaffold(
       appBar: TikumTopBar(
         title: title,
-        unread: (me?.unreadNotificationCount ?? 0) > 0,
+        unreadCount: me?.unreadNotificationCount ?? 0,
         initials: me?.initials ?? '',
         // Only Home has Notifications and Profile (app-structure.md).
         onNotifications: index == 0
@@ -536,7 +536,7 @@ class _AppShellState extends ConsumerState<_AppShell> {
         // Me's badge counts (objects.md § Me), loaded again on resume, on a
         // push and after reading (me.md § GET /me).
         showHomeDot: (me?.unreadNotificationCount ?? 0) > 0,
-        showSocialDot: me?.hasUnreadSocial ?? false,
+        socialCount: me?.socialBadgeCount ?? 0,
         createBusy: _openingCreate,
         onTap: (i) {
           if (i == 2) {

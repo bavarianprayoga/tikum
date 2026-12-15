@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
+import 'labels.dart';
 
-/// 9x9 Alert dot used on the bell and the Home tab icon.
+/// 9x9 Alert dot used on the Home tab icon.
 class _AlertDot extends StatelessWidget {
   const _AlertDot();
 
@@ -23,18 +24,50 @@ class _AlertDot extends StatelessWidget {
   }
 }
 
+/// The Accent count pill on the bell and the Social tab icon. It stays
+/// mounted and scales in and out with [count], keeping the last count while
+/// it scales out.
+class _CountBadge extends StatefulWidget {
+  const _CountBadge(this.count);
+
+  final int count;
+
+  @override
+  State<_CountBadge> createState() => _CountBadgeState();
+}
+
+class _CountBadgeState extends State<_CountBadge> {
+  late int _shown = widget.count;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = widget.count > 0;
+    if (shown) _shown = widget.count;
+    return AnimatedScale(
+      scale: shown ? 1 : 0,
+      duration: TikumMotion.of(context, TikumMotion.short),
+      curve: TikumMotion.enter,
+      child: AnimatedOpacity(
+        opacity: shown ? 1 : 0,
+        duration: TikumMotion.of(context, TikumMotion.press),
+        child: TikumBadge(_shown),
+      ),
+    );
+  }
+}
+
 /// Main-tab top bar. Includes top safe-area padding. onNotifications != null
 /// shows the bell and onProfile != null the avatar, 48px tap targets with
 /// semantic labels "Notifications" / "Profile". onBack != null shows the back
 /// chevron (the slot grows in and folds away); onPast != null shows the Past
 /// pill, filled Accent and toggled while [pastSelected]. A new [title]
-/// crossfades in; the bell's unread dot scales in and out, and a screen
-/// reader hears it as the value "unread".
+/// crossfades in; the bell's unread count scales in and out, and a screen
+/// reader hears it as the value "3 unread".
 class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   const TikumTopBar({
     super.key,
     required this.title,
-    this.unread = false,
+    this.unreadCount = 0,
     this.initials = 'AW',
     this.onNotifications,
     this.onProfile,
@@ -44,7 +77,9 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   });
 
   final String title, initials;
-  final bool unread;
+
+  /// Unread notifications (Me's `unread_notification_count`).
+  final int unreadCount;
 
   /// Whether the Past pill is on (past sessions shown).
   final bool pastSelected;
@@ -86,8 +121,9 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                   Semantics(
                     button: true,
                     label: 'Notifications',
-                    // The dot, for a screen reader: "Notifications, unread".
-                    value: unread ? 'unread' : null,
+                    // The count, for a screen reader: "Notifications, 3
+                    // unread".
+                    value: unreadCount > 0 ? '$unreadCount unread' : null,
                     excludeSemantics: true,
                     child: InkWell(
                       onTap: onNotifications,
@@ -103,23 +139,11 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                               clipBehavior: Clip.none,
                               children: [
                                 const TikumIcon(TikumIcons.bell),
-                                // Stays mounted so it can scale in and out.
+                                // Grows to the right with more digits.
                                 Positioned(
-                                  top: 0,
-                                  right: 0,
-                                  child: AnimatedScale(
-                                    scale: unread ? 1 : 0,
-                                    duration: short,
-                                    curve: TikumMotion.enter,
-                                    child: AnimatedOpacity(
-                                      opacity: unread ? 1 : 0,
-                                      duration: TikumMotion.of(
-                                        context,
-                                        TikumMotion.press,
-                                      ),
-                                      child: const _AlertDot(),
-                                    ),
-                                  ),
+                                  top: -7,
+                                  left: 13,
+                                  child: _CountBadge(unreadCount),
                                 ),
                               ],
                             ),
@@ -461,14 +485,15 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
 
 /// Bottom tab bar: Home, Discover, Create, Social, Sessions (indices 0-4).
 /// Includes bottom safe-area padding. Each tab is one tappable area with
-/// Semantics(button, selected, label), and a value while its dot shows.
+/// Semantics(button, selected, label), and a value while its dot or count
+/// shows.
 class TikumTabBar extends StatelessWidget {
   const TikumTabBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
     this.showHomeDot = false,
-    this.showSocialDot = false,
+    this.socialCount = 0,
     this.createBusy = false,
   });
 
@@ -478,9 +503,9 @@ class TikumTabBar extends StatelessWidget {
   /// An unread notification (Me's `unread_notification_count`).
   final bool showHomeDot;
 
-  /// An unread chat or a message request (Me's `unread_chat_count` and
-  /// `message_request_count`).
-  final bool showSocialDot;
+  /// Unread chats plus message requests (Me's `unread_chat_count` and
+  /// `message_request_count`), as a count on the Social icon.
+  final int socialCount;
 
   /// The Create tab is opening (its drafts load): the "+" becomes a
   /// spinner.
@@ -545,11 +570,7 @@ class TikumTabBar extends StatelessWidget {
     final active = index == currentIndex;
     final colorDuration = TikumMotion.of(context, TikumMotion.short);
     final activeColor = context.colors.accent;
-    final dot = switch (index) {
-      0 => showHomeDot,
-      3 => showSocialDot,
-      _ => false,
-    };
+    final dot = index == 0 && showHomeDot;
 
     final Widget iconBox;
     if (icon == TikumIcons.create) {
@@ -599,21 +620,25 @@ class TikumTabBar extends StatelessWidget {
                   duration: colorDuration,
                   builder: (context, color, _) => TikumIcon(icon, color: color),
                 ),
-                // Stays mounted so it can scale in and out, like the bell's.
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: AnimatedScale(
-                    scale: dot ? 1 : 0,
-                    duration: colorDuration,
-                    curve: TikumMotion.enter,
-                    child: AnimatedOpacity(
-                      opacity: dot ? 1 : 0,
-                      duration: TikumMotion.of(context, TikumMotion.press),
-                      child: const _AlertDot(),
+                // Stays mounted so it can scale in and out, like the bell's
+                // count. Social shows a count, Home a dot.
+                if (index == 3)
+                  Positioned(top: -7, left: 13, child: _CountBadge(socialCount))
+                else
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: AnimatedScale(
+                      scale: dot ? 1 : 0,
+                      duration: colorDuration,
+                      curve: TikumMotion.enter,
+                      child: AnimatedOpacity(
+                        opacity: dot ? 1 : 0,
+                        duration: TikumMotion.of(context, TikumMotion.press),
+                        child: const _AlertDot(),
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -625,10 +650,11 @@ class TikumTabBar extends StatelessWidget {
       button: true,
       selected: active,
       label: label,
-      // The dot, for a screen reader: "Home, unread notifications".
+      // The dot or count, for a screen reader: "Home, unread
+      // notifications", "Social, 3 unread".
       value: dot
-          ? (index == 0 ? 'unread notifications' : 'new messages')
-          : null,
+          ? 'unread notifications'
+          : (index == 3 && socialCount > 0 ? '$socialCount unread' : null),
       excludeSemantics: true,
       child: InkWell(
         onTap: () => onTap(index),

@@ -11,7 +11,7 @@ Future<void> _pump(
   WidgetTester tester, {
   String title = 'Sessions',
   bool pastSelected = false,
-  bool unread = false,
+  int unreadCount = 0,
   bool back = false,
   bool reduced = false,
 }) async {
@@ -24,7 +24,7 @@ Future<void> _pump(
           child: Scaffold(
             appBar: TikumTopBar(
               title: title,
-              unread: unread,
+              unreadCount: unreadCount,
               pastSelected: pastSelected,
               onPast: _noop,
               onNotifications: _noop,
@@ -63,7 +63,7 @@ double _clockTurns(WidgetTester tester) => tester
     .turns
     .value;
 
-/// The rendered scale of the bell's unread dot.
+/// The rendered scale of the bell's unread count.
 double _dotScale(WidgetTester tester) => tester
     .widget<ScaleTransition>(
       _inBar(
@@ -76,7 +76,7 @@ double _dotScale(WidgetTester tester) => tester
     .scale
     .value;
 
-/// The rendered opacity of the bell's unread dot.
+/// The rendered opacity of the bell's unread count.
 double _dotOpacity(WidgetTester tester) => tester
     .widget<FadeTransition>(
       find
@@ -184,11 +184,11 @@ void main() {
     expect(_clockTurns(tester), 0);
   });
 
-  testWidgets('bell dot scales in', (tester) async {
+  testWidgets('bell count scales in', (tester) async {
     await _pump(tester);
     expect(_dotScale(tester), 0);
 
-    await _pump(tester, unread: true);
+    await _pump(tester, unreadCount: 3);
     await tester.pump(const Duration(milliseconds: 50));
     final mid = _dotScale(tester);
     expect(mid, greaterThan(0));
@@ -197,6 +197,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(_dotScale(tester), 1);
     expect(_dotOpacity(tester), 1);
+    expect(_inBar(find.text('3')), findsOneWidget);
+
+    // It keeps its number while it scales out.
+    await _pump(tester);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(_inBar(find.text('3')), findsOneWidget);
+    expect(_inBar(find.text('0')), findsNothing);
+    await tester.pumpAndSettle();
+    expect(_dotScale(tester), 0);
   });
 
   testWidgets('title crossfades', (tester) async {
@@ -245,7 +254,7 @@ void main() {
       tester,
       title: 'Social',
       pastSelected: true,
-      unread: true,
+      unreadCount: 3,
       back: true,
       reduced: true,
     );
