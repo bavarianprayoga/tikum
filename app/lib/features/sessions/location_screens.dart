@@ -305,7 +305,12 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
       final pin = await _pinAt(ref, point);
       if (mounted && id == _lookups) setState(() => _picked = pin);
     } on TikumApiException catch (e) {
-      if (mounted && id == _lookups) showTikumToast(context, e.message);
+      if (mounted && id == _lookups) {
+        // The earlier spot isn't where the map is now: Use this location
+        // would send it. Moving the map tries again.
+        setState(() => _picked = null);
+        showTikumToast(context, e.message);
+      }
     } finally {
       if (id == _lookups) {
         _answered = id;
