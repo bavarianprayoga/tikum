@@ -32,13 +32,15 @@ mixin SubmitOnce<T extends StatefulWidget> on State<T> {
 /// wordmark's ascender height and the strokes are close in weight (3.9 vs
 /// 4.5px). The purple dot also lines up with the middle of the x-height.
 /// Figma's Logo/I Lockup (56 / 7 / 25) made the mark too big for the text.
-/// The arrows and letters take the theme's ink; the dots stay accent purple.
+/// The arrows and letters take the theme's ink. The dots are brand violet, in
+/// the shade of the mode, and don't follow the accent preset.
 class TikumLogo extends StatelessWidget {
   const TikumLogo({super.key});
 
   @override
   Widget build(BuildContext context) {
     final ink = SvgTheme(currentColor: context.colors.ink);
+    final dots = LogoDots(Theme.of(context).brightness);
     return Semantics(
       label: 'Tikum',
       header: true,
@@ -46,13 +48,49 @@ class TikumLogo extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SvgPicture.asset('assets/brand/mark.svg', height: 48, theme: ink),
+          SvgPicture.asset(
+            'assets/brand/mark.svg',
+            height: 48,
+            theme: ink,
+            colorMapper: dots,
+          ),
           const SizedBox(width: 9),
-          SvgPicture.asset('assets/brand/wordmark.svg', height: 28, theme: ink),
+          SvgPicture.asset(
+            'assets/brand/wordmark.svg',
+            height: 28,
+            theme: ink,
+            colorMapper: dots,
+          ),
         ],
       ),
     );
   }
+}
+
+/// The logo files are drawn with the light mode's violet dots; on the dark
+/// canvas they turn lavender, like the default accent.
+class LogoDots extends ColorMapper {
+  const LogoDots(this.brightness);
+
+  final Brightness brightness;
+
+  @override
+  Color substitute(
+    String? id,
+    String elementName,
+    String attributeName,
+    Color color,
+  ) => brightness == Brightness.dark && color == TikumAccent.violet.deep
+      ? TikumAccent.violet.light
+      : color;
+
+  // By value: flutter_svg caches a parsed picture by its mapper.
+  @override
+  bool operator ==(Object other) =>
+      other is LogoDots && other.brightness == brightness;
+
+  @override
+  int get hashCode => brightness.hashCode;
 }
 
 /// Line, "or", line (gap 12).
