@@ -77,9 +77,9 @@ class TikumTag extends StatelessWidget {
 
 enum TikumBadgeTone { accent, ink }
 
-/// Count pill: a circle for one digit, a pill for more. It scales in when
-/// it first appears (short, enter) and its number rolls when it changes
-/// ([TikumCountTicker]).
+/// Count pill: a circle for one digit, a pill for more, "99+" past 99. It
+/// scales in when it first appears (short, enter) and its number rolls when
+/// it changes ([TikumCountTicker]).
 class TikumBadge extends StatelessWidget {
   const TikumBadge(this.count, {super.key, this.tone = TikumBadgeTone.accent});
 
@@ -100,7 +100,7 @@ class TikumBadge extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
           child: TikumCountTicker(
-            '$count',
+            count > 99 ? '99+' : '$count',
             style: TikumText.body11Bold.copyWith(
               color: isAccent ? context.colors.onAccent : context.colors.onInk,
             ),

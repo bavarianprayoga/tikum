@@ -54,4 +54,12 @@ void main() {
     expect(size.height, 18);
     expect(size.width, greaterThanOrEqualTo(18));
   });
+
+  testWidgets('a count past 99 shows as 99+', (tester) async {
+    await _pump(tester, const Row(children: [TikumBadge(100)]));
+    await tester.pumpAndSettle();
+
+    expect(find.text('99+'), findsOneWidget);
+    expect(find.text('100'), findsNothing);
+  });
 }
