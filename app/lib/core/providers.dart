@@ -753,18 +753,6 @@ class HostActions {
     }
   }
 
-  /// Undo of [deleteDraft]: POST the draft's [Session.toBody] again (a new
-  /// id).
-  Future<Session> restoreDraft(Map<String, Object?> body) async {
-    final json = await _api.post(
-      '/sessions',
-      body: _encode({...body, 'status': 'draft'}),
-    );
-    final session = Session.fromJson(asJson(json));
-    _refresh(session.id);
-    return session;
-  }
-
   /// PATCH /sessions/{id} with the in-place edits (price and minimum only
   /// decrease, maximum and reserved spots only increase).
   Future<Session> update(String id, Map<String, Object?> changes) async {
@@ -1654,8 +1642,13 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
 
   bool _loadingMore = false;
 
+  /// A page that failed to load: scrolling doesn't ask for it again until
+  /// the tab reloads (pull to refresh, the foreground, a push).
+  String? _failedCursor;
+
   @override
   Future<NotificationsTab> build() async {
+    _failedCursor = null;
     final key = 'notifications/$tab';
     final keep = await showCopy(key, (json, _) => _decode(json));
     final api = ref.watch(apiProvider);
@@ -1703,7 +1696,11 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
   Future<void> loadMore() async {
     final current = state.value;
     final cursor = current?.nextCursor;
-    if (current == null || cursor == null || _loadingMore || showsCopy) {
+    if (current == null ||
+        cursor == null ||
+        cursor == _failedCursor ||
+        _loadingMore ||
+        showsCopy) {
       return;
     }
     _loadingMore = true;
@@ -1719,6 +1716,10 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
       );
       if (!ref.mounted) return;
       state = AsyncData(current.withPage(page));
+    } on TikumApiException catch (_) {
+      // The list keeps what it has; the scroll handler fires this without
+      // waiting, so the error isn't thrown on.
+      _failedCursor = cursor;
     } finally {
       _loadingMore = false;
     }
@@ -1854,16 +1855,18 @@ Map<String, String>? userSearchQuery(String text) {
   return {'q': q};
 }
 
-/// GET /users?q= (first page): people by username prefix or name. Empty
-/// for a query shorter than 2 characters ([userSearchQuery]).
+/// GET /users?q= (every page): people by username prefix or name. Every
+/// page, since Friends leaves out the people already listed above it and
+/// says "No one else matches" otherwise (app-structure.md). Empty for a
+/// query shorter than 2 characters ([userSearchQuery]).
 final userSearchProvider = FutureProvider.family<List<UserListEntry>, String>((
   ref,
   text,
 ) async {
   final query = userSearchQuery(text);
   if (query == null) return const <UserListEntry>[];
-  final json = await ref.watch(apiProvider).get('/users', query: query);
-  return asItems(json).map(UserListEntry.fromJson).toList();
+  final items = await _allPages(ref.watch(apiProvider), '/users', query);
+  return items.map(UserListEntry.fromJson).toList();
 });
 
 /// GET /users/{id}/friends (every page): their friends, me first, then my
@@ -2018,8 +2021,12 @@ class SocialActions {
 
   void _refreshPeople() {
     // A block hides the other's sessions from search both ways, and an
-    // unblock brings them back (social.md § Blocks apply everywhere).
+    // unblock brings them back (social.md § Blocks apply everywhere). It
+    // also withdraws my pending requests to their sessions (Sessions tab,
+    // Home's tickets).
     _ref.invalidate(sessionSearchProvider);
+    _ref.invalidate(mySessionsProvider);
+    _ref.invalidate(yourTicketsProvider);
     _ref.invalidate(meProvider);
     _ref.invalidate(userProfileProvider);
     _ref.invalidate(userFriendsProvider);
