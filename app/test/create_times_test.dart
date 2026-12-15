@@ -84,19 +84,24 @@ Future<_Transport> _openCreate(
   return transport;
 }
 
-/// Picks [day] of the month shown for the start with the "Pick date" chip,
-/// keeping the time and the length.
+/// Picks [day] of the month shown for Start time, keeping the time.
 Future<void> _pickStartDay(WidgetTester tester, String day) async {
-  await tester.ensureVisible(find.text('Pick date'));
-  await tester.tap(find.text('Pick date'));
+  final field = find.widgetWithText(SessionPickerField, 'Start time');
+  await tester.ensureVisible(field);
+  await tester.tap(field);
   await tester.pumpAndSettle();
   await tester.tap(find.text(day));
   await tester.tap(find.text('OK'));
   await tester.pumpAndSettle();
+  await tester.tap(find.text('OK'));
+  await tester.pumpAndSettle();
 }
 
-/// The line under Length: "Mon 17 Nov, 19:00–21:00".
-Finder _when(String startDayTime) => find.textContaining(startDayTime);
+/// The Start time box showing [startDayTime], e.g. "Mon 17 Nov, 19:00".
+Finder _when(String startDayTime) => find.descendant(
+  of: find.widgetWithText(SessionPickerField, 'Start time'),
+  matching: find.text(startDayTime),
+);
 
 /// Opens the More options fold (reserved spots, auto-cancel, deadline).
 Future<void> _openMore(WidgetTester tester) async {

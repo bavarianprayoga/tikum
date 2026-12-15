@@ -77,9 +77,8 @@ One page: the top fields, When and where, Who and cost, then More options, folde
 | | Category | Chips, one tap. |
 | | Activity | Others only: a required short text (e.g. Camping), shown in place of "Others" (`custom_category`). |
 | | Description (optional) | |
-| When and where | Date | Today, Tomorrow, or Pick date (a calendar; the chip then shows the day). A new day keeps the start time and the length. |
-| | Starts at | A time. The start is at least 1 hour away. |
-| | Length | 1 h, 1.5 h, 2 h, 3 h or Custom (an end time; one not after the start is on the next day). The line under it shows the whole range, e.g. "Sat 15 Nov, 19:00–21:00". |
+| When and where | Start time | A day, then a time, shown as "Sat 15 Nov, 19:00". At least 1 hour away. A new start moves the end with it, so the session stays as long. |
+| | End time | Beside Start time, in the same form. Asks for a time only; one not after the start is on the next day. |
 | | Location | [Location picker](#location-picker). |
 | Who and cost | Participants | Minimum and maximum, each a number with − and +. The host counts as one. |
 | | Privacy | Open, Request, Friend only, with what the chosen one means under it. |

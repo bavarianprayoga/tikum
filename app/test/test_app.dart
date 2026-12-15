@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show TextField, TimePickerDialog;
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -48,6 +49,22 @@ final class FailingSavePrefs extends InMemorySharedPreferencesAsync {
     String value,
     SharedPreferencesOptions options,
   ) async => throw StateError('disk full');
+}
+
+/// Types a time in the open time picker and confirms it.
+Future<void> enterPickerTime(
+  WidgetTester tester,
+  String hour,
+  String minute,
+) async {
+  final picker = find.byType(TimePickerDialog);
+  await tester.tap(find.byTooltip('Switch to text input mode'));
+  await tester.pumpAndSettle();
+  final fields = find.descendant(of: picker, matching: find.byType(TextField));
+  await tester.enterText(fields.first, hour);
+  await tester.enterText(fields.last, minute);
+  await tester.tap(find.descendant(of: picker, matching: find.text('OK')));
+  await tester.pumpAndSettle();
 }
 
 /// Pumps the app in the 412x917 Figma frame. [signedIn] overrides
