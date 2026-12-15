@@ -9,6 +9,7 @@ import '../../core/providers.dart';
 import '../../core/router.dart' show fadeInHomeOnce, inAppLink;
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
+import '../../core/widgets/display_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
@@ -827,34 +828,6 @@ class _ThemeCard extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  Widget _screen(TikumPalette palette) => ColoredBox(
-    color: palette.canvas,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (width, color) in [
-            (0.7, palette.ink),
-            (0.9, palette.border),
-            (0.5, palette.border),
-          ])
-            FractionallySizedBox(
-              widthFactor: width,
-              child: Container(
-                height: 5,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -883,17 +856,7 @@ class _ThemeCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                   child: SizedBox(
                     height: 44,
-                    child: switch (theme) {
-                      'light' => _screen(TikumPalette.light),
-                      'system' => Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: _screen(TikumPalette.dark)),
-                          Expanded(child: _screen(TikumPalette.light)),
-                        ],
-                      ),
-                      _ => _screen(TikumPalette.dark),
-                    },
+                    child: TikumThemePreview(theme: theme),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -1012,7 +975,6 @@ class _AccentPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -1029,13 +991,9 @@ class _AccentPicker extends StatelessWidget {
               child: SizedBox.square(
                 dimension: 48,
                 child: Center(
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: dark ? accent.light : accent.deep,
-                    ),
+                  child: TikumAccentSwatch(
+                    accent: accent,
+                    size: 40,
                     child: value == accent
                         ? TikumIcon(
                             TikumIcons.check,
