@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,12 +28,23 @@ Future<TikumApi> _pumpEdit(
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final a = api ?? fileBackedApi();
+  final navigator = GlobalKey<NavigatorState>();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [apiProvider.overrideWithValue(a)],
       child: MaterialApp(
+        navigatorKey: navigator,
         theme: tikumTheme(),
-        home: EditSessionScreen(sessionId: sessionId),
+        home: const Scaffold(),
+      ),
+    ),
+  );
+  // Pushed over a page, as from the session page: a save closes it, and
+  // its toast shows on that page.
+  unawaited(
+    navigator.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => EditSessionScreen(sessionId: sessionId),
       ),
     ),
   );
