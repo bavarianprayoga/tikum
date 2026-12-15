@@ -9,6 +9,7 @@ import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
@@ -217,6 +218,7 @@ List<Widget> friendsListChildren(
     children.add(
       TikumEmptyState(
         icon: TikumIcons.users,
+        illustration: query.trim().isEmpty ? TikumIllustration.friends : null,
         title: query.trim().isEmpty
             ? 'No friends yet'
             : 'No friends match "${query.trim()}"',

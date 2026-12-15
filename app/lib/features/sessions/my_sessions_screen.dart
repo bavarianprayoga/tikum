@@ -9,6 +9,7 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/illustration.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
@@ -230,6 +231,7 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
           return const Center(
             child: TikumEmptyState(
               icon: TikumIcons.sessions,
+              illustration: TikumIllustration.sessions,
               title: 'No upcoming sessions',
               body: 'Sessions you join or host show up here.',
             ),

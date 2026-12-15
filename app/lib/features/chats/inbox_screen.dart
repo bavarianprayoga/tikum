@@ -11,6 +11,7 @@ import '../../core/widgets/buttons.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
@@ -312,6 +313,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         top,
         TikumEmptyState(
           icon: TikumIcons.chat,
+          illustration: _query.trim().isEmpty ? TikumIllustration.chats : null,
           title: _query.trim().isEmpty
               ? 'No chats yet'
               : 'No chats match "${_query.trim()}"',

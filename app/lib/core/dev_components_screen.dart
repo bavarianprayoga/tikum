@@ -8,6 +8,7 @@ import 'widgets/chat_widgets.dart';
 import 'widgets/feedback.dart';
 import 'widgets/host_widgets.dart';
 import 'widgets/icon.dart';
+import 'widgets/illustration.dart';
 import 'widgets/inputs.dart';
 import 'widgets/labels.dart';
 import 'widgets/profile_widgets.dart';
@@ -472,6 +473,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       ),
       const TikumEmptyState(
         icon: TikumIcons.search,
+        illustration: TikumIllustration.search,
         title: 'No sessions found',
         body: 'Try another search or clear the filters.',
       ),

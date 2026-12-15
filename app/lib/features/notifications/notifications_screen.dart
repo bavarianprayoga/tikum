@@ -11,6 +11,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/profile_widgets.dart';
@@ -379,6 +380,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       return const [
         TikumEmptyState(
           icon: TikumIcons.bell,
+          illustration: TikumIllustration.notifications,
           title: 'No notifications yet',
           body: 'Updates about your sessions and friends show up here.',
         ),
