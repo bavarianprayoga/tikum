@@ -55,9 +55,9 @@ void main() {
     ('Home', _greeting, 'Happening now'),
   ];
 
-  // objects.md § Me: the Home dot is an unread notification, the Social dot
-  // an unread chat or a message request.
-  testWidgets("the Home and Social dots follow Me's badge counts", (
+  // objects.md § Me: the Home dot is an unread notification; the Social
+  // count is the unread chats plus the message requests.
+  testWidgets("the Home dot and Social count follow Me's badge counts", (
     tester,
   ) async {
     await pumpTikumApp(tester);
@@ -71,38 +71,58 @@ void main() {
     expect(_dotScale(tester, 'Social'), 1);
     expect(_dotScale(tester, 'Discover'), 0);
     expect(_dotScale(tester, 'Sessions'), 0);
+    final social = find.ancestor(
+      of: _inTabBar('Social'),
+      matching: find.byType(InkWell),
+    );
+    expect(
+      find.descendant(
+        of: social,
+        matching: find.text('${me.unreadChatCount + me.messageRequestCount}'),
+      ),
+      findsOneWidget,
+    );
   });
 
-  // A screen reader hears the dots too, as a chat row says "3 unread".
-  testWidgets('a screen reader hears the bell and tab dots', (tester) async {
+  // A screen reader hears the dot and counts too, as a chat row says
+  // "3 unread".
+  testWidgets('a screen reader hears the bell count and tab badges', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     await pumpTikumApp(tester);
+    final me = await ProviderScope.containerOf(
+      tester.element(find.byType(TikumTabBar)),
+    ).read(meProvider.future);
 
     String valueOf(String label) =>
         tester.getSemantics(find.bySemanticsLabel(label)).value;
-    expect(valueOf('Notifications'), 'unread');
+    expect(valueOf('Notifications'), '${me.unreadNotificationCount} unread');
     expect(valueOf('Home'), 'unread notifications');
-    expect(valueOf('Social'), 'new messages');
+    expect(
+      valueOf('Social'),
+      '${me.unreadChatCount + me.messageRequestCount} unread',
+    );
     expect(valueOf('Discover'), isEmpty);
     semantics.dispose();
   });
 
-  testWidgets('the Social dot goes once nothing waits', (tester) async {
-    Widget bar(bool social) => MaterialApp(
+  testWidgets('the Social count goes once nothing waits', (tester) async {
+    Widget bar(int social) => MaterialApp(
       theme: tikumTheme(),
       home: Scaffold(
         bottomNavigationBar: TikumTabBar(
           currentIndex: 0,
-          showSocialDot: social,
+          socialCount: social,
           onTap: (_) {},
         ),
       ),
     );
-    await tester.pumpWidget(bar(true));
+    await tester.pumpWidget(bar(2));
     expect(_dotScale(tester, 'Social'), 1);
     expect(_dotScale(tester, 'Home'), 0);
 
-    await tester.pumpWidget(bar(false));
+    await tester.pumpWidget(bar(0));
     await tester.pumpAndSettle();
     expect(_dotScale(tester, 'Social'), 0);
     final semantics = tester.ensureSemantics();

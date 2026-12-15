@@ -525,7 +525,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       _frame(
         TikumTopBar(
           title: 'Home',
-          unread: true,
+          unreadCount: 3,
           onNotifications: () {},
           onProfile: () {},
         ),
@@ -560,12 +560,12 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         _caption('tab bar, currentIndex $i'),
         _frame(TikumTabBar(currentIndex: i, onTap: (_) {})),
       ],
-      _caption('tab bar, showHomeDot and showSocialDot'),
+      _caption('tab bar, showHomeDot and socialCount'),
       _frame(
         TikumTabBar(
           currentIndex: 1,
           showHomeDot: true,
-          showSocialDot: true,
+          socialCount: 2,
           onTap: (_) {},
         ),
       ),
