@@ -210,6 +210,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       bottomBar = TikumActionBar(
         primaryLabel: 'Update password',
         onPrimary: _saving ? null : _submit,
+        primaryBusy: _saving,
       );
     }
     return Scaffold(

@@ -754,6 +754,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             : TikumActionBar(
                 primaryLabel: 'Create session',
                 onPrimary: _busy ? null : _create,
+                primaryBusy: _busy,
               ),
       ),
     );
