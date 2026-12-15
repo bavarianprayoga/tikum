@@ -269,6 +269,12 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
 - Places are shown by kecamatan: many kelurahan names are unknown even to locals, and a city is too wide. Where the kecamatan isn't what locals call the place, the venue name and the distance make up for it.
 - Distance is a straight line from the current location, or from the centre of the Home area when location is off. Ended, cancelled and rescheduled sessions show none (`distance_km` on [Session](../backend/api/objects.md#session)).
 
+## Launch screen
+
+Opening the app from the launcher plays the logo: the dot appears, the three arrows slide in and meet it, and it bounces once (950 ms). It is Android's own splash screen (`values-v31/styles.xml`, `drawable-v31/launch_mark_animated.xml`), so it starts with the tap, before Flutter runs. `MainActivity` keeps it until the animation ends, then fades out the logo and after it the background, which reveals the app. Its colours follow the phone's light or dark mode, not the app's Theme setting, because Android draws it before the app runs. Android 11 and below can't animate it and show the finished logo.
+
 ## Empty screens
 
 A screen without content yet shows an illustration above its text: My sessions, Chats, Notifications, Friends, and a Discover search or category without results. They are one set of isometric scenes, each a meeting spot that is ready before anyone has arrived, so they have no people. The SVGs in `app/assets/images/empty/` are drawn in the dark palette, and the app swaps each colour for the same role of the current mode and accent (`lib/core/widgets/illustration.dart`), so a new one may only use those colours. Errors, searches within a list without a match, and windows under 600 dp high (a phone in landscape) keep the icon.
+
+When the screen opens, the spot sets itself up once over 800 ms (`TikumMotion.scene`), from the ground up to the last detail, like the parasol opening over the mugs. The text appears straight away, and with reduced motion so does the finished drawing.

@@ -2,4 +2,8 @@
 <resources>
     <!-- The app's dark canvas (TikumColors), shown while the app starts. -->
     <color name="tikum_canvas">#0A0200</color>
+    <!-- The launch arrows on the dark canvas. -->
+    <color name="launch_ink">#F3EFE0</color>
+    <!-- The launch dot: the dark accent (TikumPalette.dark). -->
+    <color name="launch_dot">#B7A3F0</color>
 </resources>

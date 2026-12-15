@@ -19,6 +19,9 @@ abstract final class TikumMotion {
   /// The one signature moment of a flow.
   static const signature = Duration(milliseconds: 450);
 
+  /// A meeting spot setting itself up on an empty screen.
+  static const scene = Duration(milliseconds: 800);
+
   /// Things arriving on screen (emphasized decelerate).
   static const Curve enter = Cubic(0.05, 0.7, 0.1, 1.0);
 

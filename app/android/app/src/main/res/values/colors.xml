@@ -4,4 +4,8 @@
     <color name="ic_launcher_background">#0A0200</color>
     <!-- The app's light canvas (TikumColors), shown while the app starts. -->
     <color name="tikum_canvas">#F7F5EF</color>
+    <!-- The launch arrows on the light canvas. -->
+    <color name="launch_ink">#1F1F1F</color>
+    <!-- The launch dot: the light accent (TikumPalette.light). -->
+    <color name="launch_dot">#613DC1</color>
 </resources>
