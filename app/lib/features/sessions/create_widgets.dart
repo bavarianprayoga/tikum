@@ -3,13 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart' show tikumNow, toJakarta;
 import '../../core/format.dart'
-    show
-        dateRangeLabel,
-        dayLabel,
-        dayTimeLabel,
-        daysFromToday,
-        jakartaDay,
-        timeLabel;
+    show dateRangeLabel, dayLabel, daysFromToday, jakartaDay, timeLabel;
 import '../../core/models/models.dart' show Area, Category;
 import '../../core/motion.dart';
 import '../../core/providers.dart' show categoriesProvider;
@@ -306,10 +300,15 @@ class SessionWhenFields extends StatelessWidget {
     this.endError,
     this.startKey,
     this.endKey,
+    this.unset = false,
   });
 
   final DateTime start;
   final DateTime end;
+
+  /// No date and time chosen yet (an expired draft): nothing selected, and
+  /// [start] and [end] are only where a pick starts from.
+  final bool unset;
   final void Function(DateTime start, DateTime end) onChanged;
   final String? startError;
   final String? endError;
@@ -340,15 +339,15 @@ class SessionWhenFields extends StatelessWidget {
   }
 
   /// "Sat 15 Nov, 19:00–21:00", or both days when it ends on another day.
-  String get _range => jakartaDay(start) == jakartaDay(end)
-      ? dateRangeLabel(start, end)
-      : '${dayTimeLabel(start)} – ${dayTimeLabel(end)}';
+  String get _range => dateRangeLabel(start, end);
 
   @override
   Widget build(BuildContext context) {
-    final days = daysFromToday(start);
-    final otherDay = days != 0 && days != 1;
-    final preset = _lengths.where((l) => l.$2 == _length).firstOrNull;
+    final days = unset ? null : daysFromToday(start);
+    final otherDay = days != null && days != 0 && days != 1;
+    final preset = unset
+        ? null
+        : _lengths.where((l) => l.$2 == _length).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
@@ -388,7 +387,8 @@ class SessionWhenFields extends StatelessWidget {
         SessionPickerField(
           key: startKey,
           label: 'Starts at',
-          value: timeLabel(start),
+          value: unset ? null : timeLabel(start),
+          hint: 'Choose a time',
           errorText: startError,
           onTap: () async {
             final picked = await pickJakartaTime(context, start);
@@ -413,7 +413,7 @@ class SessionWhenFields extends StatelessWidget {
                   ),
                 TikumChip(
                   label: 'Custom',
-                  selected: preset == null,
+                  selected: !unset && preset == null,
                   onTap: () async {
                     final picked = await pickJakartaEndTime(
                       context,
@@ -427,7 +427,11 @@ class SessionWhenFields extends StatelessWidget {
                 ),
               ],
             ),
-            _messageLine(context, error: endError, helper: _range),
+            _messageLine(
+              context,
+              error: endError,
+              helper: unset ? 'Choose a date and time' : _range,
+            ),
           ],
         ),
       ],

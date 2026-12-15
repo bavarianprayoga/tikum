@@ -1,6 +1,6 @@
 import 'dart:async' show unawaited;
+import 'dart:convert' show jsonEncode;
 
-import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +20,7 @@ import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/image.dart' show isNetworkImagePath;
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
@@ -118,8 +119,17 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   /// Live: a device photo for the cover, uploaded once the session has an
   /// id (the object path contains it, uploads.md) and attached with PATCH.
   PickedImage? _coverImage;
+
+  /// A draft's stored cover and its URL, which the header shows while
+  /// [_cover] is still that path (it's no app asset).
+  String? _savedCover;
+  String? _savedCoverUrl;
   late DateTime _start;
   late DateTime _end;
+
+  /// An expired or unscheduled draft: no date and time chosen, so none is
+  /// sent until the host picks one (app-structure.md § Drafts).
+  bool _noTime = false;
   PickedLocation? _location;
   int _feeIndex = 0;
   int _privacyIndex = 0;
@@ -222,6 +232,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         }
         _loading = false;
         _initial = _body();
+        _initialCoverImage = _coverImage;
       });
     } on Object catch (e) {
       if (!mounted) return;
@@ -237,6 +248,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     _category = s.hasCategory ? s.category : null;
     _activity.text = s.customCategory ?? '';
     _cover = s.coverPhotoPath;
+    _savedCover = s.coverPhotoPath;
+    _savedCoverUrl = s.coverPhotoUrl;
     _description.text = s.description;
     if (s.hasLocation) {
       _location = PickedLocation(
@@ -249,8 +262,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       );
     }
 
-    // A draft without times (none chosen, or its start has passed) keeps
-    // the default times.
+    // A draft without times (none chosen, or its start has passed) opens
+    // with the date and time cleared (app-structure.md § Drafts); picking
+    // a day starts from the default time.
+    _noTime = !s.hasTime;
     if (s.hasTime) {
       var duration = s.endTime.difference(s.startTime);
       if (duration <= Duration.zero) duration = const Duration(hours: 2);
@@ -318,8 +333,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       'name': _blank(_name.text),
       'description': _blank(_description.text),
       'cover_photo_path': _cover,
-      'start_time': jakartaIso(_start),
-      'end_time': jakartaIso(_end),
+      'start_time': _noTime ? null : jakartaIso(_start),
+      'end_time': _noTime ? null : jakartaIso(_end),
       'place_name': location?.placeName,
       'address': location == null ? null : _blank(location.address),
       'location_note': location?.locationNote,
@@ -335,11 +350,18 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       'reserved_slots': int.tryParse(_reserved.text.trim()) ?? 0,
       'privacy': _privacies[_privacyIndex],
       'auto_cancel': _autoCancel,
-      'confirmation_deadline': jakartaIso(_deadline),
+      'confirmation_deadline': _noTime ? null : jakartaIso(_deadline),
     };
   }
 
-  bool get _hasChanges => !mapEquals(_body(), _initial);
+  /// [_initial]'s device photo: a picked one isn't in the body until it's
+  /// uploaded. The body is compared as JSON, since `location` is a new map
+  /// each time.
+  PickedImage? _initialCoverImage;
+
+  bool get _hasChanges =>
+      !identical(_coverImage, _initialCoverImage) ||
+      jsonEncode(_body()) != jsonEncode(_initial);
 
   /// The rules the API checks on publishing (sessions.md § Validation for
   /// `status: "open"`). A [draft] may leave fields empty and start at any
@@ -369,9 +391,11 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     }
 
     final now = tikumNow();
-    if (!draft && isStartTooSoon(_start)) e['start'] = startTooSoonMessage;
-    if (!_end.isAfter(_start)) {
-      e['end'] = endBeforeStartMessage;
+    if (_noTime) {
+      if (!draft) e['start'] = 'Choose a date and time.';
+    } else {
+      if (!draft && isStartTooSoon(_start)) e['start'] = startTooSoonMessage;
+      if (!_end.isAfter(_start)) e['end'] = endBeforeStartMessage;
     }
 
     final min = int.tryParse(_min.text.trim());
@@ -548,6 +572,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     setState(() {
       _start = start;
       _end = end;
+      _noTime = false;
       _errors
         ..remove('start')
         ..remove('end')
@@ -611,10 +636,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     }
     final image = await uploader.pickImage();
     if (image == null || !mounted) return;
-    setState(() {
-      _coverImage = image;
-      _cover = null;
-    });
+    // A saved cover stays in the body until the new photo is uploaded: the
+    // PATCH with the new path replaces it (sessions.md), so a failed upload
+    // keeps the old one instead of leaving none.
+    setState(() => _coverImage = image);
   }
 
   Future<void> _pickCover() async {
@@ -763,7 +788,13 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             image: coverImage != null
                 ? MemoryImage(coverImage.bytes)
                 : cover != null
-                ? AssetImage(cover)
+                ? switch (cover == _savedCover ? _savedCoverUrl : null) {
+                    // A draft's uploaded cover is a Storage path.
+                    final url? when isNetworkImagePath(url) => NetworkImage(
+                      url,
+                    ),
+                    _ => AssetImage(cover),
+                  }
                 : switch (_category) {
                     final c? => AssetImage(c.imagePath),
                     null => null,
@@ -832,6 +863,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             endKey: _fieldKeys['end'],
             startError: _errors['start'],
             endError: _errors['end'],
+            unset: _noTime,
             onChanged: _setWhen,
           ),
           SessionPickerField(
