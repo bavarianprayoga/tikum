@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show CachingAssetBundle;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show CachingAssetBundle, rootBundle;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart' show svg;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -218,5 +221,51 @@ void main() {
     expect(find.text('No chats match "zzz"'), findsOneWidget);
     expect(_illustration(TikumIllustration.chats), findsNothing);
     expect(_icon(TikumIcons.chat), findsOneWidget);
+  });
+
+  testWidgets('choosing an accent recolours the empty screens at once', (
+    tester,
+  ) async {
+    // An earlier test's cached loads never finish inside this test's clock.
+    rootBundle.clear();
+    svg.cache.clear();
+    await pumpTikumApp(tester, api: _emptyApi());
+    final app = tester.element(find.byType(TikumTabBar));
+    GoRouter.of(app).go('/sessions');
+    await tester.pumpAndSettle();
+
+    /// The colours the illustration shows on screen.
+    Future<Set<int>> shown() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.descendant(
+          of: _illustration(TikumIllustration.sessions),
+          matching: find.byType(RepaintBoundary),
+        ),
+      );
+      final pixels = await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 3);
+        return image.toByteData();
+      });
+      return {
+        for (var i = 0; i < pixels!.lengthInBytes; i += 4)
+          // RGBA to ARGB.
+          pixels.getUint32(i) >> 8 | 0xFF000000,
+      };
+    }
+
+    final accents = ProviderScope.containerOf(app)
+        .read(accentProvider.notifier);
+    for (final accent in TikumAccent.values) {
+      await accents.set(accent);
+      await tester.pumpAndSettle();
+      final colors = await shown();
+      for (final other in TikumAccent.values) {
+        expect(
+          colors.contains(other.light.toARGB32()),
+          other == accent,
+          reason: '${other.label} on screen with ${accent.label} chosen',
+        );
+      }
+    }
   });
 }
