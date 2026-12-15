@@ -9,6 +9,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
 import '../sessions/my_sessions_screen.dart'
@@ -235,6 +236,7 @@ class _SearchResults extends ConsumerWidget {
           if (data.sessions.isEmpty)
             TikumEmptyState(
               icon: TikumIcons.search,
+              illustration: TikumIllustration.search,
               title: 'No sessions found',
               body: 'Try a different word, a wider distance, or another date.',
               action: TikumButton(

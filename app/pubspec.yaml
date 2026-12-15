@@ -82,6 +82,7 @@ flutter:
     - assets/brand/
     - assets/icons/
     - assets/images/categories/
+    - assets/images/empty/
     - assets/images/sessions/
     - assets/images/map.svg
     - assets/sample/

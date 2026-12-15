@@ -268,3 +268,7 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
 - The card puts the distance before the kecamatan, so a narrow card cuts off the area name, not the distance.
 - Places are shown by kecamatan: many kelurahan names are unknown even to locals, and a city is too wide. Where the kecamatan isn't what locals call the place, the venue name and the distance make up for it.
 - Distance is a straight line from the current location, or from the centre of the Home area when location is off. Ended, cancelled and rescheduled sessions show none (`distance_km` on [Session](../backend/api/objects.md#session)).
+
+## Empty screens
+
+A screen without content yet shows an illustration above its text: My sessions, Chats, Notifications, Friends, and a Discover search or category without results. They are one set of isometric scenes, each a meeting spot that is ready before anyone has arrived, so they have no people. The SVGs in `app/assets/images/empty/` are drawn in the dark palette, and the app swaps each colour for the same role of the current mode and accent (`lib/core/widgets/illustration.dart`), so a new one may only use those colours. Errors, searches within a list without a match, and windows under 600 dp high (a phone in landscape) keep the icon.

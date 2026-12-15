@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
 import 'browse_session_card.dart';
 import 'discover_screen.dart' show KeepPreviousResults;
@@ -130,6 +131,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                 if (data.sessions.isEmpty)
                   const TikumEmptyState(
                     icon: TikumIcons.search,
+                    illustration: TikumIllustration.search,
                     title: 'No sessions found',
                     body:
                         'Try a wider distance, another date, or fewer filters.',

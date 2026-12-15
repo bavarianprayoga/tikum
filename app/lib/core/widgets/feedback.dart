@@ -1,10 +1,12 @@
 import 'dart:async' show Timer, unawaited;
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 import 'buttons.dart';
 import 'icon.dart';
+import 'illustration.dart';
 
 /// Runs [action] unless an earlier call is still running, so a double tap
 /// on Join, Approve or Add friend sends one request. Returns false when the
@@ -554,22 +556,30 @@ class TikumErrorLine extends StatelessWidget {
   }
 }
 
+/// What a screen shows without content: an icon, or the [illustration] when
+/// there is one and the window is tall enough for it, above the texts.
 class TikumEmptyState extends StatelessWidget {
   const TikumEmptyState({
     super.key,
     required this.icon,
+    this.illustration,
     required this.title,
     this.body,
     this.action,
   });
 
   final TikumIcons icon;
+  final TikumIllustration? illustration;
   final String title;
   final String? body;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) {
+    // A phone in landscape has no room for the illustration.
+    final illustration = MediaQuery.sizeOf(context).height < 600
+        ? null
+        : this.illustration;
     return SizedBox(
       width: double.infinity,
       child: Padding(
@@ -578,8 +588,19 @@ class TikumEmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            TikumIcon(icon),
-            const SizedBox(height: 8),
+            if (illustration == null) ...[
+              TikumIcon(icon),
+              const SizedBox(height: 8),
+            ] else ...[
+              SvgPicture.asset(
+                illustration.asset,
+                width: 200,
+                height: 150,
+                colorMapper: IllustrationColors(context.colors),
+                excludeFromSemantics: true,
+              ),
+              const SizedBox(height: 16),
+            ],
             Text(title, textAlign: TextAlign.center, style: TikumText.title16),
             if (body != null) ...[
               const SizedBox(height: 8),
