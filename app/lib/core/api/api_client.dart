@@ -9,7 +9,9 @@ abstract interface class AuthTokens {
   /// The current access token, or `null` when signed out.
   String? get accessToken;
 
-  /// Refreshes the session; `false` when that failed.
+  /// Refreshes the session; `false` when Auth refused it. Throws a
+  /// [TikumApiException] with no answer (status 0) when Auth couldn't be
+  /// reached, which keeps the session.
   Future<bool> refresh();
 
   /// Ends the session after the API rejected a refreshed token.

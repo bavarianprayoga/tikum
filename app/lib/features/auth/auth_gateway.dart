@@ -4,6 +4,8 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 import '../../core/api/api_client.dart';
+import '../../core/api/tikum_api.dart'
+    show TikumApiException, connectionErrorMessage;
 import '../../core/config.dart';
 
 /// Why Supabase Auth refused, as the auth screens word it.
@@ -209,6 +211,10 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
   Future<bool> refresh() async {
     try {
       return (await _auth.refreshSession()).session != null;
+    } on supabase.AuthRetryableFetchException {
+      // Auth unreachable or a 5xx: gotrue keeps the session, so the app
+      // does too, and the request fails as a connection error.
+      throw const TikumApiException(0, connectionErrorMessage);
     } on supabase.AuthException {
       return false;
     }

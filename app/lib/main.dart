@@ -231,9 +231,16 @@ class _TikumAppState extends ConsumerState<TikumApp> {
       ref.invalidate(chatRequestsProvider);
       ref.invalidate(notificationsProvider);
       ref.invalidate(meProvider);
+      // Open session pages too: an approval, a cancellation or a host's
+      // edit came while away, maybe without a push.
+      ref.invalidate(sessionProvider);
+      ref.invalidate(participantsProvider);
       for (final list in friendListProviders) {
         ref.invalidate(list);
       }
+      // Push gives up when Me fails at launch (offline); try again.
+      final push = ref.read(pushServiceProvider);
+      if (push != null) _syncPush(push, ref.read(authProvider));
     },
   );
 
