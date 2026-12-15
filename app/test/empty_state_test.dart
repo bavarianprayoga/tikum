@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter/services.dart' show CachingAssetBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,11 +29,36 @@ TikumApi _emptyApi() => TikumApi(
 );
 
 Finder _illustration(TikumIllustration illustration) => find.byWidgetPredicate(
-  (w) =>
-      w is SvgPicture &&
-      w.bytesLoader is SvgAssetLoader &&
-      (w.bytesLoader as SvgAssetLoader).assetName == illustration.asset,
+  (w) => w is TikumIllustrationView && w.illustration == illustration,
 );
+
+/// Read the real SVG inside the test clock, without waiting on platform I/O.
+class _Assets extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async =>
+      ByteData.sublistView(File(key).readAsBytesSync());
+}
+
+Future<void> _pumpScene(WidgetTester tester, {bool reduced = false}) async {
+  await tester.pumpWidget(
+    DefaultAssetBundle(
+      bundle: _Assets(),
+      child: Theme(
+        data: tikumTheme(),
+        child: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: const Center(
+            child: TikumIllustrationView(TikumIllustration.chats),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  final paint = find.byType(CustomPaint);
+  expect(tester.getSize(paint), const Size(200, 150));
+  expect(tester.widget<CustomPaint>(paint).painter, isNotNull);
+}
 
 Finder _icon(TikumIcons icon) => find.descendant(
   of: find.byType(TikumEmptyState),
@@ -40,6 +66,54 @@ Finder _icon(TikumIcons icon) => find.descendant(
 );
 
 void main() {
+  test('layers cover each top-level group once in paint order', () {
+    for (final scene in TikumIllustration.values) {
+      final svg = File(scene.asset).readAsStringSync();
+      final ids = RegExp(
+        r'^  <g id="([^"]+)"',
+        multiLine: true,
+      ).allMatches(svg).map((m) => m[1]);
+      expect(scene.layers.length, inInclusiveRange(1, 6));
+      expect(
+        scene.layers.expand((layer) => layer.groups),
+        orderedEquals(ids),
+        reason: scene.asset,
+      );
+    }
+  });
+
+  test('every layer finishes at full opacity in its drawn position', () {
+    for (final scene in TikumIllustration.values) {
+      for (final layer in scene.layers) {
+        expect(layer.groups, isNotEmpty);
+        expect(layer.start, inInclusiveRange(0, 1));
+        expect(layer.end, greaterThan(layer.start));
+        expect(layer.end, lessThanOrEqualTo(1));
+        expect(layer.at(1), (
+          offset: Offset.zero,
+          turn: 0.0,
+          scale: const Offset(1, 1),
+          skew: 0.0,
+          opacity: 1.0,
+        ), reason: '${scene.asset} ${layer.groups}');
+      }
+    }
+  });
+
+  testWidgets('the scene plays once and settles', (tester) async {
+    await _pumpScene(tester);
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('reduced motion schedules no frames after loading', (
+    tester,
+  ) async {
+    await _pumpScene(tester, reduced: true);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
   test('illustrations use only colours the mapper recolours', () {
     for (final illustration in TikumIllustration.values) {
       final svg = File(illustration.asset).readAsStringSync();

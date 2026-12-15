@@ -276,3 +276,5 @@ Opening the app from the launcher plays the logo: the dot appears, the three arr
 ## Empty screens
 
 A screen without content yet shows an illustration above its text: My sessions, Chats, Notifications, Friends, and a Discover search or category without results. They are one set of isometric scenes, each a meeting spot that is ready before anyone has arrived, so they have no people. The SVGs in `app/assets/images/empty/` are drawn in the dark palette, and the app swaps each colour for the same role of the current mode and accent (`lib/core/widgets/illustration.dart`), so a new one may only use those colours. Errors, searches within a list without a match, and windows under 600 dp high (a phone in landscape) keep the icon.
+
+When the screen opens, the spot sets itself up once over 800 ms (`TikumMotion.scene`), from the ground up to the last detail, like the parasol opening over the mugs. The text appears straight away, and with reduced motion so does the finished drawing.

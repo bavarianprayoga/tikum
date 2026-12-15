@@ -1,6 +1,5 @@
 import 'dart:async' show Timer, unawaited;
 
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
@@ -592,13 +591,7 @@ class TikumEmptyState extends StatelessWidget {
               TikumIcon(icon),
               const SizedBox(height: 8),
             ] else ...[
-              SvgPicture.asset(
-                illustration.asset,
-                width: 200,
-                height: 150,
-                colorMapper: IllustrationColors(context.colors),
-                excludeFromSemantics: true,
-              ),
+              TikumIllustrationView(illustration),
               const SizedBox(height: 16),
             ],
             Text(title, textAlign: TextAlign.center, style: TikumText.title16),
