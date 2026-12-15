@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/launch_mark">
+
+    <!-- Nothing shows for 150 ms: Android plays this while the window is still
+         opening, which would hide the dot's entrance. Every property holds its
+         start value from frame zero so the static mark never flashes. -->
+    <target android:name="dot">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:duration="150">
+                    <propertyValuesHolder
+                        android:propertyName="scaleX"
+                        android:valueFrom="0"
+                        android:valueTo="0"
+                        android:valueType="floatType" />
+                    <propertyValuesHolder
+                        android:propertyName="scaleY"
+                        android:valueFrom="0"
+                        android:valueTo="0"
+                        android:valueType="floatType" />
+                </objectAnimator>
+                <objectAnimator android:duration="200"
+                    android:interpolator="@android:interpolator/linear_out_slow_in">
+                    <propertyValuesHolder
+                        android:propertyName="scaleX"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType" />
+                    <propertyValuesHolder
+                        android:propertyName="scaleY"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType" />
+                </objectAnimator>
+                <objectAnimator android:duration="360">
+                    <propertyValuesHolder
+                        android:propertyName="scaleX"
+                        android:valueFrom="1"
+                        android:valueTo="1"
+                        android:valueType="floatType" />
+                    <propertyValuesHolder
+                        android:propertyName="scaleY"
+                        android:valueFrom="1"
+                        android:valueTo="1"
+                        android:valueType="floatType" />
+                </objectAnimator>
+                <objectAnimator android:duration="100"
+                    android:interpolator="@android:interpolator/fast_out_slow_in">
+                    <propertyValuesHolder
+                        android:propertyName="scaleX"
+                        android:valueFrom="1"
+                        android:valueTo="1.18"
+                        android:valueType="floatType" />
+                    <propertyValuesHolder
+                        android:propertyName="scaleY"
+                        android:valueFrom="1"
+                        android:valueTo="1.18"
+                        android:valueType="floatType" />
+                </objectAnimator>
+                <objectAnimator android:duration="140"
+                    android:interpolator="@android:interpolator/fast_out_slow_in">
+                    <propertyValuesHolder
+                        android:propertyName="scaleX"
+                        android:valueFrom="1.18"
+                        android:valueTo="1"
+                        android:valueType="floatType" />
+                    <propertyValuesHolder
+                        android:propertyName="scaleY"
+                        android:valueFrom="1.18"
+                        android:valueTo="1"
+                        android:valueType="floatType" />
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="top">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:duration="290">
+                    <propertyValuesHolder
+                        android:propertyName="translateY"
+                        android:valueFrom="-30"
+                        android:valueTo="-30"
+                        android:valueType="floatType" />
+                </objectAnimator>
+                <objectAnimator android:duration="360">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.35"
+                            android:controlY1="0"
+                            android:controlX2="0.45"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                    <propertyValuesHolder
+                        android:propertyName="translateY"
+                        android:valueFrom="-30"
+                        android:valueTo="0"
+                        android:valueType="floatType" />
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="topShaft">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator
+                    android:duration="290"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="0"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="120"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="topHead">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator
+                    android:duration="290"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="0"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="120"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="right">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:duration="350">
+                    <propertyValuesHolder
+                        android:propertyName="translateX"
+                        android:valueFrom="25.98"
+                        android:valueTo="25.98"
+                        android:valueType="floatType" />
+                    <propertyValuesHolder
+                        android:propertyName="translateY"
+                        android:valueFrom="15"
+                        android:valueTo="15"
+                        android:valueType="floatType" />
+                </objectAnimator>
+                <objectAnimator android:duration="360">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.35"
+                            android:controlY1="0"
+                            android:controlX2="0.45"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                    <propertyValuesHolder
+                        android:propertyName="translateX"
+                        android:valueFrom="25.98"
+                        android:valueTo="0"
+                        android:valueType="floatType" />
+                    <propertyValuesHolder
+                        android:propertyName="translateY"
+                        android:valueFrom="15"
+                        android:valueTo="0"
+                        android:valueType="floatType" />
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="rightShaft">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator
+                    android:duration="350"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="0"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="120"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="rightHead">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator
+                    android:duration="350"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="0"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="120"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="left">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:duration="410">
+                    <propertyValuesHolder
+                        android:propertyName="translateX"
+                        android:valueFrom="-25.98"
+                        android:valueTo="-25.98"
+                        android:valueType="floatType" />
+                    <propertyValuesHolder
+                        android:propertyName="translateY"
+                        android:valueFrom="15"
+                        android:valueTo="15"
+                        android:valueType="floatType" />
+                </objectAnimator>
+                <objectAnimator android:duration="360">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.35"
+                            android:controlY1="0"
+                            android:controlX2="0.45"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                    <propertyValuesHolder
+                        android:propertyName="translateX"
+                        android:valueFrom="-25.98"
+                        android:valueTo="0"
+                        android:valueType="floatType" />
+                    <propertyValuesHolder
+                        android:propertyName="translateY"
+                        android:valueFrom="15"
+                        android:valueTo="0"
+                        android:valueType="floatType" />
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="leftShaft">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator
+                    android:duration="410"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="0"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="120"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="leftHead">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator
+                    android:duration="410"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="0"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="120"
+                    android:propertyName="fillAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>
