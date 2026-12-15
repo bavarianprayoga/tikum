@@ -21,6 +21,8 @@ Each kind of information has exactly one place.
 
 ## Home
 
+The title greets the user by first name, in Jakarta time: Good morning from 05:00, Good afternoon from 11:00 (when Indonesian moves from "pagi" to "siang") and Good evening from 18:00.
+
 | Section | Contents |
 | --- | --- |
 | Happening now | Only while a session the user hosts or joined is ongoing: that session's card with Open chat. |
@@ -36,7 +38,7 @@ Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions
 ## Discover
 
 - A search field at the top, with the filter.
-- Below it, the categories in one column. A category card shows the category's default image, its name and its example activities (the helper text of the [category rules](../backend/api/reference-data.md#category-rules), as in onboarding). Tapping it opens the category's session list, with the same filter.
+- Below it, the categories in one column, or more on a [wide screen](#wide-screens). A category card shows the category's default image, its name and its example activities (the helper text of the [category rules](../backend/api/reference-data.md#category-rules), as in onboarding). Tapping it opens the category's session list, with the same filter.
 
 | Filter | Rule |
 | --- | --- |
@@ -70,7 +72,7 @@ One page: the top fields, When and where, Who and cost, then More options, folde
 
 | Group | Field | Rule |
 | --- | --- | --- |
-| Top | Cover photo | A header that shows the cover as cards will: the chosen photo, else the category's default image. Optional. |
+| Top | Cover photo | A header that shows the cover as cards will: the chosen photo, else the category's default image. Its button opens a sheet: Take photo (the camera), Choose from device, and Remove photo once one is set. Optional. |
 | | Name | |
 | | Category | Chips, one tap. |
 | | Activity | Others only: a required short text (e.g. Camping), shown in place of "Others" (`custom_category`). |
@@ -211,7 +213,7 @@ Data: [chats.md](../backend/api/chats.md).
 
 ## Profile and friends
 
-- **Own profile** with Edit profile: name, username, photo, interests. The friend count opens the Friends page; the attended and hosted counts open my sessions page.
+- **Own profile** with Edit profile: name, username, photo (the same sheet as a [cover photo](#create-session): Take photo, Choose from device, Remove photo), interests. The friend count opens the Friends page; the attended and hosted counts open my sessions page.
 - **Other user's profile:** attendance ("attended 12 of 13"), the friend button, Report and Block. Under the username, "Friends with Dimas, Tika and 3 others" with their avatars names up to 3 of our mutual friends, whatever their "Who can see my friends"; it opens their friends list when I may see it ([social.md § GET /users/{id}](../backend/api/social.md#get-usersid)). Each stat card with a chevron opens its list: attended and hosted open their sessions page, friends opens their friends list. A count of 0 opens too, to an empty list. When their "Who can see my friends" leaves me out, the friends card shows a lock instead of the chevron and the count stays.
 - **Someone's sessions** (`/user/:id/sessions?tab=attended|hosted`): Attended · N / Hosted · N tabs, the tapped stat picks the tab; past sessions as ticket rows under month headers, newest first ([social.md § GET /users/{id}/sessions](../backend/api/social.md#get-usersidsessions)).
 - **Someone's friends** (`/user/:id/friends`): search, then one list: me first, then my friends ("your friend"), then the others with their mutual friends, each by name. A row opens that profile ([social.md § GET /users/{id}/friends](../backend/api/social.md#get-usersidfriends)).
@@ -223,7 +225,7 @@ Data: [social.md](../backend/api/social.md).
 
 ## Settings
 
-A row with choices (Text size, Theme, Accent colour, Who can message me, Who can see my friends, Who can see my last seen) opens a sheet of options. Tapping one saves it and closes the sheet; a swipe down or a tap outside keeps the current one.
+A row with choices (Text size, Theme, Accent colour, Who can message me, Who can see my friends, Who can see my last seen) opens a sheet of options. Theme shows a small preview of each theme beside its name, and Accent colour a dot of each colour in the current theme's tone. Tapping one saves it and closes the sheet; a swipe down or a tap outside keeps the current one.
 
 | Section | Contents |
 | --- | --- |
@@ -268,6 +270,17 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
 - The card puts the distance before the kecamatan, so a narrow card cuts off the area name, not the distance.
 - Places are shown by kecamatan: many kelurahan names are unknown even to locals, and a city is too wide. Where the kecamatan isn't what locals call the place, the venue name and the distance make up for it.
 - Distance is a straight line from the current location, or from the centre of the Home area when location is off. Ended, cancelled and rescheduled sessions show none (`distance_km` on [Session](../backend/api/objects.md#session)).
+
+## Wide screens
+
+On a tablet, an unfolded foldable or a phone in landscape, lists of sessions become a grid. The number of columns follows the width and the text size, and changes when the device is folded, unfolded or rotated; a phone held upright always has one.
+
+| List | Column at least | 720 dp tablet |
+| --- | --- | --- |
+| Session cards: a category, search results | 272 dp | 2 columns |
+| Category tiles in Discover; ticket rows on Home (Your tickets, Popular near you) | 300 dp | 2 columns; a ticket row alone keeps the full width |
+
+The Sessions tab and the session lists on profiles stay in one column, because they read by date. The carousels on Home already use the width.
 
 ## Launch screen
 

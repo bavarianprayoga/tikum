@@ -7,6 +7,7 @@ import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
+import '../../core/widgets/card_grid.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/illustration.dart';
@@ -175,8 +176,8 @@ class _CategoryList extends ConsumerWidget {
           ),
           data: (list) {
             reveal.shown();
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            return TikumCardGrid(
+              minColumnWidth: TikumCardGrid.rowWidth,
               spacing: 10,
               children: [
                 for (final (i, c) in list.indexed)
@@ -246,10 +247,7 @@ class _SearchResults extends ConsumerWidget {
                 expand: false,
                 onPressed: onBrowseCategories,
               ),
-            )
-          else
-            for (final s in data.sessions)
-              BrowseSessionCard(s, heroTag: sessionHeroTag('search', s.id)),
+            ),
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -257,6 +255,21 @@ class _SearchResults extends ConsumerWidget {
           children: [
             for (final (i, child) in children.indexed)
               FirstLoadFadeIn.wrap(i, reveal: reveal, child: child),
+            if (data.sessions.isNotEmpty)
+              TikumCardGrid(
+                children: [
+                  // The count above fades in first.
+                  for (final (i, s) in data.sessions.indexed)
+                    FirstLoadFadeIn.wrap(
+                      i + 1,
+                      reveal: reveal,
+                      child: BrowseSessionCard(
+                        s,
+                        heroTag: sessionHeroTag('search', s.id),
+                      ),
+                    ),
+                ],
+              ),
           ],
         );
       },

@@ -99,6 +99,19 @@ void main() {
         'Sun 16 Nov',
       );
       expect(greeting('Alvin'), 'Good evening, Alvin');
+      // Jakarta is UTC+7; afternoon starts at 11:00, as "siang" does.
+      for (final (hour, minute, part) in [
+        (4, 59, 'evening'),
+        (5, 0, 'morning'),
+        (10, 59, 'morning'),
+        (11, 0, 'afternoon'),
+        (11, 54, 'afternoon'),
+        (17, 59, 'afternoon'),
+        (18, 0, 'evening'),
+      ]) {
+        final now = DateTime.utc(2026, 12, 15, hour - 7, minute);
+        expect(greeting('Alvin', now: now), 'Good $part, Alvin');
+      }
       expect(hostedByLabel(s), 'Hosted by Raka');
       expect(hostStatsLabel(s), 'Attended 18 of 18 · hosted 6');
     });

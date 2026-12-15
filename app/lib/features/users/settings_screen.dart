@@ -9,6 +9,7 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
+import '../../core/widgets/display_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/profile_widgets.dart';
@@ -121,6 +122,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     String? subtitle,
     required List<(String, String)> options,
     required String current,
+    Widget Function(String value)? preview,
   }) {
     return showTikumSheet<String>(
       context,
@@ -129,6 +131,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         subtitle: subtitle,
         options: options,
         current: current,
+        preview: preview,
       ),
     );
   }
@@ -197,6 +200,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ('system', 'Same as device'),
       ],
       current: current,
+      preview: (theme) => _ThemeThumbnail(theme),
     );
     if (picked == null || picked == current || !mounted) return;
     await ref.read(themeProvider.notifier).set(picked);
@@ -210,6 +214,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       subtitle: 'Colours buttons and highlights across the app.',
       options: [for (final a in TikumAccent.values) (a.name, a.label)],
       current: current.name,
+      preview: (name) =>
+          TikumAccentSwatch(accent: TikumAccent.values.byName(name), size: 24),
     );
     if (picked == null || picked == current.name || !mounted) return;
     await ref
@@ -484,6 +490,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
+/// A theme's preview in the Theme sheet, outlined so a screen in the
+/// sheet's own colour still shows.
+class _ThemeThumbnail extends StatelessWidget {
+  const _ThemeThumbnail(this.theme);
+
+  final String theme;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 44,
+    height: 30,
+    clipBehavior: Clip.antiAlias,
+    foregroundDecoration: BoxDecoration(
+      border: Border.all(color: context.colors.borderStrong),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(6)),
+    child: TikumThemePreview(theme: theme, small: true),
+  );
+}
+
 /// Sheet with a title and RadioRows. Tapping an option pops with it, so
 /// it's saved at once; a swipe down or a tap outside keeps the current one.
 class _ChoiceSheet extends StatelessWidget {
@@ -492,6 +519,7 @@ class _ChoiceSheet extends StatelessWidget {
     this.subtitle,
     required this.options,
     required this.current,
+    this.preview,
   });
 
   final String title;
@@ -500,6 +528,9 @@ class _ChoiceSheet extends StatelessWidget {
   /// (value, label) pairs.
   final List<(String, String)> options;
   final String current;
+
+  /// What an option looks like, by its value.
+  final Widget Function(String value)? preview;
 
   @override
   Widget build(BuildContext context) {
@@ -549,6 +580,7 @@ class _ChoiceSheet extends StatelessWidget {
                         TikumRadioRow(
                           label: label,
                           selected: current == value,
+                          preview: preview?.call(value),
                           onTap: () => Navigator.of(context).pop(value),
                         ),
                     ],

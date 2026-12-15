@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/models.dart' show SessionSearchResult;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/card_grid.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/illustration.dart';
@@ -137,11 +138,15 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                         'Try a wider distance, another date, or fewer filters.',
                   )
                 else
-                  for (final s in data.sessions)
-                    BrowseSessionCard(
-                      s,
-                      heroTag: sessionHeroTag('category', s.id),
-                    ),
+                  TikumCardGrid(
+                    children: [
+                      for (final s in data.sessions)
+                        BrowseSessionCard(
+                          s,
+                          heroTag: sessionHeroTag('category', s.id),
+                        ),
+                    ],
+                  ),
               ],
             ),
           ),

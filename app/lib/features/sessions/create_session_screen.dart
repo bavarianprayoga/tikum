@@ -24,6 +24,7 @@ import '../../core/widgets/image.dart' show isNetworkImagePath;
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
+import '../../core/widgets/photo_sheet.dart';
 import 'create_widgets.dart';
 import 'host_pickers.dart'
     show deadlineHourOptions, deadlineLabel, pickDeadlineHours;
@@ -603,38 +604,26 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     }
   }
 
-  /// Live: a cover from the device (or none).
+  /// Live: a cover from the camera or the device (or none).
   Future<void> _pickDeviceCover(MediaUploader uploader) async {
-    final hasCover = _cover != null || _coverImage != null;
-    final remove = await showTikumSheet<bool>(
+    final choice = await showPhotoSheet(
       context,
-      builder: (sheetContext) => TikumSheet(
-        title: 'Cover photo',
-        children: [
-          TikumSheetActionRow(
-            icon: TikumIcons.image,
-            label: 'Choose from device',
-            onTap: () => Navigator.of(sheetContext).pop(false),
-          ),
-          if (hasCover)
-            TikumSheetActionRow(
-              icon: TikumIcons.trash,
-              label: 'Remove photo',
-              tone: TikumTone.alert,
-              onTap: () => Navigator.of(sheetContext).pop(true),
-            ),
-        ],
-      ),
+      title: 'Cover photo',
+      canRemove: _cover != null || _coverImage != null,
     );
-    if (remove == null || !mounted) return;
-    if (remove) {
+    if (choice == null || !mounted) return;
+    if (choice == PhotoChoice.remove) {
       setState(() {
         _cover = null;
         _coverImage = null;
       });
       return;
     }
-    final image = await uploader.pickImage();
+    final image = await pickPhoto(
+      context,
+      uploader,
+      camera: choice == PhotoChoice.camera,
+    );
     if (image == null || !mounted) return;
     // A saved cover stays in the body until the new photo is uploaded: the
     // PATCH with the new path replaces it (sessions.md), so a failed upload

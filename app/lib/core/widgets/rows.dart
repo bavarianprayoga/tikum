@@ -737,11 +737,16 @@ class TikumRadioRow extends StatelessWidget {
     super.key,
     required this.label,
     required this.selected,
+    this.preview,
     this.onTap,
   });
 
   final String label;
   final bool selected;
+
+  /// What the option looks like (a colour, a theme), between the radio and
+  /// the label. Screen readers skip it: the label names it.
+  final Widget? preview;
   final VoidCallback? onTap;
 
   @override
@@ -773,6 +778,10 @@ class TikumRadioRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
+                if (preview case final preview?) ...[
+                  ExcludeSemantics(child: preview),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: Text(
                     label,
