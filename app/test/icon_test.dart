@@ -155,4 +155,28 @@ void main() {
       }
     }
   });
+
+  // Android tints a notification's small icon and uses only its alpha, so
+  // without one of its own a push shows the app icon's tile as a blank
+  // square.
+  test('a push has a one-colour icon', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
+    expect(
+      manifest,
+      matches(
+        RegExp(
+          r'com\.google\.firebase\.messaging\.default_notification_icon"\s+'
+          'android:resource="@drawable/ic_notification"',
+        ),
+      ),
+    );
+    final icon = File('android/app/src/main/res/drawable/ic_notification.xml')
+        .readAsStringSync();
+    final fills = RegExp('android:fillColor="([^"]+)"')
+        .allMatches(icon)
+        .map((m) => m[1])
+        .toSet();
+    expect(fills, {'#FFFFFF'});
+  });
 }

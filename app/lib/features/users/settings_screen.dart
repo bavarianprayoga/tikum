@@ -402,19 +402,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               label: 'Display',
               children: [
                 TikumSettingsRow(
-                  icon: TikumIcons.fileText,
+                  icon: TikumIcons.textSize,
                   label: 'Text size',
                   value: textSizeLabel(textSize),
                   onTap: _pickTextSize,
                 ),
                 TikumSettingsRow(
-                  icon: TikumIcons.eye,
+                  icon: TikumIcons.theme,
                   label: 'Theme',
                   value: _themeLabel(theme),
                   onTap: _pickTheme,
                 ),
                 TikumSettingsRow(
-                  icon: TikumIcons.pencil,
+                  icon: TikumIcons.palette,
                   label: 'Accent colour',
                   value: accent.label,
                   onTap: _pickAccent,
