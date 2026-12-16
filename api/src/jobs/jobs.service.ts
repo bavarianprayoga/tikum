@@ -74,6 +74,14 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
   async onModuleInit(): Promise<void> {
     // Without a listener an 'error' event crashes the process.
     this.boss.on('error', (error) => this.logger.error(error));
+    // Handler overruns, slow queries, backlogs, clock skew and the like. Most
+    // carry their `type` in `data`, and the per-queue ones the `queue`; the
+    // rest of `data` can hold job ids and query parameters.
+    this.boss.on('warning', ({ message, data }) => {
+      const { type, queue } = data as { type?: string; queue?: string };
+      const fields = [type && `type=${type}`, queue && `queue=${queue}`];
+      this.logger.warn([message, ...fields.filter(Boolean)].join(' '));
+    });
     await this.boss.start();
     for (const name of SESSION_QUEUES)
       await this.boss.createQueue(name, SESSION_QUEUE_OPTIONS);

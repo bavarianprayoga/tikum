@@ -63,6 +63,10 @@ Spec: [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) (bearer tokens), [Supab
 | `502 Bad Gateway` | An upstream API (Google Places, Geocoding, the Supabase Auth key set) failed |
 | `500 Internal Server Error` | Bug; logged with a request id |
 
+### Request id
+
+Every response, errors included, carries an `X-Request-Id` header: a UUID the API generates for the request. The API logs one line per request with that id ([README § API image](../../../README.md#api-image-deployment)), so a reported request id leads to its log line, and for a `500` to the error and its stack. A request id sent by the client is ignored.
+
 ## Identifiers
 
 - `uuid` v4 strings for every table except `categories` and `areas`, which use integer ids.

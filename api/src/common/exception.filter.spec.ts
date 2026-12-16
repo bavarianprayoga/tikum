@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
 import { z } from 'zod';
 import { DomainError } from './domain-error.js';
@@ -12,9 +13,13 @@ class ImportantChange extends DomainError {
   }
 }
 
-function respond(exception: unknown) {
+function respond(exception: unknown, request: object = {}) {
   const sent: { status?: number; body?: unknown } = {};
   const response = {
+    getHeader: (name: string) =>
+      name === 'X-Request-Id'
+        ? 'b3c1e0f2-1d2a-4c3b-9e8f-7a6b5c4d3e2f'
+        : undefined,
     status(status: number) {
       sent.status = status;
       return this;
@@ -25,7 +30,7 @@ function respond(exception: unknown) {
   };
   new AllExceptionsFilter().catch(
     exception,
-    new ExecutionContextHost([{}, response]),
+    new ExecutionContextHost([request, response]),
   );
   return sent;
 }
@@ -81,7 +86,20 @@ describe('AllExceptionsFilter', () => {
   });
 
   it('writes an unexpected error as INTERNAL_ERROR without its message', () => {
-    const sent = respond(new Error('connection to 10.0.0.5 refused'));
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    const sent = respond(new Error('connection to 10.0.0.5 refused'), {
+      method: 'POST',
+      path: '/v1/sessions/0b6f3c1e-8a2d-4c5e-9f10-2a3b4c5d6e7f/join',
+      user: { id: '5d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6', email: 'a@b.c' },
+    });
+    // The log line says which request failed, matching the request log.
+    expect(error).toHaveBeenCalledWith(
+      'POST /v1/sessions/0b6f3c1e-8a2d-4c5e-9f10-2a3b4c5d6e7f/join user=5d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6 request=b3c1e0f2-1d2a-4c3b-9e8f-7a6b5c4d3e2f',
+      expect.stringContaining('connection to 10.0.0.5 refused'),
+    );
+    error.mockRestore();
     expect(sent).toEqual({
       status: 500,
       body: {

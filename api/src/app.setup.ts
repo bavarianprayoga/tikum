@@ -6,6 +6,7 @@ import {
   SwaggerModule,
 } from '@nestjs/swagger';
 import type { Express } from 'express';
+import { requestLog } from './common/request-log.js';
 import type { AppConfigService } from './config/env.js';
 
 /**
@@ -29,6 +30,9 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
 
 /** Application setup shared by `main.ts` and the end-to-end tests. */
 export function setupApp(app: INestApplication): void {
+  // First, so every response gets its request id and log line: 404s, guard
+  // rejections, CORS preflights and the routes outside /v1 included.
+  app.use(requestLog);
   // The invite link page and its preview images live at the root
   // (app.controller.ts), so the links stay short.
   app.setGlobalPrefix('v1', { exclude: ['s/:id', 's/category/:file'] });
