@@ -560,11 +560,11 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         _caption('tab bar, currentIndex $i'),
         _frame(TikumTabBar(currentIndex: i, onTap: (_) {})),
       ],
-      _caption('tab bar, showHomeDot and socialCount'),
+      _caption('tab bar, homeCount and socialCount'),
       _frame(
         TikumTabBar(
           currentIndex: 1,
-          showHomeDot: true,
+          homeCount: 3,
           socialCount: 2,
           onTap: (_) {},
         ),

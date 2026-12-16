@@ -551,7 +551,7 @@ class _AppShellState extends ConsumerState<_AppShell> {
         currentIndex: index,
         // Me's badge counts (objects.md § Me), loaded again on resume, on a
         // push and after reading (me.md § GET /me).
-        showHomeDot: (me?.unreadNotificationCount ?? 0) > 0,
+        homeCount: me?.unreadNotificationCount ?? 0,
         socialCount: me?.socialBadgeCount ?? 0,
         createBusy: _openingCreate,
         onTap: (i) {
