@@ -742,6 +742,7 @@ class TikumRadioRow extends StatelessWidget {
     required this.label,
     required this.selected,
     this.preview,
+    this.trailing,
     this.onTap,
   });
 
@@ -751,6 +752,9 @@ class TikumRadioRow extends StatelessWidget {
   /// What the option looks like (a colour, a theme), between the radio and
   /// the label. Screen readers skip it: the label names it.
   final Widget? preview;
+
+  /// Like [preview], but at the right edge (a text size).
+  final Widget? trailing;
   final VoidCallback? onTap;
 
   @override
@@ -792,6 +796,10 @@ class TikumRadioRow extends StatelessWidget {
                     style: selected ? TikumText.body14Medium : TikumText.body14,
                   ),
                 ),
+                if (trailing case final trailing?) ...[
+                  const SizedBox(width: 12),
+                  ExcludeSemantics(child: trailing),
+                ],
               ],
             ),
           ),
