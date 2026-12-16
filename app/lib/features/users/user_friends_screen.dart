@@ -119,6 +119,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
           child: TikumUserRow(
             initials: f.user.initials,
             avatarColor: avatarColorFor(f.id),
+            photoUrl: f.user.photoUrl,
             name: f.user.name,
             subtitle: _subtitle(f, meId),
             trailing: TikumIcon(

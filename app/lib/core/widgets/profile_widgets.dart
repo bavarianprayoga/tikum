@@ -318,6 +318,7 @@ class TikumNotificationCard extends StatelessWidget {
        icon = null,
        initials = null,
        avatarColor = null,
+       photoUrl = null,
        detail = null,
        onDecline = null,
        onAccept = null;
@@ -336,6 +337,7 @@ class TikumNotificationCard extends StatelessWidget {
        categoryColor = null,
        initials = null,
        avatarColor = null,
+       photoUrl = null,
        detail = null,
        onDecline = null,
        onAccept = null;
@@ -346,6 +348,7 @@ class TikumNotificationCard extends StatelessWidget {
     super.key,
     required String this.initials,
     required Color this.avatarColor,
+    this.photoUrl,
     required this.title,
     required this.time,
     required this.message,
@@ -373,6 +376,7 @@ class TikumNotificationCard extends StatelessWidget {
   // Friend
   final String? initials;
   final Color? avatarColor;
+  final String? photoUrl;
   final String? detail;
   final TikumAnswerCallback? onDecline;
   final TikumAnswerCallback? onAccept;
@@ -451,7 +455,12 @@ class TikumNotificationCard extends StatelessWidget {
 
   Widget _leading(BuildContext context) {
     if (_kind == _NotificationKind.friend) {
-      return TikumAvatar(initials!, size: 44, color: avatarColor);
+      return TikumAvatar(
+        initials!,
+        size: 44,
+        color: avatarColor,
+        photoUrl: photoUrl,
+      );
     }
     return Container(
       width: 44,

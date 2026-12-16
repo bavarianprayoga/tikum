@@ -270,6 +270,7 @@ class _PersonRowState extends ConsumerState<PersonRow> {
       child: TikumUserRow(
         initials: e.user.initials,
         avatarColor: avatarColorFor(e.id),
+        photoUrl: e.user.photoUrl,
         name: e.user.name,
         subtitle: e.subtitle,
         trailing: AnimatedSwitcher(

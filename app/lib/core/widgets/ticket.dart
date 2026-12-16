@@ -932,8 +932,8 @@ class TikumParticipantsStrip extends StatelessWidget {
     required this.caption,
   });
 
-  /// (initials, fill colour) per person, in display order.
-  final List<(String, Color)> avatars;
+  /// (initials, fill colour, photo URL) per person, in display order.
+  final List<(String, Color, String?)> avatars;
   final int extraCount;
   final String caption;
 
@@ -944,8 +944,8 @@ class TikumParticipantsStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final shown = avatars.take(6).toList();
     final items = <Widget>[
-      for (final (initials, color) in shown)
-        TikumAvatar(initials, size: 36, color: color),
+      for (final (initials, color, photoUrl) in shown)
+        TikumAvatar(initials, size: 36, color: color, photoUrl: photoUrl),
       if (extraCount > 0) TikumAvatar('+$extraCount', size: 36, isSelf: true),
     ];
 

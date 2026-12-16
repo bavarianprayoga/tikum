@@ -925,6 +925,7 @@ class _SessionDetailBody extends ConsumerWidget {
                         (
                           p.initials,
                           p.id == meId ? selfColor : _avatarColor(p.id),
+                          p.photoUrl,
                         ),
                     ],
                     extraCount: extra > 0 ? extra : 0,
@@ -1248,9 +1249,10 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
 
 // ---------------------------------------------------------------- join
 
-/// Join confirmation popup (app-structure.md § Session page, Join): what the
-/// user joins and what it costs, before POST /sessions/{id}/join. Pops true
-/// to join; Cancel joins nothing. An invitation's Accept & join skips it.
+/// Join confirmation popup (app-structure.md § Session page, Join): only the
+/// question, since the page behind it shows the details, before
+/// POST /sessions/{id}/join. Pops true to join; Cancel joins nothing. An
+/// invitation's Accept & join skips it.
 class _JoinConfirmDialog extends ConsumerWidget {
   const _JoinConfirmDialog({required this.session});
 
@@ -1261,40 +1263,19 @@ class _JoinConfirmDialog extends ConsumerWidget {
     // The live session, so a change while the popup is open shows here.
     final s = ref.watch(sessionProvider(session.id)).value ?? session;
     final request = s.isRequestPrivacy;
-    // Split total: the share once the user is one more participant.
+    // Split total above its minimum: one more participant lowers the share
+    // the page shows (BB-02-13, D1 = A).
     final joinShare = s.isSplitTotal
         ? currentSplitShare(s, joinedCount: s.joinedCount + 1)
         : null;
     return TikumDialog(
       title: request ? 'Request to join ${s.name}?' : 'Join ${s.name}?',
-      body: request
-          ? '${s.host.firstName} reviews your profile and attendance '
-                'before the deadline.'
+      body: joinShare != null && joinShare < currentSplitShare(s)
+          ? 'Your share drops to ${formatRupiahShort(joinShare)}.'
           : null,
       confirmLabel: request ? 'Send request' : 'Join session',
       confirmVariant: TikumButtonVariant.primary,
       onConfirm: s.canJoin ? () => Navigator.of(context).pop(true) : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
-        children: [
-          TikumInfoRow(
-            icon: TikumIcons.calendar,
-            title: sessionRangeLabel(s),
-            detail: 'Deadline: ${dayTimeLabel(s.confirmationDeadline)}',
-          ),
-          sessionLocationRow(s, areaLine: _venueDetail(s)),
-          TikumFeeSummary(
-            label: joinShare == null
-                ? feeSummaryLabel(s)
-                : 'Your share once you join',
-            amount: joinShare == null
-                ? feeSummaryAmount(s)
-                : '${formatRupiahShort(joinShare)} / person',
-            detail: feeSummaryDetail(s),
-          ),
-        ],
-      ),
     );
   }
 }

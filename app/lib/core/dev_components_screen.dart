@@ -714,12 +714,12 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       ),
       TikumParticipantsStrip(
         avatars: [
-          ('AW', TikumColors.category('creative_learning')),
-          ('RK', TikumColors.violet),
-          ('TK', sports),
-          ('SR', games),
-          ('DM', TikumColors.category('food_drinks')),
-          ('LN', TikumColors.category('entertainment')),
+          ('AW', TikumColors.category('creative_learning'), null),
+          ('RK', TikumColors.violet, null),
+          ('TK', sports, null),
+          ('SR', games, null),
+          ('DM', TikumColors.category('food_drinks'), null),
+          ('LN', TikumColors.category('entertainment'), null),
         ],
         extraCount: 2,
         caption: 'You, Raka and 6 others',

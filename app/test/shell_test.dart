@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/services.dart' show MethodCall, StandardMethodCodec;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
@@ -77,6 +81,31 @@ void main() {
     expect(find.text('Happening now'), findsOneWidget);
     expect(find.byType(TikumTabBar), findsOneWidget);
     expect(_inTopBar(_greeting), findsOneWidget);
+  });
+
+  testWidgets("the Home profile icon shows Me's photo", (tester) async {
+    const photo = 'https://example.com/u-alvin.jpg';
+    final api = TikumApi(
+      backend: SampleBackend(
+        loadAsset: (key) async {
+          final text = File(key).readAsStringSync();
+          if (!key.endsWith('/me.json')) return text;
+          return jsonEncode({
+            ...jsonDecode(text) as Map<String, Object?>,
+            'photo_path': photo,
+          });
+        },
+      ),
+    );
+    await pumpTikumApp(tester, api: api);
+
+    final image = tester.widget<Image>(
+      find.descendant(
+        of: find.byType(TikumTopBar),
+        matching: find.byType(Image),
+      ),
+    );
+    expect((image.image as NetworkImage).url, photo);
   });
 
   // (tab, top-bar title, text in the body)

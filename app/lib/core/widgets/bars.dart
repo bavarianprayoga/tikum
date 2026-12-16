@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
+import 'image.dart';
 import 'labels.dart';
 
 /// 9x9 Alert dot used on the Home tab icon.
@@ -136,18 +137,20 @@ class _ShakeState extends State<_Shake> with SingleTickerProviderStateMixin {
 
 /// Main-tab top bar. Includes top safe-area padding. onNotifications != null
 /// shows the bell and onProfile != null the avatar, 48px tap targets with
-/// semantic labels "Notifications" / "Profile". onBack != null shows the back
-/// chevron (the slot grows in and folds away); onPast != null shows the Past
-/// pill, filled Accent and toggled while [pastSelected]. A new [title]
-/// crossfades in; the bell's unread count scales in and out, the bell shakes
-/// for a new one ([_Shake]), and a screen reader hears the count as the value
-/// "3 unread".
+/// semantic labels "Notifications" / "Profile". The avatar shows [photoUrl];
+/// the [initials] show without one, or when it fails to load. onBack != null
+/// shows the back chevron (the slot grows in and folds away); onPast != null
+/// shows the Past pill, filled Accent and toggled while [pastSelected]. A new
+/// [title] crossfades in; the bell's unread count scales in and out, the bell
+/// shakes for a new one ([_Shake]), and a screen reader hears the count as
+/// the value "3 unread".
 class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   const TikumTopBar({
     super.key,
     required this.title,
     this.unreadCount = 0,
     this.initials = 'AW',
+    this.photoUrl,
     this.onNotifications,
     this.onProfile,
     this.onBack,
@@ -156,6 +159,7 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   });
 
   final String title, initials;
+  final String? photoUrl;
 
   /// Unread notifications (Me's `unread_notification_count`).
   final int unreadCount;
@@ -246,22 +250,7 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                       child: SizedBox(
                         width: 48,
                         height: 48,
-                        child: Center(
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: context.colors.surfaceMuted,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              initials,
-                              maxLines: 1,
-                              style: TikumText.body13SemiBold,
-                            ),
-                          ),
-                        ),
+                        child: Center(child: _avatar(context)),
                       ),
                     ),
                   ),
@@ -269,6 +258,30 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _avatar(BuildContext context) {
+    final initialsCircle = Container(
+      width: 32,
+      height: 32,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: context.colors.surfaceMuted,
+        shape: BoxShape.circle,
+      ),
+      child: Text(initials, maxLines: 1, style: TikumText.body13SemiBold),
+    );
+    final url = photoUrl;
+    if (url == null) return initialsCircle;
+    return ClipOval(
+      child: tikumImage(
+        url,
+        width: 32,
+        height: 32,
+        fit: BoxFit.cover,
+        errorBuilder: (context, _, _) => initialsCircle,
       ),
     );
   }
