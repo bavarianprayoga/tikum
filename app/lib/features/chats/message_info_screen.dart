@@ -250,7 +250,12 @@ class _PersonRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
-                TikumAvatar(p.initials, size: 40, color: avatarColorFor(p.id)),
+                TikumAvatar(
+                  p.initials,
+                  size: 40,
+                  color: avatarColorFor(p.id),
+                  photoUrl: p.photoUrl,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

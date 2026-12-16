@@ -1430,6 +1430,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final row = TikumUserRow(
       initials: p.initials,
       avatarColor: avatarColorFor(p.id),
+      photoUrl: p.photoUrl,
       name: p.id == meId ? 'You' : p.name,
       subtitle: subtitle,
       trailing: trailing,
@@ -2235,6 +2236,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       other?.initials ?? initialsOf(room.title),
       size: 36,
       color: other == null ? null : avatarColorFor(other.id),
+      photoUrl: other?.photoUrl,
     );
   }
 
@@ -2420,6 +2422,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       showAvatar: group,
       initials: m.sender.initials,
       avatarColor: avatarColorFor(m.sender.id),
+      photoUrl: m.sender.photoUrl,
       media: media,
       mediaHeroId: live ? m.id : null,
       onMediaTap: !live || media.isEmpty

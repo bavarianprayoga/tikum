@@ -106,6 +106,7 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
               key: ValueKey('friend-${f.id}'),
               initials: f.user.initials,
               avatarColor: avatarColorFor(f.id),
+              photoUrl: f.user.photoUrl,
               name: f.user.name,
               subtitle: f.nextSessionLabel,
               trailing: _InviteButton(

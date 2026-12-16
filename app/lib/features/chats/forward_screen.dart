@@ -130,6 +130,7 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
       preview: c.preview,
       initials: other?.initials ?? initialsOf(c.title),
       avatarColor: other == null ? null : avatarColorFor(other.id),
+      photoUrl: other?.photoUrl,
       checked: checked,
       onTap: toggle,
     );

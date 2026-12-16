@@ -178,6 +178,7 @@ class TikumChatBubble extends StatelessWidget {
     this.showAvatar = false,
     this.initials = '',
     this.avatarColor,
+    this.photoUrl,
     this.media = const [],
     this.onMediaTap,
     this.onTap,
@@ -231,6 +232,7 @@ class TikumChatBubble extends StatelessWidget {
   final bool showAvatar;
   final String initials;
   final Color? avatarColor;
+  final String? photoUrl;
   final List<TikumMediaItem> media;
   final ValueChanged<int>? onMediaTap;
   final VoidCallback? onTap, onLongPress;
@@ -717,7 +719,12 @@ class TikumChatBubble extends StatelessWidget {
   }
 
   Widget _avatar() {
-    Widget avatar = TikumAvatar(initials, size: 28, color: avatarColor);
+    Widget avatar = TikumAvatar(
+      initials,
+      size: 28,
+      color: avatarColor,
+      photoUrl: photoUrl,
+    );
     final open = onAvatarTap;
     if (open == null) return ExcludeSemantics(child: avatar);
     avatar = Semantics(

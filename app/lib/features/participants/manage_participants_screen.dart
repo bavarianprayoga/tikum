@@ -161,6 +161,7 @@ class _ParticipantsBody extends ConsumerWidget {
                   onTap: isMe(j) ? null : () => openUserProfile(context, j.id),
                   child: TikumUserRow(
                     initials: j.user.initials,
+                    photoUrl: j.user.photoUrl,
                     avatarColor: isMe(j)
                         ? selfAvatarColor
                         : avatarColorFor(j.id),
@@ -300,6 +301,7 @@ class _RequestRowState extends State<_RequestRow> {
       child: TikumUserRow(
         initials: r.user.initials,
         avatarColor: avatarColorFor(r.id),
+        photoUrl: r.user.photoUrl,
         name: r.user.name,
         subtitle: r.subtitle,
         trailing: AnimatedSwitcher(

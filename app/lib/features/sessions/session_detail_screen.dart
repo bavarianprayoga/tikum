@@ -925,6 +925,7 @@ class _SessionDetailBody extends ConsumerWidget {
                         (
                           p.initials,
                           p.id == meId ? selfColor : _avatarColor(p.id),
+                          p.photoUrl,
                         ),
                     ],
                     extraCount: extra > 0 ? extra : 0,

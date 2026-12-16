@@ -125,6 +125,7 @@ class _BlockedRowState extends State<_BlockedRow> {
     return TikumUserRow(
       initials: b.user.initials,
       avatarColor: avatarColorFor(b.userId),
+      photoUrl: b.user.photoUrl,
       name: b.user.name,
       subtitle: b.blockedOnText,
       trailing: RowButton(label: 'Unblock', busy: _busy, onPressed: _unblock),

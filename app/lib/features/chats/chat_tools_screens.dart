@@ -209,6 +209,7 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
                 m.sender.initials,
                 size: 40,
                 color: avatarColorFor(m.sender.id),
+                photoUrl: m.sender.photoUrl,
               ),
               const SizedBox(width: 12),
               Expanded(

@@ -520,6 +520,7 @@ class _AppShellState extends ConsumerState<_AppShell> {
         title: title,
         unreadCount: me?.unreadNotificationCount ?? 0,
         initials: me?.initials ?? '',
+        photoUrl: me?.photoUrl,
         // Only Home has Notifications and Profile (app-structure.md).
         onNotifications: index == 0
             ? () => context.push('/notifications')
