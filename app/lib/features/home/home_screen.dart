@@ -57,7 +57,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return feed.when(
       skipLoadingOnReload: true,
       skipError: ref.read(homeFeedProvider.notifier).showsCopy,
-      loading: () => const BrowseLoading(),
+      loading: () => const BrowseLoading(layout: BrowseLoadingLayout.home),
       error: (error, _) => const Center(
         child: TikumEmptyState(
           icon: TikumIcons.alert,
@@ -106,9 +106,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ]),
           child: ListView.separated(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             itemCount: children.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 20),
+            separatorBuilder: (context, index) =>
+                const SizedBox(height: TikumCarousel.sectionSpacing),
             itemBuilder: (context, index) => FirstLoadFadeIn.wrap(
               index,
               reveal: _reveal,
@@ -174,7 +175,6 @@ class _YourTickets extends StatelessWidget {
         else
           TikumCardGrid(
             minColumnWidth: TikumCardGrid.rowWidth,
-            spacing: 10,
             fillRow: true,
             children: [
               for (final s in sessions)
@@ -276,13 +276,25 @@ class _CategoryStubs extends StatelessWidget {
       spacing: 12,
       children: [
         const TikumSectionHeader('Browse by category'),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          child: Row(
-            spacing: 10,
-            children: [for (final c in categories) _CategoryStub(c)],
-          ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = TikumCarousel.stubWidth(constraints.maxWidth);
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              child: Row(
+                spacing: TikumCarousel.spacing,
+                children: [
+                  for (final c in categories)
+                    _CategoryStub(
+                      c,
+                      key: ValueKey('category-stub-${c.slug}'),
+                      width: width,
+                    ),
+                ],
+              ),
+            );
+          },
         ),
       ],
     );
@@ -292,16 +304,22 @@ class _CategoryStubs extends StatelessWidget {
 /// Category photo over a band of the category colour, the tear line, the
 /// name in the stub lettering.
 class _CategoryStub extends StatelessWidget {
-  const _CategoryStub(this.category);
+  const _CategoryStub(this.category, {super.key, required this.width});
 
   final Category category;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final c = category;
     final colors = context.colors;
+    final nameStyle = TikumText.tag12.copyWith(
+      fontSize: 13,
+      letterSpacing: 13 * 0.03,
+      color: colors.ink,
+    );
     return SizedBox(
-      width: 104,
+      width: width,
       child: Material(
         color: colors.surface,
         borderRadius: _radius14,
@@ -312,7 +330,7 @@ class _CategoryStub extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: 56,
+                height: TikumCarousel.stubPhotoHeight(width),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -329,18 +347,24 @@ class _CategoryStub extends StatelessWidget {
               ),
               const TikumPerforation(),
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    c.name.toUpperCase(),
-                    maxLines: 1,
-                    style: TikumText.tag12.copyWith(
-                      fontSize: 13,
-                      letterSpacing: 13 * 0.03,
-                      color: colors.ink,
+                padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
+                // A long name scales down inside one full line, so every
+                // stub is as tall as the others.
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    ExcludeSemantics(child: Text(' ', style: nameStyle)),
+                    Positioned.fill(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          c.name.toUpperCase(),
+                          maxLines: 1,
+                          style: nameStyle,
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ],
@@ -471,7 +495,6 @@ class _HomeSectionView extends StatelessWidget {
         if (section.key == _rowsSection)
           TikumCardGrid(
             minColumnWidth: TikumCardGrid.rowWidth,
-            spacing: 10,
             fillRow: true,
             children: [
               for (final s in section.sessions.take(_maxRows))
@@ -483,20 +506,22 @@ class _HomeSectionView extends StatelessWidget {
             ],
           )
         else
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
-              children: [
-                for (final s in section.sessions)
-                  BrowseSessionCard(
-                    s,
-                    width: 240,
-                    heroTag: sessionHeroTag('home-${section.key}', s.id),
-                  ),
-              ],
+          LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: TikumCarousel.spacing,
+                children: [
+                  for (final s in section.sessions)
+                    BrowseSessionCard(
+                      s,
+                      width: TikumCarousel.cardWidth(constraints.maxWidth),
+                      heroTag: sessionHeroTag('home-${section.key}', s.id),
+                    ),
+                ],
+              ),
             ),
           ),
       ],

@@ -308,7 +308,7 @@ class _KeepPreviousResultsState extends State<KeepPreviousResults> {
 
   static const _loading = KeyedSubtree(
     key: ValueKey('loading'),
-    child: BrowseLoading(),
+    child: BrowseLoading(layout: BrowseLoadingLayout.results),
   );
 
   Widget _buildData(SessionSearchResult data) {
