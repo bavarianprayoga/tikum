@@ -120,6 +120,7 @@ class MessageRequestsScreen extends ConsumerWidget {
             name: c.request?.sender.name ?? c.title,
             initials: c.request?.sender.initials ?? initialsOf(c.title),
             avatarColor: avatarColorFor(c.request?.sender.id ?? c.id),
+            photoUrl: c.request?.sender.photoUrl,
             attendedText: c.request?.attendedText ?? '',
             time: chatAgoLabel(c.lastMessageAt ?? c.createdAt),
             message: c.request?.message ?? c.preview,

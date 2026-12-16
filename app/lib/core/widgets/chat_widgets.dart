@@ -294,8 +294,8 @@ enum TikumChatRowType { dm, session, group }
 
 /// Inbox row, 64px high, radius 14, Surface. Archived session rows use the
 /// session type with a read-only preview. An empty [time] hides the time.
-/// dm: [initials] + [avatarColor]; session: [day] + [month] + [categoryColor];
-/// group: [groupColors].
+/// dm: [initials] + [avatarColor] + [photoUrl]; session: [day] + [month] +
+/// [categoryColor]; group: [groupColors].
 class TikumChatRow extends StatelessWidget {
   const TikumChatRow({
     super.key,
@@ -306,6 +306,7 @@ class TikumChatRow extends StatelessWidget {
     this.unreadCount = 0,
     this.initials = '',
     this.avatarColor,
+    this.photoUrl,
     this.day = '',
     this.month = '',
     this.categoryColor = TikumColors.violet,
@@ -321,6 +322,7 @@ class TikumChatRow extends StatelessWidget {
   final int unreadCount;
   final String initials;
   final Color? avatarColor;
+  final String? photoUrl;
   final String day, month;
   final Color categoryColor;
 
@@ -451,7 +453,12 @@ class TikumChatRow extends StatelessWidget {
         child: Row(
           children: [
             if (type == TikumChatRowType.dm)
-              TikumAvatar(initials, size: 44, color: avatarColor)
+              TikumAvatar(
+                initials,
+                size: 44,
+                color: avatarColor,
+                photoUrl: photoUrl,
+              )
             else
               TikumGroupAvatar(
                 colors:
@@ -1993,6 +2000,7 @@ class TikumRequestCard extends StatelessWidget {
     required this.name,
     required this.initials,
     this.avatarColor,
+    this.photoUrl,
     required this.attendedText,
     required this.time,
     required this.message,
@@ -2004,6 +2012,7 @@ class TikumRequestCard extends StatelessWidget {
 
   final String name, initials, attendedText, time, message;
   final Color? avatarColor;
+  final String? photoUrl;
   final String? contextLine;
   final VoidCallback? onBlock, onDelete, onAccept;
 
@@ -2035,7 +2044,12 @@ class TikumRequestCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    TikumAvatar(initials, size: 44, color: avatarColor),
+                    TikumAvatar(
+                      initials,
+                      size: 44,
+                      color: avatarColor,
+                      photoUrl: photoUrl,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(

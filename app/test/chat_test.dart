@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +7,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/models/json.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/inbox_screen.dart';
@@ -116,6 +119,44 @@ void main() {
     expect(find.text('Hello'), findsOneWidget);
     // The ✓ inside the bubble announces "Sent".
     expect(find.bySemanticsLabel(RegExp(r'\bSent$')), findsWidgets);
+  });
+
+  // Profile photos showed as initials everywhere but the profile screens.
+  testWidgets("a person's photo shows in Messages and on their bubbles", (
+    tester,
+  ) async {
+    String photoOf(String id) => 'https://example.com/$id.jpg';
+    final api = TikumApi(
+      backend: SampleBackend(
+        loadAsset: (key) async {
+          final text = File(key).readAsStringSync();
+          if (!key.endsWith('/people.json')) return text;
+          return jsonEncode([
+            for (final p in asJsonList(jsonDecode(text)))
+              {...p, 'photo_path': photoOf(p['id'] as String)},
+          ]);
+        },
+      ),
+    );
+    Iterable<String> photosIn(Finder of) => tester
+        .widgetList<Image>(
+          find.descendant(of: of, matching: find.byType(Image)),
+        )
+        .map((i) => i.image)
+        .whereType<NetworkImage>()
+        .map((i) => i.url);
+
+    await _pump(tester, '/inbox', api: api);
+    expect(photosIn(find.byKey(const ValueKey('chat-c-dm-sari'))), [
+      photoOf('u-sari'),
+    ]);
+
+    await tester.tap(find.text('Board Game Night'));
+    await tester.pumpAndSettle();
+    final lina = find.byWidgetPredicate(
+      (w) => w is TikumChatBubble && w.senderName == 'Lina',
+    );
+    expect(photosIn(lina), [photoOf('u-lina')]);
   });
 
   testWidgets("Message requests shows Andre's request and Delete removes it", (

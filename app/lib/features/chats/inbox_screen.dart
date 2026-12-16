@@ -181,6 +181,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       unreadCount: c.unreadCount,
       initials: other?.initials ?? initialsOf(c.title),
       avatarColor: other == null ? null : avatarColorFor(other.id),
+      photoUrl: other?.photoUrl,
       pinned: c.isPinned,
       onTap: () => _open(c),
       onLongPress: _optionsOf(c),

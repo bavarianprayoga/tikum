@@ -277,6 +277,7 @@ class TikumUserRow extends StatelessWidget {
     required this.initials,
     this.avatarColor,
     this.avatarIsSelf = false,
+    this.photoUrl,
     required this.name,
     this.subtitle,
     this.trailing,
@@ -288,6 +289,7 @@ class TikumUserRow extends StatelessWidget {
   /// Surface muted avatar with Ink text (TikumAvatar.isSelf), e.g. the "+"
   /// of "New group chat".
   final bool avatarIsSelf;
+  final String? photoUrl;
   final String name;
   final String? subtitle;
   final Widget? trailing;
@@ -308,6 +310,7 @@ class TikumUserRow extends StatelessWidget {
               size: 44,
               color: avatarColor,
               isSelf: avatarIsSelf,
+              photoUrl: photoUrl,
             ),
           ),
           const SizedBox(width: 12),
