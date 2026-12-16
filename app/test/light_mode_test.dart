@@ -486,4 +486,50 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
     expectLight('Settings');
   });
+
+  // Fade Forwards painted ColorScheme.surface (white) behind the page it
+  // covered: the see-through category showed it for the whole push.
+  testWidgets('light mode: a page push paints the canvas behind it', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final prefs = (await tester.runAsync(() async {
+      final p = await devicePrefs();
+      await p.setString('theme', 'light');
+      return p;
+    }))!;
+    await pumpTikumApp(tester, prefs: prefs);
+
+    /// Screen-wide boxes in another colour than the canvas.
+    List<Color> backdrops() => [
+      for (final e in find.byType(ColoredBox).evaluate())
+        if ((e.renderObject! as RenderBox).size.width == 412 &&
+            (e.widget as ColoredBox).color != TikumPalette.light.canvas &&
+            (e.widget as ColoredBox).color.a == 1)
+          (e.widget as ColoredBox).color,
+    ];
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TikumTabBar),
+        matching: find.text('Discover'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sports'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(backdrops(), isEmpty, reason: 'category');
+    await tester.pumpAndSettle();
+
+    final router = GoRouter.of(tester.element(find.byType(TikumTabBar)));
+    router.push('/settings');
+    await tester.pumpAndSettle();
+    router.push('/settings/help');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(backdrops(), isEmpty, reason: 'Settings > Help');
+    await tester.pumpAndSettle();
+  });
 }
