@@ -1,1 +1,13 @@
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8.7 3C9.60381 2.40479 10.6518 2.06511 11.7329 2.01693C12.814 1.96875 13.888 2.21387 14.8412 2.72633C15.7944 3.23879 16.5912 3.9995 17.1473 4.9279C17.7034 5.85629 17.998 6.91781 18 8C18.0016 9.68453 18.203 11.3629 18.6 13M17 17H3C3 17 6 15 6 8C5.99349 7.41961 6.09522 6.8431 6.3 6.3M10.3 21C10.4674 21.3044 10.7134 21.5583 11.0125 21.7352C11.3115 21.912 11.6526 22.0053 12 22.0053C12.3474 22.0053 12.6885 21.912 12.9875 21.7352C13.2866 21.5583 13.5326 21.3044 13.7 21M2 2L22 22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <mask id="cut" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36">
+    <rect x="-6" y="-6" width="36" height="36" fill="#fff" stroke="none"/>
+    <g stroke="#000">
+      <path d="M3.5 3.5l17 17" stroke-width="6"/>
+    </g>
+  </mask>
+  <g mask="url(#cut)">
+    <path d="M6 10a6 6 0 0 1 12 0c0 3.4.9 4.9 2 6.1.6.7.2 1.7-.8 1.7H4.8c-1 0-1.4-1-.8-1.7 1.1-1.2 2-2.7 2-6.1Z" fill="currentColor" fill-opacity=".24"/>
+    <path d="M10 21h4"/>
+  </g>
+  <path d="M3.5 3.5l17 17"/>
+</svg>

@@ -3,7 +3,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme.dart';
 
-/// One value per SVG in app/assets/icons/. `file` is the asset name without extension.
+/// One value per SVG in app/assets/icons/; [asset] is its name without
+/// extension. The set is soft: a 2 px outline with a light tint of the same
+/// colour inside. The `…Solid` ones are filled, for the open tab.
 enum TikumIcons {
   alert('alert'),
   archive('archive'),
@@ -27,10 +29,10 @@ enum TikumIcons {
   copy('copy'),
   create('create'),
   discover('discover'),
+  discoverSolid('discover-solid'),
   download('download'),
   eye('eye'),
   eyeOff('eye-off'),
-  file('file'),
   fileText('file-text'),
   filter('filter'),
   flag('flag'),
@@ -38,8 +40,10 @@ enum TikumIcons {
   help('help'),
   history('history'),
   home('home'),
+  homeSolid('home-solid'),
   image('image'),
   inbox('inbox'),
+  inboxSolid('inbox-solid'),
   info('info'),
   key('key'),
   link('link'),
@@ -49,6 +53,7 @@ enum TikumIcons {
   mail('mail'),
   minus('minus'),
   more('more'),
+  palette('palette'),
   pencil('pencil'),
   pin('pin'),
   plus('plus'),
@@ -58,12 +63,15 @@ enum TikumIcons {
   search('search'),
   send('send'),
   sessions('sessions'),
+  sessionsSolid('sessions-solid'),
   settings('settings'),
   shield('shield'),
   shieldCheck('shield-check'),
   shieldX('shield-x'),
   star('star'),
   tag('tag'),
+  textSize('text-size'),
+  theme('theme'),
   ticket('ticket'),
   trash('trash'),
   user('user'),

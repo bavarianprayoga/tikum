@@ -511,12 +511,14 @@ class TikumTabBar extends StatelessWidget {
   /// spinner.
   final bool createBusy;
 
+  /// (icon, icon while the tab is open, label). Create opens a screen of
+  /// its own, so it has no open look.
   static const _tabs = [
-    (TikumIcons.home, 'Home'),
-    (TikumIcons.discover, 'Discover'),
-    (TikumIcons.create, 'Create'),
-    (TikumIcons.inbox, 'Social'),
-    (TikumIcons.sessions, 'Sessions'),
+    (TikumIcons.home, TikumIcons.homeSolid, 'Home'),
+    (TikumIcons.discover, TikumIcons.discoverSolid, 'Discover'),
+    (TikumIcons.create, TikumIcons.create, 'Create'),
+    (TikumIcons.inbox, TikumIcons.inboxSolid, 'Social'),
+    (TikumIcons.sessions, TikumIcons.sessionsSolid, 'Sessions'),
   ];
 
   @override
@@ -566,7 +568,7 @@ class TikumTabBar extends StatelessWidget {
   }
 
   Widget _buildTab(BuildContext context, int index) {
-    final (icon, label) = _tabs[index];
+    final (icon, openIcon, label) = _tabs[index];
     final active = index == currentIndex;
     final colorDuration = TikumMotion.of(context, TikumMotion.short);
     final activeColor = context.colors.accent;
@@ -618,7 +620,8 @@ class TikumTabBar extends StatelessWidget {
                     end: active ? activeColor : context.colors.inkSubtle,
                   ),
                   duration: colorDuration,
-                  builder: (context, color, _) => TikumIcon(icon, color: color),
+                  builder: (context, color, _) =>
+                      TikumIcon(active ? openIcon : icon, color: color),
                 ),
                 // Stays mounted so it can scale in and out, like the bell's
                 // count. Social shows a count, Home a dot.
