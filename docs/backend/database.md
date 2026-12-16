@@ -346,6 +346,8 @@ pnpm --filter api db:types
 
 The API holds two pools of up to 10 connections each: Kysely's `pg.Pool` and pg-boss's own, both on `DATABASE_URL`. It also holds one more connection for pg-boss's LISTEN ([jobs.md § Setup](jobs.md#setup)), so it uses up to 21. pg-boss keeps its own because its schema migration runs multi-statement queries that Kysely returns no rows for; jobs are still created on Kysely's transaction through `fromKysely` ([jobs.md § Scheduling inside a transaction](jobs.md#scheduling-inside-a-transaction)).
 
+Kysely's pool waits at most 5 s for a free connection or a new one (`connectionTimeoutMillis`). Each of its connections runs `SET statement_timeout = '10s'` and `SET idle_in_transaction_session_timeout = '15s'` in the pool's `onConnect` before first use, so a request can't keep a statement or an open transaction running long after the app's 20 s receive timeout has given up on it. They are set with SQL because the session pooler drops startup parameters: the `statement_timeout` client option and `options=-c …` arrive as the server defaults (2 min and none, checked on hosted 17 Dec 2026). A failed `SET` ends that connection and fails its checkout. A checkout that times out and a cancelled statement (`57014`) answer `500 INTERNAL_ERROR`. pg-boss's pool keeps the server defaults.
+
 ## Seed data
 
 `supabase/seed.sql` runs after migrations on `supabase db reset`. Data the hosted project also needs comes from migrations, because seed files don't run there.

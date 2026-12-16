@@ -282,6 +282,8 @@ With `signing_keys_path` set, CLI 3.4 writes the key into that file instead of p
 | Storage deletes | After commit | Called after `execute()` resolves. A failure is logged and left to `storage-orphans` ([storage.md](storage.md#retention-and-cleanup)). |
 | Google Places calls | Before the transaction | Results are validated and then written. A transaction never waits on an external HTTP call. |
 
+Every external call has a time limit: Google Places and Geocoding 3 s, the JWKS fetch 5 s ([§ Authentication](#authentication)), Supabase Storage and the Auth admin API 10 s each ([storage.md § Failures](storage.md#failures)). The database has its own limits ([database.md § Connections](database.md#connections)).
+
 So a request either commits its state change together with its notifications and jobs, or none of them. A crash after commit loses nothing, because delivery is a queued job.
 
 ## Configuration

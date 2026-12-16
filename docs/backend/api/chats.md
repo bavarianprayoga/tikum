@@ -180,7 +180,7 @@ UC-08 steps 1–3. Archived rooms are readable.
 
 `before` and `after` are mutually exclusive (`400 VALIDATION_FAILED` on `after`). Order key: `(sent_at, id)`. Every message, system ones included, is inserted under the room's row lock with `sent_at` taken at the insert, so a message committed after the one passed as `after` always sorts after it. A cursor id (`before`, `after` or `around`) that isn't a message of this room is `400 VALIDATION_FAILED` on its parameter. Unsent and system messages are included.
 
-**Responses:** `200 { "items": Message[], "next_cursor": string | null }`. `next_cursor` is the message id to pass to the same parameter for the next page.
+**Responses:** `200 { "items": Message[], "next_cursor": string | null }`. `next_cursor` is the message id to pass to the same parameter for the next page. `502 UPSTREAM_UNAVAILABLE` when Storage times out or can't be reached while signing the attachments' URLs.
 
 ### Search in a chat
 
@@ -219,7 +219,7 @@ Each item is one attachment: the newest message first (`sent_at` descending, the
 
 `attachment` is the object of [Message](objects.md#message) `attachments`, with its signed URLs.
 
-**Responses:** `200 { "items": { "message_id": uuid, "sent_at": timestamp, "sender": ProfileSummary, "attachment": Attachment }[], "next_cursor": string | null }`. `400 VALIDATION_FAILED`, `404 NOT_FOUND`.
+**Responses:** `200 { "items": { "message_id": uuid, "sent_at": timestamp, "sender": ProfileSummary, "attachment": Attachment }[], "next_cursor": string | null }`. `400 VALIDATION_FAILED`, `404 NOT_FOUND`, `502 UPSTREAM_UNAVAILABLE` (signing the URLs, as for messages).
 
 ## `POST /chats/{id}/messages`
 
@@ -270,7 +270,7 @@ Sends to a room wait on its row lock, so of two concurrent identical sends the s
 
 After commit, Realtime delivers the new row to members with the room open who don't have it hidden (UC-08 step 6).
 
-**Responses:** `201` [Message](objects.md#message); `200` with the stored message for a retried `id`.
+**Responses:** `201` [Message](objects.md#message); `200` with the stored message for a retried `id`. `502 UPSTREAM_UNAVAILABLE` when Storage times out or can't be reached: checking the attachments before the transaction, when nothing is stored, or signing their URLs after the commit, when the message is stored and a retry with the same `id` answers it.
 
 ## `DELETE /chats/{id}/messages/{message_id}`
 
@@ -343,7 +343,7 @@ Checked in this order, under the room's row lock:
 
 **Effects:** `content` and `edited_at`. The same text as stored changes nothing, and `edited_at` keeps its value. The mentions and the location stay as sent. The `UPDATE` reaches open chats through Realtime ([realtime.md](../realtime.md)). A reply's quote and the room's `last_message` read the message as it is now. No push.
 
-**Responses:** `200` [Message](objects.md#message).
+**Responses:** `200` [Message](objects.md#message). `502 UPSTREAM_UNAVAILABLE` when Storage times out or can't be reached while signing the attachments' URLs after the commit; the edit is stored.
 
 ## Forwarding
 

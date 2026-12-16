@@ -195,7 +195,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 409 | `MESSAGE_ID_CONFLICT` | A client message id was reused for a different message. |
 | 409 | `ALREADY_FRIENDS` | Friend request to an existing friend. |
 | 429 | `TOO_MANY_REQUESTS` | The caller went over a rate-limited endpoint's limit: per client address on [`POST /accounts/lookup`](me.md#post-accountslookup), per user on the three Places endpoints ([reference-data.md § Google usage and cost](reference-data.md#google-usage-and-cost)). |
-| 502 | `UPSTREAM_UNAVAILABLE` | Google Places or Geocoding failed or timed out, or, on any route that needs a token, the Supabase Auth key set couldn't be fetched to verify it ([architecture.md § Authentication](../architecture.md#authentication)). |
+| 502 | `UPSTREAM_UNAVAILABLE` | Google Places or Geocoding failed or timed out, Supabase Storage timed out or couldn't be reached ([storage.md § Failures](../storage.md#failures)), or, on any route that needs a token, the Supabase Auth key set couldn't be fetched to verify it ([architecture.md § Authentication](../architecture.md#authentication)). |
 | 500 | `INTERNAL_ERROR` | Unexpected error. |
 
 `403` vs `404`: when revealing that a resource exists would leak something (another host's draft, a user who blocked the caller), the API answers `404 NOT_FOUND`. `403` is only used when the caller can already see the resource.

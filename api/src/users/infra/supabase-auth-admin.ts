@@ -1,8 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoTrueAdminApi } from '@supabase/auth-js';
+import { timeoutFetch } from '../../common/timeout-fetch.js';
 import type { AppConfigService } from '../../config/env.js';
 import { AuthAdmin } from '../domain/auth-admin.js';
+
+/** docs/backend/architecture.md § Side effects: each Auth admin call gets 10 s. */
+const TIMEOUT_MS = 10_000;
 
 /**
  * `AuthAdmin` on Supabase Auth with the secret key, sent in the `apikey`
@@ -17,6 +21,7 @@ export class SupabaseAuthAdmin extends AuthAdmin {
     this.client = new GoTrueAdminApi({
       url: `${config.get('SUPABASE_URL', { infer: true })}/auth/v1`,
       headers: { apikey: config.get('SUPABASE_SECRET_KEY', { infer: true }) },
+      fetch: timeoutFetch(TIMEOUT_MS),
     });
   }
 
