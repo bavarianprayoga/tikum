@@ -242,7 +242,12 @@ class _ProfileBody extends ConsumerWidget {
                   locked: !p.canSeeFriends && !p.isBlocked,
                   onTap: p.canSeeFriends
                       ? () => context.push('/user/${p.id}/friends')
-                      : null,
+                      : p.isBlocked
+                      ? null
+                      : () => showTikumToast(
+                          context,
+                          "$name's friends list is hidden",
+                        ),
                 ),
               ),
             ],
