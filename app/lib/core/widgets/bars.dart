@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../motion.dart';
@@ -56,13 +58,90 @@ class _CountBadgeState extends State<_CountBadge> {
   }
 }
 
+/// Shakes [child] when [count] goes up (the first load after a start counts)
+/// and when the app is opened again with something unread. Not on a tab
+/// switch: an icon built again starts at the count it had. Reduced motion
+/// keeps it still.
+class _Shake extends StatefulWidget {
+  const _Shake({
+    required this.count,
+    required this.pivot,
+    this.quiet = false,
+    required this.child,
+  });
+
+  final int count;
+
+  /// The point that stays in place: a bell hangs from its top.
+  final Alignment pivot;
+
+  /// The count is already in view: this tab is open.
+  final bool quiet;
+  final Widget child;
+
+  @override
+  State<_Shake> createState() => _ShakeState();
+}
+
+class _ShakeState extends State<_Shake> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _turns;
+
+  /// Shown again after another app, not after the notification shade or a
+  /// permission dialog, which only make the app inactive.
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: TikumMotion.shake);
+    // Three swings of up to 15 degrees, dying out.
+    _turns = _controller.drive(
+      Animatable.fromCallback(
+        (t) => math.sin(t * 6 * math.pi) * (1 - t) * 15 / 360,
+      ),
+    );
+    _lifecycle = AppLifecycleListener(onShow: _shake);
+  }
+
+  @override
+  void didUpdateWidget(_Shake oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.count > oldWidget.count) _shake();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _shake() {
+    if (widget.count == 0 || widget.quiet || _controller.isAnimating) return;
+    if (TikumMotion.reduced(context)) return;
+    // Under a full-screen page the shake would wait and play on the way
+    // back, maybe with everything read.
+    if (!TickerMode.valuesOf(context).enabled) return;
+    _controller.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) => RotationTransition(
+    turns: _turns,
+    alignment: widget.pivot,
+    child: widget.child,
+  );
+}
+
 /// Main-tab top bar. Includes top safe-area padding. onNotifications != null
 /// shows the bell and onProfile != null the avatar, 48px tap targets with
 /// semantic labels "Notifications" / "Profile". onBack != null shows the back
 /// chevron (the slot grows in and folds away); onPast != null shows the Past
 /// pill, filled Accent and toggled while [pastSelected]. A new [title]
-/// crossfades in; the bell's unread count scales in and out, and a screen
-/// reader hears it as the value "3 unread".
+/// crossfades in; the bell's unread count scales in and out, the bell shakes
+/// for a new one ([_Shake]), and a screen reader hears the count as the value
+/// "3 unread".
 class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   const TikumTopBar({
     super.key,
@@ -135,17 +214,21 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                           child: SizedBox(
                             width: 24,
                             height: 24,
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                const TikumIcon(TikumIcons.bell),
-                                // Grows to the right with more digits.
-                                Positioned(
-                                  top: -7,
-                                  left: 13,
-                                  child: _CountBadge(unreadCount),
-                                ),
-                              ],
+                            child: _Shake(
+                              count: unreadCount,
+                              pivot: Alignment.topCenter,
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  const TikumIcon(TikumIcons.bell),
+                                  // Grows to the right with more digits.
+                                  Positioned(
+                                    top: -7,
+                                    left: 13,
+                                    child: _CountBadge(unreadCount),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -492,7 +575,7 @@ class TikumTabBar extends StatelessWidget {
     super.key,
     required this.currentIndex,
     required this.onTap,
-    this.showHomeDot = false,
+    this.homeCount = 0,
     this.socialCount = 0,
     this.createBusy = false,
   });
@@ -500,8 +583,9 @@ class TikumTabBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
 
-  /// An unread notification (Me's `unread_notification_count`).
-  final bool showHomeDot;
+  /// Unread notifications (Me's `unread_notification_count`), as a dot on
+  /// the Home icon.
+  final int homeCount;
 
   /// Unread chats plus message requests (Me's `unread_chat_count` and
   /// `message_request_count`), as a count on the Social icon.
@@ -572,7 +656,12 @@ class TikumTabBar extends StatelessWidget {
     final active = index == currentIndex;
     final colorDuration = TikumMotion.of(context, TikumMotion.short);
     final activeColor = context.colors.accent;
-    final dot = index == 0 && showHomeDot;
+    final count = switch (index) {
+      0 => homeCount,
+      3 => socialCount,
+      _ => 0,
+    };
+    final dot = index == 0 && count > 0;
 
     final Widget iconBox;
     if (icon == TikumIcons.create) {
@@ -612,37 +701,43 @@ class TikumTabBar extends StatelessWidget {
           child: SizedBox(
             width: 24,
             height: 24,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                TweenAnimationBuilder<Color?>(
-                  tween: ColorTween(
-                    end: active ? activeColor : context.colors.inkSubtle,
+            // On Home the bell shakes instead of the Home icon.
+            child: _Shake(
+              count: count,
+              pivot: Alignment.bottomCenter,
+              quiet: active,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  TweenAnimationBuilder<Color?>(
+                    tween: ColorTween(
+                      end: active ? activeColor : context.colors.inkSubtle,
+                    ),
+                    duration: colorDuration,
+                    builder: (context, color, _) =>
+                        TikumIcon(active ? openIcon : icon, color: color),
                   ),
-                  duration: colorDuration,
-                  builder: (context, color, _) =>
-                      TikumIcon(active ? openIcon : icon, color: color),
-                ),
-                // Stays mounted so it can scale in and out, like the bell's
-                // count. Social shows a count, Home a dot.
-                if (index == 3)
-                  Positioned(top: -7, left: 13, child: _CountBadge(socialCount))
-                else
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: AnimatedScale(
-                      scale: dot ? 1 : 0,
-                      duration: colorDuration,
-                      curve: TikumMotion.enter,
-                      child: AnimatedOpacity(
-                        opacity: dot ? 1 : 0,
-                        duration: TikumMotion.of(context, TikumMotion.press),
-                        child: const _AlertDot(),
+                  // Stays mounted so it can scale in and out, like the bell's
+                  // count. Social shows a count, Home a dot.
+                  if (index == 3)
+                    Positioned(top: -7, left: 13, child: _CountBadge(count))
+                  else
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: AnimatedScale(
+                        scale: dot ? 1 : 0,
+                        duration: colorDuration,
+                        curve: TikumMotion.enter,
+                        child: AnimatedOpacity(
+                          opacity: dot ? 1 : 0,
+                          duration: TikumMotion.of(context, TikumMotion.press),
+                          child: const _AlertDot(),
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -657,7 +752,7 @@ class TikumTabBar extends StatelessWidget {
       // notifications", "Social, 3 unread".
       value: dot
           ? 'unread notifications'
-          : (index == 3 && socialCount > 0 ? '$socialCount unread' : null),
+          : (index == 3 && count > 0 ? '$count unread' : null),
       excludeSemantics: true,
       child: InkWell(
         onTap: () => onTap(index),

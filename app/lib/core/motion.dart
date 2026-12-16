@@ -19,6 +19,9 @@ abstract final class TikumMotion {
   /// The one signature moment of a flow.
   static const signature = Duration(milliseconds: 450);
 
+  /// An icon shaking for something unread.
+  static const shake = Duration(milliseconds: 700);
+
   /// A meeting spot setting itself up on an empty screen.
   static const scene = Duration(milliseconds: 800);
 
