@@ -5,8 +5,9 @@ import {
   HttpException,
   Logger,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
+import type { AuthUser } from '../auth/auth.decorators.js';
 import { DomainError } from './domain-error.js';
 
 /**
@@ -18,6 +19,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost): void {
+    const http = host.switchToHttp();
+    const response = http.getResponse<Response>();
     let status: number;
     let code: string;
     let message: string;
@@ -32,7 +35,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       code = STATUS_CODES[status]!.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
       message = exception.message;
     } else {
+      // The request's line in the request log has the same request id
+      // (request-log.ts).
+      const request = http.getRequest<Request & { user?: AuthUser }>();
       this.logger.error(
+        `${request.method} ${request.path} user=${request.user?.id ?? '-'} request=${String(response.getHeader('X-Request-Id'))}`,
         exception instanceof Error ? exception.stack : String(exception),
       );
       status = 500;
@@ -40,16 +47,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message = 'Internal server error';
     }
 
-    host
-      .switchToHttp()
-      .getResponse<Response>()
-      .status(status)
-      .json({
-        statusCode: status,
-        error: STATUS_CODES[status],
-        code,
-        message,
-        ...extra,
-      });
+    response.status(status).json({
+      statusCode: status,
+      error: STATUS_CODES[status],
+      code,
+      message,
+      ...extra,
+    });
   }
 }

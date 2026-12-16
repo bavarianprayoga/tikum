@@ -23,7 +23,7 @@ services:
     # Docker's default of 10 s before SIGKILL cuts short pg-boss's graceful
     # stop, which waits up to 30 s for running handlers (docs/backend/jobs.md).
     stop_grace_period: 40s
+    # journald keeps the logs after the deploy replaces the container, which
+    # deletes json-file logs with it; journald's own limits apply.
     logging:
-      options:
-        max-size: 10m
-        max-file: "3"
+      driver: journald

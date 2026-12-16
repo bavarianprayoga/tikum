@@ -224,8 +224,11 @@ journalctl --user -u tikum-deploy -f       # deploy log
 systemctl --user list-timers               # next run
 systemctl --user stop tikum-deploy.timer   # pause deploys; start it again to resume
 docker compose ps                          # state and health
-docker compose logs -f api                 # API logs (rotated: 3 files of 10 MB)
+docker compose logs -f api                 # API logs of the running container
+journalctl CONTAINER_NAME=tikum-api-1 --since "2026-12-16 18:00" --until "2026-12-16 19:00"   # API logs, earlier containers included
 ```
+
+The API logs to journald (`logging.driver: journald` in `compose.yaml`), so its logs outlive the container a deploy replaces; the `json-file` default deletes them with it ([Docker: journald logging driver](https://docs.docker.com/engine/logging/drivers/journald/)). Compose names the container `tikum-api-1` (project `tikum`, service `api`) every time, so `CONTAINER_NAME=tikum-api-1` matches all of them. The server's journal is persistent and keeps 30 days (`/etc/systemd/journald.conf.d/30-day-retention.conf`); reading it needs the `adm` or `systemd-journal` group. The API writes one line per request except `GET /v1/health`: method, path without the query string, status, duration, user id and request id, e.g. `GET /v1/me 200 43ms user=4f46973f-… request=4f8d5e0a-…`. A line ending in `client closed before the response finished` is a request the client gave up on. The request id is the response's `X-Request-Id` ([conventions.md § Request id](docs/backend/api/conventions.md#request-id)), and a `500`'s error line names it too, so `journalctl CONTAINER_NAME=tikum-api-1 --grep <request id>` finds both.
 
 `docker compose up -d --build` builds a working tree as `ghcr.io/bavarianprayoga/tikum-api:local` and replaces the container. Stop the timer first, or the next run puts the newest green commit back within two minutes.
 

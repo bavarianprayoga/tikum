@@ -70,6 +70,22 @@ describe('App (e2e)', () => {
       .expect(400);
   });
 
+  it('every response carries its own X-Request-Id, errors included', async () => {
+    const uuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const ok = await request(app.getHttpServer())
+      .get('/s/0b6f3c1e-8a2d-4c5e-9f10-2a3b4c5d6e7f')
+      .expect(200)
+      .expect('X-Request-Id', uuid);
+    const rejected = await request(app.getHttpServer())
+      .get('/v1/me')
+      .expect(401)
+      .expect('X-Request-Id', uuid);
+    expect(rejected.headers['x-request-id']).not.toBe(
+      ok.headers['x-request-id'],
+    );
+  });
+
   it('an unknown route answers 404 NOT_FOUND with the error body', () => {
     return request(app.getHttpServer()).get('/v1/nope').expect(404, {
       statusCode: 404,
