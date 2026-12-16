@@ -44,6 +44,7 @@ import 'models/models.dart';
 import 'motion.dart';
 import 'page_transitions.dart';
 import 'providers.dart';
+import 'theme.dart' show tikumPageTransitions;
 import 'widgets/bars.dart';
 
 const _authRoutes = {'/login', '/reset-password', '/set-password'};
@@ -538,12 +539,9 @@ class _AppShellState extends ConsumerState<_AppShell> {
       // screen in view. The same Fade Forwards motion plays on release.
       body: Theme(
         data: theme.copyWith(
-          pageTransitionsTheme: PageTransitionsTheme(
-            builders: {
-              ...theme.pageTransitionsTheme.builders,
-              TargetPlatform.android:
-                  const FadeForwardsPageTransitionsBuilder(),
-            },
+          pageTransitionsTheme: tikumPageTransitions(
+            theme.scaffoldBackgroundColor,
+            inShell: true,
           ),
         ),
         child: navigationShell,
