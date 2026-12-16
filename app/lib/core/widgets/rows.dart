@@ -277,6 +277,7 @@ class TikumUserRow extends StatelessWidget {
     required this.initials,
     this.avatarColor,
     this.avatarIsSelf = false,
+    this.photoUrl,
     required this.name,
     this.subtitle,
     this.trailing,
@@ -288,6 +289,7 @@ class TikumUserRow extends StatelessWidget {
   /// Surface muted avatar with Ink text (TikumAvatar.isSelf), e.g. the "+"
   /// of "New group chat".
   final bool avatarIsSelf;
+  final String? photoUrl;
   final String name;
   final String? subtitle;
   final Widget? trailing;
@@ -308,6 +310,7 @@ class TikumUserRow extends StatelessWidget {
               size: 44,
               color: avatarColor,
               isSelf: avatarIsSelf,
+              photoUrl: photoUrl,
             ),
           ),
           const SizedBox(width: 12),
@@ -738,11 +741,16 @@ class TikumRadioRow extends StatelessWidget {
     super.key,
     required this.label,
     required this.selected,
+    this.preview,
     this.onTap,
   });
 
   final String label;
   final bool selected;
+
+  /// What the option looks like (a colour, a theme), between the radio and
+  /// the label. Screen readers skip it: the label names it.
+  final Widget? preview;
   final VoidCallback? onTap;
 
   @override
@@ -774,6 +782,10 @@ class TikumRadioRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
+                if (preview case final preview?) ...[
+                  ExcludeSemantics(child: preview),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: Text(
                     label,

@@ -76,7 +76,7 @@ class Me {
   final String lastSeenVisibility;
   final List<Category> interests;
 
-  /// Home tab dot and the bell badge (objects.md § Me).
+  /// Home tab dot and the bell count (objects.md § Me).
   final int unreadNotificationCount;
 
   /// Chats in Social → Messages with an unread message, muted ones
@@ -86,8 +86,8 @@ class Me {
   /// Pending message requests to me.
   final int messageRequestCount;
 
-  /// The Social tab dot: an unread chat or a message request waits.
-  bool get hasUnreadSocial => unreadChatCount > 0 || messageRequestCount > 0;
+  /// The Social tab count: unread chats plus waiting message requests.
+  int get socialBadgeCount => unreadChatCount + messageRequestCount;
 
   /// "attended 12 of 13": participations (not as host) with
   /// `attended = true` / with attendance recorded.

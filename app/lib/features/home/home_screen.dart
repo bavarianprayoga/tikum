@@ -7,6 +7,7 @@ import '../../core/models/models.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
+import '../../core/widgets/card_grid.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/image.dart';
@@ -171,9 +172,10 @@ class _YourTickets extends StatelessWidget {
         if (sessions.isEmpty)
           const _BlankTicket()
         else
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          TikumCardGrid(
+            minColumnWidth: TikumCardGrid.rowWidth,
             spacing: 10,
+            fillRow: true,
             children: [
               for (final s in sessions)
                 SessionRow(
@@ -287,7 +289,7 @@ class _CategoryStubs extends StatelessWidget {
   }
 }
 
-/// Category photo under a band of the category colour, the tear line, the
+/// Category photo over a band of the category colour, the tear line, the
 /// name in the stub lettering.
 class _CategoryStub extends StatelessWidget {
   const _CategoryStub(this.category);
@@ -317,8 +319,8 @@ class _CategoryStub extends StatelessWidget {
                     tikumImage(c.imagePath, fit: BoxFit.cover),
                     Positioned(
                       left: 0,
-                      top: 0,
                       right: 0,
+                      bottom: 0,
                       height: 6,
                       child: ColoredBox(color: TikumColors.category(c.slug)),
                     ),
@@ -467,9 +469,10 @@ class _HomeSectionView extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         if (section.key == _rowsSection)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          TikumCardGrid(
+            minColumnWidth: TikumCardGrid.rowWidth,
             spacing: 10,
+            fillRow: true,
             children: [
               for (final s in section.sessions.take(_maxRows))
                 SessionRow(

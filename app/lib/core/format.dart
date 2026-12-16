@@ -264,13 +264,14 @@ String dateParam(DateTime time) {
   return '${j.year.toString().padLeft(4, '0')}-${_two(j.month)}-${_two(j.day)}';
 }
 
-/// "Good morning, Alvin" (05:00–11:59), "Good afternoon, Alvin"
-/// (12:00–17:59), "Good evening, Alvin" (otherwise), from [tikumNow].
+/// "Good morning, Alvin" (05:00–10:59), "Good afternoon, Alvin"
+/// (11:00–17:59), "Good evening, Alvin" (otherwise), from [tikumNow].
+/// Afternoon starts at 11:00, when Indonesian moves from "pagi" to "siang".
 String greeting(String name, {DateTime? now}) {
   final hour = toJakarta(now ?? tikumNow()).hour;
-  final part = (hour >= 5 && hour < 12)
+  final part = (hour >= 5 && hour < 11)
       ? 'morning'
-      : (hour >= 12 && hour < 18)
+      : (hour >= 11 && hour < 18)
       ? 'afternoon'
       : 'evening';
   return 'Good $part, $name';

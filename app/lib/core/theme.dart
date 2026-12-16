@@ -403,6 +403,30 @@ enum TikumAccent {
   final Color light;
 }
 
+/// Page transitions over [canvas]: Fade Forwards (a push or pop without
+/// the back gesture) paints its colour behind the page it covers, and the
+/// default surface flashed white (lighter grey in dark mode) between two
+/// pages. [inShell] swaps predictive back for plain Fade Forwards (the
+/// app shell, router.dart). Made once per canvas: a new builder makes the
+/// theme unequal to the last one, so MaterialApp would animate to the
+/// same theme on every rebuild.
+PageTransitionsTheme tikumPageTransitions(
+  Color canvas, {
+  bool inShell = false,
+}) => _pageTransitions.putIfAbsent(
+  (canvas, inShell),
+  () => PageTransitionsTheme(
+    builders: {
+      ...const PageTransitionsTheme().builders,
+      TargetPlatform.android: inShell
+          ? FadeForwardsPageTransitionsBuilder(backgroundColor: canvas)
+          : PredictiveBackPageTransitionsBuilder(fallbackColor: canvas),
+    },
+  ),
+);
+
+final _pageTransitions = <(Color, bool), PageTransitionsTheme>{};
+
 /// App theme for [brightness] (dark by default) in the [accent] preset
 /// (violet by default).
 ThemeData tikumTheme([
@@ -447,6 +471,7 @@ ThemeData tikumTheme([
     fontFamily: TikumFonts.sans,
     scaffoldBackgroundColor: palette.canvas,
     colorScheme: scheme,
+    pageTransitionsTheme: tikumPageTransitions(palette.canvas),
     textTheme: base.textTheme.apply(
       bodyColor: palette.ink,
       displayColor: palette.ink,

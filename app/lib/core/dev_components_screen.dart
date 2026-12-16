@@ -525,7 +525,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       _frame(
         TikumTopBar(
           title: 'Home',
-          unread: true,
+          unreadCount: 3,
           onNotifications: () {},
           onProfile: () {},
         ),
@@ -560,12 +560,12 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         _caption('tab bar, currentIndex $i'),
         _frame(TikumTabBar(currentIndex: i, onTap: (_) {})),
       ],
-      _caption('tab bar, showHomeDot and showSocialDot'),
+      _caption('tab bar, showHomeDot and socialCount'),
       _frame(
         TikumTabBar(
           currentIndex: 1,
           showHomeDot: true,
-          showSocialDot: true,
+          socialCount: 2,
           onTap: (_) {},
         ),
       ),
@@ -714,12 +714,12 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       ),
       TikumParticipantsStrip(
         avatars: [
-          ('AW', TikumColors.category('creative_learning')),
-          ('RK', TikumColors.violet),
-          ('TK', sports),
-          ('SR', games),
-          ('DM', TikumColors.category('food_drinks')),
-          ('LN', TikumColors.category('entertainment')),
+          ('AW', TikumColors.category('creative_learning'), null),
+          ('RK', TikumColors.violet, null),
+          ('TK', sports, null),
+          ('SR', games, null),
+          ('DM', TikumColors.category('food_drinks'), null),
+          ('LN', TikumColors.category('entertainment'), null),
         ],
         extraCount: 2,
         caption: 'You, Raka and 6 others',

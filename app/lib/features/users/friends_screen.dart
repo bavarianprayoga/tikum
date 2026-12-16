@@ -165,6 +165,7 @@ List<Widget> friendsListChildren(
               child: TikumUserRow(
                 initials: r.user.initials,
                 avatarColor: avatarColorFor(r.user.id),
+                photoUrl: r.user.photoUrl,
                 name: r.user.name,
                 subtitle: '@${r.user.username}',
                 trailing: TikumAnswerButtons(
@@ -187,6 +188,7 @@ List<Widget> friendsListChildren(
           child: TikumUserRow(
             initials: r.user.initials,
             avatarColor: avatarColorFor(r.user.id),
+            photoUrl: r.user.photoUrl,
             name: r.user.name,
             subtitle: '@${r.user.username} · ${sentAgoLabel(r.createdAt)}',
             trailing: RowButton(
@@ -234,6 +236,7 @@ List<Widget> friendsListChildren(
         child: TikumUserRow(
           initials: user.initials,
           avatarColor: avatarColorFor(user.id),
+          photoUrl: user.photoUrl,
           name: user.name,
           subtitle: f.nextSessionLabel,
           trailing: TikumIconButton(

@@ -138,6 +138,7 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
                 child: TikumUserRow(
                   initials: f.user.initials,
                   avatarColor: avatarColorFor(f.id),
+                  photoUrl: f.user.photoUrl,
                   name: f.user.name,
                   subtitle: f.nextSessionLabel,
                 ),
@@ -293,6 +294,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
                   child: TikumUserRow(
                     initials: f.user.initials,
                     avatarColor: avatarColorFor(f.id),
+                    photoUrl: f.user.photoUrl,
                     name: f.user.name,
                     subtitle: f.nextSessionLabel,
                     trailing: _CheckCircle(checked: _selected.contains(f.id)),

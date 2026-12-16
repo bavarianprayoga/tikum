@@ -122,6 +122,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
                 key: ValueKey('attendance-${e.id}'),
                 initials: e.user.initials,
                 avatarColor: avatarColorFor(e.id),
+                photoUrl: e.user.photoUrl,
                 name: e.user.name,
                 subtitle: _subtitle(e),
                 trailing: Checkbox(

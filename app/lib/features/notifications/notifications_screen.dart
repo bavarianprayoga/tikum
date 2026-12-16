@@ -342,6 +342,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         key: key,
         initials: actor.initials,
         avatarColor: avatarColorFor(actor.id),
+        photoUrl: actor.photoUrl,
         title: n.title,
         time: time,
         message: n.content,

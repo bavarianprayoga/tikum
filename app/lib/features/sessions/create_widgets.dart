@@ -1,9 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/clock.dart' show tikumNow, toJakarta;
-import '../../core/format.dart'
-    show dateRangeLabel, dayLabel, daysFromToday, jakartaDay, timeLabel;
+import '../../core/format.dart' show dayTimeLabel;
 import '../../core/models/models.dart' show Area, Category;
 import '../../core/motion.dart';
 import '../../core/providers.dart' show categoriesProvider;
@@ -30,6 +28,7 @@ class SessionPickerField extends StatelessWidget {
     this.leading,
     this.errorText,
     this.helperText,
+    this.compact = false,
     required this.onTap,
   });
 
@@ -42,6 +41,10 @@ class SessionPickerField extends StatelessWidget {
   final Widget? leading;
   final String? errorText;
   final String? helperText;
+
+  /// Half a row wide: no chevron, and a value too long for the box (large
+  /// text) wraps, so the time is never cut off.
+  final bool compact;
   final VoidCallback? onTap;
 
   @override
@@ -85,7 +88,7 @@ class SessionPickerField extends StatelessWidget {
                   value: shown,
                   child: Text(
                     shown,
-                    maxLines: 1,
+                    maxLines: compact ? 3 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: value == null
                         ? textStyle.copyWith(color: colors.inkMuted)
@@ -102,8 +105,14 @@ class SessionPickerField extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          TikumIcon(TikumIcons.chevronRight, size: 18, color: colors.inkMuted),
+          if (!compact) ...[
+            const SizedBox(width: 8),
+            TikumIcon(
+              TikumIcons.chevronRight,
+              size: 18,
+              color: colors.inkMuted,
+            ),
+          ],
         ],
       ),
     );
@@ -288,8 +297,8 @@ class SessionCategoryChips extends ConsumerWidget {
   }
 }
 
-/// Date, start time and length of the session forms, in Asia/Jakarta time.
-/// A new day or start time keeps the length; a length moves the end.
+/// Start and end of the session forms, side by side (Figma 6a, 10a), in
+/// Asia/Jakarta time. Start asks for a day and a time, End for a time only.
 class SessionWhenFields extends StatelessWidget {
   const SessionWhenFields({
     super.key,
@@ -306,8 +315,8 @@ class SessionWhenFields extends StatelessWidget {
   final DateTime start;
   final DateTime end;
 
-  /// No date and time chosen yet (an expired draft): nothing selected, and
-  /// [start] and [end] are only where a pick starts from.
+  /// No date and time chosen yet (an expired draft): both boxes show their
+  /// hint, and [start] and [end] are only where a pick starts from.
   final bool unset;
   final void Function(DateTime start, DateTime end) onChanged;
   final String? startError;
@@ -315,124 +324,54 @@ class SessionWhenFields extends StatelessWidget {
   final Key? startKey;
   final Key? endKey;
 
-  static const List<(String, Duration)> _lengths = [
-    ('1 h', Duration(hours: 1)),
-    ('1.5 h', Duration(minutes: 90)),
-    ('2 h', Duration(hours: 2)),
-    ('3 h', Duration(hours: 3)),
-  ];
-
-  Duration get _length {
-    final d = end.difference(start);
-    return d > Duration.zero ? d : const Duration(hours: 2);
-  }
-
-  void _moveStart(DateTime s) => onChanged(s, s.add(_length));
-
-  /// [days] from today, at the start's time.
-  void _pickDay(int days) {
-    final day = jakartaDay(tikumNow()).add(Duration(days: days));
-    final j = toJakarta(start);
-    _moveStart(
-      fromJakartaFields(day.year, day.month, day.day, j.hour, j.minute),
+  /// A new start moves the end with it, so the session stays as long.
+  Future<void> _pickStart(BuildContext context) async {
+    final picked = await pickJakartaDateTime(context, start);
+    if (picked == null || !context.mounted) return;
+    final length = end.difference(start);
+    onChanged(
+      picked,
+      picked.add(length > Duration.zero ? length : const Duration(hours: 2)),
     );
   }
 
-  /// "Sat 15 Nov, 19:00–21:00", or both days when it ends on another day.
-  String get _range => dateRangeLabel(start, end);
+  Future<void> _pickEnd(BuildContext context) async {
+    final picked = await pickJakartaEndTime(
+      context,
+      start: start,
+      current: end,
+    );
+    if (picked != null && context.mounted) onChanged(start, picked);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final days = unset ? null : daysFromToday(start);
-    final otherDay = days != null && days != 0 && days != 1;
-    final preset = unset
-        ? null
-        : _lengths.where((l) => l.$2 == _length).firstOrNull;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            const SessionFormLabel('Date'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                TikumChip(
-                  label: 'Today',
-                  selected: days == 0,
-                  onTap: () => _pickDay(0),
-                ),
-                TikumChip(
-                  label: 'Tomorrow',
-                  selected: days == 1,
-                  onTap: () => _pickDay(1),
-                ),
-                TikumChip(
-                  label: otherDay ? dayLabel(start) : 'Pick date',
-                  icon: TikumIcons.calendar,
-                  selected: otherDay,
-                  onTap: () async {
-                    final picked = await pickJakartaDate(context, start);
-                    if (picked != null && context.mounted) _moveStart(picked);
-                  },
-                ),
-              ],
-            ),
-          ],
+        Expanded(
+          child: SessionPickerField(
+            key: startKey,
+            label: 'Start time',
+            value: unset ? null : dayTimeLabel(start),
+            hint: 'Choose a time',
+            errorText: startError,
+            compact: true,
+            onTap: () => _pickStart(context),
+          ),
         ),
-        SessionPickerField(
-          key: startKey,
-          label: 'Starts at',
-          value: unset ? null : timeLabel(start),
-          hint: 'Choose a time',
-          errorText: startError,
-          onTap: () async {
-            final picked = await pickJakartaTime(context, start);
-            if (picked != null && context.mounted) _moveStart(picked);
-          },
-        ),
-        Column(
-          key: endKey,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SessionFormLabel('Length'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (label, length) in _lengths)
-                  TikumChip(
-                    label: label,
-                    selected: preset?.$2 == length,
-                    onTap: () => onChanged(start, start.add(length)),
-                  ),
-                TikumChip(
-                  label: 'Custom',
-                  selected: !unset && preset == null,
-                  onTap: () async {
-                    final picked = await pickJakartaEndTime(
-                      context,
-                      start: start,
-                      current: end,
-                    );
-                    if (picked != null && context.mounted) {
-                      onChanged(start, picked);
-                    }
-                  },
-                ),
-              ],
-            ),
-            _messageLine(
-              context,
-              error: endError,
-              helper: unset ? 'Choose a date and time' : _range,
-            ),
-          ],
+        Expanded(
+          child: SessionPickerField(
+            key: endKey,
+            label: 'End time',
+            value: unset ? null : dayTimeLabel(end),
+            hint: 'Choose a time',
+            errorText: endError,
+            compact: true,
+            // The end's day comes from the start, so that is picked first.
+            onTap: () => unset ? _pickStart(context) : _pickEnd(context),
+          ),
         ),
       ],
     );

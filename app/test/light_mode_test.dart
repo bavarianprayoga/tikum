@@ -12,6 +12,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
+import 'package:tikum/core/widgets/display_widgets.dart';
 import 'package:tikum/features/users/profile_screen.dart';
 import 'package:tikum/features/users/settings_screen.dart';
 
@@ -378,6 +379,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Accent colour'));
     await tester.pumpAndSettle();
+    // Every option shows its colour, in the dark theme's tone.
+    expect(
+      [
+        for (final box in tester.widgetList<Container>(
+          find.descendant(
+            of: find.byType(TikumAccentSwatch),
+            matching: find.byType(Container),
+          ),
+        ))
+          (box.decoration! as BoxDecoration).color,
+      ],
+      [for (final a in TikumAccent.values) a.light],
+    );
     await tester.tap(find.text('Teal').last);
     await tester.pumpAndSettle();
 
@@ -386,6 +400,33 @@ void main() {
     expect(theme.colorScheme.primary, TikumAccent.teal.light);
     expect(find.text('Teal'), findsOneWidget);
     expect(prefs.getString('accent'), 'teal');
+  });
+
+  testWidgets('Settings > Theme shows each theme in its colours', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/settings');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Theme'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Theme'));
+    await tester.pumpAndSettle();
+
+    List<Color> screens(int i) => [
+      for (final box in tester.widgetList<ColoredBox>(
+        find.descendant(
+          of: find.byType(TikumThemePreview).at(i),
+          matching: find.byType(ColoredBox),
+        ),
+      ))
+        box.color,
+    ];
+    final dark = TikumPalette.dark.canvas;
+    final light = TikumPalette.light.canvas;
+    expect(screens(0), [dark]);
+    expect(screens(1), [light]);
+    expect(screens(2), [dark, light]);
   });
 
   testWidgets('light mode: the main screens paint no dark-only colour', (
@@ -444,5 +485,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
     expectLight('Settings');
+  });
+
+  // Fade Forwards painted ColorScheme.surface (white) behind the page it
+  // covered: the see-through category showed it for the whole push.
+  testWidgets('light mode: a page push paints the canvas behind it', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final prefs = (await tester.runAsync(() async {
+      final p = await devicePrefs();
+      await p.setString('theme', 'light');
+      return p;
+    }))!;
+    await pumpTikumApp(tester, prefs: prefs);
+
+    /// Screen-wide boxes in another colour than the canvas.
+    List<Color> backdrops() => [
+      for (final e in find.byType(ColoredBox).evaluate())
+        if ((e.renderObject! as RenderBox).size.width == 412 &&
+            (e.widget as ColoredBox).color != TikumPalette.light.canvas &&
+            (e.widget as ColoredBox).color.a == 1)
+          (e.widget as ColoredBox).color,
+    ];
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TikumTabBar),
+        matching: find.text('Discover'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sports'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(backdrops(), isEmpty, reason: 'category');
+    await tester.pumpAndSettle();
+
+    final router = GoRouter.of(tester.element(find.byType(TikumTabBar)));
+    router.push('/settings');
+    await tester.pumpAndSettle();
+    router.push('/settings/help');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(backdrops(), isEmpty, reason: 'Settings > Help');
+    await tester.pumpAndSettle();
   });
 }

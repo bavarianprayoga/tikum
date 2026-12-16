@@ -44,6 +44,7 @@ import 'models/models.dart';
 import 'motion.dart';
 import 'page_transitions.dart';
 import 'providers.dart';
+import 'theme.dart' show tikumPageTransitions;
 import 'widgets/bars.dart';
 
 const _authRoutes = {'/login', '/reset-password', '/set-password'};
@@ -504,6 +505,7 @@ class _AppShellState extends ConsumerState<_AppShell> {
     final meAsync = ref.watch(meProvider);
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
     final slug = index == 1 ? _categorySlug : null;
+    final theme = Theme.of(context);
 
     final String title = switch (index) {
       0 => me == null ? 'Home' : greeting(me.firstName),
@@ -516,8 +518,9 @@ class _AppShellState extends ConsumerState<_AppShell> {
     return Scaffold(
       appBar: TikumTopBar(
         title: title,
-        unread: (me?.unreadNotificationCount ?? 0) > 0,
+        unreadCount: me?.unreadNotificationCount ?? 0,
         initials: me?.initials ?? '',
+        photoUrl: me?.photoUrl,
         // Only Home has Notifications and Profile (app-structure.md).
         onNotifications: index == 0
             ? () => context.push('/notifications')
@@ -530,13 +533,26 @@ class _AppShellState extends ConsumerState<_AppShell> {
             : null,
         pastSelected: index == 4 && ref.watch(showPastProvider),
       ),
-      body: navigationShell,
+      // A category doesn't follow a held back gesture (predictive back):
+      // its route stays current in the Discover branch under another tab
+      // or a full-screen route, and Flutter's predictive back transition
+      // only checks its own navigator, so it took the gesture from the
+      // screen in view. The same Fade Forwards motion plays on release.
+      body: Theme(
+        data: theme.copyWith(
+          pageTransitionsTheme: tikumPageTransitions(
+            theme.scaffoldBackgroundColor,
+            inShell: true,
+          ),
+        ),
+        child: navigationShell,
+      ),
       bottomNavigationBar: TikumTabBar(
         currentIndex: index,
         // Me's badge counts (objects.md § Me), loaded again on resume, on a
         // push and after reading (me.md § GET /me).
         showHomeDot: (me?.unreadNotificationCount ?? 0) > 0,
-        showSocialDot: me?.hasUnreadSocial ?? false,
+        socialCount: me?.socialBadgeCount ?? 0,
         createBusy: _openingCreate,
         onTap: (i) {
           if (i == 2) {

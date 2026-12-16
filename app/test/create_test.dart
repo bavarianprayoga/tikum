@@ -215,8 +215,6 @@ void main() {
   // app-structure.md § Create session: one page, required fields first and
   // the rarely changed ones folded under More options.
   group('the one-page form', () {
-    Finder whenLine(String text) => find.textContaining(text);
-
     testWidgets('has no "required" line and labels the optional fields', (
       tester,
     ) async {
@@ -228,24 +226,29 @@ void main() {
       expect(find.bySemanticsLabel('Cover photo'), findsOneWidget);
     });
 
-    testWidgets('date and length chips set the start and the end', (
-      tester,
-    ) async {
+    testWidgets('Start and End time say when the session runs', (tester) async {
       await pumpTikumApp(tester);
       await _openNewForm(tester);
       // The sample "now" is Fri 14 Nov 2025, 19:30; the default start is
       // tomorrow 19:00 for 2 hours.
-      expect(whenLine('Sat 15 Nov, 19:00–21:00'), findsOneWidget);
+      expect(find.text('Sat 15 Nov, 19:00'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('3 h'));
-      await tester.tap(find.text('3 h'));
+      await tester.ensureVisible(find.text('Sat 15 Nov, 21:00'));
+      await tester.tap(find.text('Sat 15 Nov, 21:00'));
       await tester.pumpAndSettle();
-      expect(whenLine('Sat 15 Nov, 19:00–22:00'), findsOneWidget);
+      await enterPickerTime(tester, '22', '00');
+      expect(find.text('Sat 15 Nov, 19:00'), findsOneWidget);
 
-      // Another day keeps the time and the length.
-      await tester.tap(find.text('Today'));
+      // An earlier start moves the end with it.
+      await tester.tap(find.text('Sat 15 Nov, 19:00'));
       await tester.pumpAndSettle();
-      expect(whenLine('Fri 14 Nov, 19:00–22:00'), findsOneWidget);
+      await tester.tap(find.text('14'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fri 14 Nov, 19:00'), findsOneWidget);
+      expect(find.text('Fri 14 Nov, 22:00'), findsOneWidget);
 
       // Today 19:00 has passed.
       await tester.tap(find.widgetWithText(TikumButton, 'Create session'));

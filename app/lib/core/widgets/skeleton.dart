@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../motion.dart';
 import '../theme.dart';
+import 'card_grid.dart';
 
 /// One grey placeholder block of a loading skeleton, in the current mode's
 /// surface colour. [width] null fills the available width.
@@ -184,10 +185,14 @@ class BrowseLoading extends StatelessWidget {
       TikumSkeletonBox(height: 84, radius: 14),
     ],
     BrowseLoadingLayout.tiles => [
-      for (var i = 0; i < 5; i++) ...[
-        if (i > 0) const SizedBox(height: 10),
-        const TikumSkeletonBox(height: 72, radius: 12),
-      ],
+      TikumCardGrid(
+        minColumnWidth: TikumCardGrid.rowWidth,
+        spacing: 10,
+        children: [
+          for (var i = 0; i < 5; i++)
+            const TikumSkeletonBox(height: 72, radius: 12),
+        ],
+      ),
     ],
   };
 }

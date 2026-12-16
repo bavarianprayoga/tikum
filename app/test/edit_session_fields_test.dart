@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -47,6 +49,7 @@ Future<_RecordingTransport> _pumpEdit(
   addTearDown(tester.view.reset);
   final backend = fileBackedBackend();
   final transport = _RecordingTransport(backend);
+  final navigator = GlobalKey<NavigatorState>();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -55,8 +58,17 @@ Future<_RecordingTransport> _pumpEdit(
         ),
       ],
       child: MaterialApp(
+        navigatorKey: navigator,
         theme: tikumTheme(),
-        home: EditSessionScreen(sessionId: sessionId),
+        home: const Scaffold(),
+      ),
+    ),
+  );
+  // Pushed over a page, as from the session page: a save closes it.
+  unawaited(
+    navigator.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => EditSessionScreen(sessionId: sessionId),
       ),
     ),
   );

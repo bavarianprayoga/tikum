@@ -849,6 +849,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
         bottomNavigationBar: TikumActionBar(
           primaryLabel: 'Save changes',
           onPrimary: _saving ? null : _save,
+          primaryBusy: _saving,
         ),
       ),
     );
