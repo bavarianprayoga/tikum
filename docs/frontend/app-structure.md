@@ -225,7 +225,7 @@ Data: [social.md](../backend/api/social.md).
 
 ## Settings
 
-A row with choices (Text size, Theme, Accent colour, Who can message me, Who can see my friends, Who can see my last seen) opens a sheet of options. Theme shows a small preview of each theme beside its name, and Accent colour a dot of each colour in the current theme's tone. Tapping one saves it and closes the sheet; a swipe down or a tap outside keeps the current one.
+A row with choices (Text size, Theme, Accent colour, Who can message me, Who can see my friends, Who can see my last seen) opens a sheet of options. Text size shows an "Aa" in each size at the right, on top of the phone's own font size. Theme shows a small preview of each theme beside its name, and Accent colour a dot of each colour in the current theme's tone. Tapping one saves it and closes the sheet; a swipe down or a tap outside keeps the current one.
 
 | Section | Contents |
 | --- | --- |

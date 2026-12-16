@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:tikum/core/format.dart' show textScaleFor, textSizeLabel;
 import 'package:tikum/core/models/json.dart' show asJson;
 import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/widgets/rows.dart' show TikumRadioRow;
 import 'package:tikum/features/users/settings_screen.dart';
 
 import 'test_app.dart';
@@ -20,6 +22,53 @@ ProviderContainer _container(SharedPreferencesWithCache? prefs) {
   addTearDown(container.dispose);
   return container;
 }
+
+const _labels = ['Small', 'Default', 'Large', 'Extra large'];
+
+/// Opens Settings > Text size with [textSize] saved on the device.
+Future<void> _openTextSizeSheet(
+  WidgetTester tester, {
+  String textSize = 'default',
+}) async {
+  SharedPreferencesAsyncPlatform.instance =
+      InMemorySharedPreferencesAsync.empty();
+  final prefs = (await tester.runAsync(() async {
+    final p = await devicePrefs();
+    await p.setString('text_size', textSize);
+    return p;
+  }))!;
+  await pumpTikumApp(tester, prefs: prefs);
+  GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/settings');
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('Text size'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Text size'));
+  await tester.pumpAndSettle();
+}
+
+/// Android's own font size setting (1.3 is Largest). Set with the sheet
+/// open, so only Settings and the sheet are laid out with it.
+void _setPhoneFontSize(WidgetTester tester, double scale) {
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+}
+
+Finder _row(String label) => find.widgetWithText(TikumRadioRow, label);
+
+Finder _sample(String label) =>
+    find.descendant(of: _row(label), matching: find.text('Aa'));
+
+double _drawnSize(RenderParagraph text) =>
+    text.textScaler.scale(text.text.style!.fontSize!);
+
+/// The size each option's "Aa" is drawn at, in [_labels] order.
+List<double> _sampleSizes(WidgetTester tester) => [
+  for (final label in _labels)
+    _drawnSize(tester.renderObject<RenderParagraph>(_sample(label))),
+];
+
+Matcher _sizes(List<double> sizes) =>
+    pairwiseCompare<double, double>(sizes, (a, b) => (a - b).abs() < 0.001, '');
 
 void main() {
   test('textScaleFor and textSizeLabel cover every size', () {
@@ -128,5 +177,74 @@ void main() {
       MediaQuery.textScalerOf(tester.element(settings)).scale(10),
       closeTo(13, 0.001),
     );
+  });
+
+  group('Settings > Text size samples', () {
+    testWidgets('each size has an "Aa" in that size on the right', (
+      tester,
+    ) async {
+      await _openTextSizeSheet(tester);
+
+      expect(_sampleSizes(tester), _sizes([16.2, 18, 20.7, 23.4]));
+      for (final label in _labels) {
+        final row = tester.getRect(_row(label));
+        final sample = tester.getRect(_sample(label));
+        expect(sample.right, row.right);
+        expect(sample.left, greaterThan(row.center.dx));
+      }
+      // The samples don't make the larger options taller.
+      expect({
+        for (final label in _labels) tester.getSize(_row(label)).height,
+      }, hasLength(1));
+    });
+
+    testWidgets('the samples stay the same whatever size is on', (
+      tester,
+    ) async {
+      await _openTextSizeSheet(tester, textSize: 'extra_large');
+      expect(_sampleSizes(tester), _sizes([16.2, 18, 20.7, 23.4]));
+
+      // The new size is on while the sheet still slides out.
+      await tester.tap(_row('Small'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        MediaQuery.textScalerOf(tester.element(_row('Small'))).scale(10),
+        closeTo(9, 0.001),
+      );
+      expect(_sampleSizes(tester), _sizes([16.2, 18, 20.7, 23.4]));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets("the samples follow the phone's own font size", (tester) async {
+      await _openTextSizeSheet(tester, textSize: 'large');
+      _setPhoneFontSize(tester, 1.5);
+      await tester.pumpAndSettle();
+
+      expect(_sampleSizes(tester), _sizes([24.3, 27, 31.05, 35.1]));
+    });
+
+    testWidgets('fits a narrow phone with the largest text', (tester) async {
+      await _openTextSizeSheet(tester, textSize: 'extra_large');
+      _setPhoneFontSize(tester, 1.3);
+      tester.view.physicalSize = const Size(1080, 2340);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(_sampleSizes(tester).last, closeTo(30.42, 0.001));
+      for (final label in _labels) {
+        expect(tester.getRect(_sample(label)).right, lessThanOrEqualTo(360));
+      }
+    });
+
+    testWidgets('screen readers hear the size, not the sample', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _openTextSizeSheet(tester);
+
+      expect(_sample('Large'), findsOneWidget);
+      expect(find.semantics.byLabel('Large'), findsOne);
+      expect(find.semantics.byLabel(RegExp('Aa')), findsNothing);
+      semantics.dispose();
+    });
   });
 }

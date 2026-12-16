@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/format.dart' show textSizeLabel;
+import '../../core/format.dart' show textScaleFor, textSizeLabel;
 import '../../core/models/models.dart'
     show Area, Me, NotificationSetting, isNotificationEnabled;
 import '../../core/providers.dart';
@@ -123,6 +123,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required List<(String, String)> options,
     required String current,
     Widget Function(String value)? preview,
+    Widget Function(String value)? trailing,
   }) {
     return showTikumSheet<String>(
       context,
@@ -132,6 +133,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         options: options,
         current: current,
         preview: preview,
+        trailing: trailing,
       ),
     );
   }
@@ -183,6 +185,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ('extra_large', 'Extra large'),
       ],
       current: current,
+      trailing: (size) => _TextSizeSample(size),
     );
     if (picked == null || picked == current || !mounted) return;
     await ref.read(textSizeProvider.notifier).set(picked);
@@ -511,6 +514,30 @@ class _ThemeThumbnail extends StatelessWidget {
   );
 }
 
+/// "Aa" in a text size, in the Text size sheet: as large as it gets with
+/// that size on, whichever one is on now.
+class _TextSizeSample extends ConsumerWidget {
+  const _TextSizeSample(this.textSize);
+
+  final String textSize;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The scaler has the current size in it (TikumTextScale): without it,
+    // what's left is the phone's own font size.
+    final phone =
+        MediaQuery.textScalerOf(context).scale(14) /
+        14 /
+        ref.watch(textScaleProvider);
+    return Text(
+      'Aa',
+      textScaler: TextScaler.linear(phone * textScaleFor(textSize)),
+      // No line spacing, so the larger samples don't make their rows taller.
+      style: TikumText.body14.copyWith(fontSize: 18, height: 1),
+    );
+  }
+}
+
 /// Sheet with a title and RadioRows. Tapping an option pops with it, so
 /// it's saved at once; a swipe down or a tap outside keeps the current one.
 class _ChoiceSheet extends StatelessWidget {
@@ -520,6 +547,7 @@ class _ChoiceSheet extends StatelessWidget {
     required this.options,
     required this.current,
     this.preview,
+    this.trailing,
   });
 
   final String title;
@@ -529,8 +557,10 @@ class _ChoiceSheet extends StatelessWidget {
   final List<(String, String)> options;
   final String current;
 
-  /// What an option looks like, by its value.
+  /// What an option looks like, by its value: before its label, or at the
+  /// right edge.
   final Widget Function(String value)? preview;
+  final Widget Function(String value)? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -581,6 +611,7 @@ class _ChoiceSheet extends StatelessWidget {
                           label: label,
                           selected: current == value,
                           preview: preview?.call(value),
+                          trailing: trailing?.call(value),
                           onTap: () => Navigator.of(context).pop(value),
                         ),
                     ],
