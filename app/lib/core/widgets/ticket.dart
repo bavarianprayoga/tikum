@@ -54,6 +54,7 @@ class TikumPerforation extends StatelessWidget {
     this.vertical = false,
     this.notchColor,
     this.color,
+    this.lineColor,
   });
 
   final bool vertical;
@@ -63,6 +64,9 @@ class TikumPerforation extends StatelessWidget {
 
   /// Defaults to the palette's surface.
   final Color? color;
+
+  /// Defaults to the palette's ink.
+  final Color? lineColor;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +80,7 @@ class TikumPerforation extends StatelessWidget {
             vertical: vertical,
             fill: color ?? colors.surface,
             notch: notchColor ?? colors.canvas,
-            lineColor: colors.ink,
+            lineColor: lineColor ?? colors.ink,
           ),
         ),
       ),
@@ -557,7 +561,7 @@ class _IconText extends StatelessWidget {
 // Session card (Home, category and search lists)
 // ---------------------------------------------------------------------------
 
-/// Session ticket card. [width] 240 inside horizontal lists; null = fill width.
+/// Session ticket card. [width] inside horizontal lists; null = fill width.
 class TikumSessionCard extends StatelessWidget {
   const TikumSessionCard({
     super.key,
@@ -594,6 +598,9 @@ class TikumSessionCard extends StatelessWidget {
   /// Cover photo [Hero] tag, unique on the screen; null = no Hero.
   final String? heroTag;
 
+  /// The cover keeps its 5:2 shape in a horizontal list.
+  static double coverHeight(double? width) => width == null ? 96 : width * 0.4;
+
   @override
   Widget build(BuildContext context) {
     final muted13 = TikumText.body13.copyWith(color: context.colors.inkMuted);
@@ -615,7 +622,7 @@ class TikumSessionCard extends StatelessWidget {
           ),
           _Cover(
             imagePath: imagePath,
-            height: 96,
+            height: coverHeight(width),
             title: title,
             titleStyle: TikumText.title16.copyWith(fontSize: 17),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -671,7 +678,13 @@ class TikumSessionCard extends StatelessWidget {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: TikumSlotMeter(filled: filled, max: max),
+                  // Scales down instead of overflowing a narrow card (small
+                  // screens, large text).
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: TikumSlotMeter(filled: filled, max: max),
+                  ),
                 ),
                 Text(
                   hostLabel,
@@ -1397,7 +1410,12 @@ class TikumHeroTicket extends StatelessWidget {
                       ),
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
-                        child: TikumSlotMeter(filled: filled, max: max),
+                        // As in [TikumSessionCard].
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: TikumSlotMeter(filled: filled, max: max),
+                        ),
                       ),
                       Text(
                         hostLabel,

@@ -279,7 +279,11 @@ On a tablet, an unfolded foldable or a phone in landscape, lists of sessions bec
 | Session cards: a category, search results | 272 dp | 2 columns |
 | Category tiles in Discover; ticket rows on Home (Your tickets, Popular near you) | 300 dp | 2 columns; a ticket row alone keeps the full width |
 
-The Sessions tab and the session lists on profiles stay in one column, because they read by date. The carousels on Home already use the width.
+The Sessions tab and the session lists on profiles stay in one column, because they read by date. The carousels on Home already use the width: a session card takes about 62% of the page, from 208 to 260 dp, and two category stubs are as wide as one card, so every carousel cuts off at the same place (`TikumCarousel`).
+
+## Loading
+
+Home, Discover, a category, search results and Sessions show a skeleton on the first load (`BrowseLoading`). Each has its own, with the margins, gaps and card sizes of the page it stands in for, also at larger text sizes, so nothing moves when the page arrives; on Home, Happening now still pushes the rest down, and with fewer than two tickets what follows moves up. A change to one of these layouts changes its skeleton too, which `test/loading_layout_test.dart` checks.
 
 ## Launch screen
 

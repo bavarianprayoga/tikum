@@ -50,14 +50,18 @@ void main() {
   }
 
   testWidgets('shimmer runs normally', (tester) async {
-    await _pump(tester, const BrowseLoading());
+    await _pump(tester, const BrowseLoading(layout: BrowseLoadingLayout.home));
     await tester.pump();
     expect(tester.binding.transientCallbackCount, greaterThan(0));
     expect(find.byType(ShaderMask), findsOneWidget);
   });
 
   testWidgets('shimmer stops when reduced', (tester) async {
-    await _pump(tester, const BrowseLoading(), reduced: true);
+    await _pump(
+      tester,
+      const BrowseLoading(layout: BrowseLoadingLayout.home),
+      reduced: true,
+    );
     await tester.pumpAndSettle();
     expect(tester.binding.transientCallbackCount, 0);
     expect(find.byType(ShaderMask), findsNothing);
@@ -66,7 +70,10 @@ void main() {
   testWidgets('shimmer stops when TickerMode is off', (tester) async {
     await _pump(
       tester,
-      const TickerMode(enabled: false, child: BrowseLoading()),
+      const TickerMode(
+        enabled: false,
+        child: BrowseLoading(layout: BrowseLoadingLayout.home),
+      ),
     );
     await tester.pumpAndSettle();
     expect(tester.binding.transientCallbackCount, 0);
@@ -74,7 +81,11 @@ void main() {
   });
 
   testWidgets('light mode uses the light palette', (tester) async {
-    await _pump(tester, const BrowseLoading(), brightness: Brightness.light);
+    await _pump(
+      tester,
+      const BrowseLoading(layout: BrowseLoadingLayout.home),
+      brightness: Brightness.light,
+    );
     final box = tester.widget<DecoratedBox>(
       find
           .descendant(
@@ -87,7 +98,7 @@ void main() {
   });
 
   testWidgets('announces loading', (tester) async {
-    await _pump(tester, const BrowseLoading());
+    await _pump(tester, const BrowseLoading(layout: BrowseLoadingLayout.home));
     expect(find.bySemanticsLabel('Loading'), findsOneWidget);
   });
 }

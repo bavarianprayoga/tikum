@@ -27,7 +27,7 @@ void openSession(BuildContext context, Session session, {String? heroTag}) {
 }
 
 /// [TikumSessionCard] filled from a [Session]; tap opens the session.
-/// [width] 240 in horizontal lists, null = fill width. [heroTag]: see
+/// [width] in horizontal lists, null = fill width. [heroTag]: see
 /// [sessionHeroTag].
 class BrowseSessionCard extends StatelessWidget {
   const BrowseSessionCard(this.session, {super.key, this.width, this.heroTag});

@@ -59,3 +59,20 @@ class TikumCardGrid extends StatelessWidget {
     );
   }
 }
+
+/// The sizes of Home's sections and carousels. They follow the width of the
+/// page inside its margins, so every carousel cuts off at the same place on
+/// every phone: two category stubs are as wide as one session card.
+abstract final class TikumCarousel {
+  static const double sectionSpacing = 24;
+  static const double spacing = 12;
+
+  static double cardWidth(double pageWidth) =>
+      (pageWidth * 0.615).roundToDouble().clamp(208, 260);
+
+  static double stubWidth(double pageWidth) =>
+      (cardWidth(pageWidth) - spacing) / 2;
+
+  static double stubPhotoHeight(double stubWidth) =>
+      (stubWidth * 0.54).roundToDouble();
+}
