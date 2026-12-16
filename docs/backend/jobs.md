@@ -15,7 +15,7 @@ Work that happens at a point in time or outside the request, run by [pg-boss](ht
 
 Version: pg-boss 12.38.2 (`^12.38.2` in `api/package.json`, the newest release at least 14 days old when it was added). pg-boss creates and migrates its own schema on `start()`; it's not part of `supabase/migrations`, so `supabase db reset` drops it and the next start recreates it.
 
-**Implementation status.** All seven queues and their handlers are implemented: the four session queues, `notification-delivery`, `chat-message-push` and `storage-orphans`.
+**Implementation status.** All eight queues and their handlers are implemented: the four session queues, `notification-delivery`, `chat-message-push`, `auth-user-delete` and `storage-orphans`.
 
 ## Setup
 
@@ -29,7 +29,7 @@ await boss.start();
 for (const name of QUEUES) {
   await boss.createQueue(name, QUEUE_OPTIONS[name]);
 }
-await boss.updateQueue('notification-delivery', { notify: true }); // and chat-message-push, storage-orphans
+await boss.updateQueue('notification-delivery', QUEUE_OPTIONS['notification-delivery']); // and chat-message-push, auth-user-delete; storage-orphans: { notify: true }
 await boss.work('session-confirmation-deadline', { batchSize: 1 }, ([job]) => handlers.deadline(job));
 await boss.work('notification-delivery', { batchSize: 1, localConcurrency: 5, pollingIntervalSeconds: 0.5 }, ([job]) => handlers.deliver(job));
 // … one work() per queue
@@ -37,15 +37,15 @@ await boss.work('notification-delivery', { batchSize: 1, localConcurrency: 5, po
 
 Every worker takes one job per fetch, so each job retries on its own. A worker polls every 2 s by default, which would deliver one push per queue every 2 s. The two delivery queues therefore run 5 workers per process ([pg-boss: workers](https://pgboss.io/api/workers)).
 
-The delivery queues and `storage-orphans` are `notify` queues. Their jobs are runnable when created, so the insert also runs `pg_notify` in the same transaction. The notification is delivered at commit and wakes that queue's workers at once. pg-boss's listener (`useListenNotify`) holds one dedicated connection outside the pool for this. It needs a session-pinned connection, which the session pooler on port 5432 provides; the transaction pooler doesn't. While the listener is up, these workers poll only every 30 s as a backstop (pg-boss's `notifyPollingIntervalSeconds` default). While it's down, the delivery workers fall back to every 0.5 s, pg-boss's minimum. `createQueue` leaves a queue that already exists unchanged, so `JobsService` also calls `updateQueue(name, { notify: true })`. The session queues can't use NOTIFY: their jobs are created with a future `startAfter`, and pg-boss sends no NOTIFY for those. Their workers poll every 30 s instead of pg-boss's default 2 s. A transition or reminder can therefore run up to 30 s after its instant, and the handlers allow for that: each one compares against `expected_at`, not the time it runs ([§ Idempotency](#idempotency)).
+The delivery queues, `auth-user-delete` and `storage-orphans` are `notify` queues. Their jobs are runnable when created, so the insert also runs `pg_notify` in the same transaction. The notification is delivered at commit and wakes that queue's workers at once. pg-boss's listener (`useListenNotify`) holds one dedicated connection outside the pool for this. It needs a session-pinned connection, which the session pooler on port 5432 provides; the transaction pooler doesn't. While the listener is up, these workers poll only every 30 s as a backstop (pg-boss's `notifyPollingIntervalSeconds` default). While it's down, the delivery workers fall back to every 0.5 s, pg-boss's minimum. `createQueue` leaves a queue that already exists unchanged, so `JobsService` also calls `updateQueue` with the options of the delivery queues and `auth-user-delete`, and with `{ notify: true }` for `storage-orphans`. That is how a changed policy reaches queues that already exist, such as the delivery expiry raised from 60 s to 360 s ([§ Retry policy](#retry-policy)). The session queues can't use NOTIFY: their jobs are created with a future `startAfter`, and pg-boss sends no NOTIFY for those. Their workers poll every 30 s instead of pg-boss's default 2 s. A transition or reminder can therefore run up to 30 s after its instant, and the handlers allow for that: each one compares against `expected_at`, not the time it runs ([§ Idempotency](#idempotency)).
 
-Polling is the API's main database traffic, so it decides the hosted project's egress. Until 10 Dec 2026 the delivery queues polled without NOTIFY: 2 queues × 5 workers × every 0.5 s, plus 5 queues every 2 s, about 22 fetches/s. On hosted that was 15.7 M fetch queries in 8 days, which returned 106 jobs, and about 500 MB/day of shared-pooler egress. Now it's about 0.5 fetches/s: 10 delivery workers, `storage-orphans` and 4 session workers, each fetching every 30 s.
+Polling is the API's main database traffic, so it decides the hosted project's egress. Until 10 Dec 2026 the delivery queues polled without NOTIFY: 2 queues × 5 workers × every 0.5 s, plus 5 queues every 2 s, about 22 fetches/s. On hosted that was 15.7 M fetch queries in 8 days, which returned 106 jobs, and about 500 MB/day of shared-pooler egress. Now it's about 0.5 fetches/s: 10 delivery workers, `auth-user-delete`, `storage-orphans` and 4 session workers, each fetching every 30 s.
 
 A handler's error is logged as a warning with the queue and job id, then rethrown: pg-boss records failures in `pgboss.job.output` but doesn't log them.
 
 `JobsModule` owns the `PgBoss` instance. `JobsService.onModuleInit` starts it, creates the queues and registers the `storage-orphans` cron schedule; `schedule()` keeps one schedule per queue name, so each start rewrites the same row. `beforeApplicationShutdown` calls `stop({ graceful: true })`, which waits up to 30 s for running handlers. It runs before `onApplicationShutdown`, where `DatabaseModule` ends the Kysely pool the handlers write with ([NestJS: lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events)). `compose.yaml` gives the container a `stop_grace_period` of 40 s, so Docker doesn't kill the process during that wait. Application services schedule jobs through the `JobScheduler` port (`src/jobs/job-scheduler.ts`, adapter `PgBossJobScheduler`), so domain code doesn't import pg-boss.
 
-The handlers live in the module that owns the data they change, not in `jobs/`. `SessionJobsService` (`src/sessions/session-jobs.service.ts`) registers its four workers with `JobsService.work()` from `onApplicationBootstrap`, which Nest calls after every module's `onModuleInit`, so pg-boss has started by then. `SessionsModule` imports `JobsModule` both to schedule and to register workers, and `JobsModule` imports no feature module, so the graph stays acyclic ([architecture.md § Module layout](architecture.md#module-layout)). The delivery workers are registered the same way, by `NotificationsService` (`notification-delivery`) and `ChatsService` (`chat-message-push`), and so is `storage-orphans`, by `UploadsService`.
+The handlers live in the module that owns the data they change, not in `jobs/`. `SessionJobsService` (`src/sessions/session-jobs.service.ts`) registers its four workers with `JobsService.work()` from `onApplicationBootstrap`, which Nest calls after every module's `onModuleInit`, so pg-boss has started by then. `SessionsModule` imports `JobsModule` both to schedule and to register workers, and `JobsModule` imports no feature module, so the graph stays acyclic ([architecture.md § Module layout](architecture.md#module-layout)). The delivery workers are registered the same way, by `NotificationsService` (`notification-delivery`) and `ChatsService` (`chat-message-push`), and so are `auth-user-delete`, by `UsersService`, and `storage-orphans`, by `UploadsService`.
 
 ### Scheduling inside a transaction
 
@@ -79,19 +79,29 @@ await boss.upsert('session-confirmation-deadline', { session_id, expected_at: de
 | [`session-reminder`](#session-reminder) | Publishing; deadline edit | deadline − 3 h, start − 72 h, start − 24 h, start − 1 h, end | Reminder notifications |
 | [`notification-delivery`](#notification-delivery) | Every insert of a notification whose type is pushed | Immediately | Push (FCM) for one notification |
 | [`chat-message-push`](#chat-message-push) | Every text message insert (not system messages) | Immediately | Push to room members who don't have it muted or archived |
+| [`auth-user-delete`](#auth-user-delete) | `DELETE /me` | Immediately | Soft-delete the Auth user |
 | [`storage-orphans`](#storage-orphans) | `boss.schedule` (cron) | Daily, 03:00 Asia/Jakarta | Remove unreferenced uploads |
 
 All session jobs carry `{ session_id, expected_at }`, where `expected_at` is the instant the job was scheduled for. They're created with `upsert()` and `singletonKey` = `{session_id}` (reminders: `{session_id}:{kind}`), so there's at most one queued job per session and purpose. A deadline edit upserts the same key with the new `startAfter`, which moves the job instead of adding a second one. On a `standard` queue `singletonKey` alone doesn't deduplicate `send()`; `upsert()` does ([pg-boss: jobs](https://pgboss.io/api/jobs)).
 
 ### Retry policy
 
-| Queues | `retryLimit` | `retryDelay` | `retryBackoff` | `expireInSeconds` |
-| --- | --- | --- | --- | --- |
-| Session jobs | 5 | 30 s | yes | 300 |
-| `notification-delivery`, `chat-message-push` | 3 | 10 s | yes | 60 |
-| `storage-orphans` | 1 | 600 s | no | 1800 |
+| Queues | `retryLimit` | `retryDelay` | `retryBackoff` | `retryDelayMax` | `expireInSeconds` |
+| --- | --- | --- | --- | --- | --- |
+| Session jobs | 5 | 30 s | yes | none | 300 |
+| `notification-delivery`, `chat-message-push` | 3 | 10 s | yes | none | 360 |
+| `auth-user-delete` | 18 | 30 s | yes | 3600 s | 60 |
+| `storage-orphans` | 1 | 600 s | no | none | 1800 |
 
 A handler throws only for transient failures (database or network errors). A business precondition that no longer holds is a normal, successful no-op. Finished jobs, failed ones included, are kept 7 days for inspection (`deleteAfterSeconds`, the default). Queued jobs are deleted 14 days after they become due without running (`retentionSeconds`, the default), which only matters after a long outage.
+
+**Backoff.** A job runs at most `retryLimit + 1` times. With `retryBackoff`, pg-boss 12 waits `retryDelay × 2^(n−1) × (1 + random())` before retry *n*, capped at `retryDelayMax` when it's set (`failJobsBody` in `pg-boss/dist/plans.js`), so each wait lies between `retryDelay × 2^(n−1)` and twice that. Without it, every wait is `retryDelay`. No NOTIFY announces a retry, so on a `notify` queue the worker's next poll picks it up, up to 30 s later ([§ Setup](#setup)).
+
+**Expiry.** `expireInSeconds` is how long a job may stay `active` before pg-boss fails it ("job timed out") and retries it by the queue's policy. The handlers don't watch the job's abort signal, so the expired attempt keeps running while the retry runs again. For the delivery queues that sends the push twice, so their expiry has to outlast the longest a send can take. firebase-admin 14.5.1 sends each message over HTTP/2 with a 15 s timeout (`FIREBASE_MESSAGING_TIMEOUT`, an inactivity timeout on the stream) and retries a timeout, a connection reset or a `503` up to 4 times (`defaultRetryConfig`: `maxRetries: 4`, `backOffFactor: 0.5`). It waits 0, 1, 2 and 4 s between attempts, or a `503`'s `Retry-After` when that is at most 60 s (`maxDelayInMillis`). `sendEach` sends its messages concurrently, so a call lasts as long as its slowest message: 5 × 15 s + 7 s = 82 s when every attempt times out, and 5 × 15 s + 4 × 60 s = 315 s when FCM answers every attempt with `503` and `Retry-After: 60`. A delivery job makes one `sendEach` call (up to 500 tokens), so 360 s covers that worst case and leaves 45 s for the handler's statements (10 s `statement_timeout` each). The access-token refresh the SDK runs about once an hour goes through google-auth-library with its own limits and isn't counted. Until 17 Dec 2026 the delivery expiry was 60 s, below even the 82 s case. A longer expiry only delays the retry of a job whose process died while it ran: a graceful stop fails its active jobs after its 30 s wait ([§ Setup](#setup)), so a deploy doesn't wait for the expiry.
+
+**Which jobs get a changed policy.** A job copies its queue's retry options and expiry when it's inserted (`insertJobs` reads `pgboss.queue` in the insert), and a retry keeps the job's own values. `updateQueue` therefore changes only the jobs created after it: the delivery jobs that were queued or waiting for a retry when the 360 s expiry was deployed kept 60 s.
+
+**`auth-user-delete`** rides out a Supabase Auth outage of hours. Its waits are at least 30, 60, 120, 240, 480, 960 and 1,920 s (each up to twice that, the seventh capped at 3,600 s), then 3,600 s for retries 8 to 18: 43,410 to 46,980 s in all, about 12 to 13 hours, plus up to 30 s of polling per retry, before the job fails for good. Its expiry of 60 s is six times the Auth admin API's 10 s timeout ([architecture.md § Side effects](architecture.md#side-effects-notifications-push-and-jobs)), and the handler makes one call.
 
 ## Idempotency
 
@@ -105,6 +115,8 @@ Every handler can run more than once (retry after a timeout, or a duplicate from
 The checks and transitions are `Session` operations (`resolveDeadline`, `resolveStart`, `finish`, `isReminderDue`), so the handlers don't write status SQL. A transition makes a second run a no-op by step 3. A reminder changes no state, so it records itself instead: a [`session_reminders`](database.md#session_reminders) row for the session, `kind` and `expected_at`, inserted in the transaction that creates its notifications. A retry after that commit finds the row and sends nothing, and two kinds due at the same instant have a row each. The deadline job's `under_minimum` outcome changes no state either and records itself the same way, as kind `under_minimum` with `expected_at` = the deadline. A run of the deadline job that finds the row ends as a no-op, so it neither alerts the host again nor decides again, and `session-start` reads it as the deadline already decided.
 
 Delivery jobs check the notification or message row, and skip it when it's gone or unsent.
+
+`auth-user-delete` relies on Supabase Auth, as observed on the local stack (Auth v2.198.0, 17 Dec 2026): `deleteUser(id, true)` on a user it already soft-deleted answers `200` with the user, and on an id it doesn't have, never created or hard-deleted since, `404` with `error_code` `user_not_found`. `SupabaseAuthAdmin.softDeleteUser` treats both as done, so a retry after a soft delete that succeeded, or after the Auth user was hard-deleted, ends the job. Any other error throws.
 
 ## Session jobs
 
@@ -164,6 +176,12 @@ Created in the same transaction as the `notifications` row, data `{ notification
 ### `chat-message-push`
 
 Created in the same transaction as the message, data `{ message_id }`, by `POST /chats/{id}/messages` for a new message (not for a retried `id`). Pushes to every member except the sender who hasn't muted or archived the room (unless the message mentions them), hasn't blocked the sender, and has `messages` push enabled. A pending message request pushes the recipient once per request, not per message, and a declined one pushes nothing, also for a message sent before the decline. Details: [notifications.md § Chat messages](notifications.md#chat-messages).
+
+## Account jobs
+
+### `auth-user-delete`
+
+Created in `DELETE /me`'s transaction, data `{ user_id }` ([me.md § DELETE /me](api/me.md#delete-me)), so the soft delete is queued exactly when the profile's deletion commits. `UsersService` handles it: `AuthAdmin.softDeleteUser` calls `auth.admin.deleteUser(user_id, true)` ([Supabase: deleteUser](https://supabase.com/docs/reference/javascript/auth-admin-deleteuser)). A failure, whether an Auth error other than `user_not_found`, a network error or the 10 s timeout, throws, so pg-boss retries it for about 12 hours ([§ Retry policy](#retry-policy)). Only the job soft-deletes: until 17 Dec 2026 `DELETE /me` called Auth after the commit and only logged a failure, which could leave the Auth user live for good. A job that uses up its retries stays `failed` in `pgboss.job` for 7 days, and each failed attempt is logged as a warning with the job id. A ban doesn't queue it: it bans the Auth user instead ([social.md § Reviewing reports](api/social.md#reviewing-reports)).
 
 ## Maintenance jobs
 

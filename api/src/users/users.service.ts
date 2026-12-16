@@ -1,8 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { Unauthenticated } from '../auth/jwt-auth.guard.js';
 import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
+import {
+  JobScheduler,
+  type AuthUserDeleteData,
+} from '../jobs/job-scheduler.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { ParticipantsService } from '../participants/participants.service.js';
 import { ACCOUNT_DELETED, REMOVED } from '../sessions/domain/session.js';
@@ -45,11 +50,12 @@ import {
   type ProfilePatch,
 } from './domain/profile.js';
 
-/** Account use cases (docs/backend/api/me.md) and other users' profiles (social.md). */
+/**
+ * Account use cases (docs/backend/api/me.md) and other users' profiles
+ * (social.md). Also the handler of `auth-user-delete` (jobs.md).
+ */
 @Injectable()
-export class UsersService {
-  private readonly logger = new Logger(UsersService.name);
-
+export class UsersService implements OnApplicationBootstrap {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly profiles: ProfileRepository,
@@ -63,7 +69,15 @@ export class UsersService {
     private readonly notifications: NotificationsService,
     private readonly accounts: AccountQuery,
     private readonly sessions: SessionQuery,
+    private readonly scheduler: JobScheduler,
+    private readonly jobs: JobsService,
   ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await this.jobs.work<AuthUserDeleteData>('auth-user-delete', (data) =>
+      this.authAdmin.softDeleteUser(data.user_id),
+    );
+  }
 
   /**
    * `POST /me`: the profile, its interests and the default notification
@@ -127,25 +141,24 @@ export class UsersService {
 
   /**
    * `DELETE /me`: the profile row is locked first, then the user's upcoming
-   * sessions in id order (session → participations → chat room). After the
-   * commit the Auth user is soft-deleted and the avatar removed; a failure
-   * of either is logged, because the profile is already deleted and
-   * `ProfileGuard` rejects the user's tokens.
+   * sessions in id order (session → participations → chat room). The same
+   * transaction queues `auth-user-delete`, whose handler soft-deletes the
+   * Auth user and is retried for about 12 hours while Auth fails (jobs.md §
+   * auth-user-delete). The avatar is removed after the commit; a failure is
+   * logged and left to `storage-orphans`.
    */
   async deleteAccount(userId: string): Promise<void> {
-    const photo = await this.db
-      .transaction()
-      .execute((trx) =>
-        this.deleteProfile(trx, userId, ACCOUNT_DELETED, new Date()),
+    const photo = await this.db.transaction().execute(async (trx) => {
+      const photo = await this.deleteProfile(
+        trx,
+        userId,
+        ACCOUNT_DELETED,
+        new Date(),
       );
+      await this.scheduler.deleteAuthUser(trx, userId);
+      return photo;
+    });
 
-    try {
-      await this.authAdmin.softDeleteUser(userId);
-    } catch (error) {
-      this.logger.error(
-        `Soft-deleting Auth user ${userId} failed: ${String(error)}`,
-      );
-    }
     if (photo) await this.uploads.removeAvatar(photo);
   }
 

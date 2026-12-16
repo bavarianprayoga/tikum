@@ -26,9 +26,11 @@ export class SupabaseAuthAdmin extends AuthAdmin {
   }
 
   async softDeleteUser(id: string): Promise<void> {
-    // Supabase: auth.admin.deleteUser(id, shouldSoftDelete).
+    // Supabase: auth.admin.deleteUser(id, shouldSoftDelete). Auth answers
+    // 200 for a user it already soft-deleted, and 404 `user_not_found` for
+    // one it no longer has (hard-deleted).
     const { error } = await this.client.deleteUser(id, true);
-    if (error) throw error;
+    if (error && error.code !== 'user_not_found') throw error;
   }
 
   async banUser(id: string): Promise<void> {

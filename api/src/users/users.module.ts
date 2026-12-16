@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { JobsModule } from '../jobs/jobs.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { ParticipantsModule } from '../participants/participants.module.js';
 import { SessionsModule } from '../sessions/sessions.module.js';
@@ -17,13 +18,15 @@ import { SupabaseAuthAdmin } from './infra/supabase-auth-admin.js';
 import { UsersService } from './users.service.js';
 
 /**
- * Imports `ParticipantsModule` for account deletion (me.md § DELETE /me),
+ * Imports `JobsModule` to queue and run `auth-user-delete`,
+ * `ParticipantsModule` for account deletion (me.md § DELETE /me),
  * `NotificationsModule` for `POST /me/password-changed` and `SessionsModule`
  * for `GET /users/{id}/sessions`; `SafetyModule` imports this one for
  * report decisions.
  */
 @Module({
   imports: [
+    JobsModule,
     UploadsModule,
     ParticipantsModule,
     NotificationsModule,

@@ -1294,6 +1294,11 @@ describe('Blocks and reports (e2e)', () => {
         ).resolves.toMatchObject({ outcome: 'reviewed', closed: 1 });
         expect(ban).toHaveBeenCalledExactlyOnceWith(offender.id);
         expect(softDelete).not.toHaveBeenCalled();
+        const { rows: queued } = await sql`
+          select id from pgboss.job
+          where name = 'auth-user-delete' and data->>'user_id' = ${offender.id}
+        `.execute(db);
+        expect(queued).toEqual([]);
       } finally {
         ban.mockRestore();
         softDelete.mockRestore();

@@ -6,7 +6,9 @@ export abstract class AuthAdmin {
   /**
    * Soft-deletes the Auth user: the `auth.users` row stays, so the
    * `profiles` foreign key doesn't cascade, and the user can no longer sign
-   * in or refresh (docs/backend/api/me.md § DELETE /me).
+   * in or refresh (docs/backend/api/me.md § DELETE /me). Done also when
+   * the user is already soft-deleted or no longer exists, so a retried
+   * `auth-user-delete` job ends (docs/backend/jobs.md § Idempotency).
    */
   abstract softDeleteUser(id: string): Promise<void>;
 

@@ -50,7 +50,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Deletes the caller's account: [`DELETE /me`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#delete-me). Deleting the signed-in `.env` user would break every later request and the next run, so the pre-request script signs up a throwaway user through Supabase Auth (`POST {supabaseUrl}/auth/v1/signup` with the publishable key; local Auth has email confirmation off), creates their profile (`POST /me`, name "Leaver"), and the request runs as that user (`deletedUserToken`). Each run leaves one more soft-deleted user in local Auth and one more anonymised profile.
+  Deletes the caller's account: [`DELETE /me`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#delete-me). Deleting the signed-in `.env` user would break every later request and the next run, so the pre-request script signs up a throwaway user through Supabase Auth (`POST {supabaseUrl}/auth/v1/signup` with the publishable key; local Auth has email confirmation off), creates their profile (`POST /me`, name "Leaver"), and the request runs as that user (`deletedUserToken`). Each run leaves one more anonymised profile, and one more soft-deleted user in local Auth once the API's `auth-user-delete` job has run, right after the response.
 
   | Status | `code` | When |
   | --- | --- | --- |
