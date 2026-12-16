@@ -408,4 +408,44 @@ describe('Reference (e2e)', () => {
         .expect(({ body }) => expect(body.code).toBe('UPSTREAM_UNAVAILABLE'));
     });
   });
+
+  describe('Places rate limits', () => {
+    it('gives each route its own limit and count', async () => {
+      const caller = await onboarded();
+      places.autocomplete.mockResolvedValue([]);
+      places.details.mockResolvedValue(details('Paku Jaya'));
+      geocoder.reverseGeocode.mockResolvedValue(null);
+
+      await as(caller)
+        .get(`/v1/places/autocomplete?q=GOR&session_token=${SESSION}`)
+        .expect(200)
+        .expect('X-RateLimit-Limit', '60');
+      await as(caller)
+        .get('/v1/places/ChIJfixture')
+        .expect(200)
+        .expect('X-RateLimit-Limit', '20')
+        .expect('X-RateLimit-Remaining', '19');
+      await as(caller)
+        .get('/v1/places/reverse-geocode?lat=0&lng=90')
+        .expect(200)
+        .expect('X-RateLimit-Limit', '30')
+        .expect('X-RateLimit-Remaining', '29');
+    });
+
+    it('answers 429 TOO_MANY_REQUESTS after 20 place lookups a minute by one user', async () => {
+      const caller = await onboarded();
+      const other = await onboarded();
+      places.details.mockResolvedValue(details('Paku Jaya'));
+
+      for (let i = 0; i < 20; i++)
+        await as(caller).get('/v1/places/ChIJfixture').expect(200);
+      await as(caller)
+        .get('/v1/places/ChIJfixture')
+        .expect(429)
+        .expect(({ body }) => expect(body.code).toBe('TOO_MANY_REQUESTS'));
+      expect(places.details).toHaveBeenCalledTimes(20);
+
+      await as(other).get('/v1/places/ChIJfixture').expect(200);
+    });
+  });
 });

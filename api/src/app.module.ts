@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -30,6 +31,10 @@ import { UsersModule } from './users/users.module.js';
     }),
     DatabaseModule,
     AuthModule,
+    // Only routes with `ThrottlerGuard` are limited. The default, 30 requests
+    // a minute per client address, is `POST /accounts/lookup`'s; the Places
+    // routes override it per user (PlacesController).
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 30 }]),
     // Before UsersModule: GET /users/suggestions registers ahead of GET /users/:id.
     FriendsModule,
     UsersModule,

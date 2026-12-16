@@ -190,7 +190,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 409 | `PIN_LIMIT` | At most 3 chats can be pinned, counting the pinned rooms in the caller's Messages ([chats.md § Pin and archive chats](chats.md#pin-and-archive-chats)). |
 | 409 | `MESSAGE_ID_CONFLICT` | A client message id was reused for a different message. |
 | 409 | `ALREADY_FRIENDS` | Friend request to an existing friend. |
-| 429 | `TOO_MANY_REQUESTS` | The client address went over a rate-limited endpoint's limit ([`POST /accounts/lookup`](me.md#post-accountslookup)). |
+| 429 | `TOO_MANY_REQUESTS` | The caller went over a rate-limited endpoint's limit: per client address on [`POST /accounts/lookup`](me.md#post-accountslookup), per user on the three Places endpoints ([reference-data.md § Google usage and cost](reference-data.md#google-usage-and-cost)). |
 | 502 | `UPSTREAM_UNAVAILABLE` | Google Places or Geocoding failed or timed out, or, on any route that needs a token, the Supabase Auth key set couldn't be fetched to verify it ([architecture.md § Authentication](../architecture.md#authentication)). |
 | 500 | `INTERNAL_ERROR` | Unexpected error. |
 

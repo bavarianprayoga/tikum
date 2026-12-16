@@ -42,4 +42,5 @@ docs: |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `PROFILE_REQUIRED` | The caller has no profile yet |
   | 404 | `NOT_FOUND` | Google doesn't know the `place_id` (obsolete) |
+  | 429 | `TOO_MANY_REQUESTS` | More than 20 requests in a minute from this user |
   | 502 | `UPSTREAM_UNAVAILABLE` | Google failed, refused the key or timed out (3 s) |

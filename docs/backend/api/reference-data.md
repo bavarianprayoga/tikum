@@ -120,7 +120,7 @@ Upstream: Autocomplete (New), `POST https://places.googleapis.com/v1/places:auto
 
 The app shows "powered by Google" under the results, and the Google logo on maps ([Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies)).
 
-**Errors:** `400 VALIDATION_FAILED` (`q` under 3 characters, `session_token` not a UUID, only one of `lat`/`lng`, a coordinate out of range), `403 PROFILE_REQUIRED`, `502 UPSTREAM_UNAVAILABLE`.
+**Errors:** `400 VALIDATION_FAILED` (`q` under 3 characters, `session_token` not a UUID, only one of `lat`/`lng`, a coordinate out of range), `403 PROFILE_REQUIRED`, `429 TOO_MANY_REQUESTS` ([limits](#google-usage-and-cost)), `502 UPSTREAM_UNAVAILABLE`.
 
 ## `GET /places/{place_id}`
 
@@ -166,7 +166,7 @@ Data access: the API lists the distinct (`city`, `city_type`) pairs of `district
 
 `name` and `address` pre-fill editable fields. Google content other than `place_id` isn't cached server-side: the [Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies) allow storing `place_id` indefinitely and coordinates for up to 30 days, and other content not at all. Sessions store what the host confirmed. Tikum runs for testing only; a real launch would have to check how host-edited names and addresses count, and re-fetch details by `place_id` where needed.
 
-**Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`, `404 NOT_FOUND` (Google answers HTTP 404 `NOT_FOUND` for an obsolete place id, [Place IDs](https://developers.google.com/maps/documentation/places/web-service/place-id), and HTTP 400 `INVALID_ARGUMENT` "The provided Place ID: … is not valid" for an id it never issued, observed 29 Nov 2026), `502 UPSTREAM_UNAVAILABLE` (timeout, network error, any other non-2xx answer, including any other 400 such as an invalid key, whose body carries the `google.rpc.ErrorInfo` reason `API_KEY_INVALID`).
+**Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`, `404 NOT_FOUND` (Google answers HTTP 404 `NOT_FOUND` for an obsolete place id, [Place IDs](https://developers.google.com/maps/documentation/places/web-service/place-id), and HTTP 400 `INVALID_ARGUMENT` "The provided Place ID: … is not valid" for an id it never issued, observed 29 Nov 2026), `429 TOO_MANY_REQUESTS` ([limits](#google-usage-and-cost)), `502 UPSTREAM_UNAVAILABLE` (timeout, network error, any other non-2xx answer, including any other 400 such as an invalid key, whose body carries the `google.rpc.ErrorInfo` reason `API_KEY_INVALID`).
 
 ## `GET /places/reverse-geocode`
 
@@ -204,7 +204,7 @@ The key travels in the query string, so the API never logs request URLs. The req
 
 No address at the point (e.g. a pin at sea) isn't an upstream failure: the answer is `200` with `"address": null`, `"area": null` and the `nearby_areas`.
 
-**Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`, `502 UPSTREAM_UNAVAILABLE` (timeout, network error, or a failure answer from the geocoder, table above).
+**Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`, `429 TOO_MANY_REQUESTS` ([limits](#google-usage-and-cost)), `502 UPSTREAM_UNAVAILABLE` (timeout, network error, or a failure answer from the geocoder, table above).
 
 ## Google usage and cost
 
@@ -217,6 +217,10 @@ No address at the point (e.g. a pin at sea) isn't an upstream failure: the answe
 | Saving a session with a `place_id` (`POST`, `PATCH /sessions`) | Place Details (New) | Place Details Essentials (`addressComponents,location`) | 10,000 |
 | Dragging the pin | Geocoding (reverse) | Geocoding | 10,000 |
 
-A search that ends in a Place Details call with fields above Essentials makes its autocomplete requests free and bills that call at Place Details Enterprise + Atmosphere, "regardless of the fields requested"; a search without a closing call bills each autocomplete request at Autocomplete Requests ([session pricing](https://developers.google.com/maps/documentation/places/web-service/session-pricing)). The free amounts apply per billing tier, summed over the billing account's projects, and reset monthly; usage past them is charged ([pricing](https://developers.google.com/maps/billing-and-pricing/pricing), checked 3 Dec 2026). Google requires a billing account even when usage stays inside them. Check [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/pricing) before launch. The API sets a 3 s timeout on each upstream call (`AbortSignal.timeout`), and doesn't retry.
+A search that ends in a Place Details call with fields above Essentials makes its autocomplete requests free and bills that call at Place Details Enterprise + Atmosphere, "regardless of the fields requested"; a search without a closing call bills each autocomplete request at Autocomplete Requests ([session pricing](https://developers.google.com/maps/documentation/places/web-service/session-pricing)). The free amounts apply per billing tier, summed over the billing account's projects, and reset monthly; usage past them is charged ([pricing](https://developers.google.com/maps/billing-and-pricing/pricing), checked 3 Dec 2026). Google requires a billing account even when usage stays inside them. Check [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/pricing) before launch.
+
+To keep one account or a looping client from using up the free amounts, the three Places endpoints are rate-limited per user, each with its own count: `GET /places/autocomplete` 60 requests a minute, `GET /places/{place_id}` 20 and `GET /places/reverse-geocode` 30 ([`@nestjs/throttler`](https://docs.nestjs.com/security/rate-limiting), in memory per API process); more answer `429 TOO_MANY_REQUESTS`. The app debounces autocomplete by 300 ms, reverse-geocodes a dragged pin once it stops and fetches details once per pick, so a person stays under them.
+
+The API sets a 3 s timeout on each upstream call (`AbortSignal.timeout`), and doesn't retry.
 
 On a failure the API logs the upstream HTTP status and the first 500 characters of the response body as text, on one line: Places API (New) answers with a `google.rpc.Status` body, `{"error": {"code", "message", "status"}}` ([AIP-193](https://google.aip.dev/193)), and Google's front end with an HTML page on some 5xx. For Geocoding, which answers HTTP 200 with an error `status`, it logs `status` and `error_message`. The response body is read under the same 3 s timeout as the request. It never logs the key or a request URL.

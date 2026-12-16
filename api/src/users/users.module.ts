@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { ThrottlerModule } from '@nestjs/throttler';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { ParticipantsModule } from '../participants/participants.module.js';
 import { SessionsModule } from '../sessions/sessions.module.js';
@@ -21,9 +20,7 @@ import { UsersService } from './users.service.js';
  * Imports `ParticipantsModule` for account deletion (me.md § DELETE /me),
  * `NotificationsModule` for `POST /me/password-changed` and `SessionsModule`
  * for `GET /users/{id}/sessions`; `SafetyModule` imports this one for
- * report decisions. The throttler limits `POST /accounts/lookup` to 30
- * requests a minute per client address, the only route with
- * `ThrottlerGuard`.
+ * report decisions.
  */
 @Module({
   imports: [
@@ -31,7 +28,6 @@ import { UsersService } from './users.service.js';
     ParticipantsModule,
     NotificationsModule,
     SessionsModule,
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 30 }]),
   ],
   controllers: [MeController, UsersController, AccountsController],
   providers: [
