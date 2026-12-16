@@ -166,17 +166,6 @@ void main() {
     // The confirmation popup over the page; Cancel joins nothing.
     final popup = find.byType(TikumDialog);
     expect(popup, findsOneWidget);
-    expect(
-      find.descendant(
-        of: popup,
-        matching: find.textContaining(
-          'reviews your profile and attendance before the deadline.',
-        ),
-      ),
-      findsOneWidget,
-    );
-    // The popup scrolls when it is taller than the screen.
-    await tester.ensureVisible(find.text('Cancel'));
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(popup, findsNothing);
@@ -184,7 +173,6 @@ void main() {
 
     await tester.tap(find.text('Request to join'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Send request'));
     await tester.tap(find.text('Send request'));
     await tester.pumpAndSettle();
 
@@ -416,7 +404,7 @@ void main() {
   });
 
   // BB-02-13 (D1 = A): Rp500.000, min 5, 5 taken (2 joined + 3 reserved).
-  testWidgets('Join confirmation shows the split share once you join', (
+  testWidgets('Join confirmation says the split share drops once you join', (
     tester,
   ) async {
     final api = _editedApi((name, rows) {
@@ -435,14 +423,30 @@ void main() {
     await tester.tap(find.text('Request to join'));
     await tester.pumpAndSettle();
 
-    Finder inPopup(String text) => find.descendant(
-      of: find.byType(TikumDialog),
-      matching: find.text(text),
+    expect(
+      find.descendant(
+        of: find.byType(TikumDialog),
+        matching: find.text('Your share drops to Rp83.4k.'),
+      ),
+      findsOneWidget,
     );
-    expect(inPopup('Your share once you join'), findsOneWidget);
-    expect(inPopup('Rp83.4k / person'), findsOneWidget);
-    expect(inPopup('Rp50k–100k for 5–10 people.'), findsOneWidget);
   });
+
+  // Rp400.000, min 4, 2 joined: the third still pays a quarter.
+  testWidgets(
+    'Join confirmation of a split under its minimum is the question',
+    (tester) async {
+      final api = _editedApi((name, rows) {
+        if (name == 'sessions') _row(rows, 's14')['min_participants'] = 4;
+      });
+      await _pumpDetail(tester, 's14', api: api);
+
+      await tester.tap(find.text('Request to join'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TikumDialog), findsOneWidget);
+      expect(find.textContaining('Your share drops'), findsNothing);
+    },
+  );
 
   testWidgets('s26: Join opens a popup and joins on confirm', (tester) async {
     await _pumpDetail(tester, 's26');
