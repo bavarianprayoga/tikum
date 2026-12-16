@@ -136,7 +136,7 @@ Partial update. Every field is optional.
 
 **Effects:** after commit, a replaced or removed avatar object is deleted from Storage.
 
-**Responses:** `200` [Me](objects.md#me). `409 USERNAME_TAKEN`, `400 INVALID_FILE_PATH`, `400 VALIDATION_FAILED`. `401 UNAUTHENTICATED` when a `DELETE /me` commits before the update locks the profile row; nothing is written.
+**Responses:** `200` [Me](objects.md#me). `409 USERNAME_TAKEN`, `400 INVALID_FILE_PATH`, `400 VALIDATION_FAILED`, `502 UPSTREAM_UNAVAILABLE` (the `photo_path` check in Storage). `401 UNAUTHENTICATED` when a `DELETE /me` commits before the update locks the profile row; nothing is written.
 
 `photo_path` must be exactly `{caller id}/{uuid}.{jpg|png|webp}`, the shape `POST /uploads` issues, and the object must exist in `avatars`. Both are checked before the transaction. The old object is removed only after the commit; a failed removal is logged and left to `storage-orphans`.
 

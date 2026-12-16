@@ -31,6 +31,10 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 - The app writes only through signed upload URLs issued by the API ([uploads.md](api/uploads.md)); the API itself writes only the cover copy of a reschedule ([§ Retention](#retention-and-cleanup)). The signed token authorises exactly one path, without a policy ([Supabase: storage access control](https://supabase.com/docs/guides/storage/security/access-control)).
 - The API uses `SUPABASE_SECRET_KEY` (server-only) for `createSignedUploadUrl`, `createSignedUrls`, `exists`, `copy` and `remove`, through [`@supabase/storage-js`](https://supabase.com/docs/reference/javascript/storage-from-upload) with the key in the `apikey` header ([Supabase: API keys](https://supabase.com/docs/guides/api/api-keys)). The adapter (`SupabaseObjectStorage`) implements the `ObjectStorage` port in `src/uploads/`.
 
+## Failures
+
+Each Storage call from the API gets 10 s: the client's `fetch` aborts with `AbortSignal.timeout` ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/timeout_static)), where Node's own waits up to 300 s. On a request path, a timeout or a network error answers `502 UPSTREAM_UNAVAILABLE` ([conventions.md § Error codes](api/conventions.md#error-codes)): the upload URL of `POST /uploads`, the existence checks of `PATCH /me`, `PATCH /sessions/{id}` and `POST /chats/{id}/messages`, the cover copy of `POST /sessions/{id}/reschedule`, and the signed chat media URLs of the message, media and edit responses. Any other error Storage answers (a 4xx or 5xx; `exists` reads a missing object as not found) stays `500 INTERNAL_ERROR`. Deletes after a commit log the failure and leave the object to `storage-orphans`, which throws so pg-boss retries the run ([§ Retention](#retention-and-cleanup)). The Auth admin client (`SupabaseAuthAdmin`) has the same 10 s limit.
+
 ## Upload flow
 
 1. `POST /v1/uploads` authorises the purpose and target, picks `{uuid}.{ext}`, and returns `{bucket, path, token, signed_url, expires_at}` (valid 2 hours).

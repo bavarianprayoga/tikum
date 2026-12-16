@@ -15,6 +15,19 @@ import type { Database } from './executor.js';
         const pool = new Pool({
           connectionString: config.get('DATABASE_URL', { infer: true }),
           max: 10,
+          // docs/backend/database.md § Connections: limits.
+          connectionTimeoutMillis: 5_000,
+          // Supavisor's session pooler drops startup parameters, so the
+          // `statement_timeout` client options and `options: '-c …'` would
+          // leave the server defaults; a `SET` on the session holds. The pool
+          // awaits `onConnect` before handing the client out, and when it
+          // rejects it ends the client and fails that checkout with the
+          // error, so it is never an unhandled rejection (node-postgres:
+          // Pool, `onConnect`).
+          onConnect: (client) =>
+            client.query(
+              "SET statement_timeout = '10s'; SET idle_in_transaction_session_timeout = '15s'",
+            ),
         });
         // An idle client that loses its connection emits 'error' on the pool;
         // without a listener that crashes the process (node-postgres: Pool events).
