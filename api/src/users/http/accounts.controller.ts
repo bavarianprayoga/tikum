@@ -16,7 +16,7 @@ const lookupResponseSchema = z.strictObject({
 
 /**
  * docs/backend/api/me.md § POST /accounts/lookup. Before sign-in, so no
- * token; `ThrottlerGuard` limits each client address (UsersModule).
+ * token; `ThrottlerGuard` limits each client address (AppModule).
  */
 @Public()
 @UseGuards(ThrottlerGuard)

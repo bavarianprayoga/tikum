@@ -61,4 +61,5 @@ docs: |
   | 400 | `VALIDATION_FAILED` | `q` shorter than 3 characters, `session_token` not a UUID, `lat` without `lng` or the reverse, a coordinate out of range |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `PROFILE_REQUIRED` | The caller has no profile yet |
+  | 429 | `TOO_MANY_REQUESTS` | More than 60 requests in a minute from this user |
   | 502 | `UPSTREAM_UNAVAILABLE` | Google failed, refused the key or timed out (3 s) |
