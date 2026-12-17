@@ -160,7 +160,12 @@ class TikumAvatar extends StatelessWidget {
     final profile = direction == HeroFlightDirection.push
         ? toHeroContext
         : fromHeroContext;
-    return FittedBox(child: (profile.widget as Hero).child);
+    // In the overlay there is no page around the initials: without a
+    // Material they get the yellow "no style" underline.
+    return Material(
+      type: MaterialType.transparency,
+      child: FittedBox(child: (profile.widget as Hero).child),
+    );
   }
 
   double get _fontSize {

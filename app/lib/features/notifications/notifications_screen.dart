@@ -407,7 +407,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               Column(
                 key: const ValueKey('needs-action-title'),
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                // Full width: the column around it centres what's narrower.
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 20),
                   Semantics(

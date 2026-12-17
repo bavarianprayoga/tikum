@@ -132,6 +132,9 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
         _PullRecognizer: GestureRecognizerFactoryWithHandlers<_PullRecognizer>(
           _PullRecognizer.new,
           (recognizer) => recognizer
+            // The phone's own touch slop, as the zoom's recognizer has:
+            // with the larger default the zoom wins every drag.
+            ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
             ..onUpdate = _pulled
             ..onEnd = ((details) => _letGo(details.velocity.pixelsPerSecond.dy))
             ..onCancel = _letGo,

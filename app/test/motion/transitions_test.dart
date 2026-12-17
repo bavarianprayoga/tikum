@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show GestureSettings;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -70,6 +71,18 @@ void main() {
       // Between the two sizes, on its way to the middle of the page.
       final flying = tester.getRect(find.byType(FittedBox).last);
       expect(flying.width, inExclusiveRange(from.width, 88));
+      final initials = tester.widget<RichText>(
+        find
+            .descendant(
+              of: find.byType(FittedBox).last,
+              matching: find.byType(RichText),
+            )
+            .first,
+      );
+      expect(
+        initials.text.style?.decoration ?? TextDecoration.none,
+        TextDecoration.none,
+      );
 
       // The photo, the name and the handle are there before the profile is.
       await tester.pump(const Duration(milliseconds: 600));
@@ -118,6 +131,12 @@ void main() {
   group('pull a photo away', () {
     Future<void> open(WidgetTester tester) async {
       await pumpTikumApp(tester);
+      // A phone's touch slop: 8 px, less than Flutter's default of 18.
+      tester.view.gestureSettings = const GestureSettings(
+        physicalTouchSlop: 24,
+        physicalDoubleTapSlop: 300,
+      );
+      await tester.pump();
       final router = _router(tester);
       unawaited(router.push('/chat/c-s1'));
       await tester.pumpAndSettle();
@@ -138,8 +157,9 @@ void main() {
       await open(tester);
       final at = tester.getCenter(photo);
       final finger = await tester.startGesture(at);
-      await finger.moveBy(const Offset(0, 20));
-      await finger.moveBy(const Offset(0, 50));
+      for (var i = 0; i < 18; i++) {
+        await finger.moveBy(const Offset(0, 4));
+      }
       await tester.pump();
       expect(tester.getCenter(photo).dy, greaterThan(at.dy + 40));
       expect(black(tester), lessThan(0.9));
@@ -157,8 +177,9 @@ void main() {
       testWidgets('a long pull $name closes it', (tester) async {
         await open(tester);
         final finger = await tester.startGesture(tester.getCenter(photo));
-        await finger.moveBy(by / 5);
-        await finger.moveBy(by);
+        for (var i = 0; i < 40; i++) {
+          await finger.moveBy(by / 32);
+        }
         await tester.pump();
         expect(find.byType(ChatScreen), findsOneWidget);
         await finger.up();

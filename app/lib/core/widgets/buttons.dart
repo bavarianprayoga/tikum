@@ -457,7 +457,7 @@ class _TikumHoldButtonState extends State<TikumHoldButton>
                     TikumColors.alert.withValues(alpha: 0.18),
                     context.colors.surface,
                   ),
-                  TikumColors.alert,
+                  context.colors.alertText,
                 ),
                 Positioned.fill(
                   child: ClipRect(
