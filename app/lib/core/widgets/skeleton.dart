@@ -805,38 +805,71 @@ class TikumProfileSkeleton extends StatelessWidget {
 }
 
 /// In place of someone's profile: the photo, the name, three counts and two
-/// buttons.
+/// buttons. [avatar], [name] and [handle] are shown when the list that
+/// opened the page had them.
 class TikumOtherProfileSkeleton extends StatelessWidget {
-  const TikumOtherProfileSkeleton({super.key});
+  const TikumOtherProfileSkeleton({
+    super.key,
+    this.avatar,
+    this.name,
+    this.handle,
+  });
+
+  /// 88 px, like the page's.
+  final Widget? avatar;
+  final String? name, handle;
 
   @override
   Widget build(BuildContext context) {
-    Widget third(double height, {double radius = 12}) => Expanded(
+    Widget part(double height, {double radius = 12}) => Expanded(
       child: TikumSkeletonBox(height: height, radius: radius),
     );
-    return _Loading(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 16,
-          children: [
-            const Column(
-              spacing: 4,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: [
+          Column(
+            spacing: 4,
+            children: [
+              avatar ?? const TikumShimmer(child: _Circle(88, onCard: false)),
+              const SizedBox(height: 6),
+              if (name case final name?)
+                Text(
+                  name,
+                  textAlign: TextAlign.center,
+                  style: TikumText.title20.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              else
+                const _Line(TikumText.title20, 156, onCard: false),
+              if (handle case final handle?)
+                Text(
+                  handle,
+                  textAlign: TextAlign.center,
+                  style: TikumText.body14.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
+                )
+              else
+                const _Line(TikumText.body14, 92, onCard: false),
+            ],
+          ),
+          _Loading(
+            child: Column(
+              spacing: 16,
               children: [
-                _Circle(88, onCard: false),
-                SizedBox(height: 6),
-                _Line(TikumText.title20, 156, onCard: false),
-                _Line(TikumText.body14, 92, onCard: false),
+                Row(spacing: 10, children: [part(64), part(64), part(64)]),
+                Row(
+                  spacing: 10,
+                  children: [part(44, radius: 22), part(44, radius: 22)],
+                ),
               ],
             ),
-            Row(spacing: 10, children: [third(64), third(64), third(64)]),
-            Row(
-              spacing: 10,
-              children: [third(44, radius: 22), third(44, radius: 22)],
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -19,6 +19,9 @@ abstract final class TikumMotion {
   /// The one signature moment of a flow.
   static const signature = Duration(milliseconds: 450);
 
+  /// A new ticket feeding out like a printed one, once, after Create.
+  static const printOut = Duration(milliseconds: 770);
+
   /// How long a button shows its check before the screen moves on.
   static const doneHold = Duration(milliseconds: 200);
 

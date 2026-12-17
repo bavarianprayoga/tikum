@@ -114,11 +114,17 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
       for (final f in shown)
         TappableRow(
           key: ValueKey('user-friend-${f.id}'),
-          onTap: () => openUserProfile(context, f.id),
+          onTap: () => openUserProfile(
+            context,
+            f.id,
+            user: f.user,
+            heroTag: avatarHeroTag(widget.userId, f.id),
+          ),
           child: TikumUserRow(
             initials: f.user.initials,
             avatarColor: avatarColorFor(f.id),
             photoUrl: f.user.photoUrl,
+            avatarHero: avatarHeroTag(widget.userId, f.id),
             name: f.user.name,
             subtitle: _subtitle(f, meId),
             trailing: TikumIcon(

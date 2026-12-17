@@ -268,11 +268,17 @@ class _PersonRowState extends ConsumerState<PersonRow> {
       onPressed = () => _onButton(pending);
     }
     return TappableRow(
-      onTap: () => openUserProfile(context, e.id),
+      onTap: () => openUserProfile(
+        context,
+        e.id,
+        user: e.user,
+        heroTag: avatarHeroTag('people', e.id),
+      ),
       child: TikumUserRow(
         initials: e.user.initials,
         avatarColor: avatarColorFor(e.id),
         photoUrl: e.user.photoUrl,
+        avatarHero: avatarHeroTag('people', e.id),
         name: e.user.name,
         subtitle: e.subtitle,
         trailing: AnimatedSwitcher(

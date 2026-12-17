@@ -48,6 +48,7 @@ import 'core/router.dart';
 import 'core/theme.dart';
 import 'core/widgets/feedback.dart' show showTikumBanner;
 import 'core/widgets/icon.dart' show TikumIcons;
+import 'core/widgets/theme_spread.dart';
 import 'features/auth/auth_gateway.dart';
 import 'features/auth/auth_state.dart';
 import 'firebase_options.dart';
@@ -366,19 +367,25 @@ class _TikumAppState extends ConsumerState<TikumApp> {
   @override
   Widget build(BuildContext context) {
     final accent = ref.watch(accentProvider);
-    return MaterialApp.router(
-      title: 'Tikum',
-      theme: tikumTheme(Brightness.light, accent),
-      darkTheme: tikumTheme(Brightness.dark, accent),
-      themeMode: themeModeFor(ref.watch(themeProvider)),
-      routerConfig: _router,
-      debugShowCheckedModeBanner: false,
-      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-        // No AppBar sets the status bar icons, so they follow the theme here.
-        value: Theme.of(context).brightness == Brightness.dark
-            ? SystemUiOverlayStyle.light
-            : SystemUiOverlayStyle.dark,
-        child: TikumTextScale(child: child ?? const SizedBox.shrink()),
+    return TikumThemeSpread(
+      builder: (context, spreading) => MaterialApp.router(
+        title: 'Tikum',
+        // A spreading circle shows the new theme whole; otherwise it fades.
+        themeAnimationDuration: spreading
+            ? Duration.zero
+            : kThemeAnimationDuration,
+        theme: tikumTheme(Brightness.light, accent),
+        darkTheme: tikumTheme(Brightness.dark, accent),
+        themeMode: themeModeFor(ref.watch(themeProvider)),
+        routerConfig: _router,
+        debugShowCheckedModeBanner: false,
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          // No AppBar sets the status bar icons, so they follow the theme here.
+          value: Theme.of(context).brightness == Brightness.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
+          child: TikumTextScale(child: child ?? const SizedBox.shrink()),
+        ),
       ),
     );
   }

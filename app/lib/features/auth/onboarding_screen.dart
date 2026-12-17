@@ -753,7 +753,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     theme: value,
                     label: label,
                     selected: theme == value,
-                    onTap: () => ref.read(themeProvider.notifier).set(value),
+                    onTap: () => spreadTheme(context, ref, value),
                   ),
                 ),
               ],

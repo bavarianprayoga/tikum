@@ -99,22 +99,26 @@ class _TikumHandoffState extends State<TikumHandoff>
             right: 0,
             child: IgnorePointer(
               child: ExcludeSemantics(
-                child: widget.solid
-                    ? FadeTransition(
-                        opacity: _turn.drive(
-                          Tween(
-                            begin: 1.0,
-                            end: 0.0,
-                          ).chain(CurveTween(curve: const Interval(0.6, 1))),
+                // The content may have the same Hero (a profile's photo).
+                child: HeroMode(
+                  enabled: false,
+                  child: widget.solid
+                      ? FadeTransition(
+                          opacity: _turn.drive(
+                            Tween(
+                              begin: 1.0,
+                              end: 0.0,
+                            ).chain(CurveTween(curve: const Interval(0.6, 1))),
+                          ),
+                          child: skeleton,
+                        )
+                      : _Sweep(
+                          progress: _turn,
+                          leaving: true,
+                          even: reduced,
+                          child: skeleton,
                         ),
-                        child: skeleton,
-                      )
-                    : _Sweep(
-                        progress: _turn,
-                        leaving: true,
-                        even: reduced,
-                        child: skeleton,
-                      ),
+                ),
               ),
             ),
           ),

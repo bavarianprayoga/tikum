@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
-import 'image.dart';
 import 'labels.dart';
 import 'menu.dart';
 
@@ -263,29 +262,14 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  Widget _avatar(BuildContext context) {
-    final initialsCircle = Container(
-      width: 32,
-      height: 32,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: context.colors.surfaceMuted,
-        shape: BoxShape.circle,
-      ),
-      child: Text(initials, maxLines: 1, style: TikumText.body13SemiBold),
-    );
-    final url = photoUrl;
-    if (url == null) return initialsCircle;
-    return ClipOval(
-      child: tikumImage(
-        url,
-        width: 32,
-        height: 32,
-        fit: BoxFit.cover,
-        errorBuilder: (context, _, _) => initialsCircle,
-      ),
-    );
-  }
+  /// Grows into the photo of my profile ([myAvatarHero]).
+  Widget _avatar(BuildContext context) => TikumAvatar(
+    initials,
+    size: 32,
+    isSelf: true,
+    photoUrl: photoUrl,
+    heroTag: onProfile == null ? null : myAvatarHero,
+  );
 
   /// The back chevron. Stays mounted so it can grow in and fold away; while
   /// hidden it takes no width, no taps and is not read.

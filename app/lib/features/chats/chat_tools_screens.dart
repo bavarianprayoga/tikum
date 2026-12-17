@@ -411,22 +411,27 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
       ref.read(chatActionsProvider).media(widget.chatId, cursor: cursor);
 
   /// The viewer pages through one message's attachments: [item]'s place
-  /// among them, from the chat's loaded messages (0 when it isn't there).
+  /// among them, from the chat's loaded [messages]; -1 when it isn't there.
+  int _indexOf(ChatMediaItem item, List<ChatMessage>? messages) =>
+      messages
+          ?.where((m) => m.id == item.messageId)
+          .firstOrNull
+          ?.attachments
+          .indexWhere((a) => a.id == item.attachment.id) ??
+      -1;
+
   void _open(ChatMediaItem item) {
-    final message = ref
-        .read(chatMessagesProvider(widget.chatId))
-        .value
-        ?.where((m) => m.id == item.messageId)
-        .firstOrNull;
-    final index =
-        message?.attachments.indexWhere((a) => a.id == item.attachment.id) ??
-        -1;
+    final index = _indexOf(
+      item,
+      ref.read(chatMessagesProvider(widget.chatId)).value,
+    );
     context.push(
       '/chat/${widget.chatId}/media/${item.messageId}/${index < 0 ? 0 : index}',
     );
   }
 
-  Widget _tile(ChatMediaItem item) {
+  Widget _tile(ChatMediaItem item, List<ChatMessage>? messages) {
+    final index = _indexOf(item, messages);
     final a = item.attachment;
     final seconds = a.durationSeconds;
     final duration = a.isVideo && seconds != null
@@ -449,6 +454,9 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
           width: double.infinity,
           height: double.infinity,
           radius: 4,
+          heroTag: a.isVideo || index < 0
+              ? null
+              : chatMediaHeroTag(item.messageId, index),
         ),
       ),
     );
@@ -456,6 +464,8 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
 
   @override
   Widget build(BuildContext context) {
+    final messages = ref.watch(chatMessagesProvider(widget.chatId)).value;
+    final route = ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
     final Widget body;
     if (error != null && items.isEmpty) {
       body = errorState();
@@ -480,7 +490,7 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
                   crossAxisSpacing: 4,
                 ),
                 itemCount: items.length,
-                itemBuilder: (context, i) => _tile(items[i]),
+                itemBuilder: (context, i) => _tile(items[i], messages),
               ),
             ),
             if (error != null) SliverToBoxAdapter(child: footer()),
@@ -490,7 +500,14 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
     }
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Media'),
-      body: body,
+      // The photos fly into the viewer, not to or from the chat under this
+      // page, whose bubbles have the same tags.
+      body: AnimatedBuilder(
+        animation: route,
+        child: body,
+        builder: (context, child) =>
+            HeroMode(enabled: route.status.isCompleted, child: child!),
+      ),
     );
   }
 }

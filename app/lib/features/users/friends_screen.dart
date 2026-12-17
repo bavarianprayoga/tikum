@@ -163,11 +163,17 @@ List<Widget> friendsListChildren(
           for (final r in requests)
             TappableRow(
               key: ValueKey('friend-request-${r.id}'),
-              onTap: () => openUserProfile(context, r.user.id),
+              onTap: () => openUserProfile(
+                context,
+                r.user.id,
+                user: r.user,
+                heroTag: avatarHeroTag('requests', r.user.id),
+              ),
               child: TikumUserRow(
                 initials: r.user.initials,
                 avatarColor: avatarColorFor(r.user.id),
                 photoUrl: r.user.photoUrl,
+                avatarHero: avatarHeroTag('requests', r.user.id),
                 name: r.user.name,
                 subtitle: '@${r.user.username}',
                 trailing: TikumAnswerButtons(
@@ -186,11 +192,17 @@ List<Widget> friendsListChildren(
       for (final r in sent)
         TappableRow(
           key: ValueKey('sent-request-${r.id}'),
-          onTap: () => openUserProfile(context, r.user.id),
+          onTap: () => openUserProfile(
+            context,
+            r.user.id,
+            user: r.user,
+            heroTag: avatarHeroTag('sent', r.user.id),
+          ),
           child: TikumUserRow(
             initials: r.user.initials,
             avatarColor: avatarColorFor(r.user.id),
             photoUrl: r.user.photoUrl,
+            avatarHero: avatarHeroTag('sent', r.user.id),
             name: r.user.name,
             subtitle: '@${r.user.username} · ${sentAgoLabel(r.createdAt)}',
             trailing: RowButton(
@@ -213,11 +225,17 @@ List<Widget> friendsListChildren(
     final user = f.user;
     return TappableRow(
       key: ValueKey('friend-${user.id}'),
-      onTap: () => openUserProfile(context, user.id),
+      onTap: () => openUserProfile(
+        context,
+        user.id,
+        user: user,
+        heroTag: avatarHeroTag('friends', user.id),
+      ),
       child: TikumUserRow(
         initials: user.initials,
         avatarColor: avatarColorFor(user.id),
         photoUrl: user.photoUrl,
+        avatarHero: avatarHeroTag('friends', user.id),
         name: user.name,
         subtitle: f.nextSessionLabel,
         trailing: TikumIconButton(

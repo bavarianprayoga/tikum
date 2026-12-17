@@ -1,6 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../providers.dart' show themeProvider;
 import '../theme.dart';
+import 'theme_spread.dart';
 
 /// A theme (`dark`, `light` or `system`) as a small screen in its colours;
 /// `system` is half dark, half light. Fills its parent; [small] fits it to
@@ -86,3 +89,17 @@ class TikumAccentSwatch extends StatelessWidget {
     );
   }
 }
+
+/// Sets the app's theme to [theme] (`dark`, `light` or `system`). When that
+/// turns the app dark or light, the new look spreads from the option that
+/// was just tapped ([TikumThemeSpread]).
+Future<void> spreadTheme(BuildContext context, WidgetRef ref, String theme) =>
+    TikumThemeSpread.run(
+      context,
+      to: switch (theme) {
+        'light' => Brightness.light,
+        'system' => MediaQuery.platformBrightnessOf(context),
+        _ => Brightness.dark,
+      },
+      change: () => ref.read(themeProvider.notifier).set(theme),
+    );

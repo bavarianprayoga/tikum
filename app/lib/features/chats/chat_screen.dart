@@ -40,6 +40,7 @@ import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart' show TikumUserRow;
 import '../participants/participant_avatars.dart';
 import '../users/report_sheet.dart';
+import '../users/user_widgets.dart' show avatarHeroTag, openUserProfile;
 import 'chat_navigation.dart';
 import 'forward_screen.dart';
 import 'share_location_screen.dart';
@@ -2140,7 +2141,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         TikumMenuItem(
           icon: TikumIcons.user,
           label: 'View profile',
-          value: () => context.push('/user/${other.id}'),
+          value: () => _openOther(other),
         ),
       TikumMenuItem(
         icon: _isMuted(room) ? TikumIcons.bell : TikumIcons.bellOff,
@@ -2168,6 +2169,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ];
   }
 
+  /// The other person's profile; the header's avatar grows into it.
+  void _openOther(ProfileSummary other) => openUserProfile(
+    context,
+    other.id,
+    user: other,
+    heroTag: avatarHeroTag('chat', other.id),
+  );
+
   /// The header's avatar and title: the other person's profile in a
   /// direct chat, the session's page in a session chat, the members in a
   /// group (also under ⋯ → View members).
@@ -2175,7 +2184,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final other = room.otherUser;
     final sessionId = room.sessionId;
     if (room.isDirect) {
-      if (other != null) context.push('/user/${other.id}');
+      if (other != null) _openOther(other);
     } else if (room.isSession && sessionId != null) {
       context.push('/session/$sessionId');
     } else {
@@ -2215,6 +2224,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       size: 36,
       color: other == null ? null : avatarColorFor(other.id),
       photoUrl: other?.photoUrl,
+      heroTag: other == null ? null : avatarHeroTag('chat', other.id),
     );
   }
 

@@ -38,6 +38,7 @@ import '../features/users/settings_screen.dart';
 import '../features/users/terms_screen.dart';
 import '../features/users/user_friends_screen.dart';
 import '../features/users/user_sessions_screen.dart';
+import '../features/users/user_widgets.dart' show ProfileRouteExtra;
 import 'dev_components_screen.dart';
 import 'dev_frames_screen.dart';
 import 'format.dart' show greeting;
@@ -311,6 +312,10 @@ GoRouter createRouter({
         builder: (context, state) => OtherProfileScreen(
           key: ValueKey('user-${state.pathParameters['id']}'),
           userId: state.pathParameters['id']!,
+          from: switch (state.extra) {
+            final ProfileRouteExtra extra => extra,
+            _ => null,
+          },
         ),
       ),
       GoRoute(

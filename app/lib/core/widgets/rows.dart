@@ -280,10 +280,14 @@ class TikumUserRow extends StatelessWidget {
     this.avatarColor,
     this.avatarIsSelf = false,
     this.photoUrl,
+    this.avatarHero,
     required this.name,
     this.subtitle,
     this.trailing,
   });
+
+  /// [TikumAvatar.heroTag] of a row that opens the person's profile.
+  final Object? avatarHero;
 
   final String initials;
   final Color? avatarColor;
@@ -313,6 +317,7 @@ class TikumUserRow extends StatelessWidget {
               color: avatarColor,
               isSelf: avatarIsSelf,
               photoUrl: photoUrl,
+              heroTag: avatarHero,
             ),
           ),
           const SizedBox(width: 12),

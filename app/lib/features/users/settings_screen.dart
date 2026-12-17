@@ -178,7 +178,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       preview: (theme) => _ThemeThumbnail(theme),
     );
     if (picked == null || picked == current || !mounted) return;
-    await ref.read(themeProvider.notifier).set(picked);
+    await spreadTheme(context, ref, picked);
   }
 
   /// Kept on the device ([accentProvider]), not on the account.

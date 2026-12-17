@@ -121,6 +121,9 @@ class TikumBadge extends StatelessWidget {
   }
 }
 
+/// [TikumAvatar.heroTag] of my own avatar, on Home and on my profile.
+const Object myAvatarHero = 'avatar/me';
+
 /// size must be one of 28, 36, 44, 72, 88. isSelf = Surface muted fill + Ink text.
 /// With [photoUrl] the photo fills the circle; the initials show without
 /// one, or when it fails to load.
@@ -132,6 +135,7 @@ class TikumAvatar extends StatelessWidget {
     this.color,
     this.isSelf = false,
     this.photoUrl,
+    this.heroTag,
   });
 
   final String initials;
@@ -139,6 +143,25 @@ class TikumAvatar extends StatelessWidget {
   final Color? color;
   final bool isSelf;
   final String? photoUrl;
+
+  /// Set when the avatar flies between a list and the profile it opens:
+  /// the same tag on both, once per screen. Null, or reduced motion: no
+  /// flight.
+  final Object? heroTag;
+
+  /// Draws the profile's avatar on the way, at whatever size the flight has.
+  static Widget _shuttle(
+    BuildContext flightContext,
+    Animation<double> animation,
+    HeroFlightDirection direction,
+    BuildContext fromHeroContext,
+    BuildContext toHeroContext,
+  ) {
+    final profile = direction == HeroFlightDirection.push
+        ? toHeroContext
+        : fromHeroContext;
+    return FittedBox(child: (profile.widget as Hero).child);
+  }
 
   double get _fontSize {
     switch (size.round()) {
@@ -158,6 +181,16 @@ class TikumAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tag = heroTag;
+    if (tag == null || TikumMotion.reduced(context)) return _face(context);
+    return Hero(
+      tag: tag,
+      flightShuttleBuilder: _shuttle,
+      child: _face(context),
+    );
+  }
+
+  Widget _face(BuildContext context) {
     final url = photoUrl;
     if (url == null) return _initials(context);
     return ClipOval(

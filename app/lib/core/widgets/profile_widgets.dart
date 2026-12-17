@@ -1151,6 +1151,7 @@ class TikumProfilePass extends StatelessWidget {
                       size: 72,
                       isSelf: true,
                       photoUrl: photoUrl,
+                      heroTag: myAvatarHero,
                     ),
                     const SizedBox(width: 14),
                     Expanded(

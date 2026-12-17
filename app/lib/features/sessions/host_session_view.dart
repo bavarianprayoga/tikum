@@ -26,7 +26,7 @@ import 'host_pickers.dart';
 import 'location_screens.dart' show sessionLocationRow;
 
 /// Wraps the ticket while it rises in after publishing.
-const _riseKey = ValueKey('host-ticket-rise');
+const _printKey = ValueKey('host-ticket-print');
 
 /// Opens the share sheet with the session's invite link: the options sheet's
 /// "Share link" and the toast after publishing. Friend-only sessions have no
@@ -48,7 +48,7 @@ Future<void> shareSessionInvite(BuildContext context, Session s) async {
 /// under minimum after the deadline, 9u ongoing, 9w ended). Shown by
 /// SessionDetailScreen when the current user hosts the session.
 ///
-/// Opened from Create as `/session/<id>?created=1`, the ticket rises in
+/// Opened from Create as `/session/<id>?created=1`, the ticket prints out
 /// once and a toast offers the next step: Share, or Invite friends for a
 /// friend-only session. Other visits (no flag) show it as it is.
 class HostSessionView extends ConsumerStatefulWidget {
@@ -102,21 +102,38 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     );
   }
 
-  /// After publishing, [ticket] rises 24 px and fades in once (signature,
-  /// enter). Reduced motion: a short fade without the rise.
-  Widget _rise(Widget ticket) {
+  /// After publishing, [ticket] feeds out from under the header once, like a
+  /// printed ticket: its bottom edge leads, and what's under it on the page
+  /// slides down with the paper. Reduced motion: a short fade.
+  Widget _print(Widget ticket) {
     if (_created != true) return ticket;
-    final reduced = TikumMotion.reduced(context);
+    if (TikumMotion.reduced(context)) {
+      return TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: TikumMotion.fadeOf(context, TikumMotion.printOut),
+        builder: (context, t, child) =>
+            Opacity(key: _printKey, opacity: t, child: child),
+        child: ticket,
+      );
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: TikumMotion.fadeOf(context, TikumMotion.signature),
-      curve: TikumMotion.enter,
-      builder: (context, t, child) => Opacity(
-        key: _riseKey,
-        opacity: t.clamp(0.0, 1.0),
-        child: Transform.translate(
-          offset: Offset(0, reduced ? 0 : 24 * (1 - t)),
-          child: child,
+      duration: TikumMotion.printOut,
+      // The page arrives first, then the paper starts, quick and even.
+      curve: const Interval(0.16, 1, curve: Cubic(0.3, 0.1, 0.15, 1)),
+      builder: (context, t, child) => CustomPaint(
+        foregroundPainter: _SlotPainter(
+          // Gone once the ticket is out.
+          opacity: ((1 - t) / 0.15).clamp(0.0, 1.0),
+          edge: context.colors.borderStrong,
+        ),
+        child: ClipRect(
+          child: Align(
+            key: _printKey,
+            alignment: Alignment.bottomCenter,
+            heightFactor: t,
+            child: child,
+          ),
         ),
       ),
       child: ticket,
@@ -145,7 +162,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
           spacing: 14,
           children: [
             ..._notices(context, s, replacement),
-            _rise(_ticket(s)),
+            _print(_ticket(s)),
             TikumFeeSummary(
               label: feeSummaryLabel(s),
               amount: feeSummaryAmount(s),
@@ -659,4 +676,37 @@ class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
       ),
     );
   }
+}
+
+/// The slot the ticket comes out of: a dark bar across the top edge.
+class _SlotPainter extends CustomPainter {
+  const _SlotPainter({required this.opacity, required this.edge});
+
+  final double opacity;
+  final Color edge;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (opacity == 0) return;
+    final slot = RRect.fromLTRBR(
+      -6,
+      -3,
+      size.width + 6,
+      2,
+      const Radius.circular(3),
+    );
+    canvas
+      ..drawRRect(
+        slot.shift(const Offset(0, 1)),
+        Paint()..color = edge.withValues(alpha: opacity),
+      )
+      ..drawRRect(
+        slot,
+        Paint()..color = const Color(0xFF000000).withValues(alpha: opacity),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_SlotPainter oldDelegate) =>
+      oldDelegate.opacity != opacity || oldDelegate.edge != edge;
 }

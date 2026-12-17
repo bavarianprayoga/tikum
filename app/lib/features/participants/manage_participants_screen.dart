@@ -18,7 +18,8 @@ import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/skeleton.dart';
 import '../chats/chat_navigation.dart';
-import '../users/user_widgets.dart' show TappableRow, openUserProfile;
+import '../users/user_widgets.dart'
+    show avatarHeroTag, TappableRow, openUserProfile;
 import 'participant_avatars.dart';
 
 /// Participants of a session (Figma 11a, 11a full, 11d approve, 11e reject;
@@ -164,10 +165,18 @@ class _ParticipantsBody extends ConsumerWidget {
               for (final j in p.joined)
                 TappableRow(
                   key: ValueKey('joined-${j.id}'),
-                  onTap: isMe(j) ? null : () => openUserProfile(context, j.id),
+                  onTap: isMe(j)
+                      ? null
+                      : () => openUserProfile(
+                          context,
+                          j.id,
+                          user: j.user,
+                          heroTag: avatarHeroTag('joined', j.id),
+                        ),
                   child: TikumUserRow(
                     initials: j.user.initials,
                     photoUrl: j.user.photoUrl,
+                    avatarHero: isMe(j) ? null : avatarHeroTag('joined', j.id),
                     avatarColor: isMe(j)
                         ? selfAvatarColor
                         : avatarColorFor(j.id),
@@ -303,11 +312,17 @@ class _RequestRowState extends State<_RequestRow> {
       );
     }
     return TappableRow(
-      onTap: () => openUserProfile(context, r.id),
+      onTap: () => openUserProfile(
+        context,
+        r.id,
+        user: r.user,
+        heroTag: avatarHeroTag('requests', r.id),
+      ),
       child: TikumUserRow(
         initials: r.user.initials,
         avatarColor: avatarColorFor(r.id),
         photoUrl: r.user.photoUrl,
+        avatarHero: avatarHeroTag('requests', r.id),
         name: r.user.name,
         subtitle: r.subtitle,
         trailing: AnimatedSwitcher(

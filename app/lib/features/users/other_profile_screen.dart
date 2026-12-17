@@ -25,13 +25,55 @@ import 'user_widgets.dart';
 /// (Friends / Add friend / Requested / Accept), Message, interests, the
 /// sessions they host next, and Report / Block. My own id shows
 /// [ProfileScreen].
-class OtherProfileScreen extends ConsumerWidget {
-  const OtherProfileScreen({super.key, required this.userId});
+class OtherProfileScreen extends ConsumerStatefulWidget {
+  const OtherProfileScreen({super.key, required this.userId, this.from});
 
   final String userId;
 
+  /// The person as the list that opened the page showed them: their avatar
+  /// grows into this page's photo.
+  final ProfileRouteExtra? from;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OtherProfileScreen> createState() => _OtherProfileScreenState();
+}
+
+class _OtherProfileScreenState extends ConsumerState<OtherProfileScreen> {
+  /// The page opened before the profile was loaded, so the avatar flies to
+  /// the skeleton's photo.
+  late final bool _opensOnSkeleton =
+      widget.from != null &&
+      ref.read(userProfileProvider(widget.userId)).value == null;
+
+  /// The route's animation, until the page has arrived.
+  Animation<double>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_opensOnSkeleton || _route != null) return;
+    _route = ModalRoute.of(context)?.animation;
+    _route?.addStatusListener(_onRoute);
+  }
+
+  void _onRoute(AnimationStatus status) {
+    if (status == AnimationStatus.completed && mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _route?.removeStatusListener(_onRoute);
+    super.dispose();
+  }
+
+  /// The photo the avatar flies to stays until it has landed: a profile that
+  /// loads faster than that waits for it.
+  bool get _landed =>
+      !_opensOnSkeleton || _route?.status != AnimationStatus.forward;
+
+  @override
+  Widget build(BuildContext context) {
+    final userId = widget.userId;
     final meId = ref.watch(meProvider).value?.id;
     if (meId != null && meId == userId) return const ProfileScreen();
 
@@ -39,10 +81,11 @@ class OtherProfileScreen extends ConsumerWidget {
     final profile = async.value;
     if (profile != null && profile.id == meId) return const ProfileScreen();
 
+    final from = widget.from;
     final Widget? body;
-    if (profile != null) {
-      body = _ProfileBody(profile: profile);
-    } else if (async.hasError) {
+    if (profile != null && _landed) {
+      body = _ProfileBody(profile: profile, heroTag: from?.heroTag);
+    } else if (profile == null && async.hasError) {
       body = const SingleChildScrollView(
         child: TikumEmptyState(
           icon: TikumIcons.alert,
@@ -56,7 +99,19 @@ class OtherProfileScreen extends ConsumerWidget {
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Profile'),
       body: TikumHandoff(
-        skeleton: const TikumOtherProfileSkeleton(),
+        skeleton: TikumOtherProfileSkeleton(
+          avatar: from == null
+              ? null
+              : TikumAvatar(
+                  from.user.initials,
+                  size: 88,
+                  color: avatarColorFor(userId),
+                  photoUrl: from.user.photoUrl,
+                  heroTag: from.heroTag,
+                ),
+          name: from?.user.name,
+          handle: from == null ? null : '@${from.user.username}',
+        ),
         child: body,
       ),
     );
@@ -64,9 +119,12 @@ class OtherProfileScreen extends ConsumerWidget {
 }
 
 class _ProfileBody extends ConsumerWidget {
-  const _ProfileBody({required this.profile});
+  const _ProfileBody({required this.profile, this.heroTag});
 
   final UserProfile profile;
+
+  /// [TikumAvatar.heroTag] of the photo.
+  final Object? heroTag;
 
   // ------------------------------------------------------------ safety
 
@@ -115,6 +173,7 @@ class _ProfileBody extends ConsumerWidget {
                 size: 88,
                 color: avatarColorFor(p.id),
                 photoUrl: p.user.photoUrl,
+                heroTag: heroTag,
               ),
               const SizedBox(height: 6),
               Text(
