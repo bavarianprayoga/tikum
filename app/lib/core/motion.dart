@@ -19,6 +19,12 @@ abstract final class TikumMotion {
   /// The one signature moment of a flow.
   static const signature = Duration(milliseconds: 450);
 
+  /// How long a button shows its check before the screen moves on.
+  static const doneHold = Duration(milliseconds: 200);
+
+  /// How long a destructive button has to be held.
+  static const hold = Duration(milliseconds: 1200);
+
   /// An icon shaking for something unread.
   static const shake = Duration(milliseconds: 700);
 

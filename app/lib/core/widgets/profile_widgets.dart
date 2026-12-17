@@ -804,13 +804,17 @@ class TikumSettingsRow extends StatelessWidget {
           if (value != null) ...[
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 160),
-              child: Text(
-                value!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
-                style: TikumText.body13.copyWith(
-                  color: context.colors.inkMuted,
+              child: TikumValueSwitcher(
+                value: value,
+                alignment: AlignmentDirectional.centerEnd,
+                child: Text(
+                  value!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TikumText.body13.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
                 ),
               ),
             ),
@@ -897,7 +901,8 @@ class TikumSettingsRow extends StatelessWidget {
       hint: description,
       onTap: tap,
       excludeSemantics: true,
-      child: row,
+      // A value that was just changed rolls in and lights the row up.
+      child: TikumRowFlash(value: value, child: row),
     );
   }
 }

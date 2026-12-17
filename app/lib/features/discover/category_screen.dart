@@ -107,12 +107,12 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             // GET /sessions takes q up to 100 characters (sessions.md).
             maxLength: 100,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 12 - FilterBar.touchRoom),
           FilterBar(
             query: _query.copyWith(categoryId: categoryId),
             onChanged: (query) => setState(() => _query = query),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 12 - FilterBar.touchRoom),
           KeepPreviousResults(
             queryKey: _query.copyWith(categoryId: categoryId),
             result: result,

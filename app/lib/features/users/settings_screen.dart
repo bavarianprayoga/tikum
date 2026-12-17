@@ -61,13 +61,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   /// the PUT.
   final Map<String, bool> _pending = {};
 
+  /// Labels of the values picked here, by row, shown while they save. A
+  /// refusal takes the label out again, so the row rolls back.
+  final Map<String, String> _picked = {};
+
   SettingsActions get _actions => ref.read(settingsActionsProvider);
 
-  Future<void> _run(Future<Object?> Function() action) async {
+  /// Shows [label] on [row] at once and saves it with [action].
+  Future<void> _save(
+    String row,
+    String label,
+    Future<Object?> Function() action,
+  ) async {
+    setState(() => _picked[row] = label);
     try {
       await action();
     } on TikumApiException catch (e) {
       if (mounted) showTikumToast(context, e.message);
+    }
+    // A later pick on the same row owns it now.
+    if (mounted && _picked[row] == label) {
+      setState(() => _picked.remove(row));
     }
   }
 
@@ -169,7 +183,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final area = await context.push<Area>('/settings/home-area');
     final picked = area?.districtCode;
     if (picked == null || picked == me.homeDistrict?.code || !mounted) return;
-    await _run(() => _actions.updateProfile(homeDistrictCode: picked));
+    await _save(
+      'home',
+      area!.nameWithCity,
+      () => _actions.updateProfile(homeDistrictCode: picked),
+    );
   }
 
   /// Kept on the device ([textSizeProvider]), not on the account.
@@ -238,7 +256,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       current: me.messagePermission,
     );
     if (picked == null || picked == me.messagePermission || !mounted) return;
-    await _run(() => _actions.updateProfile(messagePermission: picked));
+    await _save(
+      'message',
+      _messagePermissionLabel(picked),
+      () => _actions.updateProfile(messagePermission: picked),
+    );
   }
 
   Future<void> _pickFriendsVisibility(Me me) async {
@@ -253,7 +275,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       current: me.friendsVisibility,
     );
     if (picked == null || picked == me.friendsVisibility || !mounted) return;
-    await _run(() => _actions.updateProfile(friendsVisibility: picked));
+    await _save(
+      'friends',
+      _friendsVisibilityLabel(picked),
+      () => _actions.updateProfile(friendsVisibility: picked),
+    );
   }
 
   /// Who sees my online / last seen in a direct chat's header (me.md §
@@ -270,7 +296,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       current: me.lastSeenVisibility,
     );
     if (picked == null || picked == me.lastSeenVisibility || !mounted) return;
-    await _run(() => _actions.updateProfile(lastSeenVisibility: picked));
+    await _save(
+      'last-seen',
+      _lastSeenVisibilityLabel(picked),
+      () => _actions.updateProfile(lastSeenVisibility: picked),
+    );
   }
 
   // ------------------------------------------------------------ account
@@ -306,6 +336,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             "This can't be undone.",
         cancelLabel: 'Keep',
         confirmLabel: 'Delete account',
+        // It can't be undone, so one tap isn't enough.
+        holdLabel: 'Hold to delete',
         onConfirm: () async {
           Navigator.of(dialogContext).pop();
           try {
@@ -369,7 +401,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   icon: TikumIcons.pin,
                   label: 'Home area',
                   description: 'For distance when location is off',
-                  value: me.homeDistrict?.nameWithCity,
+                  value: _picked['home'] ?? me.homeDistrict?.nameWithCity,
                   onTap: () => _pickHomeArea(me),
                 ),
               ],
@@ -431,20 +463,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 TikumSettingsRow(
                   icon: TikumIcons.chat,
                   label: 'Who can message me',
-                  value: _messagePermissionLabel(me.messagePermission),
+                  value:
+                      _picked['message'] ??
+                      _messagePermissionLabel(me.messagePermission),
                   onTap: () => _pickMessagePermission(me),
                 ),
                 TikumSettingsRow(
                   icon: TikumIcons.users,
                   label: 'Who can see my friends',
-                  value: _friendsVisibilityLabel(me.friendsVisibility),
+                  value:
+                      _picked['friends'] ??
+                      _friendsVisibilityLabel(me.friendsVisibility),
                   onTap: () => _pickFriendsVisibility(me),
                 ),
                 TikumSettingsRow(
                   icon: TikumIcons.clock,
                   label: 'Who can see my last seen',
                   description: _lastSeenNote,
-                  value: _lastSeenVisibilityLabel(me.lastSeenVisibility),
+                  value:
+                      _picked['last-seen'] ??
+                      _lastSeenVisibilityLabel(me.lastSeenVisibility),
                   onTap: () => _pickLastSeenVisibility(me),
                 ),
                 TikumSettingsRow(

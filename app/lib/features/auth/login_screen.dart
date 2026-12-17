@@ -142,7 +142,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         .read(authProvider.notifier)
         .signIn(_address, _password.text);
     // On success the router redirects to Home (or the link that was opened).
-    if (mounted) setState(() => _passwordError = error);
+    if (!mounted) return;
+    setState(() {
+      _passwordError = error;
+      submitted = error == null;
+    });
   }, onError: _showError);
 
   Future<void> _signUp() => submit(() async {
@@ -167,26 +171,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final error = await ref
         .read(authProvider.notifier)
         .verifySignUpCode(_address, _code.text, _newPassword.text);
-    if (mounted) setState(() => _codeError = error);
-  }, onError: _showError);
-
-  Future<void> _resend() => submit(() async {
-    final error = await ref
-        .read(authProvider.notifier)
-        .resendSignUpCode(_address);
     if (!mounted) return;
-    if (error != null) {
-      _showError(error);
-    } else {
-      showTikumToast(context, codeResentMessage);
-      _startResendWait();
-    }
+    setState(() {
+      _codeError = error;
+      submitted = error == null;
+    });
   }, onError: _showError);
 
-  Future<void> _signInWithGoogle() => submit(() async {
-    final error = await ref.read(authProvider.notifier).signInWithGoogle();
-    if (error != null && mounted) _showError(error);
-  }, onError: _showError);
+  Future<void> _resend() => submit(
+    () async {
+      final error = await ref
+          .read(authProvider.notifier)
+          .resendSignUpCode(_address);
+      if (!mounted) return;
+      if (error != null) {
+        _showError(error);
+      } else {
+        showTikumToast(context, codeResentMessage);
+        _startResendWait();
+      }
+    },
+    onError: _showError,
+    button: 'resend',
+  );
+
+  Future<void> _signInWithGoogle() => submit(
+    () async {
+      final error = await ref.read(authProvider.notifier).signInWithGoogle();
+      if (error != null && mounted) _showError(error);
+    },
+    onError: _showError,
+    button: 'google',
+  );
 
   // ------------------------------------------------------------ build
 
@@ -240,6 +256,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     children: [
                       TikumGoogleButton(
                         onPressed: submitting ? null : _signInWithGoogle,
+                        busy: running('google'),
                       ),
                       const TikumOrDivider(),
                       TikumTextField(
@@ -258,6 +275,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       TikumButton(
                         label: 'Continue',
                         onPressed: submitting ? null : _lookUp,
+                        busy: running(),
                       ),
                     ],
                   ),
@@ -342,7 +360,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
         ),
       ),
-      TikumButton(label: 'Log in', onPressed: submitting ? null : _logIn),
+      TikumButton(
+        label: 'Log in',
+        onPressed: submitting ? null : _logIn,
+        busy: running(),
+        done: submitted,
+      ),
     ],
   );
 
@@ -366,7 +389,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         errorText: _confirmError,
         textInputAction: TextInputAction.done,
       ),
-      TikumButton(label: 'Continue', onPressed: submitting ? null : _signUp),
+      TikumButton(
+        label: 'Continue',
+        onPressed: submitting ? null : _signUp,
+        busy: running(),
+      ),
     ],
   );
 
@@ -386,7 +413,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           if (_codeError != null) setState(() => _codeError = null);
         },
       ),
-      TikumButton(label: 'Verify', onPressed: submitting ? null : _verify),
+      TikumButton(
+        label: 'Verify',
+        onPressed: submitting ? null : _verify,
+        busy: running(),
+        done: submitted,
+      ),
       Center(
         child: TikumTextButton(
           label: _resendIn > 0 ? 'Resend code in $_resendIn s' : 'Resend code',

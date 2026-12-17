@@ -290,6 +290,7 @@ class _ReportSheetState extends State<ReportSheet> {
                 TikumButton(
                   label: 'Submit report',
                   onPressed: canSubmit ? _submit : null,
+                  busy: _sending,
                 ),
                 TikumButton(
                   label: 'Cancel',

@@ -25,6 +25,9 @@ class FilterBar extends ConsumerWidget {
   final SessionQuery query;
   final ValueChanged<SessionQuery> onChanged;
 
+  /// The space above and below the chips inside the bar.
+  static const double touchRoom = 8;
+
   bool get _hasTime => query.timeFrom != null || query.timeTo != null;
   bool get _hasFee => query.feeMin != null || query.feeMax != null;
 
@@ -177,6 +180,9 @@ class FilterBar extends ConsumerWidget {
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      // Room for the chips' 48px touch areas; the page's gaps are smaller
+      // by as much.
+      padding: const EdgeInsets.symmetric(vertical: touchRoom),
       child: Row(
         spacing: 8,
         children: [

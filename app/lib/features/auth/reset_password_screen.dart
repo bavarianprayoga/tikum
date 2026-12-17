@@ -40,6 +40,8 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
         .sendPasswordReset(_email.text);
     if (!mounted) return;
     if (error == null) {
+      await showSubmitted();
+      if (!mounted) return;
       showTikumToast(context, resetLinkSentMessage);
       _back();
     } else {
@@ -102,6 +104,8 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
         TikumButton(
           label: 'Send reset link',
           onPressed: submitting ? null : _send,
+          busy: running(),
+          done: submitted,
         ),
       ],
     );

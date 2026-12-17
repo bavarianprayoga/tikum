@@ -13,6 +13,7 @@ import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart' show TikumTone;
+import '../../core/widgets/icon_switcher.dart';
 import '../../core/widgets/image.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
@@ -395,7 +396,12 @@ class _VideoPageState extends State<_VideoPage> {
                         aspectRatio: value.aspectRatio,
                         child: VideoPlayer(player),
                       ),
-                      if (!value.isPlaying) const TikumPlayButton(size: 64),
+                      TikumIconSwitcher(
+                        value: value.isPlaying,
+                        child: value.isPlaying
+                            ? const SizedBox.square(dimension: 64)
+                            : const TikumPlayButton(size: 64),
+                      ),
                     ],
                   ),
                 ),

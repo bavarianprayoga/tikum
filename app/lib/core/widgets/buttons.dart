@@ -1,8 +1,11 @@
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
+import 'motion_widgets.dart' show TikumPulse;
+import 'touch_target.dart';
 
 enum TikumButtonVariant {
   primary,
@@ -20,6 +23,9 @@ const double _disabledOpacity = 0.4;
 /// Pill button. expand = fill parent width. onPressed null = disabled
 /// (whole button at 40% opacity). busy = working: a spinner replaces the
 /// label at the same size, taps are ignored, and the button is not dimmed.
+/// done = it worked: a check, with [doneLabel] when there is one, and the
+/// button isn't dimmed either; with a [doneLabel] it also pulses once. A
+/// screen that closes next shows the check for [TikumMotion.doneHold].
 class TikumButton extends StatelessWidget {
   const TikumButton({
     super.key,
@@ -30,6 +36,8 @@ class TikumButton extends StatelessWidget {
     this.icon,
     this.expand = true,
     this.busy = false,
+    this.done = false,
+    this.doneLabel,
   });
 
   final String label;
@@ -39,6 +47,11 @@ class TikumButton extends StatelessWidget {
   final TikumIcons? icon;
   final bool expand;
   final bool busy;
+  final bool done;
+
+  /// What the button says once [done], e.g. "Copied" for "Copy link". Null:
+  /// only the check shows and a screen reader still hears [label].
+  final String? doneLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -89,17 +102,17 @@ class TikumButton extends StatelessWidget {
     final enabled = onPressed != null;
     final fade = TikumMotion.fadeOf(context, TikumMotion.short);
 
-    final labelRow = Row(
+    Widget row(TikumIcons? icon, String text) => Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (icon != null) ...[
-          TikumIcon(icon!, size: 18, color: labelColor),
+          TikumIcon(icon, size: small ? 15 : 18, color: labelColor),
           const SizedBox(width: 6),
         ],
         Flexible(
           child: Text(
-            label,
+            text,
             style: textStyle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -108,7 +121,45 @@ class TikumButton extends StatelessWidget {
       ],
     );
 
-    final button = Material(
+    final doneText = doneLabel;
+    final relabelled = done && doneText != null;
+    // The done label melts in over the old one, and the button takes its
+    // width.
+    final labelRow = doneText == null
+        ? row(icon, label)
+        : TikumAnimatedSize(
+            duration: TikumMotion.of(context, TikumMotion.short),
+            curve: TikumMotion.standard,
+            child: AnimatedSwitcher(
+              duration: fade,
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.center,
+                children: [
+                  for (final old in previous)
+                    Positioned.fill(
+                      key: old.key,
+                      child: ExcludeSemantics(
+                        child: OverflowBox(
+                          maxWidth: double.infinity,
+                          child: old,
+                        ),
+                      ),
+                    ),
+                  ?current,
+                ],
+              ),
+              child: KeyedSubtree(
+                key: ValueKey(relabelled),
+                child: relabelled
+                    ? row(TikumIcons.check, doneText)
+                    : row(icon, label),
+              ),
+            ),
+          );
+    // The check alone, over a label that stays laid out.
+    final checked = done && doneText == null;
+
+    final Widget button = Material(
       color: fill,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
@@ -116,7 +167,7 @@ class TikumButton extends StatelessWidget {
         side: outlined ? BorderSide(color: colors.border) : BorderSide.none,
       ),
       child: InkWell(
-        onTap: busy ? null : onPressed,
+        onTap: busy || done ? null : onPressed,
         child: Padding(
           padding: padding,
           // The label stays laid out (just invisible) while busy, so the
@@ -126,7 +177,7 @@ class TikumButton extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               AnimatedOpacity(
-                opacity: busy ? 0 : 1,
+                opacity: busy || checked ? 0 : 1,
                 duration: fade,
                 // The screen reader still hears the button's name.
                 alwaysIncludeSemantics: true,
@@ -153,23 +204,234 @@ class TikumButton extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (checked && !busy)
+                Positioned.fill(
+                  child: ExcludeSemantics(
+                    child: Center(
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: 1),
+                        duration: fade,
+                        curve: TikumMotion.enter,
+                        builder: (context, t, child) => Opacity(
+                          opacity: t.clamp(0, 1),
+                          child: Transform.scale(
+                            scale: TikumMotion.reduced(context)
+                                ? 1
+                                : 0.6 + 0.4 * t,
+                            child: child,
+                          ),
+                        ),
+                        child: TikumIcon(
+                          TikumIcons.check,
+                          size: small ? 16 : 20,
+                          color: labelColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
       ),
     );
 
-    return Semantics(
+    final body = Semantics(
       button: true,
-      enabled: enabled && !busy,
-      value: busy ? 'Loading' : null,
+      // "Copied" and "Invited" are the only answer, so they're read out.
+      liveRegion: relabelled,
+      enabled: enabled && !busy && !done,
+      value: busy
+          ? 'Loading'
+          : checked
+          ? 'Done'
+          : null,
       child: AnimatedOpacity(
-        opacity: enabled || busy ? 1 : _disabledOpacity,
+        opacity: enabled || busy || done ? 1 : _disabledOpacity,
         duration: fade,
-        child: button,
+        child: doneText == null
+            ? button
+            : TikumPulse(on: done, radius: radius, child: button),
       ),
     );
+    // 30px tall, so it takes taps around it too.
+    return small ? TikumTouchTarget(child: body) : body;
   }
+}
+
+/// A destructive button that has to be held for [TikumMotion.hold] while it
+/// fills. Let go early and it drains, with [hint] under it. For a screen
+/// reader or a switch it is a normal button named [semanticLabel]: activating
+/// it there is already deliberate.
+///
+/// The fill is the progress, so reduced motion keeps it and only drops the
+/// drain.
+class TikumHoldButton extends StatefulWidget {
+  const TikumHoldButton({
+    super.key,
+    required this.label,
+    required this.semanticLabel,
+    required this.hint,
+    required this.onConfirmed,
+  });
+
+  final String label;
+  final String semanticLabel;
+  final String hint;
+  final VoidCallback onConfirmed;
+
+  @override
+  State<TikumHoldButton> createState() => _TikumHoldButtonState();
+}
+
+class _TikumHoldButtonState extends State<TikumHoldButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _fill = AnimationController(
+    vsync: this,
+    duration: TikumMotion.hold,
+  )..addStatusListener(_onStatus);
+
+  bool _hinting = false;
+  bool _confirmed = false;
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) _confirm();
+  }
+
+  void _confirm() {
+    if (_confirmed) return;
+    _confirmed = true;
+    HapticFeedback.mediumImpact();
+    widget.onConfirmed();
+  }
+
+  void _press() {
+    if (_confirmed) return;
+    setState(() => _hinting = false);
+    _fill.forward();
+  }
+
+  void _release() {
+    // A quick tap ends before the fill's first frame.
+    if (_confirmed || !_fill.isForwardOrCompleted) return;
+    _fill.animateBack(
+      0,
+      duration: TikumMotion.of(context, const Duration(milliseconds: 200)),
+      curve: TikumMotion.standard,
+    );
+    setState(() => _hinting = true);
+  }
+
+  @override
+  void dispose() {
+    _fill.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TikumText.body15Medium.copyWith(height: 20 / 15);
+    Widget face(Color fill, Color ink) => ColoredBox(
+      color: fill,
+      child: Center(
+        heightFactor: 1,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+          child: Text(
+            widget.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style.copyWith(color: ink),
+          ),
+        ),
+      ),
+    );
+
+    final button = Semantics(
+      button: true,
+      label: widget.semanticLabel,
+      onTap: _confirm,
+      excludeSemantics: true,
+      child: Listener(
+        // A finger that slides off has let go.
+        onPointerMove: (event) {
+          final box = context.findRenderObject();
+          if (box is RenderBox &&
+              !box.paintBounds
+                  .inflate(24)
+                  .contains(box.globalToLocal(event.position))) {
+            _release();
+          }
+        },
+        onPointerDown: (_) => _press(),
+        onPointerUp: (_) => _release(),
+        onPointerCancel: (_) => _release(),
+        // Holds the gesture, so a scroll view behind it doesn't take it.
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {},
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(
+              children: [
+                face(
+                  Color.alphaBlend(
+                    TikumColors.alert.withValues(alpha: 0.18),
+                    context.colors.surface,
+                  ),
+                  TikumColors.alert,
+                ),
+                Positioned.fill(
+                  child: ClipRect(
+                    clipper: _FillClipper(_fill),
+                    child: face(TikumColors.alert, TikumColors.onColor),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        button,
+        const SizedBox(height: 6),
+        // Its line is always there, so the dialog doesn't jump.
+        AnimatedOpacity(
+          opacity: _hinting ? 1 : 0,
+          duration: TikumMotion.fadeOf(context, TikumMotion.short),
+          child: Semantics(
+            liveRegion: _hinting,
+            child: Text(
+              widget.hint,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The left [fill] part of a box.
+class _FillClipper extends CustomClipper<Rect> {
+  _FillClipper(this.fill) : super(reclip: fill);
+
+  final Animation<double> fill;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width * fill.value, size.height);
+
+  @override
+  bool shouldReclip(_FillClipper oldClipper) => oldClipper.fill != fill;
 }
 
 /// Text-only action with optional 16px icon. neutral = Ink muted, alert = Alert.

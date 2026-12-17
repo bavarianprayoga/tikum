@@ -7,6 +7,7 @@ import '../../core/models/models.dart' show ChatRoom;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/icon_switcher.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
@@ -453,8 +454,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 ),
               ),
               const SizedBox(width: 4),
-              AnimatedSwitcher(
-                duration: fade,
+              TikumIconSwitcher(
+                value: onMessages,
                 child: onMessages
                     ? TikumIconButton(
                         key: const ValueKey('compose'),

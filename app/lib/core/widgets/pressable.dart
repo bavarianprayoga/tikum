@@ -12,7 +12,7 @@ const double _touchSlop = 18;
 /// GestureDetector still receives the tap. The press is released on pointer
 /// up, on cancel, and as soon as the finger travels past the touch slop (a
 /// scroll, not a tap). Under reduced motion the scale changes in one frame.
-class TikumPressable extends StatefulWidget {
+class TikumPressable extends StatelessWidget {
   const TikumPressable({
     super.key,
     required this.child,
@@ -29,10 +29,39 @@ class TikumPressable extends StatefulWidget {
   final bool enabled;
 
   @override
-  State<TikumPressable> createState() => _TikumPressableState();
+  Widget build(BuildContext context) => TikumPressBuilder(
+    enabled: enabled,
+    child: child,
+    builder: (context, pressed, child) => AnimatedScale(
+      scale: pressed ? scale : 1,
+      duration: TikumMotion.of(context, TikumMotion.press),
+      curve: TikumMotion.standard,
+      child: child,
+    ),
+  );
 }
 
-class _TikumPressableState extends State<TikumPressable> {
+/// Builds with `pressed` true while a finger is on it, by the rules of
+/// [TikumPressable]: raw pointer events only, released past the touch slop.
+class TikumPressBuilder extends StatefulWidget {
+  const TikumPressBuilder({
+    super.key,
+    required this.builder,
+    this.enabled = true,
+    this.child,
+  });
+
+  final ValueWidgetBuilder<bool> builder;
+
+  /// When false it never reads as pressed.
+  final bool enabled;
+  final Widget? child;
+
+  @override
+  State<TikumPressBuilder> createState() => _TikumPressBuilderState();
+}
+
+class _TikumPressBuilderState extends State<TikumPressBuilder> {
   /// Pointers currently down on the child, with where each went down.
   final _downAt = <int, Offset>{};
 
@@ -45,7 +74,7 @@ class _TikumPressableState extends State<TikumPressable> {
   }
 
   @override
-  void didUpdateWidget(TikumPressable oldWidget) {
+  void didUpdateWidget(TikumPressBuilder oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.enabled) _downAt.clear();
   }
@@ -66,12 +95,7 @@ class _TikumPressableState extends State<TikumPressable> {
       },
       onPointerUp: (e) => _update(() => _downAt.remove(e.pointer)),
       onPointerCancel: (e) => _update(() => _downAt.remove(e.pointer)),
-      child: AnimatedScale(
-        scale: _pressed ? widget.scale : 1,
-        duration: TikumMotion.of(context, TikumMotion.press),
-        curve: TikumMotion.standard,
-        child: widget.child,
-      ),
+      child: widget.builder(context, _pressed, widget.child),
     );
   }
 }

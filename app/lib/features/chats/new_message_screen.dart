@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart' show FriendEntry;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -168,6 +169,9 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
   String _query = '';
   bool _saving = false;
 
+  /// Saved: the button shows its check before the page closes.
+  bool _done = false;
+
   @override
   void dispose() {
     _name.dispose();
@@ -208,6 +212,11 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
     });
   }
 
+  Future<void> _showDone() {
+    setState(() => _done = true);
+    return Future<void>.delayed(TikumMotion.doneHold);
+  }
+
   Future<void> _create() async {
     setState(() => _saving = true);
     try {
@@ -216,7 +225,8 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
       if (chatId != null) {
         await actions.addMembers(chatId, _selected.toList());
         if (!mounted) return;
-        context.pop(true);
+        await _showDone();
+        if (mounted) context.pop(true);
         return;
       }
       final id = await actions.createGroup(
@@ -224,7 +234,8 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
         _selected.toList(),
       );
       if (!mounted) return;
-      context.pop(id);
+      await _showDone();
+      if (mounted) context.pop(id);
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -306,6 +317,8 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
       bottomNavigationBar: TikumActionBar(
         primaryLabel: _adding ? 'Add' : 'Create group',
         onPrimary: _canCreate ? _create : null,
+        primaryBusy: _saving && !_done,
+        primaryDone: _done,
       ),
     );
   }

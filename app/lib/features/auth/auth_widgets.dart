@@ -6,17 +6,39 @@ import '../../core/motion.dart';
 import '../../core/theme.dart';
 
 /// One auth request at a time: [submitting] is true while it runs (pass
-/// `submitting ? null : handler` to the buttons), and a failure that is not
-/// an answer from the server reaches [onError] as [connectionErrorMessage].
+/// `submitting ? null : handler` to the buttons, and [running] as the
+/// spinner of the one that was tapped), and a failure that is not an answer
+/// from the server reaches [onError] as [connectionErrorMessage].
 mixin SubmitOnce<T extends StatefulWidget> on State<T> {
   bool submitting = false;
 
+  /// The request worked and the screen is about to change: the button shows
+  /// a check.
+  bool submitted = false;
+  Object? _button;
+
+  /// Whether [button]'s request is running.
+  bool running([Object? button]) =>
+      submitting && !submitted && _button == button;
+
+  /// Shows the check for a moment; call it before leaving the screen.
+  Future<void> showSubmitted() async {
+    setState(() => submitted = true);
+    await Future<void>.delayed(TikumMotion.doneHold);
+  }
+
+  /// [button] tells the screen's buttons apart; the main one leaves it out.
   Future<void> submit(
     Future<void> Function() action, {
     required void Function(String message) onError,
+    Object? button,
   }) async {
     if (submitting) return;
-    setState(() => submitting = true);
+    setState(() {
+      submitting = true;
+      submitted = false;
+      _button = button;
+    });
     try {
       await action();
     } on Exception {
@@ -193,10 +215,15 @@ class TikumGoogleButton extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.label = 'Sign in with Google',
+    this.busy = false,
   });
 
   final VoidCallback? onPressed;
   final String label;
+
+  /// Google's window is open or its answer is on the way: a spinner stands
+  /// in for the logo.
+  final bool busy;
 
   static const _radius = BorderRadius.all(Radius.circular(24));
 
@@ -207,9 +234,10 @@ class TikumGoogleButton extends StatelessWidget {
       button: true,
       enabled: enabled,
       label: label,
+      value: busy ? 'Loading' : null,
       excludeSemantics: true,
       child: Opacity(
-        opacity: enabled ? 1 : 0.4,
+        opacity: enabled || busy ? 1 : 0.4,
         child: Material(
           color: Colors.white,
           clipBehavior: Clip.antiAlias,
@@ -225,7 +253,16 @@ class TikumGoogleButton extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  SvgPicture.string(_googleLogo, width: 20, height: 20),
+                  if (busy)
+                    const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFF1F1F1F),
+                      ),
+                    )
+                  else
+                    SvgPicture.string(_googleLogo, width: 20, height: 20),
                   const SizedBox(width: 12),
                   Flexible(
                     child: Text(

@@ -46,6 +46,7 @@ class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen>
       if (!mounted) return;
       if (error == null) {
         showTikumToast(context, passwordUpdatedMessage);
+        setState(() => submitted = true);
       } else {
         setState(() => _error = error);
       }
@@ -86,6 +87,8 @@ class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen>
         TikumButton(
           label: 'Update password',
           onPressed: submitting ? null : _save,
+          busy: running(),
+          done: submitted,
         ),
       ],
     );

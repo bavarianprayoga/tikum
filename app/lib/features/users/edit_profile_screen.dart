@@ -97,6 +97,9 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   String? _usernameError;
   bool _saving = false;
 
+  /// Saved: the button shows its check before the page closes.
+  bool _done = false;
+
   @override
   void initState() {
     super.initState();
@@ -253,7 +256,9 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
             interestCategoryIds: [for (final slug in _interests) ?ids[slug]],
           );
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      setState(() => _done = true);
+      await Future<void>.delayed(TikumMotion.doneHold);
+      if (mounted) Navigator.of(context).pop(true);
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -448,6 +453,8 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
         bottomNavigationBar: TikumActionBar(
           primaryLabel: 'Save changes',
           onPrimary: _saving || _uploading ? null : _save,
+          primaryBusy: _saving && !_done,
+          primaryDone: _done,
         ),
       ),
     );

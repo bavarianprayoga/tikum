@@ -41,7 +41,12 @@ class TikumDialog extends StatelessWidget {
     this.tertiaryLabel,
     this.onTertiary,
     this.confirmBusy = false,
+    this.holdLabel,
   });
+
+  /// Set when one tap isn't enough (deleting the account): the confirm
+  /// button says this and has to be held ([TikumHoldButton]).
+  final String? holdLabel;
 
   final String title, confirmLabel, cancelLabel;
   final String? body, tertiaryLabel;
@@ -91,8 +96,10 @@ class TikumDialog extends StatelessWidget {
                       ],
                       const SizedBox(height: 12),
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
+                            flex: holdLabel == null ? 1 : 5,
                             child: TikumButton(
                               label: cancelLabel,
                               variant: TikumButtonVariant.secondary,
@@ -102,12 +109,21 @@ class TikumDialog extends StatelessWidget {
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: TikumButton(
-                              label: confirmLabel,
-                              variant: confirmVariant,
-                              onPressed: onConfirm,
-                              busy: confirmBusy,
-                            ),
+                            flex: holdLabel == null ? 1 : 7,
+                            child: switch (holdLabel) {
+                              final label? => TikumHoldButton(
+                                label: label,
+                                semanticLabel: confirmLabel,
+                                hint: 'Keep holding',
+                                onConfirmed: onConfirm ?? () {},
+                              ),
+                              null => TikumButton(
+                                label: confirmLabel,
+                                variant: confirmVariant,
+                                onPressed: onConfirm,
+                                busy: confirmBusy,
+                              ),
+                            },
                           ),
                         ],
                       ),
@@ -773,6 +789,7 @@ class TikumActionBar extends StatelessWidget {
     this.onSecondary,
     this.primaryBusy = false,
     this.secondaryBusy = false,
+    this.primaryDone = false,
   });
 
   final String primaryLabel;
@@ -782,6 +799,9 @@ class TikumActionBar extends StatelessWidget {
 
   /// Shows that button's action running ([TikumButton.busy]).
   final bool primaryBusy, secondaryBusy;
+
+  /// The primary action worked ([TikumButton.done]).
+  final bool primaryDone;
 
   @override
   Widget build(BuildContext context) {
@@ -814,6 +834,7 @@ class TikumActionBar extends StatelessWidget {
                 variant: primaryVariant,
                 onPressed: onPrimary,
                 busy: primaryBusy,
+                done: primaryDone,
               ),
             ),
           ],

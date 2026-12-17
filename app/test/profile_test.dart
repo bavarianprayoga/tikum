@@ -117,6 +117,29 @@ class _HeldSettings implements ApiTransport {
   }
 }
 
+/// Answers from the sample backend, but refuses PATCH /me once [answer]
+/// completes.
+class _RefusedProfile implements ApiTransport {
+  _RefusedProfile(this._backend);
+
+  final SampleBackend _backend;
+  final answer = Completer<void>();
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (method == 'PATCH' && path == '/me') {
+      await answer.future;
+      throw const TikumApiException(0, 'No connection');
+    }
+    return _backend.handle(method, path, query: query, body: body);
+  }
+}
+
 TikumButton _button(WidgetTester tester, String label) =>
     tester.widget<TikumButton>(find.widgetWithText(TikumButton, label));
 
@@ -338,6 +361,40 @@ void main() {
 
     expect(container.read(meProvider).value!.friendsVisibility, 'nobody');
     expect(find.text('Only me'), findsOneWidget);
+  });
+
+  testWidgets('a picked setting shows at once and rolls back when refused', (
+    tester,
+  ) async {
+    final backend = SampleBackend(
+      loadAsset: (key) async => File(key).readAsStringSync(),
+    );
+    final transport = _RefusedProfile(backend);
+    await _pump(
+      tester,
+      '/settings',
+      api: TikumApi(backend: backend, live: transport),
+    );
+    String? shown() => tester
+        .widget<TikumSettingsRow>(
+          find.widgetWithText(TikumSettingsRow, 'Who can see my friends'),
+        )
+        .value;
+    final before = shown();
+    expect(before, isNot('Only me'));
+
+    await tester.ensureVisible(find.text('Who can see my friends'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Who can see my friends'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Only me'));
+    await tester.pumpAndSettle();
+    expect(shown(), 'Only me');
+
+    transport.answer.complete();
+    await tester.pumpAndSettle();
+    expect(shown(), before);
+    expect(find.text('No connection'), findsOneWidget);
   });
 
   testWidgets('the report sheet enables Submit only after a reason', (

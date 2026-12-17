@@ -556,6 +556,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                     ? 'Reschedule & invite $others'
                     : 'Reschedule',
                 onPressed: blocked ? null : _submit,
+                busy: _saving,
               ),
             ],
           ),
