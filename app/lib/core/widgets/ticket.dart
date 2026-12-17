@@ -440,7 +440,7 @@ Widget _surfaceFlight(
     Tween(
       begin: 1.0,
       end: 0.0,
-    ).chain(CurveTween(curve: const Interval(0.6, 1))),
+    ).chain(CurveTween(curve: const Interval(0.85, 1))),
   ),
   child: (to.widget as Hero).child,
 );
