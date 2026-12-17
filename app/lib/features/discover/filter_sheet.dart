@@ -155,21 +155,6 @@ Future<SessionQuery?> pickArea(
   return query.copyWith(districtCode: picked.$1);
 }
 
-/// A sheet with one radio row per option. Returns the tapped option's
-/// value, or null when the sheet was dismissed.
-Future<T?> showOptionsSheet<T>(
-  BuildContext context, {
-  required String title,
-  required List<(T, String)> options,
-  required T selected,
-}) {
-  return showTikumSheet<T>(
-    context,
-    builder: (context) =>
-        _OptionsSheet<T>(title: title, options: options, selected: selected),
-  );
-}
-
 class FilterSheet extends ConsumerStatefulWidget {
   const FilterSheet({
     super.key,
@@ -630,41 +615,6 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// TikumSheet with one radio row per option; pops with the chosen value.
-class _OptionsSheet<T> extends StatelessWidget {
-  const _OptionsSheet({
-    required this.title,
-    required this.options,
-    required this.selected,
-  });
-
-  final String title;
-  final List<(T, String)> options;
-  final T selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.8,
-      ),
-      child: SingleChildScrollView(
-        child: TikumSheet(
-          title: title,
-          children: [
-            for (final (value, label) in options)
-              TikumRadioRow(
-                label: label,
-                selected: value == selected,
-                onTap: () => Navigator.of(context).pop(value),
-              ),
           ],
         ),
       ),

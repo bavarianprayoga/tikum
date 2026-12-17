@@ -33,6 +33,7 @@ import '../features/users/friends_screen.dart';
 import '../features/users/help_screen.dart';
 import '../features/users/other_profile_screen.dart';
 import '../features/users/profile_screen.dart';
+import '../features/users/push_settings_screen.dart';
 import '../features/users/settings_screen.dart';
 import '../features/users/terms_screen.dart';
 import '../features/users/user_friends_screen.dart';
@@ -343,6 +344,10 @@ GoRouter createRouter({
       GoRoute(
         path: '/settings/password',
         builder: (context, state) => const ChangePasswordScreen(),
+      ),
+      GoRoute(
+        path: '/settings/push',
+        builder: (context, state) => const PushSettingsScreen(),
       ),
       GoRoute(
         path: '/settings/blocked',

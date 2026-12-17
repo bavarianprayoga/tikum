@@ -35,6 +35,7 @@ import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/menu.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart' show TikumUserRow;
 import '../participants/participant_avatars.dart';
@@ -2100,107 +2101,71 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (id != null && mounted) await _jumpTo(id);
   }
 
-  void _openOptions(ChatRoom room, String meId) {
+  /// The rows of the header's ⋯ menu.
+  List<TikumMenuAction> _options(ChatRoom room, String meId) {
     final other = room.isDirect ? room.otherUser : null;
     final name = other?.firstName ?? room.title;
     final sessionId = room.sessionId;
-    showTikumSheet<void>(
-      context,
-      builder: (sheetContext) {
-        void close() => Navigator.of(sheetContext).pop();
-        return TikumSheet(
-          children: [
-            TikumSheetActionRow(
-              icon: TikumIcons.search,
-              label: 'Search',
-              onTap: () {
-                close();
-                unawaited(_openSearch());
-              },
-            ),
-            TikumSheetActionRow(
-              icon: TikumIcons.image,
-              label: 'Media',
-              onTap: () {
-                close();
-                context.push('/chat/${room.id}/media');
-              },
-            ),
-            if (room.isSession && sessionId != null)
-              TikumSheetActionRow(
-                icon: TikumIcons.ticket,
-                label: 'View session',
-                onTap: () {
-                  close();
-                  context.push('/session/$sessionId');
-                },
-              ),
-            if (!room.isDirect)
-              TikumSheetActionRow(
-                icon: TikumIcons.users,
-                label: 'View members',
-                onTap: () {
-                  close();
-                  _openMembers(room, meId);
-                },
-              ),
-            // chats.md: members of a group can add their friends.
-            if (room.isGroup && !room.isReadOnly)
-              TikumSheetActionRow(
-                icon: TikumIcons.userPlus,
-                label: 'Add members',
-                onTap: () {
-                  close();
-                  context.push('/chat/${room.id}/members/add');
-                },
-              ),
-            if (other != null)
-              TikumSheetActionRow(
-                icon: TikumIcons.user,
-                label: 'View profile',
-                onTap: () {
-                  close();
-                  context.push('/user/${other.id}');
-                },
-              ),
-            TikumSheetActionRow(
-              icon: _isMuted(room) ? TikumIcons.bell : TikumIcons.bellOff,
-              label: _isMuted(room)
-                  ? 'Unmute conversation'
-                  : 'Mute conversation',
-              onTap: () {
-                close();
-                _toggleMute(room);
-              },
-            ),
-            if (other != null) ...[
-              TikumSheetActionRow(
-                icon: TikumIcons.flag,
-                label: 'Report $name',
-                tone: TikumTone.alert,
-                onTap: () {
-                  close();
-                  showReportSheet(
-                    context,
-                    ref,
-                    target: ReportTarget.user(userId: other.id, name: name),
-                  );
-                },
-              ),
-              TikumSheetActionRow(
-                icon: TikumIcons.ban,
-                label: 'Block $name',
-                tone: TikumTone.alert,
-                onTap: () {
-                  close();
-                  _confirmBlock(room, other.id, name);
-                },
-              ),
-            ],
-          ],
-        );
-      },
-    );
+    return [
+      TikumMenuItem(
+        icon: TikumIcons.search,
+        label: 'Search',
+        value: () => unawaited(_openSearch()),
+      ),
+      TikumMenuItem(
+        icon: TikumIcons.image,
+        label: 'Media',
+        value: () => context.push('/chat/${room.id}/media'),
+      ),
+      if (room.isSession && sessionId != null)
+        TikumMenuItem(
+          icon: TikumIcons.ticket,
+          label: 'View session',
+          value: () => context.push('/session/$sessionId'),
+        ),
+      if (!room.isDirect)
+        TikumMenuItem(
+          icon: TikumIcons.users,
+          label: 'View members',
+          value: () => _openMembers(room, meId),
+        ),
+      // chats.md: members of a group can add their friends.
+      if (room.isGroup && !room.isReadOnly)
+        TikumMenuItem(
+          icon: TikumIcons.userPlus,
+          label: 'Add members',
+          value: () => context.push('/chat/${room.id}/members/add'),
+        ),
+      if (other != null)
+        TikumMenuItem(
+          icon: TikumIcons.user,
+          label: 'View profile',
+          value: () => context.push('/user/${other.id}'),
+        ),
+      TikumMenuItem(
+        icon: _isMuted(room) ? TikumIcons.bell : TikumIcons.bellOff,
+        label: _isMuted(room) ? 'Unmute conversation' : 'Mute conversation',
+        value: () => _toggleMute(room),
+      ),
+      if (other != null) ...[
+        TikumMenuItem(
+          icon: TikumIcons.flag,
+          label: 'Report $name',
+          alert: true,
+          value: () => showReportSheet(
+            context,
+            ref,
+            target: ReportTarget.user(userId: other.id, name: name),
+          ),
+        ),
+        TikumMenuItem(
+          icon: TikumIcons.ban,
+          label: 'Block $name',
+          alert: true,
+          value: () => _confirmBlock(room, other.id, name),
+        ),
+      ],
+    ];
   }
 
   /// The header's avatar and title: the other person's profile in a
@@ -2887,7 +2852,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         subtitle: subtitle.isEmpty ? null : subtitle,
         subtitleActive: typing != null || lastSeen == 'online',
         avatar: room == null ? null : _avatar(room, meId),
-        onMore: room == null ? null : () => _openOptions(room, meId),
+        onMore: room == null ? null : () => _options(room, meId),
         onTitleTap: room == null ? null : () => _openTitle(room, meId),
         titleTapLabel: room == null || room.isDirect
             ? 'View profile'

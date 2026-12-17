@@ -7,6 +7,7 @@ import '../theme.dart';
 import 'icon.dart';
 import 'image.dart';
 import 'labels.dart';
+import 'menu.dart';
 
 /// 9x9 Alert dot used on the Home tab icon.
 class _AlertDot extends StatelessWidget {
@@ -455,7 +456,12 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
     this.actionIcon,
     this.onAction,
     this.actionLabel,
+    this.actionMenu,
   });
+
+  /// The rows of a ⋯ button whose menu grows out of it
+  /// ([TikumMenuButton]), in place of [actionIcon].
+  final List<TikumMenuAction> Function()? actionMenu;
 
   final String title;
   final String? subtitle, actionLabel;
@@ -471,7 +477,13 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
     final isBack = leading == TikumHeaderLeading.back;
 
     Widget? action;
-    if (actionLabel != null) {
+    if (actionMenu != null) {
+      action = TikumMenuButton(
+        icon: TikumIcons.more,
+        label: TikumIcons.more.asset,
+        actions: actionMenu,
+      );
+    } else if (actionLabel != null) {
       action = Semantics(
         button: true,
         child: InkWell(

@@ -28,6 +28,7 @@ import 'host_widgets.dart' show TikumMapPreview;
 import 'icon.dart';
 import 'image.dart';
 import 'labels.dart';
+import 'menu.dart';
 import 'motion_widgets.dart';
 import 'profile_widgets.dart' show TikumAnswerCallback, TikumAnswerSwitch;
 import 'ticket.dart';
@@ -1191,7 +1192,10 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
   /// Draws [subtitle] in the accent text colour: "typing…", "online".
   final bool subtitleActive;
   final Widget? avatar;
-  final VoidCallback? onBack, onMore, onDownload;
+  final VoidCallback? onBack, onDownload;
+
+  /// The rows of the ⋯ menu, which grows out of its button.
+  final List<TikumMenuAction> Function()? onMore;
   final bool media;
 
   /// The avatar and title as one tap target, e.g. the other person's
@@ -1322,10 +1326,10 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
                       child: const TikumIcon(TikumIcons.download),
                     ),
                   if (showMore)
-                    _IconTap(
+                    TikumMenuButton(
+                      icon: TikumIcons.more,
                       label: 'More options',
-                      onTap: onMore,
-                      child: const TikumIcon(TikumIcons.more),
+                      actions: onMore,
                     ),
                 ],
               ),

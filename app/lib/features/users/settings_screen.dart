@@ -3,8 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart' show textScaleFor, textSizeLabel;
-import '../../core/models/models.dart'
-    show Area, Me, NotificationSetting, isNotificationEnabled;
+import '../../core/models/models.dart' show Area, Me;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -16,6 +15,7 @@ import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/skeleton.dart';
 import '../auth/auth_state.dart';
+import 'push_settings_screen.dart' show pushSummary;
 
 /// "system" follows the device, shown as "Same as device"; anything other
 /// than light is Dark.
@@ -47,9 +47,9 @@ String _lastSeenVisibilityLabel(String value) => switch (value) {
 const _lastSeenNote =
     "Choosing Nobody also hides other people's last seen from you.";
 
-/// Settings ('/settings', Figma 2e / 2i): account, push notification
-/// toggles (PUT /me/notification-settings), display (text size, theme,
-/// accent), privacy & safety, about, log out and delete account.
+/// Settings ('/settings', Figma 2e / 2i): account, push notifications (how
+/// many are on; the toggles have their own page), display (text size,
+/// theme, accent), privacy & safety, about, log out and delete account.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -58,10 +58,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  /// Toggle values changed here, shown until the list is reloaded after
-  /// the PUT.
-  final Map<String, bool> _pending = {};
-
   /// Labels of the values picked here, by row, shown while they save. A
   /// refusal takes the label out again, so the row rolls back.
   final Map<String, String> _picked = {};
@@ -84,49 +80,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (mounted && _picked[row] == label) {
       setState(() => _picked.remove(row));
     }
-  }
-
-  // ------------------------------------------------------------ toggles
-
-  bool _enabled(List<NotificationSetting> settings, String type) =>
-      _pending[type] ?? isNotificationEnabled(settings, type);
-
-  Future<void> _setToggle(String type, bool value) async {
-    setState(() => _pending[type] = value);
-    try {
-      await _actions.updateSettings([
-        NotificationSetting(type: type, isEnabled: value),
-      ]);
-      // The PUT reloads the list: until then it still has the old value.
-      if (!mounted) return;
-      await ref
-          .read(notificationSettingsProvider.future)
-          .then((_) {}, onError: (Object _) {});
-    } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, e.message);
-    }
-    // A later tap on the same toggle owns it now.
-    if (mounted && _pending[type] == value) {
-      setState(() => _pending.remove(type));
-    }
-  }
-
-  Widget _toggle(
-    List<NotificationSetting> settings,
-    String type,
-    TikumIcons icon,
-    String label, [
-    String? description,
-  ]) {
-    return TikumSettingsRow(
-      key: ValueKey('setting-$type'),
-      icon: icon,
-      label: label,
-      description: description,
-      trailing: TikumSettingsTrailing.toggle,
-      toggleValue: _enabled(settings, type),
-      onChanged: (v) => _setToggle(type, v),
-    );
   }
 
   // ------------------------------------------------------------ sheets
@@ -360,9 +313,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider).value;
-    final settingsAsync = ref.watch(notificationSettingsProvider);
-    // Unknown until loaded: a missing row reads as off, which isn't so.
-    final settings = settingsAsync.value;
+    final settings = ref.watch(notificationSettingsProvider).value;
     final blocked = ref.watch(blockedUsersProvider).value;
     final theme = ref.watch(themeProvider);
     final textSize = ref.watch(textSizeProvider);
@@ -412,30 +363,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
             _gap(),
-            TikumSettingsSection(
+            TikumSettingsRow(
+              icon: TikumIcons.bell,
               label: 'Push notifications',
-              children: [
-                if (settings != null)
-                  for (final (type, icon, label, description)
-                      in pushNotificationRows)
-                    _toggle(settings, type, icon, label, description)
-                else if (settingsAsync.hasError)
-                  TikumSettingsRow(
-                    icon: TikumIcons.alert,
-                    label: "Couldn't load these settings",
-                    description: 'Tap to try again',
-                    onTap: () => ref.invalidate(notificationSettingsProvider),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        color: context.colors.accent,
-                      ),
-                    ),
-                  ),
-              ],
+              value: settings == null ? null : pushSummary(settings),
+              onTap: () => context.push('/settings/push'),
             ),
             _gap(),
             TikumSettingsSection(

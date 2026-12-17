@@ -19,6 +19,7 @@ import 'package:tikum/features/users/other_profile_screen.dart';
 import 'package:tikum/features/users/profile_screen.dart';
 import 'package:tikum/features/users/report_sheet.dart'
     show blockDialogMessage, blockEffectMessage;
+import 'package:tikum/features/users/push_settings_screen.dart';
 import 'package:tikum/features/users/settings_screen.dart';
 import 'package:tikum/features/users/user_friends_screen.dart';
 import 'package:tikum/features/users/user_sessions_screen.dart';
@@ -75,6 +76,10 @@ Future<void> _pump(
       GoRoute(
         path: '/settings',
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/push',
+        builder: (context, state) => const PushSettingsScreen(),
       ),
       GoRoute(
         path: '/session/:id',
@@ -451,6 +456,18 @@ void main() {
       '/settings',
       api: TikumApi(backend: backend, live: transport),
     );
+    String? summary() => tester
+        .widget<TikumSettingsRow>(
+          find.widgetWithText(
+            TikumSettingsRow,
+            'Push notifications',
+            skipOffstage: false,
+          ),
+        )
+        .value;
+    final summaryBefore = summary();
+    await tester.tap(find.text('Push notifications'));
+    await tester.pumpAndSettle();
     final row = find.byKey(const ValueKey('setting-session_updates'));
     bool shown() => tester.widget<TikumSettingsRow>(row).toggleValue;
     final before = shown();
@@ -464,5 +481,9 @@ void main() {
     hold.complete();
     await tester.pumpAndSettle();
     expect(shown(), !before);
+    // Back on Settings, the row says how many are on.
+    await tester.tap(find.bySemanticsLabel('Back').last);
+    await tester.pumpAndSettle();
+    expect(summary(), isNot(summaryBefore));
   });
 }

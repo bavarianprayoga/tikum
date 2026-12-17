@@ -18,6 +18,7 @@ import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/menu.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
@@ -56,7 +57,7 @@ class HostSessionView extends ConsumerStatefulWidget {
   final Session session;
 
   /// The `more` button (options sheet).
-  final VoidCallback? onOptions;
+  final List<TikumMenuAction> Function()? onOptions;
 
   @override
   ConsumerState<HostSessionView> createState() => _HostSessionViewState();
@@ -136,11 +137,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
         : null;
 
     return Scaffold(
-      appBar: TikumPageHeader(
-        title: 'Your session',
-        actionIcon: TikumIcons.more,
-        onAction: onOptions,
-      ),
+      appBar: TikumPageHeader(title: 'Your session', actionMenu: onOptions),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         child: Column(

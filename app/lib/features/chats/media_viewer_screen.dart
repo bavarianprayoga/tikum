@@ -12,12 +12,12 @@ import '../../core/models/models.dart' show ChatMessage;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
-import '../../core/widgets/buttons.dart' show TikumTone;
 import '../../core/widgets/icon_switcher.dart';
 import '../../core/widgets/image.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/menu.dart';
 import '../users/report_sheet.dart';
 
 const _black = Color(0xFF000000);
@@ -125,43 +125,31 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     }
   }
 
-  void _openMore(ChatMessage message) {
-    showTikumSheet<void>(
-      context,
-      builder: (sheetContext) => TikumSheet(
-        children: [
-          TikumSheetActionRow(
-            icon: TikumIcons.download,
-            label: 'Save or share',
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              _save(message);
-            },
+  /// The rows of the header's ⋯ menu.
+  List<TikumMenuAction> _options(ChatMessage message) => [
+    TikumMenuItem(
+      icon: TikumIcons.download,
+      label: 'Save or share',
+      value: () => _save(message),
+    ),
+    // A photo or video is an attachment of a text message, so this reports
+    // that message, as Report message does in the chat.
+    if (!message.isMine)
+      TikumMenuItem(
+        icon: TikumIcons.flag,
+        label: 'Report',
+        alert: true,
+        value: () => showReportSheet(
+          context,
+          ref,
+          target: ReportTarget.message(
+            messageId: message.id,
+            senderId: message.sender.id,
+            name: message.sender.firstName,
           ),
-          // A photo or video is an attachment of a text message, so this
-          // reports that message, as Report message does in the chat.
-          if (!message.isMine)
-            TikumSheetActionRow(
-              icon: TikumIcons.flag,
-              label: 'Report',
-              tone: TikumTone.alert,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                showReportSheet(
-                  context,
-                  ref,
-                  target: ReportTarget.message(
-                    messageId: message.id,
-                    senderId: message.sender.id,
-                    name: message.sender.firstName,
-                  ),
-                );
-              },
-            ),
-        ],
+        ),
       ),
-    );
-  }
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -257,7 +245,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
                 ? null
                 : chatMediaTimeLabel(message.sentAt),
             onDownload: shown == null ? null : () => _save(shown),
-            onMore: shown == null ? null : () => _openMore(shown),
+            onMore: shown == null ? null : () => _options(shown),
           ),
           body: body,
         ),

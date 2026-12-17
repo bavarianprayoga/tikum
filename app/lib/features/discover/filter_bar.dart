@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/providers.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
+import '../../core/widgets/menu.dart';
 import 'filter_sheet.dart';
 
 /// The Time chip's presets: name, start, end (null: 23:59, no end bound).
@@ -51,6 +52,22 @@ class FilterBar extends ConsumerWidget {
     if (next != null && context.mounted) onChanged(next);
   }
 
+  /// A menu of [options] under the chip of [chip], so the results stay in
+  /// view; null when it was closed without a pick.
+  static Future<int?> _choose(
+    BuildContext chip,
+    String name,
+    int selected,
+    List<(int, String)> options,
+  ) => showTikumMenu<int>(
+    chip,
+    label: name,
+    items: [
+      for (final (value, label) in options)
+        TikumMenuItem(value: value, label: label, selected: value == selected),
+    ],
+  );
+
   // ---------------------------------------------------------------- date
 
   /// The Jakarta day [offset] days from today, stored as the filter sheet
@@ -85,17 +102,12 @@ class FilterBar extends ConsumerWidget {
         : _sameDay(date, tomorrow)
         ? 2
         : 3;
-    final picked = await showOptionsSheet<int>(
-      context,
-      title: 'Date',
-      options: [
-        (0, 'Any date'),
-        (1, 'Today'),
-        (2, 'Tomorrow'),
-        (3, selected == 3 ? dayLabel(date!) : 'Pick a date'),
-      ],
-      selected: selected,
-    );
+    final picked = await _choose(context, 'Date', selected, [
+      (0, 'Any date'),
+      (1, 'Today'),
+      (2, 'Tomorrow'),
+      (3, selected == 3 ? dayLabel(date!) : 'Pick a date'),
+    ]);
     if (picked == null || !context.mounted) return null;
     if (picked == 3) return pickDate(context, query);
     return query.copyWith(date: [null, today, tomorrow][picked]);
@@ -123,22 +135,18 @@ class FilterBar extends ConsumerWidget {
   Future<SessionQuery?> _editTime(BuildContext context) async {
     final preset = _timePreset();
     final custom = _timePresets.length + 1;
-    final picked = await showOptionsSheet<int>(
-      context,
-      title: 'Time',
-      options: [
-        (0, 'Any time'),
-        for (final (i, (name, from, to)) in _timePresets.indexed)
-          (i + 1, '$name · $from–${to ?? '23:59'}'),
-        (
-          custom,
-          _hasTime && preset == null
-              ? 'Custom · ${_timeRange()}'
-              : 'Custom range',
-        ),
-      ],
-      selected: !_hasTime ? 0 : (preset == null ? custom : preset + 1),
-    );
+    final selected = !_hasTime ? 0 : (preset == null ? custom : preset + 1);
+    final picked = await _choose(context, 'Time', selected, [
+      (0, 'Any time'),
+      for (final (i, (name, from, to)) in _timePresets.indexed)
+        (i + 1, '$name · $from–${to ?? '23:59'}'),
+      (
+        custom,
+        _hasTime && preset == null
+            ? 'Custom · ${_timeRange()}'
+            : 'Custom range',
+      ),
+    ]);
     if (picked == null || !context.mounted) return null;
     if (picked == 0) return query.copyWith(timeFrom: null, timeTo: null);
     if (picked == custom) {
@@ -165,15 +173,17 @@ class FilterBar extends ConsumerWidget {
       String name,
       String label,
       bool selected,
-      Future<SessionQuery?> Function() edit,
+      Future<SessionQuery?> Function(BuildContext chip) edit,
     ) => MergeSemantics(
       child: Semantics(
         label: '$name filter',
-        child: TikumChip(
-          label: label,
-          selected: selected,
-          trailingIcon: TikumIcons.caretDown,
-          onTap: () => _apply(context, edit()),
+        child: Builder(
+          builder: (chip) => TikumChip(
+            label: label,
+            selected: selected,
+            trailingIcon: TikumIcons.caretDown,
+            onTap: () => _apply(context, edit(chip)),
+          ),
         ),
       ),
     );
@@ -193,18 +203,13 @@ class FilterBar extends ConsumerWidget {
             onTap: () =>
                 _apply(context, showFilterSheet(context, initial: query)),
           ),
-          menu(
-            'Date',
-            _dateLabel(),
-            query.date != null,
-            () => _editDate(context),
-          ),
-          menu('Time', _timeLabel(), _hasTime, () => _editTime(context)),
+          menu('Date', _dateLabel(), query.date != null, _editDate),
+          menu('Time', _timeLabel(), _hasTime, _editTime),
           menu(
             'Distance',
             km == null ? 'Any distance' : 'Within $km km',
             _hasDistance,
-            () => showFilterSheet(
+            (_) => showFilterSheet(
               context,
               initial: query,
               only: FilterSection.distance,
@@ -214,13 +219,13 @@ class FilterBar extends ConsumerWidget {
             'Area',
             area ?? 'Area',
             query.districtCode != null,
-            () => pickArea(context, ref, query),
+            (_) => pickArea(context, ref, query),
           ),
           menu(
             'Fee',
             feeLabel(query) ?? 'Fee',
             _hasFee,
-            () => showFilterSheet(
+            (_) => showFilterSheet(
               context,
               initial: query,
               only: FilterSection.fee,

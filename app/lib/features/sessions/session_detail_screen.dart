@@ -18,6 +18,7 @@ import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/menu.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
@@ -119,8 +120,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
     return Scaffold(
       appBar: TikumPageHeader(
         title: 'Session',
-        actionIcon: TikumIcons.more,
-        onAction: session == null ? null : _optionsFor(context, ref, session),
+        actionMenu: session == null ? null : _optionsFor(context, ref, session),
       ),
       body: TikumHandoff(
         solid: true,
@@ -471,78 +471,58 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
 bool hostCanCancel(Session s) =>
     s.isHost && !s.isDraft && !s.isInactive && !s.isOngoing && !s.isEnded;
 
-/// The options sheet's rows (app-structure.md § Session details, Options).
-/// [close] closes the sheet before each action runs.
-List<Widget> _optionRows(
+/// The rows of the ⋯ menu (app-structure.md § Session details, Options).
+List<TikumMenuAction> _optionItems(
   BuildContext context,
   WidgetRef ref,
   Session s,
-  VoidCallback close,
-) {
-  VoidCallback then(VoidCallback action) => () {
-    close();
-    action();
-  };
-  return [
-    if ((s.isHost || s.isJoined) && !s.isInactive && !s.isEnded)
-      TikumSheetActionRow(
-        icon: TikumIcons.calendar,
-        label: 'Add to calendar',
-        onTap: then(() => _addToCalendar(context, s)),
-      ),
-    if (!s.isFriendOnly) ...[
-      TikumSheetActionRow(
-        icon: TikumIcons.link,
-        label: 'Share link',
-        onTap: then(() => shareSessionInvite(context, s)),
-      ),
-      TikumSheetActionRow(
-        icon: TikumIcons.copy,
-        label: 'Copy link',
-        onTap: then(() => _copyInvite(context, s)),
-      ),
-    ],
-    if (hostCanCancel(s))
-      TikumSheetActionRow(
-        icon: TikumIcons.x,
-        label: 'Cancel session',
-        tone: TikumTone.alert,
-        onTap: then(() => showCancelSessionDialog(context, s)),
-      ),
-    if (!s.isHost)
-      TikumSheetActionRow(
-        icon: TikumIcons.flag,
-        label: 'Report session',
-        tone: TikumTone.alert,
-        onTap: then(
-          () => showReportSheet(
-            context,
-            ref,
-            target: ReportTarget.session(
-              sessionId: s.id,
-              name: s.host.firstName,
-            ),
-          ),
-        ),
-      ),
-  ];
-}
-
-/// Opens the options sheet; null (no `more` action) when it would be empty.
-VoidCallback? _optionsFor(BuildContext context, WidgetRef ref, Session s) {
-  if (_optionRows(context, ref, s, () {}).isEmpty) return null;
-  return () => showTikumSheet<void>(
-    context,
-    builder: (sheetContext) => TikumSheet(
-      children: _optionRows(
+) => [
+  if ((s.isHost || s.isJoined) && !s.isInactive && !s.isEnded)
+    TikumMenuItem(
+      icon: TikumIcons.calendar,
+      label: 'Add to calendar',
+      value: () => _addToCalendar(context, s),
+    ),
+  if (!s.isFriendOnly) ...[
+    TikumMenuItem(
+      icon: TikumIcons.link,
+      label: 'Share link',
+      value: () => shareSessionInvite(context, s),
+    ),
+    TikumMenuItem(
+      icon: TikumIcons.copy,
+      label: 'Copy link',
+      value: () => _copyInvite(context, s),
+    ),
+  ],
+  if (hostCanCancel(s))
+    TikumMenuItem(
+      icon: TikumIcons.x,
+      label: 'Cancel session',
+      alert: true,
+      value: () => showCancelSessionDialog(context, s),
+    ),
+  if (!s.isHost)
+    TikumMenuItem(
+      icon: TikumIcons.flag,
+      label: 'Report session',
+      alert: true,
+      value: () => showReportSheet(
         context,
         ref,
-        s,
-        () => Navigator.of(sheetContext).pop(),
+        target: ReportTarget.session(sessionId: s.id, name: s.host.firstName),
       ),
     ),
-  );
-}
+];
+
+/// The ⋯ menu; null (no ⋯) when it would be empty.
+List<TikumMenuAction> Function()? _optionsFor(
+  BuildContext context,
+  WidgetRef ref,
+  Session s,
+) => _optionItems(context, ref, s).isEmpty
+    ? null
+    : () => _optionItems(context, ref, s);
 
 Future<void> _addToCalendar(BuildContext context, Session s) async {
   final event = cal.Event(

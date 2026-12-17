@@ -64,40 +64,57 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   /// Long press on a row: Pin or Unpin and Archive in Messages, Unarchive
   /// on a chat I archived. An archived session chat has none (chats.md §
   /// Pin and archive chats).
-  VoidCallback? _optionsOf(ChatRoom c) =>
-      c.isArchived || c.isIncomingRequest ? null : () => _openOptions(c);
+  static bool _hasOptions(ChatRoom c) => !c.isArchived && !c.isIncomingRequest;
 
-  Future<void> _openOptions(ChatRoom c) async {
-    final choice = await showTikumSheet<_RowAction>(
-      context,
-      builder: (sheetContext) {
-        void pick(_RowAction a) => Navigator.of(sheetContext).pop(a);
-        return TikumSheet(
-          title: c.title,
-          children: [
-            if (c.isArchivedForMe)
-              TikumSheetActionRow(
-                icon: TikumIcons.archive,
-                label: 'Unarchive chat',
-                onTap: () => pick(_RowAction.unarchive),
-              )
-            else ...[
-              TikumSheetActionRow(
-                icon: TikumIcons.pushpin,
-                label: c.isPinned ? 'Unpin chat' : 'Pin chat',
-                onTap: () =>
-                    pick(c.isPinned ? _RowAction.unpin : _RowAction.pin),
-              ),
-              TikumSheetActionRow(
-                icon: TikumIcons.archive,
-                label: 'Archive chat',
-                onTap: () => pick(_RowAction.archive),
-              ),
-            ],
-          ],
+  /// The held row steps forward, the rest blurs, and the menu opens under
+  /// it: the view of a held message.
+  Future<void> _openOptions(BuildContext row, ChatRoom c, String meId) async {
+    final box = row.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    _RowAction? choice;
+    TikumFocusAction action(TikumIcons icon, String label, _RowAction value) =>
+        TikumFocusAction(
+          icon: icon,
+          label: label,
+          onSelected: () => choice = value,
         );
-      },
+    final chosen = await showTikumMessageFocus(
+      context,
+      rect: box.localToGlobal(Offset.zero) & box.size,
+      isMe: false,
+      label: 'Options for ${c.title}',
+      bubble: (lift) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF000000).withValues(alpha: 0.4 * lift),
+              blurRadius: 26,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: _chatRow(c, meId),
+      ),
+      actions: [
+        if (c.isArchivedForMe)
+          action(TikumIcons.archive, 'Unarchive chat', _RowAction.unarchive)
+        else ...[
+          action(
+            TikumIcons.pushpin,
+            c.isPinned ? 'Unpin chat' : 'Pin chat',
+            c.isPinned ? _RowAction.unpin : _RowAction.pin,
+          ),
+          action(TikumIcons.archive, 'Archive chat', _RowAction.archive),
+        ],
+      ],
     );
+    chosen?.onSelected();
+    await _change(c, choice);
+  }
+
+  /// Saves [choice] for the chat; the row shows it at once.
+  Future<void> _change(ChatRoom c, _RowAction? choice) async {
     if (choice == null || !mounted) return;
     final actions = ref.read(chatActionsProvider);
     // The row moves at once; a refusal moves it back.
@@ -171,7 +188,22 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
   // ------------------------------------------------------------ rows
 
-  Widget _row(ChatRoom c, String meId) {
+  Widget _row(ChatRoom c, String meId) => Builder(
+    key: ValueKey('row-${c.id}'),
+    builder: (row) => _chatRow(
+      c,
+      meId,
+      onTap: () => _open(c),
+      onLongPress: _hasOptions(c) ? () => _openOptions(row, c, meId) : null,
+    ),
+  );
+
+  Widget _chatRow(
+    ChatRoom c,
+    String meId, {
+    VoidCallback? onTap,
+    VoidCallback? onLongPress,
+  }) {
     final time = c.isArchived || c.lastMessageAt == null
         ? ''
         : chatAgoLabel(c.lastMessageAt!);
@@ -191,8 +223,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         month: date.last,
         categoryColor: TikumColors.category(session.category.slug),
         pinned: c.isPinned,
-        onTap: () => _open(c),
-        onLongPress: _optionsOf(c),
+        onTap: onTap,
+        onLongPress: onLongPress,
       );
     }
     if (c.isGroup) {
@@ -211,8 +243,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               : avatarColorFor(others[1].id),
         ),
         pinned: c.isPinned,
-        onTap: () => _open(c),
-        onLongPress: _optionsOf(c),
+        onTap: onTap,
+        onLongPress: onLongPress,
       );
     }
     final other = c.otherUser;
@@ -227,8 +259,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       avatarColor: other == null ? null : avatarColorFor(other.id),
       photoUrl: other?.photoUrl,
       pinned: c.isPinned,
-      onTap: () => _open(c),
-      onLongPress: _optionsOf(c),
+      onTap: onTap,
+      onLongPress: onLongPress,
     );
   }
 
@@ -494,5 +526,5 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   }
 }
 
-/// A choice in a Messages row's long-press sheet.
+/// A choice in a held Messages row's menu.
 enum _RowAction { pin, unpin, archive, unarchive }
