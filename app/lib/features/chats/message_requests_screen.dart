@@ -9,7 +9,11 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/motion_widgets.dart';
+import '../../core/widgets/profile_widgets.dart';
+import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
 import '../users/report_sheet.dart' show blockDialogMessage;
 
@@ -19,34 +23,47 @@ import '../users/report_sheet.dart' show blockDialogMessage;
 class MessageRequestsScreen extends ConsumerWidget {
   const MessageRequestsScreen({super.key});
 
-  // runOnce: a second tap would send a second PATCH, whose 409 toast
-  // replaces the first one's.
-  Future<void> _delete(BuildContext context, WidgetRef ref, ChatRoom c) =>
-      runOnce(() async {
-        try {
-          // Declining is final (chats.md § PATCH /chats/{id}): no Undo.
-          await ref.read(chatActionsProvider).respondToRequest(c.id, false);
-          if (!context.mounted) return;
-          showTikumToast(context, 'Message request deleted');
-          // The row stays until the list reloads: still ignore taps.
-          await ref
-              .read(chatRequestsProvider.future)
-              .then((_) {}, onError: (Object _) {});
-        } on TikumApiException catch (e) {
-          if (context.mounted) showTikumToast(context, e.message);
-        }
-      });
+  /// Runs [action]; whether it went through. A refusal shows as a toast.
+  /// runOnce: a second tap would send a second PATCH, whose 409 toast
+  /// replaces the first one's.
+  Future<bool> _answer(
+    BuildContext context,
+    Future<Object?> Function() action,
+  ) async {
+    var ok = false;
+    await runOnce(() async {
+      try {
+        await action();
+        ok = true;
+      } on TikumApiException catch (e) {
+        if (context.mounted) showTikumToast(context, e.message);
+      }
+    });
+    return ok;
+  }
 
-  Future<void> _accept(BuildContext context, WidgetRef ref, ChatRoom c) =>
-      runOnce(() async {
-        try {
-          await ref.read(chatActionsProvider).respondToRequest(c.id, true);
-          // Back from the chat returns to the Social tab, not this list.
-          if (context.mounted) context.pushReplacement('/chat/${c.id}');
-        } on TikumApiException catch (e) {
-          if (context.mounted) showTikumToast(context, e.message);
-        }
-      });
+  // Declining is final (chats.md § PATCH /chats/{id}): no Undo. The card
+  // says "Deleted", then folds when the list reloads without it.
+  Future<bool> _delete(BuildContext context, WidgetRef ref, ChatRoom c) async {
+    final ok = await _answer(
+      context,
+      () => ref.read(chatActionsProvider).respondToRequest(c.id, false),
+    );
+    if (ok && context.mounted) {
+      showTikumToast(context, 'Message request deleted');
+    }
+    return ok;
+  }
+
+  Future<bool> _accept(BuildContext context, WidgetRef ref, ChatRoom c) async {
+    final ok = await _answer(
+      context,
+      () => ref.read(chatActionsProvider).respondToRequest(c.id, true),
+    );
+    // Back from the chat returns to the Social tab, not this list.
+    if (ok && context.mounted) context.pushReplacement('/chat/${c.id}');
+    return ok;
+  }
 
   void _confirmBlock(BuildContext context, WidgetRef ref, ChatRoom c) {
     final name = c.request?.sender.firstName ?? c.title;
@@ -82,6 +99,46 @@ class MessageRequestsScreen extends ConsumerWidget {
     );
   }
 
+  /// An answered request says so, then folds away; the last one leaves the
+  /// empty state.
+  Widget _list(BuildContext context, WidgetRef ref, List<ChatRoom> requests) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TikumAnimatedColumn(
+          key: const ValueKey('requests'),
+          removeHold: TikumAnswerButtons.confirmHold,
+          children: [
+            for (final c in requests)
+              Padding(
+                key: ValueKey('request-${c.id}'),
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TikumRequestCard(
+                  name: c.request?.sender.name ?? c.title,
+                  initials: c.request?.sender.initials ?? initialsOf(c.title),
+                  avatarColor: avatarColorFor(c.request?.sender.id ?? c.id),
+                  photoUrl: c.request?.sender.photoUrl,
+                  attendedText: c.request?.attendedText ?? '',
+                  time: chatAgoLabel(c.lastMessageAt ?? c.createdAt),
+                  message: c.request?.message ?? c.preview,
+                  contextLine: c.request?.context,
+                  onBlock: () => _confirmBlock(context, ref, c),
+                  onDelete: () => _delete(context, ref, c),
+                  onAccept: () => _accept(context, ref, c),
+                ),
+              ),
+          ],
+        ),
+        if (requests.isEmpty)
+          const TikumEmptyState(
+            icon: TikumIcons.mail,
+            title: 'No message requests',
+            body: "Messages from people who aren't your friends show up here.",
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(chatRequestsProvider);
@@ -93,44 +150,17 @@ class MessageRequestsScreen extends ConsumerWidget {
         style: TikumText.body13.copyWith(color: context.colors.inkMuted),
       ),
       const SizedBox(height: 12),
-      if (requests == null)
-        async.hasError
+      TikumHandoff(
+        skeleton: const TikumRowsSkeleton(TikumRowKind.request, count: 3),
+        child: requests != null
+            ? _list(context, ref, requests)
+            : async.hasError
             ? const TikumEmptyState(
                 icon: TikumIcons.alert,
                 title: "Couldn't load your message requests",
               )
-            : Padding(
-                padding: EdgeInsets.symmetric(vertical: 32),
-                child: Center(
-                  child: CircularProgressIndicator(
-                    color: context.colors.accent,
-                  ),
-                ),
-              )
-      else if (requests.isEmpty)
-        const TikumEmptyState(
-          icon: TikumIcons.mail,
-          title: 'No message requests',
-          body: "Messages from people who aren't your friends show up here.",
-        )
-      else
-        for (final c in requests) ...[
-          TikumRequestCard(
-            key: ValueKey('request-${c.id}'),
-            name: c.request?.sender.name ?? c.title,
-            initials: c.request?.sender.initials ?? initialsOf(c.title),
-            avatarColor: avatarColorFor(c.request?.sender.id ?? c.id),
-            photoUrl: c.request?.sender.photoUrl,
-            attendedText: c.request?.attendedText ?? '',
-            time: chatAgoLabel(c.lastMessageAt ?? c.createdAt),
-            message: c.request?.message ?? c.preview,
-            contextLine: c.request?.context,
-            onBlock: () => _confirmBlock(context, ref, c),
-            onDelete: () => _delete(context, ref, c),
-            onAccept: () => _accept(context, ref, c),
-          ),
-          const SizedBox(height: 8),
-        ],
+            : null,
+      ),
     ];
 
     return Scaffold(

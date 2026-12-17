@@ -273,6 +273,32 @@ class ChatRoom {
   final bool isHost;
   final String? meId;
 
+  /// This room with my own settings for it changed, shown while they save.
+  ChatRoom withMine({bool? isMuted, bool? isPinned, bool? isArchivedForMe}) =>
+      ChatRoom(
+        id: id,
+        type: type,
+        name: name,
+        session: session,
+        otherUser: otherUser,
+        memberCount: memberCount,
+        membersPreview: membersPreview,
+        memberRows: memberRows,
+        requestStatus: requestStatus,
+        isIncomingRequest: isIncomingRequest,
+        isArchived: isArchived,
+        isMuted: isMuted ?? this.isMuted,
+        isPinned: isPinned ?? this.isPinned,
+        isArchivedForMe: isArchivedForMe ?? this.isArchivedForMe,
+        unreadCount: unreadCount,
+        lastMessage: lastMessage,
+        createdAt: createdAt,
+        otherLastSeenAt: otherLastSeenAt,
+        pinnedMessage: pinnedMessage,
+        isHost: isHost,
+        meId: meId,
+      );
+
   bool get isSession => type == 'session';
   bool get isDirect => type == 'direct';
   bool get isGroup => type == 'group';

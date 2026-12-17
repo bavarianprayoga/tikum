@@ -790,6 +790,8 @@ class TikumActionBar extends StatelessWidget {
     this.primaryBusy = false,
     this.secondaryBusy = false,
     this.primaryDone = false,
+    this.primaryProgress,
+    this.primaryProgressLabel,
   });
 
   final String primaryLabel;
@@ -802,6 +804,10 @@ class TikumActionBar extends StatelessWidget {
 
   /// The primary action worked ([TikumButton.done]).
   final bool primaryDone;
+
+  /// How far the primary action's upload is ([TikumButton.progress]).
+  final double? primaryProgress;
+  final String? primaryProgressLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -835,6 +841,8 @@ class TikumActionBar extends StatelessWidget {
                 onPressed: onPrimary,
                 busy: primaryBusy,
                 done: primaryDone,
+                progress: primaryProgress,
+                progressLabel: primaryProgressLabel,
               ),
             ),
           ],

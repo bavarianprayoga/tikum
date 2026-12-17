@@ -100,6 +100,14 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     );
     if (choice == null || !mounted) return;
     final actions = ref.read(chatActionsProvider);
+    // The row moves at once; a refusal moves it back.
+    setState(() => _pending[c.id] = choice);
+    void settle() {
+      if (mounted && _pending[c.id] == choice) {
+        setState(() => _pending.remove(c.id));
+      }
+    }
+
     try {
       await switch (choice) {
         _RowAction.pin => actions.setPinned(c.id, true),
@@ -108,6 +116,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         _RowAction.unarchive => actions.setArchivedForMe(c.id, false),
       };
     } on TikumApiException catch (e) {
+      settle();
       if (!mounted) return;
       showTikumToast(
         context,
@@ -123,6 +132,41 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         "Chat archived. You won't get notifications unless you're mentioned.",
       _RowAction.unarchive => 'Chat unarchived',
     });
+    // The list reloads: until then it still has the old value.
+    await ref.read(chatsProvider.future).then((_) {}, onError: (Object _) {});
+    settle();
+  }
+
+  /// Choices from a row's menu that the loaded list doesn't have yet, by
+  /// chat id.
+  final Map<String, _RowAction> _pending = {};
+
+  /// [chats] with [_pending] applied, in the API's order: pinned chats
+  /// first, the rest by their last message (chats.md § GET /chats).
+  List<ChatRoom> _withPending(List<ChatRoom> chats) {
+    if (_pending.isEmpty) return chats;
+    final changed = [
+      for (final c in chats)
+        switch (_pending[c.id]) {
+          null => c,
+          _RowAction.pin => c.withMine(isPinned: true, isArchivedForMe: false),
+          _RowAction.unpin => c.withMine(isPinned: false),
+          _RowAction.archive => c.withMine(
+            isPinned: false,
+            isArchivedForMe: true,
+          ),
+          _RowAction.unarchive => c.withMine(isArchivedForMe: false),
+        },
+    ];
+    DateTime at(ChatRoom c) => c.lastMessageAt ?? c.createdAt;
+    final rest = changed.where((c) => !c.isPinned).toList()
+      ..sort((a, b) => at(b).compareTo(at(a)));
+    return [
+      // A chat pinned just now goes on top.
+      ...changed.where((c) => c.isPinned && _pending.containsKey(c.id)),
+      ...changed.where((c) => c.isPinned && !_pending.containsKey(c.id)),
+      ...rest,
+    ];
   }
 
   // ------------------------------------------------------------ rows
@@ -305,7 +349,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       ];
     }
     final shown = [
-      for (final c in chats)
+      for (final c in _withPending(chats))
         if (_query.trim().isEmpty || _matches(c.title) || _matches(c.preview))
           c,
     ];

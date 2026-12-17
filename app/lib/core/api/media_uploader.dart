@@ -127,6 +127,18 @@ abstract interface class ProgressMediaUploader implements MediaUploader {
   });
 }
 
+/// [bytes] in parts of 32 kB, so an upload can report how far it is.
+Stream<List<int>> photoParts(Uint8List bytes) async* {
+  const part = 32 * 1024;
+  for (var at = 0; at < bytes.length; at += part) {
+    yield Uint8List.sublistView(
+      bytes,
+      at,
+      at + part < bytes.length ? at + part : bytes.length,
+    );
+  }
+}
+
 const _videoExtensions = {'mp4', 'm4v', 'mov', '3gp', 'webm', 'mkv'};
 
 /// [MediaUploader] on `image_picker`, `v_video_compressor` and
@@ -328,9 +340,21 @@ class LiveMediaUploader implements ProgressMediaUploader {
     final token = json['token'] as String;
     switch (media) {
       case PickedImage(:final bytes, :final contentType):
-        // The Storage client reports no progress: a photo counts at its
-        // start and its end.
         onProgress?.call(0, bytes.length);
+        // The Storage client reports no progress, so a photo someone waits
+        // for goes up like a video, in parts. If Storage refuses that, the
+        // client sends it below.
+        if (onProgress != null &&
+            await _tryUploadInParts(
+              bucket,
+              path,
+              token,
+              bytes,
+              contentType,
+              onProgress,
+            )) {
+          return path;
+        }
         try {
           await Supabase.instance.client.storage
               .from(bucket)
@@ -354,9 +378,71 @@ class LiveMediaUploader implements ProgressMediaUploader {
     return path;
   }
 
-  /// A raw `PUT` with the file streamed as the `video/mp4` body, to the
-  /// signed URL that `uploadToSignedUrl` uses. That one sends multipart and
-  /// reads the whole file into memory first.
+  /// Uploads a photo in parts, reporting each. False when Storage answered
+  /// with an error; a lost connection throws.
+  Future<bool> _tryUploadInParts(
+    String bucket,
+    String path,
+    String token,
+    Uint8List bytes,
+    String contentType,
+    UploadProgress onProgress,
+  ) async {
+    try {
+      await _putStream(
+        bucket,
+        path,
+        token,
+        photoParts(bytes),
+        length: bytes.length,
+        contentType: contentType,
+        onProgress: onProgress,
+      );
+      return true;
+    } on DioException catch (e) {
+      if (e.response != null) return false;
+      throw TikumApiException(
+        0,
+        "Couldn't upload the photo. Try again.",
+        detail: e.message,
+      );
+    }
+  }
+
+  /// A raw `PUT` with [data] streamed as the body, to the signed URL that
+  /// `uploadToSignedUrl` uses. That one sends multipart and reads the whole
+  /// file into memory first.
+  Future<void> _putStream(
+    String bucket,
+    String path,
+    String token,
+    Stream<List<int>> data, {
+    required int length,
+    required String contentType,
+    UploadProgress? onProgress,
+  }) async {
+    final client = Supabase.instance.client;
+    final session = client.auth.currentSession;
+    await Dio(videoUploadOptions).put<void>(
+      '${client.storage.url}/object/upload/sign/$bucket/$path',
+      queryParameters: {'token': token},
+      data: data,
+      onSendProgress: onProgress == null
+          ? null
+          : (sent, total) => onProgress(sent, total > 0 ? total : length),
+      options: Options(
+        headers: {
+          ...client.storage.headers,
+          'apikey': Env.supabasePublishableKey,
+          if (session != null) 'Authorization': 'Bearer ${session.accessToken}',
+          'content-type': contentType,
+          'content-length': length,
+          'x-upsert': 'false',
+        },
+      ),
+    );
+  }
+
   Future<void> _uploadFile(
     String bucket,
     String path,
@@ -364,28 +450,15 @@ class LiveMediaUploader implements ProgressMediaUploader {
     File file, [
     UploadProgress? onProgress,
   ]) async {
-    final client = Supabase.instance.client;
-    final session = client.auth.currentSession;
-    final length = await file.length();
     try {
-      await Dio(videoUploadOptions).put<void>(
-        '${client.storage.url}/object/upload/sign/$bucket/$path',
-        queryParameters: {'token': token},
-        data: file.openRead(),
-        onSendProgress: onProgress == null
-            ? null
-            : (sent, total) => onProgress(sent, total > 0 ? total : length),
-        options: Options(
-          headers: {
-            ...client.storage.headers,
-            'apikey': Env.supabasePublishableKey,
-            if (session != null)
-              'Authorization': 'Bearer ${session.accessToken}',
-            'content-type': 'video/mp4',
-            'content-length': length,
-            'x-upsert': 'false',
-          },
-        ),
+      await _putStream(
+        bucket,
+        path,
+        token,
+        file.openRead(),
+        length: await file.length(),
+        contentType: 'video/mp4',
+        onProgress: onProgress,
       );
     } on DioException catch (e) {
       throw TikumApiException(

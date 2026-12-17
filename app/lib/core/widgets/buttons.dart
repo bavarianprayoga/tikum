@@ -38,7 +38,14 @@ class TikumButton extends StatelessWidget {
     this.busy = false,
     this.done = false,
     this.doneLabel,
+    this.progress,
+    this.progressLabel,
   });
+
+  /// How far a known piece of work is (an upload), 0 to 1: the button fills
+  /// from the left and says [progressLabel]. Null: no such work.
+  final double? progress;
+  final String? progressLabel;
 
   final String label;
   final VoidCallback? onPressed;
@@ -76,6 +83,17 @@ class TikumButton extends StatelessWidget {
         fill = colors.surface;
         labelColor = TikumColors.alert;
         outlined = true;
+    }
+
+    if (progress case final progress? when !done) {
+      return _ProgressFace(
+        progress: progress,
+        label: progressLabel ?? label,
+        empty: colors.surfaceMuted,
+        fill: fill,
+        onEmpty: colors.ink,
+        onFill: labelColor,
+      );
     }
 
     final bool small = size == TikumButtonSize.small;
@@ -256,6 +274,66 @@ class TikumButton extends StatelessWidget {
     );
     // 30px tall, so it takes taps around it too.
     return small ? TikumTouchTarget(child: body) : body;
+  }
+}
+
+/// A large button as a progress bar: [fill] covers the left [progress] of
+/// [empty], and the label is readable on both.
+class _ProgressFace extends StatelessWidget {
+  const _ProgressFace({
+    required this.progress,
+    required this.label,
+    required this.empty,
+    required this.fill,
+    required this.onEmpty,
+    required this.onFill,
+  });
+
+  final double progress;
+  final String label;
+  final Color empty, fill, onEmpty, onFill;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget face(Color background, Color ink) => ColoredBox(
+      color: background,
+      child: Center(
+        heightFactor: 1,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TikumText.body15Medium.copyWith(color: ink, height: 20 / 15),
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      button: true,
+      enabled: false,
+      label: label,
+      excludeSemantics: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: progress.clamp(0, 1)),
+          duration: TikumMotion.of(context, TikumMotion.press),
+          builder: (context, shown, _) => Stack(
+            children: [
+              face(empty, onEmpty),
+              Positioned.fill(
+                child: ClipRect(
+                  clipper: _FillClipper(AlwaysStoppedAnimation(shown)),
+                  child: face(fill, onFill),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

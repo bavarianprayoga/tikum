@@ -1991,18 +1991,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   // ------------------------------------------------------------ options sheet
 
+  /// What Mute or Unmute was set to here, until the room has loaded again.
+  bool? _muted;
+
+  bool _isMuted(ChatRoom room) => _muted ?? room.isMuted;
+
+  /// Says so at once; a refusal takes it back and says why.
   Future<void> _toggleMute(ChatRoom room) async {
-    final mute = !room.isMuted;
+    final mute = !_isMuted(room);
+    setState(() => _muted = mute);
+    showTikumToast(
+      context,
+      mute ? 'Conversation muted' : 'Conversation unmuted',
+    );
     try {
       await ref.read(chatActionsProvider).mute(room.id, mute);
       if (!mounted) return;
-      showTikumToast(
-        context,
-        mute ? 'Conversation muted' : 'Conversation unmuted',
-      );
+      await ref
+          .read(chatProvider(room.id).future)
+          .then((_) {}, onError: (Object _) {});
     } on TikumApiException catch (e) {
       if (mounted) showTikumToast(context, e.message);
     }
+    if (mounted && _muted == mute) setState(() => _muted = null);
   }
 
   void _confirmBlock(ChatRoom room, String userId, String name) {
@@ -2153,8 +2164,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 },
               ),
             TikumSheetActionRow(
-              icon: room.isMuted ? TikumIcons.bell : TikumIcons.bellOff,
-              label: room.isMuted ? 'Unmute conversation' : 'Mute conversation',
+              icon: _isMuted(room) ? TikumIcons.bell : TikumIcons.bellOff,
+              label: _isMuted(room)
+                  ? 'Unmute conversation'
+                  : 'Mute conversation',
               onTap: () {
                 close();
                 _toggleMute(room);

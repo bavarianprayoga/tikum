@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -119,12 +121,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
   }
 
-  void _declineInvitation(TikumNotification n, Session s) {
+  Future<bool> _declineInvitation(TikumNotification n, Session s) async {
     final invitationId = n.refs.invitationId;
-    if (invitationId == null) return;
+    if (invitationId == null) return false;
     final actions = ref.read(sessionActionsProvider);
     _markRead(n.id, n.isRead);
-    runWithToast(
+    return runWithToast(
       context,
       () => actions.respondToInvitation(invitationId, 'declined', s.id),
       message: 'Invitation declined',
@@ -139,7 +141,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   /// PATCH /sessions/{id}/participants/{requester} {status: joined |
   /// rejected}. A rejection can't be undone (participation.md).
-  void _answerRequest(
+  Future<bool> _answerRequest(
     TikumNotification n,
     Session s,
     String requesterId, {
@@ -147,7 +149,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   }) {
     _markRead(n.id, n.isRead);
     final who = n.actor?.firstName;
-    runWithToast(
+    return runWithToast(
       context,
       () => ref
           .read(hostActionsProvider)
@@ -158,11 +160,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
-  void _acceptInvitation(TikumNotification n, Session s) {
+  Future<bool> _acceptInvitation(TikumNotification n, Session s) async {
     final invitationId = n.refs.invitationId;
-    if (invitationId == null) return;
+    if (invitationId == null) return false;
     _markRead(n.id, n.isRead);
-    runWithToast(
+    return runWithToast(
       context,
       () => ref
           .read(sessionActionsProvider)
@@ -265,8 +267,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             ? 'Requests expired at the deadline'
             : 'Approve before ${dayTimeLabel(s.confirmationDeadline)}',
         secondaryLabel: 'Reject',
+        secondaryAnswer: 'Rejected',
         onSecondary: () => _answerRequest(n, s, requesterId, approve: false),
         primaryLabel: 'Approve',
+        primaryAnswer: 'Approved',
         onPrimary: expired
             ? null
             : () => _answerRequest(n, s, requesterId, approve: true),
@@ -295,12 +299,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           ? 'Invitation valid until ${dayTimeLabel(until)} or until full'
           : null,
       secondaryLabel: underMinimum ? 'Cancel session' : 'Decline',
+      secondaryAnswer: 'Declined',
       onSecondary: underMinimum
-          ? () => _hostAction(n, s, cancel: true)
+          ? () => unawaited(_hostAction(n, s, cancel: true))
           : () => _declineInvitation(n, s),
       primaryLabel: underMinimum ? 'Reschedule' : 'Accept & join',
+      primaryAnswer: 'You joined',
       onPrimary: underMinimum
-          ? () => _hostAction(n, s, cancel: false)
+          ? () => unawaited(_hostAction(n, s, cancel: false))
           : () => _acceptInvitation(n, s),
       onTap: () {
         _markRead(n.id, n.isRead);
@@ -390,11 +396,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ];
     }
     if (data.tab == 'sessions') {
-      // An answered card folds away when the refetch drops it, and the
-      // cards below close the gap.
+      // An answered card shows its answer, then folds away when the refetch
+      // drops it, and the cards below close the gap.
       return [
         TikumAnimatedColumn(
           key: const ValueKey('needs-action'),
+          removeHold: TikumAnswerButtons.confirmHold,
           children: [
             if (data.needsAction.isNotEmpty)
               Column(
