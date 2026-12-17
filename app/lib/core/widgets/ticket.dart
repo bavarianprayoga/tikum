@@ -387,7 +387,11 @@ Widget _piece(BuildContext context, String? tag, String part, Widget child) {
   if (tag == null || TikumMotion.reduced(context)) return child;
   return Hero(
     tag: '$tag/$part',
-    flightShuttleBuilder: child is Text || part == 'slots' ? _fitFlight : null,
+    flightShuttleBuilder: part == 'surface'
+        ? _surfaceFlight
+        : child is Text || part == 'slots'
+        ? _fitFlight
+        : null,
     child: child,
   );
 }
@@ -422,6 +426,24 @@ Widget _fitFlight(
         : fit(page),
   );
 }
+
+/// The flying surface lies over the page's ticket, which has its own. It fades
+/// as it lands, or the rows only the page has would pop in at the end.
+Widget _surfaceFlight(
+  BuildContext context,
+  Animation<double> animation,
+  HeroFlightDirection direction,
+  BuildContext from,
+  BuildContext to,
+) => FadeTransition(
+  opacity: animation.drive(
+    Tween(
+      begin: 1.0,
+      end: 0.0,
+    ).chain(CurveTween(curve: const Interval(0.6, 1))),
+  ),
+  child: (to.widget as Hero).child,
+);
 
 Widget _surface(BuildContext context, String? tag) => Positioned.fill(
   child: _piece(
@@ -1434,7 +1456,7 @@ class TikumSessionListRow extends StatelessWidget {
                           line(category!),
                         ),
                       ),
-                      Text(' \u00b7 ', style: style),
+                      ExcludeSemantics(child: Text(' \u00b7 ', style: style)),
                     ],
                     Flexible(
                       child: _piece(
@@ -1457,7 +1479,8 @@ class TikumSessionListRow extends StatelessWidget {
     final content = Stack(
       children: [
         _surface(context, heroTag),
-        SizedBox(width: double.infinity, child: info),
+        // Before the text: pieces fly in this order, and the name and the
+        // category cross the photo and the band on their way.
         Positioned(
           left: 0,
           top: 0,
@@ -1465,6 +1488,7 @@ class TikumSessionListRow extends StatelessWidget {
           width: _stubWidth,
           child: _stub(context),
         ),
+        SizedBox(width: double.infinity, child: info),
         const Positioned(
           left: _stubWidth,
           top: 0,

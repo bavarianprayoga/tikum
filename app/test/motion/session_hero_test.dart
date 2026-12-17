@@ -11,6 +11,8 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/skeleton.dart';
 import 'package:tikum/features/discover/browse_session_card.dart';
+import 'package:tikum/features/sessions/my_sessions_screen.dart'
+    show SessionRow;
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
 import '../test_app.dart';
@@ -199,6 +201,53 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byType(SessionDetailScreen), findsOneWidget);
       expect(_tagsIn(tester, _detail), _pieces(tag));
+    });
+
+    testWidgets('names fly above the photo, and the surface lets go', (
+      tester,
+    ) async {
+      _phone(tester);
+      final backend = fileBackedBackend();
+      final session = await _session(tester, backend);
+      final tag = sessionHeroTag('sessions', _id);
+      await tester.pumpWidget(
+        _app(
+          TikumApi(backend: backend, live: _Transport(backend)),
+          router: GoRouter(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (context, state) =>
+                    Scaffold(body: SessionRow(session, heroTag: tag)),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Flights are drawn in the order their pieces have on the list ticket.
+      final order = [
+        for (final e in find.byType(Hero).evaluate())
+          (e.widget as Hero).tag.toString().split('/').last,
+      ];
+      expect(order.first, 'surface');
+      expect(order.indexOf('photo'), lessThan(order.indexOf('title')));
+      expect(order.indexOf('band'), lessThan(order.indexOf('category')));
+
+      final surface = find.byType(Hero).evaluate().first;
+      double opacity(double t) {
+        final shuttle = (surface.widget as Hero).flightShuttleBuilder!(
+          surface,
+          AlwaysStoppedAnimation(t),
+          HeroFlightDirection.push,
+          surface,
+          surface,
+        ) as FadeTransition;
+        return shuttle.opacity.value;
+      }
+
+      expect(opacity(0.5), 1);
+      expect(opacity(1), 0);
     });
 
     testWidgets('same session in two Home sections does not crash on open', (

@@ -367,6 +367,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   }
 
   bool _more = false, _custom = false;
+  final _hoursKey = GlobalKey();
   String get _timeName {
     if (_custom) return 'Custom';
     if (_query.timeFrom == null && _query.timeTo == null) return 'Any time';
@@ -466,7 +467,21 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                 TikumChip(
                   label: 'Custom',
                   selected: _timeName == 'Custom',
-                  onTap: () => setState(() => _custom = true),
+                  onTap: () {
+                    setState(() => _custom = true);
+                    // The fields unfold under the buttons on most phones.
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      final fields = _hoursKey.currentContext;
+                      if (fields == null) return;
+                      Scrollable.ensureVisible(
+                        fields,
+                        duration: TikumMotion.of(context, TikumMotion.medium),
+                        curve: TikumMotion.enter,
+                        alignmentPolicy:
+                            ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+                      );
+                    });
+                  },
                 ),
               ],
             ),
@@ -481,6 +496,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
           ],
           if (widget.only != null || _timeName == 'Custom')
             Row(
+              key: _hoursKey,
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 12,
               children: [
