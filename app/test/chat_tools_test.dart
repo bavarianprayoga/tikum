@@ -292,6 +292,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump();
       expect(_resultKeys(tester), ['search-m-sunmori-8', 'search-m-sunmori-7']);
+      // The panel drops down to its results.
+      await tester.pump(const Duration(milliseconds: 300));
       List<Map<String, String>?> later() => [
         for (final q in transport.queriesOf('GET /chats/c-sunmori/messages'))
           if (q?['before'] != null) q,

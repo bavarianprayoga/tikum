@@ -388,7 +388,11 @@ GoRouter createRouter({
       ),
       GoRoute(
         path: '/create/location/search',
-        builder: (context, state) => const LocationSearchScreen(),
+        pageBuilder: (context, state) => tikumGrowPage(
+          context,
+          key: state.pageKey,
+          child: const LocationSearchScreen(),
+        ),
       ),
       GoRoute(
         path: '/create/location/details',
@@ -406,8 +410,12 @@ GoRouter createRouter({
       ),
       GoRoute(
         path: '/chat/:id/search',
-        builder: (context, state) =>
-            ChatSearchScreen(chatId: state.pathParameters['id']!),
+        pageBuilder: (context, state) => tikumGrowPage(
+          context,
+          key: state.pageKey,
+          overlay: true,
+          child: ChatSearchScreen(chatId: state.pathParameters['id']!),
+        ),
       ),
       GoRoute(
         path: '/chat/:id/media',

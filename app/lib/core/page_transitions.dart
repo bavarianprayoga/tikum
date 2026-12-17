@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'motion.dart';
+import 'widgets/grow_clip.dart' show TikumGrowClip;
 
 /// A fade-through's whole length: 90 ms for the old screen to go under the
 /// canvas, then 210 ms for the new one to fade and scale in.
@@ -45,6 +46,23 @@ CustomTransitionPage<void> tikumFadeThroughPage(
     transitionsBuilder: _fadeThrough,
   );
 }
+
+/// A screen that opens out of something on the one below it and animates
+/// itself with its route's animation ([TikumGrowClip]): long in, medium
+/// out. With [overlay] the screen below stays in view.
+CustomTransitionPage<void> tikumGrowPage(
+  BuildContext context, {
+  required LocalKey key,
+  required Widget child,
+  bool overlay = false,
+}) => CustomTransitionPage<void>(
+  key: key,
+  child: child,
+  opaque: !overlay,
+  transitionDuration: TikumMotion.fadeOf(context, TikumMotion.long),
+  reverseTransitionDuration: TikumMotion.fadeOf(context, TikumMotion.medium),
+  transitionsBuilder: (context, animation, secondaryAnimation, child) => child,
+);
 
 final _coverIn = CurveTween(curve: const Interval(0, _coverPart));
 final _childIn = CurveTween(curve: const Interval(_coverPart, 1));
