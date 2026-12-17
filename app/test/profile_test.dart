@@ -19,6 +19,7 @@ import 'package:tikum/features/users/other_profile_screen.dart';
 import 'package:tikum/features/users/profile_screen.dart';
 import 'package:tikum/features/users/report_sheet.dart'
     show blockDialogMessage, blockEffectMessage;
+import 'package:tikum/features/users/push_settings_screen.dart';
 import 'package:tikum/features/users/settings_screen.dart';
 import 'package:tikum/features/users/user_friends_screen.dart';
 import 'package:tikum/features/users/user_sessions_screen.dart';
@@ -77,6 +78,10 @@ Future<void> _pump(
         builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
+        path: '/settings/push',
+        builder: (context, state) => const PushSettingsScreen(),
+      ),
+      GoRoute(
         path: '/session/:id',
         builder: (context, state) =>
             SessionDetailScreen(sessionId: state.pathParameters['id']!),
@@ -113,6 +118,29 @@ class _HeldSettings implements ApiTransport {
     Object? body,
   }) async {
     if (method == 'GET') await holdGets?.future;
+    return _backend.handle(method, path, query: query, body: body);
+  }
+}
+
+/// Answers from the sample backend, but refuses PATCH /me once [answer]
+/// completes.
+class _RefusedProfile implements ApiTransport {
+  _RefusedProfile(this._backend);
+
+  final SampleBackend _backend;
+  final answer = Completer<void>();
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (method == 'PATCH' && path == '/me') {
+      await answer.future;
+      throw const TikumApiException(0, 'No connection');
+    }
     return _backend.handle(method, path, query: query, body: body);
   }
 }
@@ -340,6 +368,40 @@ void main() {
     expect(find.text('Only me'), findsOneWidget);
   });
 
+  testWidgets('a picked setting shows at once and rolls back when refused', (
+    tester,
+  ) async {
+    final backend = SampleBackend(
+      loadAsset: (key) async => File(key).readAsStringSync(),
+    );
+    final transport = _RefusedProfile(backend);
+    await _pump(
+      tester,
+      '/settings',
+      api: TikumApi(backend: backend, live: transport),
+    );
+    String? shown() => tester
+        .widget<TikumSettingsRow>(
+          find.widgetWithText(TikumSettingsRow, 'Who can see my friends'),
+        )
+        .value;
+    final before = shown();
+    expect(before, isNot('Only me'));
+
+    await tester.ensureVisible(find.text('Who can see my friends'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Who can see my friends'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Only me'));
+    await tester.pumpAndSettle();
+    expect(shown(), 'Only me');
+
+    transport.answer.complete();
+    await tester.pumpAndSettle();
+    expect(shown(), before);
+    expect(find.text('No connection'), findsOneWidget);
+  });
+
   testWidgets('the report sheet enables Submit only after a reason', (
     tester,
   ) async {
@@ -394,6 +456,18 @@ void main() {
       '/settings',
       api: TikumApi(backend: backend, live: transport),
     );
+    String? summary() => tester
+        .widget<TikumSettingsRow>(
+          find.widgetWithText(
+            TikumSettingsRow,
+            'Push notifications',
+            skipOffstage: false,
+          ),
+        )
+        .value;
+    final summaryBefore = summary();
+    await tester.tap(find.text('Push notifications'));
+    await tester.pumpAndSettle();
     final row = find.byKey(const ValueKey('setting-session_updates'));
     bool shown() => tester.widget<TikumSettingsRow>(row).toggleValue;
     final before = shown();
@@ -407,5 +481,9 @@ void main() {
     hold.complete();
     await tester.pumpAndSettle();
     expect(shown(), !before);
+    // Back on Settings, the row says how many are on.
+    await tester.tap(find.bySemanticsLabel('Back').last);
+    await tester.pumpAndSettle();
+    expect(summary(), isNot(summaryBefore));
   });
 }

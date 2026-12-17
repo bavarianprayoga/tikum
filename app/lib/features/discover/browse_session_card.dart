@@ -11,14 +11,14 @@ import '../sessions/session_detail_screen.dart' show SessionRouteExtra;
 export '../../core/widgets/skeleton.dart'
     show BrowseLoading, BrowseLoadingLayout;
 
-/// The cover [Hero] tag of [sessionId] on [surface] (`home-now`,
+/// The ticket [Hero] tag prefix of [sessionId] on [surface] (`home-now`,
 /// `home-<section key>`, `home-tickets`, `category`, `search`, `sessions`):
 /// a session shown twice on one screen gets two tags.
 String sessionHeroTag(String surface, String sessionId) =>
     'session-cover-$surface-$sessionId';
 
 /// Opens the session details screen. It draws [session] until the fresh
-/// copy loads, and its cover lands the [Hero] tagged [heroTag].
+/// copy loads, and its ticket receives the pieces tagged with [heroTag].
 void openSession(BuildContext context, Session session, {String? heroTag}) {
   context.push(
     '/session/${session.id}',

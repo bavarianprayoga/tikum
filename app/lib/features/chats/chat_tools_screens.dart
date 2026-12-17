@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/models/models.dart' show ChatMediaItem, ChatMessage;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/grow_clip.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
@@ -121,10 +123,11 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
   );
 }
 
-/// Search in a chat (chats.md § Search in a chat): from 2 characters, a
-/// short pause after typing, the matching text messages newest first, more
-/// as the list nears its end. Tapping one pops with its id, so the chat
-/// scrolls to it.
+/// Search in a chat (chats.md § Search in a chat), over the chat: its
+/// header opens into the search field, the results drop under it, and the
+/// chat stays in view behind. From 2 characters, a short pause after typing,
+/// the matching text messages newest first, more as the list nears its end.
+/// Tapping one pops with its id, so the chat scrolls to it.
 class ChatSearchScreen extends ConsumerStatefulWidget {
   const ChatSearchScreen({super.key, required this.chatId});
 
@@ -248,42 +251,135 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
 
   @override
   Widget build(BuildContext context) {
-    final Widget body;
+    final Widget results;
     if (_q.length < 2) {
-      body = const SizedBox.shrink();
+      results = const SizedBox(width: double.infinity);
     } else if (error != null && items.isEmpty) {
-      body = errorState();
+      results = errorState();
     } else if (items.isEmpty && done) {
-      body = const TikumEmptyState(
+      results = const TikumEmptyState(
         icon: TikumIcons.search,
         title: 'No messages found',
       );
     } else {
-      body = NotificationListener<ScrollNotification>(
+      results = NotificationListener<ScrollNotification>(
         onNotification: onScroll,
         child: ListView.builder(
-          padding: const EdgeInsets.only(bottom: 24),
+          // As tall as its results, up to the room there is.
+          shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: 8),
           itemCount: items.length + (done ? 0 : 1),
           itemBuilder: (context, i) =>
               i < items.length ? _result(items[i]) : footer(),
         ),
       );
     }
-    return Scaffold(
-      appBar: const TikumPageHeader(title: 'Search'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: TikumSearchField(
-              hint: 'Search messages',
-              autofocus: true,
-              maxLength: 100,
-              onChanged: _onChanged,
+    final animation =
+        ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
+    final colors = context.colors;
+    void close() => Navigator.of(context).maybePop();
+
+    final header = TikumGrowClip(
+      animation: animation,
+      // Out of the ⋯ button it was chosen from.
+      from: (size) => Rect.fromLTWH(size.width - 48, size.height - 55, 44, 44),
+      child: Material(
+        color: colors.surface,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: colors.border)),
+          ),
+          child: SafeArea(
+            bottom: false,
+            child: SizedBox(
+              height: const TikumChatHeader(title: '').preferredSize.height,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4, right: 12),
+                child: Row(
+                  children: [
+                    Semantics(
+                      button: true,
+                      label: 'Close search',
+                      excludeSemantics: true,
+                      onTap: close,
+                      child: InkWell(
+                        onTap: close,
+                        customBorder: const CircleBorder(),
+                        child: const SizedBox.square(
+                          dimension: 48,
+                          child: Center(
+                            child: TikumIcon(TikumIcons.chevronLeft),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: TikumSearchField(
+                        hint: 'Search messages',
+                        autofocus: true,
+                        maxLength: 100,
+                        onChanged: _onChanged,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          Expanded(child: body),
+        ),
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: const Color(0x00000000),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: Semantics(
+              button: true,
+              label: 'Close search',
+              onTap: close,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: close,
+                child: FadeTransition(
+                  opacity: animation,
+                  child: const ColoredBox(color: TikumColors.scrim),
+                ),
+              ),
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              Flexible(
+                // Drops down with its results and folds up as it closes.
+                child: SizeTransition(
+                  sizeFactor: CurvedAnimation(
+                    parent: animation,
+                    curve: const Interval(0.2, 1, curve: TikumMotion.enter),
+                    reverseCurve: TikumMotion.exit.flipped,
+                  ),
+                  alignment: Alignment.topCenter,
+                  child: Material(
+                    color: colors.surface,
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(16),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: TikumAnimatedSize(
+                      duration: TikumMotion.of(context, TikumMotion.medium),
+                      curve: TikumMotion.enter,
+                      alignment: Alignment.topCenter,
+                      child: results,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -315,22 +411,27 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
       ref.read(chatActionsProvider).media(widget.chatId, cursor: cursor);
 
   /// The viewer pages through one message's attachments: [item]'s place
-  /// among them, from the chat's loaded messages (0 when it isn't there).
+  /// among them, from the chat's loaded [messages]; -1 when it isn't there.
+  int _indexOf(ChatMediaItem item, List<ChatMessage>? messages) =>
+      messages
+          ?.where((m) => m.id == item.messageId)
+          .firstOrNull
+          ?.attachments
+          .indexWhere((a) => a.id == item.attachment.id) ??
+      -1;
+
   void _open(ChatMediaItem item) {
-    final message = ref
-        .read(chatMessagesProvider(widget.chatId))
-        .value
-        ?.where((m) => m.id == item.messageId)
-        .firstOrNull;
-    final index =
-        message?.attachments.indexWhere((a) => a.id == item.attachment.id) ??
-        -1;
+    final index = _indexOf(
+      item,
+      ref.read(chatMessagesProvider(widget.chatId)).value,
+    );
     context.push(
       '/chat/${widget.chatId}/media/${item.messageId}/${index < 0 ? 0 : index}',
     );
   }
 
-  Widget _tile(ChatMediaItem item) {
+  Widget _tile(ChatMediaItem item, List<ChatMessage>? messages) {
+    final index = _indexOf(item, messages);
     final a = item.attachment;
     final seconds = a.durationSeconds;
     final duration = a.isVideo && seconds != null
@@ -353,6 +454,9 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
           width: double.infinity,
           height: double.infinity,
           radius: 4,
+          heroTag: a.isVideo || index < 0
+              ? null
+              : chatMediaHeroTag(item.messageId, index),
         ),
       ),
     );
@@ -360,6 +464,8 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
 
   @override
   Widget build(BuildContext context) {
+    final messages = ref.watch(chatMessagesProvider(widget.chatId)).value;
+    final route = ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
     final Widget body;
     if (error != null && items.isEmpty) {
       body = errorState();
@@ -384,7 +490,7 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
                   crossAxisSpacing: 4,
                 ),
                 itemCount: items.length,
-                itemBuilder: (context, i) => _tile(items[i]),
+                itemBuilder: (context, i) => _tile(items[i], messages),
               ),
             ),
             if (error != null) SliverToBoxAdapter(child: footer()),
@@ -394,7 +500,14 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
     }
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Media'),
-      body: body,
+      // The photos fly into the viewer, not to or from the chat under this
+      // page, whose bubbles have the same tags.
+      body: AnimatedBuilder(
+        animation: route,
+        child: body,
+        builder: (context, child) =>
+            HeroMode(enabled: route.status.isCompleted, child: child!),
+      ),
     );
   }
 }

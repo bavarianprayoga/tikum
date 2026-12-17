@@ -6,9 +6,11 @@ import '../../core/models/models.dart' show SessionSearchResult;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/card_grid.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
@@ -89,7 +91,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     final keyword = _keyword;
     final query = _filters.copyWith(q: keyword);
     // Pull to refresh (architecture.md § Data freshness).
-    return RefreshIndicator(
+    return TikumPullToRefresh(
       onRefresh: () => keyword == null
           ? ref.refresh(categoriesProvider.future)
           : ref.refresh(sessionSearchProvider(query).future),
@@ -165,36 +167,41 @@ class _CategoryList extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         // The device copy stays on screen while they load, and offline.
-        categories.when(
-          skipLoadingOnReload: true,
-          skipError: true,
-          loading: () => const BrowseLoading(layout: BrowseLoadingLayout.tiles),
-          error: (error, _) => const TikumEmptyState(
-            icon: TikumIcons.alert,
-            title: "Couldn't load categories",
-            body: 'Try again in a moment.',
-          ),
-          data: (list) {
-            reveal.shown();
-            return TikumCardGrid(
-              minColumnWidth: TikumCardGrid.rowWidth,
-              spacing: 10,
-              children: [
-                for (final (i, c) in list.indexed)
-                  FirstLoadFadeIn.wrap(
-                    i,
-                    reveal: reveal,
-                    child: TikumCategoryTile(
-                      label: c.name,
-                      activities: c.activities ?? '',
-                      imagePath: c.imagePath,
-                      categoryColor: TikumColors.category(c.slug),
-                      onTap: () => context.go('/discover/category/${c.slug}'),
+        TikumHandoff(
+          solid: true,
+          fadeChild: false,
+          skeleton: const BrowseLoading(layout: BrowseLoadingLayout.tiles),
+          child: categories.when<Widget?>(
+            skipLoadingOnReload: true,
+            skipError: true,
+            loading: () => null,
+            error: (error, _) => const TikumEmptyState(
+              icon: TikumIcons.alert,
+              title: "Couldn't load categories",
+              body: 'Try again in a moment.',
+            ),
+            data: (list) {
+              reveal.shown();
+              return TikumCardGrid(
+                minColumnWidth: TikumCardGrid.rowWidth,
+                spacing: 10,
+                children: [
+                  for (final (i, c) in list.indexed)
+                    FirstLoadFadeIn.wrap(
+                      i,
+                      reveal: reveal,
+                      child: TikumCategoryTile(
+                        label: c.name,
+                        activities: c.activities ?? '',
+                        imagePath: c.imagePath,
+                        categoryColor: TikumColors.category(c.slug),
+                        onTap: () => context.go('/discover/category/${c.slug}'),
+                      ),
                     ),
-                  ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ],
     );
@@ -222,6 +229,8 @@ class _SearchResults extends ConsumerWidget {
     final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     return KeepPreviousResults(
+      // The count and the cards fade themselves in.
+      fadeFirst: false,
       queryKey: query,
       result: result,
       error: (error) => TikumEmptyState(
@@ -289,7 +298,12 @@ class KeepPreviousResults extends StatefulWidget {
     required this.result,
     required this.data,
     required this.error,
+    this.fadeFirst = true,
   });
+
+  /// Whether the first results fade in over the skeleton here; false when
+  /// [data] fades its own parts in.
+  final bool fadeFirst;
 
   /// The query [result] answers (equal queries are the same results).
   final Object queryKey;
@@ -305,11 +319,6 @@ class _KeepPreviousResultsState extends State<KeepPreviousResults> {
   /// The results last shown and the query they answer; null after an error.
   Widget? _shown;
   Object? _shownKey;
-
-  static const _loading = KeyedSubtree(
-    key: ValueKey('loading'),
-    child: BrowseLoading(layout: BrowseLoadingLayout.results),
-  );
 
   Widget _buildData(SessionSearchResult data) {
     final built = widget.data(data);
@@ -334,32 +343,42 @@ class _KeepPreviousResultsState extends State<KeepPreviousResults> {
   @override
   Widget build(BuildContext context) {
     final result = widget.result;
-    final Widget child;
+    final Widget? child;
     if (result.isLoading && !result.hasValue && !result.hasError) {
       // A new query: keep the old results (same key, so no crossfade yet).
       final shown = _shown;
       child = shown == null
-          ? _loading
+          ? null
           : _DimmedResults(
               key: ValueKey<Object>(_shownKey!),
               stale: true,
               child: shown,
             );
     } else {
-      child = result.when(
+      child = result.when<Widget?>(
         skipLoadingOnReload: true,
-        loading: () => _loading,
+        loading: () => null,
         error: (error, _) => _buildError(error),
         data: _buildData,
       );
     }
-    return AnimatedSwitcher(
-      duration: TikumMotion.fadeOf(context, TikumMotion.medium),
-      reverseDuration: TikumMotion.fadeOf(context, TikumMotion.medium * 0.7),
-      switchInCurve: TikumMotion.enter,
-      switchOutCurve: TikumMotion.exit,
-      layoutBuilder: _topAlignedLayout,
-      child: child,
+    return TikumHandoff(
+      solid: true,
+      fadeChild: widget.fadeFirst,
+      skeleton: const BrowseLoading(layout: BrowseLoadingLayout.results),
+      child: child == null
+          ? null
+          : AnimatedSwitcher(
+              duration: TikumMotion.fadeOf(context, TikumMotion.medium),
+              reverseDuration: TikumMotion.fadeOf(
+                context,
+                TikumMotion.medium * 0.7,
+              ),
+              switchInCurve: TikumMotion.enter,
+              switchOutCurve: TikumMotion.exit,
+              layoutBuilder: _topAlignedLayout,
+              child: child,
+            ),
     );
   }
 }

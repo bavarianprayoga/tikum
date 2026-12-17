@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
+import 'icon_switcher.dart';
+import 'pressable.dart';
+import 'touch_target.dart';
 
 const double _disabledOpacity = 0.4;
 
@@ -127,7 +130,11 @@ class _TikumTextFieldState extends State<TikumTextField> {
       return SizedBox(
         height: 20,
         child: Center(
-          child: TikumIcon(value, size: 18, color: colors.inkMuted),
+          // The password eye melts from open to shut.
+          child: TikumIconSwitcher(
+            value: value,
+            child: TikumIcon(value, size: 18, color: colors.inkMuted),
+          ),
         ),
       );
     }
@@ -391,8 +398,8 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
         child: InkResponse(
           onTap: onTap,
           radius: 20,
-          // The bar is 42px tall, so the hit area is full height and wider
-          // than the 20px icon; the ripple is a circle round the icon.
+          // 28px wide and the bar's 42px height; the touch target around it
+          // widens the hit area. The ripple is a circle round the icon.
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Center(child: TikumIcon(icon, size: 20)),
@@ -441,20 +448,38 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
               ),
             ),
           ),
-          if (hasText) ...[
-            const SizedBox(width: 6),
-            _iconAction(
-              icon: TikumIcons.clear,
-              label: 'Clear search',
-              onTap: _clear,
+          // The clear icon melts in with the first letter and out again.
+          TikumTouchTarget(
+            // To the left only beside the filter icon, so the two areas
+            // don't overlap.
+            reach: !hasText
+                ? EdgeInsets.zero
+                : widget.onFilterTap == null
+                ? const EdgeInsets.only(left: 4, right: 10)
+                : const EdgeInsets.only(left: 11, right: 3),
+            child: TikumIconSwitcher(
+              value: hasText,
+              child: hasText
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: _iconAction(
+                        icon: TikumIcons.clear,
+                        label: 'Clear search',
+                        onTap: _clear,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
-          ],
+          ),
           if (widget.onFilterTap != null) ...[
             const SizedBox(width: 6),
-            _iconAction(
-              icon: TikumIcons.filter,
-              label: 'Filter',
-              onTap: widget.onFilterTap!,
+            TikumTouchTarget(
+              reach: const EdgeInsets.only(left: 3, right: 10),
+              child: _iconAction(
+                icon: TikumIcons.filter,
+                label: 'Filter',
+                onTap: widget.onFilterTap!,
+              ),
             ),
           ],
         ],
@@ -463,8 +488,9 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
   }
 }
 
-/// 44x26 switch, thumb animates (150 ms). onChanged null = disabled
-/// (40% opacity). Semantics: toggled.
+/// 44x26 switch. The thumb widens under a finger (press), slides and settles
+/// round (medium, enter). onChanged null = disabled (40% opacity).
+/// Semantics: toggled.
 class TikumToggle extends StatelessWidget {
   const TikumToggle({
     super.key,
@@ -477,20 +503,23 @@ class TikumToggle extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
   final String? semanticLabel;
 
+  /// How much wider the thumb gets while pressed.
+  static const double _stretch = 7;
+
   @override
   Widget build(BuildContext context) {
     final handler = onChanged;
     final colors = context.colors;
-    const duration = Duration(milliseconds: 150);
+    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
 
-    final track = SizedBox(
+    Widget track(bool pressed) => SizedBox(
       width: 44,
       height: 26,
       child: Stack(
         children: [
           Positioned.fill(
             child: AnimatedContainer(
-              duration: duration,
+              duration: fade,
               decoration: BoxDecoration(
                 color: value ? TikumColors.success : colors.border,
                 borderRadius: BorderRadius.circular(13),
@@ -502,17 +531,21 @@ class TikumToggle extends StatelessWidget {
             ),
           ),
           AnimatedPositioned(
-            duration: duration,
-            curve: Curves.easeOut,
-            left: value ? 21 : 3,
+            duration: TikumMotion.of(
+              context,
+              pressed ? TikumMotion.press : TikumMotion.medium,
+            ),
+            curve: TikumMotion.enter,
+            // Pressed, it stretches towards the other side.
+            left: value ? (pressed ? 21 - _stretch : 21) : 3,
+            width: pressed ? 20 + _stretch : 20,
             top: 3,
+            height: 20,
             child: AnimatedContainer(
-              duration: duration,
-              width: 20,
-              height: 20,
+              duration: fade,
               decoration: BoxDecoration(
                 color: value ? TikumColors.onColor : colors.inkSubtle,
-                shape: BoxShape.circle,
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
           ),
@@ -531,7 +564,14 @@ class TikumToggle extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: handler == null ? null : () => handler(!value),
-          child: SizedBox(width: 48, height: 48, child: Center(child: track)),
+          child: TikumPressBuilder(
+            enabled: handler != null,
+            builder: (context, pressed, _) => SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(child: track(pressed)),
+            ),
+          ),
         ),
       ),
     );
@@ -603,7 +643,7 @@ class TikumChip extends StatelessWidget {
       side: BorderSide(color: stroke),
     );
 
-    return Semantics(
+    final chip = Semantics(
       button: true,
       selected: selected,
       enabled: onTap != null,
@@ -652,6 +692,7 @@ class TikumChip extends StatelessWidget {
         ),
       ),
     );
+    return TikumTouchTarget(child: chip);
   }
 }
 

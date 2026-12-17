@@ -101,8 +101,8 @@ void main() {
 
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      // The chat route is offstage now: only the viewer's Hero is found.
-      expect(_hero(tag), findsOneWidget);
+      // The chat stays under the viewer, for a photo that is pulled away.
+      expect(_hero(tag), findsNWidgets(2));
       expect(
         find.descendant(
           of: find.byType(MediaViewerScreen),

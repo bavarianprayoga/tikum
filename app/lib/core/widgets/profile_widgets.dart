@@ -167,6 +167,106 @@ class _TikumAnswerButtonsState extends State<TikumAnswerButtons>
   }
 }
 
+/// The two buttons of a card that asks for an answer. The tapped one works at
+/// once; when its action succeeds, what was answered (its entry in [answers])
+/// takes the buttons' place until the list drops the card. A null answer
+/// leaves the buttons as they are (they opened a dialog or another screen).
+class TikumAnswerSwitch extends StatefulWidget {
+  const TikumAnswerSwitch({
+    super.key,
+    required this.answers,
+    required this.buttons,
+  });
+
+  final List<String?> answers;
+
+  /// Builds the buttons. `busy` is the index of the one that is working, and
+  /// `press` wraps an action for button `index`.
+  final Widget Function(
+    BuildContext context,
+    int? busy,
+    VoidCallback? Function(int index, TikumAnswerCallback? action) press,
+  )
+  buttons;
+
+  @override
+  State<TikumAnswerSwitch> createState() => _TikumAnswerSwitchState();
+}
+
+class _TikumAnswerSwitchState extends State<TikumAnswerSwitch> {
+  int? _busy;
+  int? _answer;
+
+  VoidCallback? _press(int index, TikumAnswerCallback? action) {
+    if (action == null || (_busy != null && _busy != index)) return null;
+    return () => _run(index, action);
+  }
+
+  Future<void> _run(int index, TikumAnswerCallback action) async {
+    if (_busy != null || _answer != null) return;
+    final result = action();
+    if (result is! Future) return;
+    setState(() => _busy = index);
+    Object? ok = false;
+    try {
+      ok = await result;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = null;
+          if (ok == true && widget.answers[index] != null) _answer = index;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final answer = _answer;
+    return AnimatedSwitcher(
+      duration: TikumMotion.fadeOf(context, TikumMotion.short),
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.center,
+        children: [
+          // The buttons keep the card's height while the answer shows.
+          ...previous,
+          ?current,
+        ],
+      ),
+      child: answer == null
+          ? KeyedSubtree(
+              key: const ValueKey('buttons'),
+              child: widget.buttons(context, _busy, _press),
+            )
+          : Semantics(
+              key: ValueKey(answer),
+              liveRegion: true,
+              child: SizedBox(
+                height: 44,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 8,
+                  children: [
+                    TikumIcon(
+                      answer == 1 ? TikumIcons.check : TikumIcons.x,
+                      size: 18,
+                    ),
+                    Flexible(
+                      child: Text(
+                        widget.answers[answer]!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TikumText.body15Medium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+}
+
 /// "Friends ✓" (accent fill) or "Declined ×" (outline), announced when it
 /// appears.
 class _AnswerPill extends StatelessWidget {
@@ -566,8 +666,10 @@ class TikumActionCard extends StatelessWidget {
     this.note,
     required this.secondaryLabel,
     required this.onSecondary,
+    this.secondaryAnswer,
     required this.primaryLabel,
     required this.onPrimary,
+    this.primaryAnswer,
     this.onTap,
   });
 
@@ -589,9 +691,13 @@ class TikumActionCard extends StatelessWidget {
   /// Optional line with a clock icon, e.g. "Invitation valid until ...".
   final String? note;
   final String secondaryLabel;
-  final VoidCallback? onSecondary;
+  final TikumAnswerCallback? onSecondary;
   final String primaryLabel;
-  final VoidCallback? onPrimary;
+  final TikumAnswerCallback? onPrimary;
+
+  /// What the card says once the button's action succeeded, e.g.
+  /// "Approved" ([TikumAnswerSwitch]).
+  final String? secondaryAnswer, primaryAnswer;
   final VoidCallback? onTap;
 
   @override
@@ -715,25 +821,30 @@ class TikumActionCard extends StatelessWidget {
         const TikumPerforation(),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-          child: Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                child: TikumButton(
-                  label: secondaryLabel,
-                  variant: TikumButtonVariant.secondary,
-                  size: TikumButtonSize.medium,
-                  onPressed: onSecondary,
+          child: TikumAnswerSwitch(
+            answers: [secondaryAnswer, primaryAnswer],
+            buttons: (context, busy, press) => Row(
+              spacing: 10,
+              children: [
+                Expanded(
+                  child: TikumButton(
+                    label: secondaryLabel,
+                    variant: TikumButtonVariant.secondary,
+                    size: TikumButtonSize.medium,
+                    busy: busy == 0,
+                    onPressed: press(0, onSecondary),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: TikumButton(
-                  label: primaryLabel,
-                  size: TikumButtonSize.medium,
-                  onPressed: onPrimary,
+                Expanded(
+                  child: TikumButton(
+                    label: primaryLabel,
+                    size: TikumButtonSize.medium,
+                    busy: busy == 1,
+                    onPressed: press(1, onPrimary),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -804,13 +915,17 @@ class TikumSettingsRow extends StatelessWidget {
           if (value != null) ...[
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 160),
-              child: Text(
-                value!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
-                style: TikumText.body13.copyWith(
-                  color: context.colors.inkMuted,
+              child: TikumValueSwitcher(
+                value: value,
+                alignment: AlignmentDirectional.centerEnd,
+                child: Text(
+                  value!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TikumText.body13.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
                 ),
               ),
             ),
@@ -897,7 +1012,8 @@ class TikumSettingsRow extends StatelessWidget {
       hint: description,
       onTap: tap,
       excludeSemantics: true,
-      child: row,
+      // A value that was just changed rolls in and lights the row up.
+      child: TikumRowFlash(value: value, child: row),
     );
   }
 }
@@ -1035,6 +1151,7 @@ class TikumProfilePass extends StatelessWidget {
                       size: 72,
                       isSelf: true,
                       photoUrl: photoUrl,
+                      heroTag: myAvatarHero,
                     ),
                     const SizedBox(width: 14),
                     Expanded(

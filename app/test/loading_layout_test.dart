@@ -9,6 +9,8 @@ import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/chat_widgets.dart';
+import 'package:tikum/core/widgets/profile_widgets.dart';
 import 'package:tikum/core/widgets/rows.dart';
 import 'package:tikum/core/widgets/skeleton.dart';
 import 'package:tikum/core/widgets/ticket.dart';
@@ -159,6 +161,51 @@ void main() {
           expect(
             tester.getSize(find.byType(TikumCardSkeleton)),
             tester.getSize(find.byType(TikumSessionCard)),
+          );
+        });
+      }
+
+      for (final (kind, type, row) in <(TikumRowKind, Type, Widget)>[
+        (
+          TikumRowKind.person,
+          TikumUserRow,
+          const TikumUserRow(initials: 'RP', name: 'Raka', subtitle: '@raka'),
+        ),
+        (
+          TikumRowKind.chat,
+          TikumChatRow,
+          const TikumChatRow(
+            type: TikumChatRowType.dm,
+            title: 'Raka',
+            time: '2m',
+            preview: 'See you',
+            initials: 'RP',
+          ),
+        ),
+        (
+          TikumRowKind.notification,
+          TikumNotificationCard,
+          TikumNotificationCard.session(
+            day: '15',
+            month: 'Nov',
+            categoryColor: TikumColors.category('sports'),
+            title: 'Padel',
+            time: '2m',
+            message: 'Yoga\napproved your request',
+          ),
+        ),
+      ]) {
+        testWidgets('${kind.name} row, text $scale', (tester) async {
+          await _pumpPair(
+            tester,
+            row,
+            TikumRowsSkeleton(kind, count: 1),
+            textScale: scale,
+          );
+          expect(
+            tester.getSize(find.byType(TikumRowsSkeleton)).height -
+                TikumRowsSkeleton.gapOf(kind),
+            tester.getSize(find.byType(type)).height,
           );
         });
       }

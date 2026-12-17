@@ -6,6 +6,7 @@ import 'package:tikum/core/models/models.dart' show GeoPoint;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/inputs.dart';
+import 'package:tikum/core/widgets/menu.dart';
 import 'package:tikum/core/widgets/rows.dart';
 import 'package:tikum/features/discover/filter_bar.dart';
 
@@ -54,15 +55,32 @@ Future<void> _tapChip(WidgetTester tester, String label) async {
 Finder _inSheet(Finder finder) =>
     find.descendant(of: find.byType(BottomSheet), matching: finder);
 
+Finder _inMenu(Finder finder) =>
+    find.descendant(of: find.byType(TikumMenuPanel), matching: finder);
+
 void main() {
   tearDown(() => debugTikumNowOverride = null);
 
   // app-structure.md § Discover: a chip edits only its own filter.
   testWidgets('each chip opens only its own filter', (tester) async {
     await _pumpBar(tester, const SessionQuery(maxDistanceKm: 8));
+    // Date and Time are short menus under their chip; the results stay in
+    // view.
+    for (final (chip, option) in [
+      ('Any date', 'Tomorrow'),
+      ('Any time', 'Custom range'),
+    ]) {
+      final at = tester.getRect(find.widgetWithText(TikumChip, chip));
+      await _tapChip(tester, chip);
+      expect(_inMenu(find.text(option)), findsOneWidget, reason: chip);
+      expect(find.byType(BottomSheet), findsNothing, reason: chip);
+      final menu = tester.getRect(find.byType(TikumMenuPanel));
+      expect(menu.top, closeTo(at.bottom + 4, 1), reason: chip);
+      await tester.tapAt(const Offset(10, 800));
+      await tester.pumpAndSettle();
+      expect(find.byType(TikumMenuPanel), findsNothing, reason: chip);
+    }
     for (final (chip, title) in [
-      ('Any date', 'Date'),
-      ('Any time', 'Time'),
       ('Within 8 km', 'Distance'),
       ('Area', 'Area'),
       ('Fee', 'Fee'),
@@ -81,10 +99,10 @@ void main() {
   ) async {
     final query = await _pumpBar(tester, const SessionQuery());
     await _tapChip(tester, 'Any time');
-    await tester.tap(_inSheet(find.textContaining('Evening')));
+    await tester.tap(_inMenu(find.textContaining('Evening')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(TikumMenuPanel), findsNothing);
     expect(query().timeFrom, '17:00');
     expect(query().timeTo, isNull);
     expect(find.text('Evening'), findsOneWidget);
@@ -94,10 +112,10 @@ void main() {
     debugTikumNowOverride = DateTime.utc(2026, 12, 10, 3); // 10:00 WIB
     final query = await _pumpBar(tester, const SessionQuery());
     await _tapChip(tester, 'Any date');
-    await tester.tap(_inSheet(find.text('Tomorrow')));
+    await tester.tap(_inMenu(find.text('Tomorrow')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(TikumMenuPanel), findsNothing);
     expect(query().date, DateTime.utc(2026, 12, 11, 5));
     expect(find.text('Tomorrow'), findsOneWidget);
   });
@@ -236,7 +254,7 @@ void main() {
       const SessionQuery(timeFrom: '09:00', timeTo: '14:00', hasSlots: true),
     );
     await _tapChip(tester, '09:00–14:00');
-    await tester.tap(_inSheet(find.textContaining('Custom')));
+    await tester.tap(_inMenu(find.textContaining('Custom')));
     await tester.pumpAndSettle();
     expect(_inSheet(find.text('Time')), findsOneWidget);
     expect(_inSheet(find.text('Slots available')), findsNothing);

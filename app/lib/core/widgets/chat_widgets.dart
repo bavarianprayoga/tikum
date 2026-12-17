@@ -28,7 +28,9 @@ import 'host_widgets.dart' show TikumMapPreview;
 import 'icon.dart';
 import 'image.dart';
 import 'labels.dart';
+import 'menu.dart';
 import 'motion_widgets.dart';
+import 'profile_widgets.dart' show TikumAnswerCallback, TikumAnswerSwitch;
 import 'ticket.dart';
 
 part 'chat_bubble.dart';
@@ -1190,7 +1192,10 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
   /// Draws [subtitle] in the accent text colour: "typing…", "online".
   final bool subtitleActive;
   final Widget? avatar;
-  final VoidCallback? onBack, onMore, onDownload;
+  final VoidCallback? onBack, onDownload;
+
+  /// The rows of the ⋯ menu, which grows out of its button.
+  final List<TikumMenuAction> Function()? onMore;
   final bool media;
 
   /// The avatar and title as one tap target, e.g. the other person's
@@ -1321,10 +1326,10 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
                       child: const TikumIcon(TikumIcons.download),
                     ),
                   if (showMore)
-                    _IconTap(
+                    TikumMenuButton(
+                      icon: TikumIcons.more,
                       label: 'More options',
-                      onTap: onMore,
-                      child: const TikumIcon(TikumIcons.more),
+                      actions: onMore,
                     ),
                 ],
               ),
@@ -2014,7 +2019,11 @@ class TikumRequestCard extends StatelessWidget {
   final Color? avatarColor;
   final String? photoUrl;
   final String? contextLine;
-  final VoidCallback? onBlock, onDelete, onAccept;
+  final VoidCallback? onBlock;
+
+  /// Return a `Future<bool>`: the button works until it answers, and the
+  /// card says "Deleted" or "Accepted" ([TikumAnswerSwitch]).
+  final TikumAnswerCallback? onDelete, onAccept;
 
   static const _messageRadius = BorderRadius.only(
     topLeft: Radius.circular(4),
@@ -2108,44 +2117,49 @@ class TikumRequestCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 4, 14, 14),
             // The buttons contain Flexible labels, so each one gets a bounded
             // width here (a Spacer would leave them unbounded).
-            child: Row(
-              children: [
-                Flexible(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TikumTextButton(
-                      label: 'Block',
-                      tone: TikumTone.alert,
-                      onPressed: onBlock,
+            child: TikumAnswerSwitch(
+              answers: const ['Deleted', 'Accepted'],
+              buttons: (context, busy, press) => Row(
+                children: [
+                  Flexible(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TikumTextButton(
+                        label: 'Block',
+                        tone: TikumTone.alert,
+                        onPressed: onBlock,
+                      ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Flexible(
-                        child: TikumButton(
-                          label: 'Delete',
-                          variant: TikumButtonVariant.secondary,
-                          size: TikumButtonSize.small,
-                          expand: false,
-                          onPressed: onDelete,
+                  Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Flexible(
+                          child: TikumButton(
+                            label: 'Delete',
+                            variant: TikumButtonVariant.secondary,
+                            size: TikumButtonSize.small,
+                            expand: false,
+                            busy: busy == 0,
+                            onPressed: press(0, onDelete),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: TikumButton(
-                          label: 'Accept',
-                          size: TikumButtonSize.small,
-                          expand: false,
-                          onPressed: onAccept,
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: TikumButton(
+                            label: 'Accept',
+                            size: TikumButtonSize.small,
+                            expand: false,
+                            busy: busy == 1,
+                            onPressed: press(1, onAccept),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

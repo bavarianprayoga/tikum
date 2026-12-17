@@ -41,7 +41,12 @@ class TikumDialog extends StatelessWidget {
     this.tertiaryLabel,
     this.onTertiary,
     this.confirmBusy = false,
+    this.holdLabel,
   });
+
+  /// Set when one tap isn't enough (deleting the account): the confirm
+  /// button says this and has to be held ([TikumHoldButton]).
+  final String? holdLabel;
 
   final String title, confirmLabel, cancelLabel;
   final String? body, tertiaryLabel;
@@ -91,8 +96,10 @@ class TikumDialog extends StatelessWidget {
                       ],
                       const SizedBox(height: 12),
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
+                            flex: holdLabel == null ? 1 : 5,
                             child: TikumButton(
                               label: cancelLabel,
                               variant: TikumButtonVariant.secondary,
@@ -102,12 +109,21 @@ class TikumDialog extends StatelessWidget {
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: TikumButton(
-                              label: confirmLabel,
-                              variant: confirmVariant,
-                              onPressed: onConfirm,
-                              busy: confirmBusy,
-                            ),
+                            flex: holdLabel == null ? 1 : 7,
+                            child: switch (holdLabel) {
+                              final label? => TikumHoldButton(
+                                label: label,
+                                semanticLabel: confirmLabel,
+                                hint: 'Keep holding',
+                                onConfirmed: onConfirm ?? () {},
+                              ),
+                              null => TikumButton(
+                                label: confirmLabel,
+                                variant: confirmVariant,
+                                onPressed: onConfirm,
+                                busy: confirmBusy,
+                              ),
+                            },
                           ),
                         ],
                       ),
@@ -770,18 +786,33 @@ class TikumActionBar extends StatelessWidget {
     required this.onPrimary,
     this.primaryVariant = TikumButtonVariant.primary,
     this.secondaryLabel,
+    this.secondarySemanticLabel,
+    this.secondaryFlex = 1,
+    this.primaryFlex = 1,
     this.onSecondary,
     this.primaryBusy = false,
     this.secondaryBusy = false,
+    this.primaryDone = false,
+    this.primaryProgress,
+    this.primaryProgressLabel,
   });
 
   final String primaryLabel;
   final String? secondaryLabel;
+  final String? secondarySemanticLabel;
+  final int secondaryFlex, primaryFlex;
   final VoidCallback? onPrimary, onSecondary;
   final TikumButtonVariant primaryVariant;
 
   /// Shows that button's action running ([TikumButton.busy]).
   final bool primaryBusy, secondaryBusy;
+
+  /// The primary action worked ([TikumButton.done]).
+  final bool primaryDone;
+
+  /// How far the primary action's upload is ([TikumButton.progress]).
+  final double? primaryProgress;
+  final String? primaryProgressLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -799,7 +830,9 @@ class TikumActionBar extends StatelessWidget {
           children: [
             if (secondaryLabel != null) ...[
               Expanded(
+                flex: secondaryFlex,
                 child: TikumButton(
+                  semanticLabel: secondarySemanticLabel,
                   label: secondaryLabel!,
                   variant: TikumButtonVariant.secondary,
                   onPressed: onSecondary,
@@ -809,11 +842,15 @@ class TikumActionBar extends StatelessWidget {
               const SizedBox(width: 12),
             ],
             Expanded(
+              flex: primaryFlex,
               child: TikumButton(
                 label: primaryLabel,
                 variant: primaryVariant,
                 onPressed: onPrimary,
                 busy: primaryBusy,
+                done: primaryDone,
+                progress: primaryProgress,
+                progressLabel: primaryProgressLabel,
               ),
             ),
           ],

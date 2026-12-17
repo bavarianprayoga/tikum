@@ -6,9 +6,11 @@ import '../../core/format.dart';
 import '../../core/models/models.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/card_grid.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/image.dart';
 import '../../core/widgets/labels.dart';
@@ -54,10 +56,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // The feed reloads once the location arrives, and the device copy
     // shows while the API's loads: keep the old one on screen meanwhile.
     // The copy also stays when the load fails (offline).
-    return feed.when(
+    final content = feed.when<Widget?>(
       skipLoadingOnReload: true,
       skipError: ref.read(homeFeedProvider.notifier).showsCopy,
-      loading: () => const BrowseLoading(layout: BrowseLoadingLayout.home),
+      loading: () => null,
       error: (error, _) => const Center(
         child: TikumEmptyState(
           icon: TikumIcons.alert,
@@ -99,7 +101,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               const _FindFriends(),
         ];
         // Pull to refresh (architecture.md § Data freshness).
-        return RefreshIndicator(
+        return TikumPullToRefresh(
           onRefresh: () => Future.wait([
             ref.refresh(homeFeedProvider.future),
             ref.refresh(yourTicketsProvider.future),
@@ -118,6 +120,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         );
       },
+    );
+    return TikumHandoff(
+      solid: true,
+      fadeChild: false,
+      skeleton: const BrowseLoading(layout: BrowseLoadingLayout.home),
+      child: content,
     );
   }
 }

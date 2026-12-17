@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/push.dart' show pushServiceProvider;
 import '../../core/models/models.dart' show District;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/router.dart' show fadeInHomeOnce, inAppLink;
 import '../../core/theme.dart';
@@ -463,6 +464,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     button: TikumButton(
       label: 'Continue',
       onPressed: _saving ? null : _createProfile,
+      busy: _saving,
     ),
     children: [
       const SizedBox(height: 20),
@@ -500,6 +502,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       button: TikumButton(
         label: 'Continue',
         onPressed: _saving ? null : _saveInterests,
+        busy: _saving,
       ),
       children: [
         const SizedBox(height: 10),
@@ -543,6 +546,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ? TikumButton(
             label: 'Continue',
             onPressed: _saving || _area == null ? null : _saveArea,
+            busy: _saving,
           )
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -552,6 +556,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               TikumButton(
                 label: 'Allow location access',
                 onPressed: _saving ? null : _allowLocation,
+                busy: _saving,
               ),
               Center(
                 child: TikumTextButton(
@@ -700,6 +705,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         : TikumButton(
             label: 'Turn on notifications',
             onPressed: _saving ? null : _turnOnNotifications,
+            busy: _saving,
           ),
     children: [
       if (_notificationsDenied) ...[
@@ -747,7 +753,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     theme: value,
                     label: label,
                     selected: theme == value,
-                    onTap: () => ref.read(themeProvider.notifier).set(value),
+                    onTap: () => spreadTheme(context, ref, value),
                   ),
                 ),
               ],
@@ -902,42 +908,70 @@ class _TextSizePicker extends StatelessWidget {
             border: Border.all(color: colors.borderStrong),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Material(
-            type: MaterialType.transparency,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (size, label, fontSize) in _sizes)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: value == size,
-                      label: label,
-                      excludeSemantics: true,
-                      child: InkWell(
-                        key: ValueKey('text-size-$size'),
-                        onTap: () => onChanged(size),
-                        child: Container(
-                          color: value == size ? context.colors.accent : null,
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Aa',
-                            // The sizes show as they are, not scaled again.
-                            textScaler: TextScaler.noScaling,
-                            style: TextStyle(
-                              fontSize: fontSize,
-                              fontWeight: FontWeight.w500,
-                              color: value == size
-                                  ? colors.onAccent
-                                  : colors.ink,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // The accent pill slides under the sizes, as in
+              // TikumSegmentedControl.
+              AnimatedAlign(
+                alignment: Alignment(
+                  -1 +
+                      2 *
+                          _sizes.indexWhere((s) => s.$1 == value) /
+                          (_sizes.length - 1),
+                  0,
+                ),
+                duration: TikumMotion.of(context, TikumMotion.medium),
+                curve: TikumMotion.standard,
+                child: FractionallySizedBox(
+                  widthFactor: 1 / _sizes.length,
+                  heightFactor: 1,
+                  child: ColoredBox(color: colors.accent),
+                ),
+              ),
+              Material(
+                type: MaterialType.transparency,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (size, label, fontSize) in _sizes)
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          selected: value == size,
+                          label: label,
+                          excludeSemantics: true,
+                          child: InkWell(
+                            key: ValueKey('text-size-$size'),
+                            onTap: () => onChanged(size),
+                            child: Center(
+                              child: AnimatedDefaultTextStyle(
+                                duration: TikumMotion.fadeOf(
+                                  context,
+                                  TikumMotion.short,
+                                ),
+                                style: DefaultTextStyle.of(context).style
+                                    .copyWith(
+                                      fontSize: fontSize,
+                                      fontWeight: FontWeight.w500,
+                                      color: value == size
+                                          ? colors.onAccent
+                                          : colors.ink,
+                                    ),
+                                // The sizes show as they are, not scaled again.
+                                child: const Text(
+                                  'Aa',
+                                  textScaler: TextScaler.noScaling,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-              ],
-            ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 6),

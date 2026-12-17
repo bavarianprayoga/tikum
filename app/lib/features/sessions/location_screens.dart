@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -17,6 +18,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/grow_clip.dart';
 import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
@@ -39,9 +41,14 @@ Uri mapsUri(Session s) => Uri.https('www.google.com', '/maps/search/', {
 /// The venue row of the session ticket: place, address, [areaLine] and the
 /// host's location note. Tapping it opens Google Maps
 /// (app-structure.md § Session details).
-TikumInfoRow sessionLocationRow(Session s, {required String areaLine}) {
+TikumInfoRow sessionLocationRow(
+  Session s, {
+  required String areaLine,
+  String? heroTag,
+}) {
   final note = s.locationNote;
   return TikumInfoRow(
+    heroTag: heroTag,
     icon: TikumIcons.pin,
     title: s.placeName,
     detail: [
@@ -237,8 +244,8 @@ typedef LocationMapCallbacks = ({
 
 /// Full-screen map with the pin in the centre and the venue sheet (6e).
 /// With a Maps key the map is Google Maps: the host moves the map under the
-/// pin, and the spot is looked up once the map stops. The pin lifts while
-/// the map moves and settles when it stops. Pops with the [PickedLocation]
+/// pin, and the spot is looked up once the map stops. While the map moves
+/// the pin lifts and the search bar and the sheet step aside ([_StepAside]). Pops with the [PickedLocation]
 /// confirmed on the details screen.
 class LocationMapScreen extends ConsumerStatefulWidget {
   const LocationMapScreen({super.key, this.initial, this.mapBuilder});
@@ -392,10 +399,11 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
         onIdle: _onCameraIdle,
       ));
     }
-    // Only while this screen is on top: on web the map is an HTML element
-    // that keeps taking clicks under the screens pushed over it (search,
-    // details). Coming back builds a new map at the picked spot.
-    final onTop = ModalRoute.of(context)?.isCurrent ?? true;
+    // On web, only while this screen is on top: there the map is an HTML
+    // element that keeps taking clicks under the screens pushed over it
+    // (search, details), and coming back builds a new map at the picked
+    // spot. On Android the map stays under them.
+    final onTop = !kIsWeb || (ModalRoute.of(context)?.isCurrent ?? true);
     if (!Env.hasMaps || !onTop) {
       _map = null; // the old map's controller goes with it
       _moving = false; // and its move won't stop; the pin is built after
@@ -450,11 +458,15 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
             child: PointerInterceptor(
               child: SafeArea(
                 bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(13, 8, 16, 0),
-                  child: TikumMapSearchBar(
-                    onBack: () => context.pop(),
-                    onTap: _openSearch,
+                child: _StepAside(
+                  aside: _moving && !_ignoreNextIdle,
+                  to: const Offset(0, -1.4),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(13, 8, 16, 0),
+                    child: TikumMapSearchBar(
+                      onBack: () => context.pop(),
+                      onTap: _openSearch,
+                    ),
                   ),
                 ),
               ),
@@ -465,44 +477,87 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
             right: 0,
             bottom: 0,
             child: PointerInterceptor(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 13, 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        if (!Env.hasMaps) _googleLabel(),
-                        const Spacer(),
-                        TikumIconButton(
-                          icon: TikumIcons.locate,
-                          semanticLabel: 'Use current location',
-                          onPressed: _useCurrentLocation,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (picked != null)
-                    _SlideUpOnce(
-                      child: TikumVenueSheetBody(
-                        placeName: picked.placeName.isEmpty
-                            ? 'Dropped pin'
-                            : picked.placeName,
-                        address: picked.address.isEmpty ? null : picked.address,
-                        areaName: picked.area.name,
-                        areaDetail: areaDistrictCity(picked.area),
-                        lookingUp: _lookingUp,
-                        onChangeArea: _changeArea,
-                        onUse: _use,
+              child: _StepAside(
+                aside: _moving && !_ignoreNextIdle,
+                to: const Offset(0, 1),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 13, 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (!Env.hasMaps) _googleLabel(),
+                          const Spacer(),
+                          TikumIconButton(
+                            icon: TikumIcons.locate,
+                            semanticLabel: 'Use current location',
+                            onPressed: _useCurrentLocation,
+                          ),
+                        ],
                       ),
                     ),
-                ],
+                    if (picked != null)
+                      _SlideUpOnce(
+                        child: TikumVenueSheetBody(
+                          placeName: picked.placeName.isEmpty
+                              ? 'Dropped pin'
+                              : picked.placeName,
+                          address: picked.address.isEmpty
+                              ? null
+                              : picked.address,
+                          areaName: picked.area.name,
+                          areaDetail: areaDistrictCity(picked.area),
+                          lookingUp: _lookingUp,
+                          onChangeArea: _changeArea,
+                          onUse: _use,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Moves [child] off the map ([to], in its own size) and fades it while the
+/// user drags the map ([aside]), so nothing covers where they aim, and
+/// brings it back when the map stops (medium). It stays under reduced
+/// motion.
+class _StepAside extends StatelessWidget {
+  const _StepAside({
+    required this.aside,
+    required this.to,
+    required this.child,
+  });
+
+  final bool aside;
+  final Offset to;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final away = aside && !TikumMotion.reduced(context);
+    final duration = TikumMotion.of(context, TikumMotion.medium);
+    return IgnorePointer(
+      ignoring: away,
+      child: AnimatedSlide(
+        offset: away ? to : Offset.zero,
+        duration: duration,
+        curve: TikumMotion.enter,
+        child: AnimatedOpacity(
+          opacity: away ? 0 : 1,
+          duration: duration,
+          // Read out all the same: the map moves for a moment only.
+          alwaysIncludeSemantics: true,
+          child: child,
+        ),
       ),
     );
   }
@@ -562,7 +617,10 @@ class _SlideUpOnceState extends State<_SlideUpOnce>
 /// its [Area.districtCode] as `home_district_code`. Only the kecamatan is
 /// saved, never the point.
 class HomeAreaMapScreen extends ConsumerStatefulWidget {
-  const HomeAreaMapScreen({super.key});
+  const HomeAreaMapScreen({super.key, this.mapBuilder});
+
+  /// For tests: see [LocationMapScreen.mapBuilder].
+  final Widget Function(LocationMapCallbacks map)? mapBuilder;
 
   @override
   ConsumerState<HomeAreaMapScreen> createState() => _HomeAreaMapScreenState();
@@ -575,6 +633,12 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
   /// The spot whose areas are shown: [_center] once the map stops. Only
   /// its lookup is watched, so earlier spots' answers are dropped.
   late GeoPoint _pin;
+
+  /// The camera is moving: the pin is lifted.
+  bool _moving = false;
+
+  /// The app moves the camera itself (a searched place), not a finger.
+  bool _appMoves = false;
 
   @override
   void initState() {
@@ -594,7 +658,10 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
   /// looked up here instead of on the camera stop.
   void _moveTo(GeoPoint point) {
     _center = point;
-    _map?.animateCamera(CameraUpdate.newLatLng(_latLng(point)));
+    if (_map case final map?) {
+      _appMoves = true;
+      map.animateCamera(CameraUpdate.newLatLng(_latLng(point)));
+    }
     _lookUp(point);
   }
 
@@ -611,20 +678,41 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
     if (mounted && point != null) _moveTo(point);
   }
 
+  void _onCameraMoveStarted() {
+    if (!_moving) setState(() => _moving = true);
+  }
+
+  void _onCameraMove(GeoPoint center) => _center = center;
+
+  void _onCameraIdle() {
+    _moving = _appMoves = false;
+    _lookUp(_center);
+  }
+
   Widget _mapView(BuildContext context) {
+    final mapBuilder = widget.mapBuilder;
+    if (mapBuilder != null) {
+      return mapBuilder((
+        onMoveStarted: _onCameraMoveStarted,
+        onMove: _onCameraMove,
+        onIdle: _onCameraIdle,
+      ));
+    }
     // See LocationMapScreen._mapView: on web the map would take the clicks
     // meant for the search screen pushed over it.
-    final onTop = ModalRoute.of(context)?.isCurrent ?? true;
+    final onTop = !kIsWeb || (ModalRoute.of(context)?.isCurrent ?? true);
     if (!Env.hasMaps || !onTop) {
       _map = null;
+      _moving = false;
       return const TikumMapView(showAttribution: false);
     }
     return GoogleMap(
       initialCameraPosition: CameraPosition(target: _latLng(_center), zoom: 14),
       onMapCreated: (c) => _map = c,
+      onCameraMoveStarted: _onCameraMoveStarted,
       onCameraMove: (p) =>
-          _center = (lat: p.target.latitude, lng: p.target.longitude),
-      onCameraIdle: () => _lookUp(_center),
+          _onCameraMove((lat: p.target.latitude, lng: p.target.longitude)),
+      onCameraIdle: _onCameraIdle,
       myLocationButtonEnabled: false,
       zoomControlsEnabled: false,
       mapToolbarEnabled: false,
@@ -654,7 +742,7 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
                   0,
                   TikumMapPin.height / 2 - TikumMapPin.tipOffset.dy,
                 ),
-                child: const TikumMapPin(),
+                child: TikumMapPin(lifted: _moving),
               ),
             ),
           ),
@@ -665,11 +753,15 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
             child: PointerInterceptor(
               child: SafeArea(
                 bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(13, 8, 16, 0),
-                  child: TikumMapSearchBar(
-                    onBack: () => context.pop(),
-                    onTap: _openSearch,
+                child: _StepAside(
+                  aside: _moving && !_appMoves,
+                  to: const Offset(0, -1.4),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(13, 8, 16, 0),
+                    child: TikumMapSearchBar(
+                      onBack: () => context.pop(),
+                      onTap: _openSearch,
+                    ),
                   ),
                 ),
               ),
@@ -680,69 +772,73 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
             right: 0,
             bottom: 0,
             child: PointerInterceptor(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 13, 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        if (!Env.hasMaps) _googleLabel(),
-                        const Spacer(),
-                        TikumIconButton(
-                          icon: TikumIcons.locate,
-                          semanticLabel: 'Use current location',
-                          onPressed: _useCurrentLocation,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Material(
-                    color: context.colors.surface,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(20),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        20,
-                        16,
-                        28 + MediaQuery.of(context).padding.bottom,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 4,
+              child: _StepAside(
+                aside: _moving && !_appMoves,
+                to: const Offset(0, 1),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 13, 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text(
-                            'Home area',
-                            style: TikumText.body12Medium.copyWith(
-                              color: context.colors.inkMuted,
-                            ),
-                          ),
-                          Text(
-                            area == null
-                                ? 'Finding the area…'
-                                : '${area.district}, ${area.city}',
-                            style: TikumText.title18Bold,
-                          ),
-                          Text('Only the area is saved.', style: muted13),
-                          const SizedBox(height: 10),
-                          TikumButton(
-                            label: 'Set as home area',
-                            onPressed: area == null
-                                ? null
-                                : () => context.pop(area),
+                          if (!Env.hasMaps) _googleLabel(),
+                          const Spacer(),
+                          TikumIconButton(
+                            icon: TikumIcons.locate,
+                            semanticLabel: 'Use current location',
+                            onPressed: _useCurrentLocation,
                           ),
                         ],
                       ),
                     ),
-                  ),
-                ],
+                    Material(
+                      color: context.colors.surface,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(20),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          20,
+                          16,
+                          28 + MediaQuery.of(context).padding.bottom,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 4,
+                          children: [
+                            Text(
+                              'Home area',
+                              style: TikumText.body12Medium.copyWith(
+                                color: context.colors.inkMuted,
+                              ),
+                            ),
+                            Text(
+                              area == null
+                                  ? 'Finding the area…'
+                                  : '${area.district}, ${area.city}',
+                              style: TikumText.title18Bold,
+                            ),
+                            Text('Only the area is saved.', style: muted13),
+                            const SizedBox(height: 10),
+                            TikumButton(
+                              label: 'Set as home area',
+                              onPressed: area == null
+                                  ? null
+                                  : () => context.pop(area),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -836,80 +932,117 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
     final places = async?.value;
     final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
+    final top = MediaQuery.paddingOf(context).top;
+    const barHeight = TikumMapSearchBar.height;
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(13, 8, 16, 8),
-              child: TikumMapSearchBar(
-                controller: _controller,
-                autofocus: true,
-                onBack: () => context.pop(),
-                onChanged: _onChanged,
+      backgroundColor: const Color(0x00000000),
+      body: Stack(
+        children: [
+          // The page grows out of the map's search bar, which is in the same
+          // place, so the bar seems to stay and the map isn't replaced.
+          Positioned.fill(
+            child: TikumGrowClip(
+              animation:
+                  ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation,
+              from: (size) => Rect.fromLTRB(
+                13 + TikumMapSearchBar.pillLeft,
+                top + 8 + 3,
+                size.width - 16,
+                top + 8 + barHeight - 3,
+              ),
+              child: ColoredBox(
+                color: context.colors.canvas,
+                child: Padding(
+                  padding: EdgeInsets.only(top: top + 8 + barHeight + 8),
+                  child: _results(context, async, places, muted),
+                ),
               ),
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  TikumPlaceRow(
-                    title: 'Use current location',
-                    icon: TikumIcons.locate,
-                    onTap: _useCurrentLocation,
-                  ),
-                  const TikumDivider(),
-                  if (async == null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Text('Type at least 3 letters', style: muted),
-                    )
-                  else if (places != null) ...[
-                    for (final p in places)
-                      TikumPlaceRow(
-                        title: p.primaryText,
-                        subtitle: p.secondaryText,
-                        onTap: () => _pick(p),
-                      ),
-                    if (places.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Text('No places found', style: muted),
-                      ),
-                  ] else if (async.hasError)
-                    const TikumEmptyState(
-                      icon: TikumIcons.alert,
-                      title: "Couldn't search places",
-                    )
-                  else
-                    Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          color: context.colors.accent,
-                        ),
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Center(
-                      child: Text(
-                        'powered by Google',
-                        style: TikumText.body12.copyWith(
-                          color: context.colors.inkMuted,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(13, 8, 16, 8),
+                child: TikumMapSearchBar(
+                  controller: _controller,
+                  autofocus: true,
+                  onBack: () => context.pop(),
+                  onChanged: _onChanged,
+                ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
+
+  Widget _results(
+    BuildContext context,
+    AsyncValue<List<PlaceSuggestion>>? async,
+    List<PlaceSuggestion>? places,
+    TextStyle muted,
+  ) => Material(
+    type: MaterialType.transparency,
+    child: SafeArea(
+      top: false,
+      child: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          TikumPlaceRow(
+            title: 'Use current location',
+            icon: TikumIcons.locate,
+            onTap: _useCurrentLocation,
+          ),
+          const TikumDivider(),
+          if (async == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text('Type at least 3 letters', style: muted),
+            )
+          else if (places != null) ...[
+            for (final p in places)
+              TikumPlaceRow(
+                title: p.primaryText,
+                subtitle: p.secondaryText,
+                onTap: () => _pick(p),
+              ),
+            if (places.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text('No places found', style: muted),
+              ),
+          ] else if (async.hasError)
+            const TikumEmptyState(
+              icon: TikumIcons.alert,
+              title: "Couldn't search places",
+            )
+          else
+            Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(
+                child: CircularProgressIndicator(color: context.colors.accent),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Center(
+              child: Text(
+                'powered by Google',
+                style: TikumText.body12.copyWith(
+                  color: context.colors.inkMuted,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 // ---------------------------------------------------------------- 6h

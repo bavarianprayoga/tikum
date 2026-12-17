@@ -9,7 +9,10 @@ import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/models/models.dart' show Session, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/skeleton.dart';
 import 'package:tikum/features/discover/browse_session_card.dart';
+import 'package:tikum/features/sessions/my_sessions_screen.dart'
+    show SessionRow;
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
 import '../test_app.dart';
@@ -94,7 +97,22 @@ void _phone(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-/// The cover Hero tags under [scope].
+Matcher _pieces(String tag) => unorderedEquals([
+  for (final part in [
+    'surface',
+    'band',
+    'category',
+    'time',
+    'photo',
+    'title',
+    'venue',
+    'slots',
+    'price',
+  ])
+    '$tag/$part',
+]);
+
+/// The ticket Hero tags under [scope].
 List<Object> _tagsIn(WidgetTester tester, Finder scope) => [
   for (final hero in tester.widgetList<Hero>(
     find.descendant(
@@ -147,13 +165,13 @@ void main() {
       expect(hold.isCompleted, isFalse);
       expect(_spinner, findsNothing);
       expect(find.text(session.name), findsWidgets);
-      expect(_tagsIn(tester, _detail), [tag]);
+      expect(_tagsIn(tester, _detail), _pieces(tag));
 
       hold.complete();
       await tester.pumpAndSettle();
       expect(_spinner, findsNothing);
       expect(find.text(session.name), findsWidgets);
-      expect(_tagsIn(tester, _detail), [tag]);
+      expect(_tagsIn(tester, _detail), _pieces(tag));
     });
 
     testWidgets('cover Hero tags match between list and detail', (
@@ -170,19 +188,66 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(_tagsIn(tester, find.byType(BrowseSessionCard)), [tag]);
+      expect(_tagsIn(tester, find.byType(BrowseSessionCard)), _pieces(tag));
 
       await tester.tap(find.byType(BrowseSessionCard));
       // The route (and the flight) starts on the frame after the push.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       expect(tester.takeException(), isNull);
-      expect(_tagsIn(tester, _detail), [tag]);
+      expect(_tagsIn(tester, _detail), _pieces(tag));
 
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.byType(SessionDetailScreen), findsOneWidget);
-      expect(_tagsIn(tester, _detail), [tag]);
+      expect(_tagsIn(tester, _detail), _pieces(tag));
+    });
+
+    testWidgets('names fly above the photo, and the surface lets go', (
+      tester,
+    ) async {
+      _phone(tester);
+      final backend = fileBackedBackend();
+      final session = await _session(tester, backend);
+      final tag = sessionHeroTag('sessions', _id);
+      await tester.pumpWidget(
+        _app(
+          TikumApi(backend: backend, live: _Transport(backend)),
+          router: GoRouter(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (context, state) =>
+                    Scaffold(body: SessionRow(session, heroTag: tag)),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Flights are drawn in the order their pieces have on the list ticket.
+      final order = [
+        for (final e in find.byType(Hero).evaluate())
+          (e.widget as Hero).tag.toString().split('/').last,
+      ];
+      expect(order.first, 'surface');
+      expect(order.indexOf('photo'), lessThan(order.indexOf('title')));
+      expect(order.indexOf('band'), lessThan(order.indexOf('category')));
+
+      final surface = find.byType(Hero).evaluate().first;
+      double opacity(double t) {
+        final shuttle = (surface.widget as Hero).flightShuttleBuilder!(
+          surface,
+          AlwaysStoppedAnimation(t),
+          HeroFlightDirection.push,
+          surface,
+          surface,
+        ) as FadeTransition;
+        return shuttle.opacity.value;
+      }
+
+      expect(opacity(0.5), 1);
+      expect(opacity(1), 0);
     });
 
     testWidgets('same session in two Home sections does not crash on open', (
@@ -211,7 +276,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(SessionDetailScreen), findsOneWidget);
-      expect(_tagsIn(tester, _detail), [second]);
+      expect(_tagsIn(tester, _detail), _pieces(second));
     });
 
     testWidgets('deep link without extra still works', (tester) async {
@@ -228,8 +293,8 @@ void main() {
       );
       await tester.pump();
 
-      // Nothing to draw yet: the spinner, and no cover Hero.
-      expect(_spinner, findsOneWidget);
+      // Nothing to draw yet: the skeleton, and no cover Hero.
+      expect(find.byType(TikumSessionSkeleton), findsOneWidget);
       expect(find.text(session.name), findsNothing);
 
       hold.complete();

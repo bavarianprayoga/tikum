@@ -7,7 +7,9 @@ import '../../core/models/session.dart';
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/illustration.dart';
 import '../../core/widgets/labels.dart';
@@ -15,6 +17,20 @@ import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/ticket.dart';
 import '../discover/browse_session_card.dart';
+
+/// Kept across shell branches until the created ticket gets its first turn.
+class NewSession extends Notifier<String?> {
+  @override
+  String? build() => null;
+  void remember(String id) => state = id;
+  void forget(String id) {
+    if (state == id) state = null;
+  }
+}
+
+final newSessionProvider = NotifierProvider<NewSession, String?>(
+  NewSession.new,
+);
 
 /// Whether the Sessions tab shows past groups above Today (the "Past" pill).
 class ShowPastNotifier extends Notifier<bool> {
@@ -55,9 +71,10 @@ class FirstLoadReveal {
   }
 }
 
-/// The child at [index] of a list: the first [count] fade in from 8 px
-/// below, 40 ms apart ([TikumStaggeredFadeIn]), when they mount during the
-/// list's first data build. Whether to fade is decided once, as the child
+/// The child at [index] of a list: the first [count] fade in over their
+/// skeleton ([TikumHandoff]), 40 ms apart and in place
+/// ([TikumStaggeredFadeIn]), when they mount during the list's first data
+/// build. Whether to fade is decided once, as the child
 /// mounts, so a rebuild mid-fade lets it finish, and a child that mounts
 /// later (a refresh, scrolled back into view) shows at once.
 class FirstLoadFadeIn extends StatefulWidget {
@@ -91,7 +108,7 @@ class _FirstLoadFadeInState extends State<FirstLoadFadeIn> {
 
   @override
   Widget build(BuildContext context) => _animate
-      ? TikumStaggeredFadeIn(index: widget.index, child: widget.child)
+      ? TikumStaggeredFadeIn(index: widget.index, rise: 0, child: widget.child)
       : widget.child;
 }
 
@@ -133,6 +150,7 @@ class MySessionsScreen extends ConsumerStatefulWidget {
 }
 
 class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
+  String? _offered;
   final _controller = ScrollController();
   final _centerKey = GlobalKey(debugLabel: 'sessions-center');
   final _recentPastKey = GlobalKey(debugLabel: 'sessions-recent-past');
@@ -196,14 +214,29 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
       if (previous != next) _pastChanged(next);
     });
     final sessions = ref.watch(mySessionsProvider);
+    final pending = ref.watch(newSessionProvider);
+    final visible = TickerMode.valuesOf(context).enabled;
+    final reduced = TikumMotion.reduced(context);
+    final offered = _offered;
+    void forget(String id) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(newSessionProvider.notifier).forget(id);
+      });
+    }
+
+    if (!visible && offered != null) {
+      forget(offered);
+      _offered = null;
+    }
+    if (pending == null) _offered = null;
     // The device copy stays on screen while the list loads, and when the
     // load fails (offline); another account's list never does.
     final onCopy = ref.read(mySessionsProvider.notifier).showsCopy;
 
-    return sessions.when(
+    final content = sessions.when<Widget?>(
       skipLoadingOnReload: onCopy,
       skipError: onCopy,
-      loading: () => const BrowseLoading(layout: BrowseLoadingLayout.rows),
+      loading: () => null,
       error: (error, _) => const Center(
         child: TikumEmptyState(
           icon: TikumIcons.alert,
@@ -225,6 +258,18 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
             target.add(_DayGroup(day, s.startTime, [s]));
           }
         }
+        if (visible &&
+            pending != null &&
+            upcoming.any((g) => g.sessions.any((s) => s.id == pending))) {
+          if (reduced) {
+            forget(pending);
+          } else {
+            _offered = pending;
+          }
+        }
+        final printing = visible && !reduced && pending == _offered
+            ? pending
+            : null;
         final showPast = _pastVisible && past.isNotEmpty;
 
         if (upcoming.isEmpty && !showPast) {
@@ -256,7 +301,7 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
         ];
 
         // Pull to refresh (architecture.md § Data freshness).
-        return RefreshIndicator(
+        return TikumPullToRefresh(
           onRefresh: () => ref.refresh(mySessionsProvider.future),
           child: CustomScrollView(
             controller: _controller,
@@ -270,14 +315,16 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
               SliverPadding(
                 key: _centerKey,
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                sliver: SliverList.separated(
+                sliver: SliverList.builder(
                   itemCount: upcoming.length,
-                  separatorBuilder: (context, index) =>
-                      const SizedBox(height: 22),
                   itemBuilder: (context, index) => FirstLoadFadeIn.wrap(
                     index,
                     reveal: _reveal,
-                    child: _GroupView(upcoming[index]),
+                    child: _GroupView(
+                      upcoming[index],
+                      gap: index > 0,
+                      printing: printing,
+                    ),
                   ),
                 ),
               ),
@@ -285,6 +332,12 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
           ),
         );
       },
+    );
+    return TikumHandoff(
+      solid: true,
+      fadeChild: false,
+      skeleton: const BrowseLoading(layout: BrowseLoadingLayout.rows),
+      child: content,
     );
   }
 }
@@ -301,25 +354,65 @@ class _DayGroup {
 }
 
 class _GroupView extends StatelessWidget {
-  const _GroupView(this.group);
+  const _GroupView(this.group, {this.gap = false, this.printing});
+  final bool gap;
+  final String? printing;
 
   final _DayGroup group;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: [
-        TikumDateHeader(
-          title: relativeDayTitle(group.sample),
-          date: relativeDaySubtitle(group.sample),
-        ),
-        for (final s in group.sessions)
-          SessionRow(s, heroTag: sessionHeroTag('sessions', s.id)),
-      ],
+    final single = group.sessions.length == 1;
+    Widget row(Session s) {
+      final item = Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: SessionRow(s, heroTag: sessionHeroTag('sessions', s.id)),
+      );
+      return !single && s.id == printing
+          ? _PrintTicket(key: ValueKey(s.id), id: s.id, child: item)
+          : item;
+    }
+
+    final day = Padding(
+      padding: EdgeInsets.only(top: gap ? 22 : 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TikumDateHeader(
+            title: relativeDayTitle(group.sample),
+            date: relativeDaySubtitle(group.sample),
+          ),
+          for (final s in group.sessions) row(s),
+        ],
+      ),
     );
+    return single && group.sessions.first.id == printing
+        ? _PrintTicket(key: ValueKey(printing), id: printing!, child: day)
+        : day;
   }
+}
+
+/// Mounting starts the clock, so a lazy day can wait below the fold.
+class _PrintTicket extends ConsumerWidget {
+  const _PrintTicket({super.key, required this.id, required this.child});
+  final String id;
+  final Widget child;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      TweenAnimationBuilder<double>(
+        duration: TikumMotion.signature * 2,
+        tween: Tween(begin: 0, end: 1),
+        curve: const Interval(.5, 1, curve: TikumMotion.standard),
+        onEnd: () => ref.read(newSessionProvider.notifier).forget(id),
+        builder: (context, t, child) => ClipRect(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            heightFactor: t,
+            child: child,
+          ),
+        ),
+        child: child,
+      );
 }
 
 /// A session as a ticket row. [standalone] rows have no day header above
@@ -340,7 +433,7 @@ class SessionRow extends StatelessWidget {
   final bool standalone;
   final bool withDay;
 
-  /// The stub photo's [Hero] tag ([sessionHeroTag]); null = no Hero.
+  /// The ticket's [Hero] tag prefix ([sessionHeroTag]); null = no Hero.
   final String? heroTag;
 
   @override
@@ -360,9 +453,10 @@ class SessionRow extends StatelessWidget {
       },
       title: s.name,
       isHost: s.isHost,
+      category: standalone ? null : s.categoryLabel,
       locationLine: standalone
           ? '${s.placeName} · ${distanceAreaLabel(s)}'
-          : '${s.categoryLabel} · ${s.placeName} · ${s.area.district}',
+          : '${s.placeName} · ${s.area.district}',
       filled: s.takenCount,
       max: s.maxParticipants,
       reservedLabel: s.reservedSlots > 0 ? '${s.reservedSlots} reserved' : null,

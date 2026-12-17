@@ -33,10 +33,12 @@ import '../features/users/friends_screen.dart';
 import '../features/users/help_screen.dart';
 import '../features/users/other_profile_screen.dart';
 import '../features/users/profile_screen.dart';
+import '../features/users/push_settings_screen.dart';
 import '../features/users/settings_screen.dart';
 import '../features/users/terms_screen.dart';
 import '../features/users/user_friends_screen.dart';
 import '../features/users/user_sessions_screen.dart';
+import '../features/users/user_widgets.dart' show ProfileRouteExtra;
 import 'dev_components_screen.dart';
 import 'dev_frames_screen.dart';
 import 'format.dart' show greeting;
@@ -264,21 +266,44 @@ GoRouter createRouter({
         // session with nothing under it: back then goes Home instead of
         // closing the app. The header's back arrow and the system back both
         // land here through Navigator.maybePop.
-        builder: (context, state) => PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, result) {
-            if (didPop) return;
-            if (context.canPop()) {
-              context.pop(result);
-            } else {
-              context.go('/home');
-            }
-          },
-          child: SessionDetailScreen.route(
-            state.pathParameters['id']!,
-            state.extra,
-          ),
-        ),
+        pageBuilder: (context, state) {
+          final page = PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, result) {
+              if (didPop) return;
+              if (context.canPop()) {
+                context.pop(result);
+              } else {
+                context.go('/home');
+              }
+            },
+            child: SessionDetailScreen.route(
+              state.pathParameters['id']!,
+              state.extra,
+            ),
+          );
+          if (state.extra case SessionRouteExtra(heroTag: final tag?)
+              when tag.isNotEmpty) {
+            final reduced = TikumMotion.reduced(context);
+            return CustomTransitionPage<void>(
+              key: state.pageKey,
+              child: page,
+              transitionDuration: TikumMotion.fadeOf(context, TikumMotion.long),
+              reverseTransitionDuration: TikumMotion.fadeOf(
+                context,
+                TikumMotion.medium,
+              ),
+              transitionsBuilder: (context, animation, secondary, child) =>
+                  FadeTransition(
+                    opacity: animation.drive(
+                      CurveTween(curve: Interval(reduced ? 0 : 150 / 350, 1)),
+                    ),
+                    child: child,
+                  ),
+            );
+          }
+          return MaterialPage<void>(key: state.pageKey, child: page);
+        },
       ),
       // Invite links: tikum://app/s/<id>, from the API's /s/<id> page.
       GoRoute(
@@ -310,6 +335,10 @@ GoRouter createRouter({
         builder: (context, state) => OtherProfileScreen(
           key: ValueKey('user-${state.pathParameters['id']}'),
           userId: state.pathParameters['id']!,
+          from: switch (state.extra) {
+            final ProfileRouteExtra extra => extra,
+            _ => null,
+          },
         ),
       ),
       GoRoute(
@@ -343,6 +372,10 @@ GoRouter createRouter({
       GoRoute(
         path: '/settings/password',
         builder: (context, state) => const ChangePasswordScreen(),
+      ),
+      GoRoute(
+        path: '/settings/push',
+        builder: (context, state) => const PushSettingsScreen(),
       ),
       GoRoute(
         path: '/settings/blocked',
@@ -383,7 +416,11 @@ GoRouter createRouter({
       ),
       GoRoute(
         path: '/create/location/search',
-        builder: (context, state) => const LocationSearchScreen(),
+        pageBuilder: (context, state) => tikumGrowPage(
+          context,
+          key: state.pageKey,
+          child: const LocationSearchScreen(),
+        ),
       ),
       GoRoute(
         path: '/create/location/details',
@@ -401,8 +438,12 @@ GoRouter createRouter({
       ),
       GoRoute(
         path: '/chat/:id/search',
-        builder: (context, state) =>
-            ChatSearchScreen(chatId: state.pathParameters['id']!),
+        pageBuilder: (context, state) => tikumGrowPage(
+          context,
+          key: state.pageKey,
+          overlay: true,
+          child: ChatSearchScreen(chatId: state.pathParameters['id']!),
+        ),
       ),
       GoRoute(
         path: '/chat/:id/media',

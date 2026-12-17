@@ -527,3 +527,454 @@ class _DaysSkeleton extends StatelessWidget {
     return Column(spacing: 22, children: List.filled(3, day));
   }
 }
+
+/// [child]'s grey shapes, shimmering and announced as "Loading".
+class _Loading extends StatelessWidget {
+  const _Loading({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: 'Loading',
+    child: ExcludeSemantics(child: TikumShimmer(child: child)),
+  );
+}
+
+/// A grey circle in place of an avatar.
+class _Circle extends StatelessWidget {
+  const _Circle(this.size, {this.onCard = true});
+
+  final double size;
+  final bool onCard;
+
+  @override
+  Widget build(BuildContext context) => TikumSkeletonBox(
+    width: size,
+    height: size,
+    radius: size / 2,
+    onCard: onCard,
+  );
+}
+
+/// The rows a [TikumRowsSkeleton] can stand in for.
+enum TikumRowKind {
+  /// [TikumUserRow].
+  person,
+
+  /// A chat in Messages or Forward to.
+  chat,
+
+  /// A message request.
+  request,
+
+  /// A notification.
+  notification,
+
+  /// [TikumSessionListRow].
+  ticket,
+}
+
+/// Rows of grey shapes while a list loads, each as tall as the real row, so
+/// nothing moves when the list arrives. With [title] there's a line above
+/// them in place of a section title.
+class TikumRowsSkeleton extends StatelessWidget {
+  const TikumRowsSkeleton(
+    this.kind, {
+    super.key,
+    this.count = 7,
+    this.title = false,
+  });
+
+  final TikumRowKind kind;
+  final int count;
+  final bool title;
+
+  /// The gap under each row.
+  static double gapOf(TikumRowKind kind) => switch (kind) {
+    TikumRowKind.person => 0,
+    TikumRowKind.chat || TikumRowKind.request => 8,
+    TikumRowKind.notification || TikumRowKind.ticket => 10,
+  };
+
+  Widget _row() => switch (kind) {
+    TikumRowKind.person => const _PersonSkeleton(),
+    TikumRowKind.chat => const _ChatSkeleton(),
+    TikumRowKind.request => const _RequestSkeleton(),
+    TikumRowKind.notification => const _NotificationSkeleton(),
+    TikumRowKind.ticket => const TikumRowSkeleton(),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return _Loading(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title) ...[
+            const SizedBox(height: 20),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: _Line(TikumText.title18, 104, onCard: false),
+            ),
+            const SizedBox(height: 10),
+          ],
+          for (var i = 0; i < count; i++)
+            Padding(
+              padding: EdgeInsets.only(bottom: gapOf(kind)),
+              child: _row(),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An avatar and two lines, on the page itself.
+class _PersonSkeleton extends StatelessWidget {
+  const _PersonSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 65),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.colors.border)),
+      ),
+      child: const Row(
+        spacing: 12,
+        children: [
+          _Circle(44, onCard: false),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Line(TikumText.body15Medium, 124, onCard: false),
+              _Line(TikumText.body12, 168, onCard: false),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An avatar and two lines on a card.
+class _CardRow extends StatelessWidget {
+  const _CardRow({required this.second, this.spacing = 2});
+
+  final TextStyle second;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 12,
+    children: [
+      const _Circle(44),
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: spacing,
+        children: [const _Line(TikumText.title16, 132), _Line(second, 176)],
+      ),
+    ],
+  );
+}
+
+class _ChatSkeleton extends StatelessWidget {
+  const _ChatSkeleton();
+
+  @override
+  Widget build(BuildContext context) => const _Ticket(
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: _CardRow(second: TikumText.body14),
+    ),
+  );
+}
+
+class _RequestSkeleton extends StatelessWidget {
+  const _RequestSkeleton();
+
+  @override
+  Widget build(BuildContext context) => const _Ticket(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(14, 14, 14, 12),
+          child: Column(
+            spacing: 12,
+            children: [
+              _CardRow(second: TikumText.body13, spacing: 0),
+              TikumSkeletonBox(height: 41, radius: 14, onCard: true),
+            ],
+          ),
+        ),
+        _TearLine(),
+        SizedBox(height: 52),
+      ],
+    ),
+  );
+}
+
+class _NotificationSkeleton extends StatelessWidget {
+  const _NotificationSkeleton();
+
+  @override
+  Widget build(BuildContext context) => const _SideTicket(
+    photoWidth: 56,
+    minHeight: 0,
+    padding: 12,
+    spacing: 4,
+    lines: [
+      _Line(TikumText.title16, 148),
+      // The message: two lines.
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [_Line(TikumText.body14, 208), _Line(TikumText.body14, 132)],
+      ),
+    ],
+  );
+}
+
+/// In place of my profile: the pass, then two sections.
+class TikumProfileSkeleton extends StatelessWidget {
+  const TikumProfileSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const stat = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [_Line(TikumText.title18Bold, 52), _Line(TikumText.body12, 60)],
+    );
+    return const _Loading(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 24,
+          children: [
+            _Ticket(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16, 20, 16, 16),
+                    child: Column(
+                      spacing: 16,
+                      children: [
+                        Row(
+                          spacing: 14,
+                          children: [
+                            _Circle(72),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _Line(TikumText.title20, 148),
+                                _Line(TikumText.body14, 84),
+                              ],
+                            ),
+                          ],
+                        ),
+                        TikumSkeletonBox(height: 44, radius: 22, onCard: true),
+                      ],
+                    ),
+                  ),
+                  _TearLine(),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(8, 16, 8, 20),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [stat, stat, stat],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _Line(TikumText.title18, 96, onCard: false),
+            TikumRowSkeleton(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// In place of someone's profile: the photo, the name, three counts and two
+/// buttons. [avatar], [name] and [handle] are shown when the list that
+/// opened the page had them.
+class TikumOtherProfileSkeleton extends StatelessWidget {
+  const TikumOtherProfileSkeleton({
+    super.key,
+    this.avatar,
+    this.name,
+    this.handle,
+  });
+
+  /// 88 px, like the page's.
+  final Widget? avatar;
+  final String? name, handle;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget part(double height, {double radius = 12}) => Expanded(
+      child: TikumSkeletonBox(height: height, radius: radius),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: [
+          Column(
+            spacing: 4,
+            children: [
+              avatar ?? const TikumShimmer(child: _Circle(88, onCard: false)),
+              const SizedBox(height: 6),
+              if (name case final name?)
+                Text(
+                  name,
+                  textAlign: TextAlign.center,
+                  style: TikumText.title20.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              else
+                const _Line(TikumText.title20, 156, onCard: false),
+              if (handle case final handle?)
+                Text(
+                  handle,
+                  textAlign: TextAlign.center,
+                  style: TikumText.body14.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
+                )
+              else
+                const _Line(TikumText.body14, 92, onCard: false),
+            ],
+          ),
+          _Loading(
+            child: Column(
+              spacing: 16,
+              children: [
+                Row(spacing: 10, children: [part(64), part(64), part(64)]),
+                Row(
+                  spacing: 10,
+                  children: [part(44, radius: 22), part(44, radius: 22)],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// In place of the session page: the ticket, the price and the first lines
+/// under it.
+class TikumSessionSkeleton extends StatelessWidget {
+  const TikumSessionSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const row = Row(
+      spacing: 10,
+      children: [
+        _Circle(18),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Line(TikumText.body15Medium, 188),
+            _Line(TikumText.body13, 140),
+          ],
+        ),
+      ],
+    );
+    return const _Loading(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            _Ticket(
+              child: Column(
+                children: [
+                  SizedBox(height: 40),
+                  TikumSkeletonBox(height: 140, radius: 0, onCard: true),
+                  _TearLine(),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 10,
+                      children: [
+                        TikumSkeletonBox(
+                          width: 128,
+                          height: 22,
+                          radius: 6,
+                          onCard: true,
+                        ),
+                        row,
+                        row,
+                        row,
+                        _Line(TikumText.mono11, 120),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TikumSkeletonBox(height: 84, radius: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _Line(TikumText.title18, 120, onCard: false),
+            ),
+            TikumSkeletonBox(height: 44, radius: 12),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// In place of rows of Settings.
+class TikumSettingsSkeleton extends StatelessWidget {
+  const TikumSettingsSkeleton({super.key, this.count = 10});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => _Loading(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < count; i++)
+          Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: context.colors.border)),
+            ),
+            child: Row(
+              spacing: 12,
+              children: [
+                const _Circle(20, onCard: false),
+                _Line(
+                  TikumText.body15Medium,
+                  i.isEven ? 132 : 172,
+                  onCard: false,
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+}

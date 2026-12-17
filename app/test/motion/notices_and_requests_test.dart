@@ -114,7 +114,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final after = _ticketTop(tester);
-      expect(find.text('Leave session'), findsOneWidget);
+      expect(find.text('Leave'), findsOneWidget);
       expect(after, lessThan(before - 1));
       expect(tops.any((y) => y < before - 0.5 && y > after + 0.5), isTrue);
     });

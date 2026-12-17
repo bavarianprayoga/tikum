@@ -113,6 +113,9 @@ Future<void> _applySlotsFilter(
 }) async {
   await tester.tap(find.bySemanticsLabel('Filter'));
   await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('More filters'));
+  await tester.tap(find.text('More filters'));
+  await tester.pumpAndSettle();
   final slots = find.byType(TikumToggle);
   await tester.ensureVisible(slots);
   await tester.tap(slots);

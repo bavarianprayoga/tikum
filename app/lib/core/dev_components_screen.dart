@@ -10,6 +10,7 @@ import 'widgets/host_widgets.dart';
 import 'widgets/icon.dart';
 import 'widgets/illustration.dart';
 import 'widgets/inputs.dart';
+import 'widgets/menu.dart';
 import 'widgets/labels.dart';
 import 'widgets/profile_widgets.dart';
 import 'widgets/rows.dart';
@@ -1149,7 +1150,9 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           subtitle: '5 participants · Fri 14 Nov, 19:00',
           avatar: TikumAvatar('BG', size: 36, color: games),
           onBack: () {},
-          onMore: () => _toast('More tapped'),
+          onMore: () => [
+            TikumMenuItem(label: 'Option', value: () => _toast('More tapped')),
+          ],
         ),
       ),
       _frame(
@@ -1158,7 +1161,9 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           subtitle: 'Friend',
           avatar: const TikumAvatar('RK', size: 36),
           onBack: () {},
-          onMore: () => _toast('More tapped'),
+          onMore: () => [
+            TikumMenuItem(label: 'Option', value: () => _toast('More tapped')),
+          ],
         ),
       ),
       _frame(
@@ -1171,7 +1176,9 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
             ringColor: context.colors.canvas,
           ),
           onBack: () {},
-          onMore: () => _toast('More tapped'),
+          onMore: () => [
+            TikumMenuItem(label: 'Option', value: () => _toast('More tapped')),
+          ],
         ),
       ),
       _frame(
@@ -1181,7 +1188,9 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           subtitle: 'Today, 14:02',
           onBack: () {},
           onDownload: () => _toast('Saved to your gallery'),
-          onMore: () => _toast('More tapped'),
+          onMore: () => [
+            TikumMenuItem(label: 'Option', value: () => _toast('More tapped')),
+          ],
         ),
       ),
       _caption('pinned message'),

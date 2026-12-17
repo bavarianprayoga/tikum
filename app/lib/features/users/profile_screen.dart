@@ -9,9 +9,11 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/profile_widgets.dart';
+import '../../core/widgets/skeleton.dart';
 import 'user_widgets.dart';
 
 /// Toast after saving the edit profile form.
@@ -35,7 +37,7 @@ class ProfileScreen extends ConsumerWidget {
     final meAsync = ref.watch(meProvider);
     final me = meAsync.value;
 
-    final Widget body;
+    final Widget? body;
     if (me != null) {
       body = _ProfileBody(me: me, onEdit: () => _edit(context));
     } else if (meAsync.hasError) {
@@ -46,9 +48,7 @@ class ProfileScreen extends ConsumerWidget {
         ),
       );
     } else {
-      body = Center(
-        child: CircularProgressIndicator(color: context.colors.accent),
-      );
+      body = null;
     }
 
     return Scaffold(
@@ -57,7 +57,11 @@ class ProfileScreen extends ConsumerWidget {
         actionIcon: TikumIcons.settings,
         onAction: () => context.push('/settings'),
       ),
-      body: body,
+      body: TikumHandoff(
+        solid: true,
+        skeleton: const TikumProfileSkeleton(),
+        child: body,
+      ),
     );
   }
 }

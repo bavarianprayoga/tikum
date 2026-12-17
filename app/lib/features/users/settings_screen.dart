@@ -3,8 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart' show textScaleFor, textSizeLabel;
-import '../../core/models/models.dart'
-    show Area, Me, NotificationSetting, isNotificationEnabled;
+import '../../core/models/models.dart' show Area, Me;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -14,7 +13,9 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import '../auth/auth_state.dart';
+import 'push_settings_screen.dart' show pushSummary;
 
 /// "system" follows the device, shown as "Same as device"; anything other
 /// than light is Dark.
@@ -46,9 +47,9 @@ String _lastSeenVisibilityLabel(String value) => switch (value) {
 const _lastSeenNote =
     "Choosing Nobody also hides other people's last seen from you.";
 
-/// Settings ('/settings', Figma 2e / 2i): account, push notification
-/// toggles (PUT /me/notification-settings), display (text size, theme,
-/// accent), privacy & safety, about, log out and delete account.
+/// Settings ('/settings', Figma 2e / 2i): account, push notifications (how
+/// many are on; the toggles have their own page), display (text size,
+/// theme, accent), privacy & safety, about, log out and delete account.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -57,61 +58,28 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  /// Toggle values changed here, shown until the list is reloaded after
-  /// the PUT.
-  final Map<String, bool> _pending = {};
+  /// Labels of the values picked here, by row, shown while they save. A
+  /// refusal takes the label out again, so the row rolls back.
+  final Map<String, String> _picked = {};
 
   SettingsActions get _actions => ref.read(settingsActionsProvider);
 
-  Future<void> _run(Future<Object?> Function() action) async {
+  /// Shows [label] on [row] at once and saves it with [action].
+  Future<void> _save(
+    String row,
+    String label,
+    Future<Object?> Function() action,
+  ) async {
+    setState(() => _picked[row] = label);
     try {
       await action();
     } on TikumApiException catch (e) {
       if (mounted) showTikumToast(context, e.message);
     }
-  }
-
-  // ------------------------------------------------------------ toggles
-
-  bool _enabled(List<NotificationSetting> settings, String type) =>
-      _pending[type] ?? isNotificationEnabled(settings, type);
-
-  Future<void> _setToggle(String type, bool value) async {
-    setState(() => _pending[type] = value);
-    try {
-      await _actions.updateSettings([
-        NotificationSetting(type: type, isEnabled: value),
-      ]);
-      // The PUT reloads the list: until then it still has the old value.
-      if (!mounted) return;
-      await ref
-          .read(notificationSettingsProvider.future)
-          .then((_) {}, onError: (Object _) {});
-    } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, e.message);
+    // A later pick on the same row owns it now.
+    if (mounted && _picked[row] == label) {
+      setState(() => _picked.remove(row));
     }
-    // A later tap on the same toggle owns it now.
-    if (mounted && _pending[type] == value) {
-      setState(() => _pending.remove(type));
-    }
-  }
-
-  Widget _toggle(
-    List<NotificationSetting> settings,
-    String type,
-    TikumIcons icon,
-    String label, [
-    String? description,
-  ]) {
-    return TikumSettingsRow(
-      key: ValueKey('setting-$type'),
-      icon: icon,
-      label: label,
-      description: description,
-      trailing: TikumSettingsTrailing.toggle,
-      toggleValue: _enabled(settings, type),
-      onChanged: (v) => _setToggle(type, v),
-    );
   }
 
   // ------------------------------------------------------------ sheets
@@ -169,7 +137,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final area = await context.push<Area>('/settings/home-area');
     final picked = area?.districtCode;
     if (picked == null || picked == me.homeDistrict?.code || !mounted) return;
-    await _run(() => _actions.updateProfile(homeDistrictCode: picked));
+    await _save(
+      'home',
+      area!.nameWithCity,
+      () => _actions.updateProfile(homeDistrictCode: picked),
+    );
   }
 
   /// Kept on the device ([textSizeProvider]), not on the account.
@@ -206,7 +178,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       preview: (theme) => _ThemeThumbnail(theme),
     );
     if (picked == null || picked == current || !mounted) return;
-    await ref.read(themeProvider.notifier).set(picked);
+    await spreadTheme(context, ref, picked);
   }
 
   /// Kept on the device ([accentProvider]), not on the account.
@@ -238,7 +210,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       current: me.messagePermission,
     );
     if (picked == null || picked == me.messagePermission || !mounted) return;
-    await _run(() => _actions.updateProfile(messagePermission: picked));
+    await _save(
+      'message',
+      _messagePermissionLabel(picked),
+      () => _actions.updateProfile(messagePermission: picked),
+    );
   }
 
   Future<void> _pickFriendsVisibility(Me me) async {
@@ -253,7 +229,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       current: me.friendsVisibility,
     );
     if (picked == null || picked == me.friendsVisibility || !mounted) return;
-    await _run(() => _actions.updateProfile(friendsVisibility: picked));
+    await _save(
+      'friends',
+      _friendsVisibilityLabel(picked),
+      () => _actions.updateProfile(friendsVisibility: picked),
+    );
   }
 
   /// Who sees my online / last seen in a direct chat's header (me.md §
@@ -270,7 +250,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       current: me.lastSeenVisibility,
     );
     if (picked == null || picked == me.lastSeenVisibility || !mounted) return;
-    await _run(() => _actions.updateProfile(lastSeenVisibility: picked));
+    await _save(
+      'last-seen',
+      _lastSeenVisibilityLabel(picked),
+      () => _actions.updateProfile(lastSeenVisibility: picked),
+    );
   }
 
   // ------------------------------------------------------------ account
@@ -306,6 +290,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             "This can't be undone.",
         cancelLabel: 'Keep',
         confirmLabel: 'Delete account',
+        // It can't be undone, so one tap isn't enough.
+        holdLabel: 'Hold to delete',
         onConfirm: () async {
           Navigator.of(dialogContext).pop();
           try {
@@ -327,9 +313,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider).value;
-    final settingsAsync = ref.watch(notificationSettingsProvider);
-    // Unknown until loaded: a missing row reads as off, which isn't so.
-    final settings = settingsAsync.value;
+    final settings = ref.watch(notificationSettingsProvider).value;
     final blocked = ref.watch(blockedUsersProvider).value;
     final theme = ref.watch(themeProvider);
     final textSize = ref.watch(textSizeProvider);
@@ -338,8 +322,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (me == null) {
       return Scaffold(
         appBar: TikumPageHeader(title: 'Settings'),
-        body: Center(
-          child: CircularProgressIndicator(color: context.colors.accent),
+        body: const Padding(
+          padding: EdgeInsets.fromLTRB(16, 30, 16, 0),
+          child: SingleChildScrollView(
+            physics: NeverScrollableScrollPhysics(),
+            child: TikumSettingsSkeleton(),
+          ),
         ),
       );
     }
@@ -369,36 +357,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   icon: TikumIcons.pin,
                   label: 'Home area',
                   description: 'For distance when location is off',
-                  value: me.homeDistrict?.nameWithCity,
+                  value: _picked['home'] ?? me.homeDistrict?.nameWithCity,
                   onTap: () => _pickHomeArea(me),
                 ),
               ],
             ),
             _gap(),
-            TikumSettingsSection(
+            TikumSettingsRow(
+              icon: TikumIcons.bell,
               label: 'Push notifications',
-              children: [
-                if (settings != null)
-                  for (final (type, icon, label, description)
-                      in pushNotificationRows)
-                    _toggle(settings, type, icon, label, description)
-                else if (settingsAsync.hasError)
-                  TikumSettingsRow(
-                    icon: TikumIcons.alert,
-                    label: "Couldn't load these settings",
-                    description: 'Tap to try again',
-                    onTap: () => ref.invalidate(notificationSettingsProvider),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        color: context.colors.accent,
-                      ),
-                    ),
-                  ),
-              ],
+              value: settings == null ? null : pushSummary(settings),
+              onTap: () => context.push('/settings/push'),
             ),
             _gap(),
             TikumSettingsSection(
@@ -431,20 +400,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 TikumSettingsRow(
                   icon: TikumIcons.chat,
                   label: 'Who can message me',
-                  value: _messagePermissionLabel(me.messagePermission),
+                  value:
+                      _picked['message'] ??
+                      _messagePermissionLabel(me.messagePermission),
                   onTap: () => _pickMessagePermission(me),
                 ),
                 TikumSettingsRow(
                   icon: TikumIcons.users,
                   label: 'Who can see my friends',
-                  value: _friendsVisibilityLabel(me.friendsVisibility),
+                  value:
+                      _picked['friends'] ??
+                      _friendsVisibilityLabel(me.friendsVisibility),
                   onTap: () => _pickFriendsVisibility(me),
                 ),
                 TikumSettingsRow(
                   icon: TikumIcons.clock,
                   label: 'Who can see my last seen',
                   description: _lastSeenNote,
-                  value: _lastSeenVisibilityLabel(me.lastSeenVisibility),
+                  value:
+                      _picked['last-seen'] ??
+                      _lastSeenVisibilityLabel(me.lastSeenVisibility),
                   onTap: () => _pickLastSeenVisibility(me),
                 ),
                 TikumSettingsRow(
@@ -478,13 +453,63 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               trailing: TikumSettingsTrailing.none,
               onTap: _confirmLogOut,
             ),
-            // Lined up with Log out, in the alert colour.
-            TikumSettingsRow(
-              icon: TikumIcons.trash,
+            const SizedBox(height: 24),
+            Semantics(
+              header: true,
+              child: Text(
+                'Danger Zone',
+                style: TikumText.body15Medium.copyWith(
+                  color: context.colors.alertText,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Semantics(
+              button: true,
+              excludeSemantics: true,
               label: 'Delete account',
-              trailing: TikumSettingsTrailing.none,
-              tone: TikumTone.alert,
+              hint: _deleteHint,
               onTap: _confirmDelete,
+              child: InkWell(
+                onTap: _confirmDelete,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: context.colors.alertText),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      TikumIcon(
+                        TikumIcons.trash,
+                        size: 22,
+                        color: context.colors.alertText,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Delete account',
+                              style: TikumText.body15Medium.copyWith(
+                                color: context.colors.alertText,
+                              ),
+                            ),
+                            Text(
+                              _deleteHint,
+                              style: TikumText.body13.copyWith(
+                                color: context.colors.inkMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -625,3 +650,5 @@ class _ChoiceSheet extends StatelessWidget {
     );
   }
 }
+
+const _deleteHint = 'Removes your profile and friends for good.';

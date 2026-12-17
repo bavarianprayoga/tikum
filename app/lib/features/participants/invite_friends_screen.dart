@@ -1,3 +1,5 @@
+import 'dart:async' show Timer;
+
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,10 +11,12 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import 'participant_avatars.dart';
 
 /// "board-game-night" for "Board Game Night".
@@ -51,11 +55,6 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
     }
   }
 
-  Future<void> _copyLink(String link) async {
-    await Clipboard.setData(ClipboardData(text: link));
-    if (mounted) showTikumToast(context, 'Invite link copied');
-  }
-
   String? _headerSubtitle(Session? s) {
     if (s == null) return null;
     final spots = s.spotsLeft;
@@ -77,19 +76,14 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
           f,
     ];
 
-    final Widget list;
+    final Widget? list;
     if (friends == null) {
       list = async.hasError
           ? const TikumEmptyState(
               icon: TikumIcons.alert,
               title: "Couldn't load your friends",
             )
-          : Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
-              child: Center(
-                child: CircularProgressIndicator(color: context.colors.accent),
-              ),
-            );
+          : null;
     } else if (shown.isEmpty) {
       list = TikumEmptyState(
         icon: TikumIcons.users,
@@ -111,7 +105,8 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
               subtitle: f.nextSessionLabel,
               trailing: _InviteButton(
                 invited: f.invited || _invited.contains(f.id),
-                onPressed: _sending.contains(f.id) ? null : () => _invite(f),
+                sending: _sending.contains(f.id),
+                onPressed: () => _invite(f),
               ),
             ),
         ],
@@ -136,12 +131,15 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
             // Calendar and share).
             if (session != null && !session.isFriendOnly) ...[
               const SizedBox(height: 14),
-              _InviteLinkBox(session: session, onCopy: _copyLink),
+              _InviteLinkBox(session: session),
             ],
             const SizedBox(height: 20),
             const TikumSectionTitle('Friends not in this session'),
             const SizedBox(height: 4),
-            list,
+            TikumHandoff(
+              skeleton: const TikumRowsSkeleton(TikumRowKind.person),
+              child: list,
+            ),
           ],
         ),
       ),
@@ -150,10 +148,15 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
 }
 
 class _InviteButton extends StatelessWidget {
-  const _InviteButton({required this.invited, required this.onPressed});
+  const _InviteButton({
+    required this.invited,
+    required this.sending,
+    required this.onPressed,
+  });
 
   final bool invited;
-  final VoidCallback? onPressed;
+  final bool sending;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -162,24 +165,52 @@ class _InviteButton extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 110),
       child: TikumButton(
-        label: invited ? 'Invited' : 'Invite',
+        label: 'Invite',
+        doneLabel: 'Invited',
+        done: invited,
+        busy: sending,
         variant: TikumButtonVariant.secondary,
         size: TikumButtonSize.small,
         expand: false,
-        onPressed: invited ? null : onPressed,
+        onPressed: invited || sending ? null : onPressed,
       ),
     );
   }
 }
 
-class _InviteLinkBox extends StatelessWidget {
-  const _InviteLinkBox({required this.session, required this.onCopy});
+class _InviteLinkBox extends StatefulWidget {
+  const _InviteLinkBox({required this.session});
 
   final Session session;
-  final ValueChanged<String> onCopy;
+
+  @override
+  State<_InviteLinkBox> createState() => _InviteLinkBoxState();
+}
+
+class _InviteLinkBoxState extends State<_InviteLinkBox> {
+  /// Runs while the button says "Copied", then it offers the copy again.
+  Timer? _copied;
+
+  Future<void> _copy(String link) async {
+    await Clipboard.setData(ClipboardData(text: link));
+    if (!mounted) return;
+    _copied?.cancel();
+    setState(() {
+      _copied = Timer(const Duration(seconds: 2), () {
+        setState(() => _copied = null);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _copied?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final session = widget.session;
     final link = inviteLink(session);
     final note = session.isRequestPrivacy
         ? 'People who open it still need your approval.'
@@ -219,9 +250,11 @@ class _InviteLinkBox extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 110),
             child: TikumButton(
               label: 'Copy link',
+              doneLabel: 'Copied',
+              done: _copied != null,
               size: TikumButtonSize.small,
               expand: false,
-              onPressed: () => onCopy(link),
+              onPressed: () => _copy(link),
             ),
           ),
         ],

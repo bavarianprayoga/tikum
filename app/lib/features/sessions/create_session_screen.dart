@@ -2,6 +2,9 @@ import 'dart:async' show unawaited;
 import 'dart:convert' show jsonEncode;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'my_sessions_screen.dart' show newSessionProvider;
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,6 +16,7 @@ import '../../core/api/tikum_api.dart' show ApiIssue;
 import '../../core/models/models.dart'
     as models
     show Category, Session, geoPointToJson;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -167,6 +171,14 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   bool _loading = false;
   Object? _loadError;
   bool _busy = false;
+
+  /// Create also uploads a cover photo: the button fills as it goes up
+  /// instead of showing a spinner.
+  bool _hasUpload = false;
+  double _coverProgress = 0;
+
+  /// The session exists: the button shows its check before the page leaves.
+  bool _created = false;
   String? _subtitle;
   Map<String, Object?> _initial = const {};
 
@@ -479,18 +491,33 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       return;
     }
 
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _hasUpload =
+          _coverImage != null && ref.read(mediaUploaderProvider) != null;
+    });
     try {
       final session = await ref
           .read(hostActionsProvider)
           .create(_body(), draftId: widget.draftId);
       // The session exists now: leave Create even if the cover fails, so
       // tapping Create again can't publish a second one.
-      final coverError = await _tryAttachCover(session);
+      final coverError = await _tryAttachCover(
+        session,
+        onProgress: (sent, total) {
+          if (!mounted || total <= 0) return;
+          setState(() => _coverProgress = (sent / total).clamp(0.0, 1.0));
+        },
+      );
       if (!mounted) return;
+      setState(() => _created = true);
+      await Future<void>.delayed(TikumMotion.doneHold);
+      if (!mounted) return;
+      ref.read(newSessionProvider.notifier).remember(session.id);
       if (coverError == null) {
         // The host view plays the published moment and its toast offers
         // Share or Invite friends.
+
         context.go('/session/${session.id}?created=1');
       } else {
         context.go('/session/${session.id}');
@@ -499,7 +526,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _busy = false;
+        _busy = _hasUpload = false;
         _errors.addAll(sessionFieldErrors(e.issues));
       });
       _scrollToFirstError();
@@ -584,16 +611,27 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   /// Uploads [_coverImage] for [session] (purpose session_cover) and sets
   /// it with PATCH /sessions/{id}. Returns the message to show when that
   /// fails, null otherwise.
-  Future<String?> _tryAttachCover(models.Session session) async {
+  Future<String?> _tryAttachCover(
+    models.Session session, {
+    UploadProgress? onProgress,
+  }) async {
     final image = _coverImage;
     final uploader = ref.read(mediaUploaderProvider);
     if (image == null || uploader == null) return null;
     try {
-      final path = await uploader.upload(
-        image,
-        purpose: 'session_cover',
-        fields: {'session_id': session.id},
-      );
+      final fields = {'session_id': session.id};
+      final path = uploader is ProgressMediaUploader
+          ? await uploader.uploadWithProgress(
+              image,
+              purpose: 'session_cover',
+              fields: fields,
+              onProgress: onProgress,
+            )
+          : await uploader.upload(
+              image,
+              purpose: 'session_cover',
+              fields: fields,
+            );
       _coverImage = null;
       await ref.read(hostActionsProvider).update(session.id, {
         'cover_photo_path': path,
@@ -754,7 +792,13 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             : TikumActionBar(
                 primaryLabel: 'Create session',
                 onPrimary: _busy ? null : _create,
-                primaryBusy: _busy,
+                primaryBusy: _busy && !_hasUpload && !_created,
+                primaryDone: _created,
+                primaryProgress: _busy && _hasUpload ? _coverProgress : null,
+                primaryProgressLabel: _coverProgress == 0
+                    ? 'Creating…'
+                    : 'Adding your photo '
+                          '${(_coverProgress * 100).round()}%',
               ),
       ),
     );

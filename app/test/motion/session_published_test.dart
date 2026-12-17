@@ -4,26 +4,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tikum/core/motion.dart';
 import 'package:tikum/core/models/models.dart' show Session;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/ticket.dart';
 import 'package:tikum/features/sessions/host_session_view.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
 import '../test_app.dart';
 
-final _rise = find.byKey(const ValueKey('host-ticket-rise'));
+final _print = find.byKey(const ValueKey('host-ticket-print'));
 
-double _opacity(WidgetTester tester) => tester.widget<Opacity>(_rise).opacity;
+/// How much of the ticket is out: 0 to 1.
+double _out(WidgetTester tester) => tester.widget<Align>(_print).heightFactor!;
 
-double _dy(WidgetTester tester) => tester
-    .widget<Transform>(
-      find.descendant(of: _rise, matching: find.byType(Transform)).first,
-    )
-    .transform
-    .getTranslation()
-    .y;
+/// The top of what's under the ticket.
+double _underAt(WidgetTester tester) =>
+    tester.getTopLeft(find.byType(TikumFeeSummary)).dy;
 
 /// Pumps frames until [finder] finds something (at most 40).
 Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
@@ -100,45 +97,46 @@ Future<Session> _s19(WidgetTester tester, String privacy) async {
 
 void main() {
   group('Session published', () {
-    testWidgets('created flag plays the rise once', (tester) async {
-      final router = await _pump(tester, '/session/s19?created=1');
-      await _pumpUntilFound(tester, _rise);
+    testWidgets(
+      'the ticket prints out once, and the page slides down with it',
+      (tester) async {
+        final router = await _pump(tester, '/session/s19?created=1');
+        await _pumpUntilFound(tester, _print);
+        final ticket = find.byType(TikumSessionTicket);
+        final under = <double>[];
+        var last = _out(tester);
+        expect(last, 0);
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(_out(tester), greaterThanOrEqualTo(last));
+          last = _out(tester);
+          under.add(_underAt(tester));
+          // The bottom edge of the paper leads: what's under it keeps its gap.
+          expect(
+            under.last - tester.getRect(ticket).bottom,
+            closeTo(14, 0.5),
+            reason: 'frame $i',
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(_out(tester), 1);
+        // It started right below the header and ended under the whole ticket.
+        expect(under.first, lessThan(120));
+        expect(
+          _underAt(tester) - under.first,
+          closeTo(tester.getSize(ticket).height, 1),
+        );
 
-      final tween = tester.widget<TweenAnimationBuilder<double>>(
-        find
-            .ancestor(
-              of: _rise,
-              matching: find.byType(TweenAnimationBuilder<double>),
-            )
-            .first,
-      );
-      expect(tween.duration, TikumMotion.signature);
-      expect(tween.curve, TikumMotion.enter);
-
-      final samples = <(double, double)>[];
-      for (var i = 0; i < 40; i++) {
+        // Coming back to the page does not replay it.
+        unawaited(router.push('/session/s19/invite'));
+        await tester.pumpAndSettle();
+        router.pop();
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 16));
-        samples.add((_opacity(tester), _dy(tester)));
-      }
-      // Part-way: partly faded in and still below its place.
-      expect(
-        samples.any((s) => s.$1 > 0 && s.$1 < 1 && s.$2 > 0 && s.$2 < 24),
-        isTrue,
-      );
-      await tester.pumpAndSettle();
-      expect(_opacity(tester), 1);
-      expect(_dy(tester), 0);
-
-      // Coming back to the page does not replay it.
-      unawaited(router.push('/session/s19/invite'));
-      await tester.pumpAndSettle();
-      router.pop();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(_opacity(tester), 1);
-      expect(_dy(tester), 0);
-      await tester.pumpAndSettle();
-    });
+        expect(_out(tester), 1);
+        await tester.pumpAndSettle();
+      },
+    );
 
     testWidgets('open session toast offers Share', (tester) async {
       final open = await _s19(tester, 'open');
@@ -175,33 +173,21 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      expect(_rise, findsNothing);
+      expect(_print, findsNothing);
       expect(find.text('Session created'), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
     });
 
-    testWidgets('reduced motion: a short fade without the rise', (
-      tester,
-    ) async {
+    testWidgets('reduced motion: a short fade in place', (tester) async {
       await _pump(tester, '/session/s19?created=1', reduced: true);
-      await _pumpUntilFound(tester, _rise);
-
-      final tween = tester.widget<TweenAnimationBuilder<double>>(
-        find
-            .ancestor(
-              of: _rise,
-              matching: find.byType(TweenAnimationBuilder<double>),
-            )
-            .first,
-      );
-      expect(tween.duration, const Duration(milliseconds: 100));
-      expect(_dy(tester), 0);
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(_dy(tester), 0);
-      }
+      await _pumpUntilFound(tester, _print);
+      final at = _underAt(tester);
+      expect(tester.widget(_print), isA<Opacity>());
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(_underAt(tester), at);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.widget<Opacity>(_print).opacity, 1);
       await tester.pumpAndSettle();
-      expect(_opacity(tester), 1);
       // The confirmation still shows.
       expect(find.text('Session created'), findsOneWidget);
     });

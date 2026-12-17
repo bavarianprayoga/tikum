@@ -599,6 +599,11 @@ class TikumMapSearchBar extends StatefulWidget {
   final VoidCallback? onTap;
   final bool autofocus;
 
+  /// The bar's height (the Back button's; the 42px pill is centred in it),
+  /// and where the pill starts.
+  static const double height = 48;
+  static const double pillLeft = 48 + 7;
+
   @override
   State<TikumMapSearchBar> createState() => _TikumMapSearchBarState();
 }

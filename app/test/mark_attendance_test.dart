@@ -49,6 +49,14 @@ void main() {
     await tester.pump();
     expect(_checks(tester).first, isFalse);
 
+    // Anywhere on the row ticks it, not only the box.
+    await tester.tap(find.text(names.first));
+    await tester.pump();
+    expect(_checks(tester).first, isTrue);
+    await tester.tap(find.text(names[1]));
+    await tester.pump();
+    expect(_checks(tester)[1], isFalse);
+
     await tester.tap(find.text('Check all'));
     await tester.pump();
     expect(_checks(tester), everyElement(isTrue));

@@ -201,10 +201,16 @@ void main() {
 
     await tester.tap(delete);
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(delete); // the first PATCH is still in flight
+    // The first PATCH is still in flight: the button works, untappable.
+    await tester.tap(delete, warnIfMissed: false);
     await tester.pumpAndSettle();
 
     expect(find.text('Message request deleted'), findsOneWidget);
+    expect(find.text('Deleted'), findsOneWidget);
+    // The list reloads without it, and the card folds away.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Deleted'), findsNothing);
   });
 
   testWidgets('Friends shows friend requests and all friends', (tester) async {

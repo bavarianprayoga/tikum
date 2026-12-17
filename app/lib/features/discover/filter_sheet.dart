@@ -5,13 +5,36 @@ import '../../core/clock.dart';
 import '../../core/format.dart';
 import '../../core/models/models.dart' show District;
 import '../../core/providers.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/motion_widgets.dart';
 import 'area_sheet.dart';
+
+/// The API requires the entire session to fit. Two hours of overlap keep
+/// a two-hour session visible even if it crosses a group boundary.
+const List<(String, String, String?)> timeGroups = [
+  ('Morning', '05:00', '13:00'),
+  ('Afternoon', '11:00', '19:00'),
+  ('Evening', '17:00', null),
+];
+
+/// The Jakarta day [offset] days from today, stored as the filter sheet
+/// stores a picked day (05:00 UTC = 12:00 in Jakarta).
+DateTime filterDay(int offset) {
+  final j = toJakarta(tikumNow());
+  return DateTime.utc(j.year, j.month, j.day + offset, 5);
+}
+
+bool sameFilterDay(DateTime a, DateTime b) {
+  final x = toJakarta(a);
+  final y = toJakarta(b);
+  return x.year == y.year && x.month == y.month && x.day == y.day;
+}
 
 /// Name of the district [code] in [districts] (from [districtsProvider]),
 /// or null when the code is unknown or the districts are not loaded yet.
@@ -155,21 +178,6 @@ Future<SessionQuery?> pickArea(
   return query.copyWith(districtCode: picked.$1);
 }
 
-/// A sheet with one radio row per option. Returns the tapped option's
-/// value, or null when the sheet was dismissed.
-Future<T?> showOptionsSheet<T>(
-  BuildContext context, {
-  required String title,
-  required List<(T, String)> options,
-  required T selected,
-}) {
-  return showTikumSheet<T>(
-    context,
-    builder: (context) =>
-        _OptionsSheet<T>(title: title, options: options, selected: selected),
-  );
-}
-
 class FilterSheet extends ConsumerStatefulWidget {
   const FilterSheet({
     super.key,
@@ -225,6 +233,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   }
 
   void _reset() {
+    _custom = false;
     _update(switch (widget.only) {
       null => SessionQuery(
         q: widget.initial.q,
@@ -326,6 +335,10 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
 
   Widget _dateSection() {
     final date = _query.date;
+    final picked =
+        date != null &&
+        !sameFilterDay(date, filterDay(0)) &&
+        !sameFilterDay(date, filterDay(1));
     return _section(
       'Date',
       Wrap(
@@ -337,10 +350,16 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
             selected: date == null,
             onTap: () => _update(_query.copyWith(date: null)),
           ),
+          for (final (i, label) in ['Today', 'Tomorrow'].indexed)
+            TikumChip(
+              label: label,
+              selected: date != null && sameFilterDay(date, filterDay(i)),
+              onTap: () => _update(_query.copyWith(date: filterDay(i))),
+            ),
           TikumChip(
-            label: date == null ? 'Pick a date' : dayLabel(date),
+            label: picked ? dayLabel(date) : 'Pick a date',
             icon: TikumIcons.calendar,
-            selected: date != null,
+            selected: picked,
             onTap: _pickDate,
           ),
         ],
@@ -348,31 +367,160 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     );
   }
 
+  bool _more = false, _custom = false;
+  final _hoursKey = GlobalKey();
+  String get _timeName {
+    if (_custom) return 'Custom';
+    if (_query.timeFrom == null && _query.timeTo == null) return 'Any time';
+    for (final (name, start, end) in timeGroups) {
+      if (start == _query.timeFrom && end == _query.timeTo) return name;
+    }
+    return 'Custom';
+  }
+
+  Widget _moreFilters() {
+    final category = widget.showCategory
+        ? ref
+              .watch(categoriesProvider)
+              .value
+              ?.where((c) => c.id == _query.categoryId)
+              .firstOrNull
+        : null;
+    final area = districtNameIn(
+      ref.watch(districtsProvider).value,
+      _query.districtCode,
+    );
+    final summary = [
+      _timeName,
+      area ?? 'Any area',
+      if (widget.showCategory) category?.name ?? 'Any category',
+      if (_query.hasSlots) 'Open slots',
+    ].join(' \u00b7 ');
+    return Semantics(
+      button: true,
+      expanded: _more,
+      child: InkWell(
+        onTap: () => setState(() => _more = !_more),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('More filters', style: TikumText.body14SemiBold),
+                    Text(
+                      summary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TikumText.body13.copyWith(
+                        color: context.colors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              RotatedBox(
+                quarterTurns: _more ? 2 : 0,
+                child: TikumIcon(
+                  TikumIcons.chevronDown,
+                  size: 20,
+                  color: context.colors.ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _timeSection() {
+    final from = _query.timeFrom, to = _query.timeTo;
+    void select(String? start, String? end) {
+      _custom = false;
+      _update(_query.copyWith(timeFrom: start, timeTo: end));
+    }
+
     return _section(
       'Time',
-      Row(
+      Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 12,
+        spacing: 8,
         children: [
-          Expanded(
-            child: TikumTextField(
-              label: 'Start',
-              controller: _start,
-              readOnly: true,
-              trailingIcon: TikumIcons.clock,
-              onTap: () => _pickTime(start: true),
+          if (widget.only == null) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                TikumChip(
+                  label: 'Any time',
+                  selected: _timeName == 'Any time',
+                  onTap: () => select(null, null),
+                ),
+                for (final (name, start, end) in timeGroups)
+                  TikumChip(
+                    label: name,
+                    selected: _timeName == name,
+                    onTap: () => select(start, end),
+                  ),
+                TikumChip(
+                  label: 'Custom',
+                  selected: _timeName == 'Custom',
+                  onTap: () {
+                    setState(() => _custom = true);
+                    // The fields unfold under the buttons on most phones.
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      final fields = _hoursKey.currentContext;
+                      if (fields == null) return;
+                      Scrollable.ensureVisible(
+                        fields,
+                        duration: TikumMotion.of(context, TikumMotion.medium),
+                        curve: TikumMotion.enter,
+                        alignmentPolicy:
+                            ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+                      );
+                    });
+                  },
+                ),
+              ],
             ),
-          ),
-          Expanded(
-            child: TikumTextField(
-              label: 'End',
-              controller: _end,
-              readOnly: true,
-              trailingIcon: TikumIcons.clock,
-              onTap: () => _pickTime(start: false),
+            Text(
+              to != null
+                  ? 'Between ${from ?? '00:00'} and $to'
+                  : from != null
+                  ? 'From $from on'
+                  : 'Any hour of the day',
+              style: TikumText.body13.copyWith(color: context.colors.inkMuted),
             ),
-          ),
+          ],
+          if (widget.only != null || _timeName == 'Custom')
+            Row(
+              key: _hoursKey,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: TikumTextField(
+                    label: 'Start',
+                    controller: _start,
+                    readOnly: true,
+                    trailingIcon: TikumIcons.clock,
+                    onTap: () => _pickTime(start: true),
+                  ),
+                ),
+                Expanded(
+                  child: TikumTextField(
+                    label: 'End',
+                    controller: _end,
+                    readOnly: true,
+                    trailingIcon: TikumIcons.clock,
+                    onTap: () => _pickTime(start: false),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -402,8 +550,10 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Under 1 km', style: muted),
-            Text('Over 20 km', style: muted),
+            Flexible(child: Text('Under 1 km', style: muted)),
+            Flexible(
+              child: Text('Over 20 km', style: muted, textAlign: TextAlign.end),
+            ),
           ],
         ),
       ],
@@ -589,13 +739,23 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   spacing: 18,
                   children: switch (widget.only) {
                     null => [
-                      if (widget.showCategory) _categorySection(),
                       _dateSection(),
-                      _timeSection(),
                       _distanceSection(),
-                      _areaSection(),
                       _feeSection(),
-                      _slotsSection(),
+                      _moreFilters(),
+                      TikumCollapsible(
+                        collapsed: !_more,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 18,
+                          children: [
+                            _timeSection(),
+                            _areaSection(),
+                            if (widget.showCategory) _categorySection(),
+                            _slotsSection(),
+                          ],
+                        ),
+                      ),
                     ],
                     FilterSection.time => [_timeSection()],
                     FilterSection.distance => [_distanceSection()],
@@ -630,41 +790,6 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// TikumSheet with one radio row per option; pops with the chosen value.
-class _OptionsSheet<T> extends StatelessWidget {
-  const _OptionsSheet({
-    required this.title,
-    required this.options,
-    required this.selected,
-  });
-
-  final String title;
-  final List<(T, String)> options;
-  final T selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.8,
-      ),
-      child: SingleChildScrollView(
-        child: TikumSheet(
-          title: title,
-          children: [
-            for (final (value, label) in options)
-              TikumRadioRow(
-                label: label,
-                selected: value == selected,
-                onTap: () => Navigator.of(context).pop(value),
-              ),
           ],
         ),
       ),

@@ -8,6 +8,7 @@ import 'package:tikum/core/models/models.dart'
     show Friendship, ProfileSummary, UserListEntry;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/skeleton.dart';
 import 'package:tikum/features/users/add_friends_screen.dart';
 
 const _raka = UserListEntry(
@@ -175,11 +176,11 @@ void main() {
       );
       final field = find.byType(EditableText);
 
-      // The first search has nothing to keep: the spinner shows.
+      // The first search has nothing to keep: the skeleton shows.
       await tester.enterText(field, 'ra');
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(TikumRowsSkeleton), findsOneWidget);
       answers['ra']!.complete(const [_raka]);
       await tester.pump();
       await tester.pumpAndSettle();

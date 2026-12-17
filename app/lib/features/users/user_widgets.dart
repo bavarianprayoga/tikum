@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
-import '../../core/models/models.dart' show SessionSummary;
+import '../../core/models/models.dart' show ProfileSummary, SessionSummary;
 import '../../core/providers.dart' show TikumApiException, sessionProvider;
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
@@ -40,9 +40,32 @@ Future<bool> runWithToast(
   return ok;
 }
 
-/// Opens a person's profile ('/user/:id').
-void openUserProfile(BuildContext context, String userId) =>
-    context.push('/user/$userId');
+/// What a list passes to '/user/:id': the person as the list showed them, so
+/// the page opens with their photo and name, and the avatar's Hero tag.
+class ProfileRouteExtra {
+  const ProfileRouteExtra({required this.user, required this.heroTag});
+
+  final ProfileSummary user;
+  final Object heroTag;
+}
+
+/// The Hero tag of [userId]'s avatar in [list], which names the list: the
+/// same person can be in two lists of one screen.
+String avatarHeroTag(String list, String userId) => 'avatar/$list/$userId';
+
+/// Opens a person's profile ('/user/:id'). From a row that shows [user], the
+/// avatar tagged [heroTag] grows into the profile's photo.
+void openUserProfile(
+  BuildContext context,
+  String userId, {
+  ProfileSummary? user,
+  Object? heroTag,
+}) => context.push(
+  '/user/$userId',
+  extra: user == null || heroTag == null
+      ? null
+      : ProfileRouteExtra(user: user, heroTag: heroTag),
+);
 
 /// A small button for a person row's trailing slot. The width is bounded
 /// because TikumButton's label is Flexible and a row's trailing child
@@ -125,7 +148,8 @@ class HostedSessionRow extends ConsumerWidget {
       untilLabel: until,
       title: s.name,
       isHost: s.isHost,
-      locationLine: '${s.categoryLabel} · ${s.placeName} · ${s.area.district}',
+      category: s.categoryLabel,
+      locationLine: '${s.placeName} · ${s.area.district}',
       filled: s.takenCount,
       max: s.maxParticipants,
       reservedLabel: s.reservedSlots > 0 ? '${s.reservedSlots} reserved' : null,

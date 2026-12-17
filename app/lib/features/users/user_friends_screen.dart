@@ -5,11 +5,14 @@ import '../../core/format.dart' show mutualFriendsLabel;
 import '../../core/models/models.dart' show UserListEntry;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
 import 'user_widgets.dart';
 
@@ -42,7 +45,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
             : '$count ${count == 1 ? 'friend' : 'friends'}',
       ),
       // Pull to refresh (architecture.md § Data freshness).
-      body: RefreshIndicator(
+      body: TikumPullToRefresh(
         onRefresh: () => ref.refresh(userFriendsProvider(widget.userId).future),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -53,14 +56,18 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
               onChanged: (q) => setState(() => _query = q),
             ),
             const SizedBox(height: 8),
-            ..._rows(),
+            ...handoffChildren(
+              skeleton: const TikumRowsSkeleton(TikumRowKind.person),
+              children: _rows(),
+            ),
           ],
         ),
       ),
     );
   }
 
-  List<Widget> _rows() {
+  /// Null while the friends load.
+  List<Widget>? _rows() {
     final async = ref.watch(userFriendsProvider(widget.userId));
     final friends = async.value;
     // A failed refresh keeps the old list in `value`: the error wins, so a
@@ -83,14 +90,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
           ),
         ];
       }
-      return [
-        Padding(
-          padding: EdgeInsets.only(top: 48),
-          child: Center(
-            child: CircularProgressIndicator(color: context.colors.accent),
-          ),
-        ),
-      ];
+      return null;
     }
 
     final q = _query.trim().toLowerCase().replaceFirst('@', '');
@@ -115,11 +115,17 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
       for (final f in shown)
         TappableRow(
           key: ValueKey('user-friend-${f.id}'),
-          onTap: () => openUserProfile(context, f.id),
+          onTap: () => openUserProfile(
+            context,
+            f.id,
+            user: f.user,
+            heroTag: avatarHeroTag(widget.userId, f.id),
+          ),
           child: TikumUserRow(
             initials: f.user.initials,
             avatarColor: avatarColorFor(f.id),
             photoUrl: f.user.photoUrl,
+            avatarHero: avatarHeroTag(widget.userId, f.id),
             name: f.user.name,
             subtitle: _subtitle(f, meId),
             trailing: TikumIcon(

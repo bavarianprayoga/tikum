@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart' show sentAgoLabel;
 import '../../core/models/models.dart' show Friendship;
 import '../../core/providers.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
@@ -15,6 +17,7 @@ import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/profile_widgets.dart' show TikumAnswerButtons;
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import '../chats/chat_navigation.dart';
 import '../participants/participant_avatars.dart';
 import 'add_friends_screen.dart';
@@ -48,7 +51,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         onAction: () => context.push('/friends/add'),
       ),
       // Pull to refresh (architecture.md § Data freshness).
-      body: RefreshIndicator(
+      body: TikumPullToRefresh(
         onRefresh: () {
           ref
             ..invalidate(userSearchProvider)
@@ -161,11 +164,17 @@ List<Widget> friendsListChildren(
           for (final r in requests)
             TappableRow(
               key: ValueKey('friend-request-${r.id}'),
-              onTap: () => openUserProfile(context, r.user.id),
+              onTap: () => openUserProfile(
+                context,
+                r.user.id,
+                user: r.user,
+                heroTag: avatarHeroTag('requests', r.user.id),
+              ),
               child: TikumUserRow(
                 initials: r.user.initials,
                 avatarColor: avatarColorFor(r.user.id),
                 photoUrl: r.user.photoUrl,
+                avatarHero: avatarHeroTag('requests', r.user.id),
                 name: r.user.name,
                 subtitle: '@${r.user.username}',
                 trailing: TikumAnswerButtons(
@@ -184,11 +193,17 @@ List<Widget> friendsListChildren(
       for (final r in sent)
         TappableRow(
           key: ValueKey('sent-request-${r.id}'),
-          onTap: () => openUserProfile(context, r.user.id),
+          onTap: () => openUserProfile(
+            context,
+            r.user.id,
+            user: r.user,
+            heroTag: avatarHeroTag('sent', r.user.id),
+          ),
           child: TikumUserRow(
             initials: r.user.initials,
             avatarColor: avatarColorFor(r.user.id),
             photoUrl: r.user.photoUrl,
+            avatarHero: avatarHeroTag('sent', r.user.id),
             name: r.user.name,
             subtitle: '@${r.user.username} · ${sentAgoLabel(r.createdAt)}',
             trailing: RowButton(
@@ -207,47 +222,60 @@ List<Widget> friendsListChildren(
     ],
   ];
 
-  if (shown == null) {
-    children.add(
-      friendsAsync.hasError
-          ? const TikumEmptyState(
-              icon: TikumIcons.alert,
-              title: "Couldn't load your friends",
-            )
-          : _loading,
-    );
-  } else if (shown.isEmpty && !searching) {
-    children.add(
-      TikumEmptyState(
-        icon: TikumIcons.users,
-        illustration: query.trim().isEmpty ? TikumIllustration.friends : null,
-        title: query.trim().isEmpty
-            ? 'No friends yet'
-            : 'No friends match "${query.trim()}"',
-      ),
-    );
-  }
-  for (final f in shown ?? const <Friendship>[]) {
+  Widget row(Friendship f) {
     final user = f.user;
-    children.add(
-      TappableRow(
-        key: ValueKey('friend-${user.id}'),
-        onTap: () => openUserProfile(context, user.id),
-        child: TikumUserRow(
-          initials: user.initials,
-          avatarColor: avatarColorFor(user.id),
-          photoUrl: user.photoUrl,
-          name: user.name,
-          subtitle: f.nextSessionLabel,
-          trailing: TikumIconButton(
-            icon: TikumIcons.chat,
-            semanticLabel: 'Message ${user.firstName}',
-            onPressed: () => openDirectChat(context, ref, user.id),
-          ),
+    return TappableRow(
+      key: ValueKey('friend-${user.id}'),
+      onTap: () => openUserProfile(
+        context,
+        user.id,
+        user: user,
+        heroTag: avatarHeroTag('friends', user.id),
+      ),
+      child: TikumUserRow(
+        initials: user.initials,
+        avatarColor: avatarColorFor(user.id),
+        photoUrl: user.photoUrl,
+        avatarHero: avatarHeroTag('friends', user.id),
+        name: user.name,
+        subtitle: f.nextSessionLabel,
+        trailing: TikumIconButton(
+          icon: TikumIcons.chat,
+          semanticLabel: 'Message ${user.firstName}',
+          onPressed: () => openDirectChat(context, ref, user.id),
         ),
       ),
     );
   }
+
+  children.addAll(
+    handoffChildren(
+      key: const ValueKey('all-friends'),
+      skeleton: const TikumRowsSkeleton(TikumRowKind.person),
+      children: shown == null
+          ? (friendsAsync.hasError
+                ? const [
+                    TikumEmptyState(
+                      icon: TikumIcons.alert,
+                      title: "Couldn't load your friends",
+                    ),
+                  ]
+                : null)
+          : [
+              if (shown.isEmpty && !searching)
+                TikumEmptyState(
+                  icon: TikumIcons.users,
+                  illustration: query.trim().isEmpty
+                      ? TikumIllustration.friends
+                      : null,
+                  title: query.trim().isEmpty
+                      ? 'No friends yet'
+                      : 'No friends match "${query.trim()}"',
+                ),
+              for (final f in shown) row(f),
+            ],
+    ),
+  );
   if (searching) {
     children.addAll(
       _people(
@@ -266,11 +294,6 @@ List<Widget> friendsListChildren(
   return children;
 }
 
-const _loading = Padding(
-  padding: EdgeInsets.symmetric(vertical: 32),
-  child: Center(child: CircularProgressIndicator()),
-);
-
 /// People: what GET /users?q= finds besides friends and people whose
 /// request is already under Friend requests or Sent requests
 /// ([pendingIds]), each with Add / Accept ([PersonRow]).
@@ -287,30 +310,36 @@ List<Widget> _people(
     const TikumSectionTitle('People'),
     const SizedBox(height: 4),
   ];
-  if (people == null) {
-    children.add(
-      async.hasError
-          ? const TikumEmptyState(
-              icon: TikumIcons.alert,
-              title: "Couldn't load people",
-            )
-          : _loading,
-    );
-    return children;
-  }
-  final others = [
-    for (final e in people)
-      if (!e.isFriend && !pendingIds.contains(e.id)) e,
+  final others = people == null
+      ? null
+      : [
+          for (final e in people)
+            if (!e.isFriend && !pendingIds.contains(e.id)) e,
+        ];
+  return [
+    ...children,
+    ...handoffChildren(
+      key: const ValueKey('people'),
+      skeleton: const TikumRowsSkeleton(TikumRowKind.person, count: 4),
+      children: others == null
+          ? (async.hasError
+                ? const [
+                    TikumEmptyState(
+                      icon: TikumIcons.alert,
+                      title: "Couldn't load people",
+                    ),
+                  ]
+                : null)
+          : others.isEmpty
+          ? [
+              TikumEmptyState(
+                icon: TikumIcons.users,
+                title: foundAny
+                    ? 'No one else matches "$query"'
+                    : 'No one matches "$query"',
+              ),
+            ]
+          : [for (final e in others) PersonRow(e)],
+    ),
   ];
-  if (others.isEmpty) {
-    children.add(
-      TikumEmptyState(
-        icon: TikumIcons.users,
-        title: foundAny
-            ? 'No one else matches "$query"'
-            : 'No one matches "$query"',
-      ),
-    );
-  }
-  return [...children, for (final e in others) PersonRow(e)];
 }

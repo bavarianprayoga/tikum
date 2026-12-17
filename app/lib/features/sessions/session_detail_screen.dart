@@ -14,9 +14,12 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/menu.dart';
+import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
 import '../users/report_sheet.dart';
@@ -25,7 +28,7 @@ import 'host_session_view.dart';
 import 'location_screens.dart' show sessionLocationRow;
 
 /// What `openSession` passes to `/session/:id`: the session as the list
-/// showed it, so the details draw at once, and the cover's [Hero] tag.
+/// showed it, so the details draw at once, and the ticket's [Hero] tag prefix.
 class SessionRouteExtra {
   const SessionRouteExtra({required this.session, this.heroTag});
 
@@ -37,8 +40,8 @@ class SessionRouteExtra {
 /// [HostSessionView] ("Your session", milestone 3) instead.
 ///
 /// [initial] (the list's copy of the session) is shown until the session
-/// loads, so the cover [Hero] tagged [heroTag] has somewhere to land; a
-/// link opens without it and shows the spinner.
+/// loads, so each [Hero] with prefix [heroTag] has somewhere to land. A
+/// link opens without it and shows the skeleton.
 class SessionDetailScreen extends ConsumerStatefulWidget {
   const SessionDetailScreen({
     super.key,
@@ -93,12 +96,13 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
 
     if (session != null && session.isHost) {
       return HostSessionView(
+        heroTag: heroTag,
         session: session,
         onOptions: _optionsFor(context, ref, session),
       );
     }
 
-    final Widget body;
+    final Widget? body;
     Widget? bottomBar;
     if (session != null) {
       body = _SessionDetailBody(session: session, heroTag: heroTag);
@@ -111,18 +115,19 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
         ),
       );
     } else {
-      body = Center(
-        child: CircularProgressIndicator(color: context.colors.accent),
-      );
+      body = null;
     }
 
     return Scaffold(
       appBar: TikumPageHeader(
         title: 'Session',
-        actionIcon: TikumIcons.more,
-        onAction: session == null ? null : _optionsFor(context, ref, session),
+        actionMenu: session == null ? null : _optionsFor(context, ref, session),
       ),
-      body: body,
+      body: TikumHandoff(
+        solid: true,
+        skeleton: const TikumSessionSkeleton(),
+        child: body,
+      ),
       bottomNavigationBar: bottomBar,
     );
   }
@@ -467,78 +472,58 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
 bool hostCanCancel(Session s) =>
     s.isHost && !s.isDraft && !s.isInactive && !s.isOngoing && !s.isEnded;
 
-/// The options sheet's rows (app-structure.md § Session details, Options).
-/// [close] closes the sheet before each action runs.
-List<Widget> _optionRows(
+/// The rows of the ⋯ menu (app-structure.md § Session details, Options).
+List<TikumMenuAction> _optionItems(
   BuildContext context,
   WidgetRef ref,
   Session s,
-  VoidCallback close,
-) {
-  VoidCallback then(VoidCallback action) => () {
-    close();
-    action();
-  };
-  return [
-    if ((s.isHost || s.isJoined) && !s.isInactive && !s.isEnded)
-      TikumSheetActionRow(
-        icon: TikumIcons.calendar,
-        label: 'Add to calendar',
-        onTap: then(() => _addToCalendar(context, s)),
-      ),
-    if (!s.isFriendOnly) ...[
-      TikumSheetActionRow(
-        icon: TikumIcons.link,
-        label: 'Share link',
-        onTap: then(() => shareSessionInvite(context, s)),
-      ),
-      TikumSheetActionRow(
-        icon: TikumIcons.copy,
-        label: 'Copy link',
-        onTap: then(() => _copyInvite(context, s)),
-      ),
-    ],
-    if (hostCanCancel(s))
-      TikumSheetActionRow(
-        icon: TikumIcons.x,
-        label: 'Cancel session',
-        tone: TikumTone.alert,
-        onTap: then(() => showCancelSessionDialog(context, s)),
-      ),
-    if (!s.isHost)
-      TikumSheetActionRow(
-        icon: TikumIcons.flag,
-        label: 'Report session',
-        tone: TikumTone.alert,
-        onTap: then(
-          () => showReportSheet(
-            context,
-            ref,
-            target: ReportTarget.session(
-              sessionId: s.id,
-              name: s.host.firstName,
-            ),
-          ),
-        ),
-      ),
-  ];
-}
-
-/// Opens the options sheet; null (no `more` action) when it would be empty.
-VoidCallback? _optionsFor(BuildContext context, WidgetRef ref, Session s) {
-  if (_optionRows(context, ref, s, () {}).isEmpty) return null;
-  return () => showTikumSheet<void>(
-    context,
-    builder: (sheetContext) => TikumSheet(
-      children: _optionRows(
+) => [
+  if ((s.isHost || s.isJoined) && !s.isInactive && !s.isEnded)
+    TikumMenuItem(
+      icon: TikumIcons.calendar,
+      label: 'Add to calendar',
+      value: () => _addToCalendar(context, s),
+    ),
+  if (!s.isFriendOnly) ...[
+    TikumMenuItem(
+      icon: TikumIcons.link,
+      label: 'Share link',
+      value: () => shareSessionInvite(context, s),
+    ),
+    TikumMenuItem(
+      icon: TikumIcons.copy,
+      label: 'Copy link',
+      value: () => _copyInvite(context, s),
+    ),
+  ],
+  if (hostCanCancel(s))
+    TikumMenuItem(
+      icon: TikumIcons.x,
+      label: 'Cancel session',
+      alert: true,
+      value: () => showCancelSessionDialog(context, s),
+    ),
+  if (!s.isHost)
+    TikumMenuItem(
+      icon: TikumIcons.flag,
+      label: 'Report session',
+      alert: true,
+      value: () => showReportSheet(
         context,
         ref,
-        s,
-        () => Navigator.of(sheetContext).pop(),
+        target: ReportTarget.session(sessionId: s.id, name: s.host.firstName),
       ),
     ),
-  );
-}
+];
+
+/// The ⋯ menu; null (no ⋯) when it would be empty.
+List<TikumMenuAction> Function()? _optionsFor(
+  BuildContext context,
+  WidgetRef ref,
+  Session s,
+) => _optionItems(context, ref, s).isEmpty
+    ? null
+    : () => _optionItems(context, ref, s);
 
 Future<void> _addToCalendar(BuildContext context, Session s) async {
   final event = cal.Event(
@@ -576,7 +561,7 @@ class _SessionDetailBody extends ConsumerWidget {
 
   final Session session;
 
-  /// The cover's [Hero] tag ([SessionDetailScreen.heroTag]).
+  /// The ticket's [Hero] tag prefix ([SessionDetailScreen.heroTag]).
   final String? heroTag;
 
   @override
@@ -596,6 +581,7 @@ class _SessionDetailBody extends ConsumerWidget {
 
     final middle = <Widget>[
       TikumFeeSummary(
+        heroTag: heroTag,
         label: feeSummaryLabel(s),
         amount: feeSummaryAmount(s),
         detail: feeSummaryDetail(s),
@@ -881,7 +867,7 @@ class _SessionDetailBody extends ConsumerWidget {
           title: sessionRangeLabel(s),
           detail: _calendarDetail(s, v),
         ),
-        sessionLocationRow(s, areaLine: _venueDetail(s)),
+        sessionLocationRow(s, heroTag: heroTag, areaLine: _venueDetail(s)),
         TikumInfoRow(
           icon: TikumIcons.user,
           title: hostedByLabel(s),
@@ -1193,17 +1179,20 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
       case _View.joined:
         if (s.canLeave) {
           return TikumActionBar(
-            secondaryLabel: 'Chat',
-            onSecondary: chat,
-            primaryLabel: 'Leave session',
-            onPrimary: () => _confirmLeave(context, s),
+            secondaryLabel: 'Leave',
+            secondarySemanticLabel: 'Leave session',
+            secondaryFlex: 5,
+            primaryFlex: 8,
+            onSecondary: () => _confirmLeave(context, s),
+            primaryLabel: 'Chat',
+            onPrimary: chat,
           );
         }
         return TikumActionBar(
-          secondaryLabel: 'Chat',
-          onSecondary: chat,
-          primaryLabel: 'Contact host',
-          onPrimary: contactHost,
+          secondaryLabel: 'Contact host',
+          onSecondary: contactHost,
+          primaryLabel: 'Chat',
+          onPrimary: chat,
         );
       case _View.requested:
         return TikumActionBar(

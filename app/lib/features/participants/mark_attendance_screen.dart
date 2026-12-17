@@ -3,13 +3,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/models/models.dart' show ParticipantEntry, Session;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import 'participant_avatars.dart';
 
 /// Mark attendance: the joined participants A–Z, each checked (= came) by
@@ -31,6 +34,9 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
   final Map<String, bool> _came = {};
   bool _saving = false;
 
+  /// Saved: the button shows its check before the page closes.
+  bool _done = false;
+
   bool _cameOf(ParticipantEntry e) => _came[e.id] ?? e.attended ?? true;
 
   /// "Attended 7 of 9 · will become 7 of 10" for a no-show.
@@ -49,6 +55,9 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
       await ref.read(hostActionsProvider).saveAttendance(widget.sessionId, {
         for (final e in people) e.id: _cameOf(e),
       });
+      if (!mounted) return;
+      setState(() => _done = true);
+      await Future<void>.delayed(TikumMotion.doneHold);
       if (!mounted) return;
       showTikumToast(
         context,
@@ -82,7 +91,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
               a.user.name.toLowerCase().compareTo(b.user.name.toLowerCase()),
         );
 
-    final Widget body;
+    final Widget? body;
     if (participants != null) {
       body = SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -118,21 +127,33 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
                 title: 'No one else joined this session',
               ),
             for (final e in people)
-              TikumUserRow(
+              // The whole row ticks. A screen reader still gets the
+              // checkbox, which names the person.
+              Material(
                 key: ValueKey('attendance-${e.id}'),
-                initials: e.user.initials,
-                avatarColor: avatarColorFor(e.id),
-                photoUrl: e.user.photoUrl,
-                name: e.user.name,
-                subtitle: _subtitle(e),
-                trailing: Checkbox(
-                  value: _cameOf(e),
-                  activeColor: context.colors.ink,
-                  checkColor: context.colors.onInk,
-                  semanticLabel: '${e.user.name} came',
-                  onChanged: _saving
+                type: MaterialType.transparency,
+                child: InkWell(
+                  excludeFromSemantics: true,
+                  onTap: _saving
                       ? null
-                      : (came) => setState(() => _came[e.id] = came ?? true),
+                      : () => setState(() => _came[e.id] = !_cameOf(e)),
+                  child: TikumUserRow(
+                    initials: e.user.initials,
+                    avatarColor: avatarColorFor(e.id),
+                    photoUrl: e.user.photoUrl,
+                    name: e.user.name,
+                    subtitle: _subtitle(e),
+                    trailing: Checkbox(
+                      value: _cameOf(e),
+                      activeColor: context.colors.ink,
+                      checkColor: context.colors.onInk,
+                      semanticLabel: '${e.user.name} came',
+                      onChanged: _saving
+                          ? null
+                          : (came) =>
+                                setState(() => _came[e.id] = came ?? true),
+                    ),
+                  ),
                 ),
               ),
           ],
@@ -146,9 +167,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
         ),
       );
     } else {
-      body = Center(
-        child: CircularProgressIndicator(color: context.colors.accent),
-      );
+      body = null;
     }
 
     return Scaffold(
@@ -156,12 +175,20 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
         title: 'Attendance',
         subtitle: _headerSubtitle(session),
       ),
-      body: body,
+      body: TikumHandoff(
+        skeleton: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: TikumRowsSkeleton(TikumRowKind.person, title: true),
+        ),
+        child: body,
+      ),
       bottomNavigationBar: TikumActionBar(
         primaryLabel: 'Save attendance',
         onPrimary: participants == null || people.isEmpty || _saving
             ? null
             : () => _save(people),
+        primaryBusy: _saving && !_done,
+        primaryDone: _done,
       ),
     );
   }

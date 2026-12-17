@@ -1,3 +1,5 @@
+import 'dart:async' show Timer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +12,7 @@ import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
+import '../../core/widgets/touch_target.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
 import 'host_pickers.dart';
@@ -440,32 +443,71 @@ class SessionCountField extends StatelessWidget {
   }
 }
 
-class _StepButton extends StatelessWidget {
+/// One step per tap; held, it keeps stepping until the limit.
+class _StepButton extends StatefulWidget {
   const _StepButton({required this.icon, required this.label, this.onTap});
 
   final TikumIcons icon;
   final String label;
+
+  /// Null at the limit.
   final VoidCallback? onTap;
+
+  @override
+  State<_StepButton> createState() => _StepButtonState();
+}
+
+class _StepButtonState extends State<_StepButton> {
+  static const _every = Duration(milliseconds: 90);
+
+  Timer? _repeat;
+
+  void _start(LongPressStartDetails _) {
+    widget.onTap?.call();
+    _repeat = Timer.periodic(_every, (_) {
+      final step = widget.onTap;
+      step == null ? _stop() : step();
+    });
+  }
+
+  void _stop() {
+    _repeat?.cancel();
+    _repeat = null;
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final onTap = widget.onTap;
     return Semantics(
       button: true,
       enabled: onTap != null,
-      label: label,
+      label: widget.label,
       excludeSemantics: true,
       onTap: onTap,
-      child: InkResponse(
-        onTap: onTap,
-        radius: 20,
-        child: SizedBox.square(
-          dimension: 40,
-          child: Center(
-            child: TikumIcon(
-              icon,
-              size: 18,
-              color: onTap == null ? colors.inkSubtle : colors.ink,
+      child: TikumTouchTarget(
+        child: GestureDetector(
+          onLongPressStart: onTap == null ? null : _start,
+          onLongPressEnd: (_) => _stop(),
+          onLongPressCancel: _stop,
+          child: InkResponse(
+            onTap: onTap,
+            radius: 20,
+            child: SizedBox.square(
+              dimension: 40,
+              child: Center(
+                child: TikumIcon(
+                  widget.icon,
+                  size: 18,
+                  color: onTap == null ? colors.inkSubtle : colors.ink,
+                ),
+              ),
             ),
           ),
         ),

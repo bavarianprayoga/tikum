@@ -3,15 +3,18 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart' show UserProfile;
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import '../chats/chat_navigation.dart';
 import '../participants/participant_avatars.dart';
 import 'profile_screen.dart';
@@ -22,13 +25,55 @@ import 'user_widgets.dart';
 /// (Friends / Add friend / Requested / Accept), Message, interests, the
 /// sessions they host next, and Report / Block. My own id shows
 /// [ProfileScreen].
-class OtherProfileScreen extends ConsumerWidget {
-  const OtherProfileScreen({super.key, required this.userId});
+class OtherProfileScreen extends ConsumerStatefulWidget {
+  const OtherProfileScreen({super.key, required this.userId, this.from});
 
   final String userId;
 
+  /// The person as the list that opened the page showed them: their avatar
+  /// grows into this page's photo.
+  final ProfileRouteExtra? from;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OtherProfileScreen> createState() => _OtherProfileScreenState();
+}
+
+class _OtherProfileScreenState extends ConsumerState<OtherProfileScreen> {
+  /// The page opened before the profile was loaded, so the avatar flies to
+  /// the skeleton's photo.
+  late final bool _opensOnSkeleton =
+      widget.from != null &&
+      ref.read(userProfileProvider(widget.userId)).value == null;
+
+  /// The route's animation, until the page has arrived.
+  Animation<double>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_opensOnSkeleton || _route != null) return;
+    _route = ModalRoute.of(context)?.animation;
+    _route?.addStatusListener(_onRoute);
+  }
+
+  void _onRoute(AnimationStatus status) {
+    if (status == AnimationStatus.completed && mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _route?.removeStatusListener(_onRoute);
+    super.dispose();
+  }
+
+  /// The photo the avatar flies to stays until it has landed: a profile that
+  /// loads faster than that waits for it.
+  bool get _landed =>
+      !_opensOnSkeleton || _route?.status != AnimationStatus.forward;
+
+  @override
+  Widget build(BuildContext context) {
+    final userId = widget.userId;
     final meId = ref.watch(meProvider).value?.id;
     if (meId != null && meId == userId) return const ProfileScreen();
 
@@ -36,10 +81,11 @@ class OtherProfileScreen extends ConsumerWidget {
     final profile = async.value;
     if (profile != null && profile.id == meId) return const ProfileScreen();
 
-    final Widget body;
-    if (profile != null) {
-      body = _ProfileBody(profile: profile);
-    } else if (async.hasError) {
+    final from = widget.from;
+    final Widget? body;
+    if (profile != null && _landed) {
+      body = _ProfileBody(profile: profile, heroTag: from?.heroTag);
+    } else if (profile == null && async.hasError) {
       body = const SingleChildScrollView(
         child: TikumEmptyState(
           icon: TikumIcons.alert,
@@ -47,105 +93,38 @@ class OtherProfileScreen extends ConsumerWidget {
         ),
       );
     } else {
-      body = Center(
-        child: CircularProgressIndicator(color: context.colors.accent),
-      );
+      body = null;
     }
 
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Profile'),
-      body: body,
+      body: TikumHandoff(
+        skeleton: TikumOtherProfileSkeleton(
+          avatar: from == null
+              ? null
+              : TikumAvatar(
+                  from.user.initials,
+                  size: 88,
+                  color: avatarColorFor(userId),
+                  photoUrl: from.user.photoUrl,
+                  heroTag: from.heroTag,
+                ),
+          name: from?.user.name,
+          handle: from == null ? null : '@${from.user.username}',
+        ),
+        child: body,
+      ),
     );
   }
 }
 
 class _ProfileBody extends ConsumerWidget {
-  const _ProfileBody({required this.profile});
+  const _ProfileBody({required this.profile, this.heroTag});
 
   final UserProfile profile;
 
-  // ------------------------------------------------------------ friend button
-
-  Future<void> _unfriend(BuildContext context, WidgetRef ref) async {
-    final name = profile.firstName;
-    if (!await confirmUnfriend(context, name) || !context.mounted) return;
-    final friendshipId = profile.friendshipId;
-    if (friendshipId == null) return;
-    // DELETE /friends/{id} can't be undone (social.md).
-    await runWithToast(
-      context,
-      () => ref.read(socialActionsProvider).declineOrRemoveFriend(friendshipId),
-      message: 'You unfriended $name',
-    );
-  }
-
-  Future<void> _cancelRequest(BuildContext context, WidgetRef ref) async {
-    if (!await confirmCancelFriendRequest(context, profile.firstName) ||
-        !context.mounted) {
-      return;
-    }
-    // DELETE /friends/{id} takes the friendship's id, not the user's.
-    final friendshipId = profile.friendshipId;
-    if (friendshipId == null) return;
-    await runWithToast(
-      context,
-      () => ref.read(socialActionsProvider).declineOrRemoveFriend(friendshipId),
-      message: 'Friend request cancelled',
-    );
-  }
-
-  Widget _friendButton(BuildContext context, WidgetRef ref) {
-    final social = ref.read(socialActionsProvider);
-    if (profile.isBlocked) {
-      return TikumButton(
-        label: 'Unblock',
-        variant: TikumButtonVariant.secondary,
-        size: TikumButtonSize.medium,
-        onPressed: () => runWithToast(
-          context,
-          () => social.unblock(profile.id),
-          message: '${profile.firstName} unblocked',
-        ),
-      );
-    }
-    if (profile.isFriend) {
-      return TikumButton(
-        label: 'Friends',
-        icon: TikumIcons.check,
-        size: TikumButtonSize.medium,
-        onPressed: () => _unfriend(context, ref),
-      );
-    }
-    if (profile.isRequestedByMe) {
-      return TikumButton(
-        label: 'Requested',
-        variant: TikumButtonVariant.secondary,
-        size: TikumButtonSize.medium,
-        onPressed: () => _cancelRequest(context, ref),
-      );
-    }
-    if (profile.hasRequestedMe) {
-      return TikumButton(
-        label: 'Accept',
-        size: TikumButtonSize.medium,
-        onPressed: () => runWithToast(
-          context,
-          () => social.acceptFriend(profile.friendshipId ?? profile.id),
-          message: 'You and ${profile.firstName} are now friends',
-        ),
-      );
-    }
-    return TikumButton(
-      label: 'Add friend',
-      icon: TikumIcons.userPlus,
-      size: TikumButtonSize.medium,
-      onPressed: () => runWithToast(
-        context,
-        () => social.sendFriendRequest(profile.id),
-        message: 'Friend request sent',
-      ),
-    );
-  }
+  /// [TikumAvatar.heroTag] of the photo.
+  final Object? heroTag;
 
   // ------------------------------------------------------------ safety
 
@@ -194,6 +173,7 @@ class _ProfileBody extends ConsumerWidget {
                 size: 88,
                 color: avatarColorFor(p.id),
                 photoUrl: p.user.photoUrl,
+                heroTag: heroTag,
               ),
               const SizedBox(height: 6),
               Text(
@@ -255,7 +235,7 @@ class _ProfileBody extends ConsumerWidget {
           Row(
             spacing: 10,
             children: [
-              Expanded(child: _friendButton(context, ref)),
+              Expanded(child: _FriendButton(profile: p)),
               Expanded(
                 child: TikumButton(
                   label: 'Message',
@@ -396,6 +376,144 @@ class _MutualFriends extends StatelessWidget {
           child: line,
         ),
       ),
+    );
+  }
+}
+
+/// What the profile's friend button says.
+enum _Friendship { none, requested, asksMe, friends, blocked }
+
+/// Add friend, Requested, Accept, Friends or Unblock. It changes the moment
+/// it is tapped; a refusal changes it back and says why (a toast).
+class _FriendButton extends ConsumerStatefulWidget {
+  const _FriendButton({required this.profile});
+
+  final UserProfile profile;
+
+  @override
+  ConsumerState<_FriendButton> createState() => _FriendButtonState();
+}
+
+class _FriendButtonState extends ConsumerState<_FriendButton> {
+  /// Shown from the tap until the profile has loaded again.
+  _Friendship? _tapped;
+
+  UserProfile get _profile => widget.profile;
+
+  _Friendship get _saved => _profile.isBlocked
+      ? _Friendship.blocked
+      : _profile.isFriend
+      ? _Friendship.friends
+      : _profile.isRequestedByMe
+      ? _Friendship.requested
+      : _profile.hasRequestedMe
+      ? _Friendship.asksMe
+      : _Friendship.none;
+
+  /// Shows [next] at once, runs [action], then goes by the profile again.
+  Future<void> _change(
+    _Friendship next,
+    Future<Object?> Function(SocialActions social) action, {
+    required String message,
+  }) async {
+    if (_tapped != null) return;
+    setState(() => _tapped = next);
+    final social = ref.read(socialActionsProvider);
+    final ok = await runWithToast(
+      context,
+      () => action(social),
+      message: message,
+    );
+    if (ok && mounted) {
+      // The profile reloads: until then it still has the old answer.
+      await ref
+          .read(userProfileProvider(_profile.id).future)
+          .then((_) {}, onError: (Object _) {});
+    }
+    if (mounted) setState(() => _tapped = null);
+  }
+
+  // DELETE /friends/{id} takes the friendship's id, not the user's. It
+  // can't be undone (social.md).
+  Future<void> _unfriend() async {
+    final name = _profile.firstName;
+    final friendshipId = _profile.friendshipId;
+    if (!await confirmUnfriend(context, name) ||
+        !mounted ||
+        friendshipId == null) {
+      return;
+    }
+    await _change(
+      _Friendship.none,
+      (social) => social.declineOrRemoveFriend(friendshipId),
+      message: 'You unfriended $name',
+    );
+  }
+
+  Future<void> _cancelRequest() async {
+    final friendshipId = _profile.friendshipId;
+    if (!await confirmCancelFriendRequest(context, _profile.firstName) ||
+        !mounted ||
+        friendshipId == null) {
+      return;
+    }
+    await _change(
+      _Friendship.none,
+      (social) => social.declineOrRemoveFriend(friendshipId),
+      message: 'Friend request cancelled',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _profile;
+    final shown = _tapped ?? _saved;
+    final button = switch (shown) {
+      _Friendship.blocked => TikumButton(
+        label: 'Unblock',
+        variant: TikumButtonVariant.secondary,
+        size: TikumButtonSize.medium,
+        onPressed: () => _change(
+          _Friendship.none,
+          (social) => social.unblock(p.id),
+          message: '${p.firstName} unblocked',
+        ),
+      ),
+      _Friendship.friends => TikumButton(
+        label: 'Friends',
+        icon: TikumIcons.check,
+        size: TikumButtonSize.medium,
+        onPressed: _unfriend,
+      ),
+      _Friendship.requested => TikumButton(
+        label: 'Requested',
+        variant: TikumButtonVariant.secondary,
+        size: TikumButtonSize.medium,
+        onPressed: _cancelRequest,
+      ),
+      _Friendship.asksMe => TikumButton(
+        label: 'Accept',
+        size: TikumButtonSize.medium,
+        onPressed: () => _change(
+          _Friendship.friends,
+          (social) => social.acceptFriend(p.friendshipId ?? p.id),
+          message: 'You and ${p.firstName} are now friends',
+        ),
+      ),
+      _Friendship.none => TikumButton(
+        label: 'Add friend',
+        icon: TikumIcons.userPlus,
+        size: TikumButtonSize.medium,
+        onPressed: () => _change(
+          _Friendship.requested,
+          (social) => social.sendFriendRequest(p.id),
+          message: 'Friend request sent',
+        ),
+      ),
+    };
+    return AnimatedSwitcher(
+      duration: TikumMotion.fadeOf(context, TikumMotion.short),
+      child: KeyedSubtree(key: ValueKey(shown), child: button),
     );
   }
 }

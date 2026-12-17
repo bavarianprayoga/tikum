@@ -7,6 +7,9 @@ import '../../core/models/models.dart' show ChatRoom;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
+import '../../core/widgets/handoff.dart';
+import '../../core/widgets/icon_switcher.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
@@ -15,6 +18,7 @@ import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
+import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
 import '../users/friends_screen.dart';
 
@@ -47,9 +51,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   String _query = '';
   final _scroll = ScrollController();
 
-  /// Whether the last switch went from Messages to Friends.
-  bool _forward = true;
-
   @override
   void dispose() {
     _scroll.dispose();
@@ -64,42 +65,67 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   /// Long press on a row: Pin or Unpin and Archive in Messages, Unarchive
   /// on a chat I archived. An archived session chat has none (chats.md §
   /// Pin and archive chats).
-  VoidCallback? _optionsOf(ChatRoom c) =>
-      c.isArchived || c.isIncomingRequest ? null : () => _openOptions(c);
+  static bool _hasOptions(ChatRoom c) => !c.isArchived && !c.isIncomingRequest;
 
-  Future<void> _openOptions(ChatRoom c) async {
-    final choice = await showTikumSheet<_RowAction>(
-      context,
-      builder: (sheetContext) {
-        void pick(_RowAction a) => Navigator.of(sheetContext).pop(a);
-        return TikumSheet(
-          title: c.title,
-          children: [
-            if (c.isArchivedForMe)
-              TikumSheetActionRow(
-                icon: TikumIcons.archive,
-                label: 'Unarchive chat',
-                onTap: () => pick(_RowAction.unarchive),
-              )
-            else ...[
-              TikumSheetActionRow(
-                icon: TikumIcons.pushpin,
-                label: c.isPinned ? 'Unpin chat' : 'Pin chat',
-                onTap: () =>
-                    pick(c.isPinned ? _RowAction.unpin : _RowAction.pin),
-              ),
-              TikumSheetActionRow(
-                icon: TikumIcons.archive,
-                label: 'Archive chat',
-                onTap: () => pick(_RowAction.archive),
-              ),
-            ],
-          ],
+  /// The held row steps forward, the rest blurs, and the menu opens under
+  /// it: the view of a held message.
+  Future<void> _openOptions(BuildContext row, ChatRoom c, String meId) async {
+    final box = row.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    _RowAction? choice;
+    TikumFocusAction action(TikumIcons icon, String label, _RowAction value) =>
+        TikumFocusAction(
+          icon: icon,
+          label: label,
+          onSelected: () => choice = value,
         );
-      },
+    final chosen = await showTikumMessageFocus(
+      context,
+      rect: box.localToGlobal(Offset.zero) & box.size,
+      isMe: false,
+      label: 'Options for ${c.title}',
+      bubble: (lift) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF000000).withValues(alpha: 0.4 * lift),
+              blurRadius: 26,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: _chatRow(c, meId),
+      ),
+      actions: [
+        if (c.isArchivedForMe)
+          action(TikumIcons.archive, 'Unarchive chat', _RowAction.unarchive)
+        else ...[
+          action(
+            TikumIcons.pushpin,
+            c.isPinned ? 'Unpin chat' : 'Pin chat',
+            c.isPinned ? _RowAction.unpin : _RowAction.pin,
+          ),
+          action(TikumIcons.archive, 'Archive chat', _RowAction.archive),
+        ],
+      ],
     );
+    chosen?.onSelected();
+    await _change(c, choice);
+  }
+
+  /// Saves [choice] for the chat; the row shows it at once.
+  Future<void> _change(ChatRoom c, _RowAction? choice) async {
     if (choice == null || !mounted) return;
     final actions = ref.read(chatActionsProvider);
+    // The row moves at once; a refusal moves it back.
+    setState(() => _pending[c.id] = choice);
+    void settle() {
+      if (mounted && _pending[c.id] == choice) {
+        setState(() => _pending.remove(c.id));
+      }
+    }
+
     try {
       await switch (choice) {
         _RowAction.pin => actions.setPinned(c.id, true),
@@ -108,6 +134,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         _RowAction.unarchive => actions.setArchivedForMe(c.id, false),
       };
     } on TikumApiException catch (e) {
+      settle();
       if (!mounted) return;
       showTikumToast(
         context,
@@ -123,11 +150,61 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         "Chat archived. You won't get notifications unless you're mentioned.",
       _RowAction.unarchive => 'Chat unarchived',
     });
+    // The list reloads: until then it still has the old value.
+    await ref.read(chatsProvider.future).then((_) {}, onError: (Object _) {});
+    settle();
+  }
+
+  /// Choices from a row's menu that the loaded list doesn't have yet, by
+  /// chat id.
+  final Map<String, _RowAction> _pending = {};
+
+  /// [chats] with [_pending] applied, in the API's order: pinned chats
+  /// first, the rest by their last message (chats.md § GET /chats).
+  List<ChatRoom> _withPending(List<ChatRoom> chats) {
+    if (_pending.isEmpty) return chats;
+    final changed = [
+      for (final c in chats)
+        switch (_pending[c.id]) {
+          null => c,
+          _RowAction.pin => c.withMine(isPinned: true, isArchivedForMe: false),
+          _RowAction.unpin => c.withMine(isPinned: false),
+          _RowAction.archive => c.withMine(
+            isPinned: false,
+            isArchivedForMe: true,
+          ),
+          _RowAction.unarchive => c.withMine(isArchivedForMe: false),
+        },
+    ];
+    DateTime at(ChatRoom c) => c.lastMessageAt ?? c.createdAt;
+    final rest = changed.where((c) => !c.isPinned).toList()
+      ..sort((a, b) => at(b).compareTo(at(a)));
+    return [
+      // A chat pinned just now goes on top.
+      ...changed.where((c) => c.isPinned && _pending.containsKey(c.id)),
+      ...changed.where((c) => c.isPinned && !_pending.containsKey(c.id)),
+      ...rest,
+    ];
   }
 
   // ------------------------------------------------------------ rows
 
-  Widget _row(ChatRoom c, String meId) {
+  Widget _row(ChatRoom c, String meId) => Builder(
+    key: ValueKey('row-${c.id}'),
+    builder: (row) => _chatRow(
+      c,
+      meId,
+      onTap: () => _open(c),
+      onLongPress: _hasOptions(c) ? () => _openOptions(row, c, meId) : null,
+    ),
+  );
+
+  Widget _chatRow(
+    ChatRoom c,
+    String meId, {
+    VoidCallback? onTap,
+    VoidCallback? onLongPress,
+  }) {
     final time = c.isArchived || c.lastMessageAt == null
         ? ''
         : chatAgoLabel(c.lastMessageAt!);
@@ -147,8 +224,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         month: date.last,
         categoryColor: TikumColors.category(session.category.slug),
         pinned: c.isPinned,
-        onTap: () => _open(c),
-        onLongPress: _optionsOf(c),
+        onTap: onTap,
+        onLongPress: onLongPress,
       );
     }
     if (c.isGroup) {
@@ -167,8 +244,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               : avatarColorFor(others[1].id),
         ),
         pinned: c.isPinned,
-        onTap: () => _open(c),
-        onLongPress: _optionsOf(c),
+        onTap: onTap,
+        onLongPress: onLongPress,
       );
     }
     final other = c.otherUser;
@@ -183,8 +260,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       avatarColor: other == null ? null : avatarColorFor(other.id),
       photoUrl: other?.photoUrl,
       pinned: c.isPinned,
-      onTap: () => _open(c),
-      onLongPress: _optionsOf(c),
+      onTap: onTap,
+      onLongPress: onLongPress,
     );
   }
 
@@ -264,13 +341,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     );
   }
 
-  Widget _loading() => Padding(
-    padding: EdgeInsets.symmetric(vertical: 32),
-    child: Center(
-      child: CircularProgressIndicator(color: context.colors.accent),
-    ),
-  );
-
   List<Widget> _messages(
     AsyncValue<List<ChatRoom>> async,
     List<ChatRoom> requests,
@@ -289,21 +359,30 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           ),
       ],
     );
+    return [
+      top,
+      ...handoffChildren(
+        key: const ValueKey('chats'),
+        skeleton: const TikumRowsSkeleton(TikumRowKind.chat),
+        children: _chats(async, meId),
+      ),
+    ];
+  }
+
+  /// The chats, or what stands in for them; null while they load.
+  List<Widget>? _chats(AsyncValue<List<ChatRoom>> async, String meId) {
     final chats = async.value;
     if (chats == null) {
-      return [
-        top,
-        if (async.hasError)
-          const TikumEmptyState(
-            icon: TikumIcons.alert,
-            title: "Couldn't load your chats",
-          )
-        else
-          _loading(),
+      if (!async.hasError) return null;
+      return const [
+        TikumEmptyState(
+          icon: TikumIcons.alert,
+          title: "Couldn't load your chats",
+        ),
       ];
     }
     final shown = [
-      for (final c in chats)
+      for (final c in _withPending(chats))
         if (_query.trim().isEmpty || _matches(c.title) || _matches(c.preview))
           c,
     ];
@@ -311,7 +390,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final archived = shown.where((c) => c.inArchivedSection).toList();
     if (shown.isEmpty) {
       return [
-        top,
         TikumEmptyState(
           icon: TikumIcons.chat,
           illustration: _query.trim().isEmpty ? TikumIllustration.chats : null,
@@ -338,7 +416,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       ],
     );
     return [
-      top,
       rows('active-chats', active),
       if (archived.isNotEmpty) ...[
         const SizedBox(height: 12),
@@ -353,53 +430,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   }
 
   /// One side of the switch: the Messages list or [friendsListChildren].
-  Widget _side(int segment, List<Widget> children) => Column(
-    key: ValueKey(segment),
+  Widget _side(List<Widget> children) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: children,
   );
-
-  /// The new side comes in from the tapped side: both sides move 8% of the
-  /// width away from it while they crossfade. The old side takes no taps
-  /// and is hidden from screen readers while it leaves.
-  Widget _switcher(int segment, Widget child) {
-    return AnimatedSwitcher(
-      duration: TikumMotion.of(context, TikumMotion.medium),
-      reverseDuration: TikumMotion.exitOf(context, TikumMotion.medium),
-      switchInCurve: TikumMotion.enter,
-      // The leaving side runs its animation backwards.
-      switchOutCurve: TikumMotion.exit.flipped,
-      // Both sides start at the top, so the new side doesn't jump when the
-      // old one is taller.
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topCenter,
-        fit: StackFit.passthrough,
-        children: [...previous, ?current],
-      ),
-      transitionBuilder: (child, animation) {
-        final entering = child.key == ValueKey(segment);
-        final dx = entering == _forward ? 0.08 : -0.08;
-        return IgnorePointer(
-          ignoring: !entering,
-          child: ExcludeSemantics(
-            excluding: !entering,
-            child: FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: Offset(dx, 0),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            ),
-          ),
-        );
-      },
-      child: child,
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -413,16 +448,13 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     // The search field is new per side, so its text goes with the switch;
     // the list starts again at the top.
     ref.listen(socialSegmentProvider, (previous, next) {
-      setState(() {
-        _query = '';
-        _forward = next > (previous ?? 0);
-      });
+      setState(() => _query = '');
       if (_scroll.hasClients) _scroll.jumpTo(0);
     });
     final fade = TikumMotion.fadeOf(context, TikumMotion.short);
 
     // Pull to refresh (architecture.md § Data freshness).
-    return RefreshIndicator(
+    return TikumPullToRefresh(
       onRefresh: () {
         ref
           ..invalidate(chatRequestsProvider)
@@ -453,8 +485,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 ),
               ),
               const SizedBox(width: 4),
-              AnimatedSwitcher(
-                duration: fade,
+              TikumIconSwitcher(
+                value: onMessages,
                 child: onMessages
                     ? TikumIconButton(
                         key: const ValueKey('compose'),
@@ -478,14 +510,16 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             badges: [null, friendRequestCount > 0 ? friendRequestCount : null],
             onChanged: ref.read(socialSegmentProvider.notifier).select,
           ),
-          _switcher(
-            segment,
-            onMessages
-                ? _side(segment, [
-                    const SizedBox(height: 12),
-                    ..._messages(chats, requests, meId),
-                  ])
-                : _side(segment, friendsListChildren(context, ref, _query)),
+          TikumTabSwitcher(
+            tab: segment,
+            child: _side(
+              onMessages
+                  ? [
+                      const SizedBox(height: 12),
+                      ..._messages(chats, requests, meId),
+                    ]
+                  : friendsListChildren(context, ref, _query),
+            ),
           ),
         ],
       ),
@@ -493,5 +527,5 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   }
 }
 
-/// A choice in a Messages row's long-press sheet.
+/// A choice in a held Messages row's menu.
 enum _RowAction { pin, unpin, archive, unarchive }

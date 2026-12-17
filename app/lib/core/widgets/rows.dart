@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../motion.dart';
@@ -278,10 +280,14 @@ class TikumUserRow extends StatelessWidget {
     this.avatarColor,
     this.avatarIsSelf = false,
     this.photoUrl,
+    this.avatarHero,
     required this.name,
     this.subtitle,
     this.trailing,
   });
+
+  /// [TikumAvatar.heroTag] of a row that opens the person's profile.
+  final Object? avatarHero;
 
   final String initials;
   final Color? avatarColor;
@@ -311,6 +317,7 @@ class TikumUserRow extends StatelessWidget {
               color: avatarColor,
               isSelf: avatarIsSelf,
               photoUrl: photoUrl,
+              heroTag: avatarHero,
             ),
           ),
           const SizedBox(width: 12),
@@ -551,7 +558,9 @@ class TikumStat extends StatelessWidget {
 // Distance slider
 // ---------------------------------------------------------------------------
 
-/// 1 to 20 km slider. Shows a "10 km" bubble above the thumb while dragging.
+/// 1 to 20 km slider. A "10 km" bubble grows out of the thumb while
+/// dragging. Pulled past an end, the thumb stretches with growing
+/// resistance and springs back on release (medium, enter).
 class TikumDistanceSlider extends StatefulWidget {
   const TikumDistanceSlider({
     super.key,
@@ -569,12 +578,29 @@ class TikumDistanceSlider extends StatefulWidget {
   State<TikumDistanceSlider> createState() => _TikumDistanceSliderState();
 }
 
-class _TikumDistanceSliderState extends State<TikumDistanceSlider> {
+class _TikumDistanceSliderState extends State<TikumDistanceSlider>
+    with SingleTickerProviderStateMixin {
   static const double _height = 48;
   static const double _thumb = 20;
   static const double _track = 4;
 
+  /// The furthest the thumb moves past an end.
+  static const double _maxGive = 22;
+
   bool _dragging = false;
+
+  /// How far the thumb is past an end: below 0 on the left, above on the
+  /// right. Runs back to 0 on release.
+  late final AnimationController _give = AnimationController.unbounded(
+    vsync: this,
+    value: 0,
+  );
+
+  @override
+  void dispose() {
+    _give.dispose();
+    super.dispose();
+  }
 
   int get _value => widget.valueKm
       .clamp(TikumDistanceSlider.minKm, TikumDistanceSlider.maxKm)
@@ -583,10 +609,24 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider> {
   void _update(double dx, double width) {
     final usable = width - _thumb;
     if (usable <= 0) return;
-    final t = ((dx - _thumb / 2) / usable).clamp(0.0, 1.0);
+    final at = dx - _thumb / 2;
+    final t = (at / usable).clamp(0.0, 1.0);
     const span = TikumDistanceSlider.maxKm - TikumDistanceSlider.minKm;
     final next = TikumDistanceSlider.minKm + (t * span).round();
     if (next != _value) widget.onChanged?.call(next);
+    if (!_dragging || TikumMotion.reduced(context)) return;
+    final past = at < 0 ? at : math.max(0.0, at - usable);
+    _give.value = past.sign * _maxGive * (1 - 1 / (past.abs() / 45 + 1));
+  }
+
+  void _release() {
+    setState(() => _dragging = false);
+    if (_give.value == 0) return;
+    _give.animateTo(
+      0,
+      duration: TikumMotion.of(context, TikumMotion.medium),
+      curve: TikumMotion.enter,
+    );
   }
 
   void _step(int delta) {
@@ -596,11 +636,111 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider> {
     if (next != _value) widget.onChanged?.call(next);
   }
 
+  /// The track, the thumb and the bubble, with the thumb [give] px past its
+  /// place.
+  Widget _parts(BuildContext context, double width, double give) {
+    final colors = context.colors;
+    final value = _value;
+    const span = TikumDistanceSlider.maxKm - TikumDistanceSlider.minKm;
+    final t = (value - TikumDistanceSlider.minKm) / span;
+    final x = _thumb / 2 + t * (width - _thumb);
+    const trackTop = (_height - _track) / 2;
+    const thumbTop = (_height - _thumb) / 2;
+    // The far side travels, the near side lags behind: a stretched thumb.
+    final stretch = give.abs() * 0.6;
+    final left = x - _thumb / 2 + give - (give > 0 ? stretch : 0);
+
+    Widget bar(Color color) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: const BorderRadius.all(Radius.circular(2)),
+      ),
+    );
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: _thumb / 2,
+          right: _thumb / 2,
+          top: trackTop,
+          height: _track,
+          child: bar(colors.borderStrong),
+        ),
+        Positioned(
+          left: _thumb / 2,
+          width: math.max(0, x - _thumb / 2 + math.min(0, give)),
+          top: trackTop,
+          height: _track,
+          child: bar(colors.ink),
+        ),
+        Positioned(
+          left: left,
+          top: thumbTop,
+          width: _thumb + stretch,
+          height: _thumb,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.ink,
+              borderRadius: const BorderRadius.all(Radius.circular(_thumb / 2)),
+            ),
+          ),
+        ),
+        Positioned(
+          left: x - 50 + give * 0.7,
+          width: 100,
+          bottom: _height - thumbTop + 6,
+          child: _bubble(context, value),
+        ),
+      ],
+    );
+  }
+
+  /// Out of the thumb while dragging, back into it on release.
+  Widget _bubble(BuildContext context, int value) {
+    final out = _dragging || TikumMotion.reduced(context);
+    final short = TikumMotion.of(context, TikumMotion.short);
+    return IgnorePointer(
+      child: AnimatedSlide(
+        offset: out ? Offset.zero : const Offset(0, 0.6),
+        duration: short,
+        curve: TikumMotion.enter,
+        child: AnimatedScale(
+          scale: out ? 1 : 0.3,
+          alignment: Alignment.bottomCenter,
+          duration: short,
+          curve: TikumMotion.enter,
+          child: AnimatedOpacity(
+            opacity: _dragging ? 1 : 0,
+            duration: TikumMotion.fadeOf(context, TikumMotion.press),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: context.colors.ink,
+                  borderRadius: const BorderRadius.all(Radius.circular(12)),
+                ),
+                child: Text(
+                  '$value km',
+                  style: TikumText.body13Medium.copyWith(
+                    color: context.colors.onInk,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onChanged != null;
     final value = _value;
-    final colors = context.colors;
 
     return Semantics(
       slider: true,
@@ -623,12 +763,6 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          const span = TikumDistanceSlider.maxKm - TikumDistanceSlider.minKm;
-          final t = (value - TikumDistanceSlider.minKm) / span;
-          final x = _thumb / 2 + t * (width - _thumb);
-          const trackTop = (_height - _track) / 2;
-          const thumbTop = (_height - _thumb) / 2;
-
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapDown: enabled
@@ -643,85 +777,14 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider> {
             onHorizontalDragUpdate: enabled
                 ? (details) => _update(details.localPosition.dx, width)
                 : null,
-            onHorizontalDragEnd: enabled
-                ? (_) => setState(() => _dragging = false)
-                : null,
-            onHorizontalDragCancel: enabled
-                ? () => setState(() => _dragging = false)
-                : null,
+            onHorizontalDragEnd: enabled ? (_) => _release() : null,
+            onHorizontalDragCancel: enabled ? _release : null,
             child: SizedBox(
               width: width,
               height: _height,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    left: _thumb / 2,
-                    right: _thumb / 2,
-                    top: trackTop,
-                    height: _track,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.borderStrong,
-                        borderRadius: const BorderRadius.all(
-                          Radius.circular(2),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: _thumb / 2,
-                    width: x - _thumb / 2,
-                    top: trackTop,
-                    height: _track,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.ink,
-                        borderRadius: const BorderRadius.all(
-                          Radius.circular(2),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: x - _thumb / 2,
-                    top: thumbTop,
-                    width: _thumb,
-                    height: _thumb,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.ink,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                  if (_dragging)
-                    Positioned(
-                      left: x - 50,
-                      width: 100,
-                      bottom: _height - thumbTop + 6,
-                      child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.ink,
-                            borderRadius: const BorderRadius.all(
-                              Radius.circular(12),
-                            ),
-                          ),
-                          child: Text(
-                            '$value km',
-                            style: TikumText.body13Medium.copyWith(
-                              color: colors.onInk,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+              child: AnimatedBuilder(
+                animation: _give,
+                builder: (context, _) => _parts(context, width, _give.value),
               ),
             ),
           );

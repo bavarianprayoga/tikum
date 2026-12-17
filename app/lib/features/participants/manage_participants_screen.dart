@@ -11,12 +11,15 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import '../chats/chat_navigation.dart';
-import '../users/user_widgets.dart' show TappableRow, openUserProfile;
+import '../users/user_widgets.dart'
+    show avatarHeroTag, TappableRow, openUserProfile;
 import 'participant_avatars.dart';
 
 /// Participants of a session (Figma 11a, 11a full, 11d approve, 11e reject;
@@ -37,7 +40,7 @@ class ManageParticipantsScreen extends ConsumerWidget {
     final async = ref.watch(participantsProvider(sessionId));
     final participants = async.value;
 
-    final Widget body;
+    final Widget? body;
     if (session != null && participants != null) {
       body = _ParticipantsBody(session: session, participants: participants);
     } else if (async.hasError) {
@@ -48,9 +51,7 @@ class ManageParticipantsScreen extends ConsumerWidget {
         ),
       );
     } else {
-      body = Center(
-        child: CircularProgressIndicator(color: context.colors.accent),
-      );
+      body = null;
     }
 
     return Scaffold(
@@ -60,7 +61,13 @@ class ManageParticipantsScreen extends ConsumerWidget {
             ? null
             : '${session.name} · ${dayTimeLabel(session.startTime)}',
       ),
-      body: body,
+      body: TikumHandoff(
+        skeleton: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: TikumRowsSkeleton(TikumRowKind.person, title: true),
+        ),
+        child: body,
+      ),
       bottomNavigationBar: session?.isHost == true
           ? TikumActionBar(
               primaryLabel: 'Invite friends',
@@ -158,10 +165,18 @@ class _ParticipantsBody extends ConsumerWidget {
               for (final j in p.joined)
                 TappableRow(
                   key: ValueKey('joined-${j.id}'),
-                  onTap: isMe(j) ? null : () => openUserProfile(context, j.id),
+                  onTap: isMe(j)
+                      ? null
+                      : () => openUserProfile(
+                          context,
+                          j.id,
+                          user: j.user,
+                          heroTag: avatarHeroTag('joined', j.id),
+                        ),
                   child: TikumUserRow(
                     initials: j.user.initials,
                     photoUrl: j.user.photoUrl,
+                    avatarHero: isMe(j) ? null : avatarHeroTag('joined', j.id),
                     avatarColor: isMe(j)
                         ? selfAvatarColor
                         : avatarColorFor(j.id),
@@ -297,11 +312,17 @@ class _RequestRowState extends State<_RequestRow> {
       );
     }
     return TappableRow(
-      onTap: () => openUserProfile(context, r.id),
+      onTap: () => openUserProfile(
+        context,
+        r.id,
+        user: r.user,
+        heroTag: avatarHeroTag('requests', r.id),
+      ),
       child: TikumUserRow(
         initials: r.user.initials,
         avatarColor: avatarColorFor(r.id),
         photoUrl: r.user.photoUrl,
+        avatarHero: avatarHeroTag('requests', r.id),
         name: r.user.name,
         subtitle: r.subtitle,
         trailing: AnimatedSwitcher(

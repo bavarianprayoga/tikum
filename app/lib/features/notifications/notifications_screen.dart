@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,13 +10,16 @@ import '../../core/models/models.dart'
     show NotificationsTab, Session, TikumNotification;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/profile_widgets.dart';
+import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
 import '../sessions/host_session_view.dart'
     show showCancelSessionDialog, showRescheduleSheet;
@@ -117,12 +122,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
   }
 
-  void _declineInvitation(TikumNotification n, Session s) {
+  Future<bool> _declineInvitation(TikumNotification n, Session s) async {
     final invitationId = n.refs.invitationId;
-    if (invitationId == null) return;
+    if (invitationId == null) return false;
     final actions = ref.read(sessionActionsProvider);
     _markRead(n.id, n.isRead);
-    runWithToast(
+    return runWithToast(
       context,
       () => actions.respondToInvitation(invitationId, 'declined', s.id),
       message: 'Invitation declined',
@@ -137,7 +142,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   /// PATCH /sessions/{id}/participants/{requester} {status: joined |
   /// rejected}. A rejection can't be undone (participation.md).
-  void _answerRequest(
+  Future<bool> _answerRequest(
     TikumNotification n,
     Session s,
     String requesterId, {
@@ -145,7 +150,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   }) {
     _markRead(n.id, n.isRead);
     final who = n.actor?.firstName;
-    runWithToast(
+    return runWithToast(
       context,
       () => ref
           .read(hostActionsProvider)
@@ -156,11 +161,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
-  void _acceptInvitation(TikumNotification n, Session s) {
+  Future<bool> _acceptInvitation(TikumNotification n, Session s) async {
     final invitationId = n.refs.invitationId;
-    if (invitationId == null) return;
+    if (invitationId == null) return false;
     _markRead(n.id, n.isRead);
-    runWithToast(
+    return runWithToast(
       context,
       () => ref
           .read(sessionActionsProvider)
@@ -263,8 +268,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             ? 'Requests expired at the deadline'
             : 'Approve before ${dayTimeLabel(s.confirmationDeadline)}',
         secondaryLabel: 'Reject',
+        secondaryAnswer: 'Rejected',
         onSecondary: () => _answerRequest(n, s, requesterId, approve: false),
         primaryLabel: 'Approve',
+        primaryAnswer: 'Approved',
         onPrimary: expired
             ? null
             : () => _answerRequest(n, s, requesterId, approve: true),
@@ -293,12 +300,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           ? 'Invitation valid until ${dayTimeLabel(until)} or until full'
           : null,
       secondaryLabel: underMinimum ? 'Cancel session' : 'Decline',
+      secondaryAnswer: 'Declined',
       onSecondary: underMinimum
-          ? () => _hostAction(n, s, cancel: true)
+          ? () => unawaited(_hostAction(n, s, cancel: true))
           : () => _declineInvitation(n, s),
       primaryLabel: underMinimum ? 'Reschedule' : 'Accept & join',
+      primaryAnswer: 'You joined',
       onPrimary: underMinimum
-          ? () => _hostAction(n, s, cancel: false)
+          ? () => unawaited(_hostAction(n, s, cancel: false))
           : () => _acceptInvitation(n, s),
       onTap: () {
         _markRead(n.id, n.isRead);
@@ -388,17 +397,19 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ];
     }
     if (data.tab == 'sessions') {
-      // An answered card folds away when the refetch drops it, and the
-      // cards below close the gap.
+      // An answered card shows its answer, then folds away when the refetch
+      // drops it, and the cards below close the gap.
       return [
         TikumAnimatedColumn(
           key: const ValueKey('needs-action'),
+          removeHold: TikumAnswerButtons.confirmHold,
           children: [
             if (data.needsAction.isNotEmpty)
               Column(
                 key: const ValueKey('needs-action-title'),
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                // Full width: the column around it centres what's narrower.
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 20),
                   Semantics(
@@ -455,26 +466,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ];
     }
 
-    final List<Widget> body;
-    if (data != null) {
-      body = _content(data);
-    } else if (async.hasError) {
-      body = const [
-        TikumEmptyState(
-          icon: TikumIcons.alert,
-          title: "Couldn't load your notifications",
-        ),
-      ];
-    } else {
-      body = [
-        Padding(
-          padding: EdgeInsets.symmetric(vertical: 32),
-          child: Center(
-            child: CircularProgressIndicator(color: context.colors.accent),
-          ),
-        ),
-      ];
-    }
+    final body = data != null
+        ? _content(data)
+        : async.hasError
+        ? const [
+            TikumEmptyState(
+              icon: TikumIcons.alert,
+              title: "Couldn't load your notifications",
+            ),
+          ]
+        : null;
 
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Notifications'),
@@ -497,7 +498,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           return false;
         },
         // Pull to refresh (architecture.md § Data freshness).
-        child: RefreshIndicator(
+        child: TikumPullToRefresh(
           onRefresh: () => ref.refresh(notificationsProvider(tab).future),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -509,7 +510,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 badges: badges,
                 onChanged: (i) => setState(() => _tab = i),
               ),
-              ...body,
+              ...tabListChildren(
+                tab: _tab,
+                skeleton: const TikumRowsSkeleton(
+                  TikumRowKind.notification,
+                  title: true,
+                ),
+                children: body,
+              ),
             ],
           ),
         ),

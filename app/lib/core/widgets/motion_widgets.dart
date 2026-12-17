@@ -175,11 +175,15 @@ class TikumValueSwitcher extends StatelessWidget {
     super.key,
     required this.value,
     required this.child,
+    this.alignment = AlignmentDirectional.centerStart,
   });
 
   /// What [child] shows; a change of it starts the crossfade.
   final Object? value;
   final Widget child;
+
+  /// Where the old and the new value meet when one is wider.
+  final AlignmentGeometry alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -189,10 +193,8 @@ class TikumValueSwitcher extends StatelessWidget {
       duration: TikumMotion.fadeOf(context, TikumMotion.short),
       switchInCurve: TikumMotion.enter,
       switchOutCurve: TikumMotion.exit,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: AlignmentDirectional.centerStart,
-        children: [...previous, ?current],
-      ),
+      layoutBuilder: (current, previous) =>
+          Stack(alignment: alignment, children: [...previous, ?current]),
       transitionBuilder: (child, animation) {
         final incoming = child.key == key;
         final from = incoming ? rise : -rise;
@@ -265,16 +267,230 @@ class _TikumChangeFlashState extends State<TikumChangeFlash>
       widget.builder(context, _flash.isAnimating);
 }
 
-/// Fades [child] in from 8 px below once, on first build, after
+/// The list under a segmented control. When [tab] changes, the new list
+/// comes in from the tapped side: both move 8% of the width away from it
+/// while they crossfade (medium). The old one takes no taps and is hidden
+/// from screen readers while it leaves.
+class TikumTabSwitcher extends StatefulWidget {
+  const TikumTabSwitcher({super.key, required this.tab, required this.child});
+
+  final int tab;
+  final Widget child;
+
+  @override
+  State<TikumTabSwitcher> createState() => _TikumTabSwitcherState();
+}
+
+class _TikumTabSwitcherState extends State<TikumTabSwitcher> {
+  /// Whether the last change went to the right.
+  bool _forward = true;
+
+  @override
+  void didUpdateWidget(TikumTabSwitcher oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tab != oldWidget.tab) _forward = widget.tab > oldWidget.tab;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: TikumMotion.of(context, TikumMotion.medium),
+      reverseDuration: TikumMotion.exitOf(context, TikumMotion.medium),
+      switchInCurve: TikumMotion.enter,
+      // The leaving side runs its animation backwards.
+      switchOutCurve: TikumMotion.exit.flipped,
+      // Both sides start at the top, so the new side doesn't jump when the
+      // old one is taller.
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        fit: StackFit.passthrough,
+        children: [...previous, ?current],
+      ),
+      transitionBuilder: (child, animation) {
+        final entering = child.key == ValueKey(widget.tab);
+        final dx = entering == _forward ? 0.08 : -0.08;
+        return IgnorePointer(
+          ignoring: !entering,
+          child: ExcludeSemantics(
+            excluding: !entering,
+            child: FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: Offset(dx, 0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+      child: KeyedSubtree(key: ValueKey(widget.tab), child: widget.child),
+    );
+  }
+}
+
+/// Lights [child] up once in the accent when [value] changes (a setting
+/// that was just saved): tinted at first, then fading. Not on the first
+/// build, nor for a value that arrives late (from null). Nothing under
+/// reduced motion.
+class TikumRowFlash extends StatefulWidget {
+  const TikumRowFlash({super.key, required this.value, required this.child});
+
+  final Object? value;
+  final Widget child;
+
+  static const duration = Duration(milliseconds: 900);
+
+  @override
+  State<TikumRowFlash> createState() => _TikumRowFlashState();
+}
+
+class _TikumRowFlashState extends State<TikumRowFlash>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _flash = AnimationController(
+    vsync: this,
+    duration: TikumRowFlash.duration,
+    value: 1,
+  );
+
+  /// Full until 30%, then out.
+  late final Animation<double> _tint = _flash.drive(
+    Tween(
+      begin: 0.22,
+      end: 0.0,
+    ).chain(CurveTween(curve: const Interval(0.3, 1))),
+  );
+
+  @override
+  void didUpdateWidget(TikumRowFlash oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != null &&
+        widget.value != oldWidget.value &&
+        !TikumMotion.reduced(context)) {
+      _flash.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _flash.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _tint,
+    child: widget.child,
+    builder: (context, child) => ColoredBox(
+      color: context.colors.accent.withValues(alpha: _tint.value),
+      child: child,
+    ),
+  );
+}
+
+/// A ring in the accent colour that grows out of [child] and fades once
+/// each time [on] turns true (never on the first build). Nothing under
+/// reduced motion.
+class TikumPulse extends StatefulWidget {
+  const TikumPulse({
+    super.key,
+    required this.on,
+    required this.radius,
+    required this.child,
+  });
+
+  final bool on;
+
+  /// The corner radius of [child].
+  final double radius;
+  final Widget child;
+
+  static const duration = Duration(milliseconds: 500);
+
+  @override
+  State<TikumPulse> createState() => _TikumPulseState();
+}
+
+class _TikumPulseState extends State<TikumPulse>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ring = AnimationController(
+    vsync: this,
+    duration: TikumPulse.duration,
+    value: 1,
+  );
+
+  @override
+  void didUpdateWidget(TikumPulse oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.on && !oldWidget.on && !TikumMotion.reduced(context)) {
+      _ring.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ring.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    foregroundPainter: _RingPainter(
+      _ring,
+      context.colors.accent,
+      widget.radius,
+    ),
+    child: widget.child,
+  );
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.progress, this.color, this.radius)
+    : super(repaint: progress);
+
+  final Animation<double> progress;
+  final Color color;
+  final double radius;
+
+  /// How far the ring travels.
+  static const double _reach = 8;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress.value == 1) return;
+    final t = TikumMotion.enter.transform(progress.value);
+    final grown = _reach * t;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        (Offset.zero & size).inflate(grown),
+        Radius.circular(radius + grown),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = color.withValues(alpha: 0.9 * (1 - t)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
+}
+
+/// Fades [child] in from [rise] px below once, on first build, after
 /// index * 40 ms (index capped at 4).
 class TikumStaggeredFadeIn extends StatelessWidget {
   const TikumStaggeredFadeIn({
     super.key,
     required this.index,
+    this.rise = 8,
     required this.child,
   });
 
   final int index;
+  final double rise;
   final Widget child;
 
   static const _step = Duration(milliseconds: 40);
@@ -298,7 +514,7 @@ class TikumStaggeredFadeIn extends StatelessWidget {
       builder: (context, t, child) => Opacity(
         opacity: t,
         child: Transform.translate(
-          offset: Offset(0, 8 * (1 - t)),
+          offset: Offset(0, rise * (1 - t)),
           child: child,
         ),
       ),

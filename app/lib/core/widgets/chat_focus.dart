@@ -42,6 +42,7 @@ Future<TikumFocusAction?> showTikumMessageFocus(
   void Function(String emoji, Rect from)? onReact,
   List<TikumFocusAction> actions = const [],
   List<TikumFocusAction> destructive = const [],
+  String label = 'Message options',
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   final overlay = navigator.overlay?.context.findRenderObject();
@@ -68,6 +69,7 @@ Future<TikumFocusAction?> showTikumMessageFocus(
         onReact: onReact,
         actions: actions,
         destructive: destructive,
+        label: label,
       ),
     ),
   );
@@ -95,7 +97,11 @@ class TikumMessageFocus extends StatefulWidget {
     this.onReact,
     this.actions = const [],
     this.destructive = const [],
+    this.label = 'Message options',
   });
+
+  /// What a screen reader calls the view.
+  final String label;
 
   /// The message's row, in the view's coordinates.
   final Rect rect;
@@ -116,7 +122,7 @@ class TikumMessageFocus extends StatefulWidget {
   static const double maxBubbleShare = 0.45;
   static const double barHeight = 58;
   static const double menuWidth = 220;
-  static const double rowHeight = 48;
+  static const double rowHeight = TikumMenuRow.height;
 
   /// The chat header under the status bar.
   static const double headerHeight = 62;
@@ -294,7 +300,7 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
         scopesRoute: true,
         namesRoute: true,
         explicitChildNodes: true,
-        label: 'Message options',
+        label: widget.label,
         child: Material(
           type: MaterialType.transparency,
           child: AnimatedBuilder(
@@ -499,8 +505,8 @@ class TikumReactionBar extends StatelessWidget {
   }
 }
 
-/// The Material 3 menu under a held message: 220 wide, radius 12, 48px
-/// rows with a 20px leading icon, a divider before the [destructive] rows.
+/// The menu under a held message or chat ([TikumMenuPanel]), with a divider
+/// before the [destructive] rows.
 class _FocusMenu extends StatelessWidget {
   const _FocusMenu({
     required this.actions,
@@ -511,90 +517,27 @@ class _FocusMenu extends StatelessWidget {
   final List<TikumFocusAction> actions, destructive;
   final ValueChanged<TikumFocusAction> onSelected;
 
-  Widget _row(BuildContext context, TikumFocusAction a) {
-    final colors = context.colors;
-    final color = a.alert ? colors.alertText : colors.ink;
-    void tap() => onSelected(a);
-    return Semantics(
-      button: true,
-      label: a.label,
-      onTap: tap,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: tap,
-        child: SizedBox(
-          height: TikumMessageFocus.rowHeight,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                TikumIcon(
-                  a.icon,
-                  size: 20,
-                  color: a.alert ? colors.alertText : colors.inkMuted,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    a.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TikumText.body14Medium.copyWith(
-                      fontSize: 14.5,
-                      color: color,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _row(TikumFocusAction a) => TikumMenuRow(
+    icon: a.icon,
+    label: a.label,
+    alert: a.alert,
+    onTap: () => onSelected(a),
+  );
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    const radius = BorderRadius.all(Radius.circular(12));
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: _black.withValues(alpha: 0.38),
-            blurRadius: 32,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      child: Material(
-        color: colors.surface,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: SizedBox(
-          width: TikumMessageFocus.menuWidth,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final a in actions) _row(context, a),
-                if (actions.isNotEmpty && destructive.isNotEmpty)
-                  Container(
-                    height: 1,
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    color: colors.border,
-                  ),
-                for (final a in destructive) _row(context, a),
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) => TikumMenuPanel(
+    width: TikumMessageFocus.menuWidth,
+    children: [
+      for (final a in actions) _row(a),
+      if (actions.isNotEmpty && destructive.isNotEmpty)
+        Container(
+          height: 1,
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          color: context.colors.border,
         ),
-      ),
-    );
-  }
+      for (final a in destructive) _row(a),
+    ],
+  );
 }
 
 // ---------------------------------------------------------------------------

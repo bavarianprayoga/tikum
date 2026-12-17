@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart'
     show SystemUiOverlayStyle, Uint8List, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,11 +15,12 @@ import '../../core/models/models.dart' show ChatMessage;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
-import '../../core/widgets/buttons.dart' show TikumTone;
-import '../../core/widgets/image.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/icon_switcher.dart';
+import '../../core/widgets/image.dart';
+import '../../core/widgets/menu.dart';
 import '../users/report_sheet.dart';
 
 const _black = Color(0xFF000000);
@@ -30,6 +34,8 @@ CustomTransitionPage<void> mediaViewerPage(
   required Widget child,
 }) => CustomTransitionPage<void>(
   key: key,
+  // The chat shows behind a photo that is being pulled away.
+  opaque: false,
   transitionDuration: TikumMotion.fadeOf(context, TikumMotion.long),
   reverseTransitionDuration: TikumMotion.fadeOf(context, TikumMotion.medium),
   transitionsBuilder: (context, animation, secondaryAnimation, child) =>
@@ -46,7 +52,9 @@ CustomTransitionPage<void> mediaViewerPage(
 /// Full-screen photo / video of a message (Figma 12s other's, 12t own):
 /// black background, media header with download and more, the image fit
 /// to the screen with pinch zoom or the video player, and the caption at
-/// the bottom. Albums swipe between their items.
+/// the bottom. Albums swipe between their items. Pulled up or down, the
+/// photo follows the finger and the black fades; let go far enough, the
+/// viewer closes and the photo lands in its bubble.
 class MediaViewerScreen extends ConsumerStatefulWidget {
   const MediaViewerScreen({
     super.key,
@@ -65,12 +73,90 @@ class MediaViewerScreen extends ConsumerStatefulWidget {
   ConsumerState<MediaViewerScreen> createState() => _MediaViewerScreenState();
 }
 
-class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
+class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
+    with SingleTickerProviderStateMixin {
   late final PageController _pages = PageController(initialPage: widget.index);
+
+  /// How far the photo is pulled from its place.
+  Offset _pull = Offset.zero;
+
+  /// Brings it back from [_letGoAt] when it wasn't pulled far enough.
+  late final AnimationController _back = AnimationController(vsync: this)
+    ..addListener(() {
+      setState(() {
+        _pull = Offset.lerp(
+          _letGoAt,
+          Offset.zero,
+          TikumMotion.enter.transform(_back.value),
+        )!;
+      });
+    });
+  Offset _letGoAt = Offset.zero;
+
+  /// The zoom of the photo on screen: zoomed in, a drag moves around in it.
+  final _zoom = TransformationController();
+  bool _zoomed = false;
+
+  /// Further than this, or flung, the viewer closes.
+  static const double _closeAt = 90;
+  static const double _flingSpeed = 700;
+
+  void _onZoom() {
+    final zoomed = _zoom.value.getMaxScaleOnAxis() > 1.01;
+    if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
+  }
+
+  void _pulled(DragUpdateDetails details) {
+    _back.stop();
+    // Sideways it follows half as far.
+    setState(() => _pull += Offset(details.delta.dx * 0.5, details.delta.dy));
+  }
+
+  void _letGo([double speed = 0]) {
+    if (_pull == Offset.zero) return;
+    final far = _pull.dy.abs();
+    if (far > _closeAt || (far > 20 && speed.abs() > _flingSpeed)) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    _letGoAt = _pull;
+    _back
+      ..duration = TikumMotion.of(context, TikumMotion.medium)
+      ..forward(from: 0);
+  }
+
+  /// [child] with the pull gesture, where the photo is.
+  Widget _pullable(Widget child) => RawGestureDetector(
+    gestures: {
+      if (!_zoomed)
+        _PullRecognizer: GestureRecognizerFactoryWithHandlers<_PullRecognizer>(
+          _PullRecognizer.new,
+          (recognizer) => recognizer
+            // The phone's own touch slop, as the zoom's recognizer has:
+            // with the larger default the zoom wins every drag.
+            ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
+            ..onUpdate = _pulled
+            ..onEnd = ((details) => _letGo(details.velocity.pixelsPerSecond.dy))
+            ..onCancel = _letGo,
+        ),
+    },
+    child: Transform.translate(
+      offset: _pull,
+      child: Transform.scale(
+        scale: 1 - math.min(_pull.dy.abs(), 260) / 900,
+        child: child,
+      ),
+    ),
+  );
+
+  /// How black the page is: 1 in place, down to 0.23 as the photo is pulled
+  /// away.
+  double get _cover => 1 - math.min(_pull.dy.abs(), 200) / 260;
 
   @override
   void initState() {
     super.initState();
+    _zoom.addListener(_onZoom);
     // Signed URLs last an hour (storage.md § Reading files), and a quiet
     // chat may have loaded them longer ago: the messages load again for
     // fresh ones before a video plays or a file is saved.
@@ -82,6 +168,8 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   @override
   void dispose() {
     _pages.dispose();
+    _back.dispose();
+    _zoom.dispose();
     super.dispose();
   }
 
@@ -124,43 +212,31 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     }
   }
 
-  void _openMore(ChatMessage message) {
-    showTikumSheet<void>(
-      context,
-      builder: (sheetContext) => TikumSheet(
-        children: [
-          TikumSheetActionRow(
-            icon: TikumIcons.download,
-            label: 'Save or share',
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              _save(message);
-            },
+  /// The rows of the header's ⋯ menu.
+  List<TikumMenuAction> _options(ChatMessage message) => [
+    TikumMenuItem(
+      icon: TikumIcons.download,
+      label: 'Save or share',
+      value: () => _save(message),
+    ),
+    // A photo or video is an attachment of a text message, so this reports
+    // that message, as Report message does in the chat.
+    if (!message.isMine)
+      TikumMenuItem(
+        icon: TikumIcons.flag,
+        label: 'Report',
+        alert: true,
+        value: () => showReportSheet(
+          context,
+          ref,
+          target: ReportTarget.message(
+            messageId: message.id,
+            senderId: message.sender.id,
+            name: message.sender.firstName,
           ),
-          // A photo or video is an attachment of a text message, so this
-          // reports that message, as Report message does in the chat.
-          if (!message.isMine)
-            TikumSheetActionRow(
-              icon: TikumIcons.flag,
-              label: 'Report',
-              tone: TikumTone.alert,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                showReportSheet(
-                  context,
-                  ref,
-                  target: ReportTarget.message(
-                    messageId: message.id,
-                    senderId: message.sender.id,
-                    name: message.sender.firstName,
-                  ),
-                );
-              },
-            ),
-        ],
+        ),
       ),
-    );
-  }
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -178,50 +254,61 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: PageView.builder(
-              controller: _pages,
-              itemCount: m.attachments.length,
-              itemBuilder: (context, i) {
-                final a = m.attachments[i];
-                if (a.isVideo) {
-                  return _VideoPage(
-                    url: a.url,
-                    poster: a.imagePath,
-                    label: 'Video ${i + 1} of ${m.attachments.length}',
-                  );
-                }
-                return InteractiveViewer(
-                  minScale: 1,
-                  maxScale: 4,
-                  child: chatMediaHero(
-                    context: context,
-                    tag: chatMediaHeroTag(m.id, i),
-                    child: Center(
-                      child: Semantics(
-                        image: true,
-                        label: 'Photo ${i + 1} of ${m.attachments.length}',
-                        child: tikumImage(
-                          a.imagePath,
-                          fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) =>
-                              ColoredBox(
-                                color: context.colors.surfaceMuted,
-                                child: const SizedBox(width: 240, height: 180),
-                              ),
+            child: _pullable(
+              PageView.builder(
+                controller: _pages,
+                // The next photo starts unzoomed.
+                onPageChanged: (_) => _zoom.value = Matrix4.identity(),
+                itemCount: m.attachments.length,
+                itemBuilder: (context, i) {
+                  final a = m.attachments[i];
+                  if (a.isVideo) {
+                    return _VideoPage(
+                      url: a.url,
+                      poster: a.imagePath,
+                      label: 'Video ${i + 1} of ${m.attachments.length}',
+                    );
+                  }
+                  return InteractiveViewer(
+                    transformationController: _zoom,
+                    minScale: 1,
+                    maxScale: 4,
+                    child: chatMediaHero(
+                      context: context,
+                      tag: chatMediaHeroTag(m.id, i),
+                      child: Center(
+                        child: Semantics(
+                          image: true,
+                          label: 'Photo ${i + 1} of ${m.attachments.length}',
+                          child: tikumImage(
+                            a.imagePath,
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) =>
+                                ColoredBox(
+                                  color: context.colors.surfaceMuted,
+                                  child: const SizedBox(
+                                    width: 240,
+                                    height: 180,
+                                  ),
+                                ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
           if (m.hasText)
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 44),
-                child: Text(m.text, style: TikumText.body14),
+            Opacity(
+              opacity: _cover,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 44),
+                  child: Text(m.text, style: TikumText.body14),
+                ),
               ),
             ),
         ],
@@ -246,22 +333,49 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
       child: Theme(
         data: tikumTheme(Brightness.dark, accent),
         child: Scaffold(
-          backgroundColor: _black,
-          appBar: TikumChatHeader(
-            media: true,
-            title: message == null
-                ? ''
-                : (message.isMine ? 'You' : message.sender.name),
-            subtitle: message == null
-                ? null
-                : chatMediaTimeLabel(message.sentAt),
-            onDownload: shown == null ? null : () => _save(shown),
-            onMore: shown == null ? null : () => _openMore(shown),
+          backgroundColor: _black.withValues(alpha: _cover),
+          appBar: PreferredSize(
+            preferredSize: const TikumChatHeader(title: '').preferredSize,
+            child: Opacity(
+              opacity: _cover,
+              child: TikumChatHeader(
+                media: true,
+                title: message == null
+                    ? ''
+                    : (message.isMine ? 'You' : message.sender.name),
+                subtitle: message == null
+                    ? null
+                    : chatMediaTimeLabel(message.sentAt),
+                onDownload: shown == null ? null : () => _save(shown),
+                onMore: shown == null ? null : () => _options(shown),
+              ),
+            ),
           ),
           body: body,
         ),
       ),
     );
+  }
+}
+
+/// A vertical drag with one finger: a second one is a pinch, which the
+/// photo's zoom takes.
+class _PullRecognizer extends VerticalDragGestureRecognizer {
+  int _fingers = 0;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (++_fingers > 1) {
+      resolve(GestureDisposition.rejected);
+      return;
+    }
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _fingers = 0;
+    super.didStopTrackingLastPointer(pointer);
   }
 }
 
@@ -395,7 +509,12 @@ class _VideoPageState extends State<_VideoPage> {
                         aspectRatio: value.aspectRatio,
                         child: VideoPlayer(player),
                       ),
-                      if (!value.isPlaying) const TikumPlayButton(size: 64),
+                      TikumIconSwitcher(
+                        value: value.isPlaying,
+                        child: value.isPlaying
+                            ? const SizedBox.square(dimension: 64)
+                            : const TikumPlayButton(size: 64),
+                      ),
                     ],
                   ),
                 ),
