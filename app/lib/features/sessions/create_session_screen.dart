@@ -2,6 +2,9 @@ import 'dart:async' show unawaited;
 import 'dart:convert' show jsonEncode;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'my_sessions_screen.dart' show newSessionProvider;
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -510,9 +513,11 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       setState(() => _created = true);
       await Future<void>.delayed(TikumMotion.doneHold);
       if (!mounted) return;
+      ref.read(newSessionProvider.notifier).remember(session.id);
       if (coverError == null) {
         // The host view plays the published moment and its toast offers
         // Share or Invite friends.
+
         context.go('/session/${session.id}?created=1');
       } else {
         context.go('/session/${session.id}');

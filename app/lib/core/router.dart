@@ -266,21 +266,44 @@ GoRouter createRouter({
         // session with nothing under it: back then goes Home instead of
         // closing the app. The header's back arrow and the system back both
         // land here through Navigator.maybePop.
-        builder: (context, state) => PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, result) {
-            if (didPop) return;
-            if (context.canPop()) {
-              context.pop(result);
-            } else {
-              context.go('/home');
-            }
-          },
-          child: SessionDetailScreen.route(
-            state.pathParameters['id']!,
-            state.extra,
-          ),
-        ),
+        pageBuilder: (context, state) {
+          final page = PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, result) {
+              if (didPop) return;
+              if (context.canPop()) {
+                context.pop(result);
+              } else {
+                context.go('/home');
+              }
+            },
+            child: SessionDetailScreen.route(
+              state.pathParameters['id']!,
+              state.extra,
+            ),
+          );
+          if (state.extra case SessionRouteExtra(heroTag: final tag?)
+              when tag.isNotEmpty) {
+            final reduced = TikumMotion.reduced(context);
+            return CustomTransitionPage<void>(
+              key: state.pageKey,
+              child: page,
+              transitionDuration: TikumMotion.fadeOf(context, TikumMotion.long),
+              reverseTransitionDuration: TikumMotion.fadeOf(
+                context,
+                TikumMotion.medium,
+              ),
+              transitionsBuilder: (context, animation, secondary, child) =>
+                  FadeTransition(
+                    opacity: animation.drive(
+                      CurveTween(curve: Interval(reduced ? 0 : 150 / 350, 1)),
+                    ),
+                    child: child,
+                  ),
+            );
+          }
+          return MaterialPage<void>(key: state.pageKey, child: page);
+        },
       ),
       // Invite links: tikum://app/s/<id>, from the API's /s/<id> page.
       GoRoute(

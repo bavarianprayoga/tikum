@@ -28,7 +28,7 @@ import 'host_session_view.dart';
 import 'location_screens.dart' show sessionLocationRow;
 
 /// What `openSession` passes to `/session/:id`: the session as the list
-/// showed it, so the details draw at once, and the cover's [Hero] tag.
+/// showed it, so the details draw at once, and the ticket's [Hero] tag prefix.
 class SessionRouteExtra {
   const SessionRouteExtra({required this.session, this.heroTag});
 
@@ -40,8 +40,8 @@ class SessionRouteExtra {
 /// [HostSessionView] ("Your session", milestone 3) instead.
 ///
 /// [initial] (the list's copy of the session) is shown until the session
-/// loads, so the cover [Hero] tagged [heroTag] has somewhere to land; a
-/// link opens without it and shows the spinner.
+/// loads, so each [Hero] with prefix [heroTag] has somewhere to land. A
+/// link opens without it and shows the skeleton.
 class SessionDetailScreen extends ConsumerStatefulWidget {
   const SessionDetailScreen({
     super.key,
@@ -96,6 +96,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
 
     if (session != null && session.isHost) {
       return HostSessionView(
+        heroTag: heroTag,
         session: session,
         onOptions: _optionsFor(context, ref, session),
       );
@@ -560,7 +561,7 @@ class _SessionDetailBody extends ConsumerWidget {
 
   final Session session;
 
-  /// The cover's [Hero] tag ([SessionDetailScreen.heroTag]).
+  /// The ticket's [Hero] tag prefix ([SessionDetailScreen.heroTag]).
   final String? heroTag;
 
   @override
@@ -580,6 +581,7 @@ class _SessionDetailBody extends ConsumerWidget {
 
     final middle = <Widget>[
       TikumFeeSummary(
+        heroTag: heroTag,
         label: feeSummaryLabel(s),
         amount: feeSummaryAmount(s),
         detail: feeSummaryDetail(s),
@@ -865,7 +867,7 @@ class _SessionDetailBody extends ConsumerWidget {
           title: sessionRangeLabel(s),
           detail: _calendarDetail(s, v),
         ),
-        sessionLocationRow(s, areaLine: _venueDetail(s)),
+        sessionLocationRow(s, heroTag: heroTag, areaLine: _venueDetail(s)),
         TikumInfoRow(
           icon: TikumIcons.user,
           title: hostedByLabel(s),
@@ -1177,17 +1179,20 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
       case _View.joined:
         if (s.canLeave) {
           return TikumActionBar(
-            secondaryLabel: 'Chat',
-            onSecondary: chat,
-            primaryLabel: 'Leave session',
-            onPrimary: () => _confirmLeave(context, s),
+            secondaryLabel: 'Leave',
+            secondarySemanticLabel: 'Leave session',
+            secondaryFlex: 5,
+            primaryFlex: 8,
+            onSecondary: () => _confirmLeave(context, s),
+            primaryLabel: 'Chat',
+            onPrimary: chat,
           );
         }
         return TikumActionBar(
-          secondaryLabel: 'Chat',
-          onSecondary: chat,
-          primaryLabel: 'Contact host',
-          onPrimary: contactHost,
+          secondaryLabel: 'Contact host',
+          onSecondary: contactHost,
+          primaryLabel: 'Chat',
+          onPrimary: chat,
         );
       case _View.requested:
         return TikumActionBar(

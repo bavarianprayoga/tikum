@@ -95,7 +95,22 @@ void _phone(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-/// The cover Hero tags under [scope].
+Matcher _pieces(String tag) => unorderedEquals([
+  for (final part in [
+    'surface',
+    'band',
+    'category',
+    'time',
+    'photo',
+    'title',
+    'venue',
+    'slots',
+    'price',
+  ])
+    '$tag/$part',
+]);
+
+/// The ticket Hero tags under [scope].
 List<Object> _tagsIn(WidgetTester tester, Finder scope) => [
   for (final hero in tester.widgetList<Hero>(
     find.descendant(
@@ -148,13 +163,13 @@ void main() {
       expect(hold.isCompleted, isFalse);
       expect(_spinner, findsNothing);
       expect(find.text(session.name), findsWidgets);
-      expect(_tagsIn(tester, _detail), [tag]);
+      expect(_tagsIn(tester, _detail), _pieces(tag));
 
       hold.complete();
       await tester.pumpAndSettle();
       expect(_spinner, findsNothing);
       expect(find.text(session.name), findsWidgets);
-      expect(_tagsIn(tester, _detail), [tag]);
+      expect(_tagsIn(tester, _detail), _pieces(tag));
     });
 
     testWidgets('cover Hero tags match between list and detail', (
@@ -171,19 +186,19 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(_tagsIn(tester, find.byType(BrowseSessionCard)), [tag]);
+      expect(_tagsIn(tester, find.byType(BrowseSessionCard)), _pieces(tag));
 
       await tester.tap(find.byType(BrowseSessionCard));
       // The route (and the flight) starts on the frame after the push.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       expect(tester.takeException(), isNull);
-      expect(_tagsIn(tester, _detail), [tag]);
+      expect(_tagsIn(tester, _detail), _pieces(tag));
 
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.byType(SessionDetailScreen), findsOneWidget);
-      expect(_tagsIn(tester, _detail), [tag]);
+      expect(_tagsIn(tester, _detail), _pieces(tag));
     });
 
     testWidgets('same session in two Home sections does not crash on open', (
@@ -212,7 +227,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(SessionDetailScreen), findsOneWidget);
-      expect(_tagsIn(tester, _detail), [second]);
+      expect(_tagsIn(tester, _detail), _pieces(second));
     });
 
     testWidgets('deep link without extra still works', (tester) async {

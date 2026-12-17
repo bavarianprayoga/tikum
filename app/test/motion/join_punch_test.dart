@@ -240,14 +240,14 @@ void main() {
       await _pumpFrames(tester, 30);
 
       expect(_joinButton(tester).busy, isTrue);
-      expect(find.text('Leave session'), findsNothing);
+      expect(find.text('Leave'), findsNothing);
       expect(find.textContaining('You joined'), findsNothing);
 
       transport.holdSessionGet = null;
       refetch.complete();
       await tester.pumpAndSettle();
 
-      expect(find.text('Leave session'), findsOneWidget);
+      expect(find.text('Leave'), findsOneWidget);
       expect(find.textContaining('Join · ', skipOffstage: false), findsNothing);
       expect(find.textContaining('You joined'), findsOneWidget);
     });
@@ -259,7 +259,7 @@ void main() {
       await _openJoinDialog(tester);
       await tester.tap(find.text('Join session'));
 
-      final leave = find.text('Leave session');
+      final leave = find.text('Leave');
       for (var i = 0; i < 60 && leave.evaluate().isEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
@@ -272,6 +272,12 @@ void main() {
 
       await tester.pumpAndSettle();
       expect(leave, findsOneWidget);
+      expect(find.bySemanticsLabel('Leave session'), findsOneWidget);
+      expect(
+        tester.getSize(find.widgetWithText(TikumButton, 'Chat')).width /
+            tester.getSize(find.widgetWithText(TikumButton, 'Leave')).width,
+        closeTo(1.6, .01),
+      );
       expect(find.textContaining('Join · ', skipOffstage: false), findsNothing);
     });
 
@@ -282,7 +288,7 @@ void main() {
       await tester.tap(find.text('Join session'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Leave session'), findsOneWidget);
+      expect(find.text('Leave'), findsOneWidget);
       expect(haptics, ['HapticFeedbackType.lightImpact']);
     });
 
@@ -322,7 +328,7 @@ void main() {
       await tester.tap(find.text('Join session'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Leave session'), findsOneWidget);
+      expect(find.text('Leave'), findsOneWidget);
       expect(find.textContaining('Join · ', skipOffstage: false), findsNothing);
       expect(haptics, ['HapticFeedbackType.lightImpact']);
     });

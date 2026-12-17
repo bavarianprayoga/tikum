@@ -1,20 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/clock.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/menu.dart';
 import 'filter_sheet.dart';
-
-/// The Time chip's presets: name, start, end (null: 23:59, no end bound).
-const List<(String, String, String?)> _timePresets = [
-  ('Morning', '05:00', '12:00'),
-  ('Afternoon', '12:00', '17:00'),
-  ('Evening', '17:00', null),
-];
 
 /// The category page's filter row (app-structure.md § Discover). The first
 /// chip opens the whole Filter sheet and counts the filters that are on.
@@ -70,36 +62,23 @@ class FilterBar extends ConsumerWidget {
 
   // ---------------------------------------------------------------- date
 
-  /// The Jakarta day [offset] days from today, stored as the filter sheet
-  /// stores a picked day (05:00 UTC = 12:00 in Jakarta).
-  static DateTime _day(int offset) {
-    final j = toJakarta(tikumNow());
-    return DateTime.utc(j.year, j.month, j.day + offset, 5);
-  }
-
-  static bool _sameDay(DateTime a, DateTime b) {
-    final x = toJakarta(a);
-    final y = toJakarta(b);
-    return x.year == y.year && x.month == y.month && x.day == y.day;
-  }
-
   String _dateLabel() {
     final date = query.date;
     if (date == null) return 'Any date';
-    if (_sameDay(date, _day(0))) return 'Today';
-    if (_sameDay(date, _day(1))) return 'Tomorrow';
+    if (sameFilterDay(date, filterDay(0))) return 'Today';
+    if (sameFilterDay(date, filterDay(1))) return 'Tomorrow';
     return dayLabel(date);
   }
 
   Future<SessionQuery?> _editDate(BuildContext context) async {
     final date = query.date;
-    final today = _day(0);
-    final tomorrow = _day(1);
+    final today = filterDay(0);
+    final tomorrow = filterDay(1);
     final selected = date == null
         ? 0
-        : _sameDay(date, today)
+        : sameFilterDay(date, today)
         ? 1
-        : _sameDay(date, tomorrow)
+        : sameFilterDay(date, tomorrow)
         ? 2
         : 3;
     final picked = await _choose(context, 'Date', selected, [
@@ -115,9 +94,9 @@ class FilterBar extends ConsumerWidget {
 
   // ---------------------------------------------------------------- time
 
-  /// Index in [_timePresets] of the set range, or null.
+  /// Index in [timeGroups] of the set range, or null.
   int? _timePreset() {
-    for (final (i, (_, from, to)) in _timePresets.indexed) {
+    for (final (i, (_, from, to)) in timeGroups.indexed) {
       if (query.timeFrom == from && query.timeTo == to) return i;
     }
     return null;
@@ -128,18 +107,23 @@ class FilterBar extends ConsumerWidget {
 
   String _timeLabel() {
     final preset = _timePreset();
-    if (preset != null) return _timePresets[preset].$1;
+    if (preset != null) return timeGroups[preset].$1;
     return _hasTime ? _timeRange() : 'Any time';
   }
 
   Future<SessionQuery?> _editTime(BuildContext context) async {
     final preset = _timePreset();
-    final custom = _timePresets.length + 1;
+    final custom = timeGroups.length + 1;
     final selected = !_hasTime ? 0 : (preset == null ? custom : preset + 1);
     final picked = await _choose(context, 'Time', selected, [
       (0, 'Any time'),
-      for (final (i, (name, from, to)) in _timePresets.indexed)
-        (i + 1, '$name · $from–${to ?? '23:59'}'),
+      for (final (i, (name, from, to)) in timeGroups.indexed)
+        (
+          i + 1,
+          to == null
+              ? '$name \u00b7 From $from on'
+              : '$name \u00b7 $from\u2013$to',
+        ),
       (
         custom,
         _hasTime && preset == null
@@ -152,7 +136,7 @@ class FilterBar extends ConsumerWidget {
     if (picked == custom) {
       return showFilterSheet(context, initial: query, only: FilterSection.time);
     }
-    final (_, from, to) = _timePresets[picked - 1];
+    final (_, from, to) = timeGroups[picked - 1];
     return query.copyWith(timeFrom: from, timeTo: to);
   }
 

@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/models/models.dart' show ChatRoom;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
@@ -165,7 +166,7 @@ class MessageRequestsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Message requests'),
-      body: RefreshIndicator(
+      body: TikumPullToRefresh(
         onRefresh: () => ref.refresh(chatRequestsProvider.future),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart' show sentAgoLabel;
 import '../../core/models/models.dart' show Friendship;
 import '../../core/providers.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
@@ -50,7 +51,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         onAction: () => context.push('/friends/add'),
       ),
       // Pull to refresh (architecture.md § Data freshness).
-      body: RefreshIndicator(
+      body: TikumPullToRefresh(
         onRefresh: () {
           ref
             ..invalidate(userSearchProvider)

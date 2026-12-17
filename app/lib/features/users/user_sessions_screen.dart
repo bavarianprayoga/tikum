@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart' show monthLabel;
 import '../../core/models/models.dart' show Session;
 import '../../core/providers.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
@@ -53,7 +54,7 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
             : "${profile.firstName}'s sessions",
       ),
       // Pull to refresh (architecture.md § Data freshness).
-      body: RefreshIndicator(
+      body: TikumPullToRefresh(
         onRefresh: () => ref.refresh(userSessionsProvider(key).future),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

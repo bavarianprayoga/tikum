@@ -57,6 +57,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('More filters'));
+    await tester.tap(find.text('More filters'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Slots available'));
     await tester.tap(find.text('Slots available'));
     await tester.pumpAndSettle();

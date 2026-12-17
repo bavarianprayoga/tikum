@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/models/models.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/card_grid.dart';
 import '../../core/widgets/feedback.dart';
@@ -100,7 +101,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               const _FindFriends(),
         ];
         // Pull to refresh (architecture.md § Data freshness).
-        return RefreshIndicator(
+        return TikumPullToRefresh(
           onRefresh: () => Future.wait([
             ref.refresh(homeFeedProvider.future),
             ref.refresh(yourTicketsProvider.future),

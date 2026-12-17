@@ -10,6 +10,7 @@ import '../../core/models/models.dart'
     show NotificationsTab, Session, TikumNotification;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
@@ -497,7 +498,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           return false;
         },
         // Pull to refresh (architecture.md § Data freshness).
-        child: RefreshIndicator(
+        child: TikumPullToRefresh(
           onRefresh: () => ref.refresh(notificationsProvider(tab).future),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),

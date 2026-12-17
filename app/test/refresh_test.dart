@@ -5,7 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart' show RefreshIndicator, Scaffold;
+import 'package:tikum/core/widgets/pull_to_refresh.dart';
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:tikum/core/api/push.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart'
@@ -158,7 +159,11 @@ Future<void> _openDiscover(WidgetTester tester) async {
 }
 
 Future<void> _pullDown(WidgetTester tester) async {
-  await tester.fling(find.byType(RefreshIndicator), const Offset(0, 500), 1000);
+  await tester.fling(
+    find.byType(TikumPullToRefresh),
+    const Offset(0, 500),
+    1000,
+  );
   await tester.pumpAndSettle();
 }
 

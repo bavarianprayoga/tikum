@@ -5,6 +5,7 @@ import '../../core/format.dart' show mutualFriendsLabel;
 import '../../core/models/models.dart' show UserListEntry;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
@@ -44,7 +45,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
             : '$count ${count == 1 ? 'friend' : 'friends'}',
       ),
       // Pull to refresh (architecture.md § Data freshness).
-      body: RefreshIndicator(
+      body: TikumPullToRefresh(
         onRefresh: () => ref.refresh(userFriendsProvider(widget.userId).future),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

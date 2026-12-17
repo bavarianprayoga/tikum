@@ -6,6 +6,7 @@ import '../../core/models/models.dart' show SessionSearchResult;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/card_grid.dart';
 import '../../core/widgets/feedback.dart';
@@ -90,7 +91,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     final keyword = _keyword;
     final query = _filters.copyWith(q: keyword);
     // Pull to refresh (architecture.md § Data freshness).
-    return RefreshIndicator(
+    return TikumPullToRefresh(
       onRefresh: () => keyword == null
           ? ref.refresh(categoriesProvider.future)
           : ref.refresh(sessionSearchProvider(query).future),

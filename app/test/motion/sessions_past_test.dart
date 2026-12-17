@@ -9,6 +9,8 @@ import 'package:tikum/core/models/session.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/core/widgets/rows.dart';
+import 'package:tikum/core/widgets/ticket.dart';
+import 'package:tikum/features/sessions/session_detail_screen.dart';
 import 'package:tikum/features/sessions/my_sessions_screen.dart';
 
 import '../test_app.dart';
@@ -127,6 +129,103 @@ Future<List<double>> _sample(
 }
 
 void main() {
+  testWidgets('a Sessions row opens on a delayed fade and reverses on back', (
+    tester,
+  ) async {
+    await _pumpSessions(tester);
+    final row = find
+        .descendant(
+          of: find.byType(MySessionsScreen),
+          matching: find.byType(TikumSessionListRow),
+        )
+        .first;
+    final tag = tester.widget<TikumSessionListRow>(row).heroTag!;
+    await tester.tap(row);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final detail = find.byType(SessionDetailScreen, skipOffstage: false);
+    final route = ModalRoute.of(tester.element(detail))! as PageRoute;
+    expect(route.transitionDuration, const Duration(milliseconds: 350));
+    expect(route.reverseTransitionDuration, const Duration(milliseconds: 250));
+    final fade = find
+        .ancestor(
+          of: detail,
+          matching: find.byType(FadeTransition, skipOffstage: false),
+        )
+        .first;
+    expect(tester.widget<FadeTransition>(fade).opacity.value, 0);
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate((w) => w is Hero && w.tag == '$tag/title'),
+      findsOneWidget,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(MySessionsScreen), findsOneWidget);
+  });
+
+  testWidgets('a new ticket waits, feeds in and is consumed', (tester) async {
+    await _pumpSessions(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MySessionsScreen)),
+      listen: false,
+    );
+    final s = _mine(tester).firstWhere((s) => !_isPast(s));
+    final list = _position(tester);
+    final full = list.maxScrollExtent;
+    container.read(newSessionProvider.notifier).remember(s.id);
+    await tester.pump();
+    final start = list.maxScrollExtent;
+    expect(start, lessThan(full));
+    await tester.pump(const Duration(milliseconds: 440));
+    expect(list.maxScrollExtent, start);
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(list.maxScrollExtent, inExclusiveRange(start, full));
+    await tester.pumpAndSettle();
+    expect(container.read(newSessionProvider), isNull);
+    expect(list.maxScrollExtent, full);
+  });
+  testWidgets('a hidden Sessions tab waits for its first visible frame', (
+    tester,
+  ) async {
+    await _pumpSessions(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MySessionsScreen)),
+      listen: false,
+    );
+    final s = _mine(tester).firstWhere((s) => !_isPast(s));
+    Future<void> tab(String title) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TikumTabBar),
+          matching: find.text(title),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await tab('Home');
+    container.read(newSessionProvider.notifier).remember(s.id);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(container.read(newSessionProvider), s.id);
+    await tab('Sessions');
+    expect(container.read(newSessionProvider), isNull);
+  });
+
+  testWidgets('reduced motion inserts the whole row at once', (tester) async {
+    await _pumpSessions(tester, reduced: true);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MySessionsScreen)),
+      listen: false,
+    );
+    final s = _mine(tester).firstWhere((s) => !_isPast(s));
+    final full = _position(tester).maxScrollExtent;
+    container.read(newSessionProvider.notifier).remember(s.id);
+    await tester.pump();
+    expect(_position(tester).maxScrollExtent, full);
+    expect(container.read(newSessionProvider), isNull);
+  });
   group('Sessions Past unfolds above Today', () {
     testWidgets('Today keeps its position when Past turns on', (tester) async {
       await _pumpSessions(tester);

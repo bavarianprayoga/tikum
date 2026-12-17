@@ -453,13 +453,63 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               trailing: TikumSettingsTrailing.none,
               onTap: _confirmLogOut,
             ),
-            // Lined up with Log out, in the alert colour.
-            TikumSettingsRow(
-              icon: TikumIcons.trash,
+            const SizedBox(height: 24),
+            Semantics(
+              header: true,
+              child: Text(
+                'Danger Zone',
+                style: TikumText.body15Medium.copyWith(
+                  color: context.colors.alertText,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Semantics(
+              button: true,
+              excludeSemantics: true,
               label: 'Delete account',
-              trailing: TikumSettingsTrailing.none,
-              tone: TikumTone.alert,
+              hint: _deleteHint,
               onTap: _confirmDelete,
+              child: InkWell(
+                onTap: _confirmDelete,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: context.colors.alertText),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      TikumIcon(
+                        TikumIcons.trash,
+                        size: 22,
+                        color: context.colors.alertText,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Delete account',
+                              style: TikumText.body15Medium.copyWith(
+                                color: context.colors.alertText,
+                              ),
+                            ),
+                            Text(
+                              _deleteHint,
+                              style: TikumText.body13.copyWith(
+                                color: context.colors.inkMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -600,3 +650,5 @@ class _ChoiceSheet extends StatelessWidget {
     );
   }
 }
+
+const _deleteHint = 'Removes your profile and friends for good.';

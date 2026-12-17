@@ -41,9 +41,14 @@ Uri mapsUri(Session s) => Uri.https('www.google.com', '/maps/search/', {
 /// The venue row of the session ticket: place, address, [areaLine] and the
 /// host's location note. Tapping it opens Google Maps
 /// (app-structure.md § Session details).
-TikumInfoRow sessionLocationRow(Session s, {required String areaLine}) {
+TikumInfoRow sessionLocationRow(
+  Session s, {
+  required String areaLine,
+  String? heroTag,
+}) {
   final note = s.locationNote;
   return TikumInfoRow(
+    heroTag: heroTag,
     icon: TikumIcons.pin,
     title: s.placeName,
     detail: [

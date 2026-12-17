@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/models.dart' show SessionSearchResult;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/card_grid.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
@@ -91,7 +92,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     // Pull to refresh (architecture.md § Data freshness).
-    return RefreshIndicator(
+    return TikumPullToRefresh(
       onRefresh: () => search != null
           ? ref.refresh(search.future)
           : ref.refresh(categoriesProvider.future),

@@ -786,6 +786,9 @@ class TikumActionBar extends StatelessWidget {
     required this.onPrimary,
     this.primaryVariant = TikumButtonVariant.primary,
     this.secondaryLabel,
+    this.secondarySemanticLabel,
+    this.secondaryFlex = 1,
+    this.primaryFlex = 1,
     this.onSecondary,
     this.primaryBusy = false,
     this.secondaryBusy = false,
@@ -796,6 +799,8 @@ class TikumActionBar extends StatelessWidget {
 
   final String primaryLabel;
   final String? secondaryLabel;
+  final String? secondarySemanticLabel;
+  final int secondaryFlex, primaryFlex;
   final VoidCallback? onPrimary, onSecondary;
   final TikumButtonVariant primaryVariant;
 
@@ -825,7 +830,9 @@ class TikumActionBar extends StatelessWidget {
           children: [
             if (secondaryLabel != null) ...[
               Expanded(
+                flex: secondaryFlex,
                 child: TikumButton(
+                  semanticLabel: secondarySemanticLabel,
                   label: secondaryLabel!,
                   variant: TikumButtonVariant.secondary,
                   onPressed: onSecondary,
@@ -835,6 +842,7 @@ class TikumActionBar extends StatelessWidget {
               const SizedBox(width: 12),
             ],
             Expanded(
+              flex: primaryFlex,
               child: TikumButton(
                 label: primaryLabel,
                 variant: primaryVariant,

@@ -44,8 +44,8 @@ Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions
 | Filter | Rule |
 | --- | --- |
 | Category | One. |
-| Date | One calendar date. |
-| Time range | A start and an end time (default 00:00 to 23:59). Shows sessions that start at or after the start and end by the end. |
+| Date | Choose Any date, Today, Tomorrow or Pick a date. The last chip shows the picked day. |
+| Time range | Choose Any time, Morning (05:00 to 13:00), Afternoon (11:00 to 19:00), Evening (from 17:00) or Custom. The hours overlap because the whole session must fit. Custom shows Start and End. |
 | Distance | Slider from under 1 km to over 20 km, the value shown while dragging. Measured from the current location, or from the Home area when location is off. |
 | Area | One kecamatan. Default Any area. Applied together with distance. |
 | Fee range | Per-person price. Two chips, Free and Rp200k+ (no maximum), and a slider with two thumbs from Rp1k to Rp200k in Rp1k steps for a paid range. A chip and the slider replace each other; the slider's whole width is any fee. |
@@ -57,9 +57,9 @@ The category's session list shows the filters as a row of chips, each with its c
 
 | Chip | Opens |
 | --- | --- |
-| Filters (with the number of filters on; the default distance doesn't count) | The whole filter sheet, with Reset. |
-| Date | A menu under its chip: Any date, Today, Tomorrow, or Pick a date (the date picker). |
-| Time | Like Date, a menu that opens under its chip, so the results stay in view: Any time, Morning 05:00–12:00, Afternoon 12:00–17:00, Evening 17:00–23:59, or Custom range (the time range alone). |
+| Filters (with the number of filters on; the default distance doesn't count) | The sheet starts with Date, Distance and Fee. More filters summarises the other choices. Tap it to see Time, Area, Category (in keyword search) and Slots available. Reset restores the defaults and keeps the search term. |
+| Date | A menu with Any date, Today, Tomorrow and Pick a date. |
+| Time | A menu with the same time groups as the sheet. Custom range opens Start and End directly. |
 | Distance | The distance slider alone, applied with "Show sessions". |
 | Area | The Area sheet: the kecamatan of the 6 areas nearest the current location as chips (at most 3, nearest first; with location off, the Home area), then Any area and every kecamatan grouped by city, with a search. A tap applies it. |
 | Fee | The fee slider alone, applied with "Show sessions". |
@@ -149,6 +149,7 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 | Participants | Avatars and a caption ("You, Raka and 6 others"). Tapping opens the participant list for anyone who can see the session: the joined people, host first with a Host tag, each with their attendance record, a Message button and their profile on tap, then the reserved spots. The host's list is [Manage participants](#manage-participants), which adds requests and Invite friends. |
 | Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
 | Join | Join and Request to join open a confirmation popup over the session page first, for free and paid sessions alike: "Join `<name>`?" (or "Request to join `<name>`?"), Cancel and a confirm button. The page behind it already shows the details, so the popup repeats none of them. The one exception is a Split total session above its minimum, where joining lowers the share: "Your share drops to Rp83.4k." After the host rejects a request, the page says "Raka declined your request" instead of offering Request to join; an invitation from the host still lets the user join. |
+| Joined action bar | Chat is the main button. Leave and Chat split the space 5:8. Once the session starts, Contact host and Chat get equal space. |
 | Leave | Until the start, after the deadline too. Leave asks for a reason, which is required (up to 300 characters) and goes to the host; any reason works, "misclick" included. After the deadline the dialog warns that leaving counts as an absence on the attendance record. Cancel request needs none. After the start, the button becomes Contact host. |
 | Replacement link | "Rescheduled from Sat 8 Nov ›" or "Replaces an earlier session ›" ([below](#rescheduled-or-replaced)). |
 | Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. An expired invitation shows "Your invitation expired" above the usual Join while the session can still be joined, else "This invitation has expired". Joined and hosted sessions show neither. |
@@ -235,7 +236,8 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
 | Display | Text size, Theme, Accent colour (Violet, Blue, Teal, Orange, Pink). Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark, Violet. Onboarding's Display step sets them too. Each accent preset has a deep tone (the light-mode accent) and a light tone (the dark-mode accent and the black media viewer); avatars, the map pin and the ongoing photo tint keep the fixed violet. |
 | Privacy & safety | Who can message me; Who can see my friends (Everyone, Friends by default, Only me: who may open my friends list; everyone still sees the count and our mutual friends); Who can see my last seen (Everyone by default, Friends, Nobody; choosing Nobody also hides other people's last seen from you); Blocked users (Unblock) |
 | About | Help & feedback, Terms & privacy policy |
-| | Log out, Delete account ([me.md § DELETE /me](../backend/api/me.md#delete-me)) |
+| | Log out |
+| Danger Zone | The last box opens the Delete account dialog. It warns that deletion removes your profile and friends for good. See [me.md § DELETE /me](../backend/api/me.md#delete-me). |
 
 ## Sign-in and onboarding
 
@@ -298,7 +300,10 @@ The app answers a tap at once, before the API does.
 - **Copy link and Invite** on Invite friends turn into "Copied" and "Invited" on the button itself.
 - **Delete account** has to be held for 1.2 s while its button fills. A tap or an early release does nothing and says "Keep holding". With TalkBack it is a normal button.
 - **Menus** (`showTikumMenu`) grow out of what was tapped and are for a few short choices. Long lists and forms are sheets.
-- **What you tap grows into the next screen:** a ticket's cover into the session page, an avatar into the profile, a photo into the viewer. A photo pulled up or down follows the finger; let go far enough, it closes and lands where it came from.
+- **Tickets** grow into the session page. The surface, colour band, photo, name, category, time, venue and slot holes move together. The price lands in the fee box. Other details fade in after 150 ms. Back reverses the move.
+- **Pull to refresh** uncovers a ring behind the list. Release after 110 px to refresh. The list closes when the request finishes.
+- **Sessions** waits 450 ms before printing a new ticket into the list over 450 ms. A new day heading comes in with it. This happens once.
+- **Avatars and photos** grow into the profile or viewer. Drag a photo up or down far enough to close it.
 - **After Create**, the new ticket prints out from under the header once, and the price and Manage participants slide down with it.
 - **Touch areas** are at least 48 px wide and tall around small buttons and chips (`TikumTouchTarget`), without changing their size. The search field's ✕ and the − and + of a number field are 48 px wide and as tall as their field. Held, − and + keep counting.
 

@@ -30,6 +30,7 @@ class TikumButton extends StatelessWidget {
   const TikumButton({
     super.key,
     required this.label,
+    this.semanticLabel,
     required this.onPressed,
     this.variant = TikumButtonVariant.primary,
     this.size = TikumButtonSize.large,
@@ -48,6 +49,7 @@ class TikumButton extends StatelessWidget {
   final String? progressLabel;
 
   final String label;
+  final String? semanticLabel;
   final VoidCallback? onPressed;
   final TikumButtonVariant variant;
   final TikumButtonSize size;
@@ -131,6 +133,7 @@ class TikumButton extends StatelessWidget {
         Flexible(
           child: Text(
             text,
+            semanticsLabel: text == label ? semanticLabel : null,
             style: textStyle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

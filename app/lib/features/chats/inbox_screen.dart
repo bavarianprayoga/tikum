@@ -7,6 +7,7 @@ import '../../core/models/models.dart' show ChatRoom;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon_switcher.dart';
 import '../../core/widgets/buttons.dart';
@@ -453,7 +454,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final fade = TikumMotion.fadeOf(context, TikumMotion.short);
 
     // Pull to refresh (architecture.md § Data freshness).
-    return RefreshIndicator(
+    return TikumPullToRefresh(
       onRefresh: () {
         ref
           ..invalidate(chatRequestsProvider)

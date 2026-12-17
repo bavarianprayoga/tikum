@@ -132,26 +132,26 @@ void main() {
   ) async {
     await _pumpDetail(tester, 's11');
 
-    expect(find.text('Leave session'), findsOneWidget);
-    await tester.tap(find.text('Leave session'));
+    expect(find.text('Leave'), findsOneWidget);
+    await tester.tap(find.text('Leave'));
     await tester.pumpAndSettle();
 
     expect(find.text('Leave Badminton Doubles?'), findsOneWidget);
     expect(find.text('Price rises for the others'), findsOneWidget);
     expect(find.text('Rp62.5k → Rp71.5k / person'), findsOneWidget);
     expect(find.text('Stay'), findsOneWidget);
-    expect(find.text('Leave'), findsOneWidget);
+    expect(find.text('Leave').hitTestable(), findsOneWidget);
 
     // The reason is required.
-    await tester.tap(find.text('Leave'));
+    await tester.tap(find.text('Leave').hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('Add a reason for the host.'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'misclick');
-    await tester.tap(find.text('Leave'));
+    await tester.tap(find.text('Leave').hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('You left Badminton Doubles'), findsOneWidget);
-    expect(find.text('Leave session'), findsNothing);
+    expect(find.text('Leave'), findsNothing);
   });
 
   testWidgets('s15: Request to join confirms, then becomes Cancel request', (
@@ -187,7 +187,7 @@ void main() {
     await tester.tap(find.text('Accept & join'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Leave session'), findsOneWidget);
+    expect(find.text('Leave'), findsOneWidget);
     expect(find.text('Accept & join'), findsNothing);
   });
 
@@ -546,7 +546,7 @@ void main() {
       });
       await _pumpDetail(tester, 's11', api: api);
 
-      expect(find.text('Leave session'), findsOneWidget);
+      expect(find.text('Leave'), findsOneWidget);
       expect(find.text('This invitation has expired'), findsNothing);
       expect(find.text('Your invitation expired'), findsNothing);
     });

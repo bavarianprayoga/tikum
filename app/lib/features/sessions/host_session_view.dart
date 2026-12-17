@@ -52,7 +52,13 @@ Future<void> shareSessionInvite(BuildContext context, Session s) async {
 /// once and a toast offers the next step: Share, or Invite friends for a
 /// friend-only session. Other visits (no flag) show it as it is.
 class HostSessionView extends ConsumerStatefulWidget {
-  const HostSessionView({super.key, required this.session, this.onOptions});
+  final String? heroTag;
+  const HostSessionView({
+    this.heroTag,
+    super.key,
+    required this.session,
+    this.onOptions,
+  });
 
   final Session session;
 
@@ -164,6 +170,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
             ..._notices(context, s, replacement),
             _print(_ticket(s)),
             TikumFeeSummary(
+              heroTag: widget.heroTag,
               label: feeSummaryLabel(s),
               amount: feeSummaryAmount(s),
               detail: feeSummaryDetail(s),
@@ -223,6 +230,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
 
   Widget _ticket(Session s) {
     return TikumSessionTicket(
+      heroTag: widget.heroTag,
       categoryName: s.categoryLabel,
       categoryColor: TikumColors.category(s.category.slug),
       whenLabel: ticketWhenLabel(s.startTime),
@@ -235,7 +243,11 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
           title: sessionRangeLabel(s),
           detail: _whenDetail(s),
         ),
-        sessionLocationRow(s, areaLine: s.area.nameWithCity),
+        sessionLocationRow(
+          s,
+          heroTag: widget.heroTag,
+          areaLine: s.area.nameWithCity,
+        ),
       ],
       filled: s.takenCount,
       max: s.maxParticipants,
