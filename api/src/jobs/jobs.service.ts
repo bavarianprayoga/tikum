@@ -8,6 +8,7 @@ import { PgBoss } from 'pg-boss';
 import {
   DELIVERY_QUEUES,
   SESSION_QUEUES,
+  type AccountQueue,
   type DeliveryQueue,
   type MaintenanceQueue,
   type SessionQueue,
@@ -16,7 +17,9 @@ import {
 /**
  * The retry policies (docs/backend/jobs.md § Retry policy). Retention keeps
  * pg-boss's defaults: finished jobs 7 days, unstarted ones 14 days after they
- * became due.
+ * became due. A delivery job expires after 360 s: firebase-admin's own
+ * retries can hold one send for up to 315 s, and an expired job is retried
+ * while its handler is still sending, which pushes twice.
  */
 const SESSION_QUEUE_OPTIONS = {
   retryLimit: 5,
@@ -28,6 +31,15 @@ const DELIVERY_QUEUE_OPTIONS = {
   retryLimit: 3,
   retryDelay: 10,
   retryBackoff: true,
+  expireInSeconds: 360,
+  notify: true,
+};
+/** About 12 h of retries, so a Supabase Auth outage of hours is ridden out. */
+const AUTH_USER_DELETE_QUEUE_OPTIONS = {
+  retryLimit: 18,
+  retryDelay: 30,
+  retryBackoff: true,
+  retryDelayMax: 3600,
   expireInSeconds: 60,
   notify: true,
 };
@@ -85,12 +97,21 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
     await this.boss.start();
     for (const name of SESSION_QUEUES)
       await this.boss.createQueue(name, SESSION_QUEUE_OPTIONS);
-    // createQueue leaves a queue that exists as it is, so `notify` is also
-    // set on the queues created before it.
+    // createQueue leaves a queue that exists as it is, so updateQueue also
+    // applies the options (`notify`, the expiry) to the queues created
+    // before them. A job takes its queue's options when it's inserted.
     for (const name of DELIVERY_QUEUES) {
       await this.boss.createQueue(name, DELIVERY_QUEUE_OPTIONS);
-      await this.boss.updateQueue(name, { notify: true });
+      await this.boss.updateQueue(name, DELIVERY_QUEUE_OPTIONS);
     }
+    await this.boss.createQueue(
+      'auth-user-delete',
+      AUTH_USER_DELETE_QUEUE_OPTIONS,
+    );
+    await this.boss.updateQueue(
+      'auth-user-delete',
+      AUTH_USER_DELETE_QUEUE_OPTIONS,
+    );
     await this.boss.createQueue(
       'storage-orphans',
       STORAGE_ORPHANS_QUEUE_OPTIONS,
@@ -102,7 +123,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
       tz: 'Asia/Jakarta',
     });
     this.logger.log(
-      `pg-boss started with ${[...SESSION_QUEUES, ...DELIVERY_QUEUES, 'storage-orphans'].join(', ')}`,
+      `pg-boss started with ${[...SESSION_QUEUES, ...DELIVERY_QUEUES, 'auth-user-delete', 'storage-orphans'].join(', ')}`,
     );
   }
 
@@ -112,7 +133,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
    * first, since pg-boss only records it in `pgboss.job.output`.
    */
   async work<T>(
-    queue: SessionQueue | DeliveryQueue | MaintenanceQueue,
+    queue: SessionQueue | DeliveryQueue | AccountQueue | MaintenanceQueue,
     handler: (data: T) => Promise<void>,
   ): Promise<void> {
     const delivery = (DELIVERY_QUEUES as readonly string[]).includes(queue);

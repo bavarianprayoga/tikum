@@ -3,6 +3,7 @@ import { fromKysely, PgBoss } from 'pg-boss';
 import type { Executor } from '../../database/executor.js';
 import {
   JobScheduler,
+  type AuthUserDeleteData,
   type ChatMessagePushData,
   type NotificationDeliveryData,
   type SessionQueue,
@@ -11,8 +12,8 @@ import {
 /**
  * `JobScheduler` on pg-boss. `upsert()` with a `singletonKey` moves the
  * queued job with that key or creates it; `send()` wouldn't deduplicate on a
- * `standard` queue (pg-boss: jobs). Delivery jobs need no key: each change
- * that creates one commits once. `fromKysely` runs the job's statements on
+ * `standard` queue (pg-boss: jobs). Delivery and account jobs need no key:
+ * each change that creates one commits once. `fromKysely` runs the job's statements on
  * the caller's transaction (pg-boss: adapters).
  */
 @Injectable()
@@ -68,6 +69,14 @@ export class PgBossJobScheduler extends JobScheduler {
     await this.boss.send(
       'chat-message-push',
       { message_id: messageId } satisfies ChatMessagePushData,
+      { db: fromKysely(db) },
+    );
+  }
+
+  async deleteAuthUser(db: Executor, userId: string): Promise<void> {
+    await this.boss.send(
+      'auth-user-delete',
+      { user_id: userId } satisfies AuthUserDeleteData,
       { db: fromKysely(db) },
     );
   }

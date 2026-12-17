@@ -18,6 +18,12 @@ export const DELIVERY_QUEUES = [
 
 export type DeliveryQueue = (typeof DELIVERY_QUEUES)[number];
 
+/**
+ * The account queue (jobs.md § Account jobs): `DELETE /me`'s Auth soft
+ * delete, run immediately.
+ */
+export type AccountQueue = 'auth-user-delete';
+
 /** The maintenance queue (jobs.md § Maintenance jobs), run by a cron schedule. */
 export type MaintenanceQueue = 'storage-orphans';
 
@@ -29,6 +35,11 @@ export interface NotificationDeliveryData {
 /** `chat-message-push`'s data. */
 export interface ChatMessagePushData {
   message_id: string;
+}
+
+/** `auth-user-delete`'s data. */
+export interface AuthUserDeleteData {
+  user_id: string;
 }
 
 /** A session job's data: `expected_at` is the instant the job was scheduled for (jobs.md § Idempotency). */
@@ -68,4 +79,7 @@ export abstract class JobScheduler {
 
   /** A `chat-message-push` job for the message, due now. */
   abstract pushMessage(db: Executor, messageId: string): Promise<void>;
+
+  /** An `auth-user-delete` job for the user, due now. */
+  abstract deleteAuthUser(db: Executor, userId: string): Promise<void>;
 }

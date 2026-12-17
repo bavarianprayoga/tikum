@@ -13,6 +13,7 @@ import {
   PlaceNotFound,
   PlacesProvider,
 } from '../src/reference/domain/places-provider.js';
+import { AuthAdmin } from '../src/users/domain/auth-admin.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
@@ -857,13 +858,33 @@ describe('Account (e2e)', () => {
         deleted_at: expect.any(Date),
       });
 
-      // After the commit: the Auth user is soft-deleted and the avatar removed.
+      // The transaction queued auth-user-delete, whose worker soft-deletes
+      // the Auth user; the avatar is removed after the commit.
+      await vi.waitFor(
+        async () => {
+          const { rows: jobs } = await sql<{ state: string }>`
+            select state from pgboss.job
+            where name = 'auth-user-delete' and data->>'user_id' = ${caller.id}
+          `.execute(db);
+          expect(jobs).toEqual([{ state: 'completed' }]);
+        },
+        { timeout: 5_000 },
+      );
       const { rows: auth } = await sql<{
         deleted_at: Date | null;
       }>`select deleted_at from auth.users where id = ${caller.id}`.execute(db);
       expect(auth[0].deleted_at).toEqual(expect.any(Date));
       const { data: exists } = await storage.from('avatars').exists(photo);
       expect(exists).toBe(false);
+      // A retried job ends: Auth accepts a second soft delete, and a user
+      // it no longer has counts as done.
+      const authAdmin = app.get(AuthAdmin);
+      await expect(
+        authAdmin.softDeleteUser(caller.id),
+      ).resolves.toBeUndefined();
+      await expect(
+        authAdmin.softDeleteUser(randomUUID()),
+      ).resolves.toBeUndefined();
 
       // The remaining token stops working, and search no longer finds the user.
       await as(caller)
