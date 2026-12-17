@@ -11,10 +11,12 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import 'participant_avatars.dart';
 
 /// "board-game-night" for "Board Game Night".
@@ -74,19 +76,14 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
           f,
     ];
 
-    final Widget list;
+    final Widget? list;
     if (friends == null) {
       list = async.hasError
           ? const TikumEmptyState(
               icon: TikumIcons.alert,
               title: "Couldn't load your friends",
             )
-          : Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
-              child: Center(
-                child: CircularProgressIndicator(color: context.colors.accent),
-              ),
-            );
+          : null;
     } else if (shown.isEmpty) {
       list = TikumEmptyState(
         icon: TikumIcons.users,
@@ -139,7 +136,10 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
             const SizedBox(height: 20),
             const TikumSectionTitle('Friends not in this session'),
             const SizedBox(height: 4),
-            list,
+            TikumHandoff(
+              skeleton: const TikumRowsSkeleton(TikumRowKind.person),
+              child: list,
+            ),
           ],
         ),
       ),

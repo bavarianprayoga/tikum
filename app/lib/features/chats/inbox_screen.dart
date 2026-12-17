@@ -7,6 +7,7 @@ import '../../core/models/models.dart' show ChatRoom;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon_switcher.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/chat_widgets.dart';
@@ -16,6 +17,7 @@ import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
+import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
 import '../users/friends_screen.dart';
 
@@ -47,9 +49,6 @@ class InboxScreen extends ConsumerStatefulWidget {
 class _InboxScreenState extends ConsumerState<InboxScreen> {
   String _query = '';
   final _scroll = ScrollController();
-
-  /// Whether the last switch went from Messages to Friends.
-  bool _forward = true;
 
   @override
   void dispose() {
@@ -265,13 +264,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     );
   }
 
-  Widget _loading() => Padding(
-    padding: EdgeInsets.symmetric(vertical: 32),
-    child: Center(
-      child: CircularProgressIndicator(color: context.colors.accent),
-    ),
-  );
-
   List<Widget> _messages(
     AsyncValue<List<ChatRoom>> async,
     List<ChatRoom> requests,
@@ -290,17 +282,26 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           ),
       ],
     );
+    return [
+      top,
+      ...handoffChildren(
+        key: const ValueKey('chats'),
+        skeleton: const TikumRowsSkeleton(TikumRowKind.chat),
+        children: _chats(async, meId),
+      ),
+    ];
+  }
+
+  /// The chats, or what stands in for them; null while they load.
+  List<Widget>? _chats(AsyncValue<List<ChatRoom>> async, String meId) {
     final chats = async.value;
     if (chats == null) {
-      return [
-        top,
-        if (async.hasError)
-          const TikumEmptyState(
-            icon: TikumIcons.alert,
-            title: "Couldn't load your chats",
-          )
-        else
-          _loading(),
+      if (!async.hasError) return null;
+      return const [
+        TikumEmptyState(
+          icon: TikumIcons.alert,
+          title: "Couldn't load your chats",
+        ),
       ];
     }
     final shown = [
@@ -312,7 +313,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final archived = shown.where((c) => c.inArchivedSection).toList();
     if (shown.isEmpty) {
       return [
-        top,
         TikumEmptyState(
           icon: TikumIcons.chat,
           illustration: _query.trim().isEmpty ? TikumIllustration.chats : null,
@@ -339,7 +339,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       ],
     );
     return [
-      top,
       rows('active-chats', active),
       if (archived.isNotEmpty) ...[
         const SizedBox(height: 12),
@@ -354,53 +353,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   }
 
   /// One side of the switch: the Messages list or [friendsListChildren].
-  Widget _side(int segment, List<Widget> children) => Column(
-    key: ValueKey(segment),
+  Widget _side(List<Widget> children) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: children,
   );
-
-  /// The new side comes in from the tapped side: both sides move 8% of the
-  /// width away from it while they crossfade. The old side takes no taps
-  /// and is hidden from screen readers while it leaves.
-  Widget _switcher(int segment, Widget child) {
-    return AnimatedSwitcher(
-      duration: TikumMotion.of(context, TikumMotion.medium),
-      reverseDuration: TikumMotion.exitOf(context, TikumMotion.medium),
-      switchInCurve: TikumMotion.enter,
-      // The leaving side runs its animation backwards.
-      switchOutCurve: TikumMotion.exit.flipped,
-      // Both sides start at the top, so the new side doesn't jump when the
-      // old one is taller.
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topCenter,
-        fit: StackFit.passthrough,
-        children: [...previous, ?current],
-      ),
-      transitionBuilder: (child, animation) {
-        final entering = child.key == ValueKey(segment);
-        final dx = entering == _forward ? 0.08 : -0.08;
-        return IgnorePointer(
-          ignoring: !entering,
-          child: ExcludeSemantics(
-            excluding: !entering,
-            child: FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: Offset(dx, 0),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            ),
-          ),
-        );
-      },
-      child: child,
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -414,10 +371,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     // The search field is new per side, so its text goes with the switch;
     // the list starts again at the top.
     ref.listen(socialSegmentProvider, (previous, next) {
-      setState(() {
-        _query = '';
-        _forward = next > (previous ?? 0);
-      });
+      setState(() => _query = '');
       if (_scroll.hasClients) _scroll.jumpTo(0);
     });
     final fade = TikumMotion.fadeOf(context, TikumMotion.short);
@@ -479,14 +433,16 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             badges: [null, friendRequestCount > 0 ? friendRequestCount : null],
             onChanged: ref.read(socialSegmentProvider.notifier).select,
           ),
-          _switcher(
-            segment,
-            onMessages
-                ? _side(segment, [
-                    const SizedBox(height: 12),
-                    ..._messages(chats, requests, meId),
-                  ])
-                : _side(segment, friendsListChildren(context, ref, _query)),
+          TikumTabSwitcher(
+            tab: segment,
+            child: _side(
+              onMessages
+                  ? [
+                      const SizedBox(height: 12),
+                      ..._messages(chats, requests, meId),
+                    ]
+                  : friendsListChildren(context, ref, _query),
+            ),
           ),
         ],
       ),

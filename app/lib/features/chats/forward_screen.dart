@@ -9,8 +9,10 @@ import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
+import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
 
 /// How many chats one message can be forwarded to (chats.md § Forwarding).
@@ -194,19 +196,14 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
         if (q.isEmpty || c.title.toLowerCase().contains(q)) c,
     ];
 
-    final Widget list;
+    final Widget? list;
     if (async.value == null) {
       list = async.hasError
           ? const TikumEmptyState(
               icon: TikumIcons.alert,
               title: "Couldn't load your chats",
             )
-          : Padding(
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Center(
-                child: CircularProgressIndicator(color: context.colors.accent),
-              ),
-            );
+          : null;
     } else if (shown.isEmpty) {
       list = TikumEmptyState(
         icon: TikumIcons.chat,
@@ -238,7 +235,10 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
             onChanged: (value) => setState(() => _query = value),
           ),
           const SizedBox(height: 12),
-          list,
+          TikumHandoff(
+            skeleton: const TikumRowsSkeleton(TikumRowKind.chat),
+            child: list,
+          ),
         ],
       ),
       bottomNavigationBar: _bottomBar(rooms),

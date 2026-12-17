@@ -4,12 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart' show monthLabel;
 import '../../core/models/models.dart' show Session;
 import '../../core/providers.dart';
-import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/skeleton.dart';
 import '../sessions/my_sessions_screen.dart' show SessionRow;
 
 /// Someone's past sessions ('/user/:id/sessions?tab=attended|hosted'),
@@ -67,30 +68,31 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
               onChanged: (i) =>
                   setState(() => _role = i == 1 ? 'hosted' : 'attended'),
             ),
-            ..._body(ref.watch(userSessionsProvider(key))),
+            ...tabListChildren(
+              tab: _role == 'hosted' ? 1 : 0,
+              skeleton: const TikumRowsSkeleton(
+                TikumRowKind.ticket,
+                title: true,
+              ),
+              children: _body(ref.watch(userSessionsProvider(key))),
+            ),
           ],
         ),
       ),
     );
   }
 
-  List<Widget> _body(AsyncValue<List<Session>> async) {
+  /// Null while the sessions load.
+  List<Widget>? _body(AsyncValue<List<Session>> async) {
     final sessions = async.value;
     // A failed refresh keeps the old list in `value`: the error wins.
     if (sessions == null || (async.hasError && !async.isLoading)) {
-      return [
-        if (async.hasError)
-          const TikumEmptyState(
-            icon: TikumIcons.alert,
-            title: "Couldn't load these sessions",
-          )
-        else
-          Padding(
-            padding: EdgeInsets.only(top: 48),
-            child: Center(
-              child: CircularProgressIndicator(color: context.colors.accent),
-            ),
-          ),
+      if (!async.hasError) return null;
+      return const [
+        TikumEmptyState(
+          icon: TikumIcons.alert,
+          title: "Couldn't load these sessions",
+        ),
       ];
     }
     if (sessions.isEmpty) {

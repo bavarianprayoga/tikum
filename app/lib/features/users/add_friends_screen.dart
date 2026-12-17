@@ -9,10 +9,12 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
 import 'user_widgets.dart';
 
@@ -64,27 +66,20 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
     required String emptyTitle,
   }) {
     final people = async.value;
-    if (people == null) {
-      return [
-        if (async.hasError)
-          const TikumEmptyState(
-            icon: TikumIcons.alert,
-            title: "Couldn't load people",
-          )
-        else
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: CircularProgressIndicator(color: context.colors.accent),
-            ),
-          ),
-      ];
-    }
-    if (people.isEmpty) {
-      return [TikumEmptyState(icon: TikumIcons.users, title: emptyTitle)];
-    }
-    return [for (final e in people) PersonRow(e)];
+    return handoffChildren(
+      skeleton: const TikumRowsSkeleton(TikumRowKind.person),
+      children: people == null
+          ? (async.hasError ? const [_peopleError] : null)
+          : people.isEmpty
+          ? [TikumEmptyState(icon: TikumIcons.users, title: emptyTitle)]
+          : [for (final e in people) PersonRow(e)],
+    );
   }
+
+  static const _peopleError = TikumEmptyState(
+    icon: TikumIcons.alert,
+    title: "Couldn't load people",
+  );
 
   /// The results for [query], after a 2 px slot for the loading bar. While
   /// a new query loads, the previous results stay at 50% under the bar,
@@ -98,14 +93,7 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
       _shown = null;
     }
     final shown = _shown;
-    if (shown == null) {
-      return [
-        const SizedBox(height: 2),
-        ..._list(async, emptyTitle: 'No one matches "$query"'),
-      ];
-    }
-    final stale = shown.query != query;
-    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
+    final stale = shown != null && shown.query != query;
     return [
       SizedBox(
         height: 2,
@@ -117,34 +105,48 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
               )
             : null,
       ),
-      AnimatedOpacity(
-        key: const ValueKey('search-results'),
-        opacity: stale ? 0.5 : 1,
-        duration: fade,
-        curve: TikumMotion.standard,
-        child: AnimatedSwitcher(
-          duration: fade,
-          switchInCurve: TikumMotion.standard,
-          switchOutCurve: TikumMotion.standard,
-          layoutBuilder: (current, previous) => Stack(
-            alignment: Alignment.topCenter,
-            children: [...previous, ?current],
-          ),
-          child: Column(
-            key: ValueKey(shown.query),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: shown.people.isEmpty
-                ? [
-                    TikumEmptyState(
-                      icon: TikumIcons.users,
-                      title: 'No one matches "${shown.query}"',
-                    ),
-                  ]
-                : [for (final e in shown.people) PersonRow(e)],
-          ),
-        ),
+      TikumHandoff(
+        key: const ValueKey('search'),
+        skeleton: const TikumRowsSkeleton(TikumRowKind.person),
+        child: shown == null
+            ? (async.hasError ? _peopleError : null)
+            : _found(shown, stale: stale),
       ),
     ];
+  }
+
+  Widget _found(
+    ({String query, List<UserListEntry> people}) shown, {
+    required bool stale,
+  }) {
+    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
+    return AnimatedOpacity(
+      key: const ValueKey('search-results'),
+      opacity: stale ? 0.5 : 1,
+      duration: fade,
+      curve: TikumMotion.standard,
+      child: AnimatedSwitcher(
+        duration: fade,
+        switchInCurve: TikumMotion.standard,
+        switchOutCurve: TikumMotion.standard,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: [...previous, ?current],
+        ),
+        child: Column(
+          key: ValueKey(shown.query),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: shown.people.isEmpty
+              ? [
+                  TikumEmptyState(
+                    icon: TikumIcons.users,
+                    title: 'No one matches "${shown.query}"',
+                  ),
+                ]
+              : [for (final e in shown.people) PersonRow(e)],
+        ),
+      ),
+    );
   }
 
   @override

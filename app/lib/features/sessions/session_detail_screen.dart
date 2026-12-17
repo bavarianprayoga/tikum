@@ -14,9 +14,11 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
 import '../users/report_sheet.dart';
@@ -98,7 +100,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
       );
     }
 
-    final Widget body;
+    final Widget? body;
     Widget? bottomBar;
     if (session != null) {
       body = _SessionDetailBody(session: session, heroTag: heroTag);
@@ -111,9 +113,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
         ),
       );
     } else {
-      body = Center(
-        child: CircularProgressIndicator(color: context.colors.accent),
-      );
+      body = null;
     }
 
     return Scaffold(
@@ -122,7 +122,11 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
         actionIcon: TikumIcons.more,
         onAction: session == null ? null : _optionsFor(context, ref, session),
       ),
-      body: body,
+      body: TikumHandoff(
+        solid: true,
+        skeleton: const TikumSessionSkeleton(),
+        child: body,
+      ),
       bottomNavigationBar: bottomBar,
     );
   }

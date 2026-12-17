@@ -14,6 +14,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import '../auth/auth_state.dart';
 
 /// "system" follows the device, shown as "Same as device"; anything other
@@ -370,8 +371,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (me == null) {
       return Scaffold(
         appBar: TikumPageHeader(title: 'Settings'),
-        body: Center(
-          child: CircularProgressIndicator(color: context.colors.accent),
+        body: const Padding(
+          padding: EdgeInsets.fromLTRB(16, 30, 16, 0),
+          child: SingleChildScrollView(
+            physics: NeverScrollableScrollPhysics(),
+            child: TikumSettingsSkeleton(),
+          ),
         ),
       );
     }

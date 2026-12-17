@@ -10,11 +10,13 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/profile_widgets.dart';
+import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
 import '../sessions/host_session_view.dart'
     show showCancelSessionDialog, showRescheduleSheet;
@@ -455,26 +457,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ];
     }
 
-    final List<Widget> body;
-    if (data != null) {
-      body = _content(data);
-    } else if (async.hasError) {
-      body = const [
-        TikumEmptyState(
-          icon: TikumIcons.alert,
-          title: "Couldn't load your notifications",
-        ),
-      ];
-    } else {
-      body = [
-        Padding(
-          padding: EdgeInsets.symmetric(vertical: 32),
-          child: Center(
-            child: CircularProgressIndicator(color: context.colors.accent),
-          ),
-        ),
-      ];
-    }
+    final body = data != null
+        ? _content(data)
+        : async.hasError
+        ? const [
+            TikumEmptyState(
+              icon: TikumIcons.alert,
+              title: "Couldn't load your notifications",
+            ),
+          ]
+        : null;
 
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Notifications'),
@@ -509,7 +501,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 badges: badges,
                 onChanged: (i) => setState(() => _tab = i),
               ),
-              ...body,
+              ...tabListChildren(
+                tab: _tab,
+                skeleton: const TikumRowsSkeleton(
+                  TikumRowKind.notification,
+                  title: true,
+                ),
+                children: body,
+              ),
             ],
           ),
         ),

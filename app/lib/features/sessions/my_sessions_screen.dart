@@ -8,6 +8,7 @@ import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/illustration.dart';
 import '../../core/widgets/labels.dart';
@@ -55,9 +56,10 @@ class FirstLoadReveal {
   }
 }
 
-/// The child at [index] of a list: the first [count] fade in from 8 px
-/// below, 40 ms apart ([TikumStaggeredFadeIn]), when they mount during the
-/// list's first data build. Whether to fade is decided once, as the child
+/// The child at [index] of a list: the first [count] fade in over their
+/// skeleton ([TikumHandoff]), 40 ms apart and in place
+/// ([TikumStaggeredFadeIn]), when they mount during the list's first data
+/// build. Whether to fade is decided once, as the child
 /// mounts, so a rebuild mid-fade lets it finish, and a child that mounts
 /// later (a refresh, scrolled back into view) shows at once.
 class FirstLoadFadeIn extends StatefulWidget {
@@ -91,7 +93,7 @@ class _FirstLoadFadeInState extends State<FirstLoadFadeIn> {
 
   @override
   Widget build(BuildContext context) => _animate
-      ? TikumStaggeredFadeIn(index: widget.index, child: widget.child)
+      ? TikumStaggeredFadeIn(index: widget.index, rise: 0, child: widget.child)
       : widget.child;
 }
 
@@ -200,10 +202,10 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
     // load fails (offline); another account's list never does.
     final onCopy = ref.read(mySessionsProvider.notifier).showsCopy;
 
-    return sessions.when(
+    final content = sessions.when<Widget?>(
       skipLoadingOnReload: onCopy,
       skipError: onCopy,
-      loading: () => const BrowseLoading(layout: BrowseLoadingLayout.rows),
+      loading: () => null,
       error: (error, _) => const Center(
         child: TikumEmptyState(
           icon: TikumIcons.alert,
@@ -285,6 +287,12 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
           ),
         );
       },
+    );
+    return TikumHandoff(
+      solid: true,
+      fadeChild: false,
+      skeleton: const BrowseLoading(layout: BrowseLoadingLayout.rows),
+      child: content,
     );
   }
 }

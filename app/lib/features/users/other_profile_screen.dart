@@ -8,10 +8,12 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import '../chats/chat_navigation.dart';
 import '../participants/participant_avatars.dart';
 import 'profile_screen.dart';
@@ -36,7 +38,7 @@ class OtherProfileScreen extends ConsumerWidget {
     final profile = async.value;
     if (profile != null && profile.id == meId) return const ProfileScreen();
 
-    final Widget body;
+    final Widget? body;
     if (profile != null) {
       body = _ProfileBody(profile: profile);
     } else if (async.hasError) {
@@ -47,14 +49,15 @@ class OtherProfileScreen extends ConsumerWidget {
         ),
       );
     } else {
-      body = Center(
-        child: CircularProgressIndicator(color: context.colors.accent),
-      );
+      body = null;
     }
 
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Profile'),
-      body: body,
+      body: TikumHandoff(
+        skeleton: const TikumOtherProfileSkeleton(),
+        child: body,
+      ),
     );
   }
 }

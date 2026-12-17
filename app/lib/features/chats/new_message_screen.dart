@@ -8,10 +8,12 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
 
 /// All my friends (GET /friends without a session).
@@ -47,17 +49,34 @@ class _TapRow extends StatelessWidget {
   }
 }
 
-Widget _friendsState(AsyncValue<List<FriendEntry>> async) {
-  if (async.hasError) {
-    return const TikumEmptyState(
-      icon: TikumIcons.alert,
-      title: "Couldn't load your friends",
-    );
+/// The rows of [shown], an empty state, or an error; null while the friends
+/// load. [row] builds each.
+List<Widget>? _friendRows(
+  AsyncValue<List<FriendEntry>> async,
+  List<FriendEntry>? shown,
+  String query,
+  Widget Function(FriendEntry friend) row,
+) {
+  if (shown == null) {
+    if (!async.hasError) return null;
+    return const [
+      TikumEmptyState(
+        icon: TikumIcons.alert,
+        title: "Couldn't load your friends",
+      ),
+    ];
   }
-  return const Padding(
-    padding: EdgeInsets.symmetric(vertical: 32),
-    child: Center(child: CircularProgressIndicator()),
-  );
+  if (shown.isEmpty) {
+    return [
+      TikumEmptyState(
+        icon: TikumIcons.users,
+        title: query.trim().isEmpty
+            ? 'No friends yet'
+            : 'No friends match "${query.trim()}"',
+      ),
+    ];
+  }
+  return [for (final f in shown) row(f)];
 }
 
 /// New message (Figma 12f): search friends, "New group chat", and friend
@@ -122,18 +141,13 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
               subtitle: 'Chat with several friends at once',
             ),
           ),
-          if (shown == null)
-            _friendsState(async)
-          else if (shown.isEmpty)
-            TikumEmptyState(
-              icon: TikumIcons.users,
-              title: _query.trim().isEmpty
-                  ? 'No friends yet'
-                  : 'No friends match "${_query.trim()}"',
-            )
-          else
-            for (final f in shown)
-              _TapRow(
+          ...handoffChildren(
+            skeleton: const TikumRowsSkeleton(TikumRowKind.person),
+            children: _friendRows(
+              async,
+              shown,
+              _query,
+              (f) => _TapRow(
                 key: ValueKey('friend-${f.id}'),
                 onTap: _opening ? null : () => _openDirect(f),
                 child: TikumUserRow(
@@ -144,6 +158,8 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
                   subtitle: f.nextSessionLabel,
                 ),
               ),
+            ),
+          ),
         ],
       ),
     );
@@ -286,18 +302,13 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
             count: count == 0 ? null : '$count selected',
           ),
           const SizedBox(height: 4),
-          if (shown == null)
-            _friendsState(async)
-          else if (shown.isEmpty)
-            TikumEmptyState(
-              icon: TikumIcons.users,
-              title: _query.trim().isEmpty
-                  ? 'No friends yet'
-                  : 'No friends match "${_query.trim()}"',
-            )
-          else
-            for (final f in shown)
-              Semantics(
+          ...handoffChildren(
+            skeleton: const TikumRowsSkeleton(TikumRowKind.person),
+            children: _friendRows(
+              async,
+              shown,
+              _query,
+              (f) => Semantics(
                 key: ValueKey('group-friend-${f.id}'),
                 checked: _selected.contains(f.id),
                 child: _TapRow(
@@ -312,6 +323,8 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
                   ),
                 ),
               ),
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: TikumActionBar(

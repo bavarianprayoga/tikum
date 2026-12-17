@@ -3,13 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart' show BlockedUser;
 import '../../core/providers.dart';
-import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
 import 'user_widgets.dart';
 
@@ -32,22 +33,16 @@ class BlockedUsersScreen extends ConsumerWidget {
     final async = ref.watch(blockedUsersProvider);
     final blocked = async.value;
 
-    final List<Widget> children;
+    final List<Widget>? children;
     if (blocked == null) {
-      children = [
-        if (async.hasError)
-          const TikumEmptyState(
-            icon: TikumIcons.alert,
-            title: "Couldn't load blocked users",
-          )
-        else
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: CircularProgressIndicator(color: context.colors.accent),
-            ),
-          ),
-      ];
+      children = async.hasError
+          ? const [
+              TikumEmptyState(
+                icon: TikumIcons.alert,
+                title: "Couldn't load blocked users",
+              ),
+            ]
+          : null;
     } else {
       children = [
         // An unblocked row folds away and the rows below close the gap.
@@ -85,7 +80,10 @@ class BlockedUsersScreen extends ConsumerWidget {
       appBar: const TikumPageHeader(title: 'Blocked users'),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: children,
+        children: handoffChildren(
+          skeleton: const TikumRowsSkeleton(TikumRowKind.person, count: 4),
+          children: children,
+        ),
       ),
     );
   }

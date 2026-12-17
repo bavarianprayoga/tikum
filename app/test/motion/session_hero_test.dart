@@ -9,6 +9,7 @@ import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/models/models.dart' show Session, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/skeleton.dart';
 import 'package:tikum/features/discover/browse_session_card.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
@@ -228,8 +229,8 @@ void main() {
       );
       await tester.pump();
 
-      // Nothing to draw yet: the spinner, and no cover Hero.
-      expect(_spinner, findsOneWidget);
+      // Nothing to draw yet: the skeleton, and no cover Hero.
+      expect(find.byType(TikumSessionSkeleton), findsOneWidget);
       expect(find.text(session.name), findsNothing);
 
       hold.complete();

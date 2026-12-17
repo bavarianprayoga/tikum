@@ -11,10 +11,12 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
+import '../../core/widgets/skeleton.dart';
 import '../chats/chat_navigation.dart';
 import '../users/user_widgets.dart' show TappableRow, openUserProfile;
 import 'participant_avatars.dart';
@@ -37,7 +39,7 @@ class ManageParticipantsScreen extends ConsumerWidget {
     final async = ref.watch(participantsProvider(sessionId));
     final participants = async.value;
 
-    final Widget body;
+    final Widget? body;
     if (session != null && participants != null) {
       body = _ParticipantsBody(session: session, participants: participants);
     } else if (async.hasError) {
@@ -48,9 +50,7 @@ class ManageParticipantsScreen extends ConsumerWidget {
         ),
       );
     } else {
-      body = Center(
-        child: CircularProgressIndicator(color: context.colors.accent),
-      );
+      body = null;
     }
 
     return Scaffold(
@@ -60,7 +60,13 @@ class ManageParticipantsScreen extends ConsumerWidget {
             ? null
             : '${session.name} · ${dayTimeLabel(session.startTime)}',
       ),
-      body: body,
+      body: TikumHandoff(
+        skeleton: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: TikumRowsSkeleton(TikumRowKind.person, title: true),
+        ),
+        child: body,
+      ),
       bottomNavigationBar: session?.isHost == true
           ? TikumActionBar(
               primaryLabel: 'Invite friends',

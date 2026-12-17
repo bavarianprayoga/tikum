@@ -267,6 +267,70 @@ class _TikumChangeFlashState extends State<TikumChangeFlash>
       widget.builder(context, _flash.isAnimating);
 }
 
+/// The list under a segmented control. When [tab] changes, the new list
+/// comes in from the tapped side: both move 8% of the width away from it
+/// while they crossfade (medium). The old one takes no taps and is hidden
+/// from screen readers while it leaves.
+class TikumTabSwitcher extends StatefulWidget {
+  const TikumTabSwitcher({super.key, required this.tab, required this.child});
+
+  final int tab;
+  final Widget child;
+
+  @override
+  State<TikumTabSwitcher> createState() => _TikumTabSwitcherState();
+}
+
+class _TikumTabSwitcherState extends State<TikumTabSwitcher> {
+  /// Whether the last change went to the right.
+  bool _forward = true;
+
+  @override
+  void didUpdateWidget(TikumTabSwitcher oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tab != oldWidget.tab) _forward = widget.tab > oldWidget.tab;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: TikumMotion.of(context, TikumMotion.medium),
+      reverseDuration: TikumMotion.exitOf(context, TikumMotion.medium),
+      switchInCurve: TikumMotion.enter,
+      // The leaving side runs its animation backwards.
+      switchOutCurve: TikumMotion.exit.flipped,
+      // Both sides start at the top, so the new side doesn't jump when the
+      // old one is taller.
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        fit: StackFit.passthrough,
+        children: [...previous, ?current],
+      ),
+      transitionBuilder: (child, animation) {
+        final entering = child.key == ValueKey(widget.tab);
+        final dx = entering == _forward ? 0.08 : -0.08;
+        return IgnorePointer(
+          ignoring: !entering,
+          child: ExcludeSemantics(
+            excluding: !entering,
+            child: FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: Offset(dx, 0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+      child: KeyedSubtree(key: ValueKey(widget.tab), child: widget.child),
+    );
+  }
+}
+
 /// Lights [child] up once in the accent when [value] changes (a setting
 /// that was just saved): tinted at first, then fading. Not on the first
 /// build, nor for a value that arrives late (from null). Nothing under
@@ -415,16 +479,18 @@ class _RingPainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
-/// Fades [child] in from 8 px below once, on first build, after
+/// Fades [child] in from [rise] px below once, on first build, after
 /// index * 40 ms (index capped at 4).
 class TikumStaggeredFadeIn extends StatelessWidget {
   const TikumStaggeredFadeIn({
     super.key,
     required this.index,
+    this.rise = 8,
     required this.child,
   });
 
   final int index;
+  final double rise;
   final Widget child;
 
   static const _step = Duration(milliseconds: 40);
@@ -448,7 +514,7 @@ class TikumStaggeredFadeIn extends StatelessWidget {
       builder: (context, t, child) => Opacity(
         opacity: t,
         child: Transform.translate(
-          offset: Offset(0, 8 * (1 - t)),
+          offset: Offset(0, rise * (1 - t)),
           child: child,
         ),
       ),
