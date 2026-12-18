@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/models.dart'
     show NotificationSetting, isNotificationEnabled;
 import '../../core/providers.dart';
+import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
@@ -92,7 +93,7 @@ class _PushSettingsScreenState extends ConsumerState<PushSettingsScreen> {
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Push notifications'),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: TikumInsets.page,
         child: TikumHandoff(
           skeleton: TikumSettingsSkeleton(count: pushNotificationRows.length),
           child: rows,

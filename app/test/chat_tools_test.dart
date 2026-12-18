@@ -13,6 +13,7 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
+import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/chat_tools_screens.dart';
@@ -527,6 +528,21 @@ void main() {
   });
 
   group('share a location', () {
+    testWidgets('Send location stays above the keyboard on a small phone', (
+      tester,
+    ) async {
+      final h = await _pumpShare(tester);
+      h.lookups.values.single.complete(PinLookup(address: 'Start address'));
+      tester.view.physicalSize = const Size(1080, 1920);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 840);
+      await tester.pumpAndSettle();
+      final bar = find.widgetWithText(TikumActionBar, 'Send location');
+      expect(tester.getBottomLeft(bar).dy, closeTo(360, 0.1));
+      await tester.tap(find.text('Send location'));
+      await tester.pumpAndSettle();
+      expect(h.sent?.location.address, 'Start address');
+    });
+
     testWidgets('the picked point goes out with its address and name', (
       tester,
     ) async {

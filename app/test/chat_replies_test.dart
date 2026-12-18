@@ -11,6 +11,7 @@ import 'package:tikum/core/widgets/labels.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/message_info_screen.dart';
 
+import 'sheet_dismissal.dart';
 import 'test_app.dart';
 
 /// Chat [chatId] on the sample data (signed in as Alvin), with stand-in
@@ -213,6 +214,15 @@ void main() {
     expect(_replyBar('Tika'), findsNothing);
   });
 
+  testWidgets('reaction list closes by drag and scrim', (tester) async {
+    await _pumpChat(tester, 'c-dm-tika');
+    await tester.longPress(find.text(_tikaAsks));
+    await tester.pumpAndSettle();
+    await tester.tap(_inPicker('👍'));
+    await tester.pumpAndSettle();
+    await checkSheetDismissal(tester, () => tester.tap(_chip));
+  });
+
   testWidgets('holding a message reacts; picking the same emoji removes it', (
     tester,
   ) async {
@@ -289,6 +299,14 @@ void main() {
     expect(find.text(_tikaAsks), findsOneWidget);
     final page = asJson(await api.get('/chats/c-dm-tika/messages'));
     expect(asJsonList(page['items']), hasLength(3));
+  });
+
+  testWidgets('member actions close by drag and scrim', (tester) async {
+    await _pumpChat(tester, 'c-sunmori');
+    await checkSheetDismissal(
+      tester,
+      () => tester.tap(find.bySemanticsLabel("Bima's profile").last),
+    );
   });
 
   testWidgets("a group member's avatar offers their profile", (tester) async {

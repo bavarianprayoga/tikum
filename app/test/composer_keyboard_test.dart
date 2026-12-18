@@ -37,8 +37,8 @@ void main() {
       ),
     );
 
-    // Keyboard closed: 10 above, the gesture bar plus 12 below.
-    expect(_gaps(tester), (above: 10.0, below: 36.0));
+    // Keyboard closed: 12 above, the gesture bar plus 16 below.
+    expect(_gaps(tester), (above: 12.0, below: 40.0));
     final screen = tester.getSize(find.byType(Scaffold)).height;
     final fieldBottom = tester.getRect(find.byType(TextField)).bottom;
 
@@ -48,21 +48,21 @@ void main() {
     await tester.pump();
     expect(tester.getRect(find.byType(TextField)).bottom, fieldBottom);
 
-    // Open: 10 and 10.
+    // Open: 12 and 12.
     view.viewInsets = FakeViewPadding(bottom: 300 * view.devicePixelRatio);
     view.padding = FakeViewPadding.zero;
     await tester.pump();
-    expect(_gaps(tester), (above: 10.0, below: 10.0));
+    expect(_gaps(tester), (above: 12.0, below: 12.0));
     expect(tester.getRect(find.byType(TikumComposer)).bottom, screen - 300);
 
     // Closed again.
     view.resetViewInsets();
     view.padding = FakeViewPadding(bottom: 24 * view.devicePixelRatio);
     await tester.pump();
-    expect(_gaps(tester), (above: 10.0, below: 36.0));
+    expect(_gaps(tester), (above: 12.0, below: 40.0));
   });
 
-  testWidgets('without a system bar the field sits 28 above the edge', (
+  testWidgets('without a system bar the field sits 24 above the edge', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -79,6 +79,6 @@ void main() {
       ),
     );
 
-    expect(_gaps(tester), (above: 10.0, below: 28.0));
+    expect(_gaps(tester), (above: 12.0, below: 24.0));
   });
 }

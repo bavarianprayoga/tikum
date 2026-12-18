@@ -282,19 +282,19 @@ String greeting(String name, {DateTime? now}) {
 /// "3.2 km" (one decimal; "0.8 km").
 String distanceLabel(double km) => '${km.toStringAsFixed(1)} km';
 
-/// "3.2 km · Pondok Aren", or just "Pondok Aren" without a distance.
-String distanceAreaLabel(Session s) => s.distanceKm == null
-    ? s.area.district
-    : '${distanceLabel(s.distanceKm!)} · ${s.area.district}';
+/// When a third fact has its own row, group the place as an address.
+/// Without a category or distance keep the original two-fact line.
+String sessionPlaceLabel(Session s, {bool withCategory = false}) =>
+    withCategory || s.distanceKm != null
+    ? '${s.placeName}, ${s.area.district}'
+    : '${s.placeName} · ${s.area.district}';
 
-/// Slot caption: "8/10 joined · min 5", "7/20 joined · incl. 2 reserved · min 5".
-String slotsCaption(Session s) {
-  final reserved = s.reservedSlots > 0
-      ? ' · incl. ${s.reservedSlots} reserved'
-      : '';
-  return '${s.takenCount}/${s.maxParticipants} joined$reserved'
-      ' · min ${s.minParticipants}';
-}
+/// Slot counts for the ticket, including reserved spots when present.
+List<String> slotFacts(Session s) => [
+  '${s.takenCount}/${s.maxParticipants} joined',
+  if (s.reservedSlots > 0) 'incl. ${s.reservedSlots} reserved',
+  'min ${s.minParticipants}',
+];
 
 /// "Hosted by Raka" / "Hosted by you".
 String hostedByLabel(Session s) =>
@@ -359,11 +359,11 @@ String initialsOf(String name) {
 /// DraftRow meta: "Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov", or
 /// "Sat 15 Nov, 19:00 · Edited Fri 14 Nov" for a draft without a category
 /// (and without the time when the draft has none).
-String draftMetaLabel(Session s) => [
+List<String> draftMetaFacts(Session s) => [
   if (s.hasCategory) s.categoryLabel,
   if (s.hasTime) dayTimeLabel(s.startTime),
   if (s.updatedAt != null) 'Edited ${dayLabel(s.updatedAt!)}',
-].join(' · ');
+];
 
 /// "a", "a and b", "a, b and c".
 String _joinAnd(List<String> parts) => parts.length <= 1

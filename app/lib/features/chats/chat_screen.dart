@@ -3,8 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart'
     show CustomSemanticsAction, RenderAbstractViewport;
-import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, HapticFeedback;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/clock.dart' show tikumNow;
 import '../../core/format.dart';
+import '../../core/haptics.dart';
 import '../../core/links.dart';
 import '../../core/models/models.dart'
     show
@@ -33,6 +33,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/undo_toasts.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/menu.dart';
@@ -114,7 +115,7 @@ class ChatScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatScreenState extends ConsumerState<ChatScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, UndoToasts {
   final TextEditingController _text = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final List<NewAttachment> _picked = [];
@@ -138,13 +139,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// close (chats.md: unsending is final, so Undo delays the request).
   final Set<String> _unsending = {};
 
-  /// Messages deleted for me on screen whose hide request waits for the
-  /// Undo toast, as for [_unsending].
+  /// Messages deleted for me stay folded through Undo and the hide
+  /// request, even if the sender unsends them in the meantime.
   final Set<String> _deleting = {};
-
-  /// Unsent messages deleted for me whose hide request is on its way: they
-  /// stay folded although the list still has them unsent.
-  final Set<String> _hiding = {};
 
   /// Messages unsent or deleted for me on screen, folded away until the
   /// reloaded list drops them; Undo or a failed request opens them back
@@ -544,10 +541,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _actions.unsend(widget.chatId, id).catchError((Object _) {});
     }
     _unsending.clear();
-    for (final id in _deleting) {
-      _actions.hide(widget.chatId, id).catchError((Object _) {});
-    }
-    _deleting.clear();
     _highlightTimer?.cancel();
     _scrollIdle?.cancel();
     _focus.dispose();
@@ -888,7 +881,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           child: ListView(
             key: const ValueKey('mention-suggestions'),
             shrinkWrap: true,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            padding: const EdgeInsets.symmetric(
+              horizontal: TikumSpace.page,
+              vertical: TikumSpace.xs,
+            ),
             children: [
               for (final p in _suggestions)
                 _personRow(
@@ -1134,44 +1130,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Delete for me: folds away at once; the request waits for the Undo
   /// toast like [_unsend].
   Future<void> _deleteForMe(ChatMessage m) async {
-    setState(() {
-      _deleting.add(m.id);
-      _hidden.add(m.id);
-    });
-    final reason = await showTikumToast(
-      context,
-      'Message deleted for you',
-      actionLabel: 'Undo',
-    );
-    if (!_deleting.remove(m.id)) return;
-    if (reason == SnackBarClosedReason.action) {
-      if (mounted) setState(() => _reveal(m.id));
-      return;
-    }
-    unawaited(_hide(m.id));
-  }
-
-  /// Sends the hide request for [id]. Until it is through and the list
-  /// reloaded, an unsent message stays folded ([_hiding]); a failure opens
-  /// it back.
-  Future<void> _hide(String id) async {
-    _hiding.add(id);
+    final id = m.id;
+    final chatId = widget.chatId;
+    if (!_deleting.add(id)) return;
+    setState(() => _hidden.add(id));
     try {
-      try {
-        await _actions.hide(widget.chatId, id);
-      } on Object catch (e) {
-        if (!mounted) return;
+      final sent = await deferWithUndo(
+        'Message deleted for you',
+        () => _actions.hide(chatId, id),
+      );
+      if (!mounted) return;
+      if (!sent) {
         setState(() => _reveal(id));
-        if (e is TikumApiException) showTikumToast(context, e.message);
         return;
       }
-      if (!mounted) return;
       // The reloaded list leaves it out.
       await ref
-          .read(chatMessagesProvider(widget.chatId).future)
+          .read(chatMessagesProvider(chatId).future)
           .catchError((Object _) => const <ChatMessage>[]);
     } finally {
-      _hiding.remove(id);
+      _deleting.remove(id);
     }
   }
 
@@ -1877,6 +1855,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       alignment: Alignment.topCenter,
       child: AnimatedSwitcher(
         duration: TikumMotion.fadeOf(context, TikumMotion.short),
+        reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
         switchInCurve: TikumMotion.enter,
         switchOutCurve: TikumMotion.exit,
         child: room == null || pin == null
@@ -1929,7 +1908,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// Pops [id]'s reaction chip in, with a tick.
   void _popChip(String id) {
-    HapticFeedback.selectionClick();
+    TikumHaptics.tick();
     setState(() => _popping.add(id));
     // Only the change pops it; later builds leave it be.
     WidgetsBinding.instance.addPostFrameCallback((_) => _popping.remove(id));
@@ -2087,8 +2066,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (other == null) return false;
     // One prompt, however many queued messages were refused.
     if (_unblockOffered) return true;
-    _unblockOffered = true;
     ref.invalidate(blockedUsersProvider);
+    // A queued send can fail after the user has left this conversation.
+    if (ModalRoute.isCurrentOf(context) == false) return true;
+    _unblockOffered = true;
     _confirmUnblock(
       other,
       toSend: true,
@@ -2252,7 +2233,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: TikumInsets.horizontal.copyWith(top: TikumSpace.sm),
       child: TikumNotice(
         tone: TikumTone.neutral,
         icon: TikumIcons.archive,
@@ -2628,7 +2609,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (messages.isEmpty && outgoing.isEmpty) {
       return const SingleChildScrollView(
         reverse: true,
-        padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: TikumEmptyState(
           icon: TikumIcons.chat,
           title: 'No messages yet',
@@ -2686,7 +2666,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         key: _listKey,
         controller: _scroll,
         reverse: true,
-        padding: const EdgeInsets.fromLTRB(0, 4, 0, 16),
+        // Keep the unread divider full width. Only messages have side margins.
+        padding: TikumInsets.pageAboveBar.copyWith(left: 0, right: 0),
         itemCount: rows.length,
         findChildIndexCallback: (key) =>
             key is ValueKey<String> ? indexOf[key.value] : null,
@@ -2694,7 +2675,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           key: ValueKey(keys[index]),
           child: switch (rows[index]) {
             final _Placed p => Padding(
-              padding: EdgeInsets.fromLTRB(12, p.gap, 12, 0),
+              padding: TikumInsets.horizontal.copyWith(top: p.gap),
               child: switch (p.item) {
                 final ChatMessage m => _message(room, m, meId, p),
                 final OutgoingMessage o => _outgoingMessage(o, meId, p),
@@ -2764,8 +2745,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       for (final m in messages) {
         if (m.isUnsent &&
             !_unsending.contains(m.id) &&
-            !_deleting.contains(m.id) &&
-            !_hiding.contains(m.id)) {
+            !_deleting.contains(m.id)) {
           _reveal(m.id);
         }
       }
@@ -2839,6 +2819,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 .value
                 ?.any((b) => b.userId == other.id) ??
             false);
+    // Typing replaces the status only, leaving session time visible.
     // Header: typing wins; a direct chat then shows online / last seen
     // when the other person shares it, else the room's own subtitle.
     final typing = room == null ? null : _typingLabel(room);
@@ -2854,11 +2835,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
     }
     final subtitle = typing ?? lastSeen ?? room?.subtitle ?? '';
+    final session = room?.session;
     final editing = _editing;
 
     return Scaffold(
       appBar: TikumChatHeader(
         title: room?.title ?? '',
+        sessionWhen: session == null ? null : dayTimeLabel(session.startTime),
         subtitle: subtitle.isEmpty ? null : subtitle,
         subtitleActive: typing != null || lastSeen == 'online',
         avatar: room == null ? null : _avatar(room, meId),
@@ -3045,7 +3028,8 @@ class _SampleMediaPickerSheetState extends State<SampleMediaPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final tile = ((media.size.width - 32 - 16) / 3).floorToDouble();
+    final width = media.size.width - 2 * TikumSpace.page;
+    final tile = ((width - 2 * TikumSpace.sm) / 3).floorToDouble();
     final count = _selected.length;
 
     return ConstrainedBox(
@@ -3057,36 +3041,29 @@ class _SampleMediaPickerSheetState extends State<SampleMediaPickerSheet> {
         ),
         clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 10, 16, 16 + media.padding.bottom),
+          padding: TikumInsets.page.copyWith(
+            bottom: TikumInsets.bottomGutter(context),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: context.colors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
+              const TikumSheetHandle(),
+              const SizedBox(height: TikumSpace.sm),
               Text('Choose photos or videos', style: TikumText.title18Bold),
-              const SizedBox(height: 4),
+              const SizedBox(height: TikumSpace.xs),
               Text(
                 'Up to $maxAttachmentsPerMessage items · videos up to 1 minute',
                 style: TikumText.body13.copyWith(
                   color: context.colors.inkMuted,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: TikumSpace.sm),
               Flexible(
                 child: SingleChildScrollView(
                   child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: TikumSpace.sm,
+                    runSpacing: TikumSpace.sm,
                     children: [
                       for (var i = 0; i < sampleMediaLibrary.length; i++)
                         _PickerTile(
@@ -3102,7 +3079,7 @@ class _SampleMediaPickerSheetState extends State<SampleMediaPickerSheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: TikumSpace.lg),
               TikumButton(
                 label: count == 0 ? 'Add' : 'Add $count',
                 onPressed: count == 0

@@ -4,10 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'motion.dart';
 import 'widgets/grow_clip.dart' show TikumGrowClip;
 
-/// A fade-through's whole length: 90 ms for the old screen to go under the
-/// canvas, then 210 ms for the new one to fade and scale in.
-const fadeThroughDuration = Duration(milliseconds: 300);
-
 /// The part of a fade-through spent covering the old screen (90 of 300 ms).
 const _coverPart = 0.3;
 
@@ -35,7 +31,7 @@ CustomTransitionPage<void> tikumFadeThroughPage(
   BuildContext context, {
   required LocalKey key,
   required Widget child,
-  Duration duration = fadeThroughDuration,
+  Duration duration = TikumMotion.fadeThrough,
 }) {
   final length = TikumMotion.of(context, duration);
   return CustomTransitionPage<void>(

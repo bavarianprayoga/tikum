@@ -98,42 +98,101 @@ void main() {
   });
 
   group('switch', () {
-    Finder thumb() => find.descendant(
-      of: find.byType(TikumToggle),
-      matching: find.byType(AnimatedPositioned),
+    // The track fills the stack; the thumb is the last Positioned.
+    Positioned thumb(WidgetTester tester) => tester.widget<Positioned>(
+      find
+          .descendant(
+            of: find.byType(TikumToggle),
+            matching: find.byType(Positioned),
+          )
+          .last,
     );
 
-    testWidgets('widens under the finger, then settles round', (tester) async {
+    Future<bool Function()> pumpSwitch(
+      WidgetTester tester, {
+      bool reduced = false,
+      bool keep = false,
+    }) async {
       var on = false;
       await _pump(
         tester,
         StatefulBuilder(
-          builder: (context, setState) =>
-              TikumToggle(value: on, onChanged: (v) => setState(() => on = v)),
+          builder: (context, setState) => TikumToggle(
+            value: on,
+            onChanged: (v) {
+              if (!keep) setState(() => on = v);
+            },
+          ),
         ),
+        reduced: reduced,
       );
+      return () => on;
+    }
+
+    testWidgets('widens under the finger, then settles round', (tester) async {
+      final on = await pumpSwitch(tester);
       final finger = await tester.startGesture(
         tester.getCenter(find.byType(TikumToggle)),
       );
       await tester.pumpAndSettle();
-      expect(tester.widget<AnimatedPositioned>(thumb()).width, 27);
+      expect(thumb(tester).width, 27);
       await finger.up();
       await tester.pumpAndSettle();
-      expect(on, isTrue);
-      final settled = tester.widget<AnimatedPositioned>(thumb());
-      expect((settled.left, settled.width), (21, 20));
+      expect(on(), isTrue);
+      expect((thumb(tester).left, thumb(tester).width), (21, 20));
+    });
+
+    testWidgets('a tap springs the thumb across, not in one frame', (
+      tester,
+    ) async {
+      await pumpSwitch(tester);
+      await tester.tap(find.byType(TikumToggle));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(thumb(tester).left, inExclusiveRange(3, 21));
+      await tester.pumpAndSettle();
+      expect(thumb(tester).left, 21);
     });
 
     testWidgets('jumps under reduced motion', (tester) async {
-      await _pump(
-        tester,
-        TikumToggle(value: false, onChanged: (_) {}),
-        reduced: true,
-      );
-      expect(
-        tester.widget<AnimatedPositioned>(thumb()).duration,
-        Duration.zero,
-      );
+      await pumpSwitch(tester, reduced: true);
+      await tester.tap(find.byType(TikumToggle));
+      await tester.pump();
+      expect((thumb(tester).left, thumb(tester).width), (21, 20));
+    });
+
+    testWidgets('a drag across turns it on and the thumb settles there', (
+      tester,
+    ) async {
+      final on = await pumpSwitch(tester);
+      await tester.drag(find.byType(TikumToggle), const Offset(40, 0));
+      await tester.pumpAndSettle();
+      expect(on(), isTrue);
+      expect((thumb(tester).left, thumb(tester).width), (21, 20));
+    });
+
+    testWidgets('a short drag goes back to where it was', (tester) async {
+      final on = await pumpSwitch(tester);
+      final center = tester.getCenter(find.byType(TikumToggle));
+      final finger = await tester.startGesture(center);
+      await finger.moveBy(const Offset(20, 0));
+      await finger.moveBy(const Offset(4, 0));
+      await tester.pump();
+      expect(thumb(tester).left, greaterThan(3));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(on(), isFalse);
+      expect(thumb(tester).left, 3);
+    });
+
+    testWidgets('a parent that keeps the value gets its thumb back', (
+      tester,
+    ) async {
+      final on = await pumpSwitch(tester, keep: true);
+      await tester.drag(find.byType(TikumToggle), const Offset(40, 0));
+      await tester.pumpAndSettle();
+      expect(on(), isFalse);
+      expect(thumb(tester).left, 3);
     });
   });
 

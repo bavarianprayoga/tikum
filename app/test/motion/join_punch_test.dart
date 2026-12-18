@@ -162,9 +162,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 150));
       expect(_scale(tester, 4), lessThan(1));
       expect(_scale(tester, 4), greaterThanOrEqualTo(0.5 - 1e-6));
-      // Mid-roll: the old count leaves while the new one comes in.
-      expect(find.text('4/10'), findsOneWidget);
-      expect(find.text('5/10'), findsOneWidget);
+      // Mid-roll: the old digit leaves while the new one comes in; "/10"
+      // holds still.
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text('5'), findsOneWidget);
+      expect(find.textContaining('/10'), findsOneWidget);
+      expect(find.text('1'), findsNothing);
+      expect(find.text('0'), findsNothing);
 
       final samples = <double>[];
       for (var i = 0; i < 30; i++) {
@@ -180,6 +184,7 @@ void main() {
       expect(_scale(tester, 4), 1);
       expect(_holeColor(tester, 4), filledColor);
       expect(find.text('4/10'), findsNothing);
+      expect(find.text('5/10'), findsOneWidget);
       expect(find.byType(TikumCountTicker), findsOneWidget);
     });
 
@@ -252,9 +257,8 @@ void main() {
       expect(find.textContaining('You joined'), findsOneWidget);
     });
 
-    testWidgets('action bar switches with both bars present mid-switch', (
-      tester,
-    ) async {
+    testWidgets('the bar morphs: Join fades out of its button as Leave '
+        'grows in', (tester) async {
       await _pumpDetail(tester, 's26');
       await _openJoinDialog(tester);
       await tester.tap(find.text('Join session'));
@@ -264,7 +268,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(leave, findsOneWidget);
-      // The Join bar is still fading out.
+      // The Join label is still fading out of the same button (Chat).
       expect(
         find.textContaining('Join · ', skipOffstage: false),
         findsOneWidget,

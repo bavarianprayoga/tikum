@@ -304,6 +304,7 @@ class TikumStepSwitcher extends StatelessWidget {
     final sign = forward ? 1.0 : -1.0;
     return AnimatedSwitcher(
       duration: TikumMotion.of(context, TikumMotion.medium),
+      reverseDuration: TikumMotion.exitOf(context, TikumMotion.medium),
       switchInCurve: TikumMotion.standard,
       switchOutCurve: TikumMotion.standard,
       layoutBuilder: (currentChild, previousChildren) => Stack(

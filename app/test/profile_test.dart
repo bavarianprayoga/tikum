@@ -158,6 +158,10 @@ void main() {
     expect(find.text('Car Meetup'), findsWidgets);
     expect(find.text('Cancel session'), findsOneWidget);
     expect(find.text('Reschedule'), findsOneWidget);
+    expect(
+      _button(tester, 'Cancel session').variant,
+      TikumButtonVariant.secondaryDestructive,
+    );
   });
 
   testWidgets('the Friends tab accepts Nadia', (tester) async {
@@ -205,6 +209,20 @@ void main() {
     expect(find.text('18 of 18'), findsOneWidget);
     expect(find.text('Report Raka'), findsOneWidget);
     expect(find.text('Message'), findsOneWidget);
+    final friends = find.widgetWithText(TikumTextButton, 'Friends');
+    expect(tester.widget<TikumTextButton>(friends).tone, TikumTone.alert);
+    expect(
+      tester.getCenter(friends).dx,
+      lessThan(tester.getCenter(find.text('Message')).dx),
+    );
+    await tester.tap(friends);
+    await tester.pumpAndSettle();
+    expect(friends, findsNothing);
+    expect(find.text('You unfriended Raka'), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(friends, findsOneWidget);
   });
 
   // Block and Report's Also block say what a block does the same way, as

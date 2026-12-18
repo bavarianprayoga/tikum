@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/format.dart' show draftMetaLabel;
+import '../../core/format.dart' show draftMetaFacts;
 import '../../core/models/models.dart' show Session;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -21,6 +21,7 @@ Future<void> showCreateEntry(
   VoidCallback? onLoaded,
 }) async {
   final router = GoRouter.of(context);
+  final origin = router.routerDelegate.currentConfiguration;
   final deleting = ref.read(_deletingProvider);
   var drafts = const <Session>[];
   // A second tap on the tab while the drafts load would open a second
@@ -37,6 +38,11 @@ Future<void> showCreateEntry(
   });
   onLoaded?.call();
   if (!first || !context.mounted) return;
+  // Another tab or detail won the race with the drafts request.
+  if (router.routerDelegate.currentConfiguration != origin ||
+      ModalRoute.isCurrentOf(context) == false) {
+    return;
+  }
   if (drafts.isEmpty) {
     router.push('/create/new');
     return;
@@ -122,7 +128,6 @@ class _CreateEntrySheetState extends ConsumerState<_CreateEntrySheet> {
     return TikumSheet(
       showCancel: false,
       children: [
-        const SizedBox(height: 8),
         TikumButton(
           label: 'New session',
           onPressed: () {
@@ -131,11 +136,13 @@ class _CreateEntrySheetState extends ConsumerState<_CreateEntrySheet> {
           },
         ),
         if (drafts.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            'Drafts',
-            style: TikumText.body12Medium.copyWith(
-              color: context.colors.inkMuted,
+          Padding(
+            padding: const EdgeInsets.only(top: TikumSpace.lg),
+            child: Text(
+              'Drafts',
+              style: TikumText.body12Medium.copyWith(
+                color: context.colors.inkMuted,
+              ),
             ),
           ),
           ConstrainedBox(
@@ -152,7 +159,7 @@ class _CreateEntrySheetState extends ConsumerState<_CreateEntrySheet> {
                     TikumDraftRow(
                       key: ValueKey(drafts[i].id),
                       title: drafts[i].displayName,
-                      meta: draftMetaLabel(drafts[i]),
+                      meta: draftMetaFacts(drafts[i]),
                       swatchColor: drafts[i].hasCategory
                           ? TikumColors.category(drafts[i].category.slug)
                           : null,

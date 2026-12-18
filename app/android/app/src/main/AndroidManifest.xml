@@ -19,6 +19,7 @@
         tools:node="remove"/>
     <application
         android:label="tikum"
+        android:enableOnBackInvokedCallback="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

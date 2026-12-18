@@ -14,6 +14,7 @@ import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 
+import 'sheet_dismissal.dart';
 import 'test_app.dart';
 
 /// Records the requests on live routes and answers them from the sample
@@ -245,6 +246,17 @@ void main() {
     expect(body['attachments'], hasLength(2));
     final messageIds = {for (final u in uploader.uploads) u.$2['message_id']};
     expect(messageIds, {body['id']});
+  });
+
+  testWidgets('camera choice closes by drag and scrim', (tester) async {
+    await _pumpChat(tester);
+    await checkSheetDismissal(tester, () async {
+      await tester.tap(
+        find.bySemanticsLabel('Attach photos, videos or a location'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Take photo or video'));
+    });
   });
 
   testWidgets('Take photo or video takes a photo or records a video', (

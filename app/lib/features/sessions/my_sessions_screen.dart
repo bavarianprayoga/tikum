@@ -53,65 +53,6 @@ final hasPastSessionsProvider = Provider<bool>((ref) {
   return list.any((s) => jakartaDay(s.startTime).isBefore(today));
 });
 
-/// Whether a list still owes its first-load fade (#6). Held in the screen's
-/// state; [shown] is called from the list's data build, so only children
-/// that mount in that frame fade in.
-class FirstLoadReveal {
-  bool _revealed = false;
-  bool _scheduled = false;
-
-  /// True until the frame of the first data build has ended.
-  bool get animate => !_revealed;
-
-  /// The list has data on screen: stop fading children in after this frame.
-  void shown() {
-    if (_revealed || _scheduled) return;
-    _scheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _revealed = true);
-  }
-}
-
-/// The child at [index] of a list: the first [count] fade in over their
-/// skeleton ([TikumHandoff]), 40 ms apart and in place
-/// ([TikumStaggeredFadeIn]), when they mount during the list's first data
-/// build. Whether to fade is decided once, as the child
-/// mounts, so a rebuild mid-fade lets it finish, and a child that mounts
-/// later (a refresh, scrolled back into view) shows at once.
-class FirstLoadFadeIn extends StatefulWidget {
-  const FirstLoadFadeIn._({
-    required this.index,
-    required this.reveal,
-    required this.child,
-  });
-
-  static const count = 5;
-
-  /// [child], wrapped when it is one of the first [count].
-  static Widget wrap(
-    int index, {
-    required FirstLoadReveal reveal,
-    required Widget child,
-  }) => index < count
-      ? FirstLoadFadeIn._(index: index, reveal: reveal, child: child)
-      : child;
-
-  final int index;
-  final FirstLoadReveal reveal;
-  final Widget child;
-
-  @override
-  State<FirstLoadFadeIn> createState() => _FirstLoadFadeInState();
-}
-
-class _FirstLoadFadeInState extends State<FirstLoadFadeIn> {
-  late final bool _animate = widget.reveal.animate;
-
-  @override
-  Widget build(BuildContext context) => _animate
-      ? TikumStaggeredFadeIn(index: widget.index, rise: 0, child: widget.child)
-      : widget.child;
-}
-
 /// Row status from the session's state and the sample clock.
 TikumListStatus listStatusOf(Session s) {
   if (s.isCancelled) return TikumListStatus.cancelled;
@@ -288,14 +229,13 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
         final pastChildren = <Widget>[
           if (showPast) ...[
             const Padding(
-              padding: EdgeInsets.only(bottom: 14),
+              padding: EdgeInsets.only(top: TikumSpace.xl),
               child: TikumDivider(),
             ),
             for (var i = past.length - 1; i >= 0; i--)
-              Padding(
+              _GroupView(
+                past[i],
                 key: i == past.length - 1 ? _recentPastKey : null,
-                padding: const EdgeInsets.only(bottom: 22),
-                child: _GroupView(past[i]),
               ),
           ],
         ];
@@ -304,27 +244,24 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
         return TikumPullToRefresh(
           onRefresh: () => ref.refresh(mySessionsProvider.future),
           child: CustomScrollView(
+            key: const PageStorageKey('my-sessions'),
             controller: _controller,
             center: _centerKey,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: TikumInsets.horizontal,
                 sliver: SliverList.list(children: pastChildren),
               ),
               SliverPadding(
                 key: _centerKey,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: TikumInsets.pageAboveBar.copyWith(top: 0),
                 sliver: SliverList.builder(
                   itemCount: upcoming.length,
                   itemBuilder: (context, index) => FirstLoadFadeIn.wrap(
                     index,
                     reveal: _reveal,
-                    child: _GroupView(
-                      upcoming[index],
-                      gap: index > 0,
-                      printing: printing,
-                    ),
+                    child: _GroupView(upcoming[index], printing: printing),
                   ),
                 ),
               ),
@@ -354,8 +291,7 @@ class _DayGroup {
 }
 
 class _GroupView extends StatelessWidget {
-  const _GroupView(this.group, {this.gap = false, this.printing});
-  final bool gap;
+  const _GroupView(this.group, {super.key, this.printing});
   final String? printing;
 
   final _DayGroup group;
@@ -364,27 +300,24 @@ class _GroupView extends StatelessWidget {
   Widget build(BuildContext context) {
     final single = group.sessions.length == 1;
     Widget row(Session s) {
-      final item = Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: SessionRow(s, heroTag: sessionHeroTag('sessions', s.id)),
-      );
+      final item = SessionRow(s, heroTag: sessionHeroTag('sessions', s.id));
       return !single && s.id == printing
           ? _PrintTicket(key: ValueKey(s.id), id: s.id, child: item)
           : item;
     }
 
-    final day = Padding(
-      padding: EdgeInsets.only(top: gap ? 22 : 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TikumDateHeader(
-            title: relativeDayTitle(group.sample),
-            date: relativeDaySubtitle(group.sample),
-          ),
-          for (final s in group.sessions) row(s),
+    final day = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TikumDateHeader(
+          title: relativeDayTitle(group.sample),
+          date: relativeDaySubtitle(group.sample),
+        ),
+        for (final (i, s) in group.sessions.indexed) ...[
+          if (i > 0) const SizedBox(height: TikumSpace.sm),
+          row(s),
         ],
-      ),
+      ],
     );
     return single && group.sessions.first.id == printing
         ? _PrintTicket(key: ValueKey(printing), id: printing!, child: day)
@@ -454,9 +387,10 @@ class SessionRow extends StatelessWidget {
       title: s.name,
       isHost: s.isHost,
       category: standalone ? null : s.categoryLabel,
-      locationLine: standalone
-          ? '${s.placeName} · ${distanceAreaLabel(s)}'
-          : '${s.placeName} · ${s.area.district}',
+      locationLine: sessionPlaceLabel(s, withCategory: !standalone),
+      distance: standalone && s.distanceKm != null
+          ? distanceLabel(s.distanceKm!)
+          : null,
       filled: s.takenCount,
       max: s.maxParticipants,
       reservedLabel: s.reservedSlots > 0 ? '${s.reservedSlots} reserved' : null,

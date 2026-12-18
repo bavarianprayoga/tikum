@@ -78,10 +78,10 @@ class _ProfileBody extends ConsumerWidget {
         ref.watch(userProfileProvider(me.id)).value?.hostingSoon ?? const [];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: TikumInsets.page,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 24,
+        spacing: TikumSpace.xl,
         children: [
           TikumProfilePass(
             initials: me.initials,
@@ -114,7 +114,7 @@ class _ProfileBody extends ConsumerWidget {
           if (me.interests.isNotEmpty)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 10,
+              spacing: TikumSpace.sm,
               children: [
                 Semantics(
                   header: true,
@@ -140,7 +140,7 @@ class _ProfileBody extends ConsumerWidget {
           if (hosting.isNotEmpty)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
+              spacing: TikumSpace.sm,
               children: [
                 Semantics(
                   header: true,
@@ -152,7 +152,7 @@ class _ProfileBody extends ConsumerWidget {
           if (kDebugMode)
             Wrap(
               spacing: 12,
-              runSpacing: 12,
+              runSpacing: TikumSpace.sm,
               alignment: WrapAlignment.center,
               children: [
                 TikumButton(

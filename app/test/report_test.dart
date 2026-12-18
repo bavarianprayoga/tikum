@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/users/report_sheet.dart';
 import 'package:tikum/main.dart';
@@ -71,6 +76,44 @@ Future<_RecordingTransport> _openReport(
 }
 
 void main() {
+  testWidgets('report actions fit at 360 dp and stay above the keyboard', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final bytes = File('assets/fonts/PlusJakartaSans-Medium.ttf')
+          .readAsBytes()
+          .then((b) => b.buffer.asByteData());
+      await (FontLoader('Plus Jakarta Sans')..addFont(bytes)).load();
+    });
+    await _openReport(tester);
+    tester.view.physicalSize = const Size(1080, 1920);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 780);
+    await tester.pumpAndSettle();
+
+    final bar = find.byType(TikumActionBar);
+    final cancel = find.descendant(of: bar, matching: find.text('Cancel'));
+    final submit = find.descendant(
+      of: bar,
+      matching: find.text('Submit report'),
+    );
+    for (final label in [cancel, submit]) {
+      final text = tester.renderObject<RenderParagraph>(
+        find.descendant(of: label, matching: find.byType(RichText)),
+      );
+      expect(text.didExceedMaxLines, isFalse);
+    }
+    final position = tester.getCenter(submit);
+    expect(tester.getCenter(cancel).dy, position.dy);
+    expect(tester.getCenter(cancel).dx, lessThan(position.dx));
+    expect(tester.getBottomLeft(bar).dy, closeTo(380, 0.1));
+    await tester.drag(find.text('Report Raka').last, const Offset(0, -250));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(submit), position);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(find.byType(ReportSheet), findsNothing);
+  });
+
   // social.md § POST /reports: each label has its own code, which the
   // sample backend checks as the API does.
   for (final (label, reason) in [

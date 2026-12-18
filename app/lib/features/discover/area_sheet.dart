@@ -71,7 +71,6 @@ class _AreaSheetState extends ConsumerState<_AreaSheet> {
     final muted = TikumText.body13.copyWith(color: colors.inkMuted);
     final height = MediaQuery.sizeOf(context).height;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final safeBottom = MediaQuery.paddingOf(context).bottom;
     final query = _search.trim().toLowerCase();
     final nearby = _nearby();
     // Without a location (or a nearby result), the Home area stands in.
@@ -90,7 +89,7 @@ class _AreaSheetState extends ConsumerState<_AreaSheet> {
     final cities = byCity.keys.toList()..sort();
 
     Widget heading(String text) => Padding(
-      padding: const EdgeInsets.only(top: 16, bottom: 4),
+      padding: TikumInsets.sectionHeader,
       child: Text(text, style: muted),
     );
 
@@ -109,21 +108,12 @@ class _AreaSheetState extends ConsumerState<_AreaSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                padding: TikumInsets.horizontal.copyWith(top: TikumSpace.sm),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 8,
+                  spacing: TikumSpace.sm,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: colors.border,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
+                    const TikumSheetHandle(),
                     Semantics(
                       header: true,
                       child: const Text('Area', style: TikumText.title18Bold),
@@ -137,7 +127,10 @@ class _AreaSheetState extends ConsumerState<_AreaSheet> {
               ),
               Expanded(
                 child: ListView(
-                  padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + safeBottom),
+                  padding: TikumInsets.page.copyWith(
+                    top: 0,
+                    bottom: TikumInsets.bottomGutter(context),
+                  ),
                   children: [
                     if (near.isNotEmpty) ...[
                       heading(nearby != null ? 'Near you' : 'Your home area'),
@@ -156,7 +149,7 @@ class _AreaSheetState extends ConsumerState<_AreaSheet> {
                     ],
                     if (query.isEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(top: 12),
+                        padding: const EdgeInsets.only(top: TikumSpace.lg),
                         child: TikumRadioRow(
                           label: 'Any area',
                           selected: widget.selected == null,
@@ -174,7 +167,7 @@ class _AreaSheetState extends ConsumerState<_AreaSheet> {
                     ],
                     if (cities.isEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(top: 24),
+                        padding: const EdgeInsets.only(top: TikumSpace.xl),
                         child: Text(
                           'No kecamatan matches "${_search.trim()}".',
                           style: muted,

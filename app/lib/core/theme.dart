@@ -1,5 +1,70 @@
+import 'dart:math' show max;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Spacing between elements, in logical pixels.
+abstract final class TikumSpace {
+  /// A label and its supporting text.
+  static const xs = 4.0;
+
+  /// Closely related content within a group.
+  static const sm = 8.0;
+
+  /// Horizontal spacing between cards.
+  static const md = 12.0;
+
+  /// Groups of controls or fields in a form.
+  static const lg = 16.0;
+
+  /// Sections on a page.
+  static const xl = 24.0;
+
+  /// Major groups of content.
+  static const xxl = 32.0;
+
+  /// An empty state and the header above it.
+  static const xxxl = 48.0;
+
+  /// The side margin shared by pages, sheets and bars.
+  static const page = lg;
+}
+
+/// Shared padding for page bodies and bottom controls.
+abstract final class TikumInsets {
+  /// Space around a section heading, including its optional subtitle.
+  static const sectionHeader = EdgeInsets.only(
+    top: TikumSpace.xl,
+    bottom: TikumSpace.sm,
+  );
+
+  /// A scrolling page body.
+  static const page = EdgeInsets.fromLTRB(
+    TikumSpace.page,
+    TikumSpace.sm,
+    TikumSpace.page,
+    TikumSpace.xl,
+  );
+
+  /// A scrolling body above a bar that supplies its own bottom gutter.
+  static const pageAboveBar = EdgeInsets.fromLTRB(
+    TikumSpace.page,
+    TikumSpace.sm,
+    TikumSpace.page,
+    TikumSpace.lg,
+  );
+
+  /// Page margins without vertical padding.
+  static const horizontal = EdgeInsets.symmetric(horizontal: TikumSpace.page);
+
+  /// Space below the last control, including the system navigation area.
+  static double bottomGutter(BuildContext context) =>
+      bottomGutterFor(MediaQuery.paddingOf(context).bottom);
+
+  /// For controls that read the unmodified view inset during keyboard motion.
+  static double bottomGutterFor(double inset) =>
+      max(inset + TikumSpace.lg, TikumSpace.xl);
+}
 
 /// The colours that change between dark and light mode: the neutrals and
 /// the accent. Read them with [TikumPaletteOf.colors] (`context.colors.ink`).

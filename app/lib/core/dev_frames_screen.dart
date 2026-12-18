@@ -430,11 +430,14 @@ class DevFramesScreen extends StatelessWidget {
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Figma frames'),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.page,
         children: [
           for (final (title, frames) in _groups) ...[
             Padding(
-              padding: const EdgeInsets.only(top: 16, bottom: 4),
+              padding: const EdgeInsets.only(
+                top: TikumSpace.lg,
+                bottom: TikumSpace.xs,
+              ),
               child: Text(title, style: TikumText.title16Bold),
             ),
             for (final frame in frames) _FrameRow(frame),

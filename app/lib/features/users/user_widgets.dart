@@ -91,7 +91,7 @@ class RowButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
+      constraints: BoxConstraints(maxWidth: tikumSlotWidth(context, maxWidth)),
       child: TikumButton(
         label: label,
         variant: variant,
@@ -149,7 +149,7 @@ class HostedSessionRow extends ConsumerWidget {
       title: s.name,
       isHost: s.isHost,
       category: s.categoryLabel,
-      locationLine: '${s.placeName} · ${s.area.district}',
+      locationLine: '${s.placeName}, ${s.area.district}',
       filled: s.takenCount,
       max: s.maxParticipants,
       reservedLabel: s.reservedSlots > 0 ? '${s.reservedSlots} reserved' : null,
@@ -174,22 +174,6 @@ Future<bool> confirmCancelFriendRequest(
       body: "$name won't be notified.",
       cancelLabel: 'Keep',
       confirmLabel: 'Cancel request',
-      onConfirm: () => Navigator.of(dialogContext).pop(true),
-    ),
-  );
-  return result == true;
-}
-
-/// "Unfriend Raka?" (Cancel / Unfriend). Returns true to unfriend.
-Future<bool> confirmUnfriend(BuildContext context, String name) async {
-  final result = await showTikumDialog<bool>(
-    context,
-    builder: (dialogContext) => TikumDialog(
-      title: 'Unfriend $name?',
-      body:
-          "You'll stop seeing each other's sessions and $name won't be "
-          'notified.',
-      confirmLabel: 'Unfriend',
       onConfirm: () => Navigator.of(dialogContext).pop(true),
     ),
   );

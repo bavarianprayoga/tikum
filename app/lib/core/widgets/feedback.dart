@@ -2,6 +2,7 @@ import 'dart:async' show Timer, unawaited;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 import 'buttons.dart';
 import 'icon.dart';
@@ -82,7 +83,7 @@ class TikumDialog extends StatelessWidget {
                     children: [
                       Text(title, style: TikumText.title18Bold),
                       if (body != null) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: TikumSpace.sm),
                         Text(
                           body!,
                           style: TikumText.body14.copyWith(
@@ -91,44 +92,13 @@ class TikumDialog extends StatelessWidget {
                         ),
                       ],
                       if (child != null) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: TikumSpace.sm),
                         child!,
                       ],
-                      const SizedBox(height: 12),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: holdLabel == null ? 1 : 5,
-                            child: TikumButton(
-                              label: cancelLabel,
-                              variant: TikumButtonVariant.secondary,
-                              onPressed:
-                                  onCancel ?? () => Navigator.of(context).pop(),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: holdLabel == null ? 1 : 7,
-                            child: switch (holdLabel) {
-                              final label? => TikumHoldButton(
-                                label: label,
-                                semanticLabel: confirmLabel,
-                                hint: 'Keep holding',
-                                onConfirmed: onConfirm ?? () {},
-                              ),
-                              null => TikumButton(
-                                label: confirmLabel,
-                                variant: confirmVariant,
-                                onPressed: onConfirm,
-                                busy: confirmBusy,
-                              ),
-                            },
-                          ),
-                        ],
-                      ),
+                      const SizedBox(height: TikumSpace.lg),
+                      LayoutBuilder(builder: _buttons),
                       if (tertiaryLabel != null) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: TikumSpace.sm),
                         Center(
                           child: TikumTextButton(
                             label: tertiaryLabel!,
@@ -146,6 +116,55 @@ class TikumDialog extends StatelessWidget {
       ),
     );
   }
+
+  /// Cancel and confirm side by side (cancel left) while each label fits
+  /// its button on one line; with text too large for that, one above the
+  /// other at full width, confirm on top (architecture.md § Buttons).
+  Widget _buttons(BuildContext context, BoxConstraints box) {
+    const gap = 12.0;
+    final cancelShare = holdLabel == null ? 1 / 2 : 5 / 12;
+    final cancelWidth = (box.maxWidth - gap) * cancelShare;
+    final confirmWidth = box.maxWidth - gap - cancelWidth;
+    final sideBySide =
+        TikumButton.labelFits(context, cancelLabel, cancelWidth) &&
+        TikumButton.labelFits(context, holdLabel ?? confirmLabel, confirmWidth);
+
+    final cancel = TikumButton(
+      label: cancelLabel,
+      variant: TikumButtonVariant.secondary,
+      onPressed: onCancel ?? () => Navigator.of(context).pop(),
+    );
+    final confirm = switch (holdLabel) {
+      final label? => TikumHoldButton(
+        label: label,
+        semanticLabel: confirmLabel,
+        hint: 'Keep holding',
+        onConfirmed: onConfirm ?? () {},
+      ),
+      null => TikumButton(
+        label: confirmLabel,
+        variant: confirmVariant,
+        onPressed: onConfirm,
+        busy: confirmBusy,
+      ),
+    };
+    if (!sideBySide) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: gap,
+        children: [confirm, cancel],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: holdLabel == null ? 1 : 5, child: cancel),
+        const SizedBox(width: gap),
+        Expanded(flex: holdLabel == null ? 1 : 7, child: confirm),
+      ],
+    );
+  }
 }
 
 /// showDialog with barrierColor TikumColors.scrim. onCancel default = Navigator.pop.
@@ -157,6 +176,23 @@ Future<T?> showTikumDialog<T>(
     context: context,
     barrierColor: TikumColors.scrim,
     builder: builder,
+  );
+}
+
+/// The fixed grabber above a sheet's scrolling content.
+class TikumSheetHandle extends StatelessWidget {
+  const TikumSheetHandle({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: 36,
+      height: TikumSpace.xs,
+      decoration: BoxDecoration(
+        color: context.colors.borderStrong,
+        borderRadius: BorderRadius.circular(2),
+      ),
+    ),
   );
 }
 
@@ -177,8 +213,6 @@ class TikumSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).padding.bottom;
-
     return Material(
       color: context.colors.surface,
       shape: const RoundedRectangleBorder(
@@ -186,26 +220,19 @@ class TikumSheet extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 10, 16, 28 + bottomInset),
+        padding: TikumInsets.page.copyWith(
+          bottom: TikumInsets.bottomGutter(context),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.colors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
+            const TikumSheetHandle(),
             if (title != null) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: TikumSpace.sm),
               Text(title!, style: TikumText.title18Bold),
               if (subtitle != null) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: TikumSpace.xs),
                 Text(
                   subtitle!,
                   style: TikumText.body13.copyWith(
@@ -214,9 +241,12 @@ class TikumSheet extends StatelessWidget {
                 ),
               ],
             ],
-            for (final item in children) ...[const SizedBox(height: 4), item],
+            for (final item in children) ...[
+              const SizedBox(height: TikumSpace.sm),
+              item,
+            ],
             if (showCancel) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: TikumSpace.sm),
               TikumButton(
                 label: 'Cancel',
                 variant: TikumButtonVariant.secondary,
@@ -239,6 +269,13 @@ Future<T?> showTikumSheet<T>(
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
+    isDismissible: true,
+    enableDrag: true,
+    showDragHandle: false, // Each body draws its own TikumSheetHandle.
+    // Keep a tappable strip of scrim even for a tall form.
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * .9,
+    ),
     backgroundColor: Colors.transparent,
     elevation: 0,
     barrierColor: TikumColors.scrim,
@@ -304,6 +341,7 @@ Future<SnackBarClosedReason> showTikumToast(
   String message, {
   String? actionLabel,
   VoidCallback? onAction,
+  VoidCallback? onVisible,
 }) {
   final messenger = ScaffoldMessenger.of(context);
   final colors = context.colors;
@@ -313,6 +351,7 @@ Future<SnackBarClosedReason> showTikumToast(
         SnackBar(
           // A SnackBar with an action stays until tapped by default.
           persist: false,
+          onVisible: onVisible,
           // SnackBar content does not inherit the page text colour.
           content: Text(
             message,
@@ -396,11 +435,7 @@ class _TikumBanner extends StatefulWidget {
 class _TikumBannerState extends State<_TikumBanner>
     with SingleTickerProviderStateMixin {
   // Exit faster than enter; ease-out in, ease-in out.
-  late final _motion = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 320),
-    reverseDuration: const Duration(milliseconds: 180),
-  )..forward();
+  late final _motion = AnimationController(vsync: this);
   late final _curve = CurvedAnimation(
     parent: _motion,
     curve: Curves.easeOutQuart,
@@ -416,7 +451,12 @@ class _TikumBannerState extends State<_TikumBanner>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _timer ??= Timer(
+    _motion
+      ..duration = TikumMotion.of(context, TikumMotion.long)
+      ..reverseDuration = TikumMotion.exitOf(context, TikumMotion.long);
+    if (_timer != null) return;
+    _motion.forward();
+    _timer = Timer(
       MediaQuery.accessibleNavigationOf(context)
           ? const Duration(seconds: 10)
           : const Duration(seconds: 4),
@@ -523,9 +563,9 @@ class _TikumBannerState extends State<_TikumBanner>
     );
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Positioned(
-      top: MediaQuery.paddingOf(context).top + 8,
-      left: 12,
-      right: 12,
+      top: MediaQuery.paddingOf(context).top + TikumSpace.sm,
+      left: TikumSpace.page,
+      right: TikumSpace.page,
       child: Semantics(
         container: true,
         liveRegion: true,
@@ -598,21 +638,26 @@ class TikumEmptyState extends StatelessWidget {
     return SizedBox(
       width: double.infinity,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 48, 24, 32),
+        padding: const EdgeInsets.fromLTRB(
+          TikumSpace.page,
+          TikumSpace.xxxl,
+          TikumSpace.page,
+          TikumSpace.xxl,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             if (illustration == null) ...[
               TikumIcon(icon),
-              const SizedBox(height: 8),
+              const SizedBox(height: TikumSpace.sm),
             ] else ...[
               TikumIllustrationView(illustration),
-              const SizedBox(height: 16),
+              const SizedBox(height: TikumSpace.lg),
             ],
             Text(title, textAlign: TextAlign.center, style: TikumText.title16),
             if (body != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: TikumSpace.sm),
               Text(
                 body!,
                 textAlign: TextAlign.center,
@@ -621,7 +666,10 @@ class TikumEmptyState extends StatelessWidget {
                 ),
               ),
             ],
-            if (action != null) ...[const SizedBox(height: 16), action!],
+            if (action != null) ...[
+              const SizedBox(height: TikumSpace.lg),
+              action!,
+            ],
           ],
         ),
       ),
@@ -641,12 +689,13 @@ class TikumNotice extends StatelessWidget {
     this.primaryLabel,
     this.onPrimary,
     this.secondaryLabel,
+    this.secondaryTone = TikumTone.neutral,
     this.onSecondary,
   });
 
   final String title;
   final String? body, linkLabel, primaryLabel, secondaryLabel;
-  final TikumTone tone;
+  final TikumTone tone, secondaryTone;
   final TikumIcons icon;
   final VoidCallback? onLink, onPrimary, onSecondary;
 
@@ -679,7 +728,7 @@ class TikumNotice extends StatelessWidget {
                   children: [
                     Text(title, style: TikumText.body14Medium),
                     if (body != null) ...[
-                      const SizedBox(height: 3),
+                      const SizedBox(height: TikumSpace.xs),
                       Text(
                         body!,
                         style: TikumText.body12.copyWith(
@@ -688,7 +737,7 @@ class TikumNotice extends StatelessWidget {
                       ),
                     ],
                     if (linkLabel != null) ...[
-                      const SizedBox(height: 3),
+                      const SizedBox(height: TikumSpace.sm),
                       Semantics(
                         button: true,
                         child: InkWell(
@@ -713,14 +762,16 @@ class TikumNotice extends StatelessWidget {
             ],
           ),
           if (hasActions) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: TikumSpace.sm),
             Row(
               children: [
                 if (secondaryLabel != null)
                   Expanded(
                     child: TikumButton(
                       label: secondaryLabel!,
-                      variant: TikumButtonVariant.secondary,
+                      variant: secondaryTone == TikumTone.alert
+                          ? TikumButtonVariant.secondaryDestructive
+                          : TikumButtonVariant.secondary,
                       size: TikumButtonSize.small,
                       onPressed: onSecondary,
                     ),
@@ -765,7 +816,7 @@ class TikumCallout extends StatelessWidget {
         children: [
           Text(title, style: TikumText.body15SemiBold),
           if (body != null) ...[
-            const SizedBox(height: 3),
+            const SizedBox(height: TikumSpace.xs),
             Text(
               body!,
               style: TikumText.body12.copyWith(color: context.colors.inkMuted),
@@ -778,14 +829,22 @@ class TikumCallout extends StatelessWidget {
 }
 
 /// Bottom action bar (Surface, 1px Border top edge, bottom safe-area aware).
-/// Secondary is optional.
+/// The left slot can hold a secondary action or a summary such as recipients.
+///
+/// The primary button is the same button however the bar changes, so a new
+/// label morphs it in place ([TikumButton]). A left slot that arrives grows
+/// in from the left while the primary makes room; one that goes, goes at
+/// once.
 class TikumActionBar extends StatelessWidget {
   const TikumActionBar({
     super.key,
     required this.primaryLabel,
     required this.onPrimary,
+    this.onInvalidPrimary,
     this.primaryVariant = TikumButtonVariant.primary,
+    this.leading,
     this.secondaryLabel,
+    this.secondaryTone = TikumTone.neutral,
     this.secondarySemanticLabel,
     this.secondaryFlex = 1,
     this.primaryFlex = 1,
@@ -793,15 +852,22 @@ class TikumActionBar extends StatelessWidget {
     this.primaryBusy = false,
     this.secondaryBusy = false,
     this.primaryDone = false,
+    this.primaryDoneLabel,
     this.primaryProgress,
     this.primaryProgressLabel,
-  });
+  }) : assert(leading == null || secondaryLabel == null);
 
   final String primaryLabel;
+  final Widget? leading;
   final String? secondaryLabel;
+  final TikumTone secondaryTone;
   final String? secondarySemanticLabel;
   final int secondaryFlex, primaryFlex;
   final VoidCallback? onPrimary, onSecondary;
+
+  /// Reveals validation hints on a tap while the form is invalid. The
+  /// button stays disabled and exposes no submit action to accessibility.
+  final VoidCallback? onInvalidPrimary;
   final TikumButtonVariant primaryVariant;
 
   /// Shows that button's action running ([TikumButton.busy]).
@@ -809,6 +875,7 @@ class TikumActionBar extends StatelessWidget {
 
   /// The primary action worked ([TikumButton.done]).
   final bool primaryDone;
+  final String? primaryDoneLabel;
 
   /// How far the primary action's upload is ([TikumButton.progress]).
   final double? primaryProgress;
@@ -816,46 +883,106 @@ class TikumActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final inset = MediaQuery.of(context).padding.bottom;
-    final bottom = inset + 12 > 28 ? inset + 12 : 28.0;
-
+    final side =
+        leading ??
+        (secondaryLabel == null
+            ? null
+            : TikumButton(
+                semanticLabel: secondarySemanticLabel,
+                label: secondaryLabel!,
+                variant: secondaryTone == TikumTone.alert
+                    ? TikumButtonVariant.secondaryDestructive
+                    : TikumButtonVariant.secondary,
+                onPressed: onSecondary,
+                busy: secondaryBusy,
+              ));
+    final button = TikumButton(
+      label: primaryLabel,
+      variant: primaryVariant,
+      onPressed: onPrimary,
+      busy: primaryBusy,
+      done: primaryDone,
+      doneLabel: primaryDoneLabel,
+      progress: primaryProgress,
+      progressLabel: primaryProgressLabel,
+    );
+    final primary = onInvalidPrimary == null
+        ? button
+        : GestureDetector(
+            excludeFromSemantics: true,
+            behavior: HitTestBehavior.opaque,
+            onTap:
+                onPrimary == null &&
+                    !primaryBusy &&
+                    !primaryDone &&
+                    primaryProgress == null
+                ? onInvalidPrimary
+                : null,
+            child: button,
+          );
+    final _Split split = (
+      side: side == null ? 0 : 1,
+      share: side == null ? 0 : secondaryFlex / (secondaryFlex + primaryFlex),
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.colors.surface,
         border: Border(top: BorderSide(color: context.colors.border)),
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, bottom),
-        child: Row(
-          children: [
-            if (secondaryLabel != null) ...[
-              Expanded(
-                flex: secondaryFlex,
-                child: TikumButton(
-                  semanticLabel: secondarySemanticLabel,
-                  label: secondaryLabel!,
-                  variant: TikumButtonVariant.secondary,
-                  onPressed: onSecondary,
-                  busy: secondaryBusy,
-                ),
-              ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              flex: primaryFlex,
-              child: TikumButton(
-                label: primaryLabel,
-                variant: primaryVariant,
-                onPressed: onPrimary,
-                busy: primaryBusy,
-                done: primaryDone,
-                progress: primaryProgress,
-                progressLabel: primaryProgressLabel,
-              ),
-            ),
-          ],
+        padding: TikumInsets.horizontal.copyWith(
+          top: TikumSpace.md,
+          bottom: TikumInsets.bottomGutter(context),
+        ),
+        child: TweenAnimationBuilder<_Split>(
+          tween: _SplitTween(end: split),
+          duration: side == null
+              ? Duration.zero
+              : TikumMotion.of(context, TikumMotion.medium),
+          curve: TikumMotion.standard,
+          builder: (context, shown, _) => LayoutBuilder(
+            builder: (context, box) {
+              const gap = TikumSpace.md;
+              // The left slot's width once it has settled.
+              final settled = (box.maxWidth - gap) * shown.share;
+              return Row(
+                children: [
+                  if (side != null) ...[
+                    ClipRect(
+                      key: const ValueKey('secondary'),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        widthFactor: shown.side,
+                        heightFactor: 1,
+                        child: SizedBox(
+                          width: settled,
+                          child: Opacity(opacity: shown.side, child: side),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: gap * shown.side),
+                  ],
+                  Expanded(key: const ValueKey('primary'), child: primary),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
+}
+
+/// How much of [TikumActionBar]'s left slot shows (0 to 1), and its share of
+/// the width once it has.
+typedef _Split = ({double side, double share});
+
+class _SplitTween extends Tween<_Split> {
+  _SplitTween({required super.end});
+
+  @override
+  _Split lerp(double t) => (
+    side: begin!.side + (end!.side - begin!.side) * t,
+    share: begin!.share + (end!.share - begin!.share) * t,
+  );
 }

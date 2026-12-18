@@ -194,21 +194,21 @@ void main() {
       expect(find.text('You and Nadia are now friends'), findsOneWidget);
     });
 
-    testWidgets('decline shows Declined', (tester) async {
-      final transport = await _pump(tester, '/friends');
-      transport.writeDelay = const Duration(milliseconds: 300);
-
+    testWidgets('decline folds without holding for an answer', (tester) async {
+      await _pump(tester, '/friends');
+      final full = _foldHeight(tester, _nadia);
       await tester.tap(_inNadia(find.text('Decline')));
       await tester.pump();
-      expect(_inNadia(find.byType(CircularProgressIndicator)), findsOneWidget);
-
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump();
-      expect(_inNadia(find.text('Declined')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(_foldHeight(tester, _nadia), lessThan(full));
 
       await tester.pumpAndSettle();
       expect(_nadia, findsNothing);
       expect(find.text('Friend request declined'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(_nadia, findsOneWidget);
     });
 
     testWidgets('failure keeps the row and shows the existing error toast', (

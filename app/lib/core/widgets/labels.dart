@@ -222,6 +222,9 @@ class TikumAvatar extends StatelessWidget {
       child: Text(
         initials,
         maxLines: 1,
+        // The circle keeps its size, so the initials grow only as far as
+        // Extra large (1.3x), which still fits it.
+        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
         style: TikumText.body13SemiBold.copyWith(
           fontSize: _fontSize,
           color: textColor,
@@ -246,6 +249,7 @@ class TikumDivider extends StatelessWidget {
   }
 }
 
+/// Section heading with its surrounding page spacing.
 class TikumSectionHeader extends StatelessWidget {
   const TikumSectionHeader(this.title, {super.key, this.subtitle});
 
@@ -254,23 +258,29 @@ class TikumSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: TikumText.title18),
-        if (subtitle != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            subtitle!,
-            style: TikumText.body12.copyWith(color: context.colors.inkMuted),
-          ),
+    return Padding(
+      padding: TikumInsets.sectionHeader,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: TikumText.title18),
+          if (subtitle != null) ...[
+            const SizedBox(height: TikumSpace.xs),
+            Text(
+              subtitle!,
+              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
 
+/// Compact section heading with an optional count and the same page spacing.
+/// The numbers in the count and the subtitle ("3 spots left") roll when
+/// they change ([TikumCountTicker]).
 class TikumSectionTitle extends StatelessWidget {
   const TikumSectionTitle(this.title, {super.key, this.count, this.subtitle});
 
@@ -279,32 +289,35 @@ class TikumSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text(title, style: TikumText.title16Bold)),
-            if (count != null) ...[
-              const SizedBox(width: 8),
-              Text(
-                count!,
-                style: TikumText.mono12.copyWith(
-                  color: context.colors.inkMuted,
+    return Padding(
+      padding: TikumInsets.sectionHeader,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(title, style: TikumText.title16Bold)),
+              if (count != null) ...[
+                const SizedBox(width: 8),
+                TikumCountTicker(
+                  count!,
+                  style: TikumText.mono12.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            subtitle!,
-            style: TikumText.body12.copyWith(color: context.colors.inkMuted),
           ),
+          if (subtitle != null) ...[
+            const SizedBox(height: TikumSpace.xs),
+            TikumCountTicker(
+              subtitle!,
+              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

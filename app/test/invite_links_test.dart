@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/copy_feedback.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/router.dart';
+import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/auth/onboarding_screen.dart';
@@ -149,6 +150,35 @@ void main() {
     await tester.tap(find.text('Cancel session'));
     await tester.pumpAndSettle();
     expect(find.text('Cancel Coffee Cupping?'), findsOneWidget);
+  });
+
+  testWidgets('Invite friends keeps Copy link and Copied in the bottom bar', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    String? copied;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await pumpTikumApp(tester);
+    _router(tester).go('/session/s19/invite');
+    await tester.pumpAndSettle();
+    final copy = find.widgetWithText(TikumActionBar, 'Copy link');
+    expect(copy, findsOneWidget);
+    await tester.tap(find.text('Copy link'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(copied, contains('/s/s19'));
+    expect(find.widgetWithText(TikumActionBar, 'Copied'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(copy, findsOneWidget);
   });
 
   group('"Link copied" shows only below Android 13', () {

@@ -174,6 +174,8 @@ void main() {
       live.onTyping!('u-bima', true);
       await tester.pumpAndSettle();
       expect(find.text('Bima is typing…'), findsOneWidget);
+      expect(find.text('Board Game Night'), findsOneWidget);
+      expect(find.text('Fri 14 Nov, 19:00'), findsOneWidget);
 
       // Names follow the member list: Raka joined before Bima.
       live.onTyping!('u-raka', true);
@@ -511,6 +513,31 @@ void main() {
       // The message stays, not sent, for Send again.
       expect(find.bySemanticsLabel(RegExp('Not sent')), findsWidgets);
     });
+  });
+
+  testWidgets('a queued refusal cannot cover a different route with Unblock', (
+    tester,
+  ) async {
+    final api = fileBackedApi();
+    await _pumpChat(tester, 'c-dm-tika', api: api);
+    await api.post('/blocks', body: {'user_id': 'u-tika'});
+    final context = tester.element(find.byType(ChatScreen));
+    final container = ProviderScope.containerOf(context);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Other screen')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    container.read(chatOutboxProvider('c-dm-tika').notifier).send('Hello');
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(chatOutboxProvider('c-dm-tika')).single.errorCode,
+      'MESSAGE_NOT_ALLOWED',
+    );
+    expect(find.text('Other screen'), findsOneWidget);
+    expect(find.text('Unblock Tika to send a message?'), findsNothing);
   });
 
   testWidgets('two refused messages open one Unblock prompt', (tester) async {

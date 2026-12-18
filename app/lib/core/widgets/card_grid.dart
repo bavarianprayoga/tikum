@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
+
 /// [children] in as many equal columns as fit at [minColumnWidth]: one on a
 /// phone, two or more on a tablet, an unfolded foldable or in landscape.
 /// The columns follow the available width, so folding, unfolding or
@@ -11,7 +13,7 @@ class TikumCardGrid extends StatelessWidget {
     super.key,
     required this.children,
     this.minColumnWidth = cardWidth,
-    this.spacing = 12,
+    this.spacing = TikumSpace.md,
     this.fillRow = false,
   });
 
@@ -49,7 +51,7 @@ class TikumCardGrid extends StatelessWidget {
         final columnWidth = (width - spacing * (columns - 1)) / columns;
         return Wrap(
           spacing: spacing,
-          runSpacing: spacing,
+          runSpacing: TikumSpace.sm,
           children: [
             for (final child in children)
               SizedBox(width: columnWidth, child: child),
@@ -64,8 +66,7 @@ class TikumCardGrid extends StatelessWidget {
 /// page inside its margins, so every carousel cuts off at the same place on
 /// every phone: two category stubs are as wide as one session card.
 abstract final class TikumCarousel {
-  static const double sectionSpacing = 24;
-  static const double spacing = 12;
+  static const double spacing = TikumSpace.md;
 
   static double cardWidth(double pageWidth) =>
       (pageWidth * 0.615).roundToDouble().clamp(208, 260);

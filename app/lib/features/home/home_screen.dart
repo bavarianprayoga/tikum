@@ -14,6 +14,7 @@ import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/image.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
 import '../discover/browse_session_card.dart';
@@ -89,7 +90,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           if (categories != null && categories.isNotEmpty)
             _CategoryStubs(categories),
-          if (!hasInterests) const _InterestsBanner(),
+          if (!hasInterests)
+            const Padding(
+              padding: EdgeInsets.only(top: TikumSpace.xl),
+              child: _InterestsBanner(),
+            ),
           for (final section in sections)
             if (section.sessions.isNotEmpty)
               _HomeSectionView(
@@ -106,12 +111,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ref.refresh(homeFeedProvider.future),
             ref.refresh(yourTicketsProvider.future),
           ]),
-          child: ListView.separated(
+          child: ListView.builder(
+            key: const PageStorageKey('home-feed'),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: TikumInsets.pageAboveBar.copyWith(top: 0),
             itemCount: children.length,
-            separatorBuilder: (context, index) =>
-                const SizedBox(height: TikumCarousel.sectionSpacing),
             itemBuilder: (context, index) => FirstLoadFadeIn.wrap(
               index,
               reveal: _reveal,
@@ -143,14 +147,14 @@ class _HappeningNow extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const TikumSectionHeader('Happening now'),
-        const SizedBox(height: 12),
         TikumHeroTicket(
           categoryName: s.categoryLabel,
           categoryColor: TikumColors.category(s.category.slug),
           whenLabel: 'Ongoing · to ${timeLabel(s.endTime)}',
           title: s.name,
           imagePath: s.coverImage,
-          locationLine: '${s.placeName} · ${distanceAreaLabel(s)}',
+          locationLine: sessionPlaceLabel(s),
+          distance: s.distanceKm == null ? null : distanceLabel(s.distanceKm!),
           feeLabel: feeLine(s),
           filled: s.takenCount,
           max: s.maxParticipants,
@@ -175,7 +179,6 @@ class _YourTickets extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
       children: [
         const TikumSectionHeader('Your tickets'),
         if (sessions.isEmpty)
@@ -281,13 +284,13 @@ class _CategoryStubs extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
       children: [
         const TikumSectionHeader('Browse by category'),
         LayoutBuilder(
           builder: (context, constraints) {
             final width = TikumCarousel.stubWidth(constraints.maxWidth);
             return SingleChildScrollView(
+              key: const PageStorageKey('home-categories'),
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               child: Row(
@@ -390,14 +393,14 @@ class _InterestsBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(TikumSpace.lg),
       decoration: BoxDecoration(
         color: context.colors.accent,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10,
+        spacing: TikumSpace.sm,
         children: [
           Text(
             'Get sessions picked for you',
@@ -430,7 +433,6 @@ class _FindFriends extends StatelessWidget {
     final colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
       children: [
         const TikumSectionHeader("Friends' sessions"),
         Material(
@@ -499,7 +501,6 @@ class _HomeSectionView extends StatelessWidget {
             nearDevice: nearDevice,
           ),
         ),
-        const SizedBox(height: 12),
         if (section.key == _rowsSection)
           TikumCardGrid(
             minColumnWidth: TikumCardGrid.rowWidth,
@@ -516,6 +517,7 @@ class _HomeSectionView extends StatelessWidget {
         else
           LayoutBuilder(
             builder: (context, constraints) => SingleChildScrollView(
+              key: PageStorageKey('home-${section.key}'),
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               child: Row(

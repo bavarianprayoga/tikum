@@ -306,7 +306,10 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
               child: SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 44),
+                  padding: TikumInsets.page.copyWith(
+                    top: TikumSpace.lg,
+                    bottom: TikumSpace.xxxl,
+                  ),
                   child: Text(m.text, style: TikumText.body14),
                 ),
               ),
@@ -521,7 +524,7 @@ class _VideoPageState extends State<_VideoPage> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: TikumInsets.horizontal.copyWith(top: TikumSpace.md),
               child: VideoProgressIndicator(
                 player,
                 allowScrubbing: true,

@@ -49,7 +49,7 @@ class _TikumPasswordFieldState extends State<TikumPasswordField> {
             ),
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: TikumSpace.xs),
         Stack(
           children: [
             TikumTextField(

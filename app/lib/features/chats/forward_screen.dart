@@ -6,7 +6,6 @@ import '../../core/models/models.dart' show BlockedUser, ChatLocation, ChatRoom;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
-import '../../core/widgets/buttons.dart';
 import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
@@ -145,38 +144,18 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
       for (final id in _picked)
         ?rooms.where((c) => c.id == id).firstOrNull?.title,
     ];
-    final inset = MediaQuery.of(context).padding.bottom;
-    final bottom = inset + 12 > 28 ? inset + 12 : 28.0;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(top: BorderSide(color: colors.border)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, bottom),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                names.isEmpty
-                    ? 'Pick up to $maxForwardChats chats'
-                    : names.join(', '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TikumText.body13.copyWith(
-                  color: names.isEmpty ? colors.inkMuted : colors.ink,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            TikumButton(
-              label: 'Send',
-              expand: false,
-              onPressed: _picked.isEmpty ? null : _send,
-            ),
-          ],
+    return TikumActionBar(
+      leading: Text(
+        names.isEmpty ? 'Pick up to $maxForwardChats chats' : names.join(', '),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TikumText.body13.copyWith(
+          color: names.isEmpty ? colors.inkMuted : colors.ink,
         ),
       ),
+      secondaryFlex: 2,
+      primaryLabel: 'Send',
+      onPrimary: _picked.isEmpty ? null : _send,
     );
   }
 
@@ -215,7 +194,7 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
         children: [
           for (final c in shown)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: TikumSpace.sm),
               child: _row(c, meId),
             ),
         ],
@@ -228,13 +207,13 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
         leading: TikumHeaderLeading.close,
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.pageAboveBar,
         children: [
           TikumSearchField(
             hint: 'Search chats',
             onChanged: (value) => setState(() => _query = value),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: TikumSpace.sm),
           TikumHandoff(
             skeleton: const TikumRowsSkeleton(TikumRowKind.chat),
             child: list,

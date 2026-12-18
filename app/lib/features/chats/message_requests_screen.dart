@@ -113,7 +113,7 @@ class MessageRequestsScreen extends ConsumerWidget {
             for (final c in requests)
               Padding(
                 key: ValueKey('request-${c.id}'),
-                padding: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.only(bottom: TikumSpace.sm),
                 child: TikumRequestCard(
                   name: c.request?.sender.name ?? c.title,
                   initials: c.request?.sender.initials ?? initialsOf(c.title),
@@ -150,7 +150,7 @@ class MessageRequestsScreen extends ConsumerWidget {
         "Senders won't know you've read their message until you reply.",
         style: TikumText.body13.copyWith(color: context.colors.inkMuted),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: TikumSpace.lg),
       TikumHandoff(
         skeleton: const TikumRowsSkeleton(TikumRowKind.request, count: 3),
         child: requests != null
@@ -170,7 +170,7 @@ class MessageRequestsScreen extends ConsumerWidget {
         onRefresh: () => ref.refresh(chatRequestsProvider.future),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: TikumInsets.page,
           children: children,
         ),
       ),

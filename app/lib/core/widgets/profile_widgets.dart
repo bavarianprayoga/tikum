@@ -2,10 +2,12 @@ import 'dart:async' show FutureOr;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../haptics.dart';
 import '../motion.dart';
 import '../theme.dart';
 import 'buttons.dart';
 import 'icon.dart';
+import 'metadata.dart';
 import 'inputs.dart';
 import 'labels.dart';
 import 'motion_widgets.dart';
@@ -24,7 +26,8 @@ typedef TikumAnswerCallback = FutureOr<void> Function();
 
 /// Decline / Accept for a friend request. The tapped button shows a
 /// spinner while its action runs; on success the buttons turn into
-/// "Friends ✓" (accent) or "Declined ×" (outline). The list then folds the
+/// "Friends ✓" (accent, with [TikumHaptics.success]) or "Declined ×"
+/// (outline). The list then folds the
 /// row away after [confirmHold]; with [foldAfterAnswer] this widget folds
 /// itself instead (a notification card, which stays in the list).
 class TikumAnswerButtons extends StatefulWidget {
@@ -103,6 +106,7 @@ class _TikumAnswerButtonsState extends State<TikumAnswerButtons>
       _busy = null;
       if (ok) _answer = which;
     });
+    if (ok && which == _Answer.accepted) TikumHaptics.success();
     if (ok && widget.foldAfterAnswer) _hold.forward();
   }
 
@@ -113,7 +117,7 @@ class _TikumAnswerButtonsState extends State<TikumAnswerButtons>
       label: accept ? 'Accept' : 'Decline',
       variant: accept
           ? TikumButtonVariant.primary
-          : TikumButtonVariant.secondary,
+          : TikumButtonVariant.secondaryDestructive,
       size: TikumButtonSize.small,
       expand: widget.fill,
       busy: _busy == which,
@@ -121,7 +125,7 @@ class _TikumAnswerButtonsState extends State<TikumAnswerButtons>
     );
     if (widget.fill) return Expanded(child: button);
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 90),
+      constraints: BoxConstraints(maxWidth: tikumSlotWidth(context, 90)),
       child: button,
     );
   }
@@ -153,6 +157,7 @@ class _TikumAnswerButtonsState extends State<TikumAnswerButtons>
       padding: widget.padding,
       child: AnimatedSwitcher(
         duration: TikumMotion.fadeOf(context, TikumMotion.short),
+        reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
         layoutBuilder: (current, previous) =>
             Stack(alignment: alignment, children: [...previous, ?current]),
         child: content,
@@ -225,6 +230,7 @@ class _TikumAnswerSwitchState extends State<TikumAnswerSwitch> {
     final answer = _answer;
     return AnimatedSwitcher(
       duration: TikumMotion.fadeOf(context, TikumMotion.short),
+      reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.center,
         children: [
@@ -535,7 +541,7 @@ class TikumNotificationCard extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
+                spacing: TikumSpace.xs,
                 children: [
                   _TitleRow(
                     title: title,
@@ -590,7 +596,7 @@ class TikumNotificationCard extends StatelessWidget {
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
+                  spacing: TikumSpace.xs,
                   children: [
                     _TitleRow(
                       title: title,
@@ -618,7 +624,7 @@ class TikumNotificationCard extends StatelessWidget {
                     onAccept: onAccept,
                     fill: true,
                     foldAfterAnswer: true,
-                    padding: const EdgeInsets.only(top: 10),
+                    padding: const EdgeInsets.only(top: TikumSpace.sm),
                   ),
               ],
             ),
@@ -659,6 +665,7 @@ class TikumActionCard extends StatelessWidget {
     this.unread = false,
     required this.message,
     required this.locationLine,
+    this.distance,
     required this.feeLabel,
     required this.filled,
     required this.max,
@@ -681,6 +688,7 @@ class TikumActionCard extends StatelessWidget {
   final bool unread;
   final String message;
   final String locationLine;
+  final String? distance;
   final String feeLabel;
   final int filled;
   final int max;
@@ -719,7 +727,8 @@ class TikumActionCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          height: 39,
+          // Taller with large text.
+          constraints: const BoxConstraints(minHeight: 39),
           color: categoryColor,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(
@@ -742,7 +751,7 @@ class TikumActionCard extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
+            spacing: TikumSpace.sm,
             children: [
               _TitleRow(
                 title: title,
@@ -751,20 +760,15 @@ class TikumActionCard extends StatelessWidget {
                 titleStyle: TikumText.title16.copyWith(fontSize: 17),
               ),
               Text(message, style: TikumText.body14),
-              Row(
-                children: [
-                  const TikumIcon(TikumIcons.pin, size: 14),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      locationLine,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TikumText.body13,
-                    ),
-                  ),
-                ],
+              TikumMetaRow(
+                TikumIcons.pin,
+                Text(locationLine, style: TikumText.body13),
               ),
+              if (distance case final km?)
+                TikumMetaRow(
+                  TikumIcons.locate,
+                  Text(km, style: TikumText.body13),
+                ),
               Row(
                 children: [
                   Row(
@@ -829,7 +833,7 @@ class TikumActionCard extends StatelessWidget {
                 Expanded(
                   child: TikumButton(
                     label: secondaryLabel,
-                    variant: TikumButtonVariant.secondary,
+                    variant: TikumButtonVariant.secondaryDestructive,
                     size: TikumButtonSize.medium,
                     busy: busy == 0,
                     onPressed: press(0, onSecondary),
@@ -956,7 +960,7 @@ class TikumSettingsRow extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 11),
+              padding: const EdgeInsets.symmetric(vertical: TikumSpace.md),
               child: Row(
                 children: [
                   TikumIcon(icon, size: 20, color: color),
@@ -965,7 +969,7 @@ class TikumSettingsRow extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 1,
+                      spacing: TikumSpace.xs,
                       children: [
                         Text(
                           label,
@@ -1061,16 +1065,18 @@ class TikumSettingsSection extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            label,
-            style: TikumText.body12Medium.copyWith(
-              color: context.colors.inkMuted,
+        Padding(
+          padding: TikumInsets.sectionHeader,
+          child: Semantics(
+            header: true,
+            child: Text(
+              label,
+              style: TikumText.body12Medium.copyWith(
+                color: context.colors.inkMuted,
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 4),
         ...children,
       ],
     );
@@ -1138,7 +1144,7 @@ class TikumProfilePass extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+            padding: const EdgeInsets.all(TikumSpace.lg),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1203,7 +1209,12 @@ class TikumProfilePass extends StatelessWidget {
           ),
           const TikumPerforation(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 12, 8, 16),
+            padding: const EdgeInsets.fromLTRB(
+              TikumSpace.sm,
+              TikumSpace.md,
+              TikumSpace.sm,
+              TikumSpace.lg,
+            ),
             child: Row(
               children: [
                 for (final (i, (value, label)) in stats.indexed) ...[

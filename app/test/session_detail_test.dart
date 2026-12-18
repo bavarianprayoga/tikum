@@ -11,7 +11,9 @@ import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/models/models.dart' show Session, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
-import 'package:tikum/core/widgets/feedback.dart' show TikumDialog;
+import 'package:tikum/core/widgets/buttons.dart';
+import 'package:tikum/core/widgets/feedback.dart'
+    show TikumActionBar, TikumDialog;
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/participants/manage_participants_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
@@ -178,6 +180,18 @@ void main() {
 
     expect(find.text('Cancel request'), findsOneWidget);
     expect(find.text('Request to join'), findsNothing);
+    final cancel = find.widgetWithText(TikumButton, 'Cancel request');
+    expect(
+      find.ancestor(of: cancel, matching: find.byType(TikumActionBar)),
+      findsNothing,
+    );
+    expect(
+      tester.widget<TikumButton>(cancel).variant,
+      TikumButtonVariant.secondaryDestructive,
+    );
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(find.text('Request to join'), findsOneWidget);
   });
 
   testWidgets('s4: Accept & join becomes Leave session', (tester) async {

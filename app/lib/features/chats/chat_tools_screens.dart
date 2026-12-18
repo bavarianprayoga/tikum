@@ -85,7 +85,7 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
   }
 
   Widget spinner() => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 24),
+    padding: const EdgeInsets.symmetric(vertical: TikumSpace.xl),
     child: Center(
       child: CircularProgressIndicator(color: context.colors.accent),
     ),
@@ -97,7 +97,7 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
     final e = error;
     if (e == null) return spinner();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 24),
+      padding: TikumInsets.page.copyWith(top: TikumSpace.lg),
       child: Row(
         children: [
           Expanded(child: TikumErrorLine(e.message)),
@@ -204,7 +204,10 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
         key: ValueKey('search-${m.id}'),
         onTap: () => context.pop(m.id),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(
+            horizontal: TikumSpace.page,
+            vertical: TikumSpace.md,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -218,7 +221,7 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
+                  spacing: TikumSpace.xs,
                   children: [
                     Row(
                       children: [
@@ -267,7 +270,7 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
         child: ListView.builder(
           // As tall as its results, up to the room there is.
           shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.only(bottom: TikumSpace.sm),
           itemCount: items.length + (done ? 0 : 1),
           itemBuilder: (context, i) =>
               i < items.length ? _result(items[i]) : footer(),
@@ -291,10 +294,16 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
           ),
           child: SafeArea(
             bottom: false,
-            child: SizedBox(
-              height: const TikumChatHeader(title: '').preferredSize.height,
+            // As tall as the chat header, and taller with large text.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: TikumChatHeader.height,
+              ),
               child: Padding(
-                padding: const EdgeInsets.only(left: 4, right: 12),
+                padding: const EdgeInsets.only(
+                  left: TikumSpace.xs,
+                  right: TikumSpace.page,
+                ),
                 child: Row(
                   children: [
                     Semantics(
@@ -482,7 +491,7 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
         child: CustomScrollView(
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              padding: TikumInsets.page,
               sliver: SliverGrid.builder(
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 3,

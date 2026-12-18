@@ -31,9 +31,6 @@ class TikumHandoff extends StatefulWidget {
   /// False when [child] fades its own parts in (FirstLoadFadeIn).
   final bool fadeChild;
 
-  /// How long the first five rows take.
-  static const duration = Duration(milliseconds: 410);
-
   @override
   State<TikumHandoff> createState() => _TikumHandoffState();
 }
@@ -60,7 +57,7 @@ class _TikumHandoffState extends State<TikumHandoff>
       _turn.value = 0;
     } else if (oldWidget.child == null) {
       _turn
-        ..duration = TikumMotion.fadeOf(context, TikumHandoff.duration)
+        ..duration = TikumMotion.fadeOf(context, TikumMotion.handoff)
         ..forward(from: 0);
     }
   }
@@ -208,15 +205,15 @@ class _RenderSweep extends RenderProxyBox {
 
   /// The rows the delay grows over, and how tall one is.
   static const double _delayed = 4 * 65;
-  static const double _stepMs = 40;
-  static const double _fadeMs = 250;
   static const int _samples = 8;
 
   Shader _mask() {
     final t = _progress.value;
-    final ms = t * TikumHandoff.duration.inMilliseconds;
+    final ms = t * TikumMotion.handoff.inMilliseconds;
+    final step = TikumMotion.stagger.inMilliseconds;
+    final fade = TikumMotion.medium.inMilliseconds;
     double shown(double y) =>
-        even ? t : ((ms - y / 65 * _stepMs) / _fadeMs).clamp(0.0, 1.0);
+        even ? t : ((ms - y / 65 * step) / fade).clamp(0.0, 1.0);
     return LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
@@ -253,16 +250,19 @@ class _RenderSweep extends RenderProxyBox {
 
 /// The children of a list that loads, for a lazy [ListView]: the first
 /// [head] turn from [skeleton] together ([TikumHandoff]), the rest build as
-/// they scroll in. [children] is null while the list loads.
+/// they scroll in. [children] is null while the list loads. [fadeChild]
+/// false when the children fade themselves in (FirstLoadFadeIn).
 List<Widget> handoffChildren({
   Key? key,
   required Widget skeleton,
   required List<Widget>? children,
   int head = 24,
+  bool fadeChild = true,
 }) => [
   TikumHandoff(
     key: key,
     skeleton: skeleton,
+    fadeChild: fadeChild,
     child: children == null
         ? null
         : Column(
@@ -281,11 +281,13 @@ List<Widget> tabListChildren({
   required Widget skeleton,
   required List<Widget>? children,
   int head = 24,
+  bool fadeChild = true,
 }) {
   final [first, ...rest] = handoffChildren(
     skeleton: skeleton,
     children: children,
     head: head,
+    fadeChild: fadeChild,
   );
   return [TikumTabSwitcher(tab: tab, child: first), ...rest];
 }

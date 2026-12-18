@@ -20,6 +20,12 @@ app/lib/
 
 The UI says "session" everywhere ([app-structure.md § Language](app-structure.md#language)), and so do the code's folders: `features/sessions`, the Sessions tab.
 
+## Buttons
+
+- Put a screen's final action in a sticky `TikumActionBar` in the scaffold's `bottomNavigationBar` or a bottom slot outside the scroll view. Do the same for sheets. Short auth forms can keep the button inline above the keyboard.
+- Put the secondary action on the left and the primary on the right. Stack only when the labels cannot fit side by side at 360 dp, with the primary on top.
+- Keep destructive actions out of the primary slot. Use alert text, a separate alert row or an outlined alert secondary on the left. A dialog may put a destructive confirmation on the right in the destructive style. Delete account requires a 1.2 s hold with `TikumHoldButton`.
+
 ## Configuration
 
 Build-time values come from `app/env.json` through `flutter run --dart-define-from-file=env.json` (template: `app/env.example.json`, gitignored). They're read with `String.fromEnvironment` ([Flutter: dart-define](https://docs.flutter.dev/deployment/flavors#using-dart-define)).

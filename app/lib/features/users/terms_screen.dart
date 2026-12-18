@@ -55,7 +55,7 @@ class TermsScreen extends StatelessWidget {
         subtitle: 'Updated 8 December 2026',
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.page,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -67,10 +67,10 @@ class TermsScreen extends StatelessWidget {
               ),
             ),
             for (final (title, body) in _terms) ...[
-              const SizedBox(height: 24),
+              const SizedBox(height: TikumSpace.xl),
               _Section(title: title, body: body),
             ],
-            const SizedBox(height: 24),
+            const SizedBox(height: TikumSpace.xl),
             Center(
               child: TikumTextButton(
                 label: 'Questions? Help & feedback',
@@ -97,7 +97,7 @@ class _Section extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Semantics(header: true, child: Text(title, style: TikumText.title16)),
-        const SizedBox(height: 6),
+        const SizedBox(height: TikumSpace.sm),
         Text(
           body,
           style: TikumText.body14.copyWith(

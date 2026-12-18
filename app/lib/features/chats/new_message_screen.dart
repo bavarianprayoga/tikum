@@ -123,15 +123,13 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
         leading: TikumHeaderLeading.close,
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.page,
         children: [
           TikumSearchField(
             hint: 'Search by name or username',
             onChanged: (value) => setState(() => _query = value),
           ),
-          const SizedBox(height: 20),
           const TikumSectionTitle('Friends'),
-          const SizedBox(height: 4),
           _TapRow(
             onTap: _newGroup,
             child: const TikumUserRow(
@@ -280,7 +278,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
         title: _adding ? 'Add members' : 'New group chat',
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.pageAboveBar,
         children: [
           if (!_adding) ...[
             TikumTextField(
@@ -290,18 +288,16 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
               maxLength: 50,
               onChanged: (_) => setState(() {}),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: TikumSpace.lg),
           ],
           TikumSearchField(
             hint: 'Search by name or username',
             onChanged: (value) => setState(() => _query = value),
           ),
-          const SizedBox(height: 20),
           TikumSectionTitle(
             'Friends',
             count: count == 0 ? null : '$count selected',
           ),
-          const SizedBox(height: 4),
           ...handoffChildren(
             skeleton: const TikumRowsSkeleton(TikumRowKind.person),
             children: _friendRows(

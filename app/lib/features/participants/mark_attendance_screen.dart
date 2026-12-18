@@ -94,7 +94,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
     final Widget? body;
     if (participants != null) {
       body = SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.pageAboveBar,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -106,7 +106,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
                   'No-shows appear on their profile and you can change '
                   'them for 48 hours.',
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TikumSpace.sm),
             if (people.isNotEmpty)
               Align(
                 alignment: Alignment.centerRight,
@@ -177,7 +177,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
       ),
       body: TikumHandoff(
         skeleton: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+          padding: TikumInsets.horizontal,
           child: TikumRowsSkeleton(TikumRowKind.person, title: true),
         ),
         child: body,

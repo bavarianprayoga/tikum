@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
-import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/inputs.dart';
@@ -123,8 +123,8 @@ Future<void> showReportSheet(
   }
 }
 
-/// TikumSheet-style body: title, reasons, details, toggle, Submit / Cancel.
-/// Pops true once the report was sent.
+/// TikumSheet-style body with scrolling fields above Cancel and Submit.
+/// Pops true once the report was sent and Submit has shown its check.
 class ReportSheet extends StatefulWidget {
   const ReportSheet({super.key, required this.target, required this.actions});
 
@@ -140,6 +140,9 @@ class _ReportSheetState extends State<ReportSheet> {
   _Reason? _reason;
   bool _toggle = false;
   bool _sending = false;
+
+  /// Sent: Submit shows its check before the sheet closes.
+  bool _sent = false;
 
   /// The API's refusal, shown above Submit: a toast would be painted under
   /// the sheet.
@@ -207,6 +210,10 @@ class _ReportSheetState extends State<ReportSheet> {
         hideSession: isSession && _toggle,
       );
       if (!mounted) return;
+      setState(() => _sent = true);
+      await Future<void>.delayed(TikumMotion.doneHold);
+      // A sheet dismissed during the hold may still be animating out.
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
       Navigator.of(context).pop(true);
     } on TikumApiException catch (e) {
       if (!mounted) return;
@@ -232,73 +239,79 @@ class _ReportSheetState extends State<ReportSheet> {
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
           clipBehavior: Clip.antiAlias,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(16, 10, 16, 28 + media.padding.bottom),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: context.colors.border,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: TikumSpace.sm),
+                child: TikumSheetHandle(),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: TikumInsets.pageAboveBar,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: TikumSpace.lg,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: TikumSpace.xs,
+                        children: [
+                          Text(_title, style: TikumText.title18Bold),
+                          Text(
+                            _subtitle,
+                            style: TikumText.body13.copyWith(
+                              color: context.colors.inkMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final reason in _reasons)
+                            TikumRadioRow(
+                              label: reason.label,
+                              selected: _reason == reason,
+                              onTap: () => setState(() => _reason = reason),
+                            ),
+                        ],
+                      ),
+                      TikumTextField(
+                        label: 'Details (optional)',
+                        hint: _detailsHint,
+                        controller: _details,
+                        multiline: true,
+                        maxLength: 500,
+                      ),
+                      TikumToggleRow(
+                        label: _toggleLabel,
+                        description: _toggleDescription,
+                        value: _toggle,
+                        onChanged: (v) => setState(() => _toggle = v),
+                      ),
+                    ],
                   ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Text(_title, style: TikumText.title18Bold),
-                    Text(
-                      _subtitle,
-                      style: TikumText.body13.copyWith(
-                        color: context.colors.inkMuted,
-                      ),
-                    ),
-                  ],
+              ),
+              if (_error case final error?)
+                Padding(
+                  padding: TikumInsets.pageAboveBar,
+                  child: TikumErrorLine(error),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final reason in _reasons)
-                      TikumRadioRow(
-                        label: reason.label,
-                        selected: _reason == reason,
-                        onTap: () => setState(() => _reason = reason),
-                      ),
-                  ],
-                ),
-                TikumTextField(
-                  label: 'Details (optional)',
-                  hint: _detailsHint,
-                  controller: _details,
-                  multiline: true,
-                  maxLength: 500,
-                ),
-                TikumToggleRow(
-                  label: _toggleLabel,
-                  description: _toggleDescription,
-                  value: _toggle,
-                  onChanged: (v) => setState(() => _toggle = v),
-                ),
-                if (_error case final error?) TikumErrorLine(error),
-                TikumButton(
-                  label: 'Submit report',
-                  onPressed: canSubmit ? _submit : null,
-                  busy: _sending,
-                ),
-                TikumButton(
-                  label: 'Cancel',
-                  variant: TikumButtonVariant.secondary,
-                  onPressed: () => Navigator.of(context).pop(false),
-                ),
-              ],
-            ),
+              TikumActionBar(
+                secondaryLabel: 'Cancel',
+                onSecondary: () => Navigator.of(context).pop(false),
+                primaryLabel: 'Submit report',
+                primaryFlex: 3,
+                secondaryFlex: 2,
+                onPrimary: canSubmit ? _submit : null,
+                primaryBusy: _sending && !_sent,
+                primaryDone: _sent,
+              ),
+            ],
           ),
         ),
       ),

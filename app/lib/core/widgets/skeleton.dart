@@ -51,22 +51,19 @@ class TikumShimmer extends StatefulWidget {
 
 class _TikumShimmerState extends State<TikumShimmer>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1300),
-  );
+  late final _controller = AnimationController(vsync: this);
 
   bool _running = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final run =
-        !TikumMotion.reduced(context) && TickerMode.valuesOf(context).enabled;
+    final period = TikumMotion.of(context, TikumMotion.shimmer);
+    final run = period != Duration.zero && TickerMode.valuesOf(context).enabled;
     if (run == _running) return;
     _running = run;
     if (run) {
-      _controller.repeat();
+      _controller.repeat(period: period);
     } else {
       _controller
         ..stop()
@@ -313,6 +310,7 @@ class TikumRowSkeleton extends StatelessWidget {
       spacing: 5,
       lines: [
         _Line(TikumText.title16, 148),
+        _Line(TikumText.body12, 96),
         _Line(TikumText.body12, 184),
         _Line(TikumText.body12Medium, 132),
       ],
@@ -330,7 +328,7 @@ class TikumTileSkeleton extends StatelessWidget {
       photoWidth: 112,
       minHeight: 80,
       padding: 10,
-      spacing: 3,
+      spacing: TikumSpace.xs,
       lines: [_Line(TikumText.title16, 96), _Line(TikumText.body12, 168)],
     );
   }
@@ -393,8 +391,10 @@ class BrowseLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final padding = switch (layout) {
-      BrowseLoadingLayout.home ||
-      BrowseLoadingLayout.rows => const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      BrowseLoadingLayout.rows => TikumInsets.pageAboveBar.copyWith(top: 0),
+      BrowseLoadingLayout.home => TikumInsets.pageAboveBar.copyWith(
+        top: TikumSpace.xl,
+      ),
       // The page around these has the margins.
       BrowseLoadingLayout.results ||
       BrowseLoadingLayout.tiles => EdgeInsets.zero,
@@ -434,7 +434,7 @@ class _HomeSkeleton extends StatelessWidget {
   /// A section title [titleWidth] wide over [child].
   Widget _section(double titleWidth, Widget child) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 12,
+    spacing: TikumSpace.sm,
     children: [_Line(TikumText.title18, titleWidth, onCard: false), child],
   );
 
@@ -461,7 +461,7 @@ class _HomeSkeleton extends StatelessWidget {
         );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: TikumCarousel.sectionSpacing,
+          spacing: TikumSpace.xl,
           children: [
             _section(
               104,
@@ -488,7 +488,7 @@ class _ResultsSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
+      spacing: TikumSpace.sm,
       children: [
         const _Line(TikumText.body13, 72, onCard: false),
         TikumCardGrid(children: List.filled(4, const TikumCardSkeleton())),
@@ -504,7 +504,6 @@ class _DaysSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final day = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 10,
       children: [
         // As tall as a day's header.
         const SizedBox(
@@ -513,18 +512,19 @@ class _DaysSkeleton extends StatelessWidget {
             children: [
               TikumDateHeader(title: ' ', date: ' '),
               Positioned.fill(
-                top: 3,
-                bottom: 3,
+                top: TikumSpace.xl + 3,
+                bottom: TikumSpace.sm + 3,
                 child: TikumSkeletonBox(height: 0, radius: 4),
               ),
             ],
           ),
         ),
         const TikumRowSkeleton(),
+        const SizedBox(height: TikumSpace.sm),
         const TikumRowSkeleton(),
       ],
     );
-    return Column(spacing: 22, children: List.filled(3, day));
+    return Column(children: List.filled(3, day));
   }
 }
 
@@ -594,8 +594,10 @@ class TikumRowsSkeleton extends StatelessWidget {
   /// The gap under each row.
   static double gapOf(TikumRowKind kind) => switch (kind) {
     TikumRowKind.person => 0,
-    TikumRowKind.chat || TikumRowKind.request => 8,
-    TikumRowKind.notification || TikumRowKind.ticket => 10,
+    TikumRowKind.notification => TikumSpace.lg,
+    TikumRowKind.chat ||
+    TikumRowKind.request ||
+    TikumRowKind.ticket => TikumSpace.sm,
   };
 
   Widget _row() => switch (kind) {
@@ -614,12 +616,12 @@ class TikumRowsSkeleton extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title) ...[
-            const SizedBox(height: 20),
+            const SizedBox(height: TikumSpace.xl),
             const Align(
               alignment: Alignment.centerLeft,
               child: _Line(TikumText.title18, 104, onCard: false),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: TikumSpace.sm),
           ],
           for (var i = 0; i < count; i++)
             Padding(
@@ -651,6 +653,7 @@ class _PersonSkeleton extends StatelessWidget {
           Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: TikumSpace.xs,
             children: [
               _Line(TikumText.body15Medium, 124, onCard: false),
               _Line(TikumText.body12, 168, onCard: false),
@@ -664,7 +667,7 @@ class _PersonSkeleton extends StatelessWidget {
 
 /// An avatar and two lines on a card.
 class _CardRow extends StatelessWidget {
-  const _CardRow({required this.second, this.spacing = 2});
+  const _CardRow({required this.second, this.spacing = TikumSpace.xs});
 
   final TextStyle second;
   final double spacing;
@@ -707,7 +710,7 @@ class _RequestSkeleton extends StatelessWidget {
         Padding(
           padding: EdgeInsets.fromLTRB(14, 14, 14, 12),
           child: Column(
-            spacing: 12,
+            spacing: TikumSpace.sm,
             children: [
               _CardRow(second: TikumText.body13, spacing: 0),
               TikumSkeletonBox(height: 41, radius: 14, onCard: true),
@@ -753,19 +756,18 @@ class TikumProfileSkeleton extends StatelessWidget {
     );
     return const _Loading(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.page,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 24,
           children: [
             _Ticket(
               child: Column(
                 children: [
                   Padding(
-                    padding: EdgeInsets.fromLTRB(16, 20, 16, 16),
+                    padding: EdgeInsets.all(TikumSpace.lg),
                     child: Column(
-                      spacing: 16,
+                      spacing: TikumSpace.lg,
                       children: [
                         Row(
                           spacing: 14,
@@ -786,7 +788,12 @@ class TikumProfileSkeleton extends StatelessWidget {
                   ),
                   _TearLine(),
                   Padding(
-                    padding: EdgeInsets.fromLTRB(8, 16, 8, 20),
+                    padding: EdgeInsets.fromLTRB(
+                      TikumSpace.sm,
+                      TikumSpace.md,
+                      TikumSpace.sm,
+                      TikumSpace.lg,
+                    ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [stat, stat, stat],
@@ -795,7 +802,10 @@ class TikumProfileSkeleton extends StatelessWidget {
                 ],
               ),
             ),
-            _Line(TikumText.title18, 96, onCard: false),
+            Padding(
+              padding: TikumInsets.sectionHeader,
+              child: _Line(TikumText.title18, 96, onCard: false),
+            ),
             TikumRowSkeleton(),
           ],
         ),
@@ -825,16 +835,15 @@ class TikumOtherProfileSkeleton extends StatelessWidget {
       child: TikumSkeletonBox(height: height, radius: radius),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: TikumInsets.page,
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        spacing: 16,
+        spacing: TikumSpace.lg,
         children: [
           Column(
-            spacing: 4,
             children: [
               avatar ?? const TikumShimmer(child: _Circle(88, onCard: false)),
-              const SizedBox(height: 6),
+              const SizedBox(height: TikumSpace.lg),
               if (name case final name?)
                 Text(
                   name,
@@ -845,6 +854,7 @@ class TikumOtherProfileSkeleton extends StatelessWidget {
                 )
               else
                 const _Line(TikumText.title20, 156, onCard: false),
+              const SizedBox(height: TikumSpace.xs),
               if (handle case final handle?)
                 Text(
                   handle,
@@ -859,11 +869,14 @@ class TikumOtherProfileSkeleton extends StatelessWidget {
           ),
           _Loading(
             child: Column(
-              spacing: 16,
+              spacing: TikumSpace.lg,
               children: [
-                Row(spacing: 10, children: [part(64), part(64), part(64)]),
                 Row(
-                  spacing: 10,
+                  spacing: TikumSpace.md,
+                  children: [part(64), part(64), part(64)],
+                ),
+                Row(
+                  spacing: TikumSpace.md,
                   children: [part(44, radius: 22), part(44, radius: 22)],
                 ),
               ],
@@ -897,11 +910,10 @@ class TikumSessionSkeleton extends StatelessWidget {
     );
     return const _Loading(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.pageAboveBar,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
           children: [
             _Ticket(
               child: Column(
@@ -931,10 +943,14 @@ class TikumSessionSkeleton extends StatelessWidget {
                 ],
               ),
             ),
+            SizedBox(height: TikumSpace.lg),
             TikumSkeletonBox(height: 84, radius: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _Line(TikumText.title18, 120, onCard: false),
+            Padding(
+              padding: TikumInsets.sectionHeader,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _Line(TikumText.title18, 120, onCard: false),
+              ),
             ),
             TikumSkeletonBox(height: 44, radius: 12),
           ],
@@ -958,7 +974,7 @@ class TikumSettingsSkeleton extends StatelessWidget {
         for (var i = 0; i < count; i++)
           Container(
             constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(vertical: 11),
+            padding: const EdgeInsets.symmetric(vertical: TikumSpace.md),
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: context.colors.border)),
             ),

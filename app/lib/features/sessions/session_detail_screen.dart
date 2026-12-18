@@ -1,12 +1,12 @@
 import 'package:add_2_calendar/add_2_calendar.dart' as cal;
-import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, HapticFeedback;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/copy_feedback.dart';
 import '../../core/format.dart';
+import '../../core/haptics.dart';
 import '../../core/models/models.dart' show Session;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
@@ -449,7 +449,7 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
       confirmBusy: _saving,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
+        spacing: TikumSpace.lg,
         children: [
           ?summary,
           TikumTextField(
@@ -568,6 +568,8 @@ class _SessionDetailBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = session;
     final v = _viewOf(s);
+    final hasBar =
+        s.isJoined || (v != _View.cancelled && v != _View.rescheduledOld);
     final me = ref.watch(meProvider).value;
 
     // A replaced session's banner names the new values ("Dimas changed the
@@ -590,10 +592,9 @@ class _SessionDetailBody extends ConsumerWidget {
     ];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: hasBar ? TikumInsets.pageAboveBar : TikumInsets.page,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
         children: [
           // The notice slots stay in the tree (keyed), so a notice grows in
           // and folds away and the ticket moves smoothly.
@@ -603,12 +604,13 @@ class _SessionDetailBody extends ConsumerWidget {
             children: [
               _NoticeSlot(
                 switchKey: v,
-                padding: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.only(bottom: TikumSpace.lg),
                 children: _topNotices(context, s, v, replacement),
               ),
               _ticket(context, s, v),
             ],
           ),
+          const SizedBox(height: TikumSpace.lg),
           ...middle.take(middle.length - 1),
           Column(
             key: const ValueKey('bottom-notices'),
@@ -617,7 +619,7 @@ class _SessionDetailBody extends ConsumerWidget {
               middle.last,
               _NoticeSlot(
                 switchKey: v,
-                padding: const EdgeInsets.only(top: 14),
+                padding: const EdgeInsets.only(top: TikumSpace.lg),
                 children: _bottomNotices(
                   s,
                   v,
@@ -627,7 +629,8 @@ class _SessionDetailBody extends ConsumerWidget {
               ),
             ],
           ),
-          if (!s.isHost)
+          if (!s.isHost) ...[
+            const SizedBox(height: TikumSpace.lg),
             Align(
               alignment: Alignment.centerLeft,
               child: TikumTextButton(
@@ -644,6 +647,7 @@ class _SessionDetailBody extends ConsumerWidget {
                 ),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -877,7 +881,7 @@ class _SessionDetailBody extends ConsumerWidget {
       ],
       filled: s.takenCount,
       max: s.maxParticipants,
-      slotCaption: slotsCaption(s),
+      slotCaption: slotFacts(s),
       heroTag: heroTag,
     );
   }
@@ -896,7 +900,6 @@ class _SessionDetailBody extends ConsumerWidget {
         onTap: () => context.push('/session/${s.id}/participants'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 10,
           children: [
             TikumSectionTitle(
               'Participants',
@@ -935,7 +938,6 @@ class _SessionDetailBody extends ConsumerWidget {
   Widget _about(Session s) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
       children: [
         const TikumSectionTitle('About'),
         Text(s.description, style: TikumText.body14),
@@ -971,7 +973,7 @@ class _NoticeSlot extends StatelessWidget {
             padding: padding,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
+              spacing: TikumSpace.lg,
               children: children,
             ),
           );
@@ -981,6 +983,7 @@ class _NoticeSlot extends StatelessWidget {
       alignment: Alignment.topCenter,
       child: AnimatedSwitcher(
         duration: TikumMotion.fadeOf(context, TikumMotion.short),
+        reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
         // Sized by the incoming notice only, so the size animation starts
         // right away; the leaving one fades out under the clip.
         layoutBuilder: (current, previous) => Stack(
@@ -1000,8 +1003,9 @@ class _NoticeSlot extends StatelessWidget {
 // ---------------------------------------------------------------- action bar
 
 /// The bottom bar. An action keeps its button busy until the session's
-/// refetch arrives, then the bar for the new state fades through (out
-/// 100 ms, in 200 ms).
+/// refetch arrives, then the bar for the new state crossfades in. Join and
+/// Accept & join show their check instead, and then the same bar morphs into
+/// the joined one: the button becomes Chat and Leave grows in beside it.
 class _SessionActionBar extends ConsumerStatefulWidget {
   const _SessionActionBar({required this.session});
 
@@ -1012,14 +1016,30 @@ class _SessionActionBar extends ConsumerStatefulWidget {
 }
 
 class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
-  static const _fadeIn = Duration(milliseconds: 200);
-  static const _fadeOut = Duration(milliseconds: 100);
-
   /// The running action's button, and the view it was tapped in.
   ({_View view, bool primary})? _busy;
 
+  /// The session as it was when Join or Accept & join was tapped: the bar
+  /// draws it until the check has shown, while the page above already has
+  /// the new state.
+  Session? _held;
+
+  /// The held bar's primary button shows its check.
+  bool _done = false;
+
+  /// A new number puts a new bar in, crossfading; a bar that morphs into the
+  /// next one keeps it.
+  int _barGeneration = 0;
+  _View? _barView;
+
+  /// Join or Accept & join, then the joined bar: the same bar, morphing.
+  static bool _morphs(_View from, _View to) =>
+      to == _View.joined && (from == _View.canJoin || from == _View.invited);
+
   /// Runs [action], waits for the refetch, then toasts [message] (or the API
-  /// error). [haptic]: a light tap once the user has joined.
+  /// error). [haptic]: a light tap once the user has joined. [hold]: the bar
+  /// keeps the tapped state and shows the primary button's check for
+  /// [TikumMotion.doneHold] before it moves on.
   Future<void> _act(
     bool primary,
     Future<Session> Function() action,
@@ -1027,26 +1047,45 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
     String? actionLabel,
     VoidCallback? onAction,
     bool haptic = false,
+    bool hold = false,
   }) => runOnce(() async {
     final s = widget.session;
-    setState(() => _busy = (view: _viewOf(s), primary: primary));
+    setState(() {
+      _busy = (view: _viewOf(s), primary: primary);
+      if (hold) _held = s;
+    });
     try {
       final result = await action();
       await _settled(ref, s.id);
       if (!mounted) return;
-      if (haptic && result.isJoined) HapticFeedback.lightImpact();
+      if (haptic && result.isJoined) TikumHaptics.success();
       showTikumToast(
         context,
         message,
         actionLabel: actionLabel,
         onAction: onAction,
       );
+      if (hold) {
+        setState(() {
+          _busy = null;
+          _done = true;
+        });
+        await Future<void>.delayed(TikumMotion.doneHold);
+      }
     } on TikumApiException catch (e) {
+      // The bar lets go of the tapped state now, so it shows the refetch.
+      if (mounted) setState(() => _held = null);
       await _settled(ref, s.id);
       if (!mounted) return;
       showTikumToast(context, e.message);
     } finally {
-      if (mounted) setState(() => _busy = null);
+      if (mounted) {
+        setState(() {
+          _busy = null;
+          _held = null;
+          _done = false;
+        });
+      }
     }
   });
 
@@ -1063,11 +1102,12 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
       () => actions.join(s.id),
       s.isRequestPrivacy ? 'Request sent' : 'You joined ${s.name}',
       haptic: true,
+      hold: true,
     );
   }
 
   void _cancelRequest(SessionActions actions, Session s) {
-    _act(true, () => actions.leave(s.id), 'Request cancelled');
+    _act(false, () => actions.leave(s.id), 'Request cancelled');
   }
 
   void _accept(SessionActions actions, Session s) {
@@ -1078,6 +1118,7 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
       () => actions.respondToInvitation(invitation.id, 'accepted', s.id),
       'You joined ${s.name}',
       haptic: true,
+      hold: true,
     );
   }
 
@@ -1100,12 +1141,18 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
 
   @override
   Widget build(BuildContext context) {
-    final view = _viewOf(widget.session);
+    final s = _held ?? widget.session;
+    final view = _viewOf(s);
+    final shown = _barView;
+    if (shown != null && shown != view && !_morphs(shown, view)) {
+      _barGeneration++;
+    }
+    _barView = view;
     final busy = _busy?.view == view ? _busy : null;
-    final key = ValueKey(view);
+    final key = ValueKey(_barGeneration);
     return AnimatedSwitcher(
-      duration: TikumMotion.fadeOf(context, _fadeIn),
-      reverseDuration: TikumMotion.fadeOf(context, _fadeOut),
+      duration: TikumMotion.fadeOf(context, TikumMotion.crossFade),
+      reverseDuration: TikumMotion.exitOf(context, TikumMotion.crossFade),
       switchInCurve: TikumMotion.enter,
       switchOutCurve: TikumMotion.exit,
       layoutBuilder: (current, previous) => Stack(
@@ -1127,9 +1174,11 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
         key: key,
         child: _bar(
           context,
+          s,
           view,
           primaryBusy: busy?.primary == true,
           secondaryBusy: busy?.primary == false,
+          primaryDone: _done,
         ),
       ),
     );
@@ -1137,11 +1186,12 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
 
   Widget _bar(
     BuildContext context,
+    Session s,
     _View view, {
     required bool primaryBusy,
     required bool secondaryBusy,
+    required bool primaryDone,
   }) {
-    final s = widget.session;
     final actions = ref.read(sessionActionsProvider);
     void chat() => openSessionChat(context, ref, s.id);
     void contactHost() => openDirectChat(context, ref, s.host.id);
@@ -1180,6 +1230,7 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
         if (s.canLeave) {
           return TikumActionBar(
             secondaryLabel: 'Leave',
+            secondaryTone: TikumTone.alert,
             secondarySemanticLabel: 'Leave session',
             secondaryFlex: 5,
             primaryFlex: 8,
@@ -1195,19 +1246,33 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
           onPrimary: chat,
         );
       case _View.requested:
-        return TikumActionBar(
-          primaryLabel: 'Cancel request',
-          onPrimary: s.canLeave ? () => _cancelRequest(actions, s) : null,
-          primaryBusy: primaryBusy,
+        return Padding(
+          padding: TikumInsets.horizontal.copyWith(
+            top: TikumSpace.md,
+            bottom: TikumInsets.bottomGutter(context),
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            heightFactor: 1,
+            child: TikumButton(
+              label: 'Cancel request',
+              variant: TikumButtonVariant.secondaryDestructive,
+              expand: false,
+              busy: secondaryBusy,
+              onPressed: s.canLeave ? () => _cancelRequest(actions, s) : null,
+            ),
+          ),
         );
       case _View.invited:
         return TikumActionBar(
           secondaryLabel: 'Decline',
+          secondaryTone: TikumTone.alert,
           onSecondary: () => _decline(actions, s),
           primaryLabel: 'Accept & join',
           onPrimary: () => _accept(actions, s),
           primaryBusy: primaryBusy,
           secondaryBusy: secondaryBusy,
+          primaryDone: primaryDone,
         );
       case _View.invitationExpired:
       case _View.rejected:
@@ -1224,6 +1289,7 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
               : joinButtonLabel(s),
           onPrimary: () => _join(actions, s),
           primaryBusy: primaryBusy,
+          primaryDone: primaryDone,
         );
       case _View.closed:
         return TikumActionBar(

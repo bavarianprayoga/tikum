@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart' show BlockedUser;
 import '../../core/providers.dart';
+import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
@@ -50,14 +51,9 @@ class BlockedUsersScreen extends ConsumerWidget {
           key: const ValueKey('blocked-list'),
           children: [
             if (blocked.isNotEmpty)
-              Column(
+              TikumSectionTitle(
+                '${blocked.length} blocked',
                 key: const ValueKey('blocked-list-title'),
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TikumSectionTitle('${blocked.length} blocked'),
-                  const SizedBox(height: 4),
-                ],
               ),
             for (final b in blocked)
               _BlockedRow(
@@ -79,7 +75,7 @@ class BlockedUsersScreen extends ConsumerWidget {
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Blocked users'),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.page.copyWith(top: 0),
         children: handoffChildren(
           skeleton: const TikumRowsSkeleton(TikumRowKind.person, count: 4),
           children: children,

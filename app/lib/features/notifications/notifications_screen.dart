@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart' show tikumNow;
 import '../../core/format.dart';
+import '../../core/haptics.dart';
 import '../../core/models/models.dart'
     show NotificationsTab, Session, TikumNotification;
 import '../../core/providers.dart';
@@ -20,9 +21,11 @@ import '../../core/widgets/inputs.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/skeleton.dart';
+import '../../core/widgets/undo_toasts.dart';
 import '../participants/participant_avatars.dart';
 import '../sessions/host_session_view.dart'
     show showCancelSessionDialog, showRescheduleSheet;
+import '../users/friend_removals.dart';
 import '../users/user_widgets.dart';
 
 const List<String> _tabs = ['sessions', 'friends', 'system'];
@@ -61,7 +64,8 @@ class NotificationsScreen extends ConsumerStatefulWidget {
       _NotificationsScreenState();
 }
 
-class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
+    with UndoToasts {
   late int _tab = widget.initialTab.clamp(0, _tabs.length - 1).toInt();
 
   /// Ids that were unread when they were first shown (dots stay on).
@@ -69,6 +73,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   /// Tabs already marked read during this visit.
   final Set<String> _markedTabs = {};
+
+  /// Per tab: its cards fade in on its first load ([FirstLoadFadeIn]).
+  final Map<String, FirstLoadReveal> _reveals = {};
 
   bool _unread(String id, bool isRead) => !isRead || _seenUnread.contains(id);
 
@@ -147,10 +154,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     Session s,
     String requesterId, {
     required bool approve,
-  }) {
+  }) async {
     _markRead(n.id, n.isRead);
     final who = n.actor?.firstName;
-    return runWithToast(
+    final ok = await runWithToast(
       context,
       () => ref
           .read(hostActionsProvider)
@@ -159,31 +166,29 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           ? '${who ?? 'They'} joined ${s.name}'
           : 'Request${who == null ? '' : ' from $who'} declined',
     );
+    if (ok && approve) TikumHaptics.success();
+    return ok;
   }
 
   Future<bool> _acceptInvitation(TikumNotification n, Session s) async {
     final invitationId = n.refs.invitationId;
     if (invitationId == null) return false;
     _markRead(n.id, n.isRead);
-    return runWithToast(
+    final ok = await runWithToast(
       context,
       () => ref
           .read(sessionActionsProvider)
           .respondToInvitation(invitationId, 'accepted', s.id),
       message: 'You joined ${s.name}',
     );
+    if (ok) TikumHaptics.success();
+    return ok;
   }
 
-  /// DELETE /friends/{id}: the API can't restore a declined request, so
-  /// there is no Undo.
   Future<bool> _declineFriend(TikumNotification n) async {
     final requestId = n.refs.friendshipId;
     if (requestId == null) return false;
-    return runWithToast(
-      context,
-      () => ref.read(socialActionsProvider).declineOrRemoveFriend(requestId),
-      message: 'Friend request declined',
-    );
+    return ref.read(friendRemovalsProvider.notifier).remove(this, requestId);
   }
 
   Future<bool> _acceptFriend(TikumNotification n) async {
@@ -238,11 +243,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   Widget _sessionActionCard(TikumNotification n, Session s) {
     final km = s.distanceKm;
-    final location = [
-      s.placeName,
-      if (km != null) distanceLabel(km),
-      s.area.district,
-    ].join(' · ');
+    final location = sessionPlaceLabel(s);
+    final distance = km == null ? null : distanceLabel(km);
     final underMinimum = n.isUnderMinimum;
     // A host's join request: Approve or Reject the requester, as on Manage
     // participants (app-structure.md § Requests). Pending requests expire
@@ -260,6 +262,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         unread: _unread(n.id, n.isRead),
         message: n.content,
         locationLine: location,
+        distance: distance,
         feeLabel: feeShort(s),
         filled: s.takenCount,
         max: s.maxParticipants,
@@ -292,6 +295,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       unread: _unread(n.id, n.isRead),
       message: n.content,
       locationLine: location,
+      distance: distance,
       feeLabel: feeShort(s),
       filled: s.takenCount,
       max: s.maxParticipants,
@@ -372,27 +376,39 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
-  List<Widget> _section(String title, List<Widget> cards) {
+  List<Widget> _section(
+    String title,
+    List<Widget> cards,
+    Widget Function(Widget) fade,
+  ) {
     if (cards.isEmpty) return const [];
     return [
-      const SizedBox(height: 20),
-      Semantics(header: true, child: Text(title, style: TikumText.title18)),
-      const SizedBox(height: 10),
+      const SizedBox(height: TikumSpace.xl),
+      fade(
+        Semantics(header: true, child: Text(title, style: TikumText.title18)),
+      ),
+      const SizedBox(height: TikumSpace.sm),
       for (var i = 0; i < cards.length; i++) ...[
-        if (i > 0) const SizedBox(height: 10),
-        cards[i],
+        if (i > 0) const SizedBox(height: TikumSpace.lg),
+        fade(cards[i]),
       ],
     ];
   }
 
-  List<Widget> _content(NotificationsTab data) {
+  List<Widget> _content(NotificationsTab data, FirstLoadReveal reveal) {
+    // Headers and cards fade in top down on the tab's first load.
+    var index = 0;
+    Widget fade(Widget child) =>
+        FirstLoadFadeIn(index: index++, reveal: reveal, child: child);
     if (data.isEmpty) {
-      return const [
-        TikumEmptyState(
-          icon: TikumIcons.bell,
-          illustration: TikumIllustration.notifications,
-          title: 'No notifications yet',
-          body: 'Updates about your sessions and friends show up here.',
+      return [
+        fade(
+          const TikumEmptyState(
+            icon: TikumIcons.bell,
+            illustration: TikumIllustration.notifications,
+            title: 'No notifications yet',
+            body: 'Updates about your sessions and friends show up here.',
+          ),
         ),
       ];
     }
@@ -411,37 +427,50 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 // Full width: the column around it centres what's narrower.
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 20),
-                  Semantics(
-                    header: true,
-                    child: Text('Needs your action', style: TikumText.title18),
+                  const SizedBox(height: TikumSpace.xl),
+                  fade(
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Needs your action',
+                        style: TikumText.title18,
+                      ),
+                    ),
                   ),
                 ],
               ),
-            for (final n in data.needsAction)
+            for (final (i, n) in data.needsAction.indexed)
               Padding(
                 key: ValueKey('needs-action-${n.id}'),
-                padding: const EdgeInsets.only(top: 10),
-                child: _actionCard(n),
+                padding: EdgeInsets.only(
+                  top: i == 0 ? TikumSpace.sm : TikumSpace.lg,
+                ),
+                child: fade(_actionCard(n)),
               ),
           ],
         ),
-        ..._section('Earlier', [for (final n in data.items) _card(n)]),
+        ..._section('Earlier', [for (final n in data.items) _card(n)], fade),
       ];
     }
     // The API has no New / Earlier split: New is what was unread when the
     // tab opened (a friend request still waiting counts as new).
-    final all = data.all;
+    // Hide the actionable card during Undo. After the refresh the server
+    // retains the notification as history, without Accept / Decline.
+    final removing = ref.watch(friendRemovalsProvider);
+    final all = data.all.where(
+      (n) =>
+          !n.hasFriendRequestActions || !removing.contains(n.refs.friendshipId),
+    );
     bool isNew(TikumNotification n) => _unread(n.id, n.isRead) || n.needsAction;
     return [
       ..._section('New', [
         for (final n in all)
           if (isNew(n)) _card(n),
-      ]),
+      ], fade),
       ..._section('Earlier', [
         for (final n in all)
           if (!isNew(n)) _card(n),
-      ]),
+      ], fade),
     ];
   }
 
@@ -466,13 +495,24 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ];
     }
 
+    // The tab open first fades in on its first load, as does one opened
+    // before its notifications came; one opened with them only slides in.
+    final reveal = _reveals.putIfAbsent(
+      tab,
+      () => FirstLoadReveal(animate: _reveals.isEmpty || data == null),
+    );
+    if (data != null) reveal.shown();
     final body = data != null
-        ? _content(data)
+        ? _content(data, reveal)
         : async.hasError
-        ? const [
-            TikumEmptyState(
-              icon: TikumIcons.alert,
-              title: "Couldn't load your notifications",
+        ? [
+            FirstLoadFadeIn(
+              index: 0,
+              reveal: reveal,
+              child: const TikumEmptyState(
+                icon: TikumIcons.alert,
+                title: "Couldn't load your notifications",
+              ),
             ),
           ]
         : null;
@@ -502,7 +542,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           onRefresh: () => ref.refresh(notificationsProvider(tab).future),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: TikumInsets.page,
             children: [
               TikumSegmentedControl(
                 segments: _tabLabels,
@@ -517,6 +557,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   title: true,
                 ),
                 children: body,
+                fadeChild: false,
               ),
             ],
           ),

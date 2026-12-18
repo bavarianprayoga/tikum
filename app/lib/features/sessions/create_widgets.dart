@@ -11,6 +11,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/metadata.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/touch_target.dart';
 import '../../core/widgets/labels.dart';
@@ -128,7 +129,7 @@ class SessionPickerField extends StatelessWidget {
           label,
           style: TikumText.body12Medium.copyWith(color: colors.inkMuted),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: TikumSpace.xs),
         Semantics(
           button: true,
           enabled: onTap != null,
@@ -150,10 +151,7 @@ class SessionPickerField extends StatelessWidget {
           alignment: Alignment.topCenter,
           child: AnimatedSwitcher(
             duration: TikumMotion.fadeOf(context, TikumMotion.short),
-            reverseDuration: TikumMotion.fadeOf(
-              context,
-              const Duration(milliseconds: 100),
-            ),
+            reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
             layoutBuilder: (current, previous) => Stack(
               alignment: AlignmentDirectional.topStart,
               children: [...previous, ?current],
@@ -165,7 +163,7 @@ class SessionPickerField extends StatelessWidget {
                   )
                 : Padding(
                     key: ValueKey('${hasError ? 'error' : 'helper'}:$message'),
-                    padding: const EdgeInsets.only(top: 5),
+                    padding: const EdgeInsets.only(top: TikumSpace.xs),
                     // A new error is announced as soon as it appears.
                     child: Semantics(
                       container: true,
@@ -227,7 +225,7 @@ Widget _messageLine(BuildContext context, {String? error, String? helper}) {
   final text = error ?? helper;
   if (text == null) return const SizedBox.shrink();
   return Padding(
-    padding: const EdgeInsets.only(top: 5),
+    padding: const EdgeInsets.only(top: TikumSpace.xs),
     child: Semantics(
       liveRegion: error != null,
       child: Text(
@@ -262,7 +260,7 @@ class SessionCategoryChips extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _TaggedLabel('Category', tagLabel: tagLabel),
-        const SizedBox(height: 8),
+        const SizedBox(height: TikumSpace.sm),
         // The device copy stays on screen while they load, and offline.
         categories.when(
           skipLoadingOnReload: true,
@@ -308,6 +306,7 @@ class SessionWhenFields extends StatelessWidget {
     required this.start,
     required this.end,
     required this.onChanged,
+    this.onStartTouched,
     this.startError,
     this.endError,
     this.startKey,
@@ -322,6 +321,7 @@ class SessionWhenFields extends StatelessWidget {
   /// hint, and [start] and [end] are only where a pick starts from.
   final bool unset;
   final void Function(DateTime start, DateTime end) onChanged;
+  final VoidCallback? onStartTouched;
   final String? startError;
   final String? endError;
   final Key? startKey;
@@ -329,6 +329,7 @@ class SessionWhenFields extends StatelessWidget {
 
   /// A new start moves the end with it, so the session stays as long.
   Future<void> _pickStart(BuildContext context) async {
+    onStartTouched?.call();
     final picked = await pickJakartaDateTime(context, start);
     if (picked == null || !context.mounted) return;
     final length = end.difference(start);
@@ -391,6 +392,7 @@ class SessionCountField extends StatelessWidget {
     required this.min,
     required this.max,
     required this.onChanged,
+    this.onTap,
     this.errorText,
     this.helperText,
   });
@@ -400,6 +402,7 @@ class SessionCountField extends StatelessWidget {
   final int min;
   final int max;
   final ValueChanged<String> onChanged;
+  final VoidCallback? onTap;
   final String? errorText;
   final String? helperText;
 
@@ -417,6 +420,7 @@ class SessionCountField extends StatelessWidget {
       keyboardType: TextInputType.number,
       errorText: errorText,
       helperText: helperText,
+      onTap: onTap,
       onChanged: onChanged,
       trailing: ValueListenableBuilder(
         valueListenable: controller,
@@ -525,13 +529,15 @@ String privacyHint(String privacy) => switch (privacy) {
 
 /// The folded More options values: "1 hour before start · Auto-cancel off
 /// · 0 reserved".
-String moreOptionsSummary({
+List<String> moreOptionsSummary({
   required int deadlineHours,
   required bool autoCancel,
   required String reserved,
-}) =>
-    '${deadlineLabel(deadlineHours)} · Auto-cancel ${autoCancel ? 'on' : 'off'}'
-    ' · ${int.tryParse(reserved.trim()) ?? 0} reserved';
+}) => [
+  deadlineLabel(deadlineHours),
+  "Auto-cancel ${autoCancel ? 'on' : 'off'}",
+  '${int.tryParse(reserved.trim()) ?? 0} reserved',
+];
 
 /// "More options" of the session forms: the rarely changed fields, folded
 /// under a row that shows their values ([summary]).
@@ -546,7 +552,7 @@ class SessionMoreOptions extends StatelessWidget {
 
   final bool open;
   final VoidCallback onToggle;
-  final String summary;
+  final List<String> summary;
   final List<Widget> children;
 
   @override
@@ -570,14 +576,15 @@ class SessionMoreOptions extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 2,
+                        spacing: TikumSpace.xs,
                         children: [
                           const Text(
                             'More options',
                             style: TikumText.body14Medium,
                           ),
-                          Text(
+                          TikumMetaLines(
                             summary,
+                            extraIcon: TikumIcons.users,
                             style: TikumText.body12.copyWith(
                               color: colors.inkMuted,
                             ),
@@ -605,10 +612,13 @@ class SessionMoreOptions extends StatelessWidget {
         TikumCollapsible(
           collapsed: !open,
           child: Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            padding: const EdgeInsets.only(
+              top: TikumSpace.sm,
+              bottom: TikumSpace.xs,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
+              spacing: TikumSpace.lg,
               children: children,
             ),
           ),

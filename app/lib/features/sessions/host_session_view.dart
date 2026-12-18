@@ -162,10 +162,10 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     return Scaffold(
       appBar: TikumPageHeader(title: 'Your session', actionMenu: onOptions),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.pageAboveBar,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
+          spacing: TikumSpace.lg,
           children: [
             ..._notices(context, s, replacement),
             _print(_ticket(s)),
@@ -219,6 +219,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
               'Under minimum: ${s.takenCount} of ${s.minParticipants} joined',
           body: "Choose before ${dayTimeLabel(s.startTime)} or it's cancelled.",
           secondaryLabel: 'Cancel session',
+          secondaryTone: TikumTone.alert,
           onSecondary: () => showCancelSessionDialog(context, s),
           primaryLabel: 'Reschedule',
           onPrimary: () => showRescheduleSheet(context, s),
@@ -251,7 +252,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
       ],
       filled: s.takenCount,
       max: s.maxParticipants,
-      slotCaption: slotsCaption(s),
+      slotCaption: slotFacts(s),
     );
   }
 
@@ -290,7 +291,8 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     return TikumNavCard(
       icon: TikumIcons.users,
       title: 'Manage participants',
-      detail: parts.join(' · '),
+      detail: parts.take(2).join(' · '),
+      extraDetail: parts.length == 3 ? parts.last : null,
       badgeCount: showRequests ? requests : null,
       onTap: () => open('participants'),
     );
@@ -479,7 +481,8 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
             deadlineHours: _deadlineHours,
             autoCancel: _autoCancel,
           );
-      if (!mounted) return;
+      // A swipe or scrim tap may already have popped this sheet.
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
       Navigator.of(context).pop(created);
     } on TikumApiException catch (e) {
       if (!mounted) return;
@@ -494,7 +497,6 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
   Widget build(BuildContext context) {
     final s = widget.session;
     final others = _othersCount(s);
-    final bottomInset = MediaQuery.of(context).padding.bottom;
     final keyboard = MediaQuery.of(context).viewInsets.bottom;
     final blocked = _startPassed || _deadlinePassed || _saving;
 
@@ -506,86 +508,94 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         clipBehavior: Clip.antiAlias,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(16, 10, 16, 28 + bottomInset),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 14,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: context.colors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: TikumSpace.sm),
+              child: TikumSheetHandle(),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: TikumInsets.page.copyWith(
+                  bottom: TikumInsets.bottomGutter(context),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: TikumSpace.lg,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: TikumSpace.xs,
+                      children: [
+                        Text(
+                          'Reschedule ${s.name}',
+                          style: TikumText.title18Bold,
+                        ),
+                        Text(
+                          'This creates a new session and invites existing '
+                          'participants.',
+                          style: TikumText.body13.copyWith(
+                            color: context.colors.inkMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: HostPickerField(
+                            label: 'New start',
+                            value: dayTimeLabel(_start),
+                            errorText: _startPassed
+                                ? startTooSoonMessage
+                                : null,
+                            onTap: _pickStart,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: HostPickerField(
+                            label: 'End',
+                            value: timeLabel(_end),
+                            onTap: _pickEnd,
+                          ),
+                        ),
+                      ],
+                    ),
+                    HostPickerField(
+                      label: 'Confirmation deadline',
+                      value: deadlineLabel(_deadlineHours),
+                      errorText: !_startPassed && _deadlinePassed
+                          ? deadlinePassedMessage
+                          : null,
+                      onTap: _pickDeadline,
+                    ),
+                    TikumToggleRow(
+                      label: 'Auto-cancel if under minimum',
+                      description:
+                          'Cancel if fewer than ${s.minParticipants} have joined '
+                          'at the deadline',
+                      value: _autoCancel,
+                      onChanged: (v) => setState(() => _autoCancel = v),
+                    ),
+                    if (_error case final error?) TikumErrorLine(error),
+                    TikumButton(
+                      label: others > 0
+                          ? 'Reschedule & invite $others'
+                          : 'Reschedule',
+                      onPressed: blocked ? null : _submit,
+                      busy: _saving,
+                    ),
+                  ],
                 ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
-                children: [
-                  Text('Reschedule ${s.name}', style: TikumText.title18Bold),
-                  Text(
-                    'This creates a new session and invites existing '
-                    'participants.',
-                    style: TikumText.body13.copyWith(
-                      color: context.colors.inkMuted,
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: HostPickerField(
-                      label: 'New start',
-                      value: dayTimeLabel(_start),
-                      errorText: _startPassed ? startTooSoonMessage : null,
-                      onTap: _pickStart,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: HostPickerField(
-                      label: 'End',
-                      value: timeLabel(_end),
-                      onTap: _pickEnd,
-                    ),
-                  ),
-                ],
-              ),
-              HostPickerField(
-                label: 'Confirmation deadline',
-                value: deadlineLabel(_deadlineHours),
-                errorText: !_startPassed && _deadlinePassed
-                    ? deadlinePassedMessage
-                    : null,
-                onTap: _pickDeadline,
-              ),
-              TikumToggleRow(
-                label: 'Auto-cancel if under minimum',
-                description:
-                    'Cancel if fewer than ${s.minParticipants} have joined '
-                    'at the deadline',
-                value: _autoCancel,
-                onChanged: (v) => setState(() => _autoCancel = v),
-              ),
-              if (_error case final error?) TikumErrorLine(error),
-              TikumButton(
-                label: others > 0
-                    ? 'Reschedule & invite $others'
-                    : 'Reschedule',
-                onPressed: blocked ? null : _submit,
-                busy: _saving,
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

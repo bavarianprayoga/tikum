@@ -8,6 +8,13 @@ import 'icon.dart';
 import 'labels.dart';
 import 'menu.dart';
 
+/// The preferredSize of an app bar that is [height] tall at normal text and
+/// grows with larger text (Settings > Text size times the phone's font
+/// size). Scaffold only caps its app bar at preferredSize, so this is the
+/// most it can need: [height] at 2.6x, Extra large on the phone's largest
+/// font size. The bar itself takes its own height.
+Size tikumBarSize(double height) => Size.fromHeight(height * 2.6);
+
 /// 9x9 Alert dot used on the Home tab icon.
 class _AlertDot extends StatelessWidget {
   const _AlertDot();
@@ -135,7 +142,8 @@ class _ShakeState extends State<_Shake> with SingleTickerProviderStateMixin {
   );
 }
 
-/// Main-tab top bar. Includes top safe-area padding. onNotifications != null
+/// Main-tab top bar. Includes top safe-area padding, and grows with large
+/// text ([tikumBarSize]). onNotifications != null
 /// shows the bell and onProfile != null the avatar, 48px tap targets with
 /// semantic labels "Notifications" / "Profile". The avatar shows [photoUrl];
 /// the [initials] show without one, or when it fails to load. onBack != null
@@ -168,8 +176,11 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
   final bool pastSelected;
   final VoidCallback? onNotifications, onProfile, onBack, onPast;
 
+  /// The bar's height at normal text; larger text makes it taller.
+  static const double height = 56;
+
   @override
-  Size get preferredSize => const Size.fromHeight(56);
+  Size get preferredSize => tikumBarSize(height);
 
   @override
   Widget build(BuildContext context) {
@@ -180,16 +191,16 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
       color: context.colors.canvas,
       child: SafeArea(
         bottom: false,
-        child: SizedBox(
-          height: 56,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: height),
           // 48px tap boxes carry 12px (icon) / 8px (avatar) of built-in
           // spacing, so the outer padding is reduced to keep the Figma layout.
           child: AnimatedPadding(
             duration: short,
             curve: TikumMotion.standard,
             padding: EdgeInsets.only(
-              left: hasBack ? 4 : 16,
-              right: onProfile != null ? 8 : 16,
+              left: hasBack ? TikumSpace.xs : TikumSpace.page,
+              right: onProfile != null ? TikumSpace.sm : TikumSpace.page,
             ),
             child: Row(
               children: [
@@ -322,6 +333,7 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
     final key = ValueKey(title);
     return AnimatedSwitcher(
       duration: TikumMotion.of(context, TikumMotion.short),
+      reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
       switchInCurve: TikumMotion.enter,
       switchOutCurve: TikumMotion.exit,
       layoutBuilder: (current, previous) => Stack(
@@ -428,8 +440,8 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
 
 enum TikumHeaderLeading { back, close }
 
-/// Header for pushed screens. Includes top safe-area padding.
-/// onLeading default = Navigator.maybePop.
+/// Header for pushed screens. Includes top safe-area padding, and grows
+/// with large text ([tikumBarSize]). onLeading default = Navigator.maybePop.
 class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
   const TikumPageHeader({
     super.key,
@@ -453,8 +465,11 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onLeading, onAction;
   final TikumIcons? actionIcon;
 
+  /// The header's height at normal text; larger text makes it taller.
+  static const double height = 53;
+
   @override
-  Size get preferredSize => const Size.fromHeight(53);
+  Size get preferredSize => tikumBarSize(height);
 
   @override
   Widget build(BuildContext context) {
@@ -507,7 +522,7 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
       child: SafeArea(
         bottom: false,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 53),
+          constraints: const BoxConstraints(minHeight: height),
           // 48px tap boxes carry 12px of built-in spacing around the 24px
           // icon, so the outer padding is reduced to keep the Figma layout.
           child: Padding(
@@ -534,8 +549,8 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
                 ),
                 Expanded(
                   child: Padding(
-                    // Centred in the 53px row instead of 14px padding, so larger
-                    // text cannot overflow the fixed app-bar height.
+                    // Centred in the 53px row instead of 14px padding; larger
+                    // text makes the row taller ([tikumBarSize]).
                     padding: EdgeInsets.zero,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -620,8 +635,11 @@ class TikumTabBar extends StatelessWidget {
       color: context.colors.surface,
       child: SafeArea(
         top: false,
-        // Height comes from the tabs (12 + 32 + 4 + label + 16 = 80 in Figma),
-        // so a larger text size grows the bar instead of overflowing it.
+        // Each tab already has lg below its label. Keep the indicator
+        // above system navigation and supply only the remaining gutter.
+        minimum: EdgeInsets.only(
+          bottom: TikumInsets.bottomGutter(context) - TikumSpace.lg,
+        ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final tabWidth = constraints.maxWidth / _tabs.length;
@@ -684,6 +702,7 @@ class TikumTabBar extends StatelessWidget {
         ),
         child: AnimatedSwitcher(
           duration: TikumMotion.fadeOf(context, TikumMotion.short),
+          reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
           child: createBusy
               ? SizedBox(
                   key: ValueKey('create-busy'),
@@ -766,7 +785,10 @@ class TikumTabBar extends StatelessWidget {
       child: InkWell(
         onTap: () => onTap(index),
         child: Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 16),
+          padding: const EdgeInsets.only(
+            top: TikumSpace.md,
+            bottom: TikumSpace.lg,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -777,14 +799,18 @@ class TikumTabBar extends StatelessWidget {
                   end: active ? activeColor : context.colors.inkMuted,
                 ),
                 duration: colorDuration,
-                builder: (context, color, _) => Text(
-                  label,
-                  maxLines: 1,
-                  style:
-                      (active
-                              ? TikumText.body12SemiBold
-                              : TikumText.body12Medium)
-                          .copyWith(color: color),
+                // A label too wide for its tab at large text shrinks to fit.
+                builder: (context, color, _) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style:
+                        (active
+                                ? TikumText.body12SemiBold
+                                : TikumText.body12Medium)
+                            .copyWith(color: color),
+                  ),
                 ),
               ),
             ],
