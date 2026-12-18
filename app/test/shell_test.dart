@@ -75,6 +75,36 @@ Future<void> _releaseBack(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Home keeps its scroll offset across details and bottom tabs', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    final list = find.byKey(const PageStorageKey('home-feed'));
+    double offset() => tester
+        .state<ScrollableState>(
+          find.descendant(of: list, matching: find.byType(Scrollable)).first,
+        )
+        .position
+        .pixels;
+
+    await tester.drag(list, const Offset(0, -520));
+    await tester.pumpAndSettle();
+    final before = offset();
+    expect(before, greaterThan(0));
+    await tester.tap(find.byType(BrowseSessionCard).hitTestable().first);
+    await tester.pumpAndSettle();
+    expect(find.byType(SessionDetailScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(offset(), closeTo(before, 0.01));
+    await tester.tap(_inTabBar('Discover'));
+    await tester.pumpAndSettle();
+    expect(list, findsNothing);
+    await tester.tap(_inTabBar('Home'));
+    await tester.pumpAndSettle();
+    expect(offset(), closeTo(before, 0.01));
+  });
+
   testWidgets('starts on Home with the tab bar', (tester) async {
     await pumpTikumApp(tester);
 

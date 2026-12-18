@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/tikum_api.dart' show apiProvider;
 import '../../core/models/json.dart' show asJson;
+import '../../core/motion.dart';
 import '../../core/providers.dart' show meProvider;
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -13,7 +14,11 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart' show TikumIcons;
 import '../../core/widgets/inputs.dart';
 import '../auth/auth_state.dart'
-    show authProvider, googleAccountMessage, passwordMismatchMessage;
+    show
+        PasswordChangeErrors,
+        authProvider,
+        googleAccountMessage,
+        passwordMismatchMessage;
 import '../auth/reset_password_screen.dart' show resetLinkSentMessage;
 
 const String passwordUpdatedMessage = 'Password updated';
@@ -39,10 +44,13 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   final TextEditingController _next = TextEditingController();
   final TextEditingController _confirm = TextEditingController();
 
+  final _touched = <TextEditingController>{};
   String? _currentError;
   String? _nextError;
-  String? _confirmError;
   bool _saving = false;
+
+  /// Updated: the button shows its check before the screen closes.
+  bool _saved = false;
 
   /// Whether the lookup has answered (or failed, which shows the form).
   bool _checked = false;
@@ -99,38 +107,49 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     showTikumToast(context, error ?? resetLinkSentMessage);
   }
 
-  void _clearErrors() {
-    if (_currentError == null && _nextError == null && _confirmError == null) {
-      return;
-    }
-    setState(() {
-      _currentError = null;
-      _nextError = null;
-      _confirmError = null;
-    });
+  PasswordChangeErrors get _errors {
+    final local = ref
+        .read(authProvider.notifier)
+        .validatePasswordChange(_current.text, _next.text);
+    return PasswordChangeErrors(
+      current: local.current ?? _currentError,
+      next: local.next ?? _nextError,
+    );
   }
 
+  String? get _confirmError =>
+      _confirm.text.isEmpty || _confirm.text != _next.text
+      ? passwordMismatchMessage
+      : null;
+
+  void _touch(TextEditingController field) =>
+      setState(() => _touched.add(field));
+
+  void _showErrors() =>
+      setState(() => _touched.addAll([_current, _next, _confirm]));
+
   Future<void> _submit() async {
+    if (_saving) return;
+    if (!_errors.isEmpty || _confirmError != null) return _showErrors();
     final current = _current.text;
     final next = _next.text;
-    if (next != _confirm.text) {
-      setState(() => _confirmError = passwordMismatchMessage);
-      return;
-    }
     setState(() => _saving = true);
     final errors = await ref
         .read(authProvider.notifier)
         .changePassword(current, next);
     if (!mounted) return;
     if (errors.isEmpty) {
+      setState(() => _saved = true);
+      await Future<void>.delayed(TikumMotion.doneHold);
+      if (!mounted) return;
       showTikumToast(context, passwordUpdatedMessage);
       Navigator.of(context).pop();
       return;
     }
     setState(() {
       _saving = false;
-      _currentError = errors.current;
-      _nextError = errors.next;
+      if (_current.text == current) _currentError = errors.current;
+      if (_next.text == next) _nextError = errors.next;
     });
     final form = errors.form;
     if (form != null) showTikumToast(context, form);
@@ -161,11 +180,13 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         primaryBusy: _sendingLink,
       );
     } else {
+      final errors = _errors;
+      final canSubmit = !_saving && errors.isEmpty && _confirmError == null;
       body = SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.pageAboveBar,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 16,
+          spacing: TikumSpace.lg,
           children: [
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -174,9 +195,15 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                   label: 'Current password',
                   controller: _current,
                   obscureText: true,
-                  errorText: _currentError,
+                  errorText: _touched.contains(_current)
+                      ? errors.current
+                      : null,
                   textInputAction: TextInputAction.next,
-                  onChanged: (_) => _clearErrors(),
+                  onTap: () => _touch(_current),
+                  onChanged: (_) => setState(() {
+                    _touched.add(_current);
+                    _currentError = null;
+                  }),
                 ),
                 Align(
                   alignment: Alignment.centerRight,
@@ -191,26 +218,33 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               label: 'New password',
               controller: _next,
               obscureText: true,
-              errorText: _nextError,
+              errorText: _touched.contains(_next) ? errors.next : null,
               helperText: 'At least 8 characters, with a letter and a number',
               textInputAction: TextInputAction.next,
-              onChanged: (_) => _clearErrors(),
+              onTap: () => _touch(_next),
+              onChanged: (_) => setState(() {
+                _touched.add(_next);
+                _nextError = null;
+              }),
             ),
             TikumTextField(
               label: 'Confirm new password',
               controller: _confirm,
               obscureText: true,
-              errorText: _confirmError,
+              errorText: _touched.contains(_confirm) ? _confirmError : null,
               textInputAction: TextInputAction.done,
-              onChanged: (_) => _clearErrors(),
+              onTap: () => _touch(_confirm),
+              onChanged: (_) => _touch(_confirm),
             ),
           ],
         ),
       );
       bottomBar = TikumActionBar(
         primaryLabel: 'Update password',
-        onPrimary: _saving ? null : _submit,
-        primaryBusy: _saving,
+        onPrimary: canSubmit ? _submit : null,
+        onInvalidPrimary: _showErrors,
+        primaryBusy: _saving && !_saved,
+        primaryDone: _saved,
       );
     }
     return Scaffold(

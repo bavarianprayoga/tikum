@@ -152,7 +152,7 @@ GoRouter createRouter({
             key: state.pageKey,
             duration: fromOnboarding
                 ? TikumMotion.signature
-                : fadeThroughDuration,
+                : TikumMotion.fadeThrough,
             child: _AppShell(
               navigationShell: navigationShell,
               location: state.uri.path,
@@ -651,7 +651,7 @@ class _FadeThroughBranchesState extends State<_FadeThroughBranches> {
     _reduced = TikumMotion.reduced(context);
     if (_reduced) _leaving.clear();
     final fadeIn = TikumMotion.of(context, TikumMotion.long);
-    final fadeOut = TikumMotion.of(context, const Duration(milliseconds: 90));
+    final fadeOut = TikumMotion.of(context, TikumMotion.tabFadeOut);
     final scale = TikumMotion.of(context, TikumMotion.long);
 
     return Stack(

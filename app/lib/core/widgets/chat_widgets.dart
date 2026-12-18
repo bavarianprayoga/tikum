@@ -16,13 +16,15 @@ import 'package:flutter/rendering.dart'
         RenderParagraph,
         RenderProxyBox;
 import 'package:flutter/services.dart'
-    show HapticFeedback, LengthLimitingTextInputFormatter, SystemUiOverlayStyle;
+    show LengthLimitingTextInputFormatter, SystemUiOverlayStyle;
 import 'package:flutter_svg/flutter_svg.dart' show SvgAssetLoader, vg;
 import 'package:material_ui/material_ui.dart';
 
+import '../haptics.dart';
 import '../links.dart';
 import '../motion.dart';
 import '../theme.dart';
+import 'bars.dart' show tikumBarSize;
 import 'buttons.dart';
 import 'host_widgets.dart' show TikumMapPreview;
 import 'icon.dart';
@@ -348,7 +350,7 @@ class TikumChatRow extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 2,
+      spacing: TikumSpace.xs,
       children: [
         Row(
           children: [
@@ -1166,7 +1168,8 @@ class TikumSystemMessage extends StatelessWidget {
 // Chat header
 // ---------------------------------------------------------------------------
 
-/// Chat app bar. Includes top safe-area padding. [avatar] e.g. TikumAvatar
+/// Chat app bar. Includes top safe-area padding, and grows with large text
+/// ([tikumBarSize]). [avatar] e.g. TikumAvatar
 /// size 36 or TikumGroupAvatar size 36. [media] = viewer variant: black
 /// background, no avatar, no bottom line, download + more actions.
 /// onBack default = Navigator.maybePop.
@@ -1175,6 +1178,7 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.sessionWhen,
     this.avatar,
     this.onBack,
     this.onMore,
@@ -1188,6 +1192,9 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
 
   final String title;
   final String? subtitle;
+
+  /// Always visible alongside a session's changing status.
+  final String? sessionWhen;
 
   /// Draws [subtitle] in the accent text colour: "typing…", "online".
   final bool subtitleActive;
@@ -1206,8 +1213,11 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
   /// False on pages without options (Message info).
   final bool showMore;
 
+  /// The header's height at normal text; larger text makes it taller.
+  static const double height = 62;
+
   @override
-  Size get preferredSize => const Size.fromHeight(62);
+  Size get preferredSize => tikumBarSize(height);
 
   @override
   Widget build(BuildContext context) {
@@ -1224,6 +1234,32 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
     }
     return _header(context);
   }
+
+  Widget _status(BuildContext context) => AnimatedSwitcher(
+    duration: TikumMotion.fadeOf(context, TikumMotion.short),
+    reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
+    switchInCurve: TikumMotion.enter,
+    switchOutCurve: TikumMotion.exit,
+    layoutBuilder: (current, previous) => Stack(
+      alignment: AlignmentDirectional.centerStart,
+      children: [...previous, ?current],
+    ),
+    child: Semantics(
+      key: ValueKey(subtitle),
+      // "typing…" and "online" are announced as they change.
+      liveRegion: subtitleActive,
+      child: Text(
+        subtitle!,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TikumText.body12.copyWith(
+          color: subtitleActive
+              ? context.colors.accent
+              : context.colors.inkMuted,
+        ),
+      ),
+    ),
+  );
 
   /// The avatar, title and subtitle; tappable with [onTitleTap].
   Widget _titleBlock(BuildContext context) {
@@ -1247,31 +1283,34 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
                   style: TikumText.title16Bold.copyWith(fontSize: 17),
                 ),
               ),
-              if (subtitle != null)
-                AnimatedSwitcher(
-                  duration: TikumMotion.fadeOf(context, TikumMotion.short),
-                  switchInCurve: TikumMotion.enter,
-                  switchOutCurve: TikumMotion.exit,
-                  layoutBuilder: (current, previous) => Stack(
-                    alignment: AlignmentDirectional.centerStart,
-                    children: [...previous, ?current],
-                  ),
-                  child: Semantics(
-                    key: ValueKey(subtitle),
-                    // "typing…" and "online" are announced as they change.
-                    liveRegion: subtitleActive,
-                    child: Text(
-                      subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TikumText.body12.copyWith(
-                        color: subtitleActive
-                            ? context.colors.accent
-                            : context.colors.inkMuted,
+              if (sessionWhen case final dateTime?)
+                Row(
+                  children: [
+                    Flexible(
+                      flex: 3,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          dateTime,
+                          style: TikumText.body12.copyWith(
+                            color: context.colors.inkMuted,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
+                    if (subtitle != null) ...[
+                      Text(
+                        ' · ',
+                        style: TikumText.body12.copyWith(
+                          color: context.colors.inkMuted,
+                        ),
+                      ),
+                      Flexible(flex: 2, child: _status(context)),
+                    ],
+                  ],
+                )
+              else if (subtitle != null)
+                _status(context),
             ],
           ),
         ),
@@ -1306,7 +1345,7 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
         child: SafeArea(
           bottom: false,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 62),
+            constraints: const BoxConstraints(minHeight: height),
             // 48px tap boxes carry 12px of spacing around the 24px icons, so
             // the outer padding is 4 instead of 16.
             child: Padding(
@@ -1389,10 +1428,10 @@ class TikumPinnedMessage extends StatelessWidget {
                     constraints: const BoxConstraints(minHeight: 48),
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
-                        16,
-                        8,
-                        unpin == null ? 16 : 4,
-                        8,
+                        TikumSpace.page,
+                        TikumSpace.sm,
+                        unpin == null ? TikumSpace.page : TikumSpace.xs,
+                        TikumSpace.sm,
                       ),
                       child: Row(
                         children: [
@@ -1747,25 +1786,23 @@ class TikumComposer extends StatelessWidget {
         _build(context, _bottomSpace(systemBar, keyboard)),
   );
 
-  /// The space under the field: 28, or the system bar plus 12, with the
-  /// keyboard closed. As the keyboard rises it takes that space until 10
-  /// are left, the same as above the field, so the field holds still
-  /// until the keyboard reaches it and then rides on it.
-  static double _bottomSpace(double systemBar, double keyboard) {
-    final rest = systemBar + 12 > 28 ? systemBar + 12 : 28.0;
-    return rest - keyboard > 10 ? rest - keyboard : 10.0;
-  }
+  /// The keyboard first takes up the resting gutter, then lifts the field
+  /// with the same gap above and below it.
+  static double _bottomSpace(double systemBar, double keyboard) => math.max(
+    TikumInsets.bottomGutterFor(systemBar) - keyboard,
+    TikumSpace.md,
+  );
 
   Widget _build(BuildContext context, double bottom) {
     final content = DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: context.colors.border)),
       ),
-      // 10 around the field (the reply bar and tray grow above it).
       child: Padding(
-        padding: readOnly
-            ? EdgeInsets.fromLTRB(16, 10, 16, bottom)
-            : EdgeInsets.fromLTRB(10, 10, 10, bottom),
+        padding: TikumInsets.horizontal.copyWith(
+          top: TikumSpace.md,
+          bottom: bottom,
+        ),
         child: readOnly ? _readOnlyLine(context) : _editor(context),
       ),
     );
@@ -2049,7 +2086,7 @@ class TikumRequestCard extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
+              spacing: TikumSpace.sm,
               children: [
                 Row(
                   children: [
@@ -2138,7 +2175,7 @@ class TikumRequestCard extends StatelessWidget {
                         Flexible(
                           child: TikumButton(
                             label: 'Delete',
-                            variant: TikumButtonVariant.secondary,
+                            variant: TikumButtonVariant.secondaryDestructive,
                             size: TikumButtonSize.small,
                             expand: false,
                             busy: busy == 0,

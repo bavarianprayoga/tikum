@@ -91,10 +91,51 @@ void main() {
     expect(tester.getTopLeft(find.text('row')).dy, greaterThan(56));
     await drag.up();
     await tester.pump();
+    // A spring: all but there in 300 ms, exactly there once it rests.
     await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getTopLeft(find.text('row')).dy, closeTo(56, 0.5));
+    await tester.pump(const Duration(seconds: 1));
     expect(tester.getTopLeft(find.text('row')).dy, 56);
     gate.complete();
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('row')).dy, 0);
+  });
+
+  testWidgets('a finger catches the list while it springs back', (
+    tester,
+  ) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: tikumTheme(),
+        home: Scaffold(
+          body: TikumPullToRefresh(
+            onRefresh: () async => calls++,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [Text('row')],
+            ),
+          ),
+        ),
+      ),
+    );
+    double top() => tester.getTopLeft(find.text('row')).dy;
+    final drag = await tester.startGesture(const Offset(100, 100));
+    await drag.moveBy(const Offset(0, 30));
+    await tester.pump();
+    await drag.moveBy(const Offset(0, 60));
+    await tester.pump();
+    await drag.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final caught = top();
+    expect(caught, greaterThan(0));
+    final finger = await tester.startGesture(const Offset(100, 100));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(top(), caught);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(top(), 0);
+    expect(calls, 0);
   });
 }

@@ -146,7 +146,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   /// Whether More options (reserved spots, auto-cancel, deadline) is open.
   bool _moreOpen = false;
 
-  final Map<String, String> _errors = {};
+  // Keep server rejections until the relevant field changes. Local errors
+  // are derived from the current values, including dependent fields.
+  final Map<String, String> _apiErrors = {};
+  final Set<String> _touched = {};
 
   /// The fields that can show an error, in screen order, so submitting
   /// scrolls to the first one. 'total' is the split total's price field.
@@ -452,14 +455,29 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   // ------------------------------------------------------------ actions
 
-  void _clearError(String key) {
-    if (_errors.containsKey(key)) setState(() => _errors.remove(key));
+  void _touch(String key) => setState(() => _touched.add(key));
+
+  void _edited(String key) => setState(() {
+    _touched.add(key);
+    _apiErrors.remove(key);
+    if (key == 'max') {
+      _apiErrors
+        ..remove('min')
+        ..remove('reserved');
+    }
+  });
+
+  Map<String, String> _publishErrors() => {..._apiErrors, ..._validate()};
+
+  void _showErrors(Map<String, String> errors) {
+    setState(() => _touched.addAll(errors.keys));
+    _scrollToFirstError(errors);
   }
 
   /// Scrolls the first field with an error into view, opening More options
   /// when the error is in it.
-  void _scrollToFirstError() {
-    if (_errors.containsKey('reserved') || _errors.containsKey('deadline')) {
+  void _scrollToFirstError(Map<String, String> errors) {
+    if (errors.containsKey('reserved') || errors.containsKey('deadline')) {
       setState(() => _moreOpen = true);
     }
     final fee = _feeTypes[_feeIndex];
@@ -468,9 +486,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         for (final MapEntry(:key, :value) in _fieldKeys.entries)
           (
             switch (key) {
-              'price' => fee == 'per_person' && _errors.containsKey('price'),
-              'total' => fee == 'split_total' && _errors.containsKey('price'),
-              _ => _errors.containsKey(key),
+              'price' => fee == 'per_person' && errors.containsKey('price'),
+              'total' => fee == 'split_total' && errors.containsKey('price'),
+              _ => errors.containsKey(key),
             },
             value,
           ),
@@ -480,16 +498,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   Future<void> _create() async {
     if (_busy) return;
-    final errors = _validate();
-    setState(() {
-      _errors
-        ..clear()
-        ..addAll(errors);
-    });
-    if (errors.isNotEmpty) {
-      _scrollToFirstError();
-      return;
-    }
+    final errors = _publishErrors();
+    if (errors.isNotEmpty) return _showErrors(errors);
 
     setState(() {
       _busy = true;
@@ -527,10 +537,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       if (!mounted) return;
       setState(() {
         _busy = _hasUpload = false;
-        _errors.addAll(sessionFieldErrors(e.issues));
+        _apiErrors.addAll(sessionFieldErrors(e.issues));
       });
-      _scrollToFirstError();
-      showTikumToast(context, e.message);
+      _showErrors(_apiErrors);
+      if (_apiErrors.isEmpty) showTikumToast(context, e.message);
     }
   }
 
@@ -566,12 +576,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   Future<void> _saveDraft() async {
     final errors = _validate(draft: true);
     if (errors.isNotEmpty) {
-      setState(() {
-        _errors
-          ..clear()
-          ..addAll(errors);
-      });
-      _scrollToFirstError();
+      _showErrors(errors);
       showTikumToast(context, apiErrorCopy['VALIDATION_FAILED']!);
       return;
     }
@@ -588,9 +593,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _errors.addAll(sessionFieldErrors(e.issues));
+        _apiErrors.addAll(sessionFieldErrors(e.issues));
       });
-      _scrollToFirstError();
+      _showErrors(_apiErrors);
       showTikumToast(context, e.message);
     }
   }
@@ -601,7 +606,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       _start = start;
       _end = end;
       _noTime = false;
-      _errors
+      _touched.addAll(['start', 'end']);
+      _apiErrors
         ..remove('start')
         ..remove('end')
         ..remove('deadline');
@@ -690,7 +696,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               crossAxisCount: 4,
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: TikumSpace.sm),
               children: [
                 for (final path in images)
                   _CoverTile(
@@ -717,6 +723,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   }
 
   Future<void> _pickLocation() async {
+    _touch('location');
     final picked = await context.push<PickedLocation>(
       '/create/location',
       extra: _location,
@@ -724,16 +731,17 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     if (picked == null || !mounted) return;
     setState(() {
       _location = picked;
-      _errors.remove('location');
+      _apiErrors.remove('location');
     });
   }
 
   Future<void> _pickDeadline() async {
+    _touch('deadline');
     final picked = await pickDeadlineHours(context, _deadlineHoursOrDefault);
     if (picked == null || !mounted) return;
     setState(() {
       _deadlineHours = picked;
-      _errors.remove('deadline');
+      _apiErrors.remove('deadline');
     });
   }
 
@@ -758,6 +766,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final errors = _publishErrors();
+    final canSubmit = !_busy && errors.isEmpty;
     final Widget body;
     if (_loading) {
       body = Center(
@@ -771,7 +781,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         ),
       );
     } else {
-      body = _buildForm();
+      body = _buildForm({
+        for (final entry in errors.entries)
+          if (_touched.contains(entry.key)) entry.key: entry.value,
+      });
     }
 
     return PopScope(
@@ -791,7 +804,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             ? null
             : TikumActionBar(
                 primaryLabel: 'Create session',
-                onPrimary: _busy ? null : _create,
+                onPrimary: canSubmit ? _create : null,
+                onInvalidPrimary: () => _showErrors(errors),
                 primaryBusy: _busy && !_hasUpload && !_created,
                 primaryDone: _created,
                 primaryProgress: _busy && _hasUpload ? _coverProgress : null,
@@ -804,7 +818,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     );
   }
 
-  Widget _buildForm() {
+  Widget _buildForm(Map<String, String> errors) {
     final muted11 = TikumText.body11.copyWith(color: context.colors.inkMuted);
     final location = _location;
     final cover = _cover;
@@ -813,10 +827,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final minForText = int.tryParse(_min.text.trim()) ?? 4;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      padding: TikumInsets.pageAboveBar,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
         children: [
           _CoverHeader(
             image: coverImage != null
@@ -836,31 +849,36 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             chosen: cover != null || coverImage != null,
             onTap: _pickCover,
           ),
+          const SizedBox(height: TikumSpace.lg),
           TikumTextField(
             key: _fieldKeys['name'],
             label: 'Session name',
             hint: 'e.g. Badminton Doubles',
             controller: _name,
-            errorText: _errors['name'],
+            errorText: errors['name'],
             textInputAction: TextInputAction.next,
-            onChanged: (_) => _clearError('name'),
+            onTap: () => _touch('name'),
+            onChanged: (_) => _edited('name'),
           ),
+          const SizedBox(height: TikumSpace.lg),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SessionCategoryChips(
                 key: _fieldKeys['category'],
                 selected: _category,
-                errorText: _errors['category'],
+                errorText: errors['category'],
                 onSelected: (c) => setState(() {
                   _category = c;
-                  _errors.remove('category');
+                  _apiErrors
+                    ..remove('category')
+                    ..remove('activity');
                 }),
               ),
               TikumReveal(
                 visible: _isOthers,
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: TikumSpace.lg),
                   child: TikumTextField(
                     key: _fieldKeys['activity'],
                     label: 'Activity',
@@ -869,13 +887,15 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                         'Shown instead of Others on cards and the session '
                         'page',
                     controller: _activity,
-                    errorText: _errors['activity'],
-                    onChanged: (_) => _clearError('activity'),
+                    errorText: errors['activity'],
+                    onTap: () => _touch('activity'),
+                    onChanged: (_) => _edited('activity'),
                   ),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: TikumSpace.lg),
           TikumTextField(
             key: _fieldKeys['description'],
             label: 'Description (optional)',
@@ -883,36 +903,33 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             controller: _description,
             multiline: true,
             maxLength: 2000,
-            errorText: _errors['description'],
-            onChanged: (_) => _clearError('description'),
+            errorText: errors['description'],
+            onTap: () => _touch('description'),
+            onChanged: (_) => _edited('description'),
           ),
-          const Padding(
-            padding: EdgeInsets.only(top: 12),
-            child: TikumSectionTitle('When and where'),
-          ),
+          const TikumSectionTitle('When and where'),
           SessionWhenFields(
             start: _start,
             end: _end,
             startKey: _fieldKeys['start'],
             endKey: _fieldKeys['end'],
-            startError: _errors['start'],
-            endError: _errors['end'],
+            startError: errors['start'],
+            endError: errors['end'],
             unset: _noTime,
+            onStartTouched: () => _touch('start'),
             onChanged: _setWhen,
           ),
+          const SizedBox(height: TikumSpace.lg),
           SessionPickerField(
             key: _fieldKeys['location'],
             label: 'Location',
             value: location?.placeName,
             subValue: location?.area.name,
             hint: 'Search a place or drop a pin',
-            errorText: _errors['location'],
+            errorText: errors['location'],
             onTap: _pickLocation,
           ),
-          const Padding(
-            padding: EdgeInsets.only(top: 12),
-            child: TikumSectionTitle('Who and cost'),
-          ),
+          const TikumSectionTitle('Who and cost'),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -923,8 +940,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                   controller: _min,
                   min: 2,
                   max: 100,
-                  errorText: _errors['min'],
-                  onChanged: (_) => setState(() => _errors.remove('min')),
+                  errorText: errors['min'],
+                  onTap: () => _touch('min'),
+                  onChanged: (_) => _edited('min'),
                 ),
               ),
               const SizedBox(width: 12),
@@ -935,20 +953,17 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                   controller: _max,
                   min: 2,
                   max: 100,
-                  errorText: _errors['max'],
-                  onChanged: (_) => setState(() {
-                    _errors
-                      ..remove('max')
-                      ..remove('min')
-                      ..remove('reserved');
-                  }),
+                  errorText: errors['max'],
+                  onTap: () => _touch('max'),
+                  onChanged: (_) => _edited('max'),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: TikumSpace.lg),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 5,
+            spacing: TikumSpace.xs,
             children: [
               const SessionFormLabel('Privacy'),
               TikumSegmentedControl(
@@ -959,12 +974,13 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               Text(privacyHint(_privacies[_privacyIndex]), style: muted11),
             ],
           ),
+          const SizedBox(height: TikumSpace.lg),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 5,
+                spacing: TikumSpace.xs,
                 children: [
                   const SessionFormLabel('Fee type'),
                   TikumSegmentedControl(
@@ -972,7 +988,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                     selectedIndex: _feeIndex,
                     onChanged: (i) => setState(() {
                       _feeIndex = i;
-                      _errors.remove('price');
+                      _touched.remove('price');
+                      _apiErrors.remove('price');
                     }),
                   ),
                 ],
@@ -980,22 +997,23 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               TikumReveal(
                 visible: _feeIndex == 1,
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: TikumSpace.lg),
                   child: TikumTextField(
                     key: _fieldKeys['price'],
                     label: 'Price per person',
                     hint: 'Rp50k',
                     controller: _price,
                     keyboardType: TextInputType.number,
-                    errorText: _errors['price'],
-                    onChanged: (_) => _clearError('price'),
+                    errorText: errors['price'],
+                    onTap: () => _touch('price'),
+                    onChanged: (_) => _edited('price'),
                   ),
                 ),
               ),
               TikumReveal(
                 visible: _feeIndex == 2,
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: TikumSpace.lg),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -1005,16 +1023,16 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                         hint: 'Rp400k',
                         controller: _total,
                         keyboardType: TextInputType.number,
-                        errorText: _errors['price'],
-                        onChanged: (_) =>
-                            setState(() => _errors.remove('price')),
+                        errorText: errors['price'],
+                        onTap: () => _touch('price'),
+                        onChanged: (_) => _edited('price'),
                       ),
                       // Only its appearance animates; the range follows
                       // each keystroke.
                       TikumReveal(
                         visible: split != null,
                         child: Padding(
-                          padding: const EdgeInsets.only(top: 12),
+                          padding: const EdgeInsets.only(top: TikumSpace.sm),
                           child: split == null
                               ? const SizedBox.shrink()
                               : TikumCallout(
@@ -1031,7 +1049,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               ),
             ],
           ),
+          const SizedBox(height: TikumSpace.lg),
           const TikumDivider(),
+          const SizedBox(height: TikumSpace.lg),
           SessionMoreOptions(
             open: _moreOpen,
             onToggle: () => setState(() => _moreOpen = !_moreOpen),
@@ -1050,8 +1070,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                 helperText:
                     'People joining outside Tikum count toward min and '
                     'max.',
-                errorText: _errors['reserved'],
-                onChanged: (_) => setState(() => _errors.remove('reserved')),
+                errorText: errors['reserved'],
+                onTap: () => _touch('reserved'),
+                onChanged: (_) => _edited('reserved'),
               ),
               TikumToggleRow(
                 label: 'Auto-cancel if under minimum',
@@ -1065,7 +1086,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                 key: _fieldKeys['deadline'],
                 label: 'Confirmation deadline',
                 value: deadlineLabel(_deadlineHoursOrDefault),
-                errorText: _errors['deadline'],
+                errorText: errors['deadline'],
                 onTap: _pickDeadline,
               ),
             ],
@@ -1241,7 +1262,7 @@ class _LeaveDialog extends StatelessWidget {
             borderRadius: BorderRadius.circular(20),
             clipBehavior: Clip.antiAlias,
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(TikumSpace.xl),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1250,14 +1271,14 @@ class _LeaveDialog extends StatelessWidget {
                     'Leave without creating?',
                     style: TikumText.title18Bold,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: TikumSpace.sm),
                   Text(
                     'Save it as a draft to finish later.',
                     style: TikumText.body14.copyWith(
                       color: context.colors.inkMuted,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: TikumSpace.lg),
                   Row(
                     children: [
                       Expanded(
@@ -1276,7 +1297,7 @@ class _LeaveDialog extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: TikumSpace.sm),
                   Center(
                     child: TikumTextButton(
                       label: 'Keep editing',

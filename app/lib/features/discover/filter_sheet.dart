@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/metadata.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/motion_widgets.dart';
@@ -300,7 +301,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     if (widget.only != null) return control;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
+      spacing: TikumSpace.sm,
       children: [
         Text(label, style: TikumText.body14SemiBold),
         control,
@@ -390,12 +391,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       ref.watch(districtsProvider).value,
       _query.districtCode,
     );
-    final summary = [
-      _timeName,
-      area ?? 'Any area',
-      if (widget.showCategory) category?.name ?? 'Any category',
-      if (_query.hasSlots) 'Open slots',
-    ].join(' \u00b7 ');
+    final style = TikumText.body13.copyWith(color: context.colors.inkMuted);
     return Semantics(
       button: true,
       expanded: _more,
@@ -410,14 +406,17 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('More filters', style: TikumText.body14SemiBold),
-                    Text(
-                      summary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TikumText.body13.copyWith(
-                        color: context.colors.inkMuted,
+                    Text("$_timeName · ${area ?? 'Any area'}", style: style),
+                    if (widget.showCategory)
+                      TikumMetaRow(
+                        TikumIcons.tag,
+                        Text(category?.name ?? 'Any category', style: style),
                       ),
-                    ),
+                    if (_query.hasSlots)
+                      TikumMetaRow(
+                        TikumIcons.users,
+                        Text('Open slots', style: style),
+                      ),
                   ],
                 ),
               ),
@@ -447,7 +446,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       'Time',
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
+        spacing: TikumSpace.sm,
         children: [
           if (widget.only == null) ...[
             Wrap(
@@ -531,7 +530,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
+      spacing: TikumSpace.sm,
       children: [
         Text(
           km == null
@@ -595,7 +594,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       'Fee range',
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
+        spacing: TikumSpace.sm,
         children: [
           Wrap(
             spacing: 8,
@@ -706,21 +705,12 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              padding: TikumInsets.horizontal.copyWith(top: TikumSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 18,
+                spacing: TikumSpace.lg,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: context.colors.borderStrong,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
+                  const TikumSheetHandle(),
                   Semantics(
                     header: true,
                     child: Text(
@@ -733,10 +723,12 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
             ),
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                padding: TikumInsets.pageAboveBar.copyWith(
+                  top: widget.only == null ? TikumSpace.xl : TikumSpace.lg,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 18,
+                  spacing: TikumSpace.xl,
                   children: switch (widget.only) {
                     null => [
                       _dateSection(),
@@ -747,7 +739,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                         collapsed: !_more,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 18,
+                          spacing: TikumSpace.xl,
                           children: [
                             _timeSection(),
                             _areaSection(),
@@ -765,11 +757,8 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                0,
-                20,
-                24 + media.padding.bottom,
+              padding: TikumInsets.horizontal.copyWith(
+                bottom: TikumInsets.bottomGutter(context),
               ),
               child: Row(
                 spacing: 12,

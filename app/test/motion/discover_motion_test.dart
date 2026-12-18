@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/motion.dart';
 import 'package:tikum/core/providers.dart' show TikumApi;
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
@@ -154,8 +155,8 @@ void main() {
             )
             .first,
       );
-      expect(switcher.duration, const Duration(milliseconds: 200));
-      expect(switcher.reverseDuration, const Duration(milliseconds: 100));
+      expect(switcher.duration, TikumMotion.crossFade);
+      expect(switcher.reverseDuration, TikumMotion.crossFade * 0.7);
 
       await tester.pumpAndSettle();
       expect(find.byType(TikumCategoryTile), findsNothing);

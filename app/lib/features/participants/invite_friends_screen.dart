@@ -64,6 +64,11 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider(widget.sessionId)).value;
+    // Friend only sessions have no invite link (architecture.md § Calendar
+    // and share). Individual invitations always belong to their friend row.
+    final link = session == null || session.isFriendOnly
+        ? null
+        : inviteLink(session);
     final async = ref.watch(friendsProvider(widget.sessionId));
     final friends = async.value;
 
@@ -119,7 +124,7 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
         subtitle: _headerSubtitle(session),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: link == null ? TikumInsets.page : TikumInsets.pageAboveBar,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -127,15 +132,14 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
               hint: 'Search friends',
               onChanged: (value) => setState(() => _query = value),
             ),
-            // Friend only sessions have no invite link (architecture.md §
-            // Calendar and share).
-            if (session != null && !session.isFriendOnly) ...[
-              const SizedBox(height: 14),
-              _InviteLinkBox(session: session),
+            if (link != null) ...[
+              const SizedBox(height: TikumSpace.lg),
+              _InviteLinkBox(
+                link: link,
+                requestPrivacy: session!.isRequestPrivacy,
+              ),
             ],
-            const SizedBox(height: 20),
             const TikumSectionTitle('Friends not in this session'),
-            const SizedBox(height: 4),
             TikumHandoff(
               skeleton: const TikumRowsSkeleton(TikumRowKind.person),
               child: list,
@@ -143,6 +147,7 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
           ],
         ),
       ),
+      bottomNavigationBar: link == null ? null : _CopyLinkBar(link: link),
     );
   }
 }
@@ -163,7 +168,7 @@ class _InviteButton extends StatelessWidget {
     // Bounded width: the button's label is Flexible, and a row's trailing
     // child gets unbounded width otherwise.
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 110),
+      constraints: BoxConstraints(maxWidth: tikumSlotWidth(context, 110)),
       child: TikumButton(
         label: 'Invite',
         doneLabel: 'Invited',
@@ -178,21 +183,21 @@ class _InviteButton extends StatelessWidget {
   }
 }
 
-class _InviteLinkBox extends StatefulWidget {
-  const _InviteLinkBox({required this.session});
+class _CopyLinkBar extends StatefulWidget {
+  const _CopyLinkBar({required this.link});
 
-  final Session session;
+  final String link;
 
   @override
-  State<_InviteLinkBox> createState() => _InviteLinkBoxState();
+  State<_CopyLinkBar> createState() => _CopyLinkBarState();
 }
 
-class _InviteLinkBoxState extends State<_InviteLinkBox> {
+class _CopyLinkBarState extends State<_CopyLinkBar> {
   /// Runs while the button says "Copied", then it offers the copy again.
   Timer? _copied;
 
-  Future<void> _copy(String link) async {
-    await Clipboard.setData(ClipboardData(text: link));
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.link));
     if (!mounted) return;
     _copied?.cancel();
     setState(() {
@@ -209,10 +214,23 @@ class _InviteLinkBoxState extends State<_InviteLinkBox> {
   }
 
   @override
+  Widget build(BuildContext context) => TikumActionBar(
+    primaryLabel: 'Copy link',
+    primaryDoneLabel: 'Copied',
+    primaryDone: _copied != null,
+    onPrimary: _copy,
+  );
+}
+
+class _InviteLinkBox extends StatelessWidget {
+  const _InviteLinkBox({required this.link, required this.requestPrivacy});
+
+  final String link;
+  final bool requestPrivacy;
+
+  @override
   Widget build(BuildContext context) {
-    final session = widget.session;
-    final link = inviteLink(session);
-    final note = session.isRequestPrivacy
+    final note = requestPrivacy
         ? 'People who open it still need your approval.'
         : 'Anyone with the link can join.';
 
@@ -233,7 +251,7 @@ class _InviteLinkBoxState extends State<_InviteLinkBox> {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 3,
+              spacing: TikumSpace.xs,
               children: [
                 const Text('Invite link', style: TikumText.body14Medium),
                 Text(
@@ -243,18 +261,6 @@ class _InviteLinkBoxState extends State<_InviteLinkBox> {
                   ),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 110),
-            child: TikumButton(
-              label: 'Copy link',
-              doneLabel: 'Copied',
-              done: _copied != null,
-              size: TikumButtonSize.small,
-              expand: false,
-              onPressed: () => _copy(link),
             ),
           ),
         ],

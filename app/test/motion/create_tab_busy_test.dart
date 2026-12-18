@@ -81,6 +81,25 @@ int _opened(WidgetTester tester) =>
 
 void main() {
   group('Create tab shows it is opening', () {
+    testWidgets('leaving while drafts load cancels the pending open', (
+      tester,
+    ) async {
+      final transport = await _pump(tester);
+      await tester.tap(_createTab);
+      await tester.pump();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TikumTabBar),
+          matching: find.text('Discover'),
+        ),
+      );
+      await tester.pump();
+      transport.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(_opened(tester), 0);
+      expect(_spinner, findsNothing);
+    });
+
     testWidgets('spinner shows while drafts load', (tester) async {
       final transport = await _pump(tester);
       expect(_spinner, findsNothing);

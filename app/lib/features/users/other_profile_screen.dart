@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/haptics.dart';
 import '../../core/models/models.dart' show UserProfile;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
@@ -15,8 +16,10 @@ import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/skeleton.dart';
+import '../../core/widgets/undo_toasts.dart';
 import '../chats/chat_navigation.dart';
 import '../participants/participant_avatars.dart';
+import 'friend_removals.dart';
 import 'profile_screen.dart';
 import 'report_sheet.dart';
 import 'user_widgets.dart';
@@ -38,7 +41,8 @@ class OtherProfileScreen extends ConsumerStatefulWidget {
   ConsumerState<OtherProfileScreen> createState() => _OtherProfileScreenState();
 }
 
-class _OtherProfileScreenState extends ConsumerState<OtherProfileScreen> {
+class _OtherProfileScreenState extends ConsumerState<OtherProfileScreen>
+    with UndoToasts {
   /// The page opened before the profile was loaded, so the avatar flies to
   /// the skeleton's photo.
   late final bool _opensOnSkeleton =
@@ -84,7 +88,18 @@ class _OtherProfileScreenState extends ConsumerState<OtherProfileScreen> {
     final from = widget.from;
     final Widget? body;
     if (profile != null && _landed) {
-      body = _ProfileBody(profile: profile, heroTag: from?.heroTag);
+      body = _ProfileBody(
+        profile: profile,
+        heroTag: from?.heroTag,
+        onUnfriend: () {
+          final id = profile.friendshipId;
+          if (id != null) {
+            ref
+                .read(friendRemovalsProvider.notifier)
+                .remove(this, id, friend: profile);
+          }
+        },
+      );
     } else if (profile == null && async.hasError) {
       body = const SingleChildScrollView(
         child: TikumEmptyState(
@@ -119,9 +134,14 @@ class _OtherProfileScreenState extends ConsumerState<OtherProfileScreen> {
 }
 
 class _ProfileBody extends ConsumerWidget {
-  const _ProfileBody({required this.profile, this.heroTag});
+  const _ProfileBody({
+    required this.profile,
+    required this.onUnfriend,
+    this.heroTag,
+  });
 
   final UserProfile profile;
+  final VoidCallback onUnfriend;
 
   /// [TikumAvatar.heroTag] of the photo.
   final Object? heroTag;
@@ -160,13 +180,11 @@ class _ProfileBody extends ConsumerWidget {
         : () => context.push('/user/${p.id}/sessions?tab=$tab');
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: TikumInsets.page,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
         children: [
           Column(
-            spacing: 4,
             children: [
               TikumAvatar(
                 p.user.initials,
@@ -175,12 +193,13 @@ class _ProfileBody extends ConsumerWidget {
                 photoUrl: p.user.photoUrl,
                 heroTag: heroTag,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: TikumSpace.lg),
               Text(
                 p.name,
                 textAlign: TextAlign.center,
                 style: TikumText.title20.copyWith(fontWeight: FontWeight.w700),
               ),
+              const SizedBox(height: TikumSpace.xs),
               Text(
                 p.handleLine,
                 textAlign: TextAlign.center,
@@ -189,13 +208,14 @@ class _ProfileBody extends ConsumerWidget {
                 ),
               ),
               if (p.mutualFriends.isNotEmpty) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: TikumSpace.sm),
                 _MutualFriends(p),
               ],
             ],
           ),
+          const SizedBox(height: TikumSpace.lg),
           Row(
-            spacing: 10,
+            spacing: TikumSpace.md,
             children: [
               Expanded(
                 child: TikumStat(
@@ -232,28 +252,13 @@ class _ProfileBody extends ConsumerWidget {
               ),
             ],
           ),
-          Row(
-            spacing: 10,
-            children: [
-              Expanded(child: _FriendButton(profile: p)),
-              Expanded(
-                child: TikumButton(
-                  label: 'Message',
-                  variant: TikumButtonVariant.secondary,
-                  size: TikumButtonSize.medium,
-                  onPressed: p.isBlocked
-                      ? null
-                      : () => openDirectChat(context, ref, p.id),
-                ),
-              ),
-            ],
-          ),
+          const SizedBox(height: TikumSpace.lg),
+          _ProfileActions(profile: p, onUnfriend: onUnfriend),
           if (p.interests.isNotEmpty)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 10,
               children: [
-                const Text('Interests', style: TikumText.title16Bold),
+                const TikumSectionTitle('Interests'),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -274,14 +279,17 @@ class _ProfileBody extends ConsumerWidget {
           if (p.hostingSoon.isNotEmpty)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
               children: [
-                const Text('Hosting soon', style: TikumText.title16Bold),
-                for (final s in p.hostingSoon) HostedSessionRow(session: s),
+                const TikumSectionTitle('Hosting soon'),
+                for (final (i, s) in p.hostingSoon.indexed) ...[
+                  if (i > 0) const SizedBox(height: TikumSpace.sm),
+                  HostedSessionRow(session: s),
+                ],
               ],
             ),
+          const SizedBox(height: TikumSpace.lg),
           Wrap(
-            spacing: 24,
+            spacing: TikumSpace.xl,
             children: [
               TikumTextButton(
                 label: 'Report $name',
@@ -383,18 +391,22 @@ class _MutualFriends extends StatelessWidget {
 /// What the profile's friend button says.
 enum _Friendship { none, requested, asksMe, friends, blocked }
 
-/// Add friend, Requested, Accept, Friends or Unblock. It changes the moment
-/// it is tapped; a refusal changes it back and says why (a toast).
-class _FriendButton extends ConsumerStatefulWidget {
-  const _FriendButton({required this.profile});
+/// Message and the friendship action. The latter changes the moment
+/// it is tapped; a refusal changes it back and says why (a toast). Both stay
+/// the same buttons: Add friend morphs into Requested in place, and when the
+/// action turns destructive the two slide past each other, so it sits on
+/// the left and Message, now primary, on the right.
+class _ProfileActions extends ConsumerStatefulWidget {
+  const _ProfileActions({required this.profile, required this.onUnfriend});
 
   final UserProfile profile;
+  final VoidCallback onUnfriend;
 
   @override
-  ConsumerState<_FriendButton> createState() => _FriendButtonState();
+  ConsumerState<_ProfileActions> createState() => _ProfileActionsState();
 }
 
-class _FriendButtonState extends ConsumerState<_FriendButton> {
+class _ProfileActionsState extends ConsumerState<_ProfileActions> {
   /// Shown from the tap until the profile has loaded again.
   _Friendship? _tapped;
 
@@ -411,10 +423,12 @@ class _FriendButtonState extends ConsumerState<_FriendButton> {
       : _Friendship.none;
 
   /// Shows [next] at once, runs [action], then goes by the profile again.
+  /// [haptic]: a light tap once it worked (an accepted request).
   Future<void> _change(
     _Friendship next,
     Future<Object?> Function(SocialActions social) action, {
     required String message,
+    bool haptic = false,
   }) async {
     if (_tapped != null) return;
     setState(() => _tapped = next);
@@ -424,6 +438,7 @@ class _FriendButtonState extends ConsumerState<_FriendButton> {
       () => action(social),
       message: message,
     );
+    if (ok && haptic) TikumHaptics.success();
     if (ok && mounted) {
       // The profile reloads: until then it still has the old answer.
       await ref
@@ -431,23 +446,6 @@ class _FriendButtonState extends ConsumerState<_FriendButton> {
           .then((_) {}, onError: (Object _) {});
     }
     if (mounted) setState(() => _tapped = null);
-  }
-
-  // DELETE /friends/{id} takes the friendship's id, not the user's. It
-  // can't be undone (social.md).
-  Future<void> _unfriend() async {
-    final name = _profile.firstName;
-    final friendshipId = _profile.friendshipId;
-    if (!await confirmUnfriend(context, name) ||
-        !mounted ||
-        friendshipId == null) {
-      return;
-    }
-    await _change(
-      _Friendship.none,
-      (social) => social.declineOrRemoveFriend(friendshipId),
-      message: 'You unfriended $name',
-    );
   }
 
   Future<void> _cancelRequest() async {
@@ -467,9 +465,13 @@ class _FriendButtonState extends ConsumerState<_FriendButton> {
   @override
   Widget build(BuildContext context) {
     final p = _profile;
-    final shown = _tapped ?? _saved;
+    final removing = ref.watch(friendRemovalsProvider).contains(p.friendshipId);
+    final shown = removing ? _Friendship.none : _tapped ?? _saved;
+    // Every answer but Friends is this one button, so it morphs in place.
+    const morphs = ValueKey('friendship-button');
     final button = switch (shown) {
       _Friendship.blocked => TikumButton(
+        key: morphs,
         label: 'Unblock',
         variant: TikumButtonVariant.secondary,
         size: TikumButtonSize.medium,
@@ -479,41 +481,116 @@ class _FriendButtonState extends ConsumerState<_FriendButton> {
           message: '${p.firstName} unblocked',
         ),
       ),
-      _Friendship.friends => TikumButton(
+      _Friendship.friends => TikumTextButton(
+        key: const ValueKey('friends'),
         label: 'Friends',
         icon: TikumIcons.check,
-        size: TikumButtonSize.medium,
-        onPressed: _unfriend,
+        tone: TikumTone.alert,
+        onPressed: _tapped == null ? widget.onUnfriend : null,
       ),
       _Friendship.requested => TikumButton(
+        key: morphs,
         label: 'Requested',
-        variant: TikumButtonVariant.secondary,
+        variant: TikumButtonVariant.secondaryDestructive,
         size: TikumButtonSize.medium,
         onPressed: _cancelRequest,
       ),
       _Friendship.asksMe => TikumButton(
+        key: morphs,
         label: 'Accept',
         size: TikumButtonSize.medium,
         onPressed: () => _change(
           _Friendship.friends,
           (social) => social.acceptFriend(p.friendshipId ?? p.id),
           message: 'You and ${p.firstName} are now friends',
+          haptic: true,
         ),
       ),
       _Friendship.none => TikumButton(
+        key: morphs,
         label: 'Add friend',
         icon: TikumIcons.userPlus,
         size: TikumButtonSize.medium,
-        onPressed: () => _change(
-          _Friendship.requested,
-          (social) => social.sendFriendRequest(p.id),
-          message: 'Friend request sent',
-        ),
+        onPressed: removing
+            ? null
+            : () => _change(
+                _Friendship.requested,
+                (social) => social.sendFriendRequest(p.id),
+                message: 'Friend request sent',
+              ),
       ),
     };
-    return AnimatedSwitcher(
-      duration: TikumMotion.fadeOf(context, TikumMotion.short),
-      child: KeyedSubtree(key: ValueKey(shown), child: button),
+    final destructive =
+        shown == _Friendship.friends || shown == _Friendship.requested;
+    final message = TikumButton(
+      label: 'Message',
+      variant: destructive
+          ? TikumButtonVariant.primary
+          : TikumButtonVariant.secondary,
+      size: TikumButtonSize.medium,
+      onPressed: p.isBlocked ? null : () => openDirectChat(context, ref, p.id),
+    );
+    return _SwapRow(
+      swapped: destructive,
+      start: message,
+      // Friends is a text button: it crossfades with the others.
+      end: AnimatedSwitcher(
+        duration: TikumMotion.fadeOf(context, TikumMotion.short),
+        reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
+        layoutBuilder: (current, previous) => Stack(
+          fit: StackFit.passthrough,
+          alignment: Alignment.center,
+          children: [...previous, ?current],
+        ),
+        child: button,
+      ),
+    );
+  }
+}
+
+/// [start] and [end] side by side in equal halves, [end] first when
+/// [swapped]. A change slides each past the other, so both stay the same
+/// buttons.
+class _SwapRow extends StatelessWidget {
+  const _SwapRow({
+    required this.swapped,
+    required this.start,
+    required this.end,
+  });
+
+  final bool swapped;
+  final Widget start, end;
+
+  @override
+  Widget build(BuildContext context) {
+    const gap = TikumSpace.md;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: swapped ? 1.0 : 0.0),
+      duration: TikumMotion.of(context, TikumMotion.medium),
+      curve: TikumMotion.standard,
+      builder: (context, t, _) {
+        // Across one half and the gap: the fraction moves it by its own
+        // width, the offset by the gap.
+        Widget slide(Widget child, double toward) {
+          final d = (rtl ? -toward : toward) * t;
+          return Transform.translate(
+            offset: Offset(d * gap, 0),
+            child: FractionalTranslation(
+              translation: Offset(d, 0),
+              child: child,
+            ),
+          );
+        }
+
+        return Row(
+          spacing: gap,
+          children: [
+            Expanded(child: slide(start, 1)),
+            Expanded(child: slide(end, -1)),
+          ],
+        );
+      },
     );
   }
 }

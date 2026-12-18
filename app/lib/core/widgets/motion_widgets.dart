@@ -130,38 +130,220 @@ class TikumCollapsible extends StatelessWidget {
   }
 }
 
-/// A short text that rolls when it changes: the old value slides up and
-/// out, the new one slides in from below.
-class TikumCountTicker extends StatelessWidget {
-  const TikumCountTicker(this.text, {super.key, this.style});
+/// A short text with counts in it ("8/10", "Joined · 8 of 10", a badge's
+/// "3") whose numbers roll digit by digit when it changes (medium, enter).
+/// Only the digits that changed roll: up, the new digit coming from below,
+/// when their number grew, and down when it shrank. A number that gains or
+/// loses a digit widens or narrows with it. Everything else ("/", spaces,
+/// words) holds still. Digits are tabular, so the width doesn't jump from
+/// one count to the next.
+///
+/// Numbers pair up in order, so a text whose count of numbers changed
+/// ("3 spots left" to "No spots left.") switches at once, as does every
+/// change under reduced motion. At rest it is one plain [Text].
+class TikumCountTicker extends StatefulWidget {
+  const TikumCountTicker(this.text, {super.key, this.style, this.textAlign});
 
   final String text;
   final TextStyle? style;
+  final TextAlign? textAlign;
+
+  @override
+  State<TikumCountTicker> createState() => _TikumCountTickerState();
+}
+
+class _TikumCountTickerState extends State<TikumCountTicker>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _roll = AnimationController(
+    vsync: this,
+    value: 1,
+  );
+
+  /// The parts of the roll to [TikumCountTicker.text]; null at rest.
+  List<_TickerPart>? _parts;
+
+  @override
+  void didUpdateWidget(TikumCountTicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.text == oldWidget.text) return;
+    // A change mid-roll rolls on from the text it was rolling to.
+    final parts = _TickerPart.between(oldWidget.text, widget.text);
+    final duration = TikumMotion.of(context, TikumMotion.medium);
+    if (parts == null || duration == Duration.zero) {
+      _parts = null;
+      _roll.value = 1;
+      return;
+    }
+    _parts = parts;
+    _roll
+      ..duration = duration
+      ..forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _roll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final key = ValueKey(text);
+    final base = widget.style ?? const TextStyle();
+    final style = base.copyWith(
+      fontFeatures: [...?base.fontFeatures, const FontFeature.tabularFigures()],
+    );
+    return AnimatedBuilder(
+      animation: _roll,
+      builder: (context, _) {
+        final parts = _parts;
+        if (parts == null || !_roll.isAnimating) {
+          return Text(widget.text, style: style, textAlign: widget.textAlign);
+        }
+        final t = TikumMotion.enter.transform(_roll.value);
+        return Text.rich(
+          TextSpan(
+            children: [
+              for (final part in parts)
+                if (part.from case final from?)
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.baseline,
+                    baseline: TextBaseline.alphabetic,
+                    child: _RollingDigit(
+                      from: from,
+                      to: part.text,
+                      up: part.up,
+                      t: t,
+                      style: style,
+                    ),
+                  )
+                else
+                  TextSpan(text: part.text),
+            ],
+          ),
+          style: style,
+          textAlign: widget.textAlign,
+          // Read as the new text, not digit by digit.
+          semanticsLabel: widget.text,
+        );
+      },
+    );
+  }
+}
+
+/// A piece of a [TikumCountTicker] roll: [text] holding still, or one digit
+/// place rolling [from] one digit to [text] ('' where the number has no
+/// digit at that place, before or after).
+class _TickerPart {
+  const _TickerPart.still(this.text) : from = null, up = true;
+  const _TickerPart.roll(String this.from, this.text, {required this.up});
+
+  final String text;
+  final String? from;
+
+  /// Whether the number this digit belongs to grew.
+  final bool up;
+
+  static final _runs = RegExp(r'\d+|\D+');
+
+  static bool _isNumber(String run) {
+    final c = run.codeUnitAt(0) - 0x30;
+    return c >= 0 && c <= 9;
+  }
+
+  /// Compares two numbers written in digits, of any length.
+  static int _compare(String a, String b) {
+    String trim(String s) => s.replaceFirst(RegExp('^0+'), '');
+    final x = trim(a), y = trim(b);
+    return x.length != y.length ? x.length - y.length : x.compareTo(y);
+  }
+
+  /// The parts from [before] to [after]: their numbers pair up in order,
+  /// each lined up by its last digit. Null when nothing would roll, or
+  /// when the two don't have as many numbers.
+  static List<_TickerPart>? between(String before, String after) {
+    List<String> runs(String s) => [for (final m in _runs.allMatches(s)) m[0]!];
+    final old = [
+      for (final r in runs(before))
+        if (_isNumber(r)) r,
+    ];
+    final next = runs(after);
+    if (old.length != next.where(_isNumber).length) return null;
+    final parts = <_TickerPart>[];
+    final still = StringBuffer();
+    void flush() {
+      if (still.isEmpty) return;
+      parts.add(_TickerPart.still(still.toString()));
+      still.clear();
+    }
+
+    var n = 0;
+    for (final run in next) {
+      if (!_isNumber(run)) {
+        still.write(run);
+        continue;
+      }
+      final was = old[n++];
+      final up = _compare(run, was) >= 0;
+      final places = math.max(run.length, was.length);
+      // A space where the shorter number has no digit.
+      final from = was.padLeft(places), to = run.padLeft(places);
+      for (var i = 0; i < places; i++) {
+        if (from[i] == to[i]) {
+          still.write(to[i]);
+        } else {
+          flush();
+          parts.add(_TickerPart.roll(from[i].trim(), to[i].trim(), up: up));
+        }
+      }
+    }
+    flush();
+    return parts.any((p) => p.from != null) ? parts : null;
+  }
+}
+
+/// One digit place of a [TikumCountTicker] mid-roll, [t] of the way (eased):
+/// [from] leaves and [to] arrives, upwards when [up], inside the place's
+/// own line box. A place that comes or goes grows or narrows with it.
+class _RollingDigit extends StatelessWidget {
+  const _RollingDigit({
+    required this.from,
+    required this.to,
+    required this.up,
+    required this.t,
+    required this.style,
+  });
+
+  final String from, to;
+  final bool up;
+  final double t;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final travel = up ? 1.0 : -1.0;
+    // The span around this already scales it with the text.
+    Widget digit(String d, double dy, double opacity) => FractionalTranslation(
+      translation: Offset(0, dy),
+      child: Opacity(
+        opacity: opacity,
+        child: Text(d, style: style, textScaler: TextScaler.noScaling),
+      ),
+    );
     return ClipRect(
-      child: AnimatedSwitcher(
-        duration: TikumMotion.of(context, TikumMotion.medium),
-        switchInCurve: TikumMotion.enter,
-        switchOutCurve: TikumMotion.exit,
-        layoutBuilder: (current, previous) => Stack(
+      child: Align(
+        widthFactor: from.isEmpty
+            ? t
+            : to.isEmpty
+            ? 1 - t
+            : 1,
+        heightFactor: 1,
+        child: Stack(
           alignment: Alignment.center,
-          children: [...previous, ?current],
+          children: [
+            if (from.isNotEmpty) digit(from, -travel * t, 1 - t),
+            if (to.isNotEmpty) digit(to, travel * (1 - t), t),
+          ],
         ),
-        transitionBuilder: (child, animation) {
-          final incoming = child.key == key;
-          final slide = Tween<Offset>(
-            begin: Offset(0, incoming ? 1 : -1),
-            end: Offset.zero,
-          ).animate(animation);
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(position: slide, child: child),
-          );
-        },
-        child: Text(text, key: key, style: style),
       ),
     );
   }
@@ -191,6 +373,7 @@ class TikumValueSwitcher extends StatelessWidget {
     final rise = TikumMotion.reduced(context) ? 0.0 : 4.0;
     return AnimatedSwitcher(
       duration: TikumMotion.fadeOf(context, TikumMotion.short),
+      reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
       switchInCurve: TikumMotion.enter,
       switchOutCurve: TikumMotion.exit,
       layoutBuilder: (current, previous) =>
@@ -215,7 +398,7 @@ class TikumValueSwitcher extends StatelessWidget {
   }
 }
 
-/// Builds with `flashing` true for [duration] after [value] changes (never
+/// Builds with `flashing` true for [TikumMotion.changeFlash] after [value] changes (never
 /// on the first build), so a picker can tint its border when its value
 /// moves (e.g. End after picking Start).
 class TikumChangeFlash extends StatefulWidget {
@@ -228,9 +411,6 @@ class TikumChangeFlash extends StatefulWidget {
   final Object? value;
   final Widget Function(BuildContext context, bool flashing) builder;
 
-  /// How long the tint stays.
-  static const duration = Duration(milliseconds: 400);
-
   /// The tint: the accent.
   static Color tintOf(BuildContext context) => context.colors.accent;
 
@@ -240,10 +420,8 @@ class TikumChangeFlash extends StatefulWidget {
 
 class _TikumChangeFlashState extends State<TikumChangeFlash>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _flash = AnimationController(
-    vsync: this,
-    duration: TikumChangeFlash.duration,
-  )..addStatusListener(_onStatus);
+  late final AnimationController _flash = AnimationController(vsync: this)
+    ..addStatusListener(_onStatus);
 
   void _onStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed && mounted) setState(() {});
@@ -253,7 +431,11 @@ class _TikumChangeFlashState extends State<TikumChangeFlash>
   void didUpdateWidget(TikumChangeFlash oldWidget) {
     super.didUpdateWidget(oldWidget);
     // The build that follows reads isAnimating.
-    if (widget.value != oldWidget.value) _flash.forward(from: 0);
+    if (widget.value != oldWidget.value) {
+      _flash
+        ..duration = TikumMotion.fadeOf(context, TikumMotion.changeFlash)
+        ..forward(from: 0);
+    }
   }
 
   @override
@@ -341,8 +523,6 @@ class TikumRowFlash extends StatefulWidget {
   final Object? value;
   final Widget child;
 
-  static const duration = Duration(milliseconds: 900);
-
   @override
   State<TikumRowFlash> createState() => _TikumRowFlashState();
 }
@@ -351,7 +531,6 @@ class _TikumRowFlashState extends State<TikumRowFlash>
     with SingleTickerProviderStateMixin {
   late final AnimationController _flash = AnimationController(
     vsync: this,
-    duration: TikumRowFlash.duration,
     value: 1,
   );
 
@@ -366,11 +545,12 @@ class _TikumRowFlashState extends State<TikumRowFlash>
   @override
   void didUpdateWidget(TikumRowFlash oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.value != null &&
-        widget.value != oldWidget.value &&
-        !TikumMotion.reduced(context)) {
-      _flash.forward(from: 0);
-    }
+    if (oldWidget.value == null || widget.value == oldWidget.value) return;
+    final duration = TikumMotion.of(context, TikumMotion.highlight);
+    if (duration == Duration.zero) return;
+    _flash
+      ..duration = duration
+      ..forward(from: 0);
   }
 
   @override
@@ -407,8 +587,6 @@ class TikumPulse extends StatefulWidget {
   final double radius;
   final Widget child;
 
-  static const duration = Duration(milliseconds: 500);
-
   @override
   State<TikumPulse> createState() => _TikumPulseState();
 }
@@ -417,16 +595,18 @@ class _TikumPulseState extends State<TikumPulse>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ring = AnimationController(
     vsync: this,
-    duration: TikumPulse.duration,
     value: 1,
   );
 
   @override
   void didUpdateWidget(TikumPulse oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.on && !oldWidget.on && !TikumMotion.reduced(context)) {
-      _ring.forward(from: 0);
-    }
+    if (!widget.on || oldWidget.on) return;
+    final duration = TikumMotion.of(context, TikumMotion.pulse);
+    if (duration == Duration.zero) return;
+    _ring
+      ..duration = duration
+      ..forward(from: 0);
   }
 
   @override
@@ -493,18 +673,17 @@ class TikumStaggeredFadeIn extends StatelessWidget {
   final double rise;
   final Widget child;
 
-  static const _step = Duration(milliseconds: 40);
   static const _maxIndex = 4;
 
   @override
   Widget build(BuildContext context) {
     final reduced = TikumMotion.reduced(context);
-    final delay = _step * math.min(math.max(index, 0), _maxIndex);
+    final delay = TikumMotion.stagger * math.min(math.max(index, 0), _maxIndex);
     final total = delay + TikumMotion.medium;
     return TweenAnimationBuilder<double>(
       // Only a change of `end` replays the animation, so rebuilds don't.
       tween: Tween(begin: reduced ? 1.0 : 0.0, end: 1.0),
-      duration: reduced ? Duration.zero : total,
+      duration: TikumMotion.of(context, total),
       curve: Interval(
         delay.inMicroseconds / total.inMicroseconds,
         1,
@@ -520,6 +699,78 @@ class TikumStaggeredFadeIn extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether a list still owes its first-load fade ([FirstLoadFadeIn]). Held
+/// in the screen's state; [shown] is called from the list's data build, so
+/// only children that mount up to the end of that frame fade in.
+class FirstLoadReveal {
+  /// [animate] false for a list that is on screen with its rows already (a
+  /// tab switched to after they loaded, which slides in instead).
+  FirstLoadReveal({bool animate = true}) : _revealed = !animate;
+
+  bool _revealed;
+  bool _scheduled = false;
+
+  /// True until the frame of the first data build has ended.
+  bool get animate => !_revealed;
+
+  /// The list has data on screen: stop fading children in after this frame.
+  void shown() {
+    if (_revealed || _scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revealed = true);
+  }
+}
+
+/// A child of a list that loads. When it mounts during the list's first
+/// data build ([FirstLoadReveal]) it fades in over its skeleton (a
+/// [TikumHandoff] that doesn't fade its child), in place, [index] * 40 ms
+/// after the first ([TikumStaggeredFadeIn]; from the fifth on, together
+/// with the fifth). Whether to fade is decided once, as the child mounts,
+/// so a rebuild mid-fade lets it finish, and a child that mounts later (a
+/// refresh, the next page, a new row, scrolled back into view) shows at
+/// once.
+///
+/// A keyed [child] gives the wrapper a key of its own made from it, so the
+/// row keeps its place and state when rows move, and can stand in a
+/// [TikumAnimatedColumn]: there the first rows don't grow in and later
+/// ones don't fade, so a row has one entrance either way.
+class FirstLoadFadeIn extends StatefulWidget {
+  FirstLoadFadeIn({
+    required this.index,
+    required this.reveal,
+    required this.child,
+  }) : super(key: child.key == null ? null : ValueKey<Key>(child.key!));
+
+  /// How many [wrap] fades.
+  static const count = 5;
+
+  /// [child], wrapped when it is one of the first [count]: for lists of
+  /// tall children, where the rest start below the fold.
+  static Widget wrap(
+    int index, {
+    required FirstLoadReveal reveal,
+    required Widget child,
+  }) => index < count
+      ? FirstLoadFadeIn(index: index, reveal: reveal, child: child)
+      : child;
+
+  final int index;
+  final FirstLoadReveal reveal;
+  final Widget child;
+
+  @override
+  State<FirstLoadFadeIn> createState() => _FirstLoadFadeInState();
+}
+
+class _FirstLoadFadeInState extends State<FirstLoadFadeIn> {
+  late final bool _animate = widget.reveal.animate;
+
+  @override
+  Widget build(BuildContext context) => _animate
+      ? TikumStaggeredFadeIn(index: widget.index, rise: 0, child: widget.child)
+      : widget.child;
 }
 
 /// A column of keyed children that animates its changes.

@@ -49,13 +49,13 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
         onRefresh: () => ref.refresh(userFriendsProvider(widget.userId).future),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: TikumInsets.page,
           children: [
             TikumSearchField(
               hint: name == null ? 'Search friends' : "Search $name's friends",
               onChanged: (q) => setState(() => _query = q),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TikumSpace.sm),
             ...handoffChildren(
               skeleton: const TikumRowsSkeleton(TikumRowKind.person),
               children: _rows(),

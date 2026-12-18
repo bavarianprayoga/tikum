@@ -8,6 +8,7 @@ import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/icon.dart';
+import 'package:tikum/core/widgets/motion_widgets.dart';
 import 'package:tikum/core/widgets/rows.dart';
 import 'package:tikum/core/widgets/ticket.dart';
 import 'package:tikum/features/participants/manage_participants_screen.dart';
@@ -171,11 +172,22 @@ void main() {
       transport.holdAnswer = null;
       answer.complete();
       final rolled = find.text('Joined · 5 of 6');
-      await _pumpUntilFound(tester, rolled);
+      final joined = find.byWidgetPredicate(
+        (w) => w is TikumCountTicker && w.text.startsWith('Joined'),
+      );
+      Finder digit(String d) =>
+          find.descendant(of: joined, matching: find.text(d));
+      await _pumpUntilFound(tester, digit('5'));
       await tester.pump(const Duration(milliseconds: 50));
-      // Mid-roll: the old count leaves while the new one comes in.
-      expect(find.text('Joined · 4 of 6'), findsOneWidget);
-      expect(rolled, findsOneWidget);
+      // Mid-roll: only the count's digit rolls, the old one leaving upwards
+      // while the new one comes in from below.
+      expect(digit('4'), findsOneWidget);
+      expect(digit('5'), findsOneWidget);
+      expect(
+        tester.getTopLeft(digit('5')).dy,
+        greaterThan(tester.getTopLeft(digit('4')).dy),
+      );
+      expect(digit('6'), findsNothing);
       // The answered request is still there, with its answer.
       expect(find.text('✓ Approved'), findsOneWidget);
 

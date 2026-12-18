@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart' show sentAgoLabel;
 import '../../core/models/models.dart' show Friendship;
 import '../../core/providers.dart';
+import '../../core/theme.dart';
 import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
@@ -18,9 +19,11 @@ import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/profile_widgets.dart' show TikumAnswerButtons;
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/skeleton.dart';
+import '../../core/widgets/undo_toasts.dart';
 import '../chats/chat_navigation.dart';
 import '../participants/participant_avatars.dart';
 import 'add_friends_screen.dart';
+import 'friend_removals.dart';
 import 'user_widgets.dart';
 
 /// Friends ('/friends', Figma 2d), pushed over Profile from its friend
@@ -33,8 +36,11 @@ class FriendsScreen extends ConsumerStatefulWidget {
   ConsumerState<FriendsScreen> createState() => _FriendsScreenState();
 }
 
-class _FriendsScreenState extends ConsumerState<FriendsScreen> {
+class _FriendsScreenState extends ConsumerState<FriendsScreen> with UndoToasts {
   String _query = '';
+
+  /// The rows fade in on the first load only.
+  final _reveal = FirstLoadReveal();
 
   @override
   Widget build(BuildContext context) {
@@ -61,13 +67,19 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: TikumInsets.page,
           children: [
             TikumSearchField(
               hint: 'Search friends and people',
               onChanged: (v) => setState(() => _query = v),
             ),
-            ...friendsListChildren(context, ref, _query),
+            ...friendsListChildren(
+              context,
+              ref,
+              _query,
+              reveal: _reveal,
+              owner: this,
+            ),
           ],
         ),
       ),
@@ -79,25 +91,27 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
 /// Cancel, then all friends with a chat button, all filtered by [query]
 /// (name or @username). From 2 characters, [_people] adds everyone else who
 /// matches; "All friends" then shows only when a friend matches. A row
-/// opens the person's profile.
+/// opens the person's profile. The rows there by the time the friends
+/// first load fade in top down ([reveal]); People's search results don't.
 List<Widget> friendsListChildren(
   BuildContext context,
   WidgetRef ref,
-  String query,
-) {
+  String query, {
+  required FirstLoadReveal reveal,
+  required UndoToasts owner,
+}) {
+  var index = 0;
+  Widget fade(Widget child) =>
+      FirstLoadFadeIn(index: index++, reveal: reveal, child: child);
+
   bool matches(String name, String username) {
     final q = query.trim().toLowerCase().replaceFirst('@', '');
     if (q.isEmpty) return true;
     return name.toLowerCase().contains(q) || username.toLowerCase().contains(q);
   }
 
-  // DELETE /friends/{id}. The API can't bring a declined request back, so
-  // there is no Undo.
-  Future<bool> decline(Friendship r) => runWithToast(
-    context,
-    () => ref.read(socialActionsProvider).declineOrRemoveFriend(r.id),
-    message: 'Friend request declined',
-  );
+  Future<bool> decline(Friendship r) =>
+      ref.read(friendRemovalsProvider.notifier).remove(owner, r.id);
 
   Future<bool> accept(Friendship r) => runWithToast(
     context,
@@ -120,10 +134,11 @@ List<Widget> friendsListChildren(
 
   final friendsAsync = ref.watch(friendsListProvider);
   final requestsAsync = ref.watch(friendRequestsProvider);
+  final removing = ref.watch(friendRemovalsProvider);
   final allRequests = requestsAsync.value ?? const <Friendship>[];
   final requests = [
     for (final r in allRequests)
-      if (matches(r.user.name, r.user.username)) r,
+      if (!removing.contains(r.id) && matches(r.user.name, r.user.username)) r,
   ];
   final allSent =
       ref.watch(outgoingFriendRequestsProvider).value ?? const <Friendship>[];
@@ -136,50 +151,53 @@ List<Widget> friendsListChildren(
       ? null
       : [
           for (final f in friends)
-            if (matches(f.user.name, f.user.username)) f,
+            if (!removing.contains(f.id) &&
+                matches(f.user.name, f.user.username))
+              f,
         ];
+  if (shown != null) reveal.shown();
   // 2+ characters: also everyone else GET /users?q= finds.
   final searching = userSearchQuery(query) != null;
 
   final children = <Widget>[
-    // An answered request shows "Friends ✓" / "Declined ×", then folds
-    // away. Built once the requests have loaded (so they don't grow in),
+    // Accept holds "Friends ✓". Decline folds immediately for Undo.
+    // Built once the requests have loaded (so they don't grow in),
     // and anew per search, so filtering doesn't hold rows on screen.
     if (requestsAsync.value != null)
       TikumAnimatedColumn(
         key: ValueKey('friend-requests-${query.trim()}'),
-        removeHold: TikumAnswerButtons.confirmHold,
+        removeHold: allRequests.any((r) => removing.contains(r.id))
+            ? Duration.zero
+            : TikumAnswerButtons.confirmHold,
         children: [
           if (requests.isNotEmpty)
-            Column(
-              key: const ValueKey('friend-requests-title'),
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 20),
-                TikumSectionTitle('Friend requests · ${requests.length}'),
-                const SizedBox(height: 4),
-              ],
+            fade(
+              TikumSectionTitle(
+                'Friend requests · ${requests.length}',
+                key: const ValueKey('friend-requests-title'),
+              ),
             ),
           for (final r in requests)
-            TappableRow(
-              key: ValueKey('friend-request-${r.id}'),
-              onTap: () => openUserProfile(
-                context,
-                r.user.id,
-                user: r.user,
-                heroTag: avatarHeroTag('requests', r.user.id),
-              ),
-              child: TikumUserRow(
-                initials: r.user.initials,
-                avatarColor: avatarColorFor(r.user.id),
-                photoUrl: r.user.photoUrl,
-                avatarHero: avatarHeroTag('requests', r.user.id),
-                name: r.user.name,
-                subtitle: '@${r.user.username}',
-                trailing: TikumAnswerButtons(
-                  onDecline: () => decline(r),
-                  onAccept: () => accept(r),
+            fade(
+              TappableRow(
+                key: ValueKey('friend-request-${r.id}'),
+                onTap: () => openUserProfile(
+                  context,
+                  r.user.id,
+                  user: r.user,
+                  heroTag: avatarHeroTag('requests', r.user.id),
+                ),
+                child: TikumUserRow(
+                  initials: r.user.initials,
+                  avatarColor: avatarColorFor(r.user.id),
+                  photoUrl: r.user.photoUrl,
+                  avatarHero: avatarHeroTag('requests', r.user.id),
+                  name: r.user.name,
+                  subtitle: '@${r.user.username}',
+                  trailing: TikumAnswerButtons(
+                    onDecline: () => decline(r),
+                    onAccept: () => accept(r),
+                  ),
                 ),
               ),
             ),
@@ -187,39 +205,37 @@ List<Widget> friendsListChildren(
       ),
     // GET /friends?status=outgoing: still waiting for the other person.
     if (sent.isNotEmpty) ...[
-      const SizedBox(height: 20),
-      TikumSectionTitle('Sent requests · ${sent.length}'),
-      const SizedBox(height: 4),
+      fade(TikumSectionTitle('Sent requests · ${sent.length}')),
       for (final r in sent)
-        TappableRow(
-          key: ValueKey('sent-request-${r.id}'),
-          onTap: () => openUserProfile(
-            context,
-            r.user.id,
-            user: r.user,
-            heroTag: avatarHeroTag('sent', r.user.id),
-          ),
-          child: TikumUserRow(
-            initials: r.user.initials,
-            avatarColor: avatarColorFor(r.user.id),
-            photoUrl: r.user.photoUrl,
-            avatarHero: avatarHeroTag('sent', r.user.id),
-            name: r.user.name,
-            subtitle: '@${r.user.username} · ${sentAgoLabel(r.createdAt)}',
-            trailing: RowButton(
-              label: 'Cancel',
-              maxWidth: 90,
-              onPressed: () => cancel(r),
+        fade(
+          TappableRow(
+            key: ValueKey('sent-request-${r.id}'),
+            onTap: () => openUserProfile(
+              context,
+              r.user.id,
+              user: r.user,
+              heroTag: avatarHeroTag('sent', r.user.id),
+            ),
+            child: TikumUserRow(
+              initials: r.user.initials,
+              avatarColor: avatarColorFor(r.user.id),
+              photoUrl: r.user.photoUrl,
+              avatarHero: avatarHeroTag('sent', r.user.id),
+              name: r.user.name,
+              subtitle: '@${r.user.username} · ${sentAgoLabel(r.createdAt)}',
+              trailing: RowButton(
+                label: 'Cancel',
+                variant: TikumButtonVariant.secondaryDestructive,
+                maxWidth: 90,
+                onPressed: () => cancel(r),
+              ),
             ),
           ),
         ),
     ],
     // While searching, the section only shows when a friend matches.
-    if (!searching || shown == null || shown.isNotEmpty) ...[
-      const SizedBox(height: 20),
-      const TikumSectionTitle('All friends'),
-      const SizedBox(height: 4),
-    ],
+    if (!searching || shown == null || shown.isNotEmpty)
+      fade(const TikumSectionTitle('All friends')),
   ];
 
   Widget row(Friendship f) {
@@ -252,27 +268,32 @@ List<Widget> friendsListChildren(
     handoffChildren(
       key: const ValueKey('all-friends'),
       skeleton: const TikumRowsSkeleton(TikumRowKind.person),
+      fadeChild: false,
       children: shown == null
           ? (friendsAsync.hasError
-                ? const [
-                    TikumEmptyState(
-                      icon: TikumIcons.alert,
-                      title: "Couldn't load your friends",
+                ? [
+                    fade(
+                      const TikumEmptyState(
+                        icon: TikumIcons.alert,
+                        title: "Couldn't load your friends",
+                      ),
                     ),
                   ]
                 : null)
           : [
               if (shown.isEmpty && !searching)
-                TikumEmptyState(
-                  icon: TikumIcons.users,
-                  illustration: query.trim().isEmpty
-                      ? TikumIllustration.friends
-                      : null,
-                  title: query.trim().isEmpty
-                      ? 'No friends yet'
-                      : 'No friends match "${query.trim()}"',
+                fade(
+                  TikumEmptyState(
+                    icon: TikumIcons.users,
+                    illustration: query.trim().isEmpty
+                        ? TikumIllustration.friends
+                        : null,
+                    title: query.trim().isEmpty
+                        ? 'No friends yet'
+                        : 'No friends match "${query.trim()}"',
+                  ),
                 ),
-              for (final f in shown) row(f),
+              for (final f in shown) fade(row(f)),
             ],
     ),
   );
@@ -305,11 +326,6 @@ List<Widget> _people(
 }) {
   final async = ref.watch(userSearchProvider(query));
   final people = async.value;
-  final children = <Widget>[
-    const SizedBox(height: 20),
-    const TikumSectionTitle('People'),
-    const SizedBox(height: 4),
-  ];
   final others = people == null
       ? null
       : [
@@ -317,7 +333,7 @@ List<Widget> _people(
             if (!e.isFriend && !pendingIds.contains(e.id)) e,
         ];
   return [
-    ...children,
+    const TikumSectionTitle('People'),
     ...handoffChildren(
       key: const ValueKey('people'),
       skeleton: const TikumRowsSkeleton(TikumRowKind.person, count: 4),

@@ -103,35 +103,110 @@ void main() {
   });
 
   group('TikumCountTicker', () {
-    testWidgets('shows both values mid-change and only the new one after', (
+    /// The ticker's rolling digit places (one [ClipRect] each).
+    final places = find.descendant(
+      of: find.byType(TikumCountTicker),
+      matching: find.byType(ClipRect),
+    );
+
+    testWidgets('only the changed digit rolls, up when the count grows', (
       tester,
     ) async {
-      await _pump(tester, const TikumCountTicker('3 going'));
-      expect(find.text('3 going'), findsOneWidget);
+      await _pump(tester, const TikumCountTicker('18/20'));
+      expect(find.text('18/20'), findsOneWidget);
+      expect(places, findsNothing);
 
-      await _pump(tester, const TikumCountTicker('4 going'));
+      await _pump(tester, const TikumCountTicker('19/20'));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('3 going'), findsOneWidget);
-      expect(find.text('4 going'), findsOneWidget);
-
-      // The new value comes from below, the old one leaves upwards.
-      final newTop = tester.getTopLeft(find.text('4 going')).dy;
-      final oldTop = tester.getTopLeft(find.text('3 going')).dy;
-      expect(newTop, greaterThan(oldTop));
+      expect(places, findsOneWidget);
+      // The ones digit rolls: the old one leaves upwards, the new one comes
+      // in from below.
+      expect(find.text('8'), findsOneWidget);
+      expect(find.text('9'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('9')).dy,
+        greaterThan(tester.getTopLeft(find.text('8')).dy),
+      );
+      // The tens digit, "/" and "20" hold still, in the text around it.
+      expect(find.text('1'), findsNothing);
+      expect(find.text('2'), findsNothing);
+      expect(find.textContaining('/20'), findsOneWidget);
+      // A screen reader hears the new count whole.
+      expect(find.bySemanticsLabel('19/20'), findsOneWidget);
 
       await tester.pumpAndSettle();
-      expect(find.text('3 going'), findsNothing);
-      expect(find.text('4 going'), findsOneWidget);
+      expect(places, findsNothing);
+      expect(find.text('8'), findsNothing);
+      expect(find.text('19/20'), findsOneWidget);
     });
 
-    testWidgets('reduced motion: only the new value after one pump', (
+    testWidgets('rolls down when the count shrinks', (tester) async {
+      await _pump(tester, const TikumCountTicker('3 unread'));
+      await _pump(tester, const TikumCountTicker('2 unread'));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(places, findsOneWidget);
+      // The new digit comes in from above, the old one leaves downwards.
+      expect(
+        tester.getTopLeft(find.text('2')).dy,
+        lessThan(tester.getTopLeft(find.text('3')).dy),
+      );
+      expect(find.textContaining(' unread'), findsOneWidget);
+
+      await tester.pumpAndSettle();
+      expect(find.text('2 unread'), findsOneWidget);
+    });
+
+    testWidgets('a count that gains a digit widens as it rolls', (
       tester,
     ) async {
+      double width() => tester.getSize(find.byType(TikumCountTicker)).width;
+      await _pump(tester, const Row(children: [TikumCountTicker('9')]));
+      final before = width();
+
+      await _pump(tester, const Row(children: [TikumCountTicker('10')]));
+      await tester.pump(const Duration(milliseconds: 60));
+      // The new tens digit rolls in from nothing; 9 rolls on to 0.
+      expect(places, findsNWidgets(2));
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('9'), findsOneWidget);
+      expect(find.text('0'), findsOneWidget);
+      final mid = width();
+
+      await tester.pumpAndSettle();
+      final after = width();
+      expect(after, greaterThan(before));
+      expect(mid, greaterThan(before));
+      expect(mid, lessThan(after));
+      expect(find.text('10'), findsOneWidget);
+    });
+
+    testWidgets('digits are tabular', (tester) async {
+      await _pump(tester, const TikumCountTicker('3 going'));
+      final style = tester.widget<Text>(find.text('3 going')).style!;
+      expect(style.fontFeatures, contains(const FontFeature.tabularFigures()));
+    });
+
+    testWidgets('a different count of numbers switches at once', (
+      tester,
+    ) async {
+      await _pump(tester, const TikumCountTicker('3 spots left'));
+      await _pump(tester, const TikumCountTicker('No spots left.'));
+      await tester.pump();
+      expect(places, findsNothing);
+      expect(find.text('No spots left.'), findsOneWidget);
+    });
+
+    testWidgets('reduced motion: no slide, only the new value after one '
+        'pump', (tester) async {
       await _pump(tester, const TikumCountTicker('3 going'), reduced: true);
       await _pump(tester, const TikumCountTicker('4 going'), reduced: true);
       await tester.pump();
+      expect(places, findsNothing);
+      expect(find.text('3'), findsNothing);
       expect(find.text('3 going'), findsNothing);
       expect(find.text('4 going'), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, 0);
     });
   });
 

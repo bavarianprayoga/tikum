@@ -78,7 +78,7 @@ void main() {
     test('session places show the kecamatan, not the kelurahan', () async {
       final s = await getSession('s11');
       expect(s.area.nameWithCity, '${s.area.district}, ${s.area.city}');
-      expect(distanceAreaLabel(s), endsWith(s.area.district));
+      expect(sessionPlaceLabel(s), endsWith(s.area.district));
     });
 
     test('date labels and greeting use the sample clock', () async {
@@ -288,7 +288,7 @@ void main() {
       });
       expect(draft.hasTime, isFalse);
       expect(draft.displayName, 'Untitled session');
-      expect(draftMetaLabel(draft), 'Edited Thu 13 Nov');
+      expect(draftMetaFacts(draft).join(' · '), 'Edited Thu 13 Nov');
       final body = draft.toBody();
       expect(body['start_time'], isNull);
       expect(body['end_time'], isNull);
@@ -837,11 +837,11 @@ void main() {
       expect(initial.first.hasCategory, isFalse);
       expect(initial.first.hasLocation, isFalse);
       expect(
-        draftMetaLabel(initial.first),
+        draftMetaFacts(initial.first).join(' · '),
         'Sat 15 Nov, 19:00 · Edited Fri 14 Nov',
       );
       expect(
-        draftMetaLabel(initial.last),
+        draftMetaFacts(initial.last).join(' · '),
         'Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov',
       );
       final mine = (await mySessions()).map((s) => s.id);
@@ -877,7 +877,7 @@ void main() {
       );
       expect(restored.displayName, 'Futsal Night');
       expect(
-        draftMetaLabel(restored),
+        draftMetaFacts(restored).join(' · '),
         startsWith('Sports · Thu 20 Nov, 20:00'),
       );
       await expectLater(
@@ -1050,7 +1050,7 @@ void main() {
 
     test('Coffee Cupping participants, approve and reject', () async {
       final s = await getSession('s19');
-      expect(slotsCaption(s), '4/6 joined · incl. 1 reserved · min 4');
+      expect(slotFacts(s).join(' · '), '4/6 joined · incl. 1 reserved · min 4');
       expect(s.description, startsWith('We taste four single-origin coffees'));
 
       final p = await participants('s19');
@@ -1331,7 +1331,8 @@ void main() {
       expect(first.title, 'Board Game Night');
       expect(first.unreadCount, 3);
       expect(first.preview, 'See you at 7!');
-      expect(first.subtitle, '5 participants · Fri 14 Nov, 19:00');
+      expect(first.subtitle, '5 participants');
+      expect(dayTimeLabel(first.session!.startTime), 'Fri 14 Nov, 19:00');
 
       // The Figma inbox (7a) shows these 7; older host chats follow below.
       final active = list.take(7).toList();
@@ -1548,7 +1549,8 @@ void main() {
       expect(s5.chatRoomId, 'c-s5');
       final r = await room('c-s5');
       expect(r.isArchived, isTrue);
-      expect(r.subtitle, 'Thu 20 Nov · archived');
+      expect(r.subtitle, 'archived');
+      expect(dayTimeLabel(r.session!.startTime), 'Thu 20 Nov, 20:00');
       await expectLater(
         api.post('/chats/c-s5/messages', body: {'id': 'x', 'content': 'Hi?'}),
         apiError(409),

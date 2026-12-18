@@ -324,11 +324,11 @@ void main() {
       expect(opacity, 1);
       await tester.pumpAndSettle();
 
-      // Unticking leaves faster (100 ms).
+      // Unticking uses the shorter exit.
       await tester.tap(find.byType(TikumInterestRow));
       await tester.pump();
       expect(check().scale, 0.6);
-      expect(check().duration, const Duration(milliseconds: 100));
+      expect(check().duration, TikumMotion.short * 0.7);
       await tester.pumpAndSettle();
     });
 
@@ -460,6 +460,13 @@ void main() {
 
       await tester.tap(find.text('change'));
       await tester.pump();
+      final switcher = tester.widget<AnimatedSwitcher>(
+        find.ancestor(
+          of: find.text('21:30'),
+          matching: find.byType(AnimatedSwitcher),
+        ),
+      );
+      expect(switcher.reverseDuration, Duration.zero);
       // No slide: the new value is in place from its first frame, and the
       // fade is at most 100 ms.
       await tester.pump(const Duration(milliseconds: 16));

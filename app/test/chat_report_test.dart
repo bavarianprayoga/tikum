@@ -72,12 +72,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Spam or scam'));
     await tester.pumpAndSettle();
+    // Only the form scrolls on the 800x600 test screen. Submit stays pinned.
+    await tester.ensureVisible(find.text('Also block Nadia'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Also block Nadia'));
     await tester.pumpAndSettle();
     transport.calls.clear();
-    // The sheet scrolls; the test's 800x600 screen doesn't show it all.
-    await tester.ensureVisible(find.text('Submit report'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Submit report'));
     await tester.pumpAndSettle();
 
@@ -141,9 +141,6 @@ void main() {
     await tester.tap(find.text('Spam or scam'));
     await tester.pumpAndSettle();
     transport.calls.clear();
-    // The sheet scrolls; the test's 800x600 screen doesn't show it all.
-    await tester.ensureVisible(find.text('Submit report'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Submit report'));
     await tester.pumpAndSettle();
 

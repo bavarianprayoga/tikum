@@ -14,9 +14,8 @@ import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
+import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
-import '../sessions/my_sessions_screen.dart'
-    show FirstLoadFadeIn, FirstLoadReveal;
 import 'browse_session_card.dart';
 import 'filter_sheet.dart';
 
@@ -97,7 +96,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           : ref.refresh(sessionSearchProvider(query).future),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.pageAboveBar,
         children: [
           TikumSearchField(
             controller: _search,
@@ -107,14 +106,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             // GET /sessions takes q up to 100 characters (sessions.md).
             maxLength: 100,
           ),
-          const SizedBox(height: 16),
-          // Categories ↔ results crossfade (#10): out 100 ms, in 200 ms.
+          SizedBox(height: keyword == null ? TikumSpace.xl : TikumSpace.lg),
+          // Categories ↔ results crossfade (#10).
           AnimatedSwitcher(
-            duration: TikumMotion.fadeOf(
-              context,
-              const Duration(milliseconds: 200),
-            ),
-            reverseDuration: TikumMotion.fadeOf(context, TikumMotion.press),
+            duration: TikumMotion.fadeOf(context, TikumMotion.crossFade),
+            reverseDuration: TikumMotion.exitOf(context, TikumMotion.crossFade),
             switchInCurve: TikumMotion.enter,
             switchOutCurve: TikumMotion.exit,
             layoutBuilder: _topAlignedLayout,
@@ -165,7 +161,7 @@ class _CategoryList extends ConsumerWidget {
           header: true,
           child: Text('Browse categories', style: TikumText.title18),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: TikumSpace.sm),
         // The device copy stays on screen while they load, and offline.
         TikumHandoff(
           solid: true,
@@ -260,7 +256,7 @@ class _SearchResults extends ConsumerWidget {
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
+          spacing: TikumSpace.sm,
           children: [
             for (final (i, child) in children.indexed)
               FirstLoadFadeIn.wrap(i, reveal: reveal, child: child),
@@ -370,10 +366,7 @@ class _KeepPreviousResultsState extends State<KeepPreviousResults> {
           ? null
           : AnimatedSwitcher(
               duration: TikumMotion.fadeOf(context, TikumMotion.medium),
-              reverseDuration: TikumMotion.fadeOf(
-                context,
-                TikumMotion.medium * 0.7,
-              ),
+              reverseDuration: TikumMotion.exitOf(context, TikumMotion.medium),
               switchInCurve: TikumMotion.enter,
               switchOutCurve: TikumMotion.exit,
               layoutBuilder: _topAlignedLayout,

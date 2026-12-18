@@ -93,19 +93,13 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   ];
   late final List<String> _interests = List.of(_initialInterests);
 
-  String? _nameError;
-  String? _usernameError;
+  bool _nameTouched = false;
+  bool _usernameTouched = false;
+  String? _takenError;
   bool _saving = false;
 
   /// Saved: the button shows its check before the page closes.
   bool _done = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _name.addListener(_changed);
-    _username.addListener(_changed);
-  }
 
   @override
   void dispose() {
@@ -114,14 +108,29 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     super.dispose();
   }
 
-  void _changed() => setState(() {});
-
   String get _handle => _username.text.trim().replaceFirst('@', '');
+
+  String? get _nameError {
+    final name = _name.text.trim();
+    if (name.isEmpty) return nameRequiredMessage;
+    return name.length > 50 ? nameTooLongMessage : null;
+  }
+
+  String? get _usernameError {
+    final handle = _handle.toLowerCase();
+    if (handle.isEmpty) return usernameRequiredMessage;
+    return isValidUsername(handle) ? _takenError : invalidUsernameMessage;
+  }
+
+  bool get _valid => _nameError == null && _usernameError == null;
+
+  void _showErrors() => setState(() => _nameTouched = _usernameTouched = true);
 
   bool get _dirty {
     final sortedNow = [..._interests]..sort();
     final sortedBefore = [..._initialInterests]..sort();
-    return _name.text.trim() != widget.me.name ||
+    return _uploading ||
+        _name.text.trim() != widget.me.name ||
         _handle != widget.me.username ||
         _photoPath != widget.me.photoPath ||
         !listEquals(sortedNow, sortedBefore);
@@ -222,23 +231,10 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   }
 
   Future<void> _save() async {
+    if (_saving || _uploading) return;
+    if (!_valid) return _showErrors();
     final name = _name.text.trim();
     final handle = _handle.toLowerCase();
-    setState(() {
-      // Onboarding's rules (PATCH /me checks the same: 1–50 characters,
-      // and the username pattern).
-      _nameError = name.isEmpty
-          ? nameRequiredMessage
-          : name.length > 50
-          ? nameTooLongMessage
-          : null;
-      _usernameError = handle.isEmpty
-          ? usernameRequiredMessage
-          : !isValidUsername(handle)
-          ? invalidUsernameMessage
-          : null;
-    });
-    if (_nameError != null || _usernameError != null) return;
     setState(() => _saving = true);
     // Interests are picked by slug; PATCH /me takes category ids.
     final categories = ref.read(categoriesProvider).value ?? const [];
@@ -264,7 +260,10 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       setState(() {
         _saving = false;
         if (e.code == 'USERNAME_TAKEN' || e.message == usernameTakenError) {
-          _usernameError = e.message;
+          if (_handle.toLowerCase() == handle) {
+            _usernameTouched = true;
+            _takenError = e.message;
+          }
         } else {
           showTikumToast(context, e.message);
         }
@@ -280,6 +279,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
         body: "Your edits to your profile won't be saved.",
         cancelLabel: 'Keep editing',
         confirmLabel: 'Discard',
+        confirmVariant: TikumButtonVariant.secondaryDestructive,
         onConfirm: () => Navigator.of(dialogContext).pop(true),
       ),
     );
@@ -365,21 +365,21 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     final categories = ref.watch(categoriesProvider).value ?? const [];
 
     return PopScope(
-      canPop: !_dirty || _saving,
+      canPop: !_dirty || _done,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmDiscard();
+        if (!didPop && !_saving) _confirmDiscard();
       },
       child: Scaffold(
         appBar: const TikumPageHeader(title: 'Edit profile'),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: TikumInsets.pageAboveBar,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 16,
+            spacing: TikumSpace.lg,
             children: [
               Center(
                 child: Column(
-                  spacing: 8,
+                  spacing: TikumSpace.sm,
                   children: [
                     _photo(),
                     Semantics(
@@ -408,22 +408,24 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
               TikumTextField(
                 label: 'Name',
                 controller: _name,
-                errorText: _nameError,
+                errorText: _nameTouched ? _nameError : null,
+                onTap: () => setState(() => _nameTouched = true),
+                onChanged: (_) => setState(() => _nameTouched = true),
                 textInputAction: TextInputAction.next,
               ),
               TikumTextField(
                 label: 'Username',
                 controller: _username,
-                errorText: _usernameError,
-                onChanged: (_) {
-                  if (_usernameError != null) {
-                    setState(() => _usernameError = null);
-                  }
-                },
+                errorText: _usernameTouched ? _usernameError : null,
+                onTap: () => setState(() => _usernameTouched = true),
+                onChanged: (_) => setState(() {
+                  _usernameTouched = true;
+                  _takenError = null;
+                }),
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 8,
+                spacing: TikumSpace.sm,
                 children: [
                   Text(
                     'Interests',
@@ -452,7 +454,8 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
         ),
         bottomNavigationBar: TikumActionBar(
           primaryLabel: 'Save changes',
-          onPrimary: _saving || _uploading ? null : _save,
+          onPrimary: _valid && !_saving && !_uploading ? _save : null,
+          onInvalidPrimary: _uploading ? null : _showErrors,
           primaryBusy: _saving && !_done,
           primaryDone: _done,
         ),

@@ -76,7 +76,6 @@ class MessageInfoScreen extends ConsumerWidget {
         ?.where((m) => m.id == messageId)
         .firstOrNull;
     final meId = ref.watch(meProvider).value?.id ?? '';
-    final bottom = MediaQuery.paddingOf(context).bottom;
 
     final Widget body;
     if (room == null || message == null) {
@@ -88,15 +87,19 @@ class MessageInfoScreen extends ConsumerWidget {
       );
     } else {
       body = ListView(
-        padding: EdgeInsets.only(bottom: 16 + bottom),
+        // The wallpaper spans the screen. Each card owns its side margins.
+        padding: EdgeInsets.only(bottom: TikumInsets.bottomGutter(context)),
         children: [
           TikumChatWallpaper(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 24, 14, 28),
+              padding: const EdgeInsets.symmetric(
+                horizontal: TikumSpace.page,
+                vertical: TikumSpace.xl,
+              ),
               child: AbsorbPointer(child: bubble(room, message, meId)),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: TikumSpace.lg),
           ..._readCards(context, room, message, meId),
           _InfoCard(
             label: 'Sent',
@@ -183,8 +186,11 @@ class _InfoCard extends StatelessWidget {
     final colors = context.colors;
     final tick = icon;
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+      margin: TikumInsets.horizontal.copyWith(bottom: TikumSpace.lg),
+      padding: const EdgeInsets.symmetric(
+        horizontal: TikumSpace.md,
+        vertical: TikumSpace.sm,
+      ),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: const BorderRadius.all(Radius.circular(14)),
@@ -216,7 +222,7 @@ class _InfoCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: TikumSpace.sm),
           ...children,
         ],
       ),

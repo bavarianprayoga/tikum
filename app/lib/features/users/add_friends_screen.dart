@@ -3,11 +3,13 @@ import 'dart:async' show Timer;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/haptics.dart';
 import '../../core/models/models.dart' show Friendship, UserListEntry;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
+import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
@@ -16,6 +18,7 @@ import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
+import 'friend_removals.dart';
 import 'user_widgets.dart';
 
 /// Add friends ('/friends/add', Figma 2j): search everyone by name or
@@ -127,6 +130,7 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
       curve: TikumMotion.standard,
       child: AnimatedSwitcher(
         duration: fade,
+        reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
         switchInCurve: TikumMotion.standard,
         switchOutCurve: TikumMotion.standard,
         layoutBuilder: (current, previous) => Stack(
@@ -157,20 +161,17 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Add friends'),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.page,
         children: [
           TikumSearchField(
             hint: 'Search by name or username',
             onChanged: _onChanged,
           ),
           if (searching) ...[
-            // 18 + the 2 px loading bar slot: the same 20 px gap.
-            const SizedBox(height: 18),
+            const SizedBox(height: TikumSpace.lg),
             ..._results(query),
           ] else ...[
-            const SizedBox(height: 20),
             const TikumSectionTitle('People from your sessions'),
-            const SizedBox(height: 4),
             ..._list(
               ref.watch(friendSuggestionsProvider),
               emptyTitle: 'No suggestions right now',
@@ -185,7 +186,8 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
 /// A person from GET /users or GET /users/suggestions, on Add friends and
 /// in the Friends search: Add, Requested (tap to cancel), Accept, or a
 /// disabled Friends. A tap opens the profile. "Add" turns into "Requested"
-/// at once, before the API answers, and back to "Add" if it fails.
+/// at once, before the API answers, and back to "Add" if it fails. It is one
+/// button throughout, morphing in place from one answer to the next.
 class PersonRow extends ConsumerStatefulWidget {
   PersonRow(this.entry) : super(key: ValueKey('person-${entry.id}'));
 
@@ -228,11 +230,12 @@ class _PersonRowState extends ConsumerState<PersonRow> {
       return;
     }
     if (pending != null) {
-      await runWithToast(
+      final accepted = await runWithToast(
         context,
         () => social.acceptFriend(pending.id),
         message: 'You and $name are now friends',
       );
+      if (accepted) TikumHaptics.success();
       return;
     }
     if (_requested) return;
@@ -249,12 +252,16 @@ class _PersonRowState extends ConsumerState<PersonRow> {
   Widget build(BuildContext context) {
     final e = widget.entry;
     final pending = e.isFriend ? null : _pending();
+    final removing = ref.watch(friendRemovalsProvider).contains(pending?.id);
     // The outgoing requests now hold ours: they take over.
     if (pending != null) _requested = false;
     final String label;
     final VoidCallback? onPressed;
     if (e.isFriend) {
       label = 'Friends';
+      onPressed = null;
+    } else if (removing) {
+      label = 'Add';
       onPressed = null;
     } else if (_requested) {
       // Not disabled, so the button doesn't dim while the request is sent.
@@ -281,15 +288,12 @@ class _PersonRowState extends ConsumerState<PersonRow> {
         avatarHero: avatarHeroTag('people', e.id),
         name: e.user.name,
         subtitle: e.subtitle,
-        trailing: AnimatedSwitcher(
-          duration: TikumMotion.fadeOf(context, TikumMotion.short),
-          switchInCurve: TikumMotion.standard,
-          switchOutCurve: TikumMotion.standard,
-          child: RowButton(
-            key: ValueKey(label),
-            label: label,
-            onPressed: onPressed,
-          ),
+        trailing: RowButton(
+          label: label,
+          variant: pending?.isOutgoing == true
+              ? TikumButtonVariant.secondaryDestructive
+              : TikumButtonVariant.secondary,
+          onPressed: onPressed,
         ),
       ),
     );

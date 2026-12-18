@@ -7,6 +7,7 @@ import '../theme.dart';
 import 'icon.dart';
 import 'image.dart';
 import 'labels.dart';
+import 'metadata.dart';
 import 'motion_widgets.dart';
 import 'pressable.dart';
 
@@ -193,7 +194,6 @@ int _filledHoles(int filled, int max) => max <= 10
 
 class _TikumSlotMeterState extends State<TikumSlotMeter>
     with SingleTickerProviderStateMixin {
-  static const _fill = Duration(milliseconds: 120);
   static const _whole = AlwaysStoppedAnimation<double>(1);
 
   late final AnimationController _punch = AnimationController(
@@ -252,7 +252,7 @@ class _TikumSlotMeterState extends State<TikumSlotMeter>
     final filledHoles = _filledHoles(filled, max);
     final holeSize = widget.small ? 8.0 : 10.0;
     final stroke = widget.small ? 1.0 : 1.2;
-    final fill = TikumMotion.of(context, _fill);
+    final fill = TikumMotion.of(context, TikumMotion.short);
     final muted = TikumText.mono11.copyWith(color: context.colors.inkMuted);
 
     final semantic = StringBuffer('$filled of $max spots taken');
@@ -265,22 +265,40 @@ class _TikumSlotMeterState extends State<TikumSlotMeter>
         TextSpan(
           children: [
             if (minLabel != null) TextSpan(text: ' · $minLabel', style: muted),
-            if (reservedLabel != null)
+            if (reservedLabel != null && minLabel == null)
               TextSpan(text: ' · $reservedLabel', style: muted),
           ],
         ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       );
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TikumCountTicker(
-            '$filled/$max',
-            style: TikumText.mono11.copyWith(fontWeight: FontWeight.w500),
-          ),
-          if (hasRest) bounded ? Flexible(child: rest) : rest,
-        ],
+      final ticker = TikumCountTicker(
+        '$filled/$max',
+        style: TikumText.mono11.copyWith(fontWeight: FontWeight.w500),
+      );
+      if (!bounded) {
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [ticker, if (hasRest) rest],
+        );
+      }
+      // The count takes the room first, and only text too large for even
+      // the count shrinks it to fit.
+      return LayoutBuilder(
+        builder: (context, box) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: ticker,
+              ),
+            ),
+            if (hasRest) Flexible(child: rest),
+          ],
+        ),
       );
     }
 
@@ -289,44 +307,63 @@ class _TikumSlotMeterState extends State<TikumSlotMeter>
       excludeSemantics: true,
       // The count may only flex when the width is bounded (inside a Row as a
       // non-flex child the width is unbounded).
-      child: LayoutBuilder(
-        builder: (context, constraints) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.showIcon) ...[
-              const TikumIcon(TikumIcons.user, size: 14),
-              const SizedBox(width: 6),
-            ],
-            _piece(
-              context,
-              widget.heroTag,
-              'slots',
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < holes; i++) ...[
-                    if (i > 0) const SizedBox(width: 2),
-                    ScaleTransition(
-                      key: ValueKey('slot-hole-$i'),
-                      scale: i == _punched ? _scale : _whole,
-                      child: _Hole(
-                        size: holeSize,
-                        stroke: stroke,
-                        filled: i < filledHoles,
-                        duration: fill,
-                      ),
-                    ),
-                  ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.showIcon) ...[
+                  const TikumIcon(TikumIcons.user, size: 14),
+                  const SizedBox(width: 6),
                 ],
-              ),
+                _piece(
+                  context,
+                  widget.heroTag,
+                  'slots',
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < holes; i++) ...[
+                        if (i > 0) const SizedBox(width: 2),
+                        ScaleTransition(
+                          key: ValueKey('slot-hole-$i'),
+                          scale: i == _punched ? _scale : _whole,
+                          child: _Hole(
+                            size: holeSize,
+                            stroke: stroke,
+                            filled: i < filledHoles,
+                            duration: fill,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                if (constraints.hasBoundedWidth)
+                  Flexible(child: count(bounded: true))
+                else
+                  count(bounded: false),
+              ],
             ),
-            const SizedBox(width: 6),
-            if (constraints.hasBoundedWidth)
-              Flexible(child: count(bounded: true))
-            else
-              count(bounded: false),
-          ],
-        ),
+          ),
+          if (minLabel != null && reservedLabel != null)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: TikumSpace.xs,
+              children: [
+                TikumIcon(
+                  TikumIcons.users,
+                  size: 14,
+                  color: context.colors.inkMuted,
+                ),
+                Text(reservedLabel, style: muted),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -482,35 +519,38 @@ class _Cover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: height,
+    // [height] tall, or taller when large text needs the room: the title
+    // sizes the stack and the photo fills it.
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: double.infinity, minHeight: height),
       child: Stack(
-        fit: StackFit.expand,
+        alignment: Alignment.bottomLeft,
         children: [
-          _piece(context, heroTag, 'photo', _Photo(imagePath)),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [_transparentBlack, _black70],
+          Positioned.fill(
+            child: _piece(context, heroTag, 'photo', _Photo(imagePath)),
+          ),
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [_transparentBlack, _black70],
+                ),
               ),
             ),
           ),
-          Align(
-            alignment: Alignment.bottomLeft,
-            child: Padding(
-              padding: padding,
-              child: _piece(
-                context,
-                heroTag,
-                'title',
-                Text(
-                  title,
-                  maxLines: maxLines,
-                  overflow: TextOverflow.ellipsis,
-                  style: titleStyle.copyWith(color: _white),
-                ),
+          Padding(
+            padding: padding,
+            child: _piece(
+              context,
+              heroTag,
+              'title',
+              Text(
+                title,
+                maxLines: maxLines,
+                overflow: TextOverflow.ellipsis,
+                style: titleStyle.copyWith(color: _white),
               ),
             ),
           ),
@@ -667,6 +707,13 @@ class _IconText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final venue = icon == TikumIcons.pin;
+    final line = _piece(
+      context,
+      heroTag,
+      venue ? 'venue' : 'price',
+      Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+    );
     return Row(
       children: [
         Opacity(
@@ -681,17 +728,15 @@ class _IconText extends StatelessWidget {
         Expanded(
           child: Align(
             alignment: Alignment.centerLeft,
-            child: _piece(
-              context,
-              heroTag,
-              icon == TikumIcons.pin ? 'venue' : 'price',
-              Text(
-                text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: style,
-              ),
-            ),
+            // A long venue is cut short; a price too wide for large text
+            // shrinks to fit instead.
+            child: venue
+                ? line
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: line,
+                  ),
           ),
         ),
       ],
@@ -713,7 +758,8 @@ class TikumSessionCard extends StatelessWidget {
     required this.title,
     required this.imagePath,
     required this.venue,
-    required this.distanceArea,
+    required this.area,
+    this.distance,
     required this.feeLabel,
     required this.filled,
     required this.max,
@@ -729,7 +775,8 @@ class TikumSessionCard extends StatelessWidget {
   final String title;
   final String imagePath;
   final String venue;
-  final String distanceArea;
+  final String area;
+  final String? distance;
   final String feeLabel;
   final int filled;
   final int max;
@@ -780,42 +827,29 @@ class TikumSessionCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 4,
               children: [
-                Row(
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: TikumIcon(
-                        TikumIcons.pin,
-                        size: 14,
-                        color: context.colors.inkMuted,
-                      ),
+                    _IconText(
+                      heroTag: heroTag,
+                      icon: TikumIcons.pin,
+                      text: distance == null ? venue : '$venue, $area',
+                      style: muted13,
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _piece(
-                            context,
-                            heroTag,
-                            'venue',
-                            Text(
-                              venue,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: muted13,
-                            ),
-                          ),
-                          Text(
-                            distanceArea,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: muted12,
-                          ),
-                        ],
+                    if (distance case final km?)
+                      TikumMetaRow(TikumIcons.locate, Text(km, style: muted12))
+                    else
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          left: TikumSpace.lg + TikumSpace.xs,
+                        ),
+                        child: Text(
+                          area,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: muted12,
+                        ),
                       ),
-                    ),
                   ],
                 ),
                 _IconText(
@@ -949,7 +983,7 @@ class TikumSessionTicket extends StatelessWidget {
   final List<TikumInfoRow> infoRows;
   final int filled;
   final int max;
-  final String slotCaption;
+  final List<String> slotCaption;
 
   /// Ticket [Hero] tag prefix (the one the opening list used); null = no Hero.
   final String? heroTag;
@@ -1014,7 +1048,7 @@ class TikumSessionTicket extends StatelessWidget {
                   ),
                 ...infoRows,
                 Semantics(
-                  label: slotCaption,
+                  label: slotCaption.join(' · '),
                   excludeSemantics: true,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1039,12 +1073,23 @@ class TikumSessionTicket extends StatelessWidget {
                           ],
                         ),
                       ),
-                      Text(
-                        slotCaption,
+                      // "8/10 joined": the count rolls when it changes.
+                      TikumCountTicker(
+                        slotCaption.take(2).join(' · '),
                         style: TikumText.mono11.copyWith(
                           color: context.colors.inkMuted,
                         ),
                       ),
+                      if (slotCaption.length > 2)
+                        TikumMetaRow(
+                          TikumIcons.users,
+                          TikumCountTicker(
+                            slotCaption.last,
+                            style: TikumText.mono11.copyWith(
+                              color: context.colors.inkMuted,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -1196,6 +1241,7 @@ class TikumSessionListRow extends StatelessWidget {
     required this.title,
     this.isHost = false,
     required this.locationLine,
+    this.distance,
     this.category,
     required this.filled,
     required this.max,
@@ -1214,6 +1260,7 @@ class TikumSessionListRow extends StatelessWidget {
   final String title;
   final bool isHost;
   final String locationLine;
+  final String? distance;
   final String? category;
   final int filled;
   final int max;
@@ -1355,16 +1402,21 @@ class TikumSessionListRow extends StatelessWidget {
                 child: TikumIcon(TikumIcons.coins, size: 14),
               ),
               const SizedBox(width: 4),
+              // A price too wide for large text shrinks to fit.
               Flexible(
-                child: _piece(
-                  context,
-                  heroTag,
-                  'price',
-                  Text(
-                    feeLabel!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TikumText.body12Medium,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: _piece(
+                    context,
+                    heroTag,
+                    'price',
+                    Text(
+                      feeLabel!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TikumText.body12Medium,
+                    ),
                   ),
                 ),
               ),
@@ -1431,45 +1483,37 @@ class TikumSessionListRow extends StatelessWidget {
                 ],
               ],
             ),
-            LayoutBuilder(
-              builder: (context, limits) {
-                final style = TikumText.body12.copyWith(
-                  color: context.colors.inkMuted,
-                );
-                Widget line(String value) => Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                );
-                return Row(
-                  children: [
-                    if (category != null) ...[
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: limits.maxWidth * .45,
-                        ),
-                        child: _piece(
-                          context,
-                          heroTag,
-                          'category',
-                          line(category!),
-                        ),
-                      ),
-                      ExcludeSemantics(child: Text(' \u00b7 ', style: style)),
-                    ],
-                    Flexible(
-                      child: _piece(
-                        context,
-                        heroTag,
-                        'venue',
-                        line(locationLine),
-                      ),
+            if (category case final name?)
+              TikumMetaRow(
+                TikumIcons.tag,
+                _piece(
+                  context,
+                  heroTag,
+                  'category',
+                  Text(
+                    name,
+                    style: TikumText.body12.copyWith(
+                      color: context.colors.inkMuted,
                     ),
-                  ],
-                );
-              },
+                  ),
+                ),
+              ),
+            _IconText(
+              heroTag: heroTag,
+              icon: TikumIcons.pin,
+              text: locationLine,
+              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
             ),
+            if (distance case final km?)
+              TikumMetaRow(
+                TikumIcons.locate,
+                Text(
+                  km,
+                  style: TikumText.body12.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
+                ),
+              ),
             _meta(context),
           ],
         ),
@@ -1527,6 +1571,7 @@ class TikumHeroTicket extends StatelessWidget {
     required this.title,
     required this.imagePath,
     required this.locationLine,
+    this.distance,
     required this.feeLabel,
     required this.filled,
     required this.max,
@@ -1543,6 +1588,7 @@ class TikumHeroTicket extends StatelessWidget {
   final String title;
   final String imagePath;
   final String locationLine;
+  final String? distance;
   final String feeLabel;
   final int filled;
   final int max;
@@ -1639,6 +1685,11 @@ class TikumHeroTicket extends StatelessWidget {
                         text: locationLine,
                         style: TikumText.body13,
                       ),
+                      if (distance case final km?)
+                        TikumMetaRow(
+                          TikumIcons.locate,
+                          Text(km, style: TikumText.body13),
+                        ),
                       _IconText(
                         heroTag: heroTag,
                         icon: TikumIcons.coins,

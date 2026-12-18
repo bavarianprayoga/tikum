@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart' show monthLabel;
 import '../../core/models/models.dart' show Session;
 import '../../core/providers.dart';
+import '../../core/theme.dart';
 import '../../core/widgets/pull_to_refresh.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart';
@@ -58,7 +59,7 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
         onRefresh: () => ref.refresh(userSessionsProvider(key).future),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: TikumInsets.page,
           children: [
             TikumSegmentedControl(
               segments: [
@@ -112,19 +113,11 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
       final m = monthLabel(s.startTime);
       if (m != month) {
         month = m;
-        children.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 20, bottom: 8),
-            child: TikumSectionTitle(m),
-          ),
-        );
+        children.add(TikumSectionTitle(m));
+      } else {
+        children.add(const SizedBox(height: TikumSpace.sm));
       }
-      children.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: SessionRow(s, withDay: true),
-        ),
-      );
+      children.add(SessionRow(s, withDay: true));
     }
     return children;
   }

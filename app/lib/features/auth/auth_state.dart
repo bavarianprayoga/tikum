@@ -393,6 +393,16 @@ class AuthNotifier extends Notifier<AuthState> {
     state = const AuthState();
   }
 
+  /// Checks only what is known locally. In sample mode the length check
+  /// stands in for the gateway verifying the current password.
+  PasswordChangeErrors validatePasswordChange(String current, String next) =>
+      PasswordChangeErrors(
+        current: current.isEmpty || (_gateway == null && current.length < 8)
+            ? wrongCurrentPasswordMessage
+            : null,
+        next: isStrongPassword(next) ? null : weakPasswordMessage,
+      );
+
   /// Changes the password: in Supabase Auth after checking [current], then
   /// `POST /me/password-changed` for the System tab notice (architecture.md
   /// § Authentication; the API never sees the password). On sample data any
@@ -402,22 +412,9 @@ class AuthNotifier extends Notifier<AuthState> {
     String current,
     String next,
   ) async {
+    final errors = validatePasswordChange(current, next);
     final gateway = _gateway;
-    if (gateway == null) {
-      if (current.length < 8) {
-        return const PasswordChangeErrors(current: wrongCurrentPasswordMessage);
-      }
-      if (!isStrongPassword(next)) {
-        return const PasswordChangeErrors(next: weakPasswordMessage);
-      }
-      return const PasswordChangeErrors();
-    }
-    if (current.isEmpty) {
-      return const PasswordChangeErrors(current: wrongCurrentPasswordMessage);
-    }
-    if (!isStrongPassword(next)) {
-      return const PasswordChangeErrors(next: weakPasswordMessage);
-    }
+    if (!errors.isEmpty || gateway == null) return errors;
     try {
       await gateway.changePassword(currentPassword: current, newPassword: next);
     } on AuthFailure catch (failure) {

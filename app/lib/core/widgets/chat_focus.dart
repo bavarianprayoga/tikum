@@ -52,7 +52,7 @@ Future<TikumFocusAction?> showTikumMessageFocus(
           overlay.globalToLocal(rect.bottomRight),
         )
       : rect;
-  HapticFeedback.mediumImpact();
+  TikumHaptics.lift();
   // The view runs its own motion, both ways; the route itself is instant.
   return navigator.push(
     PageRouteBuilder<TikumFocusAction>(
@@ -133,8 +133,8 @@ class TikumMessageFocus extends StatefulWidget {
 
 class _TikumMessageFocusState extends State<TikumMessageFocus>
     with SingleTickerProviderStateMixin {
-  static const _emojiStep = 25;
-  static const _menuDelay = 40;
+  int get _emojiStep => TikumMotion.emojiStep.inMilliseconds;
+  int get _menuDelay => TikumMotion.stagger.inMilliseconds;
 
   late final AnimationController _motion = AnimationController(vsync: this);
   bool _started = false;
@@ -146,8 +146,9 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
 
   /// The opening's whole length: the last emoji lands 25 ms after the one
   /// before it.
-  int get _openMs =>
-      _medium + _emojiStep * math.max(0, widget.emojis.length - 1);
+  Duration get _opening =>
+      TikumMotion.medium +
+      TikumMotion.emojiStep * math.max(0, widget.emojis.length - 1);
 
   @override
   void didChangeDependencies() {
@@ -155,7 +156,7 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
     _reduced = TikumMotion.reduced(context);
     final fade = TikumMotion.fadeOf(context, TikumMotion.medium);
     _motion
-      ..duration = _reduced ? fade : Duration(milliseconds: _openMs)
+      ..duration = _reduced ? fade : TikumMotion.of(context, _opening)
       ..reverseDuration = _reduced
           ? fade
           : TikumMotion.exitOf(context, TikumMotion.medium);
@@ -177,7 +178,8 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
     final v = _motion.value;
     if (_closing) return TikumMotion.exit.flipped.transform(v);
     if (_reduced) return v;
-    final t = ((v * _openMs - startMs) / lengthMs).clamp(0.0, 1.0);
+    final t = ((v * _motion.duration!.inMilliseconds - startMs) / lengthMs)
+        .clamp(0.0, 1.0);
     return TikumMotion.enter.transform(t);
   }
 
@@ -556,10 +558,16 @@ void flyTikumReaction(
   required Offset? Function() to,
   required VoidCallback onLanded,
 }) {
+  final duration = TikumMotion.of(context, TikumMotion.reactionFlight);
+  if (duration == Duration.zero) {
+    onLanded();
+    return;
+  }
   final overlay = Overlay.of(context, rootOverlay: true);
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (_) => _ReactionFlight(
+      duration: duration,
       emoji: emoji,
       from: from,
       to: to,
@@ -576,6 +584,7 @@ void flyTikumReaction(
 
 class _ReactionFlight extends StatefulWidget {
   const _ReactionFlight({
+    required this.duration,
     required this.emoji,
     required this.from,
     required this.to,
@@ -589,7 +598,7 @@ class _ReactionFlight extends StatefulWidget {
   final OverlayState overlay;
   final VoidCallback onDone;
 
-  static const length = Duration(milliseconds: 420);
+  final Duration duration;
 
   @override
   State<_ReactionFlight> createState() => _ReactionFlightState();
@@ -599,7 +608,7 @@ class _ReactionFlightState extends State<_ReactionFlight>
     with SingleTickerProviderStateMixin {
   late final AnimationController _flight = AnimationController(
     vsync: this,
-    duration: _ReactionFlight.length,
+    duration: widget.duration,
   );
   late Offset _target = widget.from;
 

@@ -5,6 +5,7 @@ import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
 import 'icon_switcher.dart';
+import 'motion_widgets.dart';
 import 'pressable.dart';
 import 'touch_target.dart';
 
@@ -181,7 +182,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
     field = widget.fieldWrapper?.call(field) ?? field;
 
     Widget box = AnimatedContainer(
-      duration: const Duration(milliseconds: 120),
+      duration: TikumMotion.of(context, TikumMotion.short),
       constraints: BoxConstraints(minHeight: multi ? 64 : 42),
       // The stroke sits inside the 42px (or 64px) Figma box, so padding
       // shrinks as the stroke grows.
@@ -249,7 +250,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
               if (widget.tagLabel != null) _InlineTag(widget.tagLabel!),
             ],
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: TikumSpace.xs),
         ],
         box,
         // The message line grows in under the field, and a helper turns
@@ -260,10 +261,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
           alignment: Alignment.topCenter,
           child: AnimatedSwitcher(
             duration: TikumMotion.fadeOf(context, TikumMotion.short),
-            reverseDuration: TikumMotion.fadeOf(
-              context,
-              const Duration(milliseconds: 100),
-            ),
+            reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
             layoutBuilder: (current, previous) => Stack(
               alignment: AlignmentDirectional.topStart,
               children: [...previous, ?current],
@@ -275,7 +273,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
                   )
                 : Padding(
                     key: ValueKey('${hasError ? 'error' : 'helper'}:$message'),
-                    padding: const EdgeInsets.only(top: 5),
+                    padding: const EdgeInsets.only(top: TikumSpace.xs),
                     // A new error is announced as soon as it appears.
                     child: Semantics(
                       liveRegion: hasError,
@@ -488,10 +486,12 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
   }
 }
 
-/// 44x26 switch. The thumb widens under a finger (press), slides and settles
-/// round (medium, enter). onChanged null = disabled (40% opacity).
-/// Semantics: toggled.
-class TikumToggle extends StatelessWidget {
+/// 44x26 switch. The thumb widens under a finger (press) and follows a
+/// sideways drag. Tapped or let go, it settles on its side with a spring
+/// ([TikumMotion.snap]) that leaves at the finger's speed; a flick picks
+/// the side it flicks towards. A new touch catches it mid-flight.
+/// onChanged null = disabled (40% opacity). Semantics: toggled.
+class TikumToggle extends StatefulWidget {
   const TikumToggle({
     super.key,
     required this.value,
@@ -503,12 +503,110 @@ class TikumToggle extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
   final String? semanticLabel;
 
+  @override
+  State<TikumToggle> createState() => _TikumToggleState();
+}
+
+class _TikumToggleState extends State<TikumToggle>
+    with SingleTickerProviderStateMixin {
   /// How much wider the thumb gets while pressed.
   static const double _stretch = 7;
 
+  /// How far the thumb travels from off to on.
+  static const double _travel = 18;
+
+  /// A release at least this fast (px/s) picks the side it moves towards,
+  /// wherever the thumb is.
+  static const double _flick = 300;
+
+  /// Where the thumb is: 0 off (left), 1 on (right).
+  late final AnimationController _at = AnimationController(
+    vsync: this,
+    value: widget.value ? 1 : 0,
+  );
+
+  bool _dragging = false;
+
+  /// The release speed of a drag that asked for the other value, kept
+  /// until the value comes back.
+  double? _pending;
+
+  @override
+  void didUpdateWidget(TikumToggle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onChanged == null && _dragging) {
+      _dragging = false;
+      _settle();
+    } else if (widget.value != oldWidget.value && !_dragging) {
+      _settle(_pending ?? _at.velocity);
+    }
+  }
+
+  @override
+  void dispose() {
+    _at.dispose();
+    super.dispose();
+  }
+
+  /// To the side of the current value, leaving at [velocity] (travels per
+  /// second).
+  void _settle([double velocity = 0]) {
+    _pending = null;
+    TikumMotion.springTo(
+      context,
+      _at,
+      widget.value ? 1 : 0,
+      velocity: velocity,
+      spring: TikumMotion.snap,
+    );
+  }
+
+  /// A finger lands: it catches a thumb that is still settling. If it
+  /// turns out to be a tap, the cancel lets the thumb go again.
+  void _down(DragDownDetails _) => _at.stop();
+
+  void _start(DragStartDetails _) {
+    _at.stop();
+    _pending = null;
+    _dragging = true;
+  }
+
+  void _update(DragUpdateDetails details) {
+    if (_dragging) _at.value += details.primaryDelta! / _travel;
+  }
+
+  void _end(DragEndDetails details) {
+    if (!_dragging) return;
+    _dragging = false;
+    final speed = details.primaryVelocity ?? 0;
+    final on = speed.abs() >= _flick ? speed > 0 : _at.value >= 0.5;
+    final velocity = speed / _travel;
+    final handler = widget.onChanged;
+    if (on == widget.value || handler == null) {
+      _settle(velocity);
+      return;
+    }
+    // The new value comes back through didUpdateWidget, which settles
+    // the thumb towards it. A parent that keeps the old value gets the
+    // thumb back after the frame.
+    _pending = velocity;
+    handler(on);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final pending = _pending;
+      if (mounted && pending != null) _settle(pending);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _cancel() {
+    _dragging = false;
+    _settle();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final handler = onChanged;
+    final handler = widget.onChanged;
+    final value = widget.value;
     final colors = context.colors;
     final fade = TikumMotion.fadeOf(context, TikumMotion.short);
 
@@ -530,23 +628,34 @@ class TikumToggle extends StatelessWidget {
               ),
             ),
           ),
-          AnimatedPositioned(
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: pressed ? 1 : 0),
             duration: TikumMotion.of(
               context,
               pressed ? TikumMotion.press : TikumMotion.medium,
             ),
             curve: TikumMotion.enter,
-            // Pressed, it stretches towards the other side.
-            left: value ? (pressed ? 21 - _stretch : 21) : 3,
-            width: pressed ? 20 + _stretch : 20,
-            top: 3,
-            height: 20,
             child: AnimatedContainer(
               duration: fade,
               decoration: BoxDecoration(
                 color: value ? TikumColors.onColor : colors.inkSubtle,
                 borderRadius: BorderRadius.circular(10),
               ),
+            ),
+            builder: (context, press, thumb) => AnimatedBuilder(
+              animation: _at,
+              child: thumb,
+              builder: (context, thumb) {
+                final at = _at.value;
+                // Pressed, it stretches towards the other side.
+                return Positioned(
+                  left: 3 + _travel * at - _stretch * press * at,
+                  width: 20 + _stretch * press,
+                  top: 3,
+                  height: 20,
+                  child: thumb!,
+                );
+              },
             ),
           ),
         ],
@@ -556,7 +665,7 @@ class TikumToggle extends StatelessWidget {
     return Semantics(
       toggled: value,
       enabled: handler != null,
-      label: semanticLabel,
+      label: widget.semanticLabel,
       onTap: handler == null ? null : () => handler(!value),
       excludeSemantics: true,
       child: Opacity(
@@ -564,6 +673,11 @@ class TikumToggle extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: handler == null ? null : () => handler(!value),
+          onHorizontalDragDown: handler == null ? null : _down,
+          onHorizontalDragStart: handler == null ? null : _start,
+          onHorizontalDragUpdate: handler == null ? null : _update,
+          onHorizontalDragEnd: handler == null ? null : _end,
+          onHorizontalDragCancel: handler == null ? null : _cancel,
           child: TikumPressBuilder(
             enabled: handler != null,
             builder: (context, pressed, _) => SizedBox(
@@ -863,7 +977,8 @@ class _Segment extends StatelessWidget {
 
 /// Count pill drawn inline so inputs.dart does not depend on labels.dart.
 /// On the active (Accent) segment it inverts: onAccent fill, accent text.
-/// One digit is a circle, more grow it into a pill.
+/// One digit is a circle, more grow it into a pill. The number rolls when
+/// it changes ([TikumCountTicker]).
 class _CountPill extends StatelessWidget {
   const _CountPill({required this.count, required this.onAccent});
 
@@ -893,7 +1008,7 @@ class _CountPill extends StatelessWidget {
               color: onAccent ? context.colors.accent : context.colors.onAccent,
             ),
           ),
-          child: Text('$count'),
+          child: TikumCountTicker('$count'),
         ),
       ),
     );

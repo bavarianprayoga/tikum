@@ -1,8 +1,10 @@
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The app's motion vocabulary: durations, curves and the reduced-motion
-/// switch. Widgets read their timing through [of], [fadeOf] and [exitOf] so
-/// the phone's "remove animations" setting is honoured everywhere.
+/// The app's motion vocabulary: durations, curves, springs and the
+/// reduced-motion switch. Widgets read their timing through [of], [fadeOf]
+/// and [exitOf], and run springs through [springTo], so the phone's "remove
+/// animations" setting is honoured everywhere.
 abstract final class TikumMotion {
   /// Press feedback (a card sinking under the finger).
   static const press = Duration(milliseconds: 100);
@@ -34,6 +36,42 @@ abstract final class TikumMotion {
   /// A meeting spot setting itself up on an empty screen.
   static const scene = Duration(milliseconds: 800);
 
+  /// Fading between two screen states, such as categories and results.
+  static const crossFade = Duration(milliseconds: 200);
+
+  /// Cover the previous screen, then reveal the next one.
+  static const fadeThrough = Duration(milliseconds: 300);
+
+  /// First phase of the fade-through, before the next tab appears.
+  static const tabFadeOut = Duration(milliseconds: 90);
+
+  /// Delay between successive rows or parts of a menu appearing.
+  static const stagger = Duration(milliseconds: 40);
+
+  /// Five skeleton rows fading in sequence, four steps apart in total.
+  static final handoff = medium + stagger * 4;
+
+  /// One complete sweep across a skeleton.
+  static const shimmer = Duration(milliseconds: 1300);
+
+  /// Gap between successive emoji in the message focus bar.
+  static const emojiStep = Duration(milliseconds: 25);
+
+  /// Arc from the reaction bar to the message.
+  static const reactionFlight = Duration(milliseconds: 420);
+
+  /// A reaction chip overshoots and settles after landing.
+  static const reactionPop = Duration(milliseconds: 320);
+
+  /// A picker border lights up while its value changes.
+  static const changeFlash = Duration(milliseconds: 400);
+
+  /// A saved row fades back or a quoted message pulses twice.
+  static const highlight = Duration(milliseconds: 900);
+
+  /// A single expanding ring around a selection.
+  static const pulse = Duration(milliseconds: 500);
+
   /// Things arriving on screen (emphasized decelerate).
   static const Curve enter = Cubic(0.05, 0.7, 0.1, 1.0);
 
@@ -42,6 +80,22 @@ abstract final class TikumMotion {
 
   /// Things moving within the screen.
   static const Curve standard = Cubic(0.2, 0.0, 0.0, 1.0);
+
+  /// What a finger lets go of (a swiped bubble, a pulled list, a stretched
+  /// slider): settles fast, with at most a hint of overshoot, never bouncy.
+  static final SpringDescription release = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 500,
+    ratio: 0.85,
+  );
+
+  /// Small controls with a short travel (a switch thumb): stiffer, so it
+  /// lands as quickly as a tap expects.
+  static final SpringDescription snap = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 900,
+    ratio: 0.9,
+  );
 
   static const _maxReducedFade = Duration(milliseconds: 100);
 
@@ -60,6 +114,35 @@ abstract final class TikumMotion {
   /// The exit of a motion that enters in [d]: 70% of it, zero when reduced.
   static Duration exitOf(BuildContext context, Duration d) =>
       of(context, d * 0.7);
+
+  /// Runs [controller] from where it is to [target] on [spring] ([release]
+  /// by default), starting at [velocity]: the finger's speed as it let go,
+  /// in the controller's units per second. It ends exactly on [target].
+  ///
+  /// Reduced motion jumps straight to [target]. The spring stops as soon
+  /// as something else drives the controller: a new touch should call
+  /// `stop()` or set its value, so the finger catches it mid-flight.
+  static TickerFuture springTo(
+    BuildContext context,
+    AnimationController controller,
+    double target, {
+    double velocity = 0,
+    SpringDescription? spring,
+  }) {
+    if (reduced(context) || (controller.value == target && velocity == 0)) {
+      controller.value = target;
+      return TickerFuture.complete();
+    }
+    return controller.animateWith(
+      SpringSimulation(
+        spring ?? release,
+        controller.value,
+        target,
+        velocity,
+        snapToEnd: true,
+      ),
+    );
+  }
 }
 
 /// [AnimatedSize] that lays [child] out directly when [duration] is zero

@@ -10,6 +10,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
+import '../../core/widgets/motion_widgets.dart';
 import 'browse_session_card.dart';
 import 'discover_screen.dart' show KeepPreviousResults;
 import 'filter_bar.dart';
@@ -34,6 +35,9 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   late SessionQuery _query = SessionQuery(
     maxDistanceKm: defaultDistanceFor(ref),
   );
+
+  /// The results fade in on the first load only; new filters crossfade.
+  final _reveal = FirstLoadReveal();
 
   @override
   void dispose() {
@@ -98,7 +102,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
           : ref.refresh(categoriesProvider.future),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.pageAboveBar,
         children: [
           TikumSearchField(
             hint: 'Search in $name',
@@ -108,13 +112,13 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             // GET /sessions takes q up to 100 characters (sessions.md).
             maxLength: 100,
           ),
-          const SizedBox(height: 12 - FilterBar.touchRoom),
           FilterBar(
             query: _query.copyWith(categoryId: categoryId),
             onChanged: (query) => setState(() => _query = query),
           ),
-          const SizedBox(height: 12 - FilterBar.touchRoom),
           KeepPreviousResults(
+            // The count and the cards fade themselves in.
+            fadeFirst: false,
             queryKey: _query.copyWith(categoryId: categoryId),
             result: result,
             error: (error) => TikumEmptyState(
@@ -122,34 +126,49 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
               title: "Couldn't load sessions",
               body: searchErrorBody(error),
             ),
-            data: (data) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
-              children: [
-                Text(
-                  data.total == 1 ? '1 session' : '${data.total} sessions',
-                  style: muted,
-                ),
-                if (data.sessions.isEmpty)
-                  const TikumEmptyState(
-                    icon: TikumIcons.search,
-                    illustration: TikumIllustration.search,
-                    title: 'No sessions found',
-                    body:
-                        'Try a wider distance, another date, or fewer filters.',
-                  )
-                else
-                  TikumCardGrid(
-                    children: [
-                      for (final s in data.sessions)
-                        BrowseSessionCard(
-                          s,
-                          heroTag: sessionHeroTag('category', s.id),
-                        ),
-                    ],
+            data: (data) {
+              _reveal.shown();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: TikumSpace.sm,
+                children: [
+                  FirstLoadFadeIn.wrap(
+                    0,
+                    reveal: _reveal,
+                    child: Text(
+                      data.total == 1 ? '1 session' : '${data.total} sessions',
+                      style: muted,
+                    ),
                   ),
-              ],
-            ),
+                  if (data.sessions.isEmpty)
+                    FirstLoadFadeIn.wrap(
+                      1,
+                      reveal: _reveal,
+                      child: const TikumEmptyState(
+                        icon: TikumIcons.search,
+                        illustration: TikumIllustration.search,
+                        title: 'No sessions found',
+                        body: 'Try a wider distance, another date, or fewer filters.',
+                      ),
+                    )
+                  else
+                    TikumCardGrid(
+                      children: [
+                        // The count above fades in first.
+                        for (final (i, s) in data.sessions.indexed)
+                          FirstLoadFadeIn.wrap(
+                            i + 1,
+                            reveal: _reveal,
+                            child: BrowseSessionCard(
+                              s,
+                              heroTag: sessionHeroTag('category', s.id),
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),

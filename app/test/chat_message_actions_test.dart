@@ -10,6 +10,7 @@ import 'package:tikum/core/models/models.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
+import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 
@@ -431,6 +432,12 @@ void main() {
       await _choose(tester, _tikaAsks, 'Forward');
 
       expect(find.text('Forward to'), findsOneWidget);
+      final bar = find.widgetWithText(TikumActionBar, 'Send');
+      expect(tester.widget<TikumActionBar>(bar).onPrimary, isNull);
+      expect(
+        find.widgetWithText(TikumActionBar, 'Pick up to 5 chats'),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('forward-c-sunmori')), findsOneWidget);
       // Archived session chats are read-only.
       expect(find.byKey(const ValueKey('forward-c-s9')), findsNothing);
@@ -444,6 +451,7 @@ void main() {
       }
       await tester.tap(rows.at(5));
       await tester.pump();
+      expect(tester.widget<TikumActionBar>(bar).onPrimary, isNotNull);
       expect(find.text('You can forward to up to 5 chats.'), findsOneWidget);
       expect(tester.widget<TikumChatRow>(rows.at(5)).checked, isFalse);
       await tester.pumpAndSettle();

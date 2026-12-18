@@ -29,6 +29,7 @@ class TikumIconSwitcher extends StatelessWidget {
     final reduced = TikumMotion.reduced(context);
     return AnimatedSwitcher(
       duration: TikumMotion.fadeOf(context, TikumMotion.short),
+      reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
       switchInCurve: TikumMotion.standard,
       switchOutCurve: TikumMotion.standard,
       layoutBuilder: (current, previous) =>

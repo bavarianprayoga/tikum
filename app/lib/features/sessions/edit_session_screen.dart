@@ -242,8 +242,14 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     return m;
   }
 
+  // Cleared numbers cannot be sent yet, but are still unsaved edits.
   bool get _hasChanges =>
-      _newSessionChanges().isNotEmpty || _inPlaceChanges().isNotEmpty;
+      _int(_min) == null ||
+      _int(_max) == null ||
+      _int(_reserved) == null ||
+      (_feeType != 'free' && _int(_price) == null) ||
+      _newSessionChanges().isNotEmpty ||
+      _inPlaceChanges().isNotEmpty;
 
   /// Back or close: unsaved edits ask "Discard changes?" first, since the
   /// session is live (app-structure.md § Edit session).
@@ -257,6 +263,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
           title: 'Discard changes?',
           cancelLabel: 'Keep editing',
           confirmLabel: 'Discard',
+          confirmVariant: TikumButtonVariant.secondaryDestructive,
           onConfirm: () => Navigator.of(dialogContext).pop(true),
         ),
       );
@@ -534,7 +541,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     return TikumReveal(
       visible: visible,
       child: Padding(
-        padding: const EdgeInsets.only(top: 5),
+        padding: const EdgeInsets.only(top: TikumSpace.xs),
         child: Text(
           _newSessionHint,
           style: TikumText.body11.copyWith(color: context.colors.accent),
@@ -547,7 +554,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
   /// creates a new session.
   Widget _sectionTitle(String title, {bool tagged = false}) {
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: TikumInsets.sectionHeader,
       child: Row(
         children: [
           Flexible(child: Text(title, style: TikumText.title16Bold)),
@@ -585,7 +592,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     bool isNew(String column) => important.containsKey(column);
 
     return PopScope(
-      canPop: false,
+      canPop: !_hasChanges || _saved,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _onClose();
       },
@@ -595,10 +602,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
           leading: TikumHeaderLeading.close,
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: TikumInsets.pageAboveBar,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
             children: [
               const TikumNotice(
                 tone: TikumTone.neutral,
@@ -610,6 +616,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                     'higher minimum, a lower maximum, fewer reserved spots '
                     'and an earlier deadline.',
               ),
+              const SizedBox(height: TikumSpace.lg),
               TikumTextField(
                 key: _fieldKeys['name'],
                 label: 'Session name',
@@ -618,6 +625,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                 errorText: e['name'],
                 onChanged: (_) => _edited(['name']),
               ),
+              const SizedBox(height: TikumSpace.lg),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -631,7 +639,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                   TikumReveal(
                     visible: _category.slug == 'others',
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 12),
+                      padding: const EdgeInsets.only(top: TikumSpace.lg),
                       child: TikumTextField(
                         key: _fieldKeys['activity'],
                         label: 'Activity',
@@ -641,11 +649,13 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                             'Shown instead of Others on cards and the '
                             'session page. Saved in place.',
                         errorText: e['activity'],
+                        onChanged: (_) => _edited(['activity']),
                       ),
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: TikumSpace.lg),
               TikumTextField(
                 key: _fieldKeys['description'],
                 label: 'Description (optional)',
@@ -669,6 +679,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                   _end = end;
                 }),
               ),
+              const SizedBox(height: TikumSpace.lg),
               KeyedSubtree(
                 key: _fieldKeys['location'],
                 child: HostPickerField(
@@ -727,9 +738,10 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                   ),
                 ],
               ),
+              const SizedBox(height: TikumSpace.lg),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 5,
+                spacing: TikumSpace.xs,
                 children: [
                   _labelWithTag('Privacy'),
                   TikumSegmentedControl(
@@ -740,12 +752,13 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                   Text(privacyHint(_privacy), style: muted11),
                 ],
               ),
+              const SizedBox(height: TikumSpace.lg),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 5,
+                    spacing: TikumSpace.xs,
                     children: [
                       _labelWithTag('Fee type'),
                       TikumSegmentedControl(
@@ -763,7 +776,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                   TikumReveal(
                     visible: _feeType != 'free',
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 12),
+                      padding: const EdgeInsets.only(top: TikumSpace.lg),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -789,7 +802,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                   ),
                 ],
               ),
+              const SizedBox(height: TikumSpace.lg),
               const TikumDivider(),
+              const SizedBox(height: TikumSpace.lg),
               SessionMoreOptions(
                 open: _moreOpen,
                 onToggle: () => setState(() => _moreOpen = !_moreOpen),
@@ -880,7 +895,7 @@ class _NewSessionDialog extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
               clipBehavior: Clip.antiAlias,
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(TikumSpace.xl),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -889,21 +904,21 @@ class _NewSessionDialog extends StatelessWidget {
                       'Create a new session?',
                       style: TikumText.title18Bold,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: TikumSpace.sm),
                     Text(
                       body,
                       style: TikumText.body14.copyWith(
                         color: context.colors.inkMuted,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: TikumSpace.sm),
                     TikumBulletBox(lines: lines),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: TikumSpace.lg),
                     TikumButton(
                       label: 'Create new session',
                       onPressed: () => Navigator.of(context).pop(true),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: TikumSpace.sm),
                     TikumButton(
                       label: 'Go back',
                       variant: TikumButtonVariant.secondary,

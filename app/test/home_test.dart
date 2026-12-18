@@ -19,7 +19,7 @@ void main() {
     expect(find.text('Browse by category'), findsOneWidget);
   });
 
-  testWidgets('Home sections are 24 px apart, what is in them 12 px', (
+  testWidgets('Home leaves 24 px between sections and 8 px between rows', (
     tester,
   ) async {
     await pumpTikumApp(tester);
@@ -27,8 +27,8 @@ void main() {
     final rows = find.byType(TikumSessionListRow);
     final first = tester.getRect(rows.at(0));
     final second = tester.getRect(rows.at(1));
-    expect(second.top - first.bottom, 12);
-    expect(first.top - tester.getRect(find.text('Your tickets')).bottom, 12);
+    expect(second.top - first.bottom, 8);
+    expect(first.top - tester.getRect(find.text('Your tickets')).bottom, 8);
     expect(
       tester.getRect(find.text('Browse by category')).top - second.bottom,
       24,

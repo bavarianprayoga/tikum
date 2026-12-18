@@ -842,8 +842,6 @@ class _ChipPop extends StatefulWidget {
 
 class _ChipPopState extends State<_ChipPop>
     with SingleTickerProviderStateMixin {
-  static const _length = Duration(milliseconds: 320);
-
   static final _scale = TweenSequence<double>([
     TweenSequenceItem(tween: Tween(begin: 0, end: 1.18), weight: 60),
     TweenSequenceItem(tween: Tween(begin: 1.18, end: 1), weight: 40),
@@ -879,7 +877,7 @@ class _ChipPopState extends State<_ChipPop>
   }
 
   void _start() {
-    _pop.duration = TikumMotion.fadeOf(context, _length);
+    _pop.duration = TikumMotion.fadeOf(context, TikumMotion.reactionPop);
     _pop.forward(from: 0);
   }
 
@@ -929,8 +927,6 @@ class _PulseRing extends StatefulWidget {
 
 class _PulseRingState extends State<_PulseRing>
     with SingleTickerProviderStateMixin {
-  static const _length = Duration(milliseconds: 900);
-
   static final _ring = TweenSequence<double>([
     TweenSequenceItem(tween: Tween(begin: 0, end: 1), weight: 25),
     TweenSequenceItem(tween: Tween(begin: 1, end: 0.15), weight: 22),
@@ -957,7 +953,7 @@ class _PulseRingState extends State<_PulseRing>
   }
 
   void _start() {
-    _pulse.duration = TikumMotion.fadeOf(context, _length);
+    _pulse.duration = TikumMotion.fadeOf(context, TikumMotion.highlight);
     _pulse.forward(from: 0);
   }
 
@@ -1112,6 +1108,7 @@ class _StatusIcon extends StatelessWidget {
     final reduced = TikumMotion.reduced(context);
     return AnimatedSwitcher(
       duration: TikumMotion.fadeOf(context, TikumMotion.short),
+      reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
       switchInCurve: TikumMotion.enter,
       switchOutCurve: TikumMotion.exit,
       transitionBuilder: (child, animation) {
@@ -1407,7 +1404,8 @@ class TikumReactionChip extends StatelessWidget {
               alignment: Alignment.bottomCenter,
               widthFactor: 1,
               child: Container(
-                height: 24,
+                // Taller with large text.
+                constraints: const BoxConstraints(minHeight: 24),
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
                   color: colors.surface,
@@ -1477,6 +1475,18 @@ class TikumSwipeToReply extends StatefulWidget {
     return math.min(max, trigger + (drag - trigger) * _resistance);
   }
 
+  /// How far a finger has to have gone for the bubble to be at [dx]: the
+  /// inverse of [follow], so a finger catching it mid-flight holds it there.
+  static double dragFor(double dx) {
+    if (dx <= trigger) return math.max(0, dx);
+    return trigger + (dx - trigger) / _resistance;
+  }
+
+  /// How fast the bubble moves for a finger moving at [speed] after
+  /// [drag] px: 1:1 up to [trigger], slowed by the resistance past it.
+  static double speedAt(double drag, double speed) =>
+      drag > trigger ? speed * _resistance : speed;
+
   @override
   State<TikumSwipeToReply> createState() => _TikumSwipeToReplyState();
 }
@@ -1498,9 +1508,13 @@ class _TikumSwipeToReplyState extends State<TikumSwipeToReply>
     super.dispose();
   }
 
+  /// A finger lands: it catches a bubble still springing back. If it
+  /// doesn't become a swipe, the cancel lets the bubble go again.
+  void _down(DragDownDetails _) => _dx.stop();
+
   void _start(DragStartDetails _) {
     _dx.stop();
-    _drag = _dx.value;
+    _drag = TikumSwipeToReply.dragFor(_dx.value);
   }
 
   void _update(DragUpdateDetails details) {
@@ -1508,7 +1522,7 @@ class _TikumSwipeToReplyState extends State<TikumSwipeToReply>
     _dx.value = TikumSwipeToReply.follow(_drag);
     final armed = _dx.value >= TikumSwipeToReply.trigger;
     if (armed != _armed) {
-      if (armed) HapticFeedback.selectionClick();
+      if (armed) TikumHaptics.tick();
       setState(() => _armed = armed);
     }
   }
@@ -1517,15 +1531,20 @@ class _TikumSwipeToReplyState extends State<TikumSwipeToReply>
   /// with it doesn't reply.
   bool _pointerCancelled = false;
 
-  void _end([DragEndDetails? _]) {
+  void _end([DragEndDetails? details]) {
     if (_pointerCancelled) {
       _cancel();
       return;
     }
     if (_armed) widget.onReply?.call();
+    // The bubble leaves the finger at the speed it was moving.
+    final speed = TikumSwipeToReply.speedAt(
+      _drag,
+      details?.velocity.pixelsPerSecond.dx ?? 0,
+    );
     _drag = 0;
     if (_armed) setState(() => _armed = false);
-    _springBack();
+    _springBack(speed);
   }
 
   /// A cancelled gesture: back to rest without replying.
@@ -1535,14 +1554,8 @@ class _TikumSwipeToReplyState extends State<TikumSwipeToReply>
     _springBack();
   }
 
-  void _springBack() {
-    final duration = TikumMotion.of(context, TikumMotion.short);
-    if (duration == Duration.zero) {
-      _dx.value = 0;
-    } else {
-      _dx.animateTo(0, duration: duration, curve: TikumMotion.standard);
-    }
-  }
+  void _springBack([double velocity = 0]) =>
+      TikumMotion.springTo(context, _dx, 0, velocity: velocity);
 
   @override
   void didUpdateWidget(TikumSwipeToReply oldWidget) {
@@ -1565,6 +1578,7 @@ class _TikumSwipeToReplyState extends State<TikumSwipeToReply>
       onPointerCancel: (_) => _pointerCancelled = true,
       child: GestureDetector(
         excludeFromSemantics: true,
+        onHorizontalDragDown: enabled ? _down : null,
         onHorizontalDragStart: enabled ? _start : null,
         onHorizontalDragUpdate: enabled ? _update : null,
         onHorizontalDragEnd: enabled ? _end : null,

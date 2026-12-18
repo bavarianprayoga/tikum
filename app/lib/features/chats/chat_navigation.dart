@@ -14,9 +14,15 @@ Future<void> openSessionChat(
   WidgetRef ref,
   String sessionId,
 ) => runOnce(() async {
+  final router = GoRouter.maybeOf(context);
+  final origin = router?.routerDelegate.currentConfiguration;
   try {
     final session = await ref.read(sessionProvider(sessionId).future);
-    if (!context.mounted) return;
+    if (!context.mounted ||
+        router?.routerDelegate.currentConfiguration != origin ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
     final chatId = session.chatRoomId;
     if (chatId == null) {
       showTikumToast(context, 'Join the session to see its chat.');
@@ -35,9 +41,15 @@ Future<void> openDirectChat(
   WidgetRef ref,
   String userId,
 ) => runOnce(() async {
+  final router = GoRouter.maybeOf(context);
+  final origin = router?.routerDelegate.currentConfiguration;
   try {
     final chatId = await ref.read(chatActionsProvider).openDirect(userId);
-    if (!context.mounted) return;
+    if (!context.mounted ||
+        router?.routerDelegate.currentConfiguration != origin ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
     context.push('/chat/$chatId');
   } on TikumApiException catch (e) {
     if (context.mounted) showTikumToast(context, e.message);

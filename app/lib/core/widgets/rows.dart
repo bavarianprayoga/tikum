@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
+import 'metadata.dart';
 import 'image.dart';
 import 'labels.dart';
+import 'motion_widgets.dart';
 import 'ticket.dart';
 
 const _tileRadius = BorderRadius.all(Radius.circular(14));
@@ -51,7 +53,7 @@ class _CategoryTileBody extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 3,
+          spacing: TikumSpace.xs,
           children: [
             Text(
               label,
@@ -167,8 +169,8 @@ class TikumInterestRow extends StatelessWidget {
     final colors = context.colors;
     final fade = TikumMotion.fadeOf(context, TikumMotion.short);
     // The tick: the circle's fill fades (short), the check scales 0.6 → 1
-    // and fades in (short) and leaves in 100 ms.
-    const out = Duration(milliseconds: 100);
+    // and fades in (short) with a quicker exit.
+    final out = TikumMotion.exitOf(context, TikumMotion.short);
     final check = Positioned(
       top: 8,
       left: 12,
@@ -189,14 +191,11 @@ class TikumInterestRow extends StatelessWidget {
         child: AnimatedScale(
           key: const ValueKey('interest-check'),
           scale: selected ? 1 : 0.6,
-          duration: TikumMotion.of(context, selected ? TikumMotion.short : out),
+          duration: selected ? TikumMotion.of(context, TikumMotion.short) : out,
           curve: selected ? TikumMotion.enter : TikumMotion.exit,
           child: AnimatedOpacity(
             opacity: selected ? 1 : 0,
-            duration: TikumMotion.fadeOf(
-              context,
-              selected ? TikumMotion.short : out,
-            ),
+            duration: selected ? fade : out,
             curve: selected ? TikumMotion.enter : TikumMotion.exit,
             child: TikumIcon(TikumIcons.check, size: 16, color: colors.onInk),
           ),
@@ -245,27 +244,30 @@ class TikumDateHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      header: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Text(title, style: TikumText.title18.copyWith(height: 1.25)),
-          if (date != null) ...[
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                date!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TikumText.body13.copyWith(
-                  color: context.colors.inkMuted,
+    return Padding(
+      padding: TikumInsets.sectionHeader,
+      child: Semantics(
+        header: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(title, style: TikumText.title18.copyWith(height: 1.25)),
+            if (date != null) ...[
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  date!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TikumText.body13.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -325,6 +327,7 @@ class TikumUserRow extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: TikumSpace.xs,
               children: [
                 Text(
                   name,
@@ -373,7 +376,7 @@ class TikumApproveButtons extends StatelessWidget {
           label: 'Decline',
           icon: TikumIcons.x,
           fill: colors.surface,
-          iconColor: colors.ink,
+          iconColor: colors.alertText,
           outlined: true,
           onTap: onReject,
         ),
@@ -462,7 +465,8 @@ class _CircleAction extends StatelessWidget {
 /// centred. Card: Surface muted box,
 /// PJS Bold 20 value, centred; with [onTap] a chevron after the label says
 /// it opens the list behind the number; [locked] puts a lock before the
-/// label instead, for a list that won't open.
+/// label instead, for a list that won't open. The value's digits roll when
+/// it changes (a friend added, [TikumCountTicker]).
 class TikumStat extends StatelessWidget {
   const TikumStat({
     super.key,
@@ -493,7 +497,7 @@ class TikumStat extends StatelessWidget {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
+          TikumCountTicker(
             value,
             style: TikumText.tag12.copyWith(fontSize: 28, letterSpacing: 0),
           ),
@@ -519,7 +523,7 @@ class TikumStat extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
+                TikumCountTicker(
                   value,
                   textAlign: TextAlign.center,
                   style: TikumText.title20.copyWith(
@@ -560,7 +564,8 @@ class TikumStat extends StatelessWidget {
 
 /// 1 to 20 km slider. A "10 km" bubble grows out of the thumb while
 /// dragging. Pulled past an end, the thumb stretches with growing
-/// resistance and springs back on release (medium, enter).
+/// resistance and springs back on release, at the finger's speed
+/// ([TikumMotion.release]).
 class TikumDistanceSlider extends StatefulWidget {
   const TikumDistanceSlider({
     super.key,
@@ -606,6 +611,9 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider>
       .clamp(TikumDistanceSlider.minKm, TikumDistanceSlider.maxKm)
       .toInt();
 
+  /// How far the finger is past an end, as [_give] is.
+  double _past = 0;
+
   void _update(double dx, double width) {
     final usable = width - _thumb;
     if (usable <= 0) return;
@@ -615,17 +623,24 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider>
     final next = TikumDistanceSlider.minKm + (t * span).round();
     if (next != _value) widget.onChanged?.call(next);
     if (!_dragging || TikumMotion.reduced(context)) return;
-    final past = at < 0 ? at : math.max(0.0, at - usable);
-    _give.value = past.sign * _maxGive * (1 - 1 / (past.abs() / 45 + 1));
+    _past = at < 0 ? at : math.max(0.0, at - usable);
+    _give.value = _past.sign * _maxGive * (1 - 1 / (_past.abs() / 45 + 1));
   }
 
-  void _release() {
+  /// The finger let go, moving sideways at [details]' speed: a stretched
+  /// thumb leaves it at the speed it was stretching.
+  void _release([DragEndDetails? details]) {
     setState(() => _dragging = false);
+    final past = _past;
+    _past = 0;
     if (_give.value == 0) return;
-    _give.animateTo(
+    final k = past.abs() / 45 + 1;
+    final speed = details?.velocity.pixelsPerSecond.dx ?? 0;
+    TikumMotion.springTo(
+      context,
+      _give,
       0,
-      duration: TikumMotion.of(context, TikumMotion.medium),
-      curve: TikumMotion.enter,
+      velocity: speed * _maxGive / 45 / (k * k),
     );
   }
 
@@ -777,7 +792,7 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider>
             onHorizontalDragUpdate: enabled
                 ? (details) => _update(details.localPosition.dx, width)
                 : null,
-            onHorizontalDragEnd: enabled ? (_) => _release() : null,
+            onHorizontalDragEnd: enabled ? _release : null,
             onHorizontalDragCancel: enabled ? _release : null,
             child: SizedBox(
               width: width,
@@ -879,6 +894,7 @@ class TikumNavCard extends StatelessWidget {
     required this.icon,
     required this.title,
     this.detail,
+    this.extraDetail,
     this.badgeCount,
     this.onTap,
   });
@@ -886,6 +902,7 @@ class TikumNavCard extends StatelessWidget {
   final TikumIcons icon;
   final String title;
   final String? detail;
+  final String? extraDetail;
   final int? badgeCount;
   final VoidCallback? onTap;
 
@@ -926,6 +943,16 @@ class TikumNavCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TikumText.body12.copyWith(
                           color: context.colors.inkMuted,
+                        ),
+                      ),
+                    if (extraDetail case final extra?)
+                      TikumMetaRow(
+                        TikumIcons.userPlus,
+                        Text(
+                          extra,
+                          style: TikumText.body12.copyWith(
+                            color: context.colors.inkMuted,
+                          ),
                         ),
                       ),
                   ],

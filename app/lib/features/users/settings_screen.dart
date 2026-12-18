@@ -121,7 +121,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               color: sheetContext.colors.inkMuted,
             ),
           ),
-          const SizedBox(height: 8),
           TikumButton(
             label: 'OK',
             variant: TikumButtonVariant.secondary,
@@ -308,7 +307,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   // ------------------------------------------------------------ build
 
-  Widget _gap() => const SizedBox(height: 24);
+  Widget _gap() => const SizedBox(height: TikumSpace.xl);
 
   @override
   Widget build(BuildContext context) {
@@ -322,12 +321,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (me == null) {
       return Scaffold(
         appBar: TikumPageHeader(title: 'Settings'),
-        body: const Padding(
-          padding: EdgeInsets.fromLTRB(16, 30, 16, 0),
-          child: SingleChildScrollView(
-            physics: NeverScrollableScrollPhysics(),
-            child: TikumSettingsSkeleton(),
-          ),
+        body: SingleChildScrollView(
+          padding: TikumInsets.page.copyWith(top: TikumSpace.xl),
+          physics: const NeverScrollableScrollPhysics(),
+          child: const TikumSettingsSkeleton(),
         ),
       );
     }
@@ -335,7 +332,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Settings'),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: TikumInsets.page.copyWith(top: 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -369,7 +366,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               value: settings == null ? null : pushSummary(settings),
               onTap: () => context.push('/settings/push'),
             ),
-            _gap(),
             TikumSettingsSection(
               label: 'Display',
               children: [
@@ -393,7 +389,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
             ),
-            _gap(),
             TikumSettingsSection(
               label: 'Privacy & safety',
               children: [
@@ -430,7 +425,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
             ),
-            _gap(),
             TikumSettingsSection(
               label: 'About',
               children: [
@@ -453,7 +447,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               trailing: TikumSettingsTrailing.none,
               onTap: _confirmLogOut,
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: TikumSpace.xl),
             Semantics(
               header: true,
               child: Text(
@@ -463,7 +457,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TikumSpace.sm),
             Semantics(
               button: true,
               excludeSemantics: true,
@@ -474,7 +468,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onTap: _confirmDelete,
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(TikumSpace.lg),
                   decoration: BoxDecoration(
                     border: Border.all(color: context.colors.alertText),
                     borderRadius: BorderRadius.circular(12),
@@ -599,25 +593,18 @@ class _ChoiceSheet extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 10, 16, 28 + media.padding.bottom),
+          padding: TikumInsets.page.copyWith(
+            bottom: TikumInsets.bottomGutter(context),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: context.colors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
+              const TikumSheetHandle(),
+              const SizedBox(height: TikumSpace.sm),
               Text(title, style: TikumText.title18Bold),
               if (subtitle != null) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: TikumSpace.xs),
                 Text(
                   subtitle!,
                   style: TikumText.body13.copyWith(
@@ -625,7 +612,7 @@ class _ChoiceSheet extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 8),
+              const SizedBox(height: TikumSpace.sm),
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(

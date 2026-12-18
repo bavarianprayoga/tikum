@@ -10,6 +10,7 @@ import '../../core/models/place.dart' show GeoPoint;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
+import '../../core/widgets/feedback.dart';
 import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
@@ -210,7 +211,6 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final inset = MediaQuery.of(context).padding.bottom;
     return Scaffold(
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -260,14 +260,15 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
               border: Border(top: BorderSide(color: colors.border)),
             ),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + inset),
+              padding: TikumInsets.pageAboveBar.copyWith(top: TikumSpace.lg),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
                 children: [
                   Text('Share location', style: TikumText.title18),
+                  const SizedBox(height: TikumSpace.sm),
                   _addressLine(),
+                  const SizedBox(height: TikumSpace.lg),
                   TikumTextField(
                     label: 'Name (optional)',
                     hint: 'e.g. North gate',
@@ -278,19 +279,20 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
                     },
                     textInputAction: TextInputAction.next,
                   ),
+                  const SizedBox(height: TikumSpace.lg),
                   TikumTextField(
                     label: 'Caption (optional)',
                     controller: _caption,
                     maxLength: 4000,
                     textInputAction: TextInputAction.done,
                   ),
-                  TikumButton(
-                    label: 'Send location',
-                    onPressed: _moving || _lookingUp ? null : _send,
-                  ),
                 ],
               ),
             ),
+          ),
+          TikumActionBar(
+            primaryLabel: 'Send location',
+            onPrimary: _moving || _lookingUp ? null : _send,
           ),
         ],
       ),

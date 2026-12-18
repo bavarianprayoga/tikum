@@ -114,7 +114,7 @@ void main() {
           // The bottom edge of the paper leads: what's under it keeps its gap.
           expect(
             under.last - tester.getRect(ticket).bottom,
-            closeTo(14, 0.5),
+            closeTo(TikumSpace.lg, 0.5),
             reason: 'frame $i',
           );
         }

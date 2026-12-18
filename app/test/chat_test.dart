@@ -334,6 +334,8 @@ void main() {
     await _pump(tester, '/chat/c-s5');
 
     expect(find.text('Karaoke Night'), findsOneWidget);
+    expect(find.text('Thu 20 Nov, 20:00'), findsOneWidget);
+    expect(find.text('archived'), findsOneWidget);
     expect(find.text('This chat is archived'), findsOneWidget);
     expect(find.text('Archived chat · read-only'), findsOneWidget);
     expect(_sendButton, findsNothing);

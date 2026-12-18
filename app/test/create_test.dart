@@ -62,10 +62,8 @@ void main() {
     expect(find.text('New session'), findsOneWidget);
     expect(find.text('Drafts'), findsOneWidget);
     expect(find.text('Futsal Night'), findsOneWidget);
-    expect(
-      find.text('Sports · Thu 20 Nov, 20:00 · Edited Thu 13 Nov'),
-      findsOneWidget,
-    );
+    expect(find.text('Sports · Thu 20 Nov, 20:00'), findsOneWidget);
+    expect(find.text('Edited Thu 13 Nov'), findsOneWidget);
     expect(find.text('Untitled session'), findsOneWidget);
   });
 
@@ -297,10 +295,9 @@ void main() {
     ) async {
       await pumpTikumApp(tester);
       await _openNewForm(tester);
-      final summary = find.text(
-        '1 hour before start · Auto-cancel off · 0 reserved',
-      );
+      final summary = find.text('1 hour before start · Auto-cancel off');
       expect(summary, findsOneWidget);
+      expect(find.text('0 reserved'), findsOneWidget);
       bool folded() => tester
           .widget<TikumCollapsible>(
             find

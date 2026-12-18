@@ -231,15 +231,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   /// The logo in the middle, the ways in at the bottom; the column scrolls
   /// when the keyboard is up.
   Widget _emailStep(BuildContext context) {
+    final padding = TikumInsets.page.copyWith(top: TikumSpace.xl);
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) => SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: padding,
             child: ConstrainedBox(
-              // 48 = the vertical padding.
               constraints: BoxConstraints(
-                minHeight: max(0, constraints.maxHeight - 48),
+                minHeight: max(0, constraints.maxHeight - padding.vertical),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -247,12 +247,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 children: [
                   const SizedBox.shrink(),
                   const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
+                    padding: EdgeInsets.symmetric(vertical: TikumSpace.xxl),
                     child: Center(child: TikumLogo()),
                   ),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 16,
+                    spacing: TikumSpace.lg,
                     children: [
                       TikumGoogleButton(
                         onPressed: submitting ? null : _signInWithGoogle,
@@ -304,14 +304,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          padding: TikumInsets.page,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 16,
+            spacing: TikumSpace.lg,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 6,
+                spacing: TikumSpace.xs,
                 children: [
                   Semantics(
                     header: true,

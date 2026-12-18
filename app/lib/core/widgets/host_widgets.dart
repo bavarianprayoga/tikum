@@ -11,9 +11,12 @@ import '../models/place.dart' show GeoPoint;
 import '../motion.dart';
 import '../theme.dart';
 import 'buttons.dart';
+import 'feedback.dart' show TikumSheetHandle;
 import 'icon.dart';
 import 'inputs.dart';
 import 'labels.dart';
+import 'metadata.dart';
+import 'touch_target.dart';
 
 // ---------------------------------------------------------------------------
 // Form rows
@@ -58,7 +61,7 @@ class TikumToggleRow extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
+                  spacing: TikumSpace.xs,
                   children: [
                     Text(label, style: TikumText.body14Medium),
                     if (description != null)
@@ -127,7 +130,7 @@ class TikumPlaceRow extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 2,
+                      spacing: TikumSpace.xs,
                       children: [
                         Text(
                           title,
@@ -240,7 +243,7 @@ class TikumDraftRow extends StatelessWidget {
   });
 
   final String title;
-  final String? meta;
+  final List<String>? meta;
   final Color? swatchColor;
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
@@ -285,10 +288,9 @@ class TikumDraftRow extends StatelessWidget {
                                 style: TikumText.body15Medium,
                               ),
                               if (meta != null)
-                                Text(
+                                TikumMetaLines(
                                   meta!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  extraIcon: TikumIcons.pencil,
                                   style: TikumText.body13.copyWith(
                                     color: context.colors.inkMuted,
                                   ),
@@ -310,12 +312,16 @@ class TikumDraftRow extends StatelessWidget {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: onDelete,
-                      child: const SizedBox(
+                      child: SizedBox(
                         width: 48,
                         height: 48,
                         child: Align(
                           alignment: Alignment.centerRight,
-                          child: TikumIcon(TikumIcons.trash, size: 20),
+                          child: TikumIcon(
+                            TikumIcons.trash,
+                            size: 20,
+                            color: context.colors.alertText,
+                          ),
                         ),
                       ),
                     ),
@@ -681,7 +687,7 @@ class _TikumMapSearchBarState extends State<TikumMapSearchBar> {
     // The 1px stroke is always present (transparent when not focused) so the
     // content does not shift; padding 14 minus the stroke.
     Widget pill = AnimatedContainer(
-      duration: const Duration(milliseconds: 120),
+      duration: TikumMotion.of(context, TikumMotion.short),
       height: 42,
       padding: EdgeInsets.only(left: 13, right: showClear ? 4 : 13),
       decoration: BoxDecoration(
@@ -697,18 +703,24 @@ class _TikumMapSearchBarState extends State<TikumMapSearchBar> {
           const SizedBox(width: 10),
           Expanded(child: field),
           if (showClear)
-            Semantics(
-              button: true,
-              label: 'Clear search',
-              excludeSemantics: true,
-              onTap: _clear,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+            // The pill is only 42 px tall and ends 4 px past the icon, so the
+            // touch area can only widen, 6 px into the field (as on
+            // TikumSearchField).
+            TikumTouchTarget(
+              reach: const EdgeInsets.only(left: 6),
+              child: Semantics(
+                button: true,
+                label: 'Clear search',
+                excludeSemantics: true,
                 onTap: _clear,
-                child: const SizedBox(
-                  width: 36,
-                  height: 40,
-                  child: Center(child: TikumIcon(TikumIcons.clear, size: 18)),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _clear,
+                  child: const SizedBox(
+                    width: 36,
+                    height: 40,
+                    child: Center(child: TikumIcon(TikumIcons.clear, size: 18)),
+                  ),
                 ),
               ),
             ),
@@ -780,7 +792,6 @@ class TikumVenueSheetBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).padding.bottom;
     final muted13 = TikumText.body13.copyWith(color: context.colors.inkMuted);
     final fade = TikumMotion.fadeOf(context, TikumMotion.short);
     final onChangeArea = lookingUp ? null : this.onChangeArea;
@@ -793,27 +804,21 @@ class TikumVenueSheetBody extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 10, 16, 28 + bottomInset),
+        padding: TikumInsets.page.copyWith(
+          bottom: TikumInsets.bottomGutter(context),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
+          spacing: TikumSpace.lg,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.colors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
+            const TikumSheetHandle(),
             AnimatedOpacity(
               opacity: lookingUp ? 0.4 : 1,
               duration: fade,
               child: AnimatedSwitcher(
                 duration: fade,
+                reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
                 layoutBuilder: (current, previous) => Stack(
                   alignment: Alignment.topLeft,
                   children: [...previous, ?current],
@@ -822,7 +827,7 @@ class TikumVenueSheetBody extends StatelessWidget {
                   key: ValueKey((placeName, address)),
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
+                  spacing: TikumSpace.xs,
                   children: [
                     Text(placeName, style: TikumText.title18Bold),
                     if (address != null) Text(address!, style: muted13),
@@ -1069,7 +1074,7 @@ class _AttendanceSegment extends StatelessWidget {
           height: 48,
           child: Center(
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
+              duration: TikumMotion.fadeOf(context, TikumMotion.short),
               // Two 70px segments + 3px padding each side = 146px.
               constraints: const BoxConstraints(minWidth: 70),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -1124,7 +1129,7 @@ class TikumBulletBox extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
+        spacing: TikumSpace.sm,
         children: [
           for (final line in lines)
             Row(

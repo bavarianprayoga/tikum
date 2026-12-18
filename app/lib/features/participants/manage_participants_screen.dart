@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
+import '../../core/haptics.dart';
 import '../../core/models/models.dart'
     show ParticipantEntry, Session, SessionParticipants;
 import '../../core/motion.dart';
@@ -63,7 +64,7 @@ class ManageParticipantsScreen extends ConsumerWidget {
       ),
       body: TikumHandoff(
         skeleton: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+          padding: TikumInsets.horizontal,
           child: TikumRowsSkeleton(TikumRowKind.person, title: true),
         ),
         child: body,
@@ -111,7 +112,8 @@ class _ParticipantsBody extends ConsumerWidget {
     final reserved = p.reservedSlots;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: (session.isHost ? TikumInsets.pageAboveBar : TikumInsets.page)
+          .copyWith(top: full && requests.isNotEmpty ? TikumSpace.sm : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -120,7 +122,7 @@ class _ParticipantsBody extends ConsumerWidget {
           TikumAnimatedColumn(
             removeHold: _answerHold,
             children: [
-              if (full && requests.isNotEmpty) ...[
+              if (full && requests.isNotEmpty)
                 TikumNotice(
                   key: const ValueKey('full-notice'),
                   title: "Session is full, so you can't approve requests",
@@ -128,16 +130,11 @@ class _ParticipantsBody extends ConsumerWidget {
                       'All ${p.maxParticipants} spots are taken. Raise the '
                       'maximum in Edit session, or decline the request.',
                 ),
-                const SizedBox(key: ValueKey('full-notice-gap'), height: 20),
-              ],
               if (requests.isNotEmpty)
-                Padding(
+                TikumSectionTitle(
+                  'Requests · ${requests.length}',
                   key: const ValueKey('requests-title'),
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: TikumSectionTitle(
-                    'Requests · ${requests.length}',
-                    subtitle: _requestsSubtitle(),
-                  ),
+                  subtitle: _requestsSubtitle(),
                 ),
               for (final r in requests)
                 _RequestRow(
@@ -147,18 +144,18 @@ class _ParticipantsBody extends ConsumerWidget {
                   onAnswer: (approve) =>
                       actions.respondToRequest(session.id, r.id, approve),
                 ),
-              if (requests.isNotEmpty)
-                const SizedBox(key: ValueKey('requests-gap'), height: 20),
             ],
           ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TikumCountTicker(
-              'Joined · ${p.takenCount} of ${p.maxParticipants}',
-              style: TikumText.title16Bold,
+          Padding(
+            padding: TikumInsets.sectionHeader,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TikumCountTicker(
+                'Joined · ${p.takenCount} of ${p.maxParticipants}',
+                style: TikumText.title16Bold,
+              ),
             ),
           ),
-          const SizedBox(height: 4),
           // A newly approved person grows in.
           TikumAnimatedColumn(
             children: [
@@ -250,6 +247,7 @@ class _RequestRowState extends State<_RequestRow> {
         _sending = null;
         _answered = approve;
       });
+      if (approve) TikumHaptics.success();
       if (!approve) {
         showTikumToast(
           context,
@@ -327,6 +325,7 @@ class _RequestRowState extends State<_RequestRow> {
         subtitle: r.subtitle,
         trailing: AnimatedSwitcher(
           duration: TikumMotion.fadeOf(context, TikumMotion.short),
+          reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
           child: trailing,
         ),
       ),

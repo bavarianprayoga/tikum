@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart' show showTikumToast;
@@ -79,13 +80,12 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Help & feedback'),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: TikumInsets.page.copyWith(top: 0),
         children: [
           Semantics(
             header: true,
             child: const TikumSectionHeader('Common questions'),
           ),
-          const SizedBox(height: 4),
           for (final (i, (question, answer)) in _questions.indexed)
             _QuestionRow(
               question: question,
@@ -94,7 +94,7 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
               onTap: () => setState(() => _open = _open == i ? null : i),
             ),
           if (contact.isNotEmpty) ...[
-            const SizedBox(height: 24),
+            const SizedBox(height: TikumSpace.xl),
             TikumSettingsRow(
               icon: TikumIcons.mail,
               label: 'Contact us',
@@ -102,7 +102,7 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
             ),
           ],
           Padding(
-            padding: const EdgeInsets.only(top: 24),
+            padding: const EdgeInsets.only(top: TikumSpace.xl),
             child: Center(
               child: Text(
                 'Tikum 1.0.0',
@@ -135,10 +135,9 @@ class _QuestionRow extends StatelessWidget {
   final bool open;
   final VoidCallback onTap;
 
-  static const _duration = Duration(milliseconds: 150);
-
   @override
   Widget build(BuildContext context) {
+    final duration = TikumMotion.of(context, TikumMotion.short);
     final header = Semantics(
       button: true,
       expanded: open,
@@ -152,7 +151,7 @@ class _QuestionRow extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 11),
+              padding: const EdgeInsets.symmetric(vertical: TikumSpace.md),
               child: Row(
                 children: [
                   const TikumIcon(TikumIcons.help, size: 20),
@@ -163,7 +162,7 @@ class _QuestionRow extends StatelessWidget {
                   const SizedBox(width: 12),
                   AnimatedRotation(
                     turns: open ? 0.25 : 0,
-                    duration: _duration,
+                    duration: duration,
                     curve: Curves.easeOut,
                     child: TikumIcon(
                       TikumIcons.chevronRight,
@@ -188,13 +187,16 @@ class _QuestionRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
-          AnimatedSize(
-            duration: _duration,
+          TikumAnimatedSize(
+            duration: duration,
             curve: Curves.easeOut,
             alignment: Alignment.topCenter,
             child: open
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(32, 0, 0, 14),
+                    padding: const EdgeInsets.only(
+                      left: TikumSpace.xxl,
+                      bottom: TikumSpace.md,
+                    ),
                     child: Text(
                       answer,
                       style: TikumText.body14.copyWith(

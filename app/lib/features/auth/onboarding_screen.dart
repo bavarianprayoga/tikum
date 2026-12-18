@@ -358,7 +358,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     required List<Widget> children,
     required Widget button,
   }) {
-    final bottomInset = MediaQuery.of(context).padding.bottom;
     final previous = _previous;
     return Scaffold(
       body: SafeArea(
@@ -411,7 +410,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           onTap: _saving ? null : onSkip,
                           borderRadius: BorderRadius.circular(8),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            padding: TikumInsets.horizontal,
                             child: Center(
                               child: Text(
                                 'Skip',
@@ -429,13 +428,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: TikumInsets.pageAboveBar,
                 children: [
                   Semantics(
                     header: true,
                     child: Text(title, style: TikumText.title24),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: TikumSpace.xs),
                   Text(
                     subtitle,
                     style: TikumText.body14.copyWith(
@@ -447,7 +446,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + bottomInset),
+              padding: TikumInsets.page.copyWith(
+                bottom: TikumInsets.bottomGutter(context),
+              ),
               child: button,
             ),
           ],
@@ -467,7 +468,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       busy: _saving,
     ),
     children: [
-      const SizedBox(height: 20),
+      const SizedBox(height: TikumSpace.xl),
       TikumTextField(
         label: 'Name',
         hint: 'Your full name',
@@ -476,7 +477,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         textInputAction: TextInputAction.next,
         onChanged: _nameChanged,
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: TikumSpace.lg),
       TikumTextField(
         label: 'Username',
         hint: '@username',
@@ -505,7 +506,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         busy: _saving,
       ),
       children: [
-        const SizedBox(height: 10),
+        const SizedBox(height: TikumSpace.lg),
         ...categories.when(
           data: (list) => [
             for (final c in list) ...[
@@ -517,12 +518,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 selected: _selected.contains(c.id),
                 onTap: () => _toggle(c.id),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: TikumSpace.sm),
             ],
           ],
           loading: () => const [
             Padding(
-              padding: EdgeInsets.all(24),
+              padding: EdgeInsets.all(TikumSpace.xl),
               child: Center(child: CircularProgressIndicator()),
             ),
           ],
@@ -551,7 +552,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         : Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 8,
+            spacing: TikumSpace.sm,
             children: [
               TikumButton(
                 label: 'Allow location access',
@@ -570,7 +571,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
     children: [
       if (_pickingArea) ...[
-        const SizedBox(height: 20),
+        const SizedBox(height: TikumSpace.xl),
         if (_locationDenied) _note(context, 'Pick your area instead.'),
         ..._areaPicker(context),
       ],
@@ -645,7 +646,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         autofocus: true,
         onChanged: (v) => setState(() => _areaQuery = v),
       ),
-      const SizedBox(height: 4),
+      const SizedBox(height: TikumSpace.sm),
       if (districts.hasError && !districts.hasValue)
         _note(context, 'Could not load the areas.')
       else if (query.isNotEmpty && districts.hasValue && matches.isEmpty)
@@ -709,7 +710,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
     children: [
       if (_notificationsDenied) ...[
-        const SizedBox(height: 20),
+        const SizedBox(height: TikumSpace.xl),
         const TikumNotice(
           title: "You won't hear when a session changes.",
           tone: TikumTone.neutral,
@@ -733,9 +734,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         onPressed: _saving ? null : _finish,
       ),
       children: [
-        const SizedBox(height: 20),
+        const SizedBox(height: TikumSpace.xl),
         _fieldLabel(context, 'Theme'),
-        const SizedBox(height: 8),
+        const SizedBox(height: TikumSpace.sm),
         // One height for the three, when a label wraps at a large size.
         IntrinsicHeight(
           child: Row(
@@ -760,16 +761,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: TikumSpace.xl),
         _fieldLabel(context, 'Text size'),
-        const SizedBox(height: 8),
+        const SizedBox(height: TikumSpace.sm),
         _TextSizePicker(
           value: textSize,
           onChanged: (v) => ref.read(textSizeProvider.notifier).set(v),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: TikumSpace.xl),
         _fieldLabel(context, 'Accent colour'),
-        const SizedBox(height: 8),
+        const SizedBox(height: TikumSpace.sm),
         _AccentPicker(
           value: accent,
           onChanged: (v) => ref.read(accentProvider.notifier).set(v),
@@ -801,7 +802,7 @@ class _StepDots extends StatelessWidget {
         children: [
           for (var i = 0; i < count; i++)
             AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
+              duration: TikumMotion.of(context, TikumMotion.medium),
               margin: const EdgeInsets.symmetric(horizontal: 3),
               width: i == current ? 18 : 6,
               height: 6,
@@ -865,7 +866,7 @@ class _ThemeCard extends StatelessWidget {
                     child: TikumThemePreview(theme: theme),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: TikumSpace.sm),
                 Text(
                   label,
                   textAlign: TextAlign.center,
@@ -974,7 +975,7 @@ class _TextSizePicker extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: TikumSpace.xs),
         ExcludeSemantics(
           child: Row(
             children: [

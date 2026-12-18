@@ -1,4 +1,3 @@
-import '../format.dart' show dayLabel, dayTimeLabel;
 import 'chat_message.dart' show ChatLocation, MessageQuote, mediaSummary;
 import 'json.dart';
 import 'profile_summary.dart';
@@ -327,17 +326,17 @@ class ChatRoom {
   /// Session name, group name or the other person's name.
   String get title => session?.name ?? name ?? otherUser?.name ?? 'Chat';
 
-  /// ChatHeader subtitle: "5 participants · Fri 14 Nov, 19:00",
-  /// "Thu 20 Nov · archived", "6 members", "Friend",
+  /// Chat header status beside the session time: "5 participants",
+  /// "archived", "6 members", "Friend",
   /// "Not friends · message request".
   String get subtitle {
     final s = session;
     switch (type) {
       case 'session':
         if (s == null) return '';
-        if (isArchived) return '${dayLabel(s.startTime)} · archived';
+        if (isArchived) return 'archived';
         final noun = memberCount == 1 ? 'participant' : 'participants';
-        return '$memberCount $noun · ${dayTimeLabel(s.startTime)}';
+        return '$memberCount $noun';
       case 'group':
         return '$memberCount ${memberCount == 1 ? 'member' : 'members'}';
       default:
