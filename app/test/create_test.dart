@@ -323,9 +323,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(folded(), isFalse);
       expect(
-        find.text(
-          'Reserve fewer spots to leave room for you and others',
-        ),
+        find.text('Reserve fewer spots to leave room for you and others'),
         findsOneWidget,
       );
     });

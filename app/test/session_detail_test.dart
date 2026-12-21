@@ -263,10 +263,7 @@ void main() {
   testWidgets('s4-full: shows the full notice', (tester) async {
     await _pumpDetail(tester, 's4-full');
 
-    expect(
-      find.text("This session is full"),
-      findsOneWidget,
-    );
+    expect(find.text("This session is full"), findsOneWidget);
     expect(find.text('Full'), findsOneWidget);
   });
 

@@ -723,6 +723,7 @@ class TikumChip extends StatelessWidget {
   /// After the label, e.g. [TikumIcons.caretDown] on a chip that opens a
   /// menu.
   final TikumIcons? trailingIcon;
+
   /// Count shown as a [TikumBadge] after the label when above 0.
   final int? badge;
 

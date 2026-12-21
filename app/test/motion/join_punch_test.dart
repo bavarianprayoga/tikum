@@ -253,7 +253,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Leave'), findsOneWidget);
-      expect(find.textContaining('Join for ', skipOffstage: false), findsNothing);
+      expect(
+        find.textContaining('Join for ', skipOffstage: false),
+        findsNothing,
+      );
       expect(find.textContaining('You joined'), findsOneWidget);
     });
 
@@ -282,7 +285,10 @@ void main() {
             tester.getSize(find.widgetWithText(TikumButton, 'Leave')).width,
         closeTo(1.6, .01),
       );
-      expect(find.textContaining('Join for ', skipOffstage: false), findsNothing);
+      expect(
+        find.textContaining('Join for ', skipOffstage: false),
+        findsNothing,
+      );
     });
 
     testWidgets('haptic fires once on success', (tester) async {
@@ -333,7 +339,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Leave'), findsOneWidget);
-      expect(find.textContaining('Join for ', skipOffstage: false), findsNothing);
+      expect(
+        find.textContaining('Join for ', skipOffstage: false),
+        findsNothing,
+      );
       expect(haptics, ['HapticFeedbackType.lightImpact']);
     });
   });

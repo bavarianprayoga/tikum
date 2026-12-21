@@ -146,56 +146,57 @@ void main() {
 
   // The session is live, so a stray back tap must not lose the edits
   // (app-structure.md § Edit session).
-  testWidgets('back with unsaved edits asks "Discard changes to Coffee Cupping?"', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1236, 2751);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [apiProvider.overrideWithValue(fileBackedApi())],
-        child: MaterialApp(
-          theme: tikumTheme(),
-          home: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const EditSessionScreen(sessionId: 's19'),
+  testWidgets(
+    'back with unsaved edits asks "Discard changes to Coffee Cupping?"',
+    (tester) async {
+      tester.view.physicalSize = const Size(1236, 2751);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWithValue(fileBackedApi())],
+          child: MaterialApp(
+            theme: tikumTheme(),
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const EditSessionScreen(sessionId: 's19'),
+                  ),
                 ),
+                child: const Text('Open edit'),
               ),
-              child: const Text('Open edit'),
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('Open edit'));
-    await tester.pumpAndSettle();
+      );
+      await tester.tap(find.text('Open edit'));
+      await tester.pumpAndSettle();
 
-    // No edits: back just closes.
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Open edit'), findsOneWidget);
+      // No edits: back just closes.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Open edit'), findsOneWidget);
 
-    await tester.tap(find.text('Open edit'));
-    await tester.pumpAndSettle();
-    await _type(tester, 'Session name', 'Coffee Tasting');
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Discard changes to Coffee Cupping?'), findsOneWidget);
+      await tester.tap(find.text('Open edit'));
+      await tester.pumpAndSettle();
+      await _type(tester, 'Session name', 'Coffee Tasting');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes to Coffee Cupping?'), findsOneWidget);
 
-    await tester.tap(find.text('Keep editing'));
-    await tester.pumpAndSettle();
-    expect(find.text('Discard changes to Coffee Cupping?'), findsNothing);
-    expect(find.text('Coffee Tasting'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes to Coffee Cupping?'), findsNothing);
+      expect(find.text('Coffee Tasting'), findsOneWidget);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Discard'));
-    await tester.pumpAndSettle();
-    expect(find.text('Open edit'), findsOneWidget);
-  });
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open edit'), findsOneWidget);
+    },
+  );
 
   testWidgets('a lower price, more spots and more reserved save in place', (
     tester,

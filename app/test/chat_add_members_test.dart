@@ -95,10 +95,7 @@ void main() {
     await tester.pump();
     await tester.tap(_friendRows.at(1));
     await tester.pump();
-    expect(
-      find.text('A group chat can have up to 50 members'),
-      findsOneWidget,
-    );
+    expect(find.text('A group chat can have up to 50 members'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 5));
 
     transport.calls.clear();

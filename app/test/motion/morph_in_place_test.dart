@@ -112,7 +112,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(_buttonWith(find.text('Chat')), same(join));
       expect((join.widget as TikumButton).done, isFalse);
-      expect(find.textContaining('Join for ', skipOffstage: false), findsNothing);
+      expect(
+        find.textContaining('Join for ', skipOffstage: false),
+        findsNothing,
+      );
       expect(find.text('Leave'), findsOneWidget);
       expect(find.textContaining('You joined'), findsOneWidget);
       expect(haptics, ['HapticFeedbackType.lightImpact']);
