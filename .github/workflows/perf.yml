@@ -1,10 +1,13 @@
 name: Perf
 
 # The API performance gate (api/perf/README.md § CI): the contract lock on the
-# head, then the base and the head under the same load on one runner,
-# interleaved, compared against the CI noise floor in api/perf/ci-noise.json.
+# head; then, on a pull request with the `perf` label or a dispatched run, the
+# base and the head under the same load on one runner, interleaved, compared
+# against the CI noise floor in api/perf/ci-noise.json.
 on:
   pull_request:
+    # `labeled`: adding the `perf` label starts the load comparison.
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'api/**'
       - 'supabase/**'
@@ -26,12 +29,14 @@ permissions:
   contents: read
 
 concurrency:
-  # A new push replaces a pull request's run; dispatched runs never cancel each other.
-  group: perf-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # A new push or the `perf` label replaces a pull request's run; any other
+  # label and dispatched runs never cancel one.
+  group: perf-${{ github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'perf') && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   perf:
+    if: github.event.action != 'labeled' || github.event.label.name == 'perf'
     # arm64, like the server, the production image and the harness's pinned
     # k6 and toxiproxy binaries.
     runs-on: ubuntu-24.04-arm
@@ -42,6 +47,9 @@ jobs:
       # The watchdog's 8 GiB MemAvailable floor is sized for the 23 GB VM; the
       # runner has 16 GB.
       TIKUM_PERF_WATCH_MEM_MIN_KB: '4194304'
+      # The load comparison (about 27 min) runs on a pull request with the
+      # `perf` label and on every dispatched run; otherwise only the contract lock.
+      PERF_LOAD: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'perf') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -101,12 +109,12 @@ jobs:
         run: api/perf/tools.sh
       - name: Perf stack
         run: api/perf/stack.sh up
-      - name: Build the base and head images
+      - name: Build the images (the base only for the load comparison)
         env:
           BASE: ${{ steps.refs.outputs.base }}
           HEAD: ${{ steps.refs.outputs.head }}
         run: |
-          api/perf/api.sh up "$BASE"
+          if [ "$PERF_LOAD" = true ]; then api/perf/api.sh up "$BASE"; fi
           api/perf/api.sh up "$HEAD"
 
       - name: Contract lock (head)
@@ -115,6 +123,7 @@ jobs:
       # README § CI: one pass is a mixed run and an isolated run of the heavy
       # endpoints. A B B A cancels a linear drift of the runner.
       - name: Load, base and head interleaved (A B B A)
+        if: env.PERF_LOAD == 'true'
         env:
           BASE: ${{ steps.refs.outputs.base }}
           HEAD: ${{ steps.refs.outputs.head }}
@@ -138,6 +147,7 @@ jobs:
           done
 
       - name: Gate
+        if: env.PERF_LOAD == 'true'
         env:
           RUNS: ${{ steps.refs.outputs.runs }}
         run: |
@@ -167,7 +177,13 @@ jobs:
               echo "Contract lock: not run."
             fi
             echo
-            if [ -f "$RUNS/gate.md" ]; then cat "$RUNS/gate.md"; else echo "Load comparison: not run."; fi
+            if [ -f "$RUNS/gate.md" ]; then
+              cat "$RUNS/gate.md"
+            elif [ "$PERF_LOAD" = true ]; then
+              echo "Load comparison: not run."
+            else
+              echo "Load comparison: not requested. The \`perf\` label on the pull request runs it (about 27 min)."
+            fi
           } >>"$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
