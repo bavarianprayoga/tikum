@@ -1,9 +1,17 @@
-import { Global, Logger, Module, OnApplicationShutdown } from '@nestjs/common';
+import {
+  Global,
+  Logger,
+  Module,
+  OnApplicationShutdown,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 import type { AppConfigService } from '../config/env.js';
 import type { Database } from './executor.js';
+
+const MIN_CONNECTIONS = 4;
 
 @Global()
 @Module({
@@ -17,6 +25,18 @@ import type { Database } from './executor.js';
           max: 10,
           // docs/backend/database.md § Connections: limits.
           connectionTimeoutMillis: 5_000,
+          // Connections stay open between requests: a new one through the
+          // session pooler (TCP, TLS, SCRAM, the `SET` below) costs 25-40 ms
+          // and sometimes over 1 s. `min` keeps that many from idling out
+          // (pg-pool: Pool) and the rest close after 5 min idle. No
+          // `maxLifetimeSeconds`: the 4 open together, so they would expire
+          // together, and pg-pool reopens nothing until a request needs it.
+          // TCP keepalive after 30 s idle keeps an unused connection open
+          // across NAT and firewall idle timeouts and detects a dead one.
+          min: MIN_CONNECTIONS,
+          idleTimeoutMillis: 300_000,
+          keepAlive: true,
+          keepAliveInitialDelayMillis: 30_000,
           // Supavisor's session pooler drops startup parameters, so the
           // `statement_timeout` client options and `options: '-c …'` would
           // leave the server defaults; a `SET` on the session holds. The pool
@@ -46,8 +66,21 @@ import type { Database } from './executor.js';
   ],
   exports: [Pool, Kysely],
 })
-export class DatabaseModule implements OnApplicationShutdown {
-  constructor(private readonly db: Kysely<Database>) {}
+export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
+  constructor(
+    private readonly pool: Pool,
+    private readonly db: Kysely<Database>,
+  ) {}
+
+  // `min` opens no connections, so they are opened here, before the app
+  // listens and its health check passes. Not in the factory: creating the app
+  // without initialising it (src/openapi.ts) connects to nothing.
+  async onModuleInit(): Promise<void> {
+    const clients = await Promise.all(
+      Array.from({ length: MIN_CONNECTIONS }, () => this.pool.connect()),
+    );
+    for (const client of clients) client.release();
+  }
 
   // Kysely's PostgresDriver ends the pool when it is destroyed.
   async onApplicationShutdown(): Promise<void> {

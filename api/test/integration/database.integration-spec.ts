@@ -18,9 +18,16 @@ describe('DatabaseModule', () => {
         DatabaseModule,
       ],
     }).compile();
+    await moduleRef.init();
   });
 
   afterAll(() => moduleRef.close());
+
+  it('opens its minimum of 4 connections on init, and leaves them idle', () => {
+    const pool = moduleRef.get(Pool);
+    expect(pool.totalCount).toBe(4);
+    expect(pool.idleCount).toBe(4);
+  });
 
   it("sets the statement and idle-in-transaction limits on each of the pool's connections", async () => {
     const client = await moduleRef.get(Pool).connect();
