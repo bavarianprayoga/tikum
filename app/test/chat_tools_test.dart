@@ -431,7 +431,7 @@ void main() {
       await _holdRow(tester, 'Tika');
       await tester.tap(find.text('Pin chat'));
       await tester.pumpAndSettle();
-      expect(find.text('You can pin up to 3 chats.'), findsOneWidget);
+      expect(find.text('You can pin up to 3 chats'), findsOneWidget);
     });
 
     testWidgets('archiving moves the chat to Archived and off the badge, '
@@ -451,8 +451,8 @@ void main() {
       ]);
       expect(
         find.text(
-          "Chat archived. You won't get notifications unless you're "
-          'mentioned.',
+          "Chat archived. You'll only hear about it when "
+          'someone mentions you.',
         ),
         findsOneWidget,
       );
@@ -471,7 +471,13 @@ void main() {
       await _pump(tester, '/inbox');
       final archived = tester
           .widgetList<TikumChatRow>(find.byType(TikumChatRow))
-          .where((r) => r.preview.startsWith('Read-only'));
+          .where(
+            (r) => const {
+              'Moved to a new session',
+              'Session cancelled',
+              'Chat archived',
+            }.contains(r.preview),
+          );
       expect(archived, isNotEmpty);
       expect(archived.every((r) => r.onLongPress == null), isTrue);
     });
@@ -558,7 +564,7 @@ void main() {
 
       expect(find.text('Share location'), findsOneWidget);
       expect(transport.calls, contains('GET /places/reverse-geocode'));
-      expect(find.text('Address not found'), findsNothing);
+      expect(find.text("Couldn't find the address"), findsNothing);
       await tester.enterText(find.byType(TextField).first, 'North gate');
       await tester.tap(find.text('Send location'));
       await tester.pumpAndSettle();
@@ -624,7 +630,7 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'n' * 101);
       await tester.tap(find.text('Send location'));
       await tester.pumpAndSettle();
-      expect(find.text('Use 100 characters or fewer.'), findsOneWidget);
+      expect(find.text('Use 100 characters or fewer'), findsOneWidget);
       expect(h.sent, isNull);
 
       await tester.enterText(find.byType(TextField).first, 'n' * 100);
@@ -680,7 +686,7 @@ void main() {
         'content': null,
         'location': {'lat': -6.2, 'lng': 106.8},
       });
-      expect(quote.text, '📍 Location');
+      expect(quote.text, 'Location');
       final captioned = MessageQuote.fromJson({
         'id': 'm',
         'sender': sender,

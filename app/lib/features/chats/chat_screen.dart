@@ -742,8 +742,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       setState(() => _saving = false);
       if (_offerUnblock(e.code)) return;
       showTikumToast(context, switch (e.code) {
-        'EDIT_WINDOW_CLOSED' => 'You can only edit a message for 15 minutes.',
-        'NOT_FOUND' => "This message can't be edited any more.",
+        'EDIT_WINDOW_CLOSED' => 'You can only edit a message for 15 minutes',
+        'NOT_FOUND' => "You can't edit this message anymore",
         _ => e.message,
       });
       return;
@@ -928,7 +928,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: Text(
-              'Up to $maxAttachmentsPerMessage items · videos up to 1 minute',
+              'Up to $maxAttachmentsPerMessage items. Videos can be up to 1 minute.',
               style: TikumText.body12.copyWith(
                 color: sheetContext.colors.inkMuted,
               ),
@@ -1038,7 +1038,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     PickedVideo video,
   ) async {
     if (video.durationSeconds > maxVideoSeconds) {
-      showTikumToast(context, 'Videos can be up to 1 minute long');
+      showTikumToast(context, 'Choose a video up to 1 minute long');
       return null;
     }
     setState(() => _compressing = true);
@@ -1049,7 +1049,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (mounted) setState(() => _compressing = false);
     }
     if (compressed == null) {
-      if (mounted) showTikumToast(context, "Couldn't prepare this video");
+      if (mounted) {
+        showTikumToast(
+          context,
+          "Couldn't prepare this video. "
+          'Try another one.',
+        );
+      }
       return null;
     }
     if (!mounted) {
@@ -1058,7 +1064,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     if (compressed.sizeBytes > maxChatMediaBytes) {
       uploader.discard(compressed);
-      showTikumToast(context, 'This video is still over 50 MB');
+      showTikumToast(context, 'Choose a video under 50 MB');
       return null;
     }
     // Re-encoding can nudge the length (60.4 s measures 61 s): the checked
@@ -1238,7 +1244,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (messages == null ||
         _hidden.contains(id) ||
         !messages.any((m) => m.id == id)) {
-      showTikumToast(context, "This message isn't in the chat any more");
+      showTikumToast(context, "This message isn't in the chat anymore");
       return;
     }
     final duration = TikumMotion.of(context, TikumMotion.long);
@@ -1802,7 +1808,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// The toast for a refused pin or unpin.
   String _pinError(TikumApiException e) => e.code == 'NOT_HOST'
-      ? 'Only the host can pin messages in a session chat.'
+      ? 'Only the host can pin messages in a session chat'
       : e.message;
 
   /// "Pin": asks first when another message is pinned, since a room has
@@ -1814,7 +1820,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         context,
         builder: (dialogContext) => TikumDialog(
           title: 'Replace the pinned message?',
-          body: 'Only one message can be pinned.',
+          body: 'You can pin one message at a time',
           confirmLabel: 'Replace',
           confirmVariant: TikumButtonVariant.primary,
           onConfirm: () => Navigator.of(dialogContext).pop(true),
@@ -1981,10 +1987,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _toggleMute(ChatRoom room) async {
     final mute = !_isMuted(room);
     setState(() => _muted = mute);
-    showTikumToast(
-      context,
-      mute ? 'Conversation muted' : 'Conversation unmuted',
-    );
+    showTikumToast(context, mute ? 'Chat muted' : 'Chat unmuted');
     try {
       await ref.read(chatActionsProvider).mute(room.id, mute);
       if (!mounted) return;
@@ -2126,7 +2129,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ),
       TikumMenuItem(
         icon: _isMuted(room) ? TikumIcons.bell : TikumIcons.bellOff,
-        label: _isMuted(room) ? 'Unmute conversation' : 'Mute conversation',
+        label: _isMuted(room) ? 'Unmute chat' : 'Mute chat',
         value: () => _toggleMute(room),
       ),
       if (other != null) ...[
@@ -2225,11 +2228,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     String? body;
     if (s != null) {
       if (s.isReplaced) {
-        body = '${s.name} was replaced by a new session.';
+        body = '${s.name} was replaced by a new session';
       } else if (to != null) {
-        body = '${s.name} was rescheduled to ${dayLabel(to.startTime)}.';
+        body = '${s.name} was rescheduled to ${dayLabel(to.startTime)}';
       } else if (s.isCancelled) {
-        body = '${s.name} was cancelled.';
+        body = '${s.name} was cancelled';
       }
     }
     return Padding(
@@ -2612,7 +2615,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         child: TikumEmptyState(
           icon: TikumIcons.chat,
           title: 'No messages yet',
-          body: 'Say hi to start the conversation.',
+          body: 'Say hi to start the chat',
         ),
       );
     }
@@ -3053,7 +3056,7 @@ class _SampleMediaPickerSheetState extends State<SampleMediaPickerSheet> {
               Text('Choose photos or videos', style: TikumText.title18Bold),
               const SizedBox(height: TikumSpace.xs),
               Text(
-                'Up to $maxAttachmentsPerMessage items · videos up to 1 minute',
+                'Up to $maxAttachmentsPerMessage items. Videos can be up to 1 minute.',
                 style: TikumText.body13.copyWith(
                   color: context.colors.inkMuted,
                 ),

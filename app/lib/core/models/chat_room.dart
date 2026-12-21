@@ -326,35 +326,35 @@ class ChatRoom {
   /// Session name, group name or the other person's name.
   String get title => session?.name ?? name ?? otherUser?.name ?? 'Chat';
 
-  /// Chat header status beside the session time: "5 participants",
+  /// Chat header status beside the session time: "5 people",
   /// "archived", "6 members", "Friend",
-  /// "Not friends · message request".
+  /// "Message request".
   String get subtitle {
     final s = session;
     switch (type) {
       case 'session':
         if (s == null) return '';
         if (isArchived) return 'archived';
-        final noun = memberCount == 1 ? 'participant' : 'participants';
+        final noun = memberCount == 1 ? 'person' : 'people';
         return '$memberCount $noun';
       case 'group':
         return '$memberCount ${memberCount == 1 ? 'member' : 'members'}';
       default:
         if (otherUser?.isFriend ?? false) return 'Friend';
-        if (isPendingRequest) return 'Not friends · message request';
+        if (isPendingRequest) return 'Message request';
         return 'Not friends';
     }
   }
 
-  /// Archived Inbox row line: "Read-only · cancelled". A reschedule and a
+  /// Archived Inbox row line: "Session cancelled". A reschedule and a
   /// replacement read alike: the room doesn't say which one it was
   /// (app-structure.md § Rescheduled or replaced).
   String? get archivedNote {
     if (!isArchived) return null;
     return switch (session?.status) {
-      'rescheduled' => 'Read-only · moved to a new session',
-      'cancelled' => 'Read-only · cancelled',
-      _ => 'Read-only',
+      'rescheduled' => 'Moved to a new session',
+      'cancelled' => 'Session cancelled',
+      _ => 'Chat archived',
     };
   }
 

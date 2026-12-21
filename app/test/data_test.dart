@@ -113,7 +113,7 @@ void main() {
         expect(greeting('Alvin', now: now), 'Good $part, Alvin');
       }
       expect(hostedByLabel(s), 'Hosted by Raka');
-      expect(hostStatsLabel(s), 'Attended 18 of 18 · hosted 6');
+      expect(hostStatsLabel(s), 'Attended 18 of 18, hosted 6');
     });
 
     test('host record parses the API shapes (objects.md)', () {
@@ -147,10 +147,13 @@ void main() {
       final json = asJson(await api.get('/sessions/s20'));
       Session withReason(String? reason) =>
           Session.fromJson({...json, 'cancel_reason': reason});
-      expect(cancelReasonLabel(withReason('under_minimum')), 'Under minimum');
+      expect(
+        cancelReasonLabel(withReason('under_minimum')),
+        'Too few people joined',
+      );
       expect(
         listNoteOf(withReason('under_minimum')),
-        'Cancelled · under minimum',
+        'Cancelled, too few people joined',
       );
       expect(
         cancelReasonLabel(withReason('account_deleted')),
@@ -158,20 +161,20 @@ void main() {
       );
       expect(cancelReasonLabel(withReason('removed')), 'Removed by Tikum');
       // Tikum keeps its capital in the list line.
-      expect(listNoteOf(withReason('removed')), 'Cancelled · removed by Tikum');
+      expect(listNoteOf(withReason('removed')), 'Cancelled, removed by Tikum');
       expect(cancelReasonLabel(withReason('Court flooded.')), 'Court flooded.');
       expect(listNoteOf(withReason(null)), 'Cancelled');
       // BB-02-08: the host's own text stays as written.
       expect(
         listNoteOf(withReason('Lapangan tutup')),
-        'Cancelled · Lapangan tutup',
+        'Cancelled, Lapangan tutup',
       );
     });
 
-    test('a cancel reason gets a period unless it ends in punctuation', () {
-      expect(reasonLine('Lapangan tutup'), 'Reason: Lapangan tutup.');
+    test('a cancel reason keeps its original punctuation', () {
+      expect(reasonLine('Lapangan tutup'), 'Reason: Lapangan tutup');
       expect(reasonLine('Hujan deras!'), 'Reason: Hujan deras!');
-      expect(reasonLine('Under minimum'), 'Reason: Under minimum.');
+      expect(reasonLine('Under minimum'), 'Reason: Under minimum');
     });
   });
 
@@ -264,7 +267,7 @@ void main() {
       expect(s.area.districtCode, '36.74.03');
       expect(s.updatedAt, DateTime.utc(2026, 11, 12, 9, 30));
       expect(s.hasTime, isTrue);
-      expect(hostStatsLabel(s), 'Attended 18 of 18 · hosted 6');
+      expect(hostStatsLabel(s), 'Attended 18 of 18, hosted 6');
       expect(
         Session.fromJson({...sessionJson, 'cover_photo_url': null}).coverImage,
         'assets/images/categories/sports.jpg',
@@ -369,7 +372,7 @@ void main() {
       expect(feed.sections.map((s) => s.title).toList(), [
         'Recommended for you',
         "Friends' sessions",
-        "From hosts you've joined",
+        "From hosts of sessions you've joined",
       ]);
       expect(
         feed.section('recommended')?.sessions.single.name,
@@ -465,7 +468,7 @@ void main() {
       addTearDown(container.dispose);
       final sports = (await container.read(categoriesProvider.future)).first;
       expect(sports.slug, 'sports');
-      expect(sports.activities, 'Badminton, Futsal, Running, Hiking.');
+      expect(sports.activities, 'Badminton, futsal, running, hiking');
 
       final districts = asItems(await api.get('/areas/districts'))
           .map(District.fromJson)
@@ -1050,7 +1053,10 @@ void main() {
 
     test('Coffee Cupping participants, approve and reject', () async {
       final s = await getSession('s19');
-      expect(slotFacts(s).join(' · '), '4/6 joined · incl. 1 reserved · min 4');
+      expect(
+        slotFacts(s).join(' · '),
+        '4/6 spots taken · incl. 1 reserved · min 4',
+      );
       expect(s.description, startsWith('We taste four single-origin coffees'));
 
       final p = await participants('s19');
@@ -1060,7 +1066,7 @@ void main() {
       ]);
       expect(p.requests.map((e) => e.subtitle).toList(), [
         'Attended 12 of 13 · 2 mutual friends',
-        'New to Tikum · no sessions yet',
+        'New to Tikum',
       ]);
       expect(p.joined.map((e) => e.id).toList(), [
         'u-alvin',
@@ -1331,7 +1337,7 @@ void main() {
       expect(first.title, 'Board Game Night');
       expect(first.unreadCount, 3);
       expect(first.preview, 'See you at 7!');
-      expect(first.subtitle, '5 participants');
+      expect(first.subtitle, '5 people');
       expect(dayTimeLabel(first.session!.startTime), 'Fri 14 Nov, 19:00');
 
       // The Figma inbox (7a) shows these 7; older host chats follow below.
@@ -1380,7 +1386,7 @@ void main() {
       );
       // D3 = C: one line for a reschedule and a replacement alike.
       expect(archived.map((c) => c.archivedNote).toSet(), {
-        'Read-only · moved to a new session',
+        'Moved to a new session',
       });
       expect(list.map((c) => c.id), isNot(contains('c-s5')));
       expect(list.map((c) => c.id), isNot(contains('c-dm-andre')));
@@ -1565,7 +1571,7 @@ void main() {
       expect(before.map((c) => c.id).toList(), ['c-dm-andre', 'c-dm-lina']);
       final andre = before.first;
       expect(andre.isRequest, isTrue);
-      expect(andre.subtitle, 'Not friends · message request');
+      expect(andre.subtitle, 'Message request');
       expect(andre.request?.sender.firstName, 'Andre');
       expect(andre.request?.message, 'Hi! Is Board Game Night still open?');
       expect(chatAgoLabel(andre.lastMessageAt!), '2h');
@@ -1682,7 +1688,7 @@ void main() {
       // send doesn't refresh: the chat's outbox does (chat_attach_test.dart).
       final sent = await actions.send('c-dm-tika', 'Yes, see you there!');
       await actions.unsend('c-dm-tika', sent.id);
-      // It stays in the chat as "This message was unsent".
+      // It stays in the chat as "Message unsent".
       expect(
         (await container.read(chatMessagesProvider('c-dm-tika').future))
             .firstWhere((m) => m.id == sent.id)
@@ -2000,7 +2006,10 @@ void main() {
           asItems(await api.get('/users', query: userSearchQuery(q)))
               .map(UserListEntry.fromJson)
               .toList();
-      expect((await search('raka')).single.subtitle, '@raka · 2 mutual');
+      expect(
+        (await search('raka')).single.subtitle,
+        '@raka · 2 mutual friends',
+      );
       expect((await search('@andre')).single.user.name, 'Andre Putra');
       expect(await search('rizky'), isEmpty);
       expect(userSearchQuery('  '), isNull);

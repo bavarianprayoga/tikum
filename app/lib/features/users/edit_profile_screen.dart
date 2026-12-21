@@ -34,7 +34,7 @@ const List<String> _samplePhotos = [
 ];
 
 /// Edit profile (Figma 2b): photo, name, username and interests. Leaving
-/// with unsaved edits asks "Discard changes?". Pops true after saving.
+/// with unsaved edits asks "Discard profile changes?". Pops true after saving.
 class EditProfileScreen extends ConsumerWidget {
   const EditProfileScreen({super.key});
 
@@ -275,8 +275,8 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     final discard = await showTikumDialog<bool>(
       context,
       builder: (dialogContext) => TikumDialog(
-        title: 'Discard changes?',
-        body: "Your edits to your profile won't be saved.",
+        title: 'Discard profile changes?',
+        body: "Your changes won't be saved",
         cancelLabel: 'Keep editing',
         confirmLabel: 'Discard',
         confirmVariant: TikumButtonVariant.secondaryDestructive,

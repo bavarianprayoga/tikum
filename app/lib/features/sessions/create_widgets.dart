@@ -522,9 +522,9 @@ class _StepButtonState extends State<_StepButton> {
 
 /// What the privacy option means, under the Privacy control.
 String privacyHint(String privacy) => switch (privacy) {
-  'request' => 'You approve each person.',
-  'friend_only' => 'Only your friends can see and join.',
-  _ => 'Anyone can join.',
+  'request' => 'You approve each person',
+  'friend_only' => 'Only your friends can see and join',
+  _ => 'Anyone can join',
 };
 
 /// The folded More options values: "1 hour before start · Auto-cancel off
@@ -628,8 +628,8 @@ class SessionMoreOptions extends StatelessWidget {
   }
 }
 
-/// "Kebayoran Lama · South Jakarta" (area rows).
-String areaRowDetail(Area a) => '${a.district} · ${a.city}';
+/// "Kebayoran Lama, South Jakarta" (area rows).
+String areaRowDetail(Area a) => '${a.district}, ${a.city}';
 
 /// "Kebayoran Lama, South Jakarta" (venue sheet, location sub-values).
 String areaDistrictCity(Area a) => '${a.district}, ${a.city}';

@@ -25,7 +25,7 @@ Future<void> openSessionChat(
     }
     final chatId = session.chatRoomId;
     if (chatId == null) {
-      showTikumToast(context, 'Join the session to see its chat.');
+      showTikumToast(context, 'Join the session to see its chat');
       return;
     }
     context.push('/chat/$chatId');

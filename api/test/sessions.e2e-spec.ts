@@ -2670,8 +2670,8 @@ describe('Sessions (e2e)', () => {
       const host = await onboarded();
       const session = await create(host, {
         name: 'Badminton <Doubles>',
-        start_time: '2027-01-09T12:00:00+07:00',
-        end_time: '2027-01-09T14:00:00+07:00',
+        start_time: '2038-01-09T12:00:00+07:00',
+        end_time: '2038-01-09T14:00:00+07:00',
       });
 
       const html = await page(session.id);

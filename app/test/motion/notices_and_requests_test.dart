@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tikum/core/widgets/labels.dart' show TikumSectionTitle;
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
@@ -148,8 +149,15 @@ void main() {
         tester,
         const ManageParticipantsScreen(sessionId: 's19'),
       );
-      expect(find.text('Requests · 2'), findsOneWidget);
-      expect(find.text('Joined · 4 of 6'), findsOneWidget);
+      expect(find.text('Requests'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(TikumSectionTitle, 'Requests'),
+          matching: find.text('2'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('4 of 6 spots taken'), findsOneWidget);
 
       final answer = Completer<void>();
       transport.holdAnswer = answer;
@@ -171,9 +179,9 @@ void main() {
 
       transport.holdAnswer = null;
       answer.complete();
-      final rolled = find.text('Joined · 5 of 6');
+      final rolled = find.text('5 of 6 spots taken');
       final joined = find.byWidgetPredicate(
-        (w) => w is TikumCountTicker && w.text.startsWith('Joined'),
+        (w) => w is TikumCountTicker && w.text.endsWith(' spots taken'),
       );
       Finder digit(String d) =>
           find.descendant(of: joined, matching: find.text(d));
@@ -196,8 +204,15 @@ void main() {
 
       await tester.pumpAndSettle();
       expect(find.text('✓ Approved'), findsNothing);
-      expect(find.text('Requests · 1'), findsOneWidget);
-      expect(find.text('Joined · 4 of 6'), findsNothing);
+      expect(find.text('Requests'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(TikumSectionTitle, 'Requests'),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('4 of 6 spots taken'), findsNothing);
       expect(rolled, findsOneWidget);
       // Andre is under Joined only.
       expect(find.text('Andre Putra'), findsOneWidget);
@@ -212,13 +227,20 @@ void main() {
 
       await tester.tap(_answerButton(TikumIcons.x));
       await _pumpUntilFound(tester, find.text('× Declined'));
-      expect(find.text('Request from Andre declined'), findsOneWidget);
+      expect(find.text("You declined Andre's request"), findsOneWidget);
 
       await tester.pumpAndSettle();
       expect(find.text('× Declined'), findsNothing);
       expect(find.text('Andre Putra'), findsNothing);
-      expect(find.text('Requests · 1'), findsOneWidget);
-      expect(find.text('Request from Andre declined'), findsOneWidget);
+      expect(find.text('Requests'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(TikumSectionTitle, 'Requests'),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text("You declined Andre's request"), findsOneWidget);
     });
 
     testWidgets('reduced motion: the answer stays readable, then the row '
@@ -231,10 +253,10 @@ void main() {
 
       await tester.tap(_answerButton(TikumIcons.check));
       await _pumpUntilFound(tester, find.text('✓ Approved'));
-      await _pumpUntilFound(tester, find.text('Joined · 5 of 6'));
+      await _pumpUntilFound(tester, find.text('5 of 6 spots taken'));
       await tester.pump();
       // The count does not roll.
-      expect(find.text('Joined · 4 of 6'), findsNothing);
+      expect(find.text('4 of 6 spots taken'), findsNothing);
 
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('✓ Approved'), findsOneWidget);

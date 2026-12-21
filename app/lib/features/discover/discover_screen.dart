@@ -174,7 +174,7 @@ class _CategoryList extends ConsumerWidget {
             error: (error, _) => const TikumEmptyState(
               icon: TikumIcons.alert,
               title: "Couldn't load categories",
-              body: 'Try again in a moment.',
+              body: 'Try again in a moment',
             ),
             data: (list) {
               reveal.shown();
@@ -231,7 +231,7 @@ class _SearchResults extends ConsumerWidget {
       result: result,
       error: (error) => TikumEmptyState(
         icon: TikumIcons.alert,
-        title: "Couldn't search",
+        title: "Couldn't search sessions",
         body: searchErrorBody(error),
       ),
       data: (data) {
@@ -244,7 +244,7 @@ class _SearchResults extends ConsumerWidget {
               icon: TikumIcons.search,
               illustration: TikumIllustration.search,
               title: 'No sessions found',
-              body: 'Try a different word, a wider distance, or another date.',
+              body: 'Try a different word, a wider distance, or another date',
               action: TikumButton(
                 label: 'Browse categories',
                 variant: TikumButtonVariant.secondary,

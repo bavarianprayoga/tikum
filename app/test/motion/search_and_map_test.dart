@@ -118,7 +118,7 @@ void main() {
     await tester.pumpAndSettle();
     final at = tester.getRect(find.byType(TikumMapSearchBar));
 
-    await tester.tap(find.bySemanticsLabel('Search a place'));
+    await tester.tap(find.bySemanticsLabel('Search for a place'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     // Both screens are there, and the bar doesn't move.

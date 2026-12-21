@@ -171,8 +171,8 @@ void main() {
         '/create/new',
         (backend) => transport = _Transport(backend),
       );
-      await _type(tester, 'Min participants', '10');
-      await _type(tester, 'Max participants', '5');
+      await _type(tester, 'Min people', '10');
+      await _type(tester, 'Max people', '5');
 
       await _saveDraft(tester);
       await tester.pumpAndSettle();
@@ -183,10 +183,7 @@ void main() {
         find.text("The minimum can't be more than the maximum."),
         findsOneWidget,
       );
-      expect(
-        find.text('Some details need fixing. Check them and try again.'),
-        findsOneWidget,
-      );
+      expect(find.text('Check what you entered and try again'), findsOneWidget);
     });
 
     testWidgets('marks a name over 80 characters', (tester) async {
@@ -212,7 +209,7 @@ void main() {
         '/create/new',
         (backend) => transport = _Transport(backend),
       );
-      await _type(tester, 'Min participants', '3');
+      await _type(tester, 'Min people', '3');
 
       await _saveDraft(tester);
       await tester.pumpAndSettle();

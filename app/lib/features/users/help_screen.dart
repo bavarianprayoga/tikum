@@ -15,28 +15,27 @@ import '../../core/widgets/profile_widgets.dart';
 const List<(String, String)> _questions = [
   (
     'How does joining work?',
-    'Open sessions confirm you right away. Request sessions wait for the '
-        "host to approve you. Friend-only sessions are for the host's friends.",
+    "You're in as soon as you join an open session. For a request session, "
+        "the host approves you first. Friends-only sessions are for the host's "
+        'friends.',
   ),
   (
     'What is the confirmation deadline?',
-    "The deadline is the last moment to join. If the minimum isn't reached "
-        'by then, the host reschedules or cancels, or the session cancels '
-        'itself when auto-cancel is on. You can leave until the session '
-        'starts by telling the host why.',
+    'You can join until the deadline. If too few people have joined by '
+        'then, the host reschedules or cancels, or Tikum cancels it when '
+        "auto-cancel is on. You can leave until the session starts, but you'll "
+        'need to tell the host why.',
   ),
   (
     'How does Split total work?',
-    'The host enters the total cost and it is divided by the people who '
-        'join. The range on the card goes from the price at maximum to the '
-        'price at minimum, so the price drops as more people join and rises '
-        'if someone leaves.',
+    'The host enters the total cost, and everyone who joins splits it. The '
+        'card shows the lowest and highest price per person: it drops as more '
+        'people join and rises if someone leaves.',
   ),
   (
     'What happens when a session is rescheduled?',
-    'A new session is created and the old one is marked Rescheduled, with '
-        'its chat archived. Everyone who joined gets an invitation to the new '
-        'time and decides again.',
+    "Tikum creates a new session and archives the old one's chat. Everyone "
+        'who joined gets an invite to the new time and can join again.',
   ),
   (
     'Do I pay in the app?',
@@ -45,9 +44,8 @@ const List<(String, String)> _questions = [
   ),
   (
     'How do I report someone?',
-    'Use Report on the session, on a chat message or on their profile. '
-        "They won't know who reported, and you can block them at the same "
-        'time.',
+    "Tap Report on a session, message or profile. They won't know it was "
+        'you, and you can block them at the same time.',
   ),
 ];
 
@@ -71,7 +69,13 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
   Future<void> _writeTo(String address) async {
     final opened = await launchUrl(Uri(scheme: 'mailto', path: address))
         .catchError((Object _) => false);
-    if (!opened && mounted) showTikumToast(context, 'Write to $address');
+    if (!opened && mounted) {
+      showTikumToast(
+        context,
+        "Couldn't open your email app. "
+        'Email us at $address.',
+      );
+    }
   }
 
   @override

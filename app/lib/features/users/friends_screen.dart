@@ -70,7 +70,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> with UndoToasts {
           padding: TikumInsets.page,
           children: [
             TikumSearchField(
-              hint: 'Search friends and people',
+              hint: 'Search by name or username',
               onChanged: (v) => setState(() => _query = v),
             ),
             ...friendsListChildren(
@@ -119,7 +119,7 @@ List<Widget> friendsListChildren(
     message: 'You and ${r.user.firstName} are now friends',
   );
 
-  // DELETE /friends/{id} once "Cancel friend request?" is confirmed.
+  // DELETE /friends/{id} once "Cancel your friend request to $name?" is confirmed.
   Future<void> cancel(Friendship r) async {
     if (!await confirmCancelFriendRequest(context, r.user.firstName) ||
         !context.mounted) {
@@ -173,7 +173,8 @@ List<Widget> friendsListChildren(
           if (requests.isNotEmpty)
             fade(
               TikumSectionTitle(
-                'Friend requests · ${requests.length}',
+                'Friend requests',
+                badge: requests.length,
                 key: const ValueKey('friend-requests-title'),
               ),
             ),
@@ -205,7 +206,7 @@ List<Widget> friendsListChildren(
       ),
     // GET /friends?status=outgoing: still waiting for the other person.
     if (sent.isNotEmpty) ...[
-      fade(TikumSectionTitle('Sent requests · ${sent.length}')),
+      fade(TikumSectionTitle('Sent requests', count: '${sent.length}')),
       for (final r in sent)
         fade(
           TappableRow(
@@ -275,7 +276,9 @@ List<Widget> friendsListChildren(
                     fade(
                       const TikumEmptyState(
                         icon: TikumIcons.alert,
-                        title: "Couldn't load your friends",
+                        title:
+                            "Couldn't load your friends. Pull down to "
+                            'try again.',
                       ),
                     ),
                   ]
@@ -342,7 +345,9 @@ List<Widget> _people(
                 ? const [
                     TikumEmptyState(
                       icon: TikumIcons.alert,
-                      title: "Couldn't load people",
+                      title:
+                          "Couldn't load people. Pull down to try "
+                          'again.',
                     ),
                   ]
                 : null)

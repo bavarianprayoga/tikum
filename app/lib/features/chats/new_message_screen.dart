@@ -217,7 +217,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
     if (!_selected.contains(id) && _selected.length >= _room) {
       showTikumToast(
         context,
-        'A group chat can have up to $_maxMembers members.',
+        'A group chat can have up to $_maxMembers members',
       );
       return;
     }

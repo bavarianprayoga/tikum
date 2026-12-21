@@ -1073,7 +1073,7 @@ class TikumSessionTicket extends StatelessWidget {
                           ],
                         ),
                       ),
-                      // "8/10 joined": the count rolls when it changes.
+                      // "8/10 spots taken": the count rolls when it changes.
                       TikumCountTicker(
                         slotCaption.take(2).join(' · '),
                         style: TikumText.mono11.copyWith(
@@ -1231,7 +1231,7 @@ enum TikumListStatus { upcoming, ongoing, ended, cancelled, rescheduled }
 
 /// 84px row: photo stub with the time or status, vertical perforation, info.
 /// [untilLabel] is the small stub line ("to 21:00", or "19:00–21:00" when ended).
-/// [note] e.g. "Cancelled · under minimum" or "Rescheduled to Sun 16 Nov".
+/// [note] e.g. "Cancelled, too few people joined" or "Rescheduled to Sun 16 Nov".
 class TikumSessionListRow extends StatelessWidget {
   const TikumSessionListRow({
     super.key,

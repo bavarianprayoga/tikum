@@ -48,7 +48,7 @@ class ManageParticipantsScreen extends ConsumerWidget {
       body = const SingleChildScrollView(
         child: TikumEmptyState(
           icon: TikumIcons.alert,
-          title: "Couldn't load the participants",
+          title: "Couldn't load who's going",
         ),
       );
     } else {
@@ -57,7 +57,7 @@ class ManageParticipantsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: TikumPageHeader(
-        title: 'Participants',
+        title: "Who's going",
         subtitle: session == null
             ? null
             : '${session.name} · ${dayTimeLabel(session.startTime)}',
@@ -95,7 +95,7 @@ class _ParticipantsBody extends ConsumerWidget {
         ? 'Requests expired at the deadline'
         : 'Approve before ${dayTimeLabel(session.confirmationDeadline)}';
     return spots == 0
-        ? '$deadline · No spots left.'
+        ? '$deadline · No spots left'
         : '$deadline · ${spotsLeftLabel(spots)}';
   }
 
@@ -125,14 +125,15 @@ class _ParticipantsBody extends ConsumerWidget {
               if (full && requests.isNotEmpty)
                 TikumNotice(
                   key: const ValueKey('full-notice'),
-                  title: "Session is full, so you can't approve requests",
+                  title: "This session is full",
                   body:
-                      'All ${p.maxParticipants} spots are taken. Raise the '
-                      'maximum in Edit session, or decline the request.',
+                      'Raise the maximum in Edit session to approve more, '
+                      'or decline the request',
                 ),
               if (requests.isNotEmpty)
                 TikumSectionTitle(
-                  'Requests · ${requests.length}',
+                  'Requests',
+                  badge: requests.length,
                   key: const ValueKey('requests-title'),
                   subtitle: _requestsSubtitle(),
                 ),
@@ -151,7 +152,7 @@ class _ParticipantsBody extends ConsumerWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: TikumCountTicker(
-                'Joined · ${p.takenCount} of ${p.maxParticipants}',
+                '${p.takenCount} of ${p.maxParticipants} spots taken',
                 style: TikumText.title16Bold,
               ),
             ),
@@ -251,7 +252,7 @@ class _RequestRowState extends State<_RequestRow> {
       if (!approve) {
         showTikumToast(
           context,
-          'Request from ${widget.entry.user.firstName} declined',
+          "You declined ${widget.entry.user.firstName}'s request",
         );
       }
     } on TikumApiException catch (e) {

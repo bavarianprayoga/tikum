@@ -144,7 +144,7 @@ class _ProfileBody extends ConsumerWidget {
               children: [
                 Semantics(
                   header: true,
-                  child: Text('Hosting', style: TikumText.title18),
+                  child: Text('Hosting soon', style: TikumText.title18),
                 ),
                 for (final s in hosting) HostedSessionRow(session: s),
               ],

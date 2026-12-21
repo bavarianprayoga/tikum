@@ -303,8 +303,8 @@ String _participantsCaption(Session s) {
         ? '${friendNames.join(', ')} +$extra'
         : _joinNames(friendNames);
     text = friendNames.length == 1 && extra <= 0
-        ? '$names (friend) is going'
-        : '$names (friends) are going';
+        ? 'Your friend $names is going'
+        : 'Your friends $names are going';
   } else if (s.host.isFriend &&
       s.participantsPreview.any((p) => p.id == s.host.id)) {
     final others = s.joinedCount - 1;
@@ -393,9 +393,9 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
   Future<void> _submit() async {
     final reason = _reason.text.trim();
     final error = reason.isEmpty
-        ? 'Add a reason for the host.'
+        ? "Tell the host why you're leaving"
         : reason.length > 300
-        ? 'Keep it to 300 characters.'
+        ? 'Keep it to 300 characters'
         : null;
     if (error != null) {
       setState(() => _error = error);
@@ -429,7 +429,7 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
       final after = currentSplitShare(s, joinedCount: s.joinedCount - 1);
       if (after != before) {
         summary = TikumFeeSummary(
-          label: 'Price rises for the others',
+          label: 'The others will pay more',
           amount:
               '${formatRupiahShort(before)} → ${formatRupiahShort(after)} / person',
         );
@@ -439,10 +439,10 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
     return TikumDialog(
       title: 'Leave ${s.name}?',
       body: s.isPastDeadline
-          ? 'Leaving now counts as an absence on your attendance record.'
+          ? 'If you leave now, it counts as an absence'
           : s.isRequestPrivacy
-          ? "You'd need to request again to rejoin."
-          : "You can join again before the deadline if there's space.",
+          ? "You'd need to request again to rejoin"
+          : "You can join again before the deadline if there's space",
       cancelLabel: 'Stay',
       confirmLabel: 'Leave',
       onConfirm: _submit,
@@ -529,8 +529,8 @@ Future<void> _addToCalendar(BuildContext context, Session s) async {
   final event = cal.Event(
     title: s.name,
     description: s.isFriendOnly
-        ? 'Tikum session hosted by ${s.host.firstName}.'
-        : 'Tikum session hosted by ${s.host.firstName}.\n${inviteLink(s)}',
+        ? 'Tikum session hosted by ${s.host.firstName}'
+        : 'Tikum session hosted by ${s.host.firstName}\n${inviteLink(s)}',
     location: '${s.placeName}, ${s.address}',
     startDate: s.startTime,
     endDate: s.endTime,
@@ -691,8 +691,8 @@ class _SessionDetailBody extends ConsumerWidget {
                   : '$host rescheduled this session',
               body: replaced
                   ? replacementNote(host, s.replacementChanges, s)
-                  : "${dayLabel(from!.startTime)} didn't reach the minimum "
-                        'of ${s.minParticipants} people.',
+                  : 'Fewer than ${s.minParticipants} people joined for '
+                        '${dayLabel(from!.startTime)}',
               linkLabel: 'View old session ›',
               onLink: () => _openSession(context, from!.id),
             ),
@@ -707,9 +707,7 @@ class _SessionDetailBody extends ConsumerWidget {
               tone: TikumTone.neutral,
               icon: TikumIcons.mail,
               title: '$inviter invited you',
-              body:
-                  'Invitation valid until ${dayTimeLabel(until)} or until '
-                  'the session is full.',
+              body: 'Join by ${dayTimeLabel(until)}, unless it fills up first',
             ),
           ];
         }
@@ -725,8 +723,8 @@ class _SessionDetailBody extends ConsumerWidget {
                 : 'This session was rescheduled',
             body: s.isReplaced
                 ? replacementNote(host, s.replacementChanges, replacement)
-                : "${dayLabel(s.startTime)} didn't reach the minimum of "
-                      '${s.minParticipants} people.',
+                : 'Fewer than ${s.minParticipants} people joined for '
+                      '${dayLabel(s.startTime)}',
             linkLabel: to == null ? null : 'View new session',
             onLink: to == null ? null : () => _openSession(context, to.id),
           ),
@@ -735,17 +733,17 @@ class _SessionDetailBody extends ConsumerWidget {
         final reason = cancelReasonLabel(s);
         return [
           TikumNotice(
-            title: 'This session was cancelled',
-            body: reason == null
-                ? 'The host cancelled it.'
-                : reasonLine(reason),
+            title: reason == null
+                ? 'The host cancelled this session'
+                : 'This session was cancelled',
+            body: reason == null ? null : reasonLine(reason),
           ),
         ];
       case _View.rejected:
         return [
           TikumNotice(
             title: '$host declined your request',
-            body: 'Look for another ${_activityName(s)} session.',
+            body: 'Look for another ${_activityName(s)} session',
           ),
         ];
       case _View.canJoin:
@@ -760,11 +758,11 @@ class _SessionDetailBody extends ConsumerWidget {
       case _View.full:
         return [
           TikumNotice(
-            title: "This session is full, so you can't join",
+            title: 'This session is full',
             body:
-                'All ${s.maxParticipants} spots are taken. Look for another '
-                '${_activityName(s)} session, or check back if someone '
-                'leaves.',
+                'Look for another ${_activityName(s)} session, or check back '
+                'if '
+                'someone leaves',
           ),
         ];
       default:
@@ -796,61 +794,62 @@ class _SessionDetailBody extends ConsumerWidget {
         return neutral(
           TikumIcons.shieldCheck,
           'The host reviews requests',
-          '$host will see your profile and attendance$stats.',
+          '$host will see your profile and attendance$stats',
         );
       }
       return neutral(
         TikumIcons.info,
         s.isFriendOnly ? 'Friends-only session' : 'Open session',
-        'You can leave until the session starts.',
+        'You can leave until the session starts',
       );
     }
 
     final TikumNotice? notice = switch (v) {
       _View.joined when !s.canLeave => neutral(
         TikumIcons.lock,
-        'Leaving is closed',
-        "Contact the host if you can't make it.",
+        "You can't leave this session anymore",
+        "Contact the host if you can't make it",
       ),
       _View.joined when !s.isPastDeadline => neutral(
         TikumIcons.clock,
         'Confirmation deadline: ${dayTimeLabel(s.confirmationDeadline)}',
-        'You can leave until the session starts.',
+        'You can leave until the session starts',
       ),
       _View.requested => neutral(
         TikumIcons.send,
         'Request sent',
-        "You'll be notified when $host answers.",
+        "We'll let you know when $host answers",
       ),
       _View.canJoin => privacyNotice(),
       _View.invited =>
         _invitedByReschedule(s)
             ? neutral(
                 TikumIcons.clock,
-                'Invitation valid until ${dayTimeLabel(_validUntil(s))}',
-                'Or until the session is full.',
+                'Join by ${dayTimeLabel(_validUntil(s))}',
+                'Unless it fills up first',
               )
             : (s.isRequestPrivacy ? null : privacyNotice()),
       _View.invitationExpired => TikumNotice(
-        title: 'This invitation has expired',
+        title: 'Your invitation expired',
         body:
-            'It was valid until ${dayTimeLabel(_validUntil(s))}. '
-            'Ask $host to invite you again, or find another session.',
+            'It expired on ${dayTimeLabel(_validUntil(s))}. Ask $host to '
+            'invite '
+            'you again, or find another session.',
       ),
       _View.ended => neutral(
         TikumIcons.check,
         'This session has ended',
-        'It took place on ${sessionRangeLabel(s)}.',
+        'It took place on ${sessionRangeLabel(s)}',
       ),
       _View.closed when _friendsOnlyToMe(s) => neutral(
         TikumIcons.lock,
         'Friends only',
-        "Only $host's friends can join.",
+        "Only $host's friends can join",
       ),
       _View.closed => neutral(
         TikumIcons.lock,
-        'Joining is closed',
-        'The confirmation deadline has passed.',
+        "You can't join this session anymore",
+        'The confirmation deadline has passed',
       ),
       _ => null,
     };
@@ -895,14 +894,14 @@ class _SessionDetailBody extends ConsumerWidget {
     return Semantics(
       container: true,
       button: true,
-      label: 'See all participants',
+      label: "See who's going",
       child: TappableRow(
         onTap: () => context.push('/session/${s.id}/participants'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TikumSectionTitle(
-              'Participants',
+              "Who's going",
               count: '${s.takenCount}/${s.maxParticipants}',
             ),
             Row(
@@ -1198,21 +1197,14 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
 
     switch (view) {
       case _View.host:
-        return TikumActionBar(
-          secondaryLabel: 'Chat',
-          onSecondary: chat,
-          primaryLabel: 'Manage',
-          onPrimary: () => _toast(context, 'Host tools come in milestone 3'),
-        );
+        // Hosts get HostSessionView instead.
+        return const SizedBox.shrink();
       // The session chat is for members (UC-08 alternate flow 2a), so a
       // non-member of a session that won't take place gets no action bar.
       case _View.rescheduledOld:
       case _View.cancelled:
         if (!s.isJoined) return const SizedBox.shrink();
-        return TikumActionBar(
-          primaryLabel: 'View chat (read-only)',
-          onPrimary: chat,
-        );
+        return TikumActionBar(primaryLabel: 'View chat', onPrimary: chat);
       case _View.ended:
         if (!s.isJoined) {
           return TikumActionBar(
@@ -1326,7 +1318,7 @@ class _JoinConfirmDialog extends ConsumerWidget {
     return TikumDialog(
       title: request ? 'Request to join ${s.name}?' : 'Join ${s.name}?',
       body: joinShare != null && joinShare < currentSplitShare(s)
-          ? 'Your share drops to ${formatRupiahShort(joinShare)}.'
+          ? 'Your share drops to ${formatRupiahShort(joinShare)}'
           : null,
       confirmLabel: request ? 'Send request' : 'Join session',
       confirmVariant: TikumButtonVariant.primary,

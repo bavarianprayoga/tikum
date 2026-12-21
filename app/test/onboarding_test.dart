@@ -182,7 +182,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('What should we call you?'), findsOneWidget);
     expect(_text(tester, 'Username'), 'dita27');
-    expect(find.text('@dita is taken so here is a free one.'), findsOneWidget);
+    expect(
+      find.text("@dita is taken, so we filled in @dita27"),
+      findsOneWidget,
+    );
 
     // It no longer follows the name.
     await tester.enterText(_field('Name'), 'Dita W');
@@ -259,7 +262,7 @@ void main() {
 
     // No push here (sample data, web): straight to Display, which applies
     // each choice at once.
-    expect(find.text('Make it comfortable'), findsOneWidget);
+    expect(find.text('Display settings'), findsOneWidget);
     expect(find.bySemanticsLabel('Step 5 of 5'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Light'));
     await tester.pumpAndSettle();
@@ -309,7 +312,7 @@ void main() {
     await tester.tap(find.text('Allow location access'));
     await tester.pumpAndSettle();
     expect(asks, [true]);
-    expect(find.text('Make it comfortable'), findsOneWidget);
+    expect(find.text('Display settings'), findsOneWidget);
 
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
@@ -327,7 +330,7 @@ void main() {
 
     await tester.tap(find.text('Allow location access'));
     await tester.pumpAndSettle();
-    expect(find.text('Pick your area instead.'), findsOneWidget);
+    expect(find.text('Pick your area instead'), findsOneWidget);
     expect(find.text('Allow location access'), findsNothing);
 
     // Continue waits for an area.
@@ -362,12 +365,12 @@ void main() {
       await tester.tap(find.text('Turn on notifications'));
       await tester.pumpAndSettle();
       expect(push.asks, [true]);
-      expect(find.text('Make it comfortable'), findsOneWidget);
+      expect(find.text('Display settings'), findsOneWidget);
 
       // Back from Display returns to it.
       await tester.tap(find.bySemanticsLabel('Back'));
       await tester.pumpAndSettle();
-      expect(find.text('Stay in the loop'), findsOneWidget);
+      expect(find.text('Session updates and messages'), findsOneWidget);
     });
 
     testWidgets('denied warns, then Continue', (tester) async {
@@ -376,11 +379,11 @@ void main() {
       await tester.tap(find.text('Turn on notifications'));
       await tester.pumpAndSettle();
       expect(push.asks, [true]);
-      expect(find.text("You won't hear when a session changes."), findsOne);
+      expect(find.text("You won't hear when a session changes"), findsOne);
       expect(find.text('Skip'), findsNothing);
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('Make it comfortable'), findsOneWidget);
+      expect(find.text('Display settings'), findsOneWidget);
     });
 
     testWidgets('is not asked on Skip', (tester) async {
@@ -389,14 +392,14 @@ void main() {
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
       expect(push.asks, [false]);
-      expect(find.text('Make it comfortable'), findsOneWidget);
+      expect(find.text('Display settings'), findsOneWidget);
     });
 
     testWidgets('is left out when Android allows them already', (tester) async {
       final push = _FakePush(allowed: true);
       await toNotifications(tester, push);
       expect(push.asks, isEmpty);
-      expect(find.text('Make it comfortable'), findsOneWidget);
+      expect(find.text('Display settings'), findsOneWidget);
 
       // Back from Display skips it too.
       await tester.tap(find.bySemanticsLabel('Back'));

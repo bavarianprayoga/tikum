@@ -39,13 +39,13 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
 
   bool _cameOf(ParticipantEntry e) => _came[e.id] ?? e.attended ?? true;
 
-  /// "Attended 7 of 9 · will become 7 of 10" for a no-show.
+  /// "Attended 7 of 9, will be 7 of 10" for a no-show.
   String _subtitle(ParticipantEntry e) {
     if (_cameOf(e)) return e.subtitle;
     final attended = e.user.attendedCount;
     final recorded = e.user.recordedCount;
     if (attended == null || recorded == null) return e.subtitle;
-    return 'Attended $attended of $recorded · will become $attended of '
+    return 'Attended $attended of $recorded, will be $attended of '
         '${recorded + 1}';
   }
 
@@ -103,7 +103,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
               icon: TikumIcons.info,
               title: "Uncheck anyone who didn't come",
               body:
-                  'No-shows appear on their profile and you can change '
+                  "No-shows show on people's profiles. You can change "
                   'them for 48 hours.',
             ),
             const SizedBox(height: TikumSpace.sm),
@@ -163,7 +163,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
       body = const SingleChildScrollView(
         child: TikumEmptyState(
           icon: TikumIcons.alert,
-          title: "Couldn't load the participants",
+          title: "Couldn't load who's going",
         ),
       );
     } else {

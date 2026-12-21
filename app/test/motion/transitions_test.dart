@@ -45,16 +45,16 @@ Finder _avatar(double size) =>
     find.byWidgetPredicate((w) => w is TikumAvatar && w.size == size);
 
 void main() {
-  testWidgets('Danger Zone exposes one delete action', (tester) async {
+  testWidgets('Danger zone exposes one delete action', (tester) async {
     await pumpTikumApp(tester);
     unawaited(_router(tester).push('/settings'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Delete account'));
     await tester.pumpAndSettle();
-    expect(find.text('Danger Zone'), findsOneWidget);
+    expect(find.text('Danger zone'), findsOneWidget);
     expect(
       tester.getSemantics(find.bySemanticsLabel('Delete account')).hint,
-      'Removes your profile and friends for good.',
+      'Removes your profile and friends for good',
     );
   });
   group('the avatar grows into the profile', () {

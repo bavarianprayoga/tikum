@@ -15,7 +15,7 @@ The UI says "session" everywhere, including the Sessions tab. "Activity" names o
 | Bottom bar | Home, Discover, Create, Social, Sessions. While notifications are unread, the Home icon shows a dot, so they're noticed from the other tabs. The Social icon shows a count instead: the chats in Messages with an unread message (muted ones too, not the ones I archived) plus the waiting message requests. Both come from Me's badge counts ([objects.md § Me](../backend/api/objects.md#me)), loaded again on resume, on a push, and after opening a chat, answering a request, or pinning or archiving a chat. The open tab's icon is filled, the others are outlined with a light tint. |
 | Top bar | Home only: Profile and Notifications (with the unread count). The other tabs and their sub-screens show their title and their own actions. |
 | Shaking icons | The bell on Home and the Social icon shake once (700 ms, `TikumMotion.shake`) when their count goes up, and when the app opens with something unread. On the other tabs the Home icon shakes in the bell's place. Social doesn't shake while it's open, and switching tabs shakes nothing. What arrives while another page covers the bars only changes the count. With the phone's animations off nothing moves. |
-| Notifications | Three tabs ([api/notifications.md](../backend/api/notifications.md)). **Sessions:** invitations, approvals, changes, cancellations and reminders; items that need an answer are grouped under "Needs your action". **Friends:** friend requests (Decline, Accept) and accepted requests. **System:** account and safety notices (report reviewed, password changed, message request removed, terms updated, account warnings). |
+| Notifications | Three tabs ([api/notifications.md](../backend/api/notifications.md)). **Sessions:** invitations, approvals, changes, cancellations and reminders; items that need an answer are grouped under "Waiting for you". **Friends:** friend requests (Decline, Accept) and accepted requests. **System:** account and safety notices (report reviewed, password changed, message request removed, terms updated, account warnings). |
 | Social | Messages and friends. Notifications never appear in Social, and chat messages never appear in Notifications ([notifications.md § Chat messages](../backend/notifications.md#chat-messages)). |
 
 Each kind of information has exactly one place.
@@ -27,7 +27,7 @@ The title greets the user by first name, in Jakarta time: Good morning from 05:0
 | Section | Contents |
 | --- | --- |
 | Happening now | Only while a session the user hosts or joined is ongoing: that session's card with Open chat. |
-| Your tickets | The next two sessions the user hosts, joined or asked to join that haven't ended, as ticket rows with the day on the stub, other than the one under Happening now: a preview of the Sessions tab. Before there are any, a blank ticket with Explore sessions. |
+| Your tickets | The next two sessions the user hosts, joined or asked to join that haven't ended, as ticket rows with the day on the stub, other than the one under Happening now: a preview of the Sessions tab. Before there are any, a blank ticket with Find sessions. |
 | Browse by category | One small ticket per category; tapping one opens it in Discover. |
 | Recommended | Sessions in the user's interest categories. Without interests (skipped at onboarding), the interests banner instead. |
 | Friends' sessions | Sessions a friend hosts or joined. While the user has no friends, a Find friends card instead, which opens Add friends. |
@@ -49,7 +49,7 @@ Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions
 | Distance | Slider from under 1 km to over 20 km, the value shown while dragging. Measured from the current location, or from the Home area when location is off. |
 | Area | One kecamatan. Default Any area. Applied together with distance. |
 | Fee range | Per-person price. Two chips, Free and Rp200k+ (no maximum), and a slider with two thumbs from Rp1k to Rp200k in Rp1k steps for a paid range. A chip and the slider replace each other; the slider's whole width is any fee. |
-| Slots available | Only sessions with a free spot. |
+| Spots available | Only sessions with a free spot. |
 
 The apply button reads "Show sessions", without a result count: a count would need a request on every filter change. Data: [`GET /sessions`](../backend/api/sessions.md#get-sessions).
 
@@ -57,19 +57,19 @@ The category's session list shows the filters as a row of chips, each with its c
 
 | Chip | Opens |
 | --- | --- |
-| Filters (with the number of filters on; the default distance doesn't count) | The sheet starts with Date, Distance and Fee. More filters summarises the other choices. Tap it to see Time, Area, Category (in keyword search) and Slots available. Reset restores the defaults and keeps the search term. |
+| Filters (with the number of filters on; the default distance doesn't count) | The sheet starts with Date, Distance and Fee. More filters summarises the other choices. Tap it to see Time, Area, Category (in keyword search) and Spots available. Reset restores the defaults and keeps the search term. |
 | Date | A menu with Any date, Today, Tomorrow and Pick a date. |
 | Time | A menu with the same time groups as the sheet. Custom range opens Start and End directly. |
 | Distance | The distance slider alone, applied with "Show sessions". |
 | Area | The Area sheet: the kecamatan of the 6 areas nearest the current location as chips (at most 3, nearest first; with location off, the Home area), then Any area and every kecamatan grouped by city, with a search. A tap applies it. |
 | Fee | The fee slider alone, applied with "Show sessions". |
-| Open slots | Nothing: a tap turns it on or off. |
+| Open spots | Nothing: a tap turns it on or off. |
 
 A choice in a list applies at once and closes it. The search results keep the single filter button in the search field.
 
 ## Create session
 
-One page: the top fields, When and where, Who and cost, then More options, folded. Only the optional fields say so; an empty required field shows its error when the host taps Create session.
+One page: the top fields, When and where, People and cost, then More options, folded. Only the optional fields say so; an empty required field shows its error when the host taps Create session.
 
 | Group | Field | Rule |
 | --- | --- | --- |
@@ -81,8 +81,8 @@ One page: the top fields, When and where, Who and cost, then More options, folde
 | When and where | Start time | A day, then a time, shown as "Sat 15 Nov, 19:00". At least 1 hour away. A new start moves the end with it, so the session stays as long. |
 | | End time | Beside Start time, in the same form. Asks for a time only; one not after the start is on the next day. |
 | | Location | [Location picker](#location-picker). |
-| Who and cost | Participants | Minimum and maximum, each a number with − and +. The host counts as one. |
-| | Privacy | Open, Request, Friend only, with what the chosen one means under it. |
+| People and cost | Min people, Max people | Minimum and maximum, each a number with − and +. The host counts as one. |
+| | Privacy | Open, Request, Friends only, with what the chosen one means under it. |
 | | Fee type | Free; Per person (a fixed price, e.g. a ticket); Split total: the host enters the total cost and the app shows the per-person range from the minimum and maximum participants (Rp500k for 5–10 participants is Rp50k–Rp100k). |
 | More options | Reserved spots | Default 0. Spots for people who come without the app. They count toward the minimum and maximum and take a Split total share. |
 | | Auto-cancel if under minimum | Toggle. |
@@ -92,7 +92,7 @@ More options is folded, and its row shows the values ("1 hour before start · Au
 
 Create session is the only button, fixed at the bottom. Validation: [`POST /sessions`](../backend/api/sessions.md#post-sessions).
 
-Copy addressed to the other participants leaves the host out, e.g. "The 7 participants get an invitation" when 8 have joined, the host included.
+Copy about the other people leaves the host out, e.g. "The 7 people who joined get an invite to the new one" when 8 have joined, the host included.
 
 ### Drafts
 
@@ -119,7 +119,7 @@ Maps show the Google logo. The area can only be changed to one of the 6 nearest 
 
 ## Social
 
-- Two tabs: Messages and Friends (with the number of pending friend requests). The search hint and the top-right button follow the tab: Search chats and New message, or Search friends and people and Add friends.
+- Two tabs: Messages and Friends (with the number of pending friend requests). The search hint and the top-right button follow the tab: Search chats and New message, or Search by name or username and Add friends.
 - **Messages:** a Message requests row on top while requests wait, then direct messages, group chats and session chats. Archived session chats, and chats the user archived, sit in an Archived section at the bottom.
 - **Pin and archive:** a long press on a chat in Messages lifts its row, blurs the rest, and opens a menu under it, the view of a held message. It offers Pin chat (or Unpin chat) and Archive chat; in the Archived section, a chat the user archived offers Unarchive chat, and an archived session chat offers nothing. Up to 3 chats can be pinned on top of Messages, the latest pin first, each with a pin by its time; a fourth is refused with "You can pin up to 3 chats.". Archiving moves a chat into the Archived section for the user only: it stays there when new messages arrive, leaves the unread badge, and sends no notifications unless the user is mentioned. Pinning an archived chat brings it back; archiving a pinned chat unpins it. A pinned session chat that gets cancelled or rescheduled frees its pin.
 - **New message:** search your friends by name or username, or New group chat with several friends at once, up to 49: a group has at most 50 members, so Add members stops at its free places with "A group chat can have up to 50 members.". Group chats don't belong to a session, and members can add their friends.
@@ -134,7 +134,7 @@ Data: [chats.md](../backend/api/chats.md).
 
 - One list in one column, grouped by date, earliest first: Today, then the upcoming dates. Past dates are hidden when the app opens. Past in the top bar shows them above Today, with a divider line in between, and tapping it again hides them.
 - Only dates with sessions have a header. With no sessions today, there is no Today header and the list starts at the next upcoming date. With only past sessions, the tab shows "No upcoming sessions" until Past shows them.
-- A row shows the status (start time, Ongoing or Ended), category · venue · kecamatan (the activity for Others), slots including reserved spots, and the fee. Rows show no distance.
+- A row shows the status (start time, Ongoing or Ended), category · venue · kecamatan (the activity for Others), spots taken including reserved spots, and the fee. Rows show no distance.
 - A past session that didn't take place keeps its start time, and the row gives the reason: "Rescheduled to Sun 16 Nov", "Replaced by a new session", "Cancelled · under minimum", "Cancelled · removed by Tikum".
 
 Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
@@ -144,23 +144,23 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 | Element | Rule |
 | --- | --- |
 | Location | Venue, then the address, kecamatan, city · distance, and the host's location note. Tapping it opens Google Maps: at the place for a searched venue (`place_id`), at the coordinates for a dropped pin ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)). |
-| Slots | Joined of maximum, reserved spots included: "4/6 joined · incl. 1 reserved · min 4". |
+| Spots | Taken of maximum, reserved spots included: "4/6 spots taken · incl. 1 reserved", then "min 4" on its own row. |
 | Host | "Hosted by Raka" with the host's attendance and hosting record. Tapping it opens their profile. |
-| Participants | Avatars and a caption ("You, Raka and 6 others"). Tapping opens the participant list for anyone who can see the session: the joined people, host first with a Host tag, each with their attendance record, a Message button and their profile on tap, then the reserved spots. The host's list is [Manage participants](#manage-participants), which adds requests and Invite friends. |
+| Who's going | Avatars and a caption ("You, Raka and 6 others"). Tapping opens the list for anyone who can see the session: the joined people, host first with a Host tag, each with their attendance record, a Message button and their profile on tap, then the reserved spots. The host's list is [Manage who's going](#manage-whos-going), which adds requests and Invite friends. |
 | Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
 | Join | Join and Request to join open a confirmation popup over the session page first, for free and paid sessions alike: "Join `<name>`?" (or "Request to join `<name>`?"), Cancel and a confirm button. The page behind it already shows the details, so the popup repeats none of them. The one exception is a Split total session above its minimum, where joining lowers the share: "Your share drops to Rp83.4k." After the host rejects a request, the page says "Raka declined your request" instead of offering Request to join; an invitation from the host still lets the user join. |
 | Joined action bar | Chat is the main button. Leave and Chat split the space 5:8. Once the session starts, Contact host and Chat get equal space. |
 | Leave | Until the start, after the deadline too. Leave asks for a reason, which is required (up to 300 characters) and goes to the host; any reason works, "misclick" included. After the deadline the dialog warns that leaving counts as an absence on the attendance record. Cancel request needs none. After the start, the button becomes Contact host. |
 | Replacement link | "Rescheduled from Sat 8 Nov ›" or "Replaces an earlier session ›" ([below](#rescheduled-or-replaced)). |
 | Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. An expired invitation shows "Your invitation expired" above the usual Join while the session can still be joined, else "This invitation has expired". Joined and hosted sessions show neither. |
-| Host actions | Edit session (before the start, not once cancelled or rescheduled), Manage participants, Cancel session (a reason is required, up to 300 characters, and shown to participants; the chat becomes read-only), Reschedule (under the minimum after the deadline), Host again (after the end). |
-| Options | A menu that grows out of ⋯ (as in a chat and in the photo viewer): Add to calendar (hosted or joined, until the session ends), Share link and Copy link (neither on Friend only sessions), Cancel session (host, until the start), Report session (not for the host; can also hide the session), Report host. |
+| Host actions | Edit session (before the start, not once cancelled or rescheduled), Manage who's going, Cancel session (a reason is required, up to 300 characters, and shown to everyone who joined; the chat closes), Reschedule (under the minimum after the deadline), Host again (after the end). |
+| Options | A menu that grows out of ⋯ (as in a chat and in the photo viewer): Add to calendar (hosted or joined, until the session ends), Share link and Copy link (neither on Friends only sessions), Cancel session (host, until the start), Report session (not for the host; can also hide the session), Report host. |
 
 Add to calendar and the invite link run on the device ([architecture.md § Calendar and share](architecture.md#calendar-and-share)).
 
-**Reschedule sheet.** Only the new start and end time, the confirmation deadline and auto-cancel, with "This creates a new session and invites existing participants." Everything else is copied, and any other change goes through Edit session ([sessions.md § POST /sessions/{id}/reschedule](../backend/api/sessions.md#post-sessionsidreschedule)).
+**Reschedule sheet.** Only the new start and end time, the confirmation deadline and auto-cancel, with "This creates a new session and invites everyone who joined". Everything else is copied, and any other change goes through Edit session ([sessions.md § POST /sessions/{id}/reschedule](../backend/api/sessions.md#post-sessionsidreschedule)).
 
-**Edit session.** The groups and fields of [Create session](#create-session), without the cover photo. The When and where section and the Category, Privacy and Fee type fields are tagged NEW SESSION. An important change shows a "Create a new session?" dialog explaining that the change creates a new session. On confirm, the new session is created from the edited details and the old participants are invited ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)). Closing Edit session with unsaved changes asks "Discard changes?" with Keep editing and Discard.
+**Edit session.** The groups and fields of [Create session](#create-session), without the cover photo. The When and where section and the Category, Privacy and Fee type fields are tagged NEW SESSION. An important change shows a "Move Futsal Night to a new session?" dialog explaining that the change creates a new session. On confirm, the new session is created from the edited details and the old participants are invited ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)). Closing Edit session with unsaved changes asks "Discard changes to Futsal Night?" with Keep editing and Discard.
 
 ### Rescheduled or replaced
 
@@ -174,16 +174,16 @@ A reschedule and an important edit both leave the old session with status `resch
 | Old session: line under the date | Rescheduled to Fri 21 Nov | Replaced by a new session |
 | New session: link back | Rescheduled from Sat 8 Nov › | Replaces an earlier session › |
 | Archived chat banner | Karaoke Night was rescheduled to Fri 21 Nov. | Sunday Badminton was replaced by a new session. |
-| Social Archived row | Read-only · moved to a new session | Read-only · moved to a new session |
+| Social Archived row | Moved to a new session | Moved to a new session |
 
 The banner of a replaced session says what changed, e.g. "Dimas changed the venue to GOR Cilandak." (`replacement_changes`). Both versions offer View new session; participants also get View chat (read-only), as on a cancelled session. The invitation text follows the same rule ([notifications.md § Content templates](../backend/notifications.md#content-templates)).
 
-## Manage participants
+## Manage who's going
 
-- **Requests** (Request sessions): Approve and Reject until the confirmation deadline ("Approve before Sat 22 Nov, 09:00"), each with the requester's attendance record. Requests still pending at the deadline expire: from then on, Approve is off and the list says "Requests expired at the deadline". A join request under "Needs your action" in Notifications follows the same rule.
-- **Invite friends**, with the invite link. The link follows the privacy: on Open sessions it joins, on Request sessions it sends a request ("People who open it still need your approval"), and Friend only sessions have no link.
+- **Requests** (Request sessions): Approve and Decline until the confirmation deadline ("Approve before Sat 22 Nov, 09:00"), each with the requester's attendance record. Requests still pending at the deadline expire: from then on, Approve is off and the list says "Requests expired at the deadline". A join request under "Waiting for you" in Notifications follows the same rule.
+- **Invite friends**, with the invite link. The link follows the privacy: on Open sessions it joins, on Request sessions it sends a request ("People who open it still need your approval"), and Friends only sessions have no link.
 - **Reserved spots** are listed under Joined ("1 reserved spot") and changed in Edit session.
-- **Mark attendance** on a confirmed or finished session, from the start until 48 hours after the end: the joined participants A–Z with Check all, all checked as came by default, so the host unchecks the no-shows. The reminder at the end opens it while that window lasts, and the session page once it has closed or the session was cancelled ([jobs.md § session-reminder](../backend/jobs.md#session-reminder)).
+- **Mark attendance** on a confirmed or finished session, from the start until 48 hours after the end: the people who joined A–Z with Check all, all checked as came by default, so the host unchecks the no-shows. The reminder at the end opens it while that window lasts, and the session page once it has closed or the session was cancelled ([jobs.md § session-reminder](../backend/jobs.md#session-reminder)).
 
 Data: [participation.md](../backend/api/participation.md).
 
@@ -208,15 +208,15 @@ Data: [participation.md](../backend/api/participation.md).
 - **People:** tapping someone's avatar or name opens their profile in a direct chat; in a group or session chat it offers View profile and Send message. The header (avatar and title) opens the other person's profile in a direct chat, the session page in a session chat, and the member list in a group chat, where a tap opens a profile. Session chats list their members under Chat options → View members.
 - **Typing and last seen:** while someone types, the header's second line says "typing…" in a direct chat and "Bima is typing…", "Bima and Tika are typing…" or "3 people are typing…" in a group or session chat, in the accent colour. Otherwise a direct chat's header shows "online" (accent) or "last seen today at 08:15", "last seen yesterday at 21:03", "last seen 9 Dec", and falls back to "Friend" or "Not friends" when the other person's last seen is hidden ([me.md § Last seen](../backend/api/me.md#last-seen)). It refreshes a minute after the chat last updated, and not while the app is in the background.
 - **Blocked:** in a direct chat with someone I blocked, a bar "You blocked Bima. Tap to unblock." takes the composer's place; tapping it asks "Unblock Bima?". If a send or a reaction is refused because of a block made on another device, the chat asks "Unblock Bima to send a message?" instead of showing an error, and the message stays as not sent, ready for Send again. Group and session chats aren't affected by blocks.
-- **Chat options:** Search and Media in every chat, then Report and Block. Direct messages also have View profile and Mute conversation; group and session chats have View members, and session chats View session.
+- **Chat options:** Search and Media in every chat, then Report and Block. Direct messages also have View profile and Mute chat; group and session chats have View members, and session chats View session.
 
 Data: [chats.md](../backend/api/chats.md).
 
 ## Profile and friends
 
-- **Own profile** with Edit profile: name, username, photo (the same sheet as a [cover photo](#create-session): Take photo, Choose from device, Remove photo), interests. The friend count opens the Friends page; the attended and hosted counts open my sessions page.
+- **Own profile** with Edit profile: name, username, photo (the same sheet as a [cover photo](#create-session): Take photo, Choose a photo, Remove photo), interests. The friend count opens the Friends page; the attended and hosted counts open my sessions page.
 - **Other user's profile:** attendance ("attended 12 of 13"), the friend button, Report and Block. Under the username, "Friends with Dimas, Tika and 3 others" with their avatars names up to 3 of our mutual friends, whatever their "Who can see my friends"; it opens their friends list when I may see it ([social.md § GET /users/{id}](../backend/api/social.md#get-usersid)). Each stat card with a chevron opens its list: attended and hosted open their sessions page, friends opens their friends list. A count of 0 opens too, to an empty list. When their "Who can see my friends" leaves me out, the friends card shows a lock instead of the chevron and the count stays; tapping it shows the toast "Dimas's friends list is hidden".
-- **Someone's sessions** (`/user/:id/sessions?tab=attended|hosted`): Attended · N / Hosted · N tabs, the tapped stat picks the tab; past sessions as ticket rows under month headers, newest first ([social.md § GET /users/{id}/sessions](../backend/api/social.md#get-usersidsessions)).
+- **Someone's sessions** (`/user/:id/sessions?tab=attended|hosted`): "24 attended" / "3 hosted" tabs, the tapped stat picks the tab; past sessions as ticket rows under month headers, newest first ([social.md § GET /users/{id}/sessions](../backend/api/social.md#get-usersidsessions)).
 - **Someone's friends** (`/user/:id/friends`): search, then one list: me first, then my friends ("your friend"), then the others with their mutual friends, each by name. A row opens that profile ([social.md § GET /users/{id}/friends](../backend/api/social.md#get-usersidfriends)).
 - **Friend button:** Add friend → Requested (tap again to cancel the request); Accept request when the other person sent one; Friends, which opens an "Unfriend Raka?" dialog. Unfriending, declining and cancelling aren't announced to the other person.
 - **Friends page** (from the friend count on Profile): search, then the same list as [Social → Friends](#social), People search included, with + for Add friends. Back returns to Profile.
@@ -234,10 +234,10 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
 | Home area | A kecamatan (e.g. Pondok Aren, South Tangerang). When location is off, its centre is the origin for distance and for popular sessions nearby. Picked on a map (`/settings/home-area`): the user moves the map under the pin, searches a place or uses the current location, and the kecamatan of the nearest area (`GET /areas/nearby`) is saved. The point itself isn't saved. |
 | Push notifications | One row that says how many are on ("All on", "4 of 5 on", "Off") and opens their own page with a toggle each: Session updates, Reminders, Messages, Invitations & friend requests, Recommendations ([me.md § Notification settings](../backend/api/me.md#notification-settings)) |
 | Display | Text size, Theme, Accent colour (Violet, Blue, Teal, Orange, Pink). Stored on the device, not in the profile, so each phone keeps its own. Defaults: Default size, Dark, Violet. Onboarding's Display step sets them too. Each accent preset has a deep tone (the light-mode accent) and a light tone (the dark-mode accent and the black media viewer); avatars, the map pin and the ongoing photo tint keep the fixed violet. |
-| Privacy & safety | Who can message me; Who can see my friends (Everyone, Friends by default, Only me: who may open my friends list; everyone still sees the count and our mutual friends); Who can see my last seen (Everyone by default, Friends, Nobody; choosing Nobody also hides other people's last seen from you); Blocked users (Unblock) |
+| Privacy & safety | Who can message me; Who can see my friends (Everyone, Friends by default, Only me: who may open my friends list; everyone still sees the count and our mutual friends); Who can see my last seen (Everyone by default, Friends, Nobody; choosing Nobody also hides other people's last seen from you); Blocked people (Unblock) |
 | About | Help & feedback, Terms & privacy policy |
 | | Log out |
-| Danger Zone | The last box opens the Delete account dialog. It warns that deletion removes your profile and friends for good. See [me.md § DELETE /me](../backend/api/me.md#delete-me). |
+| Danger zone | The last box opens the Delete account dialog. It warns that deletion removes your profile and friends for good. See [me.md § DELETE /me](../backend/api/me.md#delete-me). |
 
 ## Sign-in and onboarding
 
@@ -252,11 +252,11 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
   1. **Name and username** ("What should we call you?"): Name, filled in from the Google profile on a Google sign-up, and Username, made from the name (its letters and digits in lowercase) until the user edits it. No Skip. Continue checks both rules, then creates the profile with `POST /me`. A taken username comes back with a free one filled in and the line "@name is taken so here is a free one." ([me.md § POST /me](../backend/api/me.md#post-me)). There is no Back to this step once the profile exists.
   2. **Choose interests** ("What are you into?"), with Skip. Continue saves them with `PATCH /me` when they changed.
   3. **Location** ("Where are you?"), without Skip: Allow location access asks for the location permission and reads the position. Granted, it goes on. Denied, or with location off, the kecamatan search appears ([`GET /areas/districts`](../backend/api/reference-data.md#get-areasdistricts)); Pick my area instead opens it without asking. The picked one shows with Change, and Continue saves it as the Home area (`PATCH /me`).
-  4. **Notifications** ("Stay in the loop"): Turn on notifications asks for the notification permission. Granted, it goes on. Denied, it shows "You won't hear when a session changes." and Continue. Skip doesn't ask. The step is left out when Android already allows notifications (below Android 13, where install grants them). The per-type toggles stay in Settings.
-  5. **Display** ("Make it comfortable"): Theme (Dark, Light, Same as device), Text size (Small to Extra large) and Accent colour (one swatch per preset), applied as they're tapped. Get started (or Skip) goes to Home.
+  4. **Notifications** ("Session updates and messages"): Turn on notifications asks for the notification permission. Granted, it goes on. Denied, it shows "You won't hear when a session changes" and Continue. Skip doesn't ask. The step is left out when Android already allows notifications (below Android 13, where install grants them). The per-type toggles stay in Settings.
+  5. **Display** ("Display settings"): Theme (Dark, Light, Same as device), Text size (Small to Extra large) and Accent colour (one swatch per preset), applied as they're tapped. Get started (or Skip) goes to Home.
 
   The Home banner's Choose interests opens step 2 alone, where Continue saves and goes back.
-- **Suspended:** any API answer of `403 ACCOUNT_SUSPENDED`, `GET /me` at launch included, replaces the app with "Your account is suspended" and "You can use Tikum again on Fri 18 Dec 2026." (`suspended_until` as a date). There is no bottom bar, Back and links lead nowhere else, and the only button is Sign out, which goes to Log in ([architecture.md § API client](architecture.md#api-client)).
+- **Suspended:** any API answer of `403 ACCOUNT_SUSPENDED`, `GET /me` at launch included, replaces the app with "Your account is suspended" and "You can use Tikum again on Fri 18 Dec 2026" (`suspended_until` as a date). There is no bottom bar, Back and links lead nowhere else, and the only button is Log out, which goes to Log in ([architecture.md § API client](architecture.md#api-client)).
 - **Invite link while logged out:** sign in or sign up first (there is no guest view), then the session page. After a sign-up, onboarding comes first. Without Tikum installed, the link opens the Play Store, and the person taps the link again after installing ([architecture.md § Invite links and deep links](architecture.md#invite-links-and-deep-links)).
 
 ## Cards and rows
@@ -296,7 +296,7 @@ The app answers a tap at once, before the API does.
 
 - **Buttons that wait for the API** show a spinner in place of their label, then a check, then the next screen. Create session fills up as the cover photo uploads and says how far it is.
 - **Buttons that change first:** Add friend (and Accept, Unfriend) on a profile, Pin, Archive and Mute on a chat, the push toggles and the choices in Settings. If the API refuses, they change back and a toast says why.
-- **Cards that ask for an answer** (Needs your action, message requests, friend requests): the tapped button works, the card says the answer ("Approved", "Declined"), then it folds away.
+- **Cards that ask for an answer** (Waiting for you, message requests, friend requests): the tapped button works, the card says the answer ("Approved", "Declined"), then it folds away.
 - **Copy link and Invite** on Invite friends turn into "Copied" and "Invited" on the button itself.
 - **Delete account** has to be held for 1.2 s while its button fills. A tap or an early release does nothing and says "Keep holding". With TalkBack it is a normal button.
 - **Menus** (`showTikumMenu`) grow out of what was tapped and are for a few short choices. Long lists and forms are sheets.
@@ -304,7 +304,7 @@ The app answers a tap at once, before the API does.
 - **Pull to refresh** uncovers a ring behind the list. Release after 110 px to refresh. The list closes when the request finishes.
 - **Sessions** waits 450 ms before printing a new ticket into the list over 450 ms. A new day heading comes in with it. This happens once.
 - **Avatars and photos** grow into the profile or viewer. Drag a photo up or down far enough to close it.
-- **After Create**, the new ticket prints out from under the header once, and the price and Manage participants slide down with it.
+- **After Create**, the new ticket prints out from under the header once, and the price and Manage who's going slide down with it.
 - **Touch areas** are at least 48 px wide and tall around small buttons and chips (`TikumTouchTarget`), without changing their size. The search field's ✕ and the − and + of a number field are 48 px wide and as tall as their field. Held, − and + keep counting.
 
 With the phone's animations off, nothing slides, grows or spreads: what remains is a fade of at most 100 ms, or nothing.

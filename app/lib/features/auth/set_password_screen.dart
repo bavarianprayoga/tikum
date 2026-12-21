@@ -78,7 +78,7 @@ class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen>
         ),
         TikumPasswordField(
           label: 'Confirm new password',
-          hint: 'Repeat the password',
+          hint: 'Enter the password again',
           controller: _confirm,
           errorText: _confirmError,
           textInputAction: TextInputAction.done,

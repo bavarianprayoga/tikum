@@ -87,7 +87,7 @@ void main() {
     ]) {
       await _tapChip(tester, chip);
       expect(_inSheet(find.text(title)), findsOneWidget, reason: chip);
-      expect(_inSheet(find.text('Filter')), findsNothing, reason: chip);
+      expect(_inSheet(find.text('Filters')), findsNothing, reason: chip);
       await tester.tapAt(const Offset(10, 10)); // the scrim closes it
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing, reason: chip);
@@ -222,13 +222,13 @@ void main() {
     expect(query().districtCode, isNotNull);
   });
 
-  testWidgets('Open slots turns on and off without a sheet', (tester) async {
+  testWidgets('Open spots turns on and off without a sheet', (tester) async {
     final query = await _pumpBar(tester, const SessionQuery());
-    await _tapChip(tester, 'Open slots');
+    await _tapChip(tester, 'Open spots');
     expect(find.byType(BottomSheet), findsNothing);
     expect(query().hasSlots, isTrue);
 
-    await _tapChip(tester, 'Open slots');
+    await _tapChip(tester, 'Open spots');
     expect(query().hasSlots, isFalse);
   });
 
@@ -240,9 +240,16 @@ void main() {
       tester,
       const SessionQuery(maxDistanceKm: 8, hasSlots: true, feeMax: 0),
     );
-    await _tapChip(tester, 'Filters · 2');
+    expect(
+      find.descendant(
+        of: find.widgetWithText(TikumChip, 'Filters'),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    await _tapChip(tester, 'Filters');
 
-    expect(_inSheet(find.text('Filter')), findsOneWidget);
+    expect(_inSheet(find.text('Filters')), findsOneWidget);
     expect(_inSheet(find.text('Reset')), findsOneWidget);
   });
 
@@ -254,10 +261,10 @@ void main() {
       const SessionQuery(timeFrom: '09:00', timeTo: '14:00', hasSlots: true),
     );
     await _tapChip(tester, '09:00–14:00');
-    await tester.tap(_inMenu(find.textContaining('Custom')));
+    await tester.tap(_inMenu(find.text('09:00–14:00')));
     await tester.pumpAndSettle();
     expect(_inSheet(find.text('Time')), findsOneWidget);
-    expect(_inSheet(find.text('Slots available')), findsNothing);
+    expect(_inSheet(find.text('Spots available')), findsNothing);
 
     await tester.tap(_inSheet(find.text('Reset')));
     await tester.tap(_inSheet(find.text('Show sessions')));

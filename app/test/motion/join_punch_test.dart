@@ -36,7 +36,7 @@ class _Transport implements ApiTransport {
     if (refuseJoin && method == 'POST' && path.endsWith('/join')) {
       throw const TikumApiException(
         409,
-        'This session is full.',
+        'This session is full',
         code: 'SESSION_FULL',
       );
     }
@@ -131,14 +131,14 @@ List<String> _recordHaptics(WidgetTester tester) {
 TikumButton _joinButton(WidgetTester tester) => tester.widget<TikumButton>(
   find
       .ancestor(
-        of: find.textContaining('Join · ', skipOffstage: false),
+        of: find.textContaining('Join for ', skipOffstage: false),
         matching: find.byType(TikumButton, skipOffstage: false),
       )
       .first,
 );
 
 Future<void> _openJoinDialog(WidgetTester tester) async {
-  await tester.tap(find.textContaining('Join · '));
+  await tester.tap(find.textContaining('Join for '));
   await tester.pumpAndSettle();
 }
 
@@ -253,7 +253,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Leave'), findsOneWidget);
-      expect(find.textContaining('Join · ', skipOffstage: false), findsNothing);
+      expect(
+        find.textContaining('Join for ', skipOffstage: false),
+        findsNothing,
+      );
       expect(find.textContaining('You joined'), findsOneWidget);
     });
 
@@ -270,7 +273,7 @@ void main() {
       expect(leave, findsOneWidget);
       // The Join label is still fading out of the same button (Chat).
       expect(
-        find.textContaining('Join · ', skipOffstage: false),
+        find.textContaining('Join for ', skipOffstage: false),
         findsOneWidget,
       );
 
@@ -282,7 +285,10 @@ void main() {
             tester.getSize(find.widgetWithText(TikumButton, 'Leave')).width,
         closeTo(1.6, .01),
       );
-      expect(find.textContaining('Join · ', skipOffstage: false), findsNothing);
+      expect(
+        find.textContaining('Join for ', skipOffstage: false),
+        findsNothing,
+      );
     });
 
     testWidgets('haptic fires once on success', (tester) async {
@@ -317,7 +323,7 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      expect(find.text('This session is full.'), findsOneWidget);
+      expect(find.text('This session is full'), findsOneWidget);
       expect(find.textContaining('You joined'), findsNothing);
       expect(haptics, isEmpty);
       expect(_joinButton(tester).busy, isFalse);
@@ -333,7 +339,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Leave'), findsOneWidget);
-      expect(find.textContaining('Join · ', skipOffstage: false), findsNothing);
+      expect(
+        find.textContaining('Join for ', skipOffstage: false),
+        findsNothing,
+      );
       expect(haptics, ['HapticFeedbackType.lightImpact']);
     });
   });

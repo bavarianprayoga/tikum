@@ -590,7 +590,7 @@ class TikumMapSearchBar extends StatefulWidget {
     super.key,
     required this.onBack,
     this.controller,
-    this.hint = 'Search a place',
+    this.hint = 'Search for a place',
     this.onChanged,
     this.onSubmitted,
     this.onTap,

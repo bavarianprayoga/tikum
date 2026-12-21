@@ -116,7 +116,7 @@ Future<int?> pickDeadlineHours(BuildContext context, int current) {
     context,
     builder: (sheetContext) => TikumSheet(
       title: 'Confirmation deadline',
-      subtitle: 'Never later than 1 hour before start.',
+      subtitle: 'At least 1 hour before the start',
       children: [
         for (final hours in options)
           TikumRadioRow(

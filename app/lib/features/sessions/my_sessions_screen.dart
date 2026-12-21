@@ -62,7 +62,7 @@ TikumListStatus listStatusOf(Session s) {
   return TikumListStatus.upcoming;
 }
 
-/// "Cancelled · under minimum" / "Rescheduled to Sun 16 Nov" / "Replaced by
+/// "Cancelled, too few people joined" / "Rescheduled to Sun 16 Nov" / "Replaced by
 /// a new session".
 String? listNoteOf(Session s) {
   if (s.isCancelled) {
@@ -70,7 +70,7 @@ String? listNoteOf(Session s) {
     if (reason == null) return 'Cancelled';
     // The host's own text as written; a reserved value's label with a lower
     // case first letter ("removed by Tikum").
-    return 'Cancelled · ${reason == s.cancelReason ? reason : reason[0].toLowerCase() + reason.substring(1)}';
+    return 'Cancelled, ${reason == s.cancelReason ? reason : reason[0].toLowerCase() + reason.substring(1)}';
   }
   if (s.isRescheduled) return rescheduledLabel(s);
   return null;
@@ -182,7 +182,7 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
         child: TikumEmptyState(
           icon: TikumIcons.alert,
           title: "Couldn't load your sessions",
-          body: 'Try again in a moment.',
+          body: 'Try again in a moment',
         ),
       ),
       data: (list) {
@@ -219,7 +219,7 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
               icon: TikumIcons.sessions,
               illustration: TikumIllustration.sessions,
               title: 'No upcoming sessions',
-              body: 'Sessions you join or host show up here.',
+              body: 'Sessions you join or host show up here',
             ),
           );
         }
@@ -387,7 +387,7 @@ class SessionRow extends StatelessWidget {
       title: s.name,
       isHost: s.isHost,
       category: standalone ? null : s.categoryLabel,
-      locationLine: sessionPlaceLabel(s, withCategory: !standalone),
+      locationLine: sessionPlaceLabel(s),
       distance: standalone && s.distanceKm != null
           ? distanceLabel(s.distanceKm!)
           : null,

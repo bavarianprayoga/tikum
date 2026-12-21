@@ -82,7 +82,7 @@ class MessageInfoScreen extends ConsumerWidget {
       body = const SingleChildScrollView(
         child: TikumEmptyState(
           icon: TikumIcons.chat,
-          title: "This message isn't in the chat any more",
+          title: "This message isn't in the chat anymore",
         ),
       );
     } else {

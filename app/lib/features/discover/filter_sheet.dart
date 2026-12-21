@@ -58,11 +58,11 @@ double? defaultDistanceFor(WidgetRef ref) =>
     : defaultDistanceKm.toDouble();
 
 /// The empty-state body for a failed search: the API's reason when the
-/// user can fix it (no location), else "Try again in a moment."
+/// user can fix it (no location), else "Try again in a moment"
 String searchErrorBody(Object error) =>
     error is TikumApiException && error.code == 'LOCATION_REQUIRED'
     ? error.message
-    : 'Try again in a moment.';
+    : 'Try again in a moment';
 
 /// The slider's right end: "Over 20 km" = no distance limit.
 const int _anyDistanceKm = 20;
@@ -415,7 +415,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                     if (_query.hasSlots)
                       TikumMetaRow(
                         TikumIcons.users,
-                        Text('Open slots', style: style),
+                        Text('Open spots', style: style),
                       ),
                   ],
                 ),
@@ -489,8 +489,8 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
               to != null
                   ? 'Between ${from ?? '00:00'} and $to'
                   : from != null
-                  ? 'From $from on'
-                  : 'Any hour of the day',
+                  ? 'From $from'
+                  : 'Any time',
               style: TikumText.body13.copyWith(color: context.colors.inkMuted),
             ),
           ],
@@ -533,9 +533,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       spacing: TikumSpace.sm,
       children: [
         Text(
-          km == null
-              ? 'Distance from you: any distance'
-              : 'Distance from you: within $km km',
+          km == null ? 'Any distance' : 'Within $km km of you',
           style: TikumText.body14SemiBold,
         ),
         TikumDistanceSlider(
@@ -664,18 +662,18 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
 
   Widget _slotsSection() {
     return _section(
-      'Slots available',
+      'Spots available',
       Row(
         children: [
           const Expanded(
             child: Text(
-              'Only sessions with open slots',
+              'Only sessions with open spots',
               style: TikumText.body14Medium,
             ),
           ),
           TikumToggle(
             value: _query.hasSlots,
-            semanticLabel: 'Only sessions with open slots',
+            semanticLabel: 'Only sessions with open spots',
             onChanged: (value) => _update(_query.copyWith(hasSlots: value)),
           ),
         ],
@@ -714,7 +712,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   Semantics(
                     header: true,
                     child: Text(
-                      widget.only?.title ?? 'Filter',
+                      widget.only?.title ?? 'Filters',
                       style: TikumText.title20,
                     ),
                   ),
