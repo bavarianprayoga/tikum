@@ -50,6 +50,18 @@ export function isFriend(userRef: string, viewerId: string) {
   )`;
 }
 
+/**
+ * The ids of the viewer's accepted friends, read through the
+ * `(requester_id, status)` and `(addressee_id, status)` indexes. `x in (…)`
+ * is `isFriend(x)` in a `where` without hashing every friendship.
+ */
+export function friendIdsOf(viewerId: string) {
+  return sql<string>`select case when f.requester_id = ${viewerId}::uuid then f.addressee_id else f.requester_id end
+    from friendships f
+    where f.status = 'accepted'
+      and (f.requester_id = ${viewerId}::uuid or f.addressee_id = ${viewerId}::uuid)`;
+}
+
 /** `true` when the profile `userRef` names and the viewer blocked each other in either direction (social.md § Blocks apply everywhere). */
 export function blockedEitherWay(userRef: string, viewerId: string) {
   const user = sql.ref(userRef);
@@ -154,7 +166,7 @@ export function discoverable(eb: SessionExpressions, userId: string) {
     ),
     eb.or([
       eb('s.privacy', '<>', 'friend_only'),
-      isFriend('s.host_id', userId),
+      sql<boolean>`s.host_id in (${friendIdsOf(userId)})`,
     ]),
   ]);
 }
