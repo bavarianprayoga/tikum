@@ -1,0 +1,1262 @@
+{
+ "generated_from_t0": "2026-12-20T17:00:00.000Z",
+ "cases": [
+  {
+   "endpoint": "me",
+   "name": "me: hub",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/me"
+  },
+  {
+   "endpoint": "me",
+   "name": "me: normal user",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/me"
+  },
+  {
+   "endpoint": "me",
+   "name": "me: no home district, no interests",
+   "user": "002c9f08-477c-440a-9363-36f8395fe09e",
+   "path": "/v1/me"
+  },
+  {
+   "endpoint": "me",
+   "name": "me: host",
+   "user": "00beb02a-fba6-4f14-8c51-b98119c12279",
+   "path": "/v1/me"
+  },
+  {
+   "endpoint": "me",
+   "name": "me: suspended (403)",
+   "user": "37693ff2-bcbc-4715-ab3e-941136c878d9",
+   "path": "/v1/me"
+  },
+  {
+   "endpoint": "me",
+   "name": "me: deleted account (401)",
+   "user": "01fa2a1e-6d2d-4c48-9ce8-fa996bfc7ca6",
+   "path": "/v1/me"
+  },
+  {
+   "endpoint": "me",
+   "name": "me: no token",
+   "user": null,
+   "path": "/v1/me"
+  },
+  {
+   "endpoint": "me",
+   "name": "me: unknown query parameter",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/me?x=1"
+  },
+  {
+   "endpoint": "notification_settings",
+   "name": "notification_settings: hub",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/me/notification-settings"
+  },
+  {
+   "endpoint": "notification_settings",
+   "name": "notification_settings: normal user",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/me/notification-settings"
+  },
+  {
+   "endpoint": "notification_settings",
+   "name": "notification_settings: toggled settings",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/me/notification-settings"
+  },
+  {
+   "endpoint": "notification_settings",
+   "name": "notification_settings: no token",
+   "user": null,
+   "path": "/v1/me/notification-settings"
+  },
+  {
+   "endpoint": "categories",
+   "name": "categories: list",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/categories"
+  },
+  {
+   "endpoint": "categories",
+   "name": "categories: suspended (403)",
+   "user": "37693ff2-bcbc-4715-ab3e-941136c878d9",
+   "path": "/v1/categories"
+  },
+  {
+   "endpoint": "categories",
+   "name": "categories: no token",
+   "user": null,
+   "path": "/v1/categories"
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: hub, active",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/chats"
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: hub, active page 2",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/chats?cursor={cursor}",
+   "cursor": [
+    "active",
+    null,
+    "T0-1d16:53:49.058249",
+    "19421f52-4275-4f20-8335-11f04e159939"
+   ]
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: hub, active page 4",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/chats?cursor={cursor}",
+   "cursor": [
+    "active",
+    null,
+    "T0-8d19:14:38.442670",
+    "30ebf5ab-d815-4b89-94c7-a928cc09c6ad"
+   ]
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: hub, archived",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/chats?filter=archived"
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: normal user, active",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/chats"
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: request recipient, requests",
+   "user": "a5875f8a-da21-4d43-b867-f9d9261a14d4",
+   "path": "/v1/chats?filter=requests"
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: request sender, active",
+   "user": "3f11f828-625d-47ad-92f2-acc7b2011085",
+   "path": "/v1/chats"
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: limit 5",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/chats?limit=5"
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: limit 0 (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/chats?limit=0"
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: unknown filter (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/chats?filter=bogus"
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: malformed cursor (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/chats?cursor=not-a-cursor"
+  },
+  {
+   "endpoint": "chats_list",
+   "name": "chats_list: no token",
+   "user": null,
+   "path": "/v1/chats"
+  },
+  {
+   "endpoint": "chat_get",
+   "name": "chat_get: direct, member",
+   "user": "73fe3c55-1e25-49ae-a3b1-7714083104db",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb"
+  },
+  {
+   "endpoint": "chat_get",
+   "name": "chat_get: direct, other member",
+   "user": "8d87ec42-9b47-46f4-b50d-e8ca6434fa6b",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb"
+  },
+  {
+   "endpoint": "chat_get",
+   "name": "chat_get: direct, non-member (404)",
+   "user": "0002ad4d-bb28-4d7c-a207-3d1bbff2561c",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb"
+  },
+  {
+   "endpoint": "chat_get",
+   "name": "chat_get: group with a pinned message",
+   "user": "1107c858-1a89-4870-8fd1-29883d757352",
+   "path": "/v1/chats/035078b3-531e-4bfc-bfa8-ee5d57c5d684"
+  },
+  {
+   "endpoint": "chat_get",
+   "name": "chat_get: session chat",
+   "user": "8d5699f0-8950-4d2c-ba9f-4bcd486c1fda",
+   "path": "/v1/chats/10244ba6-4bbe-4b6e-881f-cf95324f7f18"
+  },
+  {
+   "endpoint": "chat_get",
+   "name": "chat_get: archived session chat",
+   "user": "270873ca-21a7-47e6-9651-2624bcb736d6",
+   "path": "/v1/chats/002b6016-5aa4-44c9-8771-c8208de7afc6"
+  },
+  {
+   "endpoint": "chat_get",
+   "name": "chat_get: pending request, recipient",
+   "user": "a5875f8a-da21-4d43-b867-f9d9261a14d4",
+   "path": "/v1/chats/0004b717-0999-41ec-99fc-c0f8a5d2e525"
+  },
+  {
+   "endpoint": "chat_get",
+   "name": "chat_get: pending request, sender",
+   "user": "3f11f828-625d-47ad-92f2-acc7b2011085",
+   "path": "/v1/chats/0004b717-0999-41ec-99fc-c0f8a5d2e525"
+  },
+  {
+   "endpoint": "chat_get",
+   "name": "chat_get: unknown id (404)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/chats/7f9c2ba4-e88f-4d1b-9a3c-000000000000"
+  },
+  {
+   "endpoint": "chat_get",
+   "name": "chat_get: malformed id (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/chats/not-a-uuid"
+  },
+  {
+   "endpoint": "chat_get",
+   "name": "chat_get: no token",
+   "user": null,
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: direct, latest",
+   "user": "73fe3c55-1e25-49ae-a3b1-7714083104db",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: direct, latest, other member",
+   "user": "8d87ec42-9b47-46f4-b50d-e8ca6434fa6b",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: direct, before depth 30",
+   "user": "73fe3c55-1e25-49ae-a3b1-7714083104db",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages?before=ac993d12-97b0-47f3-9c0e-3ae6b3281b71"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: direct, after",
+   "user": "73fe3c55-1e25-49ae-a3b1-7714083104db",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages?after=e0427c47-c9b6-4bb0-a3b9-7352240824a1"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: direct, around",
+   "user": "73fe3c55-1e25-49ae-a3b1-7714083104db",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages?around=d9a9f195-2ba4-41d6-b4b1-4f9bb2a0ef07&limit=10"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: direct, search",
+   "user": "73fe3c55-1e25-49ae-a3b1-7714083104db",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages?q=ya"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: deep group, latest 100",
+   "user": "0470450e-f702-412c-ac48-64e2131e2d54",
+   "path": "/v1/chats/010d87e6-ad61-4dff-b991-dba257e8f040/messages?limit=100"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: deep group, before depth 1500",
+   "user": "0470450e-f702-412c-ac48-64e2131e2d54",
+   "path": "/v1/chats/010d87e6-ad61-4dff-b991-dba257e8f040/messages?before=35cd40b5-4a27-4c8c-bc62-3cb9d0e24da8"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: deep group, before depth 5000",
+   "user": "0470450e-f702-412c-ac48-64e2131e2d54",
+   "path": "/v1/chats/010d87e6-ad61-4dff-b991-dba257e8f040/messages?before=bedfefdb-2477-4b09-b1c4-68932383f881&limit=50"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: deep group, search",
+   "user": "0470450e-f702-412c-ac48-64e2131e2d54",
+   "path": "/v1/chats/010d87e6-ad61-4dff-b991-dba257e8f040/messages?q=lapangan&limit=50"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: pinned room, latest",
+   "user": "1107c858-1a89-4870-8fd1-29883d757352",
+   "path": "/v1/chats/035078b3-531e-4bfc-bfa8-ee5d57c5d684/messages"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: with a message hidden for the caller",
+   "user": "b5e43c4d-98ba-4a36-9cfd-384b1737b256",
+   "path": "/v1/chats/a83bc353-ab04-4b1f-bfd5-d1129ba0cf16/messages?limit=100"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: pending request, recipient",
+   "user": "a5875f8a-da21-4d43-b867-f9d9261a14d4",
+   "path": "/v1/chats/0004b717-0999-41ec-99fc-c0f8a5d2e525/messages"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: non-member (404)",
+   "user": "0002ad4d-bb28-4d7c-a207-3d1bbff2561c",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: cursor from another room (400)",
+   "user": "73fe3c55-1e25-49ae-a3b1-7714083104db",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages?before=d60992c7-63a7-43dd-9079-4d0d20c2c8d5"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: before and after (400)",
+   "user": "73fe3c55-1e25-49ae-a3b1-7714083104db",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages?before=a9686d62-67b0-4652-a028-44b995f1b6fd&after=4d100db3-dd81-4fb7-a831-5369006502f2"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: limit 101 (400)",
+   "user": "73fe3c55-1e25-49ae-a3b1-7714083104db",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages?limit=101"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: malformed before (400)",
+   "user": "73fe3c55-1e25-49ae-a3b1-7714083104db",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages?before=nope"
+  },
+  {
+   "endpoint": "chat_messages",
+   "name": "chat_messages: no token",
+   "user": null,
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/messages"
+  },
+  {
+   "endpoint": "chat_media",
+   "name": "chat_media: room with media",
+   "user": "7c9602bb-3a1c-4e11-80d6-df280fd6b5c7",
+   "path": "/v1/chats/000dad8e-75c0-4e57-bbfd-823b1d5213a3/media"
+  },
+  {
+   "endpoint": "chat_media",
+   "name": "chat_media: room with media, page 2",
+   "user": "7c9602bb-3a1c-4e11-80d6-df280fd6b5c7",
+   "path": "/v1/chats/000dad8e-75c0-4e57-bbfd-823b1d5213a3/media?cursor={cursor}",
+   "cursor": [
+    "T0-11d19:24:19.148405",
+    "c428ad8c-73d5-43d3-99cb-68bc0a7d653d",
+    1
+   ]
+  },
+  {
+   "endpoint": "chat_media",
+   "name": "chat_media: direct room",
+   "user": "73fe3c55-1e25-49ae-a3b1-7714083104db",
+   "path": "/v1/chats/0047624e-46e6-439a-89ec-174f723b91bb/media"
+  },
+  {
+   "endpoint": "chat_media",
+   "name": "chat_media: non-member (404)",
+   "user": "0002ad4d-bb28-4d7c-a207-3d1bbff2561c",
+   "path": "/v1/chats/000dad8e-75c0-4e57-bbfd-823b1d5213a3/media"
+  },
+  {
+   "endpoint": "chat_media",
+   "name": "chat_media: limit 61 (400)",
+   "user": "7c9602bb-3a1c-4e11-80d6-df280fd6b5c7",
+   "path": "/v1/chats/000dad8e-75c0-4e57-bbfd-823b1d5213a3/media?limit=61"
+  },
+  {
+   "endpoint": "chat_media",
+   "name": "chat_media: no token",
+   "user": null,
+   "path": "/v1/chats/000dad8e-75c0-4e57-bbfd-823b1d5213a3/media"
+  },
+  {
+   "endpoint": "me_sessions",
+   "name": "me_sessions: host, upcoming",
+   "user": "00beb02a-fba6-4f14-8c51-b98119c12279",
+   "path": "/v1/me/sessions"
+  },
+  {
+   "endpoint": "me_sessions",
+   "name": "me_sessions: busiest participant, upcoming",
+   "user": "2af63906-7c62-4a0d-92fb-50dbdc59a269",
+   "path": "/v1/me/sessions"
+  },
+  {
+   "endpoint": "me_sessions",
+   "name": "me_sessions: busiest participant, past",
+   "user": "2af63906-7c62-4a0d-92fb-50dbdc59a269",
+   "path": "/v1/me/sessions?scope=past"
+  },
+  {
+   "endpoint": "me_sessions",
+   "name": "me_sessions: busiest participant, past page 2 at limit 4",
+   "user": "2af63906-7c62-4a0d-92fb-50dbdc59a269",
+   "path": "/v1/me/sessions?scope=past&limit=4&cursor={cursor}",
+   "cursor": [
+    "T0-10d16:00:00.000000",
+    "bc8eaf08-d429-4bdd-b3ce-8e801689f7bd"
+   ]
+  },
+  {
+   "endpoint": "me_sessions",
+   "name": "me_sessions: busiest participant, past page 3 at limit 4",
+   "user": "2af63906-7c62-4a0d-92fb-50dbdc59a269",
+   "path": "/v1/me/sessions?scope=past&limit=4&cursor={cursor}",
+   "cursor": [
+    "T0-49d06:15:00.000000",
+    "9b7f3c4a-6ec5-4467-a07a-d4087a323b70"
+   ]
+  },
+  {
+   "endpoint": "me_sessions",
+   "name": "me_sessions: host, drafts",
+   "user": "165fccf5-556a-45d4-9de9-9f105fbecd1f",
+   "path": "/v1/me/sessions?scope=drafts"
+  },
+  {
+   "endpoint": "me_sessions",
+   "name": "me_sessions: normal user, upcoming with location",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/me/sessions?lat=-6.2615&lng=106.8106"
+  },
+  {
+   "endpoint": "me_sessions",
+   "name": "me_sessions: live session host",
+   "user": "a4fd35b4-728e-4fd6-adb7-6e194f79cc56",
+   "path": "/v1/me/sessions?limit=5"
+  },
+  {
+   "endpoint": "me_sessions",
+   "name": "me_sessions: unknown scope (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/me/sessions?scope=bogus"
+  },
+  {
+   "endpoint": "me_sessions",
+   "name": "me_sessions: no token",
+   "user": null,
+   "path": "/v1/me/sessions"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: open, as host",
+   "user": "c3853b60-6aea-4883-8a9a-d12cd34e2c8c",
+   "path": "/v1/sessions/006c7f43-0aab-4fa4-a5ef-afb15ff87c0e"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: open, as joined participant",
+   "user": "20c8655d-7628-4505-947e-a18b681449f2",
+   "path": "/v1/sessions/006c7f43-0aab-4fa4-a5ef-afb15ff87c0e"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: open, as stranger",
+   "user": "0002ad4d-bb28-4d7c-a207-3d1bbff2561c",
+   "path": "/v1/sessions/006c7f43-0aab-4fa4-a5ef-afb15ff87c0e"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: open, blocked either way (404)",
+   "user": "3d7e8bf0-26d0-48b5-a86f-1ba6c293b601",
+   "path": "/v1/sessions/006c7f43-0aab-4fa4-a5ef-afb15ff87c0e"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: friend_only, as host friend",
+   "user": "00693cbf-4095-4433-9ad6-80bcabb9a90c",
+   "path": "/v1/sessions/02bf4954-b7c2-4f09-98b4-7173070d8f2e"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: friend_only, as stranger",
+   "user": "0002ad4d-bb28-4d7c-a207-3d1bbff2561c",
+   "path": "/v1/sessions/02bf4954-b7c2-4f09-98b4-7173070d8f2e"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: draft, as host",
+   "user": "e3c8d7fe-8c73-40cb-8ec1-ed8c47f02a83",
+   "path": "/v1/sessions/03d5fcbd-7810-47a9-960c-744954d96d47"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: draft with past start, as host",
+   "user": "7de07439-c685-49ed-86d5-48105b972259",
+   "path": "/v1/sessions/0769ce17-534c-4786-8b55-149ab5f7a5f9"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: draft, as someone else (404)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions/03d5fcbd-7810-47a9-960c-744954d96d47"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: cancelled under minimum",
+   "user": "cece3d05-4afa-460d-8265-a56c56b6c9df",
+   "path": "/v1/sessions/00000dcd-fc3c-4368-a75e-a57976ee2b39"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: rescheduled original",
+   "user": "25ead6bd-e17f-42f3-b0d8-ad21a96a2995",
+   "path": "/v1/sessions/0650137c-a34e-4bc5-9f54-0e7349f03496"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: replacement",
+   "user": "25ead6bd-e17f-42f3-b0d8-ad21a96a2995",
+   "path": "/v1/sessions/4390698b-6064-4400-97ca-e9347d72846f"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: happening now",
+   "user": "a4fd35b4-728e-4fd6-adb7-6e194f79cc56",
+   "path": "/v1/sessions/04319a46-d2ca-4056-8f22-5dde4fafe5c5"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: request privacy, as invitee",
+   "user": "34eaa58b-03c3-4a87-b61f-0de3a003e7bc",
+   "path": "/v1/sessions/0193b001-d511-4207-9867-93febf4f181a"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: finished, as stranger",
+   "user": "0002ad4d-bb28-4d7c-a207-3d1bbff2561c",
+   "path": "/v1/sessions/00d26228-a3ce-4626-82de-4ea37c8d3457"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: with location",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions/006c7f43-0aab-4fa4-a5ef-afb15ff87c0e?lat=-6.2&lng=106.8"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: lat without lng (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions/006c7f43-0aab-4fa4-a5ef-afb15ff87c0e?lat=-6.2"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: unknown id (404)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions/7f9c2ba4-e88f-4d1b-9a3c-000000000000"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: malformed id (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions/123"
+  },
+  {
+   "endpoint": "session_get",
+   "name": "session_get: no token",
+   "user": null,
+   "path": "/v1/sessions/006c7f43-0aab-4fa4-a5ef-afb15ff87c0e"
+  },
+  {
+   "endpoint": "participants",
+   "name": "participants: request session, as host",
+   "user": "6bc57e21-80e3-4751-8811-e50995a102ba",
+   "path": "/v1/sessions/0193b001-d511-4207-9867-93febf4f181a/participants"
+  },
+  {
+   "endpoint": "participants",
+   "name": "participants: request session, as invitee",
+   "user": "34eaa58b-03c3-4a87-b61f-0de3a003e7bc",
+   "path": "/v1/sessions/0193b001-d511-4207-9867-93febf4f181a/participants"
+  },
+  {
+   "endpoint": "participants",
+   "name": "participants: open, as joined participant",
+   "user": "20c8655d-7628-4505-947e-a18b681449f2",
+   "path": "/v1/sessions/006c7f43-0aab-4fa4-a5ef-afb15ff87c0e/participants"
+  },
+  {
+   "endpoint": "participants",
+   "name": "participants: open, as stranger",
+   "user": "0002ad4d-bb28-4d7c-a207-3d1bbff2561c",
+   "path": "/v1/sessions/006c7f43-0aab-4fa4-a5ef-afb15ff87c0e/participants"
+  },
+  {
+   "endpoint": "participants",
+   "name": "participants: open, blocked (404)",
+   "user": "3d7e8bf0-26d0-48b5-a86f-1ba6c293b601",
+   "path": "/v1/sessions/006c7f43-0aab-4fa4-a5ef-afb15ff87c0e/participants"
+  },
+  {
+   "endpoint": "participants",
+   "name": "participants: draft, as host",
+   "user": "e3c8d7fe-8c73-40cb-8ec1-ed8c47f02a83",
+   "path": "/v1/sessions/03d5fcbd-7810-47a9-960c-744954d96d47/participants"
+  },
+  {
+   "endpoint": "participants",
+   "name": "participants: finished",
+   "user": "61ba5f05-1ca7-4683-9171-e716a1adda9d",
+   "path": "/v1/sessions/00d26228-a3ce-4626-82de-4ea37c8d3457/participants"
+  },
+  {
+   "endpoint": "participants",
+   "name": "participants: unknown id (404)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions/7f9c2ba4-e88f-4d1b-9a3c-000000000000/participants"
+  },
+  {
+   "endpoint": "participants",
+   "name": "participants: no token",
+   "user": null,
+   "path": "/v1/sessions/006c7f43-0aab-4fa4-a5ef-afb15ff87c0e/participants"
+  },
+  {
+   "endpoint": "home",
+   "name": "home: hub",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/home"
+  },
+  {
+   "endpoint": "home",
+   "name": "home: normal user",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/home"
+  },
+  {
+   "endpoint": "home",
+   "name": "home: normal user at a location",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/home?lat=-6.2615&lng=106.8106"
+  },
+  {
+   "endpoint": "home",
+   "name": "home: no home district, no interests",
+   "user": "002c9f08-477c-440a-9363-36f8395fe09e",
+   "path": "/v1/home"
+  },
+  {
+   "endpoint": "home",
+   "name": "home: no home district, at a location",
+   "user": "002c9f08-477c-440a-9363-36f8395fe09e",
+   "path": "/v1/home?lat=-6.3&lng=106.65"
+  },
+  {
+   "endpoint": "home",
+   "name": "home: live session host",
+   "user": "a4fd35b4-728e-4fd6-adb7-6e194f79cc56",
+   "path": "/v1/home"
+  },
+  {
+   "endpoint": "home",
+   "name": "home: lat without lng (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/home?lat=-6.2"
+  },
+  {
+   "endpoint": "home",
+   "name": "home: no token",
+   "user": null,
+   "path": "/v1/home"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: no filters",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: keyword",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?q=badminton"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: keyword on area",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?q=kebayoran"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: categories",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?category_id=1&category_id=4"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: date",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?date={date:3}"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: date and time window",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?date={date:5}&time_from=08:00&time_to=14:00"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: distance from home",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?max_distance_km=5"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: distance sort at a location",
+   "user": "002c9f08-477c-440a-9363-36f8395fe09e",
+   "path": "/v1/sessions?sort=distance&lat=-6.2&lng=106.8&limit=50"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: district",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?district_code=31.74.01&district_code=31.74.08"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: fee range, has slots",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?fee_min=10000&fee_max=60000&has_slots=true"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: everything",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/sessions?q=a&category_id=1&max_distance_km=25&has_slots=true&sort=distance&time_from=06:00&time_to=23:00"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: offset 200",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?offset=200"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: offset past the end",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?offset=5000"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: distance without an origin (400)",
+   "user": "002c9f08-477c-440a-9363-36f8395fe09e",
+   "path": "/v1/sessions?max_distance_km=5"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: fee_min over fee_max (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?fee_min=5&fee_max=1"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: time_from after time_to (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?time_from=18:00&time_to=09:00"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: unknown parameter (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/sessions?colour=red"
+  },
+  {
+   "endpoint": "sessions_search",
+   "name": "sessions_search: no token",
+   "user": null,
+   "path": "/v1/sessions"
+  },
+  {
+   "endpoint": "friends_list",
+   "name": "friends_list: hub, accepted",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/friends"
+  },
+  {
+   "endpoint": "friends_list",
+   "name": "friends_list: hub, accepted page 2",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/friends?cursor={cursor}",
+   "cursor": [
+    "accepted",
+    "Agus Pratama",
+    "78e959c4-f7ae-4bb1-a1dc-f6ee78cc4205"
+   ]
+  },
+  {
+   "endpoint": "friends_list",
+   "name": "friends_list: hub, accepted page 10",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/friends?cursor={cursor}",
+   "cursor": [
+    "accepted",
+    "Cahya Wongso",
+    "d09bb3d2-43ce-48e4-b064-b33f023b19c6"
+   ]
+  },
+  {
+   "endpoint": "friends_list",
+   "name": "friends_list: normal user, incoming",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/friends?status=incoming"
+  },
+  {
+   "endpoint": "friends_list",
+   "name": "friends_list: normal user, outgoing",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/friends?status=outgoing"
+  },
+  {
+   "endpoint": "friends_list",
+   "name": "friends_list: hub, filtered",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/friends?q=bi"
+  },
+  {
+   "endpoint": "friends_list",
+   "name": "friends_list: unknown status (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/friends?status=bogus"
+  },
+  {
+   "endpoint": "friends_list",
+   "name": "friends_list: no token",
+   "user": null,
+   "path": "/v1/friends"
+  },
+  {
+   "endpoint": "notifications",
+   "name": "notifications: heaviest user, sessions tab",
+   "user": "2c2af2f6-9fcb-47b1-9a98-17324e0557cc",
+   "path": "/v1/notifications"
+  },
+  {
+   "endpoint": "notifications",
+   "name": "notifications: heaviest user, sessions, needs action",
+   "user": "2c2af2f6-9fcb-47b1-9a98-17324e0557cc",
+   "path": "/v1/notifications?needs_action=true"
+  },
+  {
+   "endpoint": "notifications",
+   "name": "notifications: heaviest user, sessions, the rest",
+   "user": "2c2af2f6-9fcb-47b1-9a98-17324e0557cc",
+   "path": "/v1/notifications?needs_action=false"
+  },
+  {
+   "endpoint": "notifications",
+   "name": "notifications: heaviest user, friends tab",
+   "user": "2c2af2f6-9fcb-47b1-9a98-17324e0557cc",
+   "path": "/v1/notifications?tab=friends"
+  },
+  {
+   "endpoint": "notifications",
+   "name": "notifications: heaviest user, friends, needs action",
+   "user": "2c2af2f6-9fcb-47b1-9a98-17324e0557cc",
+   "path": "/v1/notifications?tab=friends&needs_action=true"
+  },
+  {
+   "endpoint": "notifications",
+   "name": "notifications: heaviest user, system tab",
+   "user": "2c2af2f6-9fcb-47b1-9a98-17324e0557cc",
+   "path": "/v1/notifications?tab=system"
+  },
+  {
+   "endpoint": "notifications",
+   "name": "notifications: heaviest user, page 3",
+   "user": "2c2af2f6-9fcb-47b1-9a98-17324e0557cc",
+   "path": "/v1/notifications?cursor={cursor}",
+   "cursor": [
+    "T0-27d04:21:00.000000",
+    "d79bd704-e135-42d5-b409-13e99b8e48e9"
+   ]
+  },
+  {
+   "endpoint": "notifications",
+   "name": "notifications: normal user",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/notifications"
+  },
+  {
+   "endpoint": "notifications",
+   "name": "notifications: host, sessions needs action",
+   "user": "6bc57e21-80e3-4751-8811-e50995a102ba",
+   "path": "/v1/notifications?needs_action=true"
+  },
+  {
+   "endpoint": "notifications",
+   "name": "notifications: needs_action=maybe (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/notifications?needs_action=maybe"
+  },
+  {
+   "endpoint": "notifications",
+   "name": "notifications: no token",
+   "user": null,
+   "path": "/v1/notifications"
+  },
+  {
+   "endpoint": "user_get",
+   "name": "user_get: friend",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/026d444c-23b5-44b2-99e1-40c3526539da"
+  },
+  {
+   "endpoint": "user_get",
+   "name": "user_get: stranger",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1"
+  },
+  {
+   "endpoint": "user_get",
+   "name": "user_get: self",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/000edc7e-7c2c-4fa7-a2b5-51d2c0a78569"
+  },
+  {
+   "endpoint": "user_get",
+   "name": "user_get: host with a record",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/00beb02a-fba6-4f14-8c51-b98119c12279"
+  },
+  {
+   "endpoint": "user_get",
+   "name": "user_get: blocked by them (404)",
+   "user": "e9f86d51-6b67-41fb-8870-fdae7c4a49c8",
+   "path": "/v1/users/000edc7e-7c2c-4fa7-a2b5-51d2c0a78569"
+  },
+  {
+   "endpoint": "user_get",
+   "name": "user_get: blocked by the caller",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/e9f86d51-6b67-41fb-8870-fdae7c4a49c8"
+  },
+  {
+   "endpoint": "user_get",
+   "name": "user_get: deleted account (404)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/01fa2a1e-6d2d-4c48-9ce8-fa996bfc7ca6"
+  },
+  {
+   "endpoint": "user_get",
+   "name": "user_get: unknown id (404)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/7f9c2ba4-e88f-4d1b-9a3c-000000000000"
+  },
+  {
+   "endpoint": "user_get",
+   "name": "user_get: malformed id (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/abc"
+  },
+  {
+   "endpoint": "user_get",
+   "name": "user_get: no token",
+   "user": null,
+   "path": "/v1/users/6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1"
+  },
+  {
+   "endpoint": "user_friends",
+   "name": "user_friends: owner",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/users/6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1/friends"
+  },
+  {
+   "endpoint": "user_friends",
+   "name": "user_friends: owner, page 2",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/users/6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1/friends?cursor={cursor}",
+   "cursor": [
+    1,
+    "Agus Pratama",
+    "1ad0e810-fcf8-4047-b49b-5e5021bd642f"
+   ]
+  },
+  {
+   "endpoint": "user_friends",
+   "name": "user_friends: friends-only list, as a friend",
+   "user": "026d444c-23b5-44b2-99e1-40c3526539da",
+   "path": "/v1/users/000edc7e-7c2c-4fa7-a2b5-51d2c0a78569/friends"
+  },
+  {
+   "endpoint": "user_friends",
+   "name": "user_friends: friends-only list, as a stranger (403)",
+   "user": "0002ad4d-bb28-4d7c-a207-3d1bbff2561c",
+   "path": "/v1/users/000edc7e-7c2c-4fa7-a2b5-51d2c0a78569/friends"
+  },
+  {
+   "endpoint": "user_friends",
+   "name": "user_friends: public list, as a stranger",
+   "user": "000cb14f-9489-48c8-991d-40ebc2cdb6cc",
+   "path": "/v1/users/0002ad4d-bb28-4d7c-a207-3d1bbff2561c/friends"
+  },
+  {
+   "endpoint": "user_friends",
+   "name": "user_friends: hidden list, as a friend (403)",
+   "user": "0112da4a-e811-4d45-b47c-c9aa9fdded7a",
+   "path": "/v1/users/000fb999-c1a3-4822-8010-d22a8b480087/friends"
+  },
+  {
+   "endpoint": "user_friends",
+   "name": "user_friends: filtered",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/users/6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1/friends?q=sa"
+  },
+  {
+   "endpoint": "user_friends",
+   "name": "user_friends: blocked by them (404)",
+   "user": "e9f86d51-6b67-41fb-8870-fdae7c4a49c8",
+   "path": "/v1/users/000edc7e-7c2c-4fa7-a2b5-51d2c0a78569/friends"
+  },
+  {
+   "endpoint": "user_friends",
+   "name": "user_friends: no token",
+   "user": null,
+   "path": "/v1/users/6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1/friends"
+  },
+  {
+   "endpoint": "user_sessions",
+   "name": "user_sessions: host, hosted",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/00beb02a-fba6-4f14-8c51-b98119c12279/sessions?role=hosted"
+  },
+  {
+   "endpoint": "user_sessions",
+   "name": "user_sessions: host, hosted page 2 at limit 4",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/00beb02a-fba6-4f14-8c51-b98119c12279/sessions?role=hosted&limit=4&cursor={cursor}",
+   "cursor": [
+    "T0-49d17:30:00.000000",
+    "d212a852-6b82-48a5-b510-48ed2b0f595f"
+   ]
+  },
+  {
+   "endpoint": "user_sessions",
+   "name": "user_sessions: host, attended",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/00beb02a-fba6-4f14-8c51-b98119c12279/sessions?role=attended"
+  },
+  {
+   "endpoint": "user_sessions",
+   "name": "user_sessions: self, attended",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/users/6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1/sessions?role=attended"
+  },
+  {
+   "endpoint": "user_sessions",
+   "name": "user_sessions: blocked by the caller",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/e9f86d51-6b67-41fb-8870-fdae7c4a49c8/sessions?role=hosted"
+  },
+  {
+   "endpoint": "user_sessions",
+   "name": "user_sessions: without role (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/00beb02a-fba6-4f14-8c51-b98119c12279/sessions"
+  },
+  {
+   "endpoint": "user_sessions",
+   "name": "user_sessions: no token",
+   "user": null,
+   "path": "/v1/users/00beb02a-fba6-4f14-8c51-b98119c12279/sessions?role=hosted"
+  },
+  {
+   "endpoint": "blocks",
+   "name": "blocks: user with blocks",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/blocks"
+  },
+  {
+   "endpoint": "blocks",
+   "name": "blocks: limit 1",
+   "user": "00115360-0243-4dc8-b956-5cc95b6b7ad0",
+   "path": "/v1/blocks?limit=1"
+  },
+  {
+   "endpoint": "blocks",
+   "name": "blocks: limit 1, page 2",
+   "user": "00115360-0243-4dc8-b956-5cc95b6b7ad0",
+   "path": "/v1/blocks?limit=1&cursor={cursor}",
+   "cursor": [
+    "T0-72d18:00:00.000000",
+    "2649167b-e893-4a84-87b1-ebb111615fbe"
+   ]
+  },
+  {
+   "endpoint": "blocks",
+   "name": "blocks: user without blocks",
+   "user": "002c9f08-477c-440a-9363-36f8395fe09e",
+   "path": "/v1/blocks"
+  },
+  {
+   "endpoint": "blocks",
+   "name": "blocks: no token",
+   "user": null,
+   "path": "/v1/blocks"
+  },
+  {
+   "endpoint": "districts",
+   "name": "districts: all",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/areas/districts"
+  },
+  {
+   "endpoint": "districts",
+   "name": "districts: prefix",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/areas/districts?q=keb"
+  },
+  {
+   "endpoint": "districts",
+   "name": "districts: one letter",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/areas/districts?q=c"
+  },
+  {
+   "endpoint": "districts",
+   "name": "districts: wildcard matches itself",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/areas/districts?q=%25"
+  },
+  {
+   "endpoint": "districts",
+   "name": "districts: empty q (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/areas/districts?q="
+  },
+  {
+   "endpoint": "districts",
+   "name": "districts: no token",
+   "user": null,
+   "path": "/v1/areas/districts"
+  },
+  {
+   "endpoint": "areas_nearby",
+   "name": "areas_nearby: Blok M",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/areas/nearby?lat=-6.2443&lng=106.8001"
+  },
+  {
+   "endpoint": "areas_nearby",
+   "name": "areas_nearby: BSD, limit 3",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/areas/nearby?lat=-6.3018&lng=106.6527&limit=3"
+  },
+  {
+   "endpoint": "areas_nearby",
+   "name": "areas_nearby: missing lng (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/areas/nearby?lat=-6.2"
+  },
+  {
+   "endpoint": "areas_nearby",
+   "name": "areas_nearby: limit 7 (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/areas/nearby?lat=-6.2&lng=106.8&limit=7"
+  },
+  {
+   "endpoint": "areas_nearby",
+   "name": "areas_nearby: no token",
+   "user": null,
+   "path": "/v1/areas/nearby?lat=-6.2&lng=106.8"
+  },
+  {
+   "endpoint": "users_search",
+   "name": "users_search: name",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users?q=bima"
+  },
+  {
+   "endpoint": "users_search",
+   "name": "users_search: username with @",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users?q=@sa"
+  },
+  {
+   "endpoint": "users_search",
+   "name": "users_search: page 2",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users?q=sa&cursor={cursor}",
+   "cursor": [
+    0,
+    "salsa.lestari2063",
+    "1d615dd8-ddf9-444a-8749-02f606d9a21d"
+   ]
+  },
+  {
+   "endpoint": "users_search",
+   "name": "users_search: one character (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users?q=b"
+  },
+  {
+   "endpoint": "users_search",
+   "name": "users_search: missing q (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users"
+  },
+  {
+   "endpoint": "users_search",
+   "name": "users_search: no token",
+   "user": null,
+   "path": "/v1/users?q=bima"
+  },
+  {
+   "endpoint": "suggestions",
+   "name": "suggestions: hub",
+   "user": "6fcc13f4-89fe-4a6c-bbfb-85b0408f95b1",
+   "path": "/v1/users/suggestions"
+  },
+  {
+   "endpoint": "suggestions",
+   "name": "suggestions: normal user, limit 5",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/suggestions?limit=5"
+  },
+  {
+   "endpoint": "suggestions",
+   "name": "suggestions: host",
+   "user": "00beb02a-fba6-4f14-8c51-b98119c12279",
+   "path": "/v1/users/suggestions?limit=50"
+  },
+  {
+   "endpoint": "suggestions",
+   "name": "suggestions: limit 51 (400)",
+   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
+   "path": "/v1/users/suggestions?limit=51"
+  },
+  {
+   "endpoint": "suggestions",
+   "name": "suggestions: no token",
+   "user": null,
+   "path": "/v1/users/suggestions"
+  }
+ ]
+}
