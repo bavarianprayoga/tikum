@@ -60,7 +60,7 @@ async function insertSession(
   area_id: number,
   overrides: SessionOverrides = {},
 ): Promise<string> {
-  const start = new Date(overrides.start_time ?? '2026-12-20T09:00:00Z');
+  const start = new Date(overrides.start_time ?? '2036-12-20T09:00:00Z');
   const { id } = await trx
     .insertInto('sessions')
     .values({
@@ -365,7 +365,7 @@ describe('SessionQuery', () => {
         place_name: 'GOR Cilandak',
         fee_amount: 350000,
         location: point(90.02),
-        start_time: '2026-12-21T09:00:00Z',
+        start_time: '2036-12-21T09:00:00Z',
       });
       const plain = await insertSession(trx, host, area);
       const changes = [
@@ -380,7 +380,7 @@ describe('SessionQuery', () => {
       const before = (await query.find(trx, old, as(host)))!;
       expect(before.rescheduled_to).toEqual({
         id: replacement,
-        start_time: expect.stringMatching(/^2026-12-21T09:00:00/),
+        start_time: expect.stringMatching(/^2036-12-21T09:00:00/),
       });
       expect(before.rescheduled_from).toBeNull();
       expect(before.replacement_changes).toEqual(changes);
@@ -388,7 +388,7 @@ describe('SessionQuery', () => {
       const after = (await query.find(trx, replacement, as(host)))!;
       expect(after.rescheduled_from).toEqual({
         id: old,
-        start_time: expect.stringMatching(/^2026-12-20T09:00:00/),
+        start_time: expect.stringMatching(/^2036-12-20T09:00:00/),
       });
       expect(after.rescheduled_to).toBeNull();
       expect(after.replacement_changes).toEqual(changes);
