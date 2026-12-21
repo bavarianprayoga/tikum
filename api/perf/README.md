@@ -189,7 +189,7 @@ Repeat the baseline after anything that changes the host or the caps.
 
 ## CI
 
-`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 3 min), unless the pull request carries the label `perf`: then it also runs the load comparison (about 27 min more), on every push for as long as the label stays. Adding the label starts a run; any other label starts none. A dispatched run always runs both. It runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it builds the production image as deployed and uses the pinned arm64 k6 and toxiproxy.
+`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 2.5 min), unless the pull request carries the label `perf`: then it also runs the load comparison (about 27 min more), on every push for as long as the label stays. Adding the label starts a run; any other label starts none. A dispatched run always runs both. It runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it builds the production image as deployed and uses the pinned arm64 k6 and toxiproxy.
 
 ### CI mode
 
@@ -201,9 +201,9 @@ Repeat the baseline after anything that changes the host or the caps.
 | --- | ---: |
 | Checkout, `pnpm install`, user manager, `tools.sh` | 15 s |
 | `stack.sh up` | 50–75 s |
-| `api.sh up` the base (load comparison only), then the head (build and start) | 25–45 s |
+| `api.sh up` the base (load comparison only), then the head (build and start) | 26 s, 45 s with the base |
 | `contract.sh check` on the head: it must pass | 40 s |
-| **Without the `perf` label** | **about 3 min** |
+| **Without the `perf` label** | **about 2.5 min** |
 | Four passes, base and head as A B B A | 26–27.5 min |
 | Gate, summary, artifact | 5 s |
 | **With the `perf` label, or dispatched** | **28–30 min** |
