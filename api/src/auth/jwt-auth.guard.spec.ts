@@ -1,4 +1,4 @@
-import { Controller } from '@nestjs/common';
+import { Controller, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
@@ -15,6 +15,7 @@ import {
   type JWTVerifyGetKey,
 } from 'jose';
 import { Public, type AuthenticatedRequest } from './auth.decorators.js';
+import { AuthModule, supabaseKeySet } from './auth.module.js';
 import {
   JwtAuthGuard,
   KeySetUnavailable,
@@ -173,5 +174,90 @@ describe('JwtAuthGuard', () => {
 
   it('lets @Public() routes through without a token', async () => {
     await expect(run(undefined, 'open').result).resolves.toBe(true);
+  });
+});
+
+describe('AuthModule key set refresh', () => {
+  const config = new ConfigService({ SUPABASE_URL });
+  let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+  let keys: ReturnType<typeof supabaseKeySet>;
+  let module: AuthModule;
+
+  /** Starts the app's key set and refresh, and waits for the startup load. */
+  async function start() {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.stubGlobal('fetch', fetchMock);
+    keys = supabaseKeySet(config);
+    module = new AuthModule(keys);
+    module.onApplicationBootstrap();
+    // Joins the startup fetch rather than starting another (jose: `reload`).
+    await keys.reload();
+  }
+
+  beforeEach(() => {
+    fetchMock = vi.fn<typeof fetch>(async () => Response.json(keySet));
+  });
+
+  afterEach(() => {
+    module.onApplicationShutdown();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('answers from the cached key set while the 10-minute refresh is still fetching', async () => {
+    await start();
+    fetchMock.mockReturnValueOnce(new Promise<Response>(() => {}));
+
+    vi.advanceTimersByTime(600_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await expect(
+      run(`Bearer ${await sign()}`, 'guarded', keys).result,
+    ).resolves.toBe(true);
+  });
+
+  it('keeps the current keys and logs a warning when a refresh fails', async () => {
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
+    await start();
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+
+    vi.advanceTimersByTime(600_000);
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
+
+    await expect(
+      run(`Bearer ${await sign()}`, 'guarded', keys).result,
+    ).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('still refetches the key set for an unknown kid', async () => {
+    const rotated = await generateKeyPair('ES256');
+    await start();
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        keys: [
+          ...keySet.keys,
+          {
+            ...(await exportJWK(rotated.publicKey)),
+            kid: 'rotated',
+            alg: 'ES256',
+          },
+        ],
+      }),
+    );
+
+    // jose refetches for an unknown `kid` only after its 30 s cooldown.
+    vi.advanceTimersByTime(31_000);
+    await expect(
+      run(
+        `Bearer ${await sign({}, rotated.privateKey, 'rotated')}`,
+        'guarded',
+        keys,
+      ).result,
+    ).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
