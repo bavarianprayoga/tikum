@@ -12,10 +12,10 @@ Nothing here talks to production. The scripts refuse API ports 8080 and 3000 and
 | Stack up | `api/perf/stack.sh up` | ~30 s, 2 min from cold images |
 | Seed | `api/perf/seed.sh` (`--check` to enforce foreign keys and triggers) | ~32 s (~50 s with `--check`) |
 | Build and run a commit | `api/perf/api.sh up <ref>` (default `HEAD`) | ~60 s build, 10 s start |
-| Isolated suite | `api/perf/run.sh isolated --rate 15` | ~35 min |
-| Mixed suite | `api/perf/run.sh mixed --rate <N>` | ~5 min |
-| Mixed with the contract under load | `api/perf/run.sh mixed --rate <N> --contract` | ~5 min |
-| Knee search | `api/perf/run.sh steps --steps 40,80,120,160` | 1 min per step |
+| Isolated suite | `api/perf/run.sh isolated --rate 25 --rates home:3,sessions_search:5,users_search:10,chat_media:10,user_friends:15,chat_messages:15,friends_list:20 --requests 2000 --warmup 15` | ~60 min |
+| Mixed suite | `api/perf/run.sh mixed --rate 12 --duration 300` | ~7 min |
+| Mixed with the contract under load | `api/perf/run.sh mixed --rate 12 --contract` | ~5 min |
+| Step search (rate ceiling 120) | `api/perf/run.sh steps` (10, 20, 40, 60, 80 req/s; stops at the first saturated step) | ~7 min |
 | Contract check | `api/perf/contract.sh check` | ~40 s |
 | Compare runs | `node api/perf/report.mjs compare <run-dir> <run-dir>` | |
 | Teardown | `api/perf/stack.sh down` | 15 s |
@@ -30,6 +30,37 @@ Nothing here talks to production. The scripts refuse API ports 8080 and 3000 and
 - `tables-before.tsv`, `tables-after.tsv`: `pg_stat_user_tables` write and autovacuum counters.
 - `api-5xx.log`: API 5xx lines.
 - `contract-under-load.txt`: with `--contract` only.
+- `k6-scope.txt`, `k6-cgroup.log`: the k6 scope's limits as the kernel holds them, and its memory and CPU throttling every 2 s.
+- `cgroups-before.txt`, `cgroups-after.txt`: each perf container's CPU usage, throttling and memory peak.
+- `pg-activity.tsv`: the API's Postgres connections every second (app pool connections, active, idle in transaction, waiting on a lock; pg-boss's).
+- `pgss/<scenario>.tsv`: `pg_stat_statements` over each measured window (reset 1 s after it starts, read 1 s before it ends).
+- `prod-log-check.txt`: production's log lines over the run that name a problem (empty when clean).
+- `INVALID`: only when the watchdog tripped or k6 was OOM-killed, with the reason.
+
+## Safety
+
+On 21 Dec 2026 at 10:26 WIB, a knee search at 40–240 req/s drove k6 to 12 GB RSS. `load.js` parsed the 4.4 MB fixtures and 4.1 MB tokens files at module scope, once per VU, and the scenarios allowed about 3,500 VUs. The VM (4 cores, 23 GB, no swap) thrashed at load average 200 and 95% IO wait, and the production API on it could not resolve the Supabase pooler for about a minute: 9 job errors and a failed health check. The harness now keeps every run inside fixed limits.
+
+- **k6's memory.** The fixtures and tokens are parsed once, inside one `SharedArray` callback; each VU keeps a few hundred bytes of metadata. A scenario pre-allocates rate × 1 s of VUs, all it may use (k6 drops the iterations that arrive while it initialises an extra VU mid-run, which alone tripped the dropped-iteration guard at 20 req/s). Scenarios never overlap (3 s apart, 2 s graceful stop), and `load.js` refuses a plan that holds more than 150 VUs at once.
+- **Rate ceiling.** No rate above 120 req/s in all: `run.sh` and `load.js` both refuse one. The step search is 10, 20, 40, 60, 80 req/s by default, not an open-ended climb.
+- **Saturation aborts the run.** Every measured window has thresholds with `abortOnFail`: the first dropped iteration, p95 over 1 s or more than 1% errors (the latter two after 10 s) stop k6 (exit 99, outcome `saturated` in `meta.json`). Warm-ups abort on errors only, because they absorb the cold start: on a fresh API the first `/v1/home` requests took 0.9–1.8 s while 10 pool connections opened at once. In a step search, the knee is the highest step with no dropped iterations and a flat p50.
+- **Caps.** Everything perf-related together gets at most 2.5 CPUs and 4 GiB, so production keeps at least 1.5 cores:
+
+  | Process | CPUs | Memory (no swap) |
+  | --- | ---: | ---: |
+  | `tikum-perf-api` | 1.0 | 1 GiB |
+  | `supabase_db_tikum-perf` | 0.7 | 1 GiB |
+  | `supabase_kong_tikum-perf` | 0.3 | 384 MiB |
+  | `supabase_storage_tikum-perf` | 0.15 | 384 MiB |
+  | `supabase_auth_tikum-perf` | 0.05 | 128 MiB |
+  | `tikum-perf-toxiproxy` | 0.1 | 128 MiB |
+  | k6 (systemd scope, `nice 10`) | 0.15 | 768 MiB |
+  | contract check under load (systemd scope, `nice 10`) | 0.05 | 256 MiB |
+
+  The containers get them from `docker update` (`stack.sh caps`, and every `run.sh`), and from `docker run` flags in `api.sh` and `stack.sh`, so a re-created container keeps them. Only `tikum-perf*` and `*_tikum-perf` containers are ever touched. k6 runs as `systemd-run --user --scope -p MemoryMax=… -p MemorySwapMax=0 -p CPUQuota=… nice -n 10 k6 …`; `k6-scope.txt` records the scope's `memory.max`, `memory.swap.max` and `cpu.max` as read from its cgroup, and `meta.json` the caps of every container as Docker holds them. Over its memory cap, k6 is OOM-killed inside its scope and the run is INVALID.
+- **Watchdog.** Every second during a run it reads `MemAvailable`, the 1-minute load average, `some avg10` of `/proc/pressure/memory`, and the production container's health (`docker inspect`, read only). When MemAvailable drops below 8 GiB, the load average passes 6, memory pressure passes 10, or `tikum-api-1` isn't `healthy`, it kills the k6 and contract scopes with SIGKILL and writes the reason to `INVALID` (`run.sh` exits 3).
+- **Before a run.** `run.sh` refuses to start between 02:45 and 03:30 WIB (production's storage-orphans job), when any watchdog limit is already crossed, or when the load average is over 3 (another heavy job is running).
+- **After a run.** `run.sh` searches production's journal since the run started (`journalctl CONTAINER_NAME=tikum-api-1`) for `ENOTFOUND`, `Health check failed` and `ERROR`. Any line is written to `prod-log-check.txt` and `run.sh` exits 4: stop the campaign and find out why before the next run.
 
 ## Stack
 
@@ -82,9 +113,15 @@ The load runs under `session_replication_role = replica`, with no FK or trigger 
 
 Every iteration draws a random (user, path) entry from the endpoint's pool in the fixtures file. `fixtures.mjs` builds those pools from the seeded rows: users who can see what the path names, rotating ids and query parameters, and search filters. It also adds deep pages, from cursors harvested by following `next_cursor` through the API from the heaviest users' first pages. No response is served from a cache because it repeats. The pools are cached per seed, fixtures script, T0 and API revision. `node fixtures.mjs --verify <file>` requests every entry and fails unless every response is 200.
 
-- **isolated**: one endpoint at a time at `--rate` req/s, with a 30 s warm-up and 60 s measured each, 5 s apart.
-- **mixed**: every endpoint at once, drawn by production volume, at `--rate` req/s in all, with a 45 s warm-up and 180 s measured.
-- **steps**: mixed at rising rates, `--duration` per step, to find the knee.
+- **isolated**: one endpoint at a time at `--rate` req/s (or its own rate from `--rates`), with a warm-up and then a measured window of `--duration` s, or long enough for `--requests` requests, 3 s apart.
+- **mixed**: every endpoint at once, drawn by production volume, at `--rate` req/s in all, with a 45 s warm-up and 180 s measured (`--duration`).
+- **steps**: mixed at rising rates, `--duration` per step, to find the knee; never above 120 req/s.
+
+### Rates (32226e3, 21 Dec 2026)
+
+The step search (run `20261221T040726Z-steps-knee4`) held p50 flat at 19–20 ms up to 20 req/s with no dropped iterations and saturated at 40 req/s (10 dropped, p95 615 ms). The Postgres container is the bottleneck: at its 0.7-CPU cap it was throttled for 57 s of the run while the API used 17 s of CPU in all. The knee is 20 req/s, and the mixed suite runs at 12 req/s (60%), 300 s measured, for 3,600 requests.
+
+The isolated suite gives each endpoint its own rate, below where its own DB time queues, and measures it for 2,000 requests, so its p99 rests on 20 samples above it. DB execution per request, measured at 5 req/s (run `20261221T042342Z-isolated-calib5b`): `home` 216 ms, `sessions_search` 74, `users_search` 22, `user_friends` 13, `friends_list` 4.3, every other endpoint under 2.5. So `home` runs at 3 req/s (≈ 0.65 s of DB time a second against the 0.7 cap), `sessions_search` at 5, `users_search` and `chat_media` (Storage-bound) at 10, `user_friends` and `chat_messages` at 15, `friends_list` at 20 and the rest at 25. One rate for all would be either `home`'s (100 min per suite at 2,000 requests each) or saturate `home`.
 
 The endpoints and mixed weights (`WEIGHTS` in `fixtures.mjs`) come from production request counts for 16–20 Dec 2026. Endpoints the logs don't show get weight 3.
 

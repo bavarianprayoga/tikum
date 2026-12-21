@@ -6,6 +6,11 @@
 #   api.sh down       stop and remove the API container
 #   api.sh logs       the container's logs
 #
+# The container runs with its caps from lib.sh (README § Safety). With
+# TIKUM_PERF_PROF_DIR set, Node writes a CPU profile there when the container
+# stops (`--cpu-prof`); use it with TIKUM_PERF_API_CONTAINER/_PORT for a second
+# container beside the measured one.
+#
 # The image is built from `git archive <ref>`, so it is exactly that commit
 # whatever the worktree holds; measuring another commit is one argument.
 source "$(dirname "$0")/lib.sh"
@@ -26,7 +31,12 @@ up() {
   docker rm -f "$API_CONTAINER" >/dev/null 2>&1 || true
   # Same settings as compose.yaml, except the env file (the perf stack's,
   # through the proxy) and the port.
-  docker run -d --name "$API_CONTAINER" --network "$NETWORK" \
+  local prof=()
+  if [ -n "${TIKUM_PERF_PROF_DIR:-}" ]; then
+    prof=(-v "$TIKUM_PERF_PROF_DIR:/prof" -e "NODE_OPTIONS=--cpu-prof --cpu-prof-dir=/prof")
+  fi
+  # shellcheck disable=SC2046 # cap_flags is a list of flags
+  docker run -d --name "$API_CONTAINER" --network "$NETWORK" $(cap_flags "$API_CONTAINER") "${prof[@]}" \
     -p "127.0.0.1:${API_PORT}:3000" --env-file "$PERF_HOME/api.env" \
     --stop-timeout 40 --log-driver local --log-opt max-size=200m \
     --label "tikum-perf.revision=$sha" "$image" >/dev/null

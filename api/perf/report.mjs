@@ -34,6 +34,7 @@ export function rows(run) {
   const { meta, scenarios } = run;
   if (meta.mode === 'isolated') {
     for (const [name, s] of Object.entries(scenarios)) {
+      if (!name.startsWith('m_')) continue;
       const ep = name.replace(/^m_/, '');
       out[ep] = { ...s.endpoints[ep], dropped: s.dropped };
     }

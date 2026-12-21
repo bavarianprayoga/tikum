@@ -36,7 +36,9 @@ TOXI_HTTP_PORT=15433 # inside the network: the API's SUPABASE_URL
 # round trip from the server.
 TOXI_LATENCY_MS="${TIKUM_PERF_LATENCY_MS:-2}"
 
-API_CONTAINER=tikum-perf-api
+# Overridable only to run a second API container from the same image (the CPU
+# profile, README § Safety); its name must still start with tikum-perf.
+API_CONTAINER="${TIKUM_PERF_API_CONTAINER:-tikum-perf-api}"
 API_PORT="${TIKUM_PERF_API_PORT:-18080}"
 API_URL="http://127.0.0.1:${API_PORT}"
 
@@ -54,6 +56,170 @@ K6_BIN="${TIKUM_PERF_K6:-$HOME/.local/bin/k6}"
 # Refuse the ports and hosts of production and the shared stack, whatever the
 # environment overrides say.
 case "$API_PORT" in 8080 | 3000 | 5432[0-9]) echo "refusing API port $API_PORT" >&2; exit 1 ;; esac
+case "$API_CONTAINER" in tikum-perf*) ;; *) echo "refusing API container $API_CONTAINER" >&2; exit 1 ;; esac
+
+# Resource caps (README § Safety). Everything perf-related together, k6 and
+# the contract check included, gets at most 2.5 of the 4 CPUs and 4 GiB, so
+# production keeps at least 1.5 cores whatever a run does. The API gets a
+# whole core, as production's single event loop does. Kong gets more than its
+# average use: its workers wake together, and under a 0.15 quota they used it
+# up in a burst and stalled for the rest of the 100 ms period.
+# Each entry: container, CPUs, memory (also the memory+swap limit: no swap).
+PERF_CAPS=(
+  "$API_CONTAINER 1.0 1g"
+  "supabase_db_${PROJECT_ID} 0.7 1g"
+  "supabase_kong_${PROJECT_ID} 0.3 384m"
+  "supabase_storage_${PROJECT_ID} 0.15 384m"
+  "supabase_auth_${PROJECT_ID} 0.05 128m"
+  "$TOXI_CONTAINER 0.1 128m"
+)
+# k6 and the contract check run in transient systemd scopes (run_capped).
+K6_CPU_QUOTA=15%
+K6_MEMORY_MAX="${TIKUM_PERF_K6_MEMORY_MAX:-768M}"
+CONTRACT_CPU_QUOTA=5%
+CONTRACT_MEMORY_MAX=256M
+
+# The watchdog's limits for the whole host (README § Safety).
+PROD_CONTAINER=tikum-api-1
+WATCH_MEM_AVAILABLE_MIN_KB="${TIKUM_PERF_WATCH_MEM_MIN_KB:-$((8 * 1024 * 1024))}"
+WATCH_LOAD1_MAX=6
+WATCH_PSI_SOME_AVG10_MAX=10
+# A run doesn't start while the host is already busier than this.
+START_LOAD1_MAX=3
+
+# `docker run` flags of one capped container.
+cap_flags() {
+  local entry name cpus mem
+  for entry in "${PERF_CAPS[@]}"; do
+    read -r name cpus mem <<<"$entry"
+    if [ "$name" = "$1" ]; then
+      echo "--cpus $cpus --memory $mem --memory-swap $mem"
+      return
+    fi
+  done
+  echo "no caps for $1" >&2
+  exit 1
+}
+
+# Applies the caps to every perf container that exists (docker update keeps
+# them across restarts; stack.sh and api.sh set them again on re-creation).
+# Only tikum-perf* and *_tikum-perf containers, never anything else.
+apply_caps() {
+  local entry name cpus mem
+  for entry in "${PERF_CAPS[@]}"; do
+    read -r name cpus mem <<<"$entry"
+    case "$name" in tikum-perf* | *_tikum-perf) ;; *) echo "refusing to cap $name" >&2; exit 1 ;; esac
+    docker container inspect "$name" >/dev/null 2>&1 || continue
+    docker update --cpus "$cpus" --memory "$mem" --memory-swap "$mem" "$name" >/dev/null
+  done
+}
+
+# The caps as Docker holds them, as one JSON object: {name: {cpus, memory_mib, memory_swap_mib}}.
+caps_json() {
+  local entry name names=()
+  for entry in "${PERF_CAPS[@]}"; do
+    read -r name _ <<<"$entry"
+    docker container inspect "$name" >/dev/null 2>&1 && names+=("$name")
+  done
+  docker inspect "${names[@]}" | node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+    const out = {};
+    for (const c of JSON.parse(s)) out[c.Name.slice(1)] = { cpus: c.HostConfig.NanoCpus / 1e9, memory_mib: c.HostConfig.Memory / 1048576, memory_swap_mib: c.HostConfig.MemorySwap / 1048576 };
+    process.stdout.write(JSON.stringify(out));
+  })'
+}
+
+# Each perf container's cgroup CPU throttling and memory peak, one line each:
+# name nr_periods nr_throttled throttled_usec usage_usec memory.peak
+container_cgroup_stats() {
+  local entry name id cg
+  for entry in "${PERF_CAPS[@]}"; do
+    read -r name _ <<<"$entry"
+    id="$(docker inspect -f '{{.Id}}' "$name" 2>/dev/null)" || continue
+    cg="/sys/fs/cgroup/system.slice/docker-$id.scope"
+    [ -d "$cg" ] || continue
+    echo "$name $(awk '/^(nr_periods|nr_throttled|throttled_usec|usage_usec) / { printf "%s=%s ", $1, $2 }' "$cg/cpu.stat")memory.peak=$(cat "$cg/memory.peak" 2>/dev/null || echo -)"
+  done
+}
+
+# Runs a command in its own transient systemd scope under the user manager,
+# with a memory and CPU cap, no swap and lower priority, in the foreground:
+#   run_capped <unit> <MemoryMax> <CPUQuota> command...
+run_capped() {
+  local unit="$1" mem="$2" cpu="$3"
+  shift 3
+  systemd-run --user --scope --quiet --collect --unit="$unit" \
+    -p MemoryMax="$mem" -p MemorySwapMax=0 -p CPUQuota="$cpu" -p TasksMax=256 \
+    nice -n 10 "$@"
+}
+
+# The cgroup limits of a running scope, as the kernel applies them.
+scope_limits() {
+  local cg
+  cg="$(systemctl --user show -P ControlGroup "$1")"
+  [ -n "$cg" ] || return 1
+  echo "cgroup $cg"
+  for f in memory.max memory.swap.max cpu.max pids.max; do
+    echo "$f $(cat "/sys/fs/cgroup$cg/$f")"
+  done
+}
+
+# One look at the host. Prints the reason and returns 1 when a limit is crossed.
+host_guard_check() {
+  local avail load1 psi health
+  avail="$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)"
+  load1="$(cut -d' ' -f1 /proc/loadavg)"
+  psi="$(awk '/^some/ { sub("avg10=", "", $2); print $2 }' /proc/pressure/memory)"
+  health="$(docker inspect -f '{{.State.Health.Status}}' "$PROD_CONTAINER" 2>&1 || true)"
+  if [ "$avail" -lt "$WATCH_MEM_AVAILABLE_MIN_KB" ]; then
+    echo "MemAvailable $((avail / 1024)) MiB < $((WATCH_MEM_AVAILABLE_MIN_KB / 1024)) MiB"
+    return 1
+  fi
+  if awk -v v="$load1" -v max="$WATCH_LOAD1_MAX" 'BEGIN { exit !(v > max) }'; then
+    echo "load average $load1 > $WATCH_LOAD1_MAX"
+    return 1
+  fi
+  if awk -v v="$psi" -v max="$WATCH_PSI_SOME_AVG10_MAX" 'BEGIN { exit !(v > max) }'; then
+    echo "memory pressure some avg10 $psi > $WATCH_PSI_SOME_AVG10_MAX"
+    return 1
+  fi
+  if [ "$health" != healthy ]; then
+    echo "$PROD_CONTAINER health is '$health'"
+    return 1
+  fi
+}
+
+# Runs until killed or tripped, checking the host every second. On a breach it
+# kills every process of the given scopes at once and writes the reason to
+# <run dir>/INVALID:  watchdog <run dir> <unit>...
+watchdog() {
+  local run_dir="$1" reason unit
+  shift
+  while sleep 1; do
+    if ! reason="$(host_guard_check)"; then
+      for unit in "$@"; do systemctl --user kill --signal=SIGKILL "$unit" 2>/dev/null || true; done
+      echo "$(date -u +%FT%TZ) $reason" >>"$run_dir/INVALID"
+      echo "watchdog: $reason: k6 killed, run INVALID" >&2
+      return 1
+    fi
+  done
+}
+
+# Production's log since a local time: DNS failures, failed health checks and
+# errors. Prints the lines; returns 1 when there are any.
+prod_log_check() {
+  local lines
+  lines="$(journalctl -q --no-pager CONTAINER_NAME="$PROD_CONTAINER" --since "$1" | grep -E 'ENOTFOUND|Health check failed|ERROR' || true)"
+  [ -z "$lines" ] && return 0
+  echo "$lines"
+  return 1
+}
+
+# The storage-orphans job runs on production at 03:00 WIB.
+in_quiet_window() {
+  local hm
+  hm="$(TZ=Asia/Jakarta date +%H%M)"
+  [ "$((10#$hm))" -ge 245 ] && [ "$((10#$hm))" -le 330 ]
+}
 
 supabase_cli() {
   (cd "$REPO_DIR" && pnpm exec supabase --workdir "$PERF_HOME" "$@")

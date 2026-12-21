@@ -5,6 +5,7 @@
 #
 #   stack.sh up       start from nothing (or reuse what is already running)
 #   stack.sh proxy    (re)create the proxies and their latency toxics
+#   stack.sh caps     apply the CPU and memory caps (lib.sh) to the perf containers
 #   stack.sh status   what is running
 #   stack.sh down     stop the API, the proxy and the project; delete its data
 #
@@ -86,7 +87,8 @@ start_proxy() {
     docker rm -f "$TOXI_CONTAINER" >/dev/null 2>&1 || true
     # The checksum-verified release binary, in the slim Node image the API
     # build already pulls (it only needs glibc).
-    docker run -d --name "$TOXI_CONTAINER" --network "$NETWORK" \
+    # shellcheck disable=SC2046 # cap_flags is a list of flags
+    docker run -d --name "$TOXI_CONTAINER" --network "$NETWORK" $(cap_flags "$TOXI_CONTAINER") \
       -p "127.0.0.1:${PORT_TOXI_ADMIN}:8474" \
       -v "$TOXI_BIN:/usr/local/bin/toxiproxy-server:ro" \
       --log-driver local --user node \
@@ -112,11 +114,14 @@ case "${1:-}" in
   up)
     mkdir -p "$PERF_HOME"
     start_supabase
+    # The Supabase CLI re-creates its containers without caps.
+    apply_caps
     write_env
     start_proxy
     "$0" status
     ;;
   proxy) start_proxy ;;
+  caps) apply_caps; caps_json; echo ;;
   status)
     docker ps --filter "name=${PROJECT_ID}" --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
     curl -fs "http://127.0.0.1:${PORT_TOXI_ADMIN}/proxies" | node -e '
