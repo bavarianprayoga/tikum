@@ -36,11 +36,11 @@ class _SuspendedScreenState extends ConsumerState<SuspendedScreen>
         if (until != null)
           Text(
             'You can use Tikum again on '
-            '${dayLabel(until)} ${toJakarta(until).year}.',
+            '${dayLabel(until)} ${toJakarta(until).year}',
             style: TikumText.body14.copyWith(color: context.colors.inkMuted),
           ),
         TikumButton(
-          label: 'Sign out',
+          label: 'Log out',
           onPressed: submitting
               ? null
               : () => submit(

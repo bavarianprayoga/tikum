@@ -319,7 +319,7 @@ class SessionQuery {
   final int? feeMin;
   final int? feeMax;
 
-  /// Only sessions with open slots.
+  /// Only sessions with open spots.
   final bool hasSlots;
 
   /// Pass a value to set it, or null to clear it; omit to keep it.
@@ -556,7 +556,7 @@ class SessionActions {
     _ref.invalidate(mySessionsProvider);
     _ref.invalidate(yourTicketsProvider);
     _ref.invalidate(sessionSearchProvider);
-    // "Needs your action" lists pending invitations.
+    // "Waiting for you" lists pending invitations.
     _ref.invalidate(notificationsProvider);
     // Joining and leaving add me to the session chat or take me out
     // (chats.md § Room types and membership): the Social list and its dot
@@ -882,7 +882,7 @@ class HostActions {
     _ref.invalidate(homeFeedProvider);
     _ref.invalidate(draftsProvider);
     _ref.invalidate(sessionSearchProvider);
-    // "Needs your action" lists my under-minimum sessions.
+    // "Waiting for you" lists my under-minimum sessions.
     _ref.invalidate(notificationsProvider);
     // Publishing makes the session chat, approving adds to it, cancelling
     // and rescheduling archive it, and an edit renames it (chats.md § Room
@@ -1015,7 +1015,7 @@ List<ChatMessage> _withStatuses(List<Json> items, ChatRoom room, String meId) {
     );
   }
 
-  // Unsent messages stay, shown as "This message was unsent" (as WhatsApp).
+  // Unsent messages stay, shown as "Message unsent" (as WhatsApp).
   return [
     for (final m in messages) m.isMine && !m.isUnsent ? withStatus(m) : m,
   ];
@@ -1630,7 +1630,7 @@ Map<String, String> notificationsQuery(
 }) => {'tab': tab, 'needs_action': '$needsAction', 'cursor': ?cursor};
 
 /// One tab of the Notifications screen, as the screen loads it with two
-/// calls: `needs_action=true` (every page) for "Needs your action", then the
+/// calls: `needs_action=true` (every page) for "Waiting for you", then the
 /// first page of `needs_action=false`; [loadMore] appends the next page.
 /// What the two calls load is kept on the device.
 class NotificationsNotifier extends AsyncNotifier<NotificationsTab>

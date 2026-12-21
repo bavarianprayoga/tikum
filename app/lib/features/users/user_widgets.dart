@@ -162,7 +162,7 @@ class HostedSessionRow extends ConsumerWidget {
   }
 }
 
-/// "Cancel friend request?" (Keep / Cancel request). Returns true to cancel.
+/// "Cancel your friend request to $name?" (Keep / Cancel request). Returns true to cancel.
 Future<bool> confirmCancelFriendRequest(
   BuildContext context,
   String name,
@@ -170,9 +170,9 @@ Future<bool> confirmCancelFriendRequest(
   final result = await showTikumDialog<bool>(
     context,
     builder: (dialogContext) => TikumDialog(
-      title: 'Cancel friend request?',
-      body: "$name won't be notified.",
-      cancelLabel: 'Keep',
+      title: 'Cancel your friend request to $name?',
+      body: "They won't be notified",
+      cancelLabel: 'Keep request',
       confirmLabel: 'Cancel request',
       onConfirm: () => Navigator.of(dialogContext).pop(true),
     ),

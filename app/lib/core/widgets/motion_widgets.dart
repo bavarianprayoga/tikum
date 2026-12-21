@@ -130,7 +130,7 @@ class TikumCollapsible extends StatelessWidget {
   }
 }
 
-/// A short text with counts in it ("8/10", "Joined · 8 of 10", a badge's
+/// A short text with counts in it ("8/10", "8 of 10 joined", a badge's
 /// "3") whose numbers roll digit by digit when it changes (medium, enter).
 /// Only the digits that changed roll: up, the new digit coming from below,
 /// when their number grew, and down when it shrank. A number that gains or

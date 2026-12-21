@@ -263,7 +263,7 @@ class TikumChatBubble extends StatelessWidget {
   /// What the avatar announces, e.g. "Bima's profile".
   final String? avatarLabel;
 
-  /// "This message was unsent" in place of the text.
+  /// "Message unsent" in place of the text.
   final bool unsent;
 
   /// Pulses an accent ring around the bubble twice when it turns true.
@@ -489,7 +489,7 @@ class TikumChatBubble extends StatelessWidget {
           const SizedBox(width: 5),
           Flexible(
             child: Text(
-              'This message was unsent',
+              'Message unsent',
               style: style.copyWith(fontStyle: FontStyle.italic, color: muted),
             ),
           ),

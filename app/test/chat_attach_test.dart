@@ -312,7 +312,7 @@ void main() {
 
     await _chooseFromLibrary(tester);
 
-    expect(find.text('Videos can be up to 1 minute long'), findsOneWidget);
+    expect(find.text('Choose a video up to 1 minute long'), findsOneWidget);
     expect(uploader.compressed, isEmpty);
     expect(_inTray('Photo 1'), findsOneWidget); // the photo still goes in
     expect(_inTray(RegExp('^Video')), findsNothing);
@@ -335,7 +335,7 @@ void main() {
     await _chooseFromLibrary(tester);
 
     expect(uploader.compressed, hasLength(1));
-    expect(find.text('This video is still over 50 MB'), findsOneWidget);
+    expect(find.text('Choose a video under 50 MB'), findsOneWidget);
     expect(_inTray(RegExp('^Video')), findsNothing);
     expect(uploader.discarded, ['small-clip.mp4']); // its file is deleted
   });
@@ -632,14 +632,17 @@ void main() {
     transport.failures.add(
       const TikumApiException(
         409,
-        'This chat is archived and read-only.',
+        "This chat is archived, so you can't send messages",
         code: 'CHAT_ARCHIVED',
       ),
     );
 
     await tester.tap(_sendButton);
     await tester.pumpAndSettle();
-    expect(find.text('This chat is archived and read-only.'), findsOneWidget);
+    expect(
+      find.text("This chat is archived, so you can't send messages"),
+      findsOneWidget,
+    );
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
@@ -764,7 +767,14 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
 
-    expect(find.text('Message unsent'), findsNothing);
+    // The bubble now reads "Message unsent" too: check the toast is gone.
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text('Message unsent'),
+      ),
+      findsNothing,
+    );
     expect(transport.calls.first, (
       'DELETE',
       '/chats/c-s1/messages/m-s1-5',

@@ -4,12 +4,12 @@ import 'json.dart';
 /// and on the Discover category cards (reference-data.md § Category rules).
 /// App copy: the API sends only `{id, name, slug}`.
 const Map<String, String> categoryActivities = {
-  'sports': 'Badminton, Futsal, Running, Hiking.',
-  'games': 'Video Games, Board Games, Chess.',
-  'automotive': 'Morning ride, Touring, Car Meetups.',
-  'food_drinks': 'Coffee, Dining, Food Hunting.',
-  'entertainment': 'Concerts, Karaoke, Movies, Parties.',
-  'creative_learning': 'Photography, Workshops, Study Groups.',
+  'sports': 'Badminton, futsal, running, hiking',
+  'games': 'Video games, board games, chess',
+  'automotive': 'Morning rides, touring, car meetups',
+  'food_drinks': 'Coffee, dining, food hunting',
+  'entertainment': 'Concerts, karaoke, movies, parties',
+  'creative_learning': 'Photography, workshops, study groups',
   'others': "Anything that doesn't fit above",
 };
 
@@ -30,7 +30,7 @@ class Category {
   final String name;
   final String slug;
 
-  /// e.g. "Badminton, Futsal, Running, Hiking." ([categoryActivities]), or
+  /// e.g. "Badminton, futsal, running, hiking" ([categoryActivities]), or
   /// null for an unknown slug.
   String? get activities => categoryActivities[slug];
 

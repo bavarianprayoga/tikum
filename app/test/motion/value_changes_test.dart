@@ -121,7 +121,7 @@ Future<_FakeUploader> _pumpEditProfile(WidgetTester tester) async {
 Future<void> _pickDevicePhoto(WidgetTester tester) async {
   await tester.tap(find.text('Change photo'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Choose from device'));
+  await tester.tap(find.text('Choose a photo'));
   await tester.pump();
   await tester.pump();
 }

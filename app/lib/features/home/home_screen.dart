@@ -65,7 +65,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: TikumEmptyState(
           icon: TikumIcons.alert,
           title: "Couldn't load Home",
-          body: 'Try again in a moment.',
+          body: 'Try again in a moment',
         ),
       ),
       data: (data) {
@@ -150,7 +150,7 @@ class _HappeningNow extends ConsumerWidget {
         TikumHeroTicket(
           categoryName: s.categoryLabel,
           categoryColor: TikumColors.category(s.category.slug),
-          whenLabel: 'Ongoing · to ${timeLabel(s.endTime)}',
+          whenLabel: 'Happening now, until ${timeLabel(s.endTime)}',
           title: s.name,
           imagePath: s.coverImage,
           locationLine: sessionPlaceLabel(s),
@@ -232,12 +232,12 @@ class _BlankTicket extends StatelessWidget {
                 Text('No tickets yet', style: TikumText.title16),
                 const SizedBox(height: 4),
                 Text(
-                  'Sessions you join or host show up here.',
+                  'Sessions you join or host show up here',
                   style: TikumText.body12.copyWith(color: colors.inkMuted),
                 ),
                 const SizedBox(height: 10),
                 TikumButton(
-                  label: 'Explore sessions',
+                  label: 'Find sessions',
                   size: TikumButtonSize.small,
                   expand: false,
                   onPressed: () => context.go('/discover'),
@@ -403,13 +403,13 @@ class _InterestsBanner extends StatelessWidget {
         spacing: TikumSpace.sm,
         children: [
           Text(
-            'Get sessions picked for you',
+            'Suggested sessions',
             style: TikumText.body15SemiBold.copyWith(
               color: context.colors.onAccent,
             ),
           ),
           Text(
-            'Choose your interests to see recommendations here.',
+            'Choose your interests to see suggestions here',
             style: TikumText.body13.copyWith(color: context.colors.onAccent),
           ),
           TikumButton(
@@ -450,7 +450,7 @@ class _FindFriends extends StatelessWidget {
                 ),
                 Expanded(
                   child: Text(
-                    'Add friends to see the sessions they join.',
+                    'Add friends to see the sessions they join',
                     style: TikumText.body13.copyWith(color: colors.inkMuted),
                   ),
                 ),

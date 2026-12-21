@@ -153,8 +153,8 @@ void main() {
     }
 
     for (final (label, value, error) in [
-      ('Min participants', '1', 'The minimum must be at least 2.'),
-      ('Max participants', '101', 'The maximum is 100.'),
+      ('Min people', '1', 'The minimum must be at least 2.'),
+      ('Max people', '101', 'The maximum is 100.'),
       ('Session name', 'x' * 81, 'Use 80 characters or fewer.'),
     ]) {
       testWidgets('$label $value', (tester) async {
@@ -199,13 +199,13 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(_field('Total cost'), 'Rp400k');
-    await tester.enterText(_field('Min participants'), '4');
-    await tester.enterText(_field('Max participants'), '8');
+    await tester.enterText(_field('Min people'), '4');
+    await tester.enterText(_field('Max people'), '8');
     await tester.pumpAndSettle();
 
     expect(find.text('Rp50k–100k per person'), findsOneWidget);
     expect(
-      find.text('The final price follows the final participant count.'),
+      find.text('The price per person depends on how many people join'),
       findsOneWidget,
     );
   });
@@ -264,30 +264,30 @@ void main() {
           .controller!
           .text;
 
-      final fewer = find.bySemanticsLabel('Decrease Min participants');
+      final fewer = find.bySemanticsLabel('Decrease Min people');
       await tester.ensureVisible(fewer);
       for (var i = 0; i < 3; i++) {
         await tester.tap(fewer);
         await tester.pump();
       }
       // 4 -> 3 -> 2, and never under 2.
-      expect(text('Min participants'), '2');
+      expect(text('Min people'), '2');
 
-      await tester.tap(find.bySemanticsLabel('Increase Max participants'));
+      await tester.tap(find.bySemanticsLabel('Increase Max people'));
       await tester.pump();
-      expect(text('Max participants'), '9');
+      expect(text('Max people'), '9');
     });
 
     testWidgets('privacy explains only the chosen option', (tester) async {
       await pumpTikumApp(tester);
       await _openNewForm(tester);
-      expect(find.text('Anyone can join.'), findsOneWidget);
+      expect(find.text('Anyone can join'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Request'));
       await tester.tap(find.text('Request'));
       await tester.pumpAndSettle();
-      expect(find.text('You approve each person.'), findsOneWidget);
-      expect(find.text('Anyone can join.'), findsNothing);
+      expect(find.text('You approve each person'), findsOneWidget);
+      expect(find.text('Anyone can join'), findsNothing);
     });
 
     testWidgets('More options shows its values folded and opens on an error', (
@@ -324,7 +324,7 @@ void main() {
       expect(folded(), isFalse);
       expect(
         find.text(
-          'Reserved spots must leave room for you and other participants.',
+          'Reserve fewer spots to leave room for you and others',
         ),
         findsOneWidget,
       );

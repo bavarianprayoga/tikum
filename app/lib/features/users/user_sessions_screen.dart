@@ -63,8 +63,8 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
           children: [
             TikumSegmentedControl(
               segments: [
-                attended == null ? 'Attended' : 'Attended · $attended',
-                hosted == null ? 'Hosted' : 'Hosted · $hosted',
+                attended == null ? 'Attended' : '$attended attended',
+                hosted == null ? 'Hosted' : '$hosted hosted',
               ],
               selectedIndex: _role == 'hosted' ? 1 : 0,
               onChanged: (i) =>
@@ -76,7 +76,11 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
                 TikumRowKind.ticket,
                 title: true,
               ),
-              children: _body(ref.watch(userSessionsProvider(key))),
+              children: _body(
+                ref.watch(userSessionsProvider(key)),
+                isMe,
+                profile?.firstName,
+              ),
             ),
           ],
         ),
@@ -85,7 +89,11 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
   }
 
   /// Null while the sessions load.
-  List<Widget>? _body(AsyncValue<List<Session>> async) {
+  List<Widget>? _body(
+    AsyncValue<List<Session>> async,
+    bool isMe,
+    String? name,
+  ) {
     final sessions = async.value;
     // A failed refresh keeps the old list in `value`: the error wins.
     if (sessions == null || (async.hasError && !async.isLoading)) {
@@ -93,17 +101,21 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
       return const [
         TikumEmptyState(
           icon: TikumIcons.alert,
-          title: "Couldn't load these sessions",
+          title: "Couldn't load these sessions. Pull down to try again.",
         ),
       ];
     }
     if (sessions.isEmpty) {
+      final subject = isMe
+          ? "You haven't"
+          : name == null
+          ? "They haven't"
+          : "$name hasn't";
+      final action = _role == 'hosted' ? 'hosted' : 'attended';
       return [
         TikumEmptyState(
           icon: TikumIcons.sessions,
-          title: _role == 'hosted'
-              ? 'No hosted sessions yet'
-              : 'No attended sessions yet',
+          title: "$subject $action any sessions yet",
         ),
       ];
     }

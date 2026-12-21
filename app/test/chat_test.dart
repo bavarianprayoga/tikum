@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tikum/core/widgets/labels.dart' show TikumSectionTitle;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
@@ -109,7 +110,7 @@ void main() {
           .first,
     );
     expect(find.text('Splendor please 🙏'), findsOneWidget);
-    expect(find.text('Archived chat · read-only'), findsNothing);
+    expect(find.text("You can't send messages here"), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'Hello');
     await tester.pump();
@@ -220,13 +221,20 @@ void main() {
     await tester.tap(find.text('Friends'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Search friends and people'), findsOneWidget);
+    expect(find.text('Search by name or username'), findsOneWidget);
     expect(find.text('Message requests'), findsNothing);
     // Nadia's pending request (f-5), my request to Lina (f-11), then Raka
     // among the accepted friends.
     expect(find.byKey(const ValueKey('friend-request-f-5')), findsOneWidget);
     expect(find.text('Accept'), findsOneWidget);
-    expect(find.text('Sent requests · 1'), findsOneWidget);
+    expect(find.text('Sent requests'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(TikumSectionTitle, 'Sent requests'),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
     final lina = find.byKey(const ValueKey('sent-request-f-11'));
     expect(lina, findsOneWidget);
     expect(
@@ -249,8 +257,8 @@ void main() {
 
     await tester.tap(cancel);
     await tester.pumpAndSettle();
-    expect(find.text('Cancel friend request?'), findsOneWidget);
-    await tester.tap(find.text('Keep'));
+    expect(find.text('Cancel your friend request to Lina?'), findsOneWidget);
+    await tester.tap(find.text('Keep request'));
     await tester.pumpAndSettle();
     expect(lina, findsOneWidget);
 
@@ -286,7 +294,14 @@ void main() {
     // Andre moves from People to Sent requests, with Cancel.
     expect(find.text('Friend request sent'), findsOneWidget);
     expect(andre, findsNothing);
-    expect(find.text('Sent requests · 1'), findsOneWidget);
+    expect(find.text('Sent requests'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(TikumSectionTitle, 'Sent requests'),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
     final sent = find.byWidgetPredicate(
       (w) =>
           w.key is ValueKey<String> &&
@@ -337,7 +352,7 @@ void main() {
     expect(find.text('Thu 20 Nov, 20:00'), findsOneWidget);
     expect(find.text('archived'), findsOneWidget);
     expect(find.text('This chat is archived'), findsOneWidget);
-    expect(find.text('Archived chat · read-only'), findsOneWidget);
+    expect(find.text("You can't send messages here"), findsOneWidget);
     expect(_sendButton, findsNothing);
   });
 }

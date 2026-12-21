@@ -110,6 +110,6 @@ void main() {
     // The sample backend's url is the asset path; the API's is a signed URL.
     expect(uploader.fetched, ['assets/images/sessions/board-game-night.jpg']);
     expect(shared, hasLength(1));
-    expect(find.text("Couldn't open this file."), findsNothing);
+    expect(find.text("Couldn't open this file"), findsNothing);
   });
 }

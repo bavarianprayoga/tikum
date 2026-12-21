@@ -16,22 +16,20 @@ class HomeSection {
   final List<Session> sessions;
 
   /// "Recommended for you", "Popular near you", "Friends' sessions",
-  /// "From hosts you've joined".
+  /// "From hosts of sessions you've joined".
   String get title => switch (key) {
     'recommended' => 'Recommended for you',
     'popular_nearby' => 'Popular near you',
     'friends' => "Friends' sessions",
-    'hosts_joined' => "From hosts you've joined",
+    'hosts_joined' => "From hosts of sessions you've joined",
     _ => 'Sessions',
   };
 
-  /// For `popular_nearby`: "Sessions near you" when GET /home had the
-  /// device's location ([nearDevice]), which the API measures from; else
+  /// For `popular_nearby` without the device location ([nearDevice]):
   /// "Sessions near Pondok Aren" with the caller's home district
   /// ([homeDistrict], its name). Null otherwise.
   String? subtitle({String? homeDistrict, bool nearDevice = false}) =>
       switch ((key, nearDevice, homeDistrict)) {
-        ('popular_nearby', true, _) => 'Sessions near you',
         ('popular_nearby', false, final district?) => 'Sessions near $district',
         _ => null,
       };

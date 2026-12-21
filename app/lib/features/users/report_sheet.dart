@@ -11,7 +11,7 @@ import '../../core/widgets/rows.dart';
 
 /// Toast after a report was sent.
 const String reportSentMessage =
-    "Report sent. Thanks, we'll review it within 24 hours.";
+    "Report sent. We'll review it within 24 hours.";
 
 /// What is reported: a session's host (9g), a session (9l), a chat message
 /// (12h) or a person from their profile.
@@ -163,8 +163,8 @@ class _ReportSheetState extends State<ReportSheet> {
   };
 
   String get _subtitle => switch (_t.kind) {
-    ReportKind.session => "The host won't know who reported.",
-    _ => "${_t.name} won't know who reported.",
+    ReportKind.session => "The host won't know it was you",
+    _ => "${_t.name} won't know it was you",
   };
 
   List<_Reason> get _reasons => switch (_t.kind) {
@@ -174,9 +174,9 @@ class _ReportSheetState extends State<ReportSheet> {
   };
 
   String get _detailsHint => switch (_t.kind) {
-    ReportKind.message => 'Add anything that helps us review this message.',
-    ReportKind.session => 'Add anything that helps us review this session.',
-    _ => 'Add anything that helps us review this report.',
+    ReportKind.message => "What's wrong with this message?",
+    ReportKind.session => "What's wrong with this session?",
+    _ => 'What happened?',
   };
 
   String get _toggleLabel => _t.kind == ReportKind.session
@@ -184,7 +184,7 @@ class _ReportSheetState extends State<ReportSheet> {
       : 'Also block ${_t.name}';
 
   String get _toggleDescription => _t.kind == ReportKind.session
-      ? "It won't appear in your Home or Discover again."
+      ? "You won't see it in Home or Discover again"
       : blockEffectMessage;
 
   Future<void> _submit() async {
@@ -304,7 +304,7 @@ class _ReportSheetState extends State<ReportSheet> {
               TikumActionBar(
                 secondaryLabel: 'Cancel',
                 onSecondary: () => Navigator.of(context).pop(false),
-                primaryLabel: 'Submit report',
+                primaryLabel: 'Send report',
                 primaryFlex: 3,
                 secondaryFlex: 2,
                 onPrimary: canSubmit ? _submit : null,

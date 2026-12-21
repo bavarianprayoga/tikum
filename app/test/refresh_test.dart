@@ -4,6 +4,7 @@ import 'dart:io' show Directory;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tikum/core/widgets/labels.dart' show TikumSectionTitle;
 import 'package:go_router/go_router.dart';
 import 'package:tikum/core/widgets/pull_to_refresh.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
@@ -224,7 +225,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Friends'));
       await tester.pumpAndSettle();
-      expect(find.text('Sent requests · 1'), findsOneWidget);
+      expect(find.text('Sent requests'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(TikumSectionTitle, 'Sent requests'),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
       return transport;
     }
 
@@ -320,7 +328,7 @@ void main() {
   // BB-05-04: the host's session page keeps its participants, so
   // Participants and Mark attendance load them again each time they open.
   for (final (id, card) in [
-    ('s19', 'Manage participants'),
+    ('s19', "Manage who's going"),
     // s1 is under way at the sample "now", so attendance is open.
     ('s1', 'Mark attendance'),
   ]) {
@@ -360,7 +368,7 @@ void main() {
 
     unawaited(router.push('/session/s19'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Manage participants'));
+    await tester.tap(find.text("Manage who's going"));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Invite friends'));
     await tester.pumpAndSettle();

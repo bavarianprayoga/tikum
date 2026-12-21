@@ -60,8 +60,8 @@ void main() {
     await tester.ensureVisible(find.text('More filters'));
     await tester.tap(find.text('More filters'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Slots available'));
-    await tester.tap(find.text('Slots available'));
+    await tester.ensureVisible(find.text('Spots available'));
+    await tester.tap(find.text('Spots available'));
     await tester.pumpAndSettle();
 
     expect(find.text('Show sessions'), findsOneWidget);

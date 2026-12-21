@@ -282,7 +282,16 @@ class TikumSectionHeader extends StatelessWidget {
 /// The numbers in the count and the subtitle ("3 spots left") roll when
 /// they change ([TikumCountTicker]).
 class TikumSectionTitle extends StatelessWidget {
-  const TikumSectionTitle(this.title, {super.key, this.count, this.subtitle});
+  const TikumSectionTitle(
+    this.title, {
+    super.key,
+    this.count,
+    this.subtitle,
+    this.badge,
+  });
+
+  /// Count shown as a [TikumBadge] right after the title when above 0.
+  final int? badge;
 
   final String title;
   final String? count, subtitle;
@@ -297,7 +306,13 @@ class TikumSectionTitle extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text(title, style: TikumText.title16Bold)),
+              if ((badge ?? 0) > 0) ...[
+                Flexible(child: Text(title, style: TikumText.title16Bold)),
+                const SizedBox(width: 8),
+                TikumBadge(badge!),
+                if (count != null) const Spacer(),
+              ] else
+                Expanded(child: Text(title, style: TikumText.title16Bold)),
               if (count != null) ...[
                 const SizedBox(width: 8),
                 TikumCountTicker(

@@ -6,23 +6,24 @@ import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 
 const String _intro =
-    "Tikum is a student project for finding people to do activities with. It's "
-    'free and handles no payments: hosts collect any fee outside the app.';
+    'Tikum is a free student project for finding people to do activities '
+    'with. It handles no payments: you pay any fee to the host outside the '
+    'app.';
 
 /// (title, body) per section.
 const List<(String, String)> _terms = [
   (
     'Your account',
-    'You sign in with email or Google. Other users see your name, username, '
-        'photo, interests, when you joined, your friend count, the sessions '
-        "you're hosting and your attendance record (sessions hosted and "
-        'attended). Your email and home area stay private.',
+    'You sign in with email or Google. Others see your name, username, '
+        'photo, interests, when you joined and how many friends you have. They '
+        "also see the sessions you're hosting and how many you've hosted and "
+        'attended. Your email and home area stay private.',
   ),
   (
     'What we store',
-    'Your sessions, messages, photos and videos, friends, reports and '
-        'notification settings are stored on Supabase. We read your location '
-        'only if you allow it, to measure distances, and never track it.',
+    'We store your sessions, messages, photos, videos, friends, reports '
+        'and notification settings on Supabase. We read your location only if '
+        'you allow it, to measure distances, and never track it.',
   ),
   (
     'Notifications',
@@ -31,13 +32,14 @@ const List<(String, String)> _terms = [
   ),
   (
     'Safety',
-    'You can report sessions, messages and users, and block anyone. '
-        "Don't share personal or payment details in chats.",
+    "You can report sessions, messages and people, and block anyone. Don't "
+        'share personal or payment details in chats.',
   ),
   (
     'Deleting your account',
-    'Settings → Delete account cancels the upcoming sessions you host, takes '
-        'you out of the ones you joined, and anonymises your profile.',
+    'When you delete your account in Settings, Tikum cancels the upcoming '
+        'sessions you host, takes you out of the ones you joined, and makes '
+        'your profile anonymous.',
   ),
   ('Contact', 'Questions go to the address under Help → Contact us.'),
 ];
@@ -73,7 +75,7 @@ class TermsScreen extends StatelessWidget {
             const SizedBox(height: TikumSpace.xl),
             Center(
               child: TikumTextButton(
-                label: 'Questions? Help & feedback',
+                label: 'Help & feedback',
                 onPressed: () => context.push('/settings/help'),
               ),
             ),

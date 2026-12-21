@@ -170,8 +170,8 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           icon: TikumIcons.key,
           title: googleAccountMessage,
           body:
-              "It has no password yet. We'll email a link to $email to set "
-              'one.',
+              "Your account has no password yet. We'll email a link to "
+              '$email so you can set one.',
         ),
       );
       bottomBar = TikumActionBar(

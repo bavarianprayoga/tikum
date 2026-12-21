@@ -63,13 +63,13 @@ class ParticipantEntry {
   String get id => user.id;
 
   /// "Attended 12 of 13 · 2 mutual friends", "Attended 24 of 24",
-  /// "New to Tikum · no sessions yet"; empty without an attendance record
+  /// "New to Tikum"; empty without an attendance record
   /// (invited entries).
   String get subtitle {
     final attended = user.attendedCount;
     final recorded = user.recordedCount;
     if (attended == null || recorded == null) return '';
-    if (recorded == 0) return 'New to Tikum · no sessions yet';
+    if (recorded == 0) return 'New to Tikum';
     final base = 'Attended $attended of $recorded';
     final mutual = mutualFriendsCount;
     if (mutual <= 0) return base;
@@ -131,7 +131,7 @@ class SessionParticipants {
   final int reservedSlots;
   final int maxParticipants;
 
-  /// Joined plus reserved: the "4" in "Joined · 4 of 6".
+  /// Joined plus reserved: the "4" in "4 of 6 joined".
   int get takenCount => joined.length + reservedSlots;
 
   int get spotsLeft {

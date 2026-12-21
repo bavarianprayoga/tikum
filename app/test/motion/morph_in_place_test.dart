@@ -84,9 +84,9 @@ void main() {
         'with one light haptic', (tester) async {
       final haptics = _recordHaptics(tester);
       await _pumpApp(tester, const SessionDetailScreen(sessionId: 's26'));
-      final join = _buttonWith(find.textContaining('Join · '));
+      final join = _buttonWith(find.textContaining('Join for '));
 
-      await tester.tap(find.textContaining('Join · '));
+      await tester.tap(find.textContaining('Join for '));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Join session'));
 
@@ -104,7 +104,7 @@ void main() {
       // Mid-morph: Join leaves and Chat arrives inside the same button.
       expect(leave, findsOneWidget);
       expect(
-        _inside(join, find.textContaining('Join · ', skipOffstage: false)),
+        _inside(join, find.textContaining('Join for ', skipOffstage: false)),
         findsOneWidget,
       );
       expect(_inside(join, find.text('Chat')), findsOneWidget);
@@ -112,7 +112,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(_buttonWith(find.text('Chat')), same(join));
       expect((join.widget as TikumButton).done, isFalse);
-      expect(find.textContaining('Join · ', skipOffstage: false), findsNothing);
+      expect(find.textContaining('Join for ', skipOffstage: false), findsNothing);
       expect(find.text('Leave'), findsOneWidget);
       expect(find.textContaining('You joined'), findsOneWidget);
       expect(haptics, ['HapticFeedbackType.lightImpact']);

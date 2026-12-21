@@ -208,7 +208,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
         ),
       );
     } on Exception {
-      if (mounted) showTikumToast(context, "Couldn't open this file.");
+      if (mounted) showTikumToast(context, "Couldn't open this file");
     }
   }
 
@@ -320,7 +320,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
       body = const Center(
         child: TikumEmptyState(
           icon: TikumIcons.image,
-          title: "This photo isn't available",
+          title: "This photo or video isn't available",
         ),
       );
     } else {

@@ -109,17 +109,18 @@ bool isStrongPassword(String password) =>
 const String wrongPasswordMessage = 'Wrong password. Try again or reset it.';
 const String usernameTakenMessage = 'This username is taken. Try another one.';
 const String weakPasswordMessage =
-    'Use at least 8 characters, with a letter and a number.';
-const String passwordMismatchMessage = "Passwords don't match.";
+    'Use at least 8 characters, with a letter and a number';
+const String passwordMismatchMessage = "Passwords don't match";
 const String wrongCurrentPasswordMessage = "That's not your current password";
-const String invalidEmailMessage = 'Enter a valid email address.';
-const String nameRequiredMessage = 'Enter your name.';
-const String usernameRequiredMessage = 'Choose a username.';
+const String invalidEmailMessage = 'Enter a valid email address';
+const String nameRequiredMessage = 'Enter your name';
+const String usernameRequiredMessage = 'Choose a username';
 
 /// POST /me's username rule (me.md): 3–30 of a–z, 0–9, `.` and `_`,
 /// starting with a letter or digit.
 const String invalidUsernameMessage =
-    'Use 3–30 letters, numbers, . or _, starting with a letter or number.';
+    'Use 3–30 letters, numbers, dots or underscores, '
+    'starting with a letter or number';
 final RegExp _usernamePattern = RegExp(r'^[a-z0-9][a-z0-9._]{2,29}$');
 
 /// Whether [username] (lowercase, without @) passes POST /me's rule.
@@ -135,7 +136,7 @@ String usernameFromName(String name) {
 }
 
 /// POST /me's name limit (me.md: ≤ 50 characters).
-const String nameTooLongMessage = 'Use 50 characters or fewer.';
+const String nameTooLongMessage = 'Use 50 characters or fewer';
 const String emailTakenMessage =
     'An account with this email already exists. Log in instead.';
 const String emailNotConfirmedMessage =
@@ -143,12 +144,13 @@ const String emailNotConfirmedMessage =
 
 /// The email has an account that only signs in with Google
 /// (POST /accounts/lookup `google`).
-const String googleAccountMessage = 'This account signs in with Google.';
-const String codeRequiredMessage = 'Enter the 6-digit code.';
-const String invalidCodeMessage = 'That code is wrong or expired.';
+const String googleAccountMessage = 'Log in to this account with Google';
+const String codeRequiredMessage = 'Enter the 6-digit code';
+const String invalidCodeMessage =
+    'That code is wrong or expired. Send a new one.';
 const String rateLimitedMessage =
     'Too many tries. Wait a minute and try again.';
-const String codeResentMessage = 'New code sent.';
+const String codeResentMessage = 'New code sent';
 const String authFailedMessage = 'Something went wrong. Try again.';
 const String googleUnavailableMessage =
     "Google sign-in isn't available yet. Use your email and password.";
@@ -386,7 +388,7 @@ class AuthNotifier extends Notifier<AuthState> {
       try {
         await push.stop();
       } on Object catch (_) {
-        // Sign out anyway.
+        // Log out anyway.
       }
     }
     await _gateway?.signOut();

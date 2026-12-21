@@ -112,7 +112,7 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
 
   Widget errorState() => TikumEmptyState(
     icon: TikumIcons.alert,
-    title: error?.message ?? 'Something went wrong',
+    title: error?.message ?? "Couldn't load these messages",
     action: TikumButton(
       label: 'Try again',
       variant: TikumButtonVariant.secondary,

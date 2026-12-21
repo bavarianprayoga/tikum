@@ -1513,7 +1513,7 @@ class TikumComposer extends StatelessWidget {
     this.maxAttachments = 10,
     this.preparing = false,
     this.readOnly = false,
-    this.readOnlyLabel = 'Archived chat · read-only',
+    this.readOnlyLabel = "You can't send messages here",
     this.onReadOnlyTap,
     this.uploadProgress,
     this.uploadLabel,

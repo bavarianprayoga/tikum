@@ -139,7 +139,7 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
   void _send() {
     final name = _name.text.trim();
     if (name.length > 100) {
-      setState(() => _nameError = 'Use 100 characters or fewer.');
+      setState(() => _nameError = 'Use 100 characters or fewer');
       return;
     }
     final address = _address;
@@ -189,7 +189,7 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
       line = Text('Finding the address…', style: style);
     } else {
       line = Text(
-        _address ?? 'Address not found',
+        _address ?? "Couldn't find the address",
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: _address == null ? style : style.copyWith(color: colors.ink),

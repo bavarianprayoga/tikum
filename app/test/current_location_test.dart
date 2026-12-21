@@ -282,7 +282,7 @@ void main() {
   // With lat and lng the API measures popular_nearby from the device, not
   // from the home district.
   for (final (location, subtitle) in [
-    (_here, 'Sessions near you'),
+    (_here, null),
     (null, 'Sessions near Pondok Aren'),
   ]) {
     testWidgets('Popular near you says "$subtitle"', (tester) async {
@@ -304,7 +304,12 @@ void main() {
       );
 
       expect(find.text('Popular near you'), findsOneWidget);
-      expect(find.text(subtitle), findsOneWidget);
+      if (subtitle == null) {
+        expect(find.text('Sessions near you'), findsNothing);
+        expect(find.text('Sessions near Pondok Aren'), findsNothing);
+      } else {
+        expect(find.text(subtitle), findsOneWidget);
+      }
     });
   }
 
@@ -395,7 +400,12 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Use current location'));
     await tester.pumpAndSettle();
 
-    expect(find.text("Couldn't get your location"), findsOneWidget);
+    expect(
+      find.text(
+        "Couldn't get your location. Search for a place or drop a pin.",
+      ),
+      findsOneWidget,
+    );
     expect(_venueSheet(tester).address, before);
   });
 
