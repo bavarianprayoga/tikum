@@ -81,6 +81,19 @@ CONTRACT_MEMORY_MAX=256M
 
 # The watchdog's limits for the whole host (README § Safety).
 PROD_CONTAINER=tikum-api-1
+# TIKUM_PERF_CI=1: a CI runner (README § CI), where production doesn't run.
+# Only the guards that protect production are off: its container's health in
+# the watchdog, its journal check after a run and the 02:45–03:30 WIB window.
+# The caps, the rate ceiling and the host limits stay. Refused on a host
+# where production's container exists.
+PERF_CI=false
+if [ "${TIKUM_PERF_CI:-}" = 1 ]; then
+  if docker container inspect "$PROD_CONTAINER" >/dev/null 2>&1; then
+    echo "TIKUM_PERF_CI=1 on a host that runs $PROD_CONTAINER: refusing" >&2
+    exit 1
+  fi
+  PERF_CI=true
+fi
 WATCH_MEM_AVAILABLE_MIN_KB="${TIKUM_PERF_WATCH_MEM_MIN_KB:-$((8 * 1024 * 1024))}"
 WATCH_LOAD1_MAX=6
 WATCH_PSI_SOME_AVG10_MAX=10
@@ -169,7 +182,7 @@ host_guard_check() {
   avail="$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)"
   load1="$(cut -d' ' -f1 /proc/loadavg)"
   psi="$(awk '/^some/ { sub("avg10=", "", $2); print $2 }' /proc/pressure/memory)"
-  health="$(docker inspect -f '{{.State.Health.Status}}' "$PROD_CONTAINER" 2>&1 || true)"
+  $PERF_CI || health="$(docker inspect -f '{{.State.Health.Status}}' "$PROD_CONTAINER" 2>&1 || true)"
   if [ "$avail" -lt "$WATCH_MEM_AVAILABLE_MIN_KB" ]; then
     echo "MemAvailable $((avail / 1024)) MiB < $((WATCH_MEM_AVAILABLE_MIN_KB / 1024)) MiB"
     return 1
@@ -182,7 +195,7 @@ host_guard_check() {
     echo "memory pressure some avg10 $psi > $WATCH_PSI_SOME_AVG10_MAX"
     return 1
   fi
-  if [ "$health" != healthy ]; then
+  if ! $PERF_CI && [ "$health" != healthy ]; then
     echo "$PROD_CONTAINER health is '$health'"
     return 1
   fi

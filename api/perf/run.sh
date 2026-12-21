@@ -10,9 +10,10 @@
 # Safety (README § Safety): no rate above 120 req/s; k6 and the contract check
 # run in capped systemd scopes and the perf containers are capped; a watchdog
 # kills k6 and marks the run INVALID when the host runs short; production's log
-# is checked after every run. Exit codes: 0 done, 1 error, 3 INVALID (the
-# watchdog tripped or k6 was OOM-killed), 4 production logged a problem
-# during the run (stop the campaign), contract under load: its status.
+# is checked after every run (not with TIKUM_PERF_CI=1, README § CI). Exit
+# codes: 0 done, 1 error, 3 INVALID (the watchdog tripped or k6 was
+# OOM-killed), 4 production logged a problem during the run (stop the
+# campaign), contract under load: its status.
 #
 # --contract runs `contract.mjs check` during the measured window of a mixed
 # run (contract under load). Results go to $PERF_RUNS/<time>-<mode>-<label>/:
@@ -61,8 +62,16 @@ if ! flock -n 9; then
 fi
 
 docker ps --format '{{.Names}}' | grep -qx "$API_CONTAINER" || { echo "API not running (api.sh up)" >&2; exit 1; }
-in_quiet_window && { echo "02:45–03:30 WIB: production's storage-orphans job, no runs" >&2; exit 1; }
+! $PERF_CI && in_quiet_window && { echo "02:45–03:30 WIB: production's storage-orphans job, no runs" >&2; exit 1; }
 if ! reason="$(host_guard_check)"; then echo "host not ready: $reason" >&2; exit 1; fi
+# On a CI runner the only load is the job's own previous step (an image build,
+# the run before): wait up to 3 min for it to settle instead of refusing.
+if $PERF_CI; then
+  for _ in $(seq 36); do
+    awk -v v="$(cut -d' ' -f1 /proc/loadavg)" -v max="$START_LOAD1_MAX" 'BEGIN { exit !(v > max) }' || break
+    sleep 5
+  done
+fi
 if awk -v v="$(cut -d' ' -f1 /proc/loadavg)" -v max="$START_LOAD1_MAX" 'BEGIN { exit !(v > max) }'; then
   echo "load average $(cut -d' ' -f1 /proc/loadavg) > $START_LOAD1_MAX: something else is busy, not starting" >&2
   exit 1
@@ -117,7 +126,8 @@ cat >"$run_dir/meta.json" <<EOF
    "k6_scope": {"unit": "$k6_unit", "MemoryMax": "$K6_MEMORY_MAX", "MemorySwapMax": "0", "CPUQuota": "$K6_CPU_QUOTA", "nice": 10},
    "contract_scope": {"unit": "$contract_unit", "MemoryMax": "$CONTRACT_MEMORY_MAX", "MemorySwapMax": "0", "CPUQuota": "$CONTRACT_CPU_QUOTA", "nice": 10}},
  "watchdog": {"mem_available_min_mib": $((WATCH_MEM_AVAILABLE_MIN_KB / 1024)), "load1_max": $WATCH_LOAD1_MAX,
-   "psi_memory_some_avg10_max": $WATCH_PSI_SOME_AVG10_MAX, "prod_container": "$PROD_CONTAINER"}}
+   "psi_memory_some_avg10_max": $WATCH_PSI_SOME_AVG10_MAX, "prod_container": $($PERF_CI && echo null || echo "\"$PROD_CONTAINER\"")},
+ "ci": $PERF_CI}
 EOF
 
 vmstat -n 5 >"$run_dir/vmstat.log" 9>&- &
@@ -216,7 +226,11 @@ record_host_state "$run_dir/host-after.txt"
 # Production's log over the run: any DNS failure, failed health check or error
 # stops the campaign.
 prod_status=0
-prod_log_check "$started_local" >"$run_dir/prod-log-check.txt" || prod_status=$?
+if $PERF_CI; then
+  echo "skipped: TIKUM_PERF_CI=1, no production on this host" >"$run_dir/prod-log-check.txt"
+else
+  prod_log_check "$started_local" >"$run_dir/prod-log-check.txt" || prod_status=$?
+fi
 
 outcome=ok
 if [ -s "$run_dir/INVALID" ]; then

@@ -2,8 +2,11 @@
 //
 //   node report.mjs run <run-dir>                      one run: per endpoint and all together
 //   node report.mjs compare <run-a> <run-b> [...]      the same endpoints side by side, with |Δp95| and |Δp99|
+//   node report.mjs gate <ci-noise.json> --base <run-dir>... --head <run-dir>...
+//                                                      the CI decision (README § CI): exit 1 on a p99 regression
+//                                                      beyond the noise floor or a run that didn't complete
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const ms = (v) => (v === undefined ? '–' : v < 10 ? v.toFixed(1) : Math.round(v).toString());
 const pct = (v) => (v === undefined ? '–' : `${(v * 100).toFixed(2)}%`);
@@ -131,10 +134,73 @@ function compare(dirs) {
   return lines.join('\n');
 }
 
+/**
+ * Base against head, each side the best (lowest) p99 of its runs: runner
+ * noise only ever adds latency, usually to one run's tail, while a real
+ * regression slows every run. Rows: the isolated runs per endpoint and the
+ * mixed runs' (all) row only (a mixed run gives most
+ * endpoints too few requests for their own p99, README § Noise floor). A row
+ * regresses when head's p99 exceeds base's by more than its CI noise floor and
+ * by more than 5%. Every run must have completed (outcome ok): a saturated or
+ * invalid run measured nothing comparable. Returns [markdown, failed].
+ */
+function gate(noiseFile, args) {
+  const floors = JSON.parse(readFileSync(noiseFile, 'utf8')).p99_floor_ms;
+  const sides = { base: [], head: [] };
+  let side;
+  for (const a of args) {
+    if (a === '--base' || a === '--head') side = a.slice(2);
+    else sides[side].push(a);
+  }
+  const problems = [];
+  const collect = (dirs, which) => {
+    const out = {};
+    for (const dir of dirs) {
+      const run = load(dir);
+      if (run.meta.outcome !== 'ok') problems.push(`${which} run ${basename(dir)} ended \`${run.meta.outcome}\``);
+      for (const [ep, v] of Object.entries(rows(run))) {
+        if (run.meta.mode === 'mixed' && ep !== '(all)') continue;
+        (out[run.meta.mode === 'mixed' ? 'mixed (all)' : ep] ??= []).push(v);
+      }
+    }
+    return out;
+  };
+  const base = collect(sides.base, 'base');
+  const head = collect(sides.head, 'head');
+  const mean = (list, k) => list.reduce((s, v) => s + v[k], 0) / list.length;
+  const best = (list, k) => Math.min(...list.map((v) => v[k]));
+  const runs = (list) => list.map((v) => ms(v.p99)).join(', ');
+  const lines = [
+    '| Endpoint | Requests per run | Base p95 ms | Head p95 ms | Base p99 ms, best (runs) | Head p99 ms, best (runs) | Δp99 ms | Δp99 | CI floor ms | |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
+  ];
+  const names = [...new Set([...Object.keys(base), ...Object.keys(head)])].sort((a, b) => a.startsWith('mixed') - b.startsWith('mixed') || a.localeCompare(b));
+  for (const ep of names) {
+    const [b, h, floor] = [base[ep], head[ep], floors[ep]];
+    if (!b || !h || b.length !== h.length) {
+      problems.push(`${ep}: ${b?.length ?? 0} base and ${h?.length ?? 0} head runs`);
+      continue;
+    }
+    if (floor === undefined) problems.push(`${ep}: no CI noise floor in ${basename(noiseFile)}`);
+    const [b99, h99] = [best(b, 'p99'), best(h, 'p99')];
+    const d = h99 - b99;
+    const regressed = floor !== undefined && d > floor && d > 0.05 * b99;
+    lines.push(`| ${ep} | ${Math.round(mean(b, 'n'))} | ${ms(best(b, 'p95'))} | ${ms(best(h, 'p95'))} | ${ms(b99)} (${runs(b)}) | ${ms(h99)} (${runs(h)}) | ${d >= 0 ? '+' : '−'}${ms(Math.abs(d))} | ${d >= 0 ? '+' : '−'}${Math.abs((d / b99) * 100).toFixed(1)}% | ${floor ?? '–'} | ${regressed ? '**regression**' : 'ok'} |`);
+    if (regressed) problems.push(`${ep}: p99 ${ms(b99)} → ${ms(h99)} ms, +${ms(d)} ms over a floor of ${floor} ms`);
+  }
+  lines.push('', `Base: ${sides.base.map((d) => basename(d)).join(', ')}.`, `Head: ${sides.head.map((d) => basename(d)).join(', ')}.`, '');
+  lines.push(problems.length ? `**FAIL**\n\n${problems.map((p) => `- ${p}`).join('\n')}` : '**PASS**: no p99 regression beyond the CI noise floor and 5%.');
+  return [lines.join('\n'), problems.length > 0];
+}
+
 const [cmd, ...args] = process.argv.slice(2);
 if (cmd === 'run') console.log(runReport(args[0]));
 else if (cmd === 'compare') console.log(compare(args));
-else {
-  console.error('usage: report.mjs run <dir> | compare <dir> <dir> [...]');
+else if (cmd === 'gate') {
+  const [text, failed] = gate(args[0], args.slice(1));
+  console.log(text);
+  process.exit(failed ? 1 : 0);
+} else {
+  console.error('usage: report.mjs run <dir> | compare <dir> <dir> [...] | gate <ci-noise.json> --base <dir>... --head <dir>...');
   process.exit(2);
 }

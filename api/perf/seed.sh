@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Loads api/perf/seed.sql into the perf database, then VACUUM ANALYZE, so
-# every run starts from the same rows and fresh planner statistics (and no
-# autovacuum catching up on the bulk load mid-run).
+# Loads api/perf/seed.sql into the perf database, then VACUUM ANALYZE and a
+# CHECKPOINT, so every run starts from the same rows and fresh planner
+# statistics, with no autovacuum catching up on the bulk load mid-run and no
+# checkpoint writing it out mid-run (on a CI runner's disk, that write-back
+# stalled queries for a second at a time).
 #
 #   seed.sh                T0 = start of the current Asia/Jakarta day
 #   seed.sh --t0 <instant> pin T0 (any timestamptz literal)
@@ -35,6 +37,9 @@ perf_psql >/dev/null <<'EOF'
 select format('vacuum (analyze) %I.%I', schemaname, tablename) from pg_tables
 where schemaname in ('public', 'auth', 'storage', 'perf_seed') \gexec
 EOF
+vacuumed=$(date +%s.%N)
+# CHECKPOINT needs pg_checkpoint, which Supabase's postgres role lacks.
+docker exec "$DB_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U supabase_admin -d postgres -c checkpoint
 end=$(date +%s.%N)
 t0=$(perf_psql -At -c "select to_char(t0 at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from perf_seed.meta")
-printf 'seeded T0=%s in %.1f s, vacuum analyze %.1f s\n' "$t0" "$(echo "$loaded - $start" | bc)" "$(echo "$end - $loaded" | bc)"
+printf 'seeded T0=%s in %.1f s, vacuum analyze %.1f s, checkpoint %.1f s\n' "$t0" "$(echo "$loaded - $start" | bc)" "$(echo "$vacuumed - $loaded" | bc)" "$(echo "$end - $vacuumed" | bc)"

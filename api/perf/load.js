@@ -1,6 +1,9 @@
 // k6 load test of the read-only endpoints (api/perf/README.md § Load test).
 // Every iteration draws one (user, path) entry of an endpoint's pool in
 // fixtures.json, so the user, the ids and the query rotate on every request.
+// The draw is a hash of the scenario, the iteration's index in it and a fixed
+// seed, not Math.random(): two runs over the same fixtures send the same
+// request sequence, so they differ only in the API under test.
 //
 // Environment:
 //   FIXTURES, TOKENS   paths of fixtures.json and tokens.json
@@ -27,6 +30,7 @@
 // `meta` (names, weights, offsets: a few hundred bytes).
 import http from 'k6/http';
 import { SharedArray } from 'k6/data';
+import exec from 'k6/execution';
 
 const BASE_URL = __ENV.BASE_URL;
 if (/:(8080|3000|5432\d)\b/.test(BASE_URL)) throw new Error(`refusing BASE_URL ${BASE_URL}`);
@@ -67,6 +71,19 @@ const data = new SharedArray('perf', () => {
 const meta = data[0];
 const names = meta.names;
 
+// A number in [0, 1) fixed by the scenario, this iteration's index in it
+// (unique across VUs) and `salt`: FNV-1a over the three, then murmur3's
+// finaliser.
+const DRAW_SEED = 'tikum-perf/draw/1';
+function draw(salt) {
+  const key = `${DRAW_SEED}/${exec.scenario.name}/${exec.scenario.iterationInTest}/${salt}`;
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
 // Mixed: endpoints drawn by their production volume.
 const cumulative = [];
 let total = 0;
@@ -75,14 +92,14 @@ for (const name of names) {
   cumulative.push([total, name]);
 }
 function weightedEndpoint() {
-  const x = Math.random() * total;
+  const x = draw('endpoint') * total;
   for (const [c, name] of cumulative) if (x < c) return name;
   return cumulative[cumulative.length - 1][1];
 }
 
 function hit(name) {
   const [start, length] = meta.offsets[name];
-  const e = data[start + Math.floor(Math.random() * length)];
+  const e = data[start + Math.floor(draw('entry') * length)];
   http.get(BASE_URL + e.p, {
     headers: { Authorization: data[meta.headerOffset + e.u] },
     tags: { endpoint: name, name },

@@ -61,6 +61,7 @@ On 21 Dec 2026 at 10:26 WIB, a knee search at 40–240 req/s drove k6 to 12 GB R
 - **Watchdog.** Every second during a run it reads `MemAvailable`, the 1-minute load average, `some avg10` of `/proc/pressure/memory`, and the production container's health (`docker inspect`, read only). When MemAvailable drops below 8 GiB, the load average passes 6, memory pressure passes 10, or `tikum-api-1` isn't `healthy`, it kills the k6 and contract scopes with SIGKILL and writes the reason to `INVALID` (`run.sh` exits 3).
 - **Before a run.** `run.sh` refuses to start between 02:45 and 03:30 WIB (production's storage-orphans job), when any watchdog limit is already crossed, or when the load average is over 3 (another heavy job is running).
 - **After a run.** `run.sh` searches production's journal since the run started (`journalctl CONTAINER_NAME=tikum-api-1`) for `ENOTFOUND`, `Health check failed` and `ERROR`. Any line is written to `prod-log-check.txt` and `run.sh` exits 4: stop the campaign and find out why before the next run.
+- **On a CI runner** (`TIKUM_PERF_CI=1`, [CI](#ci)) only the guards that protect production are off. Everything else above applies there too.
 
 ## Stack
 
@@ -83,7 +84,7 @@ k6 v2.4.0 and toxiproxy v2.13.0 are pinned in `lib.sh` with their SHA-256 values
 
 T0 is the start of the current Asia/Jakarta day. `GET /me/sessions` and the search date and time filters are computed in Jakarta time, so a same-day seed gives the same answers at any hour. Nothing is scheduled between T0−2 h and T0+26 h, so deadline, start and end comparisons with `now()` come out the same all day. The exception is the 12 sessions in progress, which span that window on purpose: T0−3 h to T0+27 h.
 
-The load runs under `session_replication_role = replica`, with no FK or trigger work. `seed.sh --check` loads it again with both on and must pass after any change to `seed.sql`. `seed.sh` then runs `VACUUM (ANALYZE)` over the seeded schemas, so every run starts with fresh statistics and autovacuum has no bulk load to catch up on. No pg-boss jobs are seeded.
+The load runs under `session_replication_role = replica`, with no FK or trigger work. `seed.sh --check` loads it again with both on and must pass after any change to `seed.sql`. `seed.sh` then runs `VACUUM (ANALYZE)` over the seeded schemas, so every run starts with fresh statistics and autovacuum has no bulk load to catch up on, and then a `CHECKPOINT` (as `supabase_admin`: the `postgres` role lacks `pg_checkpoint`), so no checkpoint writes the bulk load out during the next run. No pg-boss jobs are seeded.
 
 | Data | Rows |
 | --- | ---: |
@@ -111,7 +112,7 @@ The load runs under `session_replication_role = replica`, with no FK or trigger 
 
 `load.js` (k6) uses `constant-arrival-rate` scenarios. Requests are tagged by endpoint, and the statistics come from submetrics of the measured scenarios only (`scenario:m_*`). Warm-up scenarios run first and are left out. `summaryTrendStats` is `p(50), p(95), p(99), max` (plus avg, min and med), and response bodies are discarded.
 
-Every iteration draws a random (user, path) entry from the endpoint's pool in the fixtures file. `fixtures.mjs` builds those pools from the seeded rows: users who can see what the path names, rotating ids and query parameters, and search filters. It also adds deep pages, from cursors harvested by following `next_cursor` through the API from the heaviest users' first pages. No response is served from a cache because it repeats. The pools are cached per seed, fixtures script, T0 and API revision. `node fixtures.mjs --verify <file>` requests every entry and fails unless every response is 200.
+Every iteration draws a (user, path) entry from the endpoint's pool in the fixtures file. The draw is a hash of a fixed seed, the scenario and the iteration's index in it (`exec.scenario.iterationInTest`), not `Math.random()`, so two runs over the same fixtures send the same requests in the same order and differ only in the API under test. The mixed suite draws its endpoints the same way. This draw replaced a random one after the 32226e3 baseline: the numbers in [Rates](#rates-32226e3-21-dec-2026) and [Noise floor](#noise-floor) belong to the random draw. `fixtures.mjs` builds those pools from the seeded rows: users who can see what the path names, rotating ids and query parameters, and search filters. It also adds deep pages, from cursors harvested by following `next_cursor` through the API from the heaviest users' first pages. No response is served from a cache because it repeats. The pools are cached per seed, fixtures script, T0 and API revision. `node fixtures.mjs --verify <file>` requests every entry and fails unless every response is 200.
 
 - **isolated**: one endpoint at a time at `--rate` req/s (or its own rate from `--rates`), with a warm-up and then a measured window of `--duration` s, or long enough for `--requests` requests, 3 s apart.
 - **mixed**: every endpoint at once, drawn by production volume, at `--rate` req/s in all, with a 45 s warm-up and 180 s measured (`--duration`).
@@ -158,6 +159,8 @@ All of the GET handlers above were read and none writes. The exception is the gu
 
 `contract/paths.json` holds 200 requests across the 22 endpoints, between 3 and 20 each. They cover first, middle and deep pages, owners and users who see differently (friends, strangers, blocked either way, invitees, hosts, suspended and deleted accounts), no token (401), and bad input (400/403/404). `contract/snapshots.json` holds their responses, recorded once on main at 32226e3 and never re-recorded. `record` refuses to overwrite the file.
 
+An intended response change is the one exception, case by case: on the commit that makes it, `api.sh up <ref>`, then `contract.sh record --replace '<case name>' …`. It re-seeds, records only the named cases again, prints each one's differences from its old snapshot, and leaves every other snapshot byte for byte. A name that is no longer in `paths.json` is dropped. `snapshots.json` notes under `replaced` which revision replaced which case. Commit the result on its own, so the review sees exactly which responses changed.
+
 Each response is stored as its status, the headers `content-type` and `cache-control`, the ETag (absent, weak or strong), whether `x-request-id` is present, and the parsed JSON body. Only these are normalised:
 
 - ISO timestamps become offsets from T0, including the timestamps inside decoded `next_cursor` values and inside the cursors of the recorded paths.
@@ -183,6 +186,77 @@ A change is only real when its |Δp99| exceeds what two runs of the same commit 
 Judge an endpoint on the isolated suite: `node report.mjs compare <base1> <base2>` gives its |Δp95| and |Δp99|. 20 of the 22 endpoints agreed within 15% on p99. `users_search` (30%) and `chat_media` (52%) did not: the draws are random, so each run asks a different mix of search terms and users, and `chat_media`'s tail is in Storage, behind Kong's and Storage's small CPU caps. Their DB time per request agreed within 10%. Judge the whole mix on the mixed suite's `(all)` row only: its p99 was 224, 222 and 214 ms. A mixed run gives most endpoints 4–80 requests, so their own p99 there is one of a handful of samples and moved by up to 160% between runs.
 
 Repeat the baseline after anything that changes the host or the caps.
+
+## CI
+
+`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. It runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it builds the production image as deployed and uses the pinned arm64 k6 and toxiproxy.
+
+### CI mode
+
+`TIKUM_PERF_CI=1` turns off the three guards that exist because production shares the VM: the production container's health in the watchdog, the journal check after a run, and the 02:45–03:30 WIB window. It is never on by default, and `lib.sh` refuses it on a host where `tikum-api-1` exists. The rest stays as on the VM: the caps on every container and on k6, the 120 req/s ceiling, the saturation aborts, and the watchdog's memory, load and memory-pressure limits. The job lowers the MemAvailable floor to 4 GiB with `TIKUM_PERF_WATCH_MEM_MIN_KB`, because the runner has 16 GB, not 23. Before a run, `run.sh` waits up to 3 min for the load average to fall under 3 instead of refusing to start: on a runner, that load can only come from the job's own previous step. The job gives k6 its capped `systemd-run --user` scope by starting a user manager (`loginctl enable-linger`) with the CPU controller delegated, and it checks that the scope gets its `cpu.max` and `memory.max`. With the same caps on both sides, CI numbers are comparable between runs. They are not comparable with the VM's: the runner's cores are about 2.8 times faster for Postgres (`home`: 76 ms of DB time per request against 216).
+
+### What runs
+
+| Step | Time |
+| --- | ---: |
+| Checkout, `pnpm install`, user manager, `tools.sh` | 15 s |
+| `stack.sh up` | 50–75 s |
+| `api.sh up` the base, then the head (build and start) | 45 s |
+| `contract.sh check` on the head: it must pass | 40 s |
+| Four passes, base and head as A B B A | 26–27.5 min |
+| Gate, summary, artifact | 5 s |
+| **The job** | **28–30 min** |
+
+On a pull request the head is the merge commit and the base is its first parent, so the two sides differ by exactly the pull request's change. A dispatched run takes `base` (default `origin/main`) and `head` (default the ref it runs on).
+
+One pass is two runs against one side's image:
+
+1. `run.sh mixed --rate 12 --warmup 30 --duration 90`: every endpoint at production weights, 1,080 requests measured, from a fresh seed and a fresh API.
+2. `run.sh isolated --no-seed --keep-api --requests 150 --warmup 5` over `home`, `sessions_search`, `users_search`, `user_friends`, `friends_list`, `chat_messages` and `participants`, at `home:4,sessions_search:5,users_search:10,user_friends:15,chat_messages:15,friends_list:20` and 25 req/s for `participants`.
+
+The mixed run covers every endpoint at once, the high-volume ones (`chats_list`, `me`, `chat_get`) included, and is judged on its `(all)` row. The isolated run gives a per-endpoint p99 to the endpoints with the most DB time per request, where a regression in a query shows first. `chat_messages` and `participants` are cheap but sit on the most-used screens. Its rates keep each endpoint well under Postgres's 0.7-CPU cap at the runner's speed (`home` 0.30 s and `sessions_search` 0.14 s of DB time a second), and 150 requests bound the pass. At 10 req/s, `sessions_search` queued: its p99 rose from about 130 to 200 ms and its spread doubled. The isolated run reuses the mixed run's seed and warm API, so its warm-up is short. The four passes run A B B A: a drift of the runner over the job, linear in time, then weighs on base and head alike.
+
+Both sides send the same requests in the same order ([Load test](#load-test)). The fixtures are built per API revision, because their deep pages are harvested through the API. For an A/A run, or a change that doesn't touch pagination, they are the same.
+
+### How it decides
+
+`node report.mjs gate api/perf/ci-noise.json --base <run-dir>… --head <run-dir>…` takes each side's best (lowest) p99 of its two runs per row. A row is an endpoint of the isolated run, or `mixed (all)`. Runner noise only ever adds latency, and mostly to one run's tail: a pause pushes one of a run's two or three slowest requests up, and with 150 requests that is the p99. A real regression slows both runs. Over the A/A jobs the best-of-two difference was 2 ms at most for `participants`, where the mean of two reached 31 ms. The job fails when:
+
+- the contract check fails, before any load;
+- head's best p99 exceeds base's by more than the row's floor in `ci-noise.json` and by more than 5% of base's;
+- any run ended other than `ok` (`saturated`, `invalid`, `error`): it measured nothing comparable;
+- a row has no floor, or the two sides have different numbers of runs.
+
+p95 is shown, not judged. The table goes to the job's summary, and every run directory, the contract output and `gate.md` to the artifact `perf-runs` (30 days).
+
+### CI noise floor
+
+Measured on 21 Dec 2026 with A/A jobs of pull request #159, whose base and head carry the same API code: 15 jobs, each on its own runner, in three batches of five at once. Every way of splitting a job's four runs into two pairs is a null comparison, three per job. Its statistic is the gate's: the difference between the two pairs' best p99s. The floor is 1.25 times the largest null difference, rounded up to a whole ms. `ci-noise.json` records the jobs and the largest differences.
+
+| Row | Lowest p99 seen, ms | Largest null difference, ms | Floor, ms | Floor / lowest p99 |
+| --- | ---: | ---: | ---: | ---: |
+| chat_messages | 30 | 14.8 | 19 | 63% |
+| friends_list | 44 | 5.7 | 8 | 18% |
+| home | 77 | 32.9 | 42 | 55% |
+| participants | 28 | 2.0 | 3 | 11% |
+| sessions_search | 61 | 44.5 | 56 | 92% |
+| user_friends | 54 | 13.7 | 18 | 33% |
+| users_search | 52 | 7.8 | 10 | 19% |
+| mixed (all) | 69 | 15.0 | 19 | 28% |
+
+What went in, and what was left out:
+
+- Job 6 ran on a runner whose disk stalled (IO wait up to 36%) and saturated three of its runs. The checkpoint that `seed.sh` now runs after the load came from it: before, the seed's write-back ran during the next mixed run (about 900 blocks/s written against 200), and after it, IO wait stayed at 0–1% in every run.
+- `sessions_search` comes only from jobs 7–15, at 5 req/s. Jobs 1–5 ran it at 10.
+- Jobs 1–5 ran before the checkpoint. They are kept: noisier data only raises a floor.
+
+Runners differ. Job 13 was about 25% faster across the board (`mixed (all)` at 70 ms against 130). Base and head always share a runner, so this cancels out, but the percentage column is against the fastest runner seen. `sessions_search`, `chat_messages` and `home` stay the weakest rows: a p99 rests on the two slowest of 150 requests, and on these endpoints the slowest requests vary by tens of ms between runs of the same commit. The gate catches a regression of 55–90% of p99 there, and of 10–35% on the other rows. A smaller regression shows in `report.mjs compare` on the VM, with 2,000 requests per endpoint.
+
+### Rerunning
+
+- Re-run the `perf` job from the pull request's checks: a new runner, a new A B B A.
+- Any two commits: `gh workflow run perf.yml -f base=<ref> -f head=<ref>`. The workflow must be on `main` for `workflow_dispatch`.
+- Measure the floors again after a change to the suite, the caps or the runner type: dispatch five A/A runs at once (`for i in 1 2 3 4 5; do gh workflow run perf.yml -f aa=true; done`), download their artifacts, and compute the null differences and floors as above.
 
 ## Caveats
 

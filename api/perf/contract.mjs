@@ -4,6 +4,10 @@
 //   node contract.mjs gen                 pick the request set from the seeded data -> contract/paths.json
 //   node contract.mjs dry                 request it and show each status, to review a new path set
 //   node contract.mjs record              request it once -> contract/snapshots.json (refuses to overwrite)
+//   node contract.mjs record --replace <case name>...
+//                                         an intended contract change: re-seed, then re-record only the
+//                                         named cases (a name no longer in paths.json is dropped); every
+//                                         other snapshot stays byte for byte
 //   node contract.mjs check [--no-seed] [--out file]
 //                                         re-seed (unless --no-seed), request every path, diff against
 //                                         the snapshots; exits 1 on any difference
@@ -474,9 +478,45 @@ async function runAll(cases, t0, tokens) {
   return pool(cases, 4, (c) => request(c, t0, tokens));
 }
 
-async function record() {
+/**
+ * An intended change to some responses (README § Contract lock): only the
+ * named cases are recorded again, from a fresh seed, each printed with its
+ * differences from the old snapshot. The file notes which revision replaced
+ * which case.
+ */
+async function replace(names) {
+  const { cases } = JSON.parse(readFileSync(PATHS, 'utf8'));
+  const file = JSON.parse(readFileSync(SNAPSHOTS, 'utf8'));
+  if (!names.length) throw new Error('record --replace needs the names of the cases to record again');
+  for (const n of names) {
+    if (!cases.some((c) => c.name === n) && !(n in file.snapshots)) throw new Error(`no case named ${JSON.stringify(n)} in paths.json or the snapshots`);
+  }
+  execFileSync(join(HERE, 'seed.sh'), ['--quiet'], { stdio: ['ignore', 'inherit', 'inherit'] });
+  const t0 = seedT0();
+  const tokens = mintTokens();
+  const revision = execFileSync('docker', ['inspect', '-f', '{{index .Config.Labels "tikum-perf.revision"}}', 'tikum-perf-api']).toString().trim();
+  const replaced = (file.replaced ??= {});
+  for (const n of names) {
+    const c = cases.find((x) => x.name === n);
+    if (!c) {
+      delete file.snapshots[n];
+      replaced[n] = { revision, at: new Date().toISOString(), removed: true };
+      console.log(`removed ${n}`);
+      continue;
+    }
+    const now = await request(c, t0, tokens);
+    const d = n in file.snapshots ? diff(file.snapshots[n], now) : ['(new case)'];
+    file.snapshots[n] = now;
+    replaced[n] = { revision, at: new Date().toISOString() };
+    console.log([`recorded ${n}: ${now.status}`, ...d.map((l) => `    ${l}`)].join('\n'));
+  }
+  writeFileSync(SNAPSHOTS, JSON.stringify(file, null, 1) + '\n');
+}
+
+async function record(args) {
+  if (args[0] === '--replace') return replace(args.slice(1));
   if (existsSync(SNAPSHOTS)) {
-    console.error(`${SNAPSHOTS} already exists. The lock is recorded once; it is never re-recorded.`);
+    console.error(`${SNAPSHOTS} already exists. The lock is recorded once; it is never re-recorded. An intended change: record --replace <case name>...`);
     process.exit(1);
   }
   const { cases } = JSON.parse(readFileSync(PATHS, 'utf8'));
@@ -558,9 +598,9 @@ async function dry() {
 const [cmd, ...args] = process.argv.slice(2);
 if (cmd === 'gen') await gen();
 else if (cmd === 'dry') await dry();
-else if (cmd === 'record') await record();
+else if (cmd === 'record') await record(args);
 else if (cmd === 'check') await check(args);
 else {
-  console.error('usage: contract.mjs gen | dry | record | check [--no-seed] [--out file]');
+  console.error('usage: contract.mjs gen | dry | record [--replace <case name>...] | check [--no-seed] [--out file]');
   process.exit(2);
 }
