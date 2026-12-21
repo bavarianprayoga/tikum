@@ -189,7 +189,7 @@ Repeat the baseline after anything that changes the host or the caps.
 
 ## CI
 
-`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. It runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it builds the production image as deployed and uses the pinned arm64 k6 and toxiproxy.
+`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 2.5 min), unless the pull request carries the label `perf`: then it also runs the load comparison (about 27 min more), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. It runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it builds the production image as deployed and uses the pinned arm64 k6 and toxiproxy.
 
 ### CI mode
 
@@ -201,11 +201,12 @@ Repeat the baseline after anything that changes the host or the caps.
 | --- | ---: |
 | Checkout, `pnpm install`, user manager, `tools.sh` | 15 s |
 | `stack.sh up` | 50–75 s |
-| `api.sh up` the base, then the head (build and start) | 45 s |
+| `api.sh up` the base (load comparison only), then the head (build and start) | 26 s, 45 s with the base |
 | `contract.sh check` on the head: it must pass | 40 s |
+| **Without the `perf` label** | **about 2.5 min** |
 | Four passes, base and head as A B B A | 26–27.5 min |
 | Gate, summary, artifact | 5 s |
-| **The job** | **28–30 min** |
+| **With the `perf` label, or dispatched** | **28–30 min** |
 
 On a pull request the head is the merge commit and the base is its first parent, so the two sides differ by exactly the pull request's change. A dispatched run takes `base` (default `origin/main`) and `head` (default the ref it runs on).
 
@@ -254,7 +255,7 @@ Runners differ. Job 13 was about 25% faster across the board (`mixed (all)` at 7
 
 ### Rerunning
 
-- Re-run the `perf` job from the pull request's checks: a new runner, a new A B B A.
+- Re-run the `perf` job from the pull request's checks: a new runner, a new A B B A. A re-run keeps the labels its run started with, so after adding `perf` to a pull request use the run the label started, not a re-run of an older one.
 - Any two commits: `gh workflow run perf.yml -f base=<ref> -f head=<ref>`. The workflow must be on `main` for `workflow_dispatch`.
 - Measure the floors again after a change to the suite, the caps or the runner type: dispatch five A/A runs at once (`for i in 1 2 3 4 5; do gh workflow run perf.yml -f aa=true; done`), download their artifacts, and compute the null differences and floors as above.
 
