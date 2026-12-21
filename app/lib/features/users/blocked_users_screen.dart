@@ -66,14 +66,14 @@ class BlockedUsersScreen extends ConsumerWidget {
         if (blocked.isEmpty)
           const TikumEmptyState(
             icon: TikumIcons.ban,
-            title: 'No blocked users',
-            body: 'People you block show up here.',
+            title: "You haven't blocked anyone",
+            body: 'People you block show up here',
           ),
       ];
     }
 
     return Scaffold(
-      appBar: const TikumPageHeader(title: 'Blocked users'),
+      appBar: const TikumPageHeader(title: 'Blocked people'),
       body: ListView(
         padding: TikumInsets.page.copyWith(top: 0),
         children: handoffChildren(

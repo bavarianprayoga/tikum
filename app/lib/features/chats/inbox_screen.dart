@@ -147,7 +147,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
       if (!mounted) return;
       showTikumToast(
         context,
-        e.code == 'PIN_LIMIT' ? 'You can pin up to 3 chats.' : e.message,
+        e.code == 'PIN_LIMIT' ? 'You can pin up to 3 chats' : e.message,
       );
       return;
     }
@@ -156,7 +156,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
       _RowAction.pin => 'Chat pinned',
       _RowAction.unpin => 'Chat unpinned',
       _RowAction.archive =>
-        "Chat archived. You won't get notifications unless you're mentioned.",
+        "Chat archived. You'll only hear about it when someone mentions "
+            'you.',
       _RowAction.unarchive => 'Chat unarchived',
     });
     // The list reloads: until then it still has the old value.
@@ -227,7 +228,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
             ? '${c.title} · ${shortDateLabel(session.startTime)}'
             : c.title,
         time: time,
-        preview: c.isArchived ? (c.archivedNote ?? 'Read-only') : c.preview,
+        preview: c.isArchived ? (c.archivedNote ?? 'Chat archived') : c.preview,
         unreadCount: c.isArchived ? 0 : c.unreadCount,
         day: date.first,
         month: date.last,
@@ -281,15 +282,17 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
       for (final c in requests.take(2)) c.request?.sender.firstName ?? c.title,
     ];
     final more = requests.length - names.length;
-    final from = more > 0
-        ? 'From ${names.join(', ')} and $more more'
-        : 'From ${names.join(' and ')}';
+    final senders = more > 0
+        ? '${names.join(', ')} and $more more'
+        : names.join(' and ');
     final colors = context.colors;
     void open() => context.push('/message-requests');
 
     return Semantics(
       button: true,
-      label: 'Message requests. $from. ${requests.length} waiting',
+      label: requests.length == 1
+          ? '1 message request from $senders'
+          : '${requests.length} message requests from $senders',
       onTap: open,
       excludeSemantics: true,
       child: Material(
@@ -324,7 +327,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
                     children: [
                       const Text('Message requests', style: TikumText.title16),
                       Text(
-                        from,
+                        'From $senders',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TikumText.body14.copyWith(
@@ -404,7 +407,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
         fade(
           const TikumEmptyState(
             icon: TikumIcons.alert,
-            title: "Couldn't load your chats",
+            title: "Couldn't load your chats. Pull down to try again.",
           ),
         ),
       ];
@@ -429,7 +432,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
                 ? 'No chats yet'
                 : 'No chats match "${_query.trim()}"',
             body: _query.trim().isEmpty
-                ? 'Join a session or message a friend to start chatting.'
+                ? 'Join a session or message a friend to start chatting'
                 : null,
           ),
         ),
@@ -535,7 +538,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
                     key: ValueKey(segment),
                     hint: onMessages
                         ? 'Search chats'
-                        : 'Search friends and people',
+                        : 'Search by name or username',
                     onChanged: (value) => setState(() => _query = value),
                   ),
                 ),

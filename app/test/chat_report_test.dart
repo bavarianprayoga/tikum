@@ -78,7 +78,7 @@ void main() {
     await tester.tap(find.text('Also block Nadia'));
     await tester.pumpAndSettle();
     transport.calls.clear();
-    await tester.tap(find.text('Submit report'));
+    await tester.tap(find.text('Send report'));
     await tester.pumpAndSettle();
 
     final report = transport.calls.indexWhere(
@@ -141,7 +141,7 @@ void main() {
     await tester.tap(find.text('Spam or scam'));
     await tester.pumpAndSettle();
     transport.calls.clear();
-    await tester.tap(find.text('Submit report'));
+    await tester.tap(find.text('Send report'));
     await tester.pumpAndSettle();
 
     final report = transport.calls.singleWhere(

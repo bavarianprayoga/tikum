@@ -149,12 +149,12 @@ TikumButton _button(WidgetTester tester, String label) =>
     tester.widget<TikumButton>(find.widgetWithText(TikumButton, label));
 
 void main() {
-  testWidgets('Notifications shows "Needs your action" with Car Meetup', (
+  testWidgets('Notifications shows "Waiting for you" with Car Meetup', (
     tester,
   ) async {
     await _pump(tester, '/notifications');
 
-    expect(find.text('Needs your action'), findsOneWidget);
+    expect(find.text('Waiting for you'), findsOneWidget);
     expect(find.text('Car Meetup'), findsWidgets);
     expect(find.text('Cancel session'), findsOneWidget);
     expect(find.text('Reschedule'), findsOneWidget);
@@ -187,7 +187,7 @@ void main() {
     await tester.tap(find.textContaining('friend'));
     await tester.pumpAndSettle();
     expect(find.byType(FriendsScreen), findsOneWidget);
-    expect(find.text('Search friends and people'), findsOneWidget);
+    expect(find.text('Search by name or username'), findsOneWidget);
 
     // The header's Back, then the system Back, both land on Profile.
     await tester.tap(find.bySemanticsLabel('Back'));
@@ -312,10 +312,10 @@ void main() {
       lessThan(tester.getTopLeft(find.text('Chess Meetup')).dy),
     );
 
-    await tester.tap(find.textContaining('Attended'));
+    await tester.tap(find.text('20 attended'));
     await tester.pumpAndSettle();
     expect(find.text('Morning Cycling'), findsNothing);
-    expect(find.text('No attended sessions yet'), findsOneWidget);
+    expect(find.text("Yoga hasn't attended any sessions yet"), findsOneWidget);
   });
 
   testWidgets('my attended count opens my sessions on the Attended tab', (
@@ -326,7 +326,7 @@ void main() {
     await tester.tap(find.text('attended'));
     await tester.pumpAndSettle();
     expect(find.text('Your sessions'), findsOneWidget);
-    expect(find.text('Attended · 24'), findsOneWidget);
+    expect(find.text('24 attended'), findsOneWidget);
     expect(find.text('Morning Cycling'), findsOneWidget);
   });
 
@@ -347,13 +347,13 @@ void main() {
 
       await tester.tap(find.text('friend'));
       await tester.pumpAndSettle();
-      expect(find.text("Dita's friends list is hidden"), findsOneWidget);
+      expect(find.text("Dita's friends list is private"), findsOneWidget);
       expect(find.byType(UserFriendsScreen), findsNothing);
 
       await tester.tap(find.text('hosted'));
       await tester.pumpAndSettle();
       expect(find.byType(UserSessionsScreen), findsOneWidget);
-      expect(find.text('No hosted sessions yet'), findsOneWidget);
+      expect(find.text("Dita hasn't hosted any sessions yet"), findsOneWidget);
     },
   );
 
@@ -376,7 +376,7 @@ void main() {
     await tester.tap(find.text('Who can see my friends'));
     await tester.pumpAndSettle();
     expect(
-      find.text('Everyone still sees your friend count and mutual friends.'),
+      find.text('Everyone still sees your friend count and mutual friends'),
       findsOneWidget,
     );
     await tester.tap(find.text('Only me'));
@@ -430,13 +430,13 @@ void main() {
     await tester.tap(find.text('Report Raka'));
     await tester.pumpAndSettle();
 
-    expect(find.text("Raka won't know who reported."), findsOneWidget);
-    expect(_button(tester, 'Submit report').onPressed, isNull);
+    expect(find.text("Raka won't know it was you"), findsOneWidget);
+    expect(_button(tester, 'Send report').onPressed, isNull);
 
     await tester.tap(find.text("Didn't show up or cancelled last minute"));
     await tester.pumpAndSettle();
 
-    expect(_button(tester, 'Submit report').onPressed, isNotNull);
+    expect(_button(tester, 'Send report').onPressed, isNotNull);
   });
 
   testWidgets('Text size Large changes the text scale', (tester) async {

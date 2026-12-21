@@ -45,7 +45,7 @@ String _lastSeenVisibilityLabel(String value) => switch (value) {
 
 /// The last seen setting is reciprocal (me.md § Last seen).
 const _lastSeenNote =
-    "Choosing Nobody also hides other people's last seen from you.";
+    "If you choose Nobody, you won't see others' last seen either";
 
 /// Settings ('/settings', Figma 2e / 2i): account, push notifications (how
 /// many are on; the toggles have their own page), display (text size,
@@ -115,8 +115,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         showCancel: false,
         children: [
           Text(
-            'To change your email, contact support at support@tikum.app. '
-            'We confirm the change with both addresses.',
+            "Email support@tikum.app to change your email. We'll confirm "
+            'the change with both addresses.',
             style: TikumText.body14.copyWith(
               color: sheetContext.colors.inkMuted,
             ),
@@ -148,7 +148,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final current = ref.read(textSizeProvider);
     final picked = await _choose(
       title: 'Text size',
-      subtitle: 'Makes all text in the app smaller or larger.',
+      subtitle: 'Makes all text in the app smaller or larger',
       options: const [
         ('small', 'Small'),
         ('default', 'Default'),
@@ -167,7 +167,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final current = ref.read(themeProvider);
     final picked = await _choose(
       title: 'Theme',
-      subtitle: 'Light is easier to read in bright places.',
+      subtitle: 'Light is easier to read in bright places',
       options: const [
         ('dark', 'Dark'),
         ('light', 'Light'),
@@ -185,7 +185,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final current = ref.read(accentProvider);
     final picked = await _choose(
       title: 'Accent colour',
-      subtitle: 'Colours buttons and highlights across the app.',
+      subtitle: 'Colours buttons and highlights across the app',
       options: [for (final a in TikumAccent.values) (a.name, a.label)],
       current: current.name,
       preview: (name) =>
@@ -200,7 +200,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _pickMessagePermission(Me me) async {
     final picked = await _choose(
       title: 'Who can message me',
-      subtitle: 'People you block can never message you.',
+      subtitle: "People you block can't message you",
       options: const [
         ('everyone', 'Everyone'),
         ('friends', 'Friends'),
@@ -219,7 +219,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _pickFriendsVisibility(Me me) async {
     final picked = await _choose(
       title: 'Who can see my friends',
-      subtitle: 'Everyone still sees your friend count and mutual friends.',
+      subtitle: 'Everyone still sees your friend count and mutual friends',
       options: const [
         ('everyone', 'Everyone'),
         ('friends', 'Friends'),
@@ -283,11 +283,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (dialogContext) => TikumDialog(
         title: 'Delete your account?',
         body:
-            'Your profile and friends will be removed. '
-            'Sessions you host will be cancelled. '
-            'Your messages will stay. '
-            "This can't be undone.",
-        cancelLabel: 'Keep',
+            "You'll lose your profile and friends, and we'll cancel the "
+            "sessions you host. Your messages stay. You can't undo this.",
+        cancelLabel: 'Keep account',
         confirmLabel: 'Delete account',
         // It can't be undone, so one tap isn't enough.
         holdLabel: 'Hold to delete',
@@ -353,7 +351,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 TikumSettingsRow(
                   icon: TikumIcons.pin,
                   label: 'Home area',
-                  description: 'For distance when location is off',
+                  description:
+                      'We use your home area for distances when '
+                      'location is off',
                   value: _picked['home'] ?? me.homeDistrict?.nameWithCity,
                   onTap: () => _pickHomeArea(me),
                 ),
@@ -419,7 +419,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 TikumSettingsRow(
                   icon: TikumIcons.ban,
-                  label: 'Blocked users',
+                  label: 'Blocked people',
                   value: blocked == null ? null : '${blocked.length}',
                   onTap: () => context.push('/settings/blocked'),
                 ),
@@ -451,7 +451,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Semantics(
               header: true,
               child: Text(
-                'Danger Zone',
+                'Danger zone',
                 style: TikumText.body15Medium.copyWith(
                   color: context.colors.alertText,
                 ),
@@ -638,4 +638,4 @@ class _ChoiceSheet extends StatelessWidget {
   }
 }
 
-const _deleteHint = 'Removes your profile and friends for good.';
+const _deleteHint = 'Removes your profile and friends for good';

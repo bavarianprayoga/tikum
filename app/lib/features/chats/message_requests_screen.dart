@@ -134,7 +134,7 @@ class MessageRequestsScreen extends ConsumerWidget {
           const TikumEmptyState(
             icon: TikumIcons.mail,
             title: 'No message requests',
-            body: "Messages from people who aren't your friends show up here.",
+            body: "Messages from people who aren't your friends show up here",
           ),
       ],
     );
@@ -147,7 +147,7 @@ class MessageRequestsScreen extends ConsumerWidget {
 
     final children = <Widget>[
       Text(
-        "Senders won't know you've read their message until you reply.",
+        "People won't know you've read their message until you reply",
         style: TikumText.body13.copyWith(color: context.colors.inkMuted),
       ),
       const SizedBox(height: TikumSpace.lg),
@@ -158,7 +158,9 @@ class MessageRequestsScreen extends ConsumerWidget {
             : async.hasError
             ? const TikumEmptyState(
                 icon: TikumIcons.alert,
-                title: "Couldn't load your message requests",
+                title:
+                    "Couldn't load your message requests. Pull down to "
+                    'try again.',
               )
             : null,
       ),

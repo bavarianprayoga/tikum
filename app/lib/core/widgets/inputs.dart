@@ -5,6 +5,7 @@ import '../motion.dart';
 import '../theme.dart';
 import 'icon.dart';
 import 'icon_switcher.dart';
+import 'labels.dart' show TikumBadge;
 import 'motion_widgets.dart';
 import 'pressable.dart';
 import 'touch_target.dart';
@@ -708,6 +709,7 @@ class TikumChip extends StatelessWidget {
     this.categorySlug,
     this.icon,
     this.trailingIcon,
+    this.badge,
   });
 
   final String label;
@@ -721,6 +723,9 @@ class TikumChip extends StatelessWidget {
   /// After the label, e.g. [TikumIcons.caretDown] on a chip that opens a
   /// menu.
   final TikumIcons? trailingIcon;
+
+  /// Count shown as a [TikumBadge] after the label when above 0.
+  final int? badge;
 
   @override
   Widget build(BuildContext context) {
@@ -795,6 +800,10 @@ class TikumChip extends StatelessWidget {
                       child: Text(label),
                     ),
                   ),
+                  if ((badge ?? 0) > 0) ...[
+                    const SizedBox(width: 4),
+                    TikumBadge(badge!),
+                  ],
                   if (trailingIcon != null) ...[
                     const SizedBox(width: 4),
                     TikumIcon(trailingIcon!, size: 14, color: labelColor),

@@ -174,7 +174,7 @@ class UserListEntry {
   bool get isFriend => user.isFriend;
 
   /// Suggestions: "Met at Coffee Cupping" ("· 2 sessions together" when
-  /// there were more). Search: "@raka · 2 mutual", or "@raka".
+  /// there were more). Search: "@raka · 2 mutual friends", or "@raka".
   String get subtitle {
     final shared = lastSharedSession;
     if (shared != null) {
@@ -184,6 +184,8 @@ class UserListEntry {
           : 'Met at ${shared.name}';
     }
     final n = mutualFriendsCount;
-    return n > 0 ? '@${user.username} · $n mutual' : '@${user.username}';
+    return n > 0
+        ? '@${user.username} · ${mutualFriendsLabel(n)}'
+        : '@${user.username}';
   }
 }

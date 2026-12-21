@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tikum/core/widgets/labels.dart' show TikumSectionTitle;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/haptics.dart';
@@ -182,7 +183,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Requests · 1'), findsOneWidget);
+      expect(find.text('Requests'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(TikumSectionTitle, 'Requests'),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
       expect(haptics, [_success]);
     });
   });

@@ -648,7 +648,7 @@ class TikumNotificationCard extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Action card ("Needs your action")
+// Action card ("Waiting for you")
 // ---------------------------------------------------------------------------
 
 /// Session notification that needs a decision: 39px category stub, body
@@ -1030,14 +1030,14 @@ const List<(String, TikumIcons, String, String?)> pushNotificationRows = [
     'session_updates',
     TikumIcons.ticket,
     'Session updates',
-    'Join requests and answers, changes, price changes, cancellations, low '
-        'sign-ups',
+    'Join requests and replies, session and fee changes, cancellations, '
+        'and low sign-ups',
   ),
   (
     'reminders',
     TikumIcons.clock,
     'Reminders',
-    'Before sessions start and after the ones you host',
+    'Before sessions start and after sessions you host',
   ),
   ('messages', TikumIcons.chat, 'Messages', null),
   ('invitations', TikumIcons.userPlus, 'Invitations & friend requests', null),

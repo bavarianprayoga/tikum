@@ -213,7 +213,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           } else {
             _username.text = suggestion;
             _usernameEdited = true;
-            _usernameNote = '@$username is taken so here is a free one.';
+            _usernameNote =
+                "@$username is taken, so "
+                "we filled in @$suggestion";
           }
         } else if (e.code == 'VALIDATION_FAILED' &&
             e.issues.any((i) => i.path.firstOrNull == 'username')) {
@@ -460,7 +462,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget _profileStep(BuildContext context) => _stepPage(
     context,
     title: 'What should we call you?',
-    subtitle: 'You can change both later in Edit profile.',
+    subtitle: 'You can change both later in Edit profile',
     onSkip: null,
     button: TikumButton(
       label: 'Continue',
@@ -483,7 +485,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         hint: '@username',
         controller: _username,
         errorText: _usernameError,
-        helperText: _usernameNote ?? 'People find and mention you by it.',
+        helperText: _usernameNote ?? 'People use it to find and mention you',
         textInputAction: TextInputAction.done,
         onChanged: (_) => setState(() {
           _usernameEdited = true;
@@ -498,7 +500,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     return _stepPage(
       context,
       title: 'What are you into?',
-      subtitle: 'Pick your interests to get session recommendations.',
+      subtitle: "Pick your interests and we'll suggest sessions",
       onSkip: _skipInterests,
       button: TikumButton(
         label: 'Continue',
@@ -529,7 +531,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ],
           error: (error, _) => [
             Text(
-              'Could not load categories.',
+              "Couldn't load the categories",
               style: TikumText.body14.copyWith(color: TikumColors.alert),
             ),
           ],
@@ -541,7 +543,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget _locationStep(BuildContext context) => _stepPage(
     context,
     title: 'Where are you?',
-    subtitle: 'We use it to show how far sessions are from you.',
+    subtitle: 'We use it to show how far sessions are from you',
     onSkip: null,
     button: _pickingArea
         ? TikumButton(
@@ -572,7 +574,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     children: [
       if (_pickingArea) ...[
         const SizedBox(height: TikumSpace.xl),
-        if (_locationDenied) _note(context, 'Pick your area instead.'),
+        if (_locationDenied) _note(context, 'Pick your area instead'),
         ..._areaPicker(context),
       ],
     ],
@@ -648,9 +650,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       ),
       const SizedBox(height: TikumSpace.sm),
       if (districts.hasError && !districts.hasValue)
-        _note(context, 'Could not load the areas.')
+        _note(context, "Couldn't load the areas")
       else if (query.isNotEmpty && districts.hasValue && matches.isEmpty)
-        _note(context, 'No area matches "${_areaQuery.trim()}".')
+        _note(context, 'No area matches "${_areaQuery.trim()}"')
       else
         for (final d in matches.take(6))
           InkWell(
@@ -698,8 +700,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Widget _notificationsStep(BuildContext context) => _stepPage(
     context,
-    title: 'Stay in the loop',
-    subtitle: 'Hear when a session changes or a friend messages you.',
+    title: 'Session updates and messages',
+    subtitle: 'Hear when a session changes or a friend messages you',
     onSkip: _notificationsDenied ? null : _skipNotifications,
     button: _notificationsDenied
         ? TikumButton(label: 'Continue', onPressed: () => _goTo(_Step.display))
@@ -712,7 +714,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       if (_notificationsDenied) ...[
         const SizedBox(height: TikumSpace.xl),
         const TikumNotice(
-          title: "You won't hear when a session changes.",
+          title: "You won't hear when a session changes",
           tone: TikumTone.neutral,
           icon: TikumIcons.bellOff,
         ),
@@ -726,8 +728,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final accent = ref.watch(accentProvider);
     return _stepPage(
       context,
-      title: 'Make it comfortable',
-      subtitle: 'Changes apply right away.',
+      title: 'Display settings',
+      subtitle: "You'll see each change as you make it",
       onSkip: _finish,
       button: TikumButton(
         label: 'Get started',

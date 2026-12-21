@@ -246,7 +246,7 @@ class _ProfileBody extends ConsumerWidget {
                       ? null
                       : () => showTikumToast(
                           context,
-                          "$name's friends list is hidden",
+                          "$name's friends list is private",
                         ),
                 ),
               ),

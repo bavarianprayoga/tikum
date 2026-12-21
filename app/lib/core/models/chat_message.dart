@@ -45,10 +45,10 @@ class ChatLocation {
   /// Usually from GET /places/reverse-geocode; optional.
   final String? address;
 
-  /// "📍 GOR Bintaro", or "📍 Location" without a name.
+  /// "📍 GOR Bintaro", or "Location" without a name.
   String get label {
     final n = name?.trim() ?? '';
-    return '📍 ${n.isEmpty ? 'Location' : n}';
+    return n.isEmpty ? 'Location' : '📍 $n';
   }
 
   /// The body's `location`: `name` and `address` only when set.

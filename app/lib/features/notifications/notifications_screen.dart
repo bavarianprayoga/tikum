@@ -50,7 +50,7 @@ String? notificationSessionLocation(TikumNotification n, DateTime now) {
 }
 
 /// Notifications (Figma 3a Sessions, 3b / 3d Friends and System): unread
-/// badges per tab, "Needs your action" cards, New / Earlier groups. Opening
+/// badges per tab, "Waiting for you" cards, New / Earlier groups. Opening
 /// a tab marks its notifications read; the unread dots stay visible until
 /// the screen is left.
 class NotificationsScreen extends ConsumerStatefulWidget {
@@ -164,7 +164,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
           .respondToRequest(s.id, requesterId, approve),
       message: approve
           ? '${who ?? 'They'} joined ${s.name}'
-          : 'Request${who == null ? '' : ' from $who'} declined',
+          : who == null
+          ? 'Request declined'
+          : "You declined $who's request",
     );
     if (ok && approve) TikumHaptics.success();
     return ok;
@@ -226,7 +228,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
 
   // ------------------------------------------------------------ cards
 
-  /// A "Needs your action" card: the notification's embedded session is a
+  /// A "Waiting for you" card: the notification's embedded session is a
   /// summary, so the card reads the full Session (fee, spots); a plain card
   /// shows until it loads.
   Widget _actionCard(TikumNotification n) {
@@ -270,8 +272,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         note: expired
             ? 'Requests expired at the deadline'
             : 'Approve before ${dayTimeLabel(s.confirmationDeadline)}',
-        secondaryLabel: 'Reject',
-        secondaryAnswer: 'Rejected',
+        secondaryLabel: 'Decline',
+        secondaryAnswer: 'Declined',
         onSecondary: () => _answerRequest(n, s, requesterId, approve: false),
         primaryLabel: 'Approve',
         primaryAnswer: 'Approved',
@@ -301,7 +303,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       max: s.maxParticipants,
       minLabel: 'min ${s.minParticipants}',
       note: n.isInvitation
-          ? 'Invitation valid until ${dayTimeLabel(until)} or until full'
+          ? 'Join by ${dayTimeLabel(until)}, unless it fills up first'
           : null,
       secondaryLabel: underMinimum ? 'Cancel session' : 'Decline',
       secondaryAnswer: 'Declined',
@@ -407,7 +409,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
             icon: TikumIcons.bell,
             illustration: TikumIllustration.notifications,
             title: 'No notifications yet',
-            body: 'Updates about your sessions and friends show up here.',
+            body: 'Updates about your sessions and friends show up here',
           ),
         ),
       ];
@@ -431,10 +433,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                   fade(
                     Semantics(
                       header: true,
-                      child: Text(
-                        'Needs your action',
-                        style: TikumText.title18,
-                      ),
+                      child: Text('Waiting for you', style: TikumText.title18),
                     ),
                   ),
                 ],
@@ -511,7 +510,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
               reveal: reveal,
               child: const TikumEmptyState(
                 icon: TikumIcons.alert,
-                title: "Couldn't load your notifications",
+                title:
+                    "Couldn't load your notifications. "
+                    "Pull down to try again.",
               ),
             ),
           ]

@@ -74,7 +74,7 @@ Future<void> _pumpNotifications(
 }
 
 /// Adds a pending request from Raka to s19, which the signed-in user hosts,
-/// to "Needs your action" (notifications.md: refs.requester_id on
+/// to "Waiting for you" (notifications.md: refs.requester_id on
 /// join_request). Call it before moving the clock: the request is built on
 /// the first action notification of the sample's 14 Nov.
 Future<_RecordingTransport> _joinRequestTransport(SampleBackend backend) async {
@@ -111,7 +111,7 @@ Future<_RecordingTransport> _joinRequestTransport(SampleBackend backend) async {
 }
 
 void main() {
-  testWidgets('a join request needing action offers Approve and Reject', (
+  testWidgets('a join request needing action offers Approve and Decline', (
     tester,
   ) async {
     final backend = fileBackedBackend();
@@ -125,7 +125,7 @@ void main() {
       findsNothing,
     );
     expect(
-      find.descendant(of: card, matching: find.text('Reject')),
+      find.descendant(of: card, matching: find.text('Decline')),
       findsOneWidget,
     );
 
@@ -172,7 +172,7 @@ void main() {
       findsOneWidget,
     );
     expect(button('Approve').onPressed, isNull);
-    expect(button('Reject').onPressed, isNotNull);
+    expect(button('Decline').onPressed, isNotNull);
   });
 
   testWidgets('the list loads the next page of notifications (next_cursor)', (

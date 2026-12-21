@@ -109,7 +109,7 @@ class TikumNotification {
   /// The person who caused it.
   final ProfileSummary? actor;
 
-  /// Still asks for an answer ("Needs your action"), computed on every read.
+  /// Still asks for an answer ("Waiting for you"), computed on every read.
   final bool needsAction;
   final NotificationRefs refs;
 
@@ -190,7 +190,7 @@ class NotificationsPage {
   final Map<String, int> unreadCounts;
 }
 
-/// One tab of the Notifications screen: the "Needs your action" group
+/// One tab of the Notifications screen: the "Waiting for you" group
 /// (`needs_action=true`, every page) and the rest (`needs_action=false`),
 /// loaded page by page (notifications.md § GET /notifications).
 class NotificationsTab {

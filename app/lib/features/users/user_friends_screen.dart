@@ -78,7 +78,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
         return const [
           TikumEmptyState(
             icon: TikumIcons.lock,
-            title: 'This friends list is hidden',
+            title: 'This friends list is private',
           ),
         ];
       }
@@ -86,7 +86,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
         return const [
           TikumEmptyState(
             icon: TikumIcons.alert,
-            title: "Couldn't load friends",
+            title: "Couldn't load friends. Pull down to try again.",
           ),
         ];
       }
@@ -105,7 +105,9 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
       return [
         TikumEmptyState(
           icon: TikumIcons.users,
-          title: q.isEmpty ? 'No friends to show' : 'No friends match',
+          title: q.isEmpty
+              ? 'No friends to show'
+              : 'No friends match "${_query.trim()}"',
         ),
       ];
     }

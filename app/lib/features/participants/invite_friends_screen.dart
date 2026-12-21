@@ -139,7 +139,7 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
                 requestPrivacy: session!.isRequestPrivacy,
               ),
             ],
-            const TikumSectionTitle('Friends not in this session'),
+            const TikumSectionTitle('Friends you can invite'),
             TikumHandoff(
               skeleton: const TikumRowsSkeleton(TikumRowKind.person),
               child: list,
@@ -231,8 +231,8 @@ class _InviteLinkBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final note = requestPrivacy
-        ? 'People who open it still need your approval.'
-        : 'Anyone with the link can join.';
+        ? 'People who open it still need your approval'
+        : 'Anyone with the link can join';
 
     return Container(
       padding: const EdgeInsets.all(14),

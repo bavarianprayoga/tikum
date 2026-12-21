@@ -115,16 +115,13 @@ final _actionBars = <String, TikumActionBar>{
     primaryLabel: 'Request to join',
     onPrimary: () {},
   ),
-  'View chat (read-only)': TikumActionBar(
-    primaryLabel: 'View chat (read-only)',
-    onPrimary: () {},
-  ),
+  'View chat': TikumActionBar(primaryLabel: 'View chat', onPrimary: () {}),
   'Find other sessions': TikumActionBar(
     primaryLabel: 'Find other sessions',
     onPrimary: () {},
   ),
-  'Joining is closed': const TikumActionBar(
-    primaryLabel: 'Joining is closed',
+  "You can't join this session anymore": const TikumActionBar(
+    primaryLabel: "You can't join this session anymore",
     onPrimary: null,
   ),
   'Chat | Manage': TikumActionBar(
@@ -161,10 +158,10 @@ final _actionBars = <String, TikumActionBar>{
     primaryLabel: 'Accept & join',
     onPrimary: () {},
   ),
-  'Cancel | Submit report': TikumActionBar(
+  'Cancel | Send report': TikumActionBar(
     secondaryLabel: 'Cancel',
     onSecondary: () {},
-    primaryLabel: 'Submit report',
+    primaryLabel: 'Send report',
     onPrimary: () {},
   ),
   'Chat | Host again': TikumActionBar(
@@ -192,7 +189,7 @@ List<Widget> _tickets() => [
   TikumHeroTicket(
     categoryName: 'Creative & Learning',
     categoryColor: TikumColors.category('creative_learning'),
-    whenLabel: 'Ongoing · to 21:00',
+    whenLabel: 'Happening now, until 21:00',
     title: 'Board Game Night at Kopi Ruang',
     imagePath: _cover,
     locationLine: 'Kopi Ruang, Pondok Aren',
@@ -238,7 +235,7 @@ List<Widget> _tickets() => [
       feeLabel: 'Rp50k–100k',
       note: switch (status) {
         TikumListStatus.cancelled => 'Cancelled by host',
-        TikumListStatus.rescheduled => 'Read-only · moved to a new session',
+        TikumListStatus.rescheduled => 'Moved to a new session',
         _ => null,
       },
       imagePath: _cover,
@@ -277,7 +274,7 @@ List<Widget> _sessionCards() => [
     filled: 8,
     max: 10,
     minLabel: 'min 6',
-    note: 'Invitation valid until Fri 14 Nov, 22:00',
+    note: 'Join by Fri 14 Nov, 22:00',
     secondaryLabel: 'Decline',
     onSecondary: () {},
     primaryLabel: 'Accept & join',
@@ -485,11 +482,10 @@ void main() {
                     builder: (_) => TikumDialog(
                       title: 'Delete your account?',
                       body:
-                          'Your profile and friends will be removed. '
-                          'Sessions you host will be cancelled. '
-                          'Your messages will stay. '
-                          "This can't be undone.",
-                      cancelLabel: 'Keep',
+                          "You'll lose your profile and friends, and we'll "
+                          'cancel the sessions you host. Your messages '
+                          "stay. You can't undo this.",
+                      cancelLabel: 'Keep account',
                       confirmLabel: 'Delete account',
                       holdLabel: 'Hold to delete',
                       onConfirm: () {},
@@ -511,8 +507,8 @@ void main() {
         showTikumDialog<void>(
           tester.element(find.text('Open')),
           builder: (_) => TikumDialog(
-            title: 'Discard changes?',
-            body: "Your edits to your profile won't be saved.",
+            title: 'Discard profile changes?',
+            body: "Your changes won't be saved",
             cancelLabel: 'Keep editing',
             confirmLabel: 'Discard',
             onConfirm: () {},

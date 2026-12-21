@@ -46,7 +46,7 @@ Widget _hero({VoidCallback? onAction, VoidCallback? onTap}) => SizedBox(
   child: TikumHeroTicket(
     categoryName: 'Sports',
     categoryColor: TikumColors.violet,
-    whenLabel: 'Ongoing · to 18:00',
+    whenLabel: 'Happening now, until 18:00',
     title: 'Badminton Doubles',
     imagePath: '',
     locationLine: 'GOR Bintaro · 3.2 km',
