@@ -211,22 +211,22 @@ export class ParticipantsService {
       );
   }
 
-  /** `GET /sessions/{id}/participants`: `requests` and `invited` for the host only. */
+  /**
+   * `GET /sessions/{id}/participants`: `requests` and `invited` for the host
+   * only. `joined` is read alongside the session and dropped when the
+   * session is hidden.
+   */
   async list(userId: string, id: string) {
-    const session = await this.sessionsService.find(
-      this.db,
-      viewer(userId),
-      id,
-    );
-    const joined = await this.query.participants(this.db, id, userId, {
-      status: 'joined',
-    });
+    const [session, joined] = await Promise.all([
+      this.sessionsService.find(this.db, viewer(userId), id),
+      this.query.participants(this.db, id, userId, { status: 'joined' }),
+    ]);
     if (!session.is_host)
       return { session, joined, requests: [], invited: [] as InvitedView[] };
-    const requests = await this.query.participants(this.db, id, userId, {
-      status: 'pending',
-    });
-    const invited = await this.query.invited(this.db, id, userId);
+    const [requests, invited] = await Promise.all([
+      this.query.participants(this.db, id, userId, { status: 'pending' }),
+      this.query.invited(this.db, id, userId),
+    ]);
     return { session, joined, requests, invited };
   }
 
