@@ -1,0 +1,178 @@
+name: Perf
+
+# The API performance gate (api/perf/README.md § CI): the contract lock on the
+# head, then the base and the head under the same load on one runner,
+# interleaved, compared against the CI noise floor in api/perf/ci-noise.json.
+on:
+  pull_request:
+    paths:
+      - 'api/**'
+      - 'supabase/**'
+      - '.github/workflows/perf.yml'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Base commit or ref
+        default: origin/main
+      head:
+        description: Head commit or ref (empty for the ref this runs on)
+        default: ''
+      aa:
+        description: A/A run, the head on both sides (measures the noise floor)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push replaces a pull request's run; dispatched runs never cancel each other.
+  group: perf-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  perf:
+    # arm64, like the server, the production image and the harness's pinned
+    # k6 and toxiproxy binaries.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 50
+    env:
+      # CI mode (README § CI): no production guards, everything else as on the VM.
+      TIKUM_PERF_CI: '1'
+      # The watchdog's 8 GiB MemAvailable floor is sized for the 23 GB VM; the
+      # runner has 16 GB.
+      TIKUM_PERF_WATCH_MEM_MIN_KB: '4194304'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # api.sh builds each side from `git archive <sha>`.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Base and head commits
+        id: refs
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_BASE: ${{ inputs.base }}
+          INPUT_HEAD: ${{ inputs.head }}
+          AA: ${{ inputs.aa }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            # The merge commit against its first parent: exactly the pull request's change.
+            head="$(git rev-parse HEAD)"
+            base="$(git rev-parse HEAD^1)"
+          else
+            head="$(git rev-parse "${INPUT_HEAD:-HEAD}^{commit}")"
+            base="$(git rev-parse "${INPUT_BASE:-origin/main}^{commit}")"
+            if [ "$AA" = true ]; then base="$head"; fi
+          fi
+          {
+            echo "base=$base"
+            echo "head=$head"
+            echo "runs=$HOME/.cache/tikum-perf/runs"
+          } >>"$GITHUB_OUTPUT"
+          echo "base $base, head $head"
+
+      # run.sh runs k6 in a capped transient scope of the user's systemd
+      # manager, as on the VM. A runner has none until lingering starts one;
+      # the drop-in delegates the CPU controller to it, so CPUQuota applies.
+      - name: User systemd manager for the capped k6 scopes
+        run: |
+          sudo mkdir -p /etc/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf >/dev/null
+          sudo systemctl daemon-reload
+          sudo loginctl enable-linger "$USER"
+          XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export XDG_RUNTIME_DIR
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >>"$GITHUB_ENV"
+          for _ in $(seq 30); do [ -S "$XDG_RUNTIME_DIR/systemd/private" ] && break; sleep 1; done
+          limits="$(systemd-run --user --scope --quiet -p MemoryMax=64M -p MemorySwapMax=0 -p CPUQuota=5% \
+            sh -c 'cg="$(cut -d: -f3 /proc/self/cgroup)"; echo "$(cat "/sys/fs/cgroup$cg/memory.max") $(cat "/sys/fs/cgroup$cg/cpu.max")"')"
+          echo "test scope: memory.max cpu.max = $limits"
+          [ "$limits" = "67108864 5000 100000" ]
+          command -v bc >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q bc; }
+
+      - name: Tools (pinned k6 and toxiproxy)
+        run: api/perf/tools.sh
+      - name: Perf stack
+        run: api/perf/stack.sh up
+      - name: Build the base and head images
+        env:
+          BASE: ${{ steps.refs.outputs.base }}
+          HEAD: ${{ steps.refs.outputs.head }}
+        run: |
+          api/perf/api.sh up "$BASE"
+          api/perf/api.sh up "$HEAD"
+
+      - name: Contract lock (head)
+        run: api/perf/contract.sh check
+
+      # README § CI: one pass is a mixed run and an isolated run of the heavy
+      # endpoints. A B B A cancels a linear drift of the runner.
+      - name: Load, base and head interleaved (A B B A)
+        env:
+          BASE: ${{ steps.refs.outputs.base }}
+          HEAD: ${{ steps.refs.outputs.head }}
+        run: |
+          mixed=(--rate 12 --warmup 30 --duration 90)
+          isolated=(--endpoints 'home,sessions_search,users_search,user_friends,friends_list,chat_messages,participants'
+            --rate 25 --rates 'home:4,sessions_search:5,users_search:10,user_friends:15,chat_messages:15,friends_list:20'
+            --requests 150 --warmup 5)
+          pass=0
+          for side in base head head base; do
+            pass=$((pass + 1))
+            sha="$BASE"
+            if [ "$side" = head ]; then sha="$HEAD"; fi
+            echo "::group::pass $pass: $side ${sha:0:12}"
+            api/perf/api.sh up "$sha"
+            api/perf/run.sh mixed "${mixed[@]}" --label "p$pass-$side"
+            # The mixed run's seed (only last_seen_at has changed since) and
+            # its API process, warm: a short warm-up per endpoint is enough.
+            api/perf/run.sh isolated --no-seed --keep-api "${isolated[@]}" --label "p$pass-$side"
+            echo "::endgroup::"
+          done
+
+      - name: Gate
+        env:
+          RUNS: ${{ steps.refs.outputs.runs }}
+        run: |
+          shopt -s nullglob
+          node api/perf/report.mjs gate api/perf/ci-noise.json --base "$RUNS"/*-p?-base --head "$RUNS"/*-p?-head >"$RUNS/gate.md"
+
+      - name: Summary
+        if: always()
+        env:
+          BASE: ${{ steps.refs.outputs.base }}
+          HEAD: ${{ steps.refs.outputs.head }}
+          RUNS: ${{ steps.refs.outputs.runs }}
+        run: |
+          shopt -s nullglob
+          contract=("$RUNS"/*-contract.txt)
+          {
+            echo "## API performance: base ${BASE:0:12}, head ${HEAD:0:12}"
+            echo
+            if [ ${#contract[@]} -gt 0 ]; then
+              echo "Contract lock: $(tail -1 "${contract[0]}")"
+              if [ "$(wc -l <"${contract[0]}")" -gt 1 ]; then
+                echo; echo '<details><summary>Differences</summary>'; echo; echo '```'
+                head -300 "${contract[0]}"
+                echo '```'; echo '</details>'
+              fi
+            else
+              echo "Contract lock: not run."
+            fi
+            echo
+            if [ -f "$RUNS/gate.md" ]; then cat "$RUNS/gate.md"; else echo "Load comparison: not run."; fi
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: perf-runs
+          path: ${{ steps.refs.outputs.runs }}
+          retention-days: 30
