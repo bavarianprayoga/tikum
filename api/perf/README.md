@@ -2,6 +2,8 @@
 
 Measures the read-only API endpoints under load on an isolated copy of the stack, and locks their responses so a performance change cannot quietly change behaviour. A fix is kept only when its p99 improves by more than the noise floor (see [Noise floor](#noise-floor)) and `contract.sh check` still passes.
 
+The audit of 21–22 Dec 2026, with its results, its reverted attempts and the changes waiting for a decision, is in [PERF.md](PERF.md).
+
 Nothing here talks to production. The scripts refuse API ports 8080 and 3000 and Postgres ports 5432x. They use only the `tikum-perf` Supabase project (ports 5532x), the `tikum-perf-toxiproxy` and `tikum-perf-api` containers, and state under `~/.cache/tikum-perf`. The shared local stack (project `tikum`, 5432x) and `api/.env*` are never read. Every load run and contract check holds `~/.cache/tikum-perf.lock`, so runs never overlap.
 
 ## Commands
