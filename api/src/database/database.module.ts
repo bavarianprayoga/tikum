@@ -28,14 +28,13 @@ const MIN_CONNECTIONS = 4;
           // Connections stay open between requests: a new one through the
           // session pooler (TCP, TLS, SCRAM, the `SET` below) costs 25-40 ms
           // and sometimes over 1 s. `min` keeps that many from idling out
-          // (pg-pool: Pool) and the rest close after 5 min idle. Every
-          // connection closes after 30 min; the next checkout that needs one
-          // opens its replacement. TCP keepalive after 30 s idle keeps an
-          // unused connection open across NAT and firewall idle timeouts and
-          // detects a dead one.
+          // (pg-pool: Pool) and the rest close after 5 min idle. No
+          // `maxLifetimeSeconds`: the 4 open together, so they would expire
+          // together, and pg-pool reopens nothing until a request needs it.
+          // TCP keepalive after 30 s idle keeps an unused connection open
+          // across NAT and firewall idle timeouts and detects a dead one.
           min: MIN_CONNECTIONS,
           idleTimeoutMillis: 300_000,
-          maxLifetimeSeconds: 1_800,
           keepAlive: true,
           keepAliveInitialDelayMillis: 30_000,
           // Supavisor's session pooler drops startup parameters, so the
