@@ -189,7 +189,7 @@ Repeat the baseline after anything that changes the host or the caps.
 
 ## CI
 
-`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 2.5 min), unless the pull request carries the label `perf`: then it also runs the load comparison (about 27 min more), on every push for as long as the label stays. Adding the label starts a run; any other label starts none. A dispatched run always runs both. It runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it builds the production image as deployed and uses the pinned arm64 k6 and toxiproxy.
+`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 2.5 min), unless the pull request carries the label `perf`: then it also runs the load comparison (about 27 min more), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. It runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it builds the production image as deployed and uses the pinned arm64 k6 and toxiproxy.
 
 ### CI mode
 
