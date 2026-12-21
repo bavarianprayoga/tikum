@@ -94,7 +94,7 @@ app/lib/
     ├── home/              Home tab
     ├── discover/          Discover tab, category pages, the filter sheet
     ├── sessions/          Create, edit, drafts, location picker, session page, Sessions tab
-    ├── participants/      Manage participants, invite friends, mark attendance
+    ├── participants/      Manage who's going, invite friends, mark attendance
     ├── chats/             Social tab, message requests, chat screen, media viewer, new message and group
     ├── notifications/     Notifications screen
     └── users/             Profiles, friends, settings, blocked users, report sheet
@@ -145,7 +145,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Discover lists the categories with image, name and example activities. A category opens its list.
 - [ ] Each filter changes the results as described in [app-structure § Discover](frontend/app-structure.md#discover): category, date, time range, distance, area, fee, slots available. "Show sessions" applies them.
 - [ ] Search finds a session by part of its name.
-- [ ] Session cards show the cover (or the category image), status, fee, category, slots with reserved spots, and the venue, then distance · kecamatan ([app-structure § Cards and rows](frontend/app-structure.md#cards-and-rows)).
+- [ ] Session cards show the cover (or the category image), status, fee, category, spots taken with reserved spots, and the venue, then distance · kecamatan ([app-structure § Cards and rows](frontend/app-structure.md#cards-and-rows)).
 
 ### 3. Create a session (as the host account)
 
@@ -154,22 +154,22 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Location picker: search a venue, drag the pin, change the area (only the 6 nearest), edit the venue details, save.
 - [ ] Use current location (the button on the map, and the row in the search) moves the pin to where you are. With location off or denied, it says "Couldn't get your location".
 - [ ] Drafts: change a field, press X, choose Save as draft. + on the bottom bar now opens the drafts sheet. Delete a draft and Undo it.
-- [ ] Create one session of each privacy: Open, Request and Friend only. Keep them for the next steps.
+- [ ] Create one session of each privacy: Open, Request and Friends only. Keep them for the next steps.
 
 ### 4. Find and join (as the joiner account)
 
 - [ ] Join the Open session: the slot count goes up, the session appears in the Sessions tab and its chat appears in Social.
-- [ ] Request to join the Request session: it shows as pending. As the host, approve it in Manage participants.
-- [ ] The Friend only session doesn't show on Home or in search, and can't be joined, until the two accounts are friends (step 6).
+- [ ] Request to join the Request session: it shows as pending. As the host, approve it in Manage who's going.
+- [ ] The Friends only session doesn't show on Home or in search, and can't be joined, until the two accounts are friends (step 6).
 - [ ] Join and Request to join open a confirmation popup first, on free and paid sessions. Cancel joins nothing.
 - [ ] Leave asks for a reason and works until the session starts, after the deadline too. The host sees the reason in the notification. After the start, the button reads Contact host ([app-structure § Session page](frontend/app-structure.md#session-page)).
-- [ ] Add to calendar and Share or Copy link work. Friend only sessions have no invite link, here or on Invite friends.
+- [ ] Add to calendar and Share or Copy link work. Friends only sessions have no invite link, here or on Invite friends.
 - [ ] Tapping an invite link (`<API_URL>/s/<id>`) opens the invite page in the browser, and its Open in Tikum button opens the session in the app. Signed out, it opens after logging in.
 - [ ] Open an invite link while logged out: you're sent to log in first, then land on the session.
 
 ### 5. Host tools (as the host account)
 
-- [ ] Manage participants: approve and reject requests, invite friends, see reserved spots under Joined.
+- [ ] Manage who's going: approve and decline requests, invite friends, see reserved spots in the spots taken count.
 - [ ] Edit session: a small change (the description) saves in place. An important change (venue, time, fee) asks "Create a new session?" and, on confirm, the old session shows Rescheduled or Replaced with the wording in [app-structure § Rescheduled or replaced](frontend/app-structure.md#rescheduled-or-replaced).
 - [ ] Cancel session (from the options of any upcoming session you host, or the under-minimum notice): a reason is required, participants see it, and the chat becomes read-only.
 - [ ] Reschedule appears only for a session under its minimum after the deadline. It creates a new session and invites the old participants.
@@ -180,7 +180,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Add friend → Requested → the other account accepts (from the profile, Notifications → Friends or Social → Friends) → both show Friends. Cancelling, declining and unfriending aren't announced to the other person.
 - [ ] Tapping the friend count on your profile opens the Friends page with the same list as Social → Friends, and Back returns to your profile.
 - [ ] Another user's profile shows attendance ("attended 12 of 13"), the friend button, Report and Block.
-- [ ] Block a user: they disappear from search and can't message you. Unblock in Settings → Blocked users.
+- [ ] Block a user: they disappear from search and can't message you. Unblock in Settings → Blocked people.
 - [ ] Report a session, a host, a message and a user: each sends without an error.
 
 ### 7. Chat and Social
@@ -197,7 +197,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 ### 8. Notifications and settings
 
-- [ ] Notifications has Sessions, Friends and System tabs. Items that need an answer sit under "Needs your action". The Home icon shows a dot while anything is unread.
+- [ ] Notifications has Sessions, Friends and System tabs. Items that need an answer sit under "Waiting for you". The Home icon shows a dot while anything is unread.
 - [ ] Chat messages never appear in Notifications, and notifications never appear in Social.
 - [ ] Settings → Display: Text size, Theme and Accent colour change the whole app at once and stay after restarting the app. Each accent colour shows in both dark and light theme and in the photo viewer; avatars and the map pin stay violet.
 - [ ] Home area, the push notification toggles, Who can message me and Change password all save.

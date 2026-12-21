@@ -504,7 +504,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Unblock Tika to send a message?'), findsOneWidget);
-      expect(find.text("You can't message this person."), findsNothing);
+      expect(find.text("You can't message this person"), findsNothing);
 
       await tester.tap(find.text('Unblock'));
       await tester.pumpAndSettle();
@@ -592,7 +592,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          "Choosing Nobody also hides other people's last seen from you.",
+          "If you choose Nobody, you won't see others' last "
+          'seen either',
         ),
         findsOneWidget,
       );

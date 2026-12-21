@@ -53,26 +53,32 @@ void main() {
     },
   );
 
-  testWidgets(
-    'category has its own row and a two-fact location keeps the dot',
-    (tester) async {
-      final raw = asJson(await fileBackedApi().get('/sessions/s1'));
-      final s = Session.fromJson({...raw, 'distance_km': null});
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: tikumTheme(),
-          home: Scaffold(
-            body: Column(
-              children: [SessionRow(s), SessionRow(s, standalone: true)],
-            ),
+  testWidgets('category has its own row and both locations use a comma', (
+    tester,
+  ) async {
+    final raw = asJson(await fileBackedApi().get('/sessions/s1'));
+    final s = Session.fromJson({...raw, 'distance_km': null});
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: tikumTheme(),
+        home: Scaffold(
+          body: Column(
+            children: [SessionRow(s), SessionRow(s, standalone: true)],
           ),
         ),
-      );
-      expect(
-        tester.getCenter(find.text(s.categoryLabel)).dy,
-        lessThan(tester.getCenter(find.text('Kopi Ruang, Pondok Aren')).dy),
-      );
-      expect(find.text('Kopi Ruang · Pondok Aren'), findsOneWidget);
-    },
-  );
+      ),
+    );
+    Finder address(bool standalone) => find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w is SessionRow && w.standalone == standalone,
+      ),
+      matching: find.text('Kopi Ruang, Pondok Aren'),
+    );
+    expect(address(false), findsOneWidget);
+    expect(
+      tester.getCenter(find.text(s.categoryLabel)).dy,
+      lessThan(tester.getCenter(address(false)).dy),
+    );
+    expect(address(true), findsOneWidget);
+  });
 }

@@ -30,7 +30,7 @@ Future<PhotoChoice?> showPhotoSheet(
         ),
         TikumSheetActionRow(
           icon: TikumIcons.image,
-          label: 'Choose from device',
+          label: 'Choose a photo',
           onTap: () => pop(PhotoChoice.device),
         ),
         if (canRemove)

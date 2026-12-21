@@ -55,7 +55,7 @@ void main() {
   // form fields, in Edit session as in Create.
   // s19 Coffee Cupping: per person Rp60k, 4–6 people, hosted by the user.
   for (final (save, label, value, newSession) in const [
-    ('saved in place', 'Max participants', '8', false),
+    ('saved in place', 'Max people', '8', false),
     ('creating a new session', 'Price per person', '70000', true),
   ]) {
     testWidgets('API issues show under the Edit fields when $save', (
@@ -96,21 +96,21 @@ void main() {
       }
 
       expect(find.text('Some details need fixing.'), findsOneWidget);
-      expect(_errorUnder('Max participants'), findsOneWidget);
+      expect(_errorUnder('Max people'), findsOneWidget);
       expect(_errorUnder('Location'), findsOneWidget);
       expect(_errorUnder('Description (optional)'), findsOneWidget);
 
       // Audit B10: typing clears the field's error, as in Create.
       await tester.enterText(
         find.descendant(
-          of: find.widgetWithText(TikumTextField, 'Max participants'),
+          of: find.widgetWithText(TikumTextField, 'Max people'),
           matching: find.byType(TextField),
         ),
         '9',
       );
       // The message line fades out (motion phase A).
       await tester.pumpAndSettle();
-      expect(_errorUnder('Max participants'), findsNothing);
+      expect(_errorUnder('Max people'), findsNothing);
       expect(_errorUnder('Location'), findsOneWidget);
     });
   }

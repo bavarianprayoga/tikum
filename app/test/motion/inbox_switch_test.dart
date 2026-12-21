@@ -78,7 +78,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(_chatRows, findsNothing);
       expect(_nadia, findsOneWidget);
-      expect(find.text('Search friends and people'), findsOneWidget);
+      expect(find.text('Search by name or username'), findsOneWidget);
       expect(find.text('Search chats'), findsNothing);
     });
 

@@ -384,7 +384,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       ),
       TikumPasswordField(
         label: 'Confirm password',
-        hint: 'Repeat the password',
+        hint: 'Enter the password again',
         controller: _confirm,
         errorText: _confirmError,
         textInputAction: TextInputAction.done,
@@ -400,7 +400,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   Widget _codeStep(BuildContext context) => _stepPage(
     context,
     title: 'Check your email',
-    subtitle: 'Enter the 6-digit code we sent to $_address.',
+    subtitle: 'Enter the 6-digit code we sent to $_address',
     children: [
       TikumTextField(
         label: 'Code',

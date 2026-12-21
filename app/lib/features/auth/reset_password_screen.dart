@@ -81,7 +81,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
         if (widget.expired)
           const TikumNotice(
             title: resetLinkExpiredMessage,
-            body: 'Send a new one below.',
+            body: 'Send a new one below',
           ),
         Text(
           "Enter the email you signed up with. We'll send you a link to set a "
@@ -89,7 +89,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
           style: muted,
         ),
         // PKCE: only this phone holds the code that completes the link.
-        Text('Open the link on this phone.', style: muted),
+        Text('Open the link on this phone', style: muted),
         TikumTextField(
           label: 'Email',
           hint: 'you@example.com',

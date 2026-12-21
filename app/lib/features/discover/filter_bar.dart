@@ -10,7 +10,7 @@ import 'filter_sheet.dart';
 
 /// The category page's filter row (app-structure.md § Discover). The first
 /// chip opens the whole Filter sheet and counts the filters that are on.
-/// Every other chip edits only its own filter, and Open slots turns on and
+/// Every other chip edits only its own filter, and Open spots turns on and
 /// off with a tap. [onChanged] gets the edited query.
 class FilterBar extends ConsumerWidget {
   const FilterBar({super.key, required this.query, required this.onChanged});
@@ -118,18 +118,8 @@ class FilterBar extends ConsumerWidget {
     final picked = await _choose(context, 'Time', selected, [
       (0, 'Any time'),
       for (final (i, (name, from, to)) in timeGroups.indexed)
-        (
-          i + 1,
-          to == null
-              ? '$name \u00b7 From $from on'
-              : '$name \u00b7 $from\u2013$to',
-        ),
-      (
-        custom,
-        _hasTime && preset == null
-            ? 'Custom · ${_timeRange()}'
-            : 'Custom range',
-      ),
+        (i + 1, to == null ? '$name, from $from' : '$name, $from\u2013$to'),
+      (custom, _hasTime && preset == null ? _timeRange() : 'Custom range'),
     ]);
     if (picked == null || !context.mounted) return null;
     if (picked == 0) return query.copyWith(timeFrom: null, timeTo: null);
@@ -181,7 +171,8 @@ class FilterBar extends ConsumerWidget {
         spacing: 8,
         children: [
           TikumChip(
-            label: count == 0 ? 'Filters' : 'Filters · $count',
+            label: 'Filters',
+            badge: count,
             icon: TikumIcons.filter,
             selected: false,
             onTap: () =>
@@ -216,7 +207,7 @@ class FilterBar extends ConsumerWidget {
             ),
           ),
           TikumChip(
-            label: 'Open slots',
+            label: 'Open spots',
             selected: query.hasSlots,
             onTap: () => onChanged(query.copyWith(hasSlots: !query.hasSlots)),
           ),

@@ -117,7 +117,8 @@ class PickedLocation {
 const GeoPoint defaultMapPoint = (lat: -6.2615, lng: 106.8106);
 
 /// Shown when Use current location finds no position.
-const String _noLocationMessage = "Couldn't get your location";
+const String _noLocationMessage =
+    "Couldn't get your location. Search for a place or drop a pin.";
 
 /// The current location for Use current location. Without one yet, reads
 /// it again, asking for the permission if Android still allows it. Null
@@ -886,7 +887,11 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
                                   style: TikumText.title18Bold,
                                 ),
                                 const SizedBox(height: TikumSpace.xs),
-                                Text('Only the area is saved.', style: muted13),
+                                Text(
+                                  'We only save the area, not your exact '
+                                  'spot',
+                                  style: muted13,
+                                ),
                                 const SizedBox(height: TikumSpace.lg),
                                 TikumButton(
                                   label: 'Set as home area',
@@ -1086,7 +1091,7 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
           ] else if (async.hasError)
             const TikumEmptyState(
               icon: TikumIcons.alert,
-              title: "Couldn't search places",
+              title: "Couldn't search for places. Try again.",
             )
           else
             Padding(

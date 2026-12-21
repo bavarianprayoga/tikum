@@ -136,33 +136,31 @@ int currentFeePerPerson(Session s) => switch (s.feeType) {
   _ => s.feeAmount,
 };
 
-/// FeeSummary label: "Fee · Split total" / "Fee · Per person" / "Fee".
-String feeSummaryLabel(Session s) => switch (s.feeType) {
-  'split_total' => 'Fee · Split total',
-  'per_person' => 'Fee · Per person',
-  _ => 'Fee',
-};
+/// FeeSummary label: "Split the total", else "Fee" (the amount already says
+/// "/ person").
+String feeSummaryLabel(Session s) =>
+    s.feeType == 'split_total' ? 'Split the total' : 'Fee';
 
 /// FeeSummary amount: "Rp62.5k / person", "Rp25k / person", "Free".
 String feeSummaryAmount(Session s) =>
     s.isFree ? 'Free' : '${formatRupiahShort(currentFeePerPerson(s))} / person';
 
-/// FeeSummary detail: "Rp50k–100k for 5–10 people." /
-/// "Fixed price per participant." / "No fee for this session." /
-/// "The session didn't take place." (cancelled or rescheduled).
+/// FeeSummary detail: "Rp50k–100k for 5–10 people" /
+/// "Everyone pays the same" / "No fee for this session" /
+/// "The session didn't take place" (cancelled or rescheduled).
 String feeSummaryDetail(Session s) {
-  if (s.isInactive) return "The session didn't take place.";
+  if (s.isInactive) return "The session didn't take place";
   return switch (s.feeType) {
     'split_total' =>
-      '${feeShort(s)} for ${s.minParticipants}–${s.maxParticipants} people.',
-    'per_person' => 'Fixed price per participant.',
-    _ => 'No fee for this session.',
+      '${feeShort(s)} for ${s.minParticipants}–${s.maxParticipants} people',
+    'per_person' => 'Everyone pays the same',
+    _ => 'No fee for this session',
   };
 }
 
-/// Join button text: "Join · Free", "Join · Rp25k".
+/// Join button text: "Join for free", "Join for Rp25k".
 String joinButtonLabel(Session s) =>
-    s.isFree ? 'Join · Free' : 'Join · ${feeShort(s)}';
+    s.isFree ? 'Join for free' : 'Join for ${feeShort(s)}';
 
 // ---------------------------------------------------------------- dates
 
@@ -282,16 +280,12 @@ String greeting(String name, {DateTime? now}) {
 /// "3.2 km" (one decimal; "0.8 km").
 String distanceLabel(double km) => '${km.toStringAsFixed(1)} km';
 
-/// When a third fact has its own row, group the place as an address.
-/// Without a category or distance keep the original two-fact line.
-String sessionPlaceLabel(Session s, {bool withCategory = false}) =>
-    withCategory || s.distanceKm != null
-    ? '${s.placeName}, ${s.area.district}'
-    : '${s.placeName} · ${s.area.district}';
+/// The place as an address: "GOR Bintaro, Pondok Aren".
+String sessionPlaceLabel(Session s) => '${s.placeName}, ${s.area.district}';
 
 /// Slot counts for the ticket, including reserved spots when present.
 List<String> slotFacts(Session s) => [
-  '${s.takenCount}/${s.maxParticipants} joined',
+  '${s.takenCount}/${s.maxParticipants} spots taken',
   if (s.reservedSlots > 0) 'incl. ${s.reservedSlots} reserved',
   'min ${s.minParticipants}',
 ];
@@ -300,11 +294,11 @@ List<String> slotFacts(Session s) => [
 String hostedByLabel(Session s) =>
     s.isHost ? 'Hosted by you' : 'Hosted by ${s.host.firstName}';
 
-/// "Attended 18 of 18 · hosted 6" (null when the counts were not sent).
+/// "Attended 18 of 18, hosted 6" (null when the counts were not sent).
 String? hostStatsLabel(Session s) {
   final h = s.host;
   if (h.attendedCount == null || h.recordedCount == null) return null;
-  final hosted = h.hostedCount == null ? '' : ' · hosted ${h.hostedCount}';
+  final hosted = h.hostedCount == null ? '' : ', hosted ${h.hostedCount}';
   return 'Attended ${h.attendedCount} of ${h.recordedCount}$hosted';
 }
 
@@ -314,17 +308,14 @@ String? hostStatsLabel(Session s) {
 /// text. Null when there is none.
 String? cancelReasonLabel(Session s) => switch (s.cancelReason) {
   null || '' => null,
-  'under_minimum' => 'Under minimum',
+  'under_minimum' => 'Too few people joined',
   'account_deleted' => 'The host deleted their account',
   'removed' => 'Removed by Tikum',
   final reason => reason,
 };
 
-/// "Reason: Lapangan tutup.": the reason as written, with a period unless
-/// it already ends in punctuation.
-String reasonLine(String reason) => RegExp(r'[.!?…]$').hasMatch(reason)
-    ? 'Reason: $reason'
-    : 'Reason: $reason.';
+/// Shows the reason as written, including any punctuation.
+String reasonLine(String reason) => 'Reason: $reason';
 
 /// A rescheduled session's line: "Replaced by a new session" when the new
 /// one keeps the start time, else "Rescheduled to Sun 16 Nov"
@@ -372,7 +363,7 @@ String _joinAnd(List<String> parts) => parts.length <= 1
 
 /// What a replacement changed, from `replacement_changes` ([changes]) and
 /// the new session's values ([replacement], null while it loads):
-/// "Dimas changed the venue to GOR Cilandak." (app-structure.md §
+/// "Dimas changed the venue to GOR Cilandak" (app-structure.md §
 /// Rescheduled or replaced).
 String replacementNote(
   String host,
@@ -399,8 +390,8 @@ String replacementNote(
       'the number of spots',
     if (any(const ['privacy'])) 'who can join',
   ];
-  if (parts.isEmpty) return '$host changed the details of this session.';
-  return '$host changed ${_joinAnd(parts)}.';
+  if (parts.isEmpty) return '$host changed the details of this session';
+  return '$host changed ${_joinAnd(parts)}';
 }
 
 // ---------------------------------------------------------------- chat

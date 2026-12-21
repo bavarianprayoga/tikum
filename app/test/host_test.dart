@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tikum/core/widgets/labels.dart' show TikumSectionTitle;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
@@ -130,7 +131,7 @@ void main() {
     await _pump(tester, const SessionDetailScreen(sessionId: 's19'));
 
     expect(find.text('Your session'), findsOneWidget);
-    expect(find.text('Manage participants'), findsOneWidget);
+    expect(find.text("Manage who's going"), findsOneWidget);
     expect(find.textContaining('2 requests waiting'), findsOneWidget);
     expect(find.text('Edit'), findsOneWidget);
   });
@@ -138,8 +139,15 @@ void main() {
   testWidgets('s19: approving Andre moves him under Joined', (tester) async {
     await _pump(tester, const ManageParticipantsScreen(sessionId: 's19'));
 
-    expect(find.text('Requests · 2'), findsOneWidget);
-    expect(find.text('Joined · 4 of 6'), findsOneWidget);
+    expect(find.text('Requests'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(TikumSectionTitle, 'Requests'),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('4 of 6 spots taken'), findsOneWidget);
 
     final andreRequest = find.ancestor(
       of: find.text('Andre Putra'),
@@ -155,12 +163,19 @@ void main() {
     await tester.tap(approve);
     await tester.pumpAndSettle();
 
-    expect(find.text('Requests · 1'), findsOneWidget);
-    expect(find.text('Joined · 5 of 6'), findsOneWidget);
+    expect(find.text('Requests'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(TikumSectionTitle, 'Requests'),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('5 of 6 spots taken'), findsOneWidget);
     expect(find.text('Andre Putra'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Andre Putra')).dy,
-      greaterThan(tester.getTopLeft(find.text('Joined · 5 of 6')).dy),
+      greaterThan(tester.getTopLeft(find.text('5 of 6 spots taken')).dy),
     );
   });
 
@@ -169,7 +184,7 @@ void main() {
   ) async {
     await _pump(tester, const SessionDetailScreen(sessionId: 's17'));
 
-    expect(find.text('Under minimum: 2 of 4 joined'), findsOneWidget);
+    expect(find.text('2 joined, 4 needed'), findsOneWidget);
     await tester.tap(find.text('Reschedule'));
     await tester.pumpAndSettle();
 
@@ -228,12 +243,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Add a reason for the participants.'), findsOneWidget);
+    expect(find.text('Add a reason for everyone who joined'), findsOneWidget);
     expect(find.text('Cancel Car Meetup?'), findsOneWidget);
     expect(find.text('Session cancelled'), findsNothing);
     expect(transport.calls, isNot(contains(('POST', '/sessions/s17/cancel'))));
     // The session is still under minimum (not cancelled).
-    expect(find.text('Under minimum: 2 of 4 joined'), findsOneWidget);
+    expect(find.text('2 joined, 4 needed'), findsOneWidget);
   });
 
   // sessions.md § POST /sessions/{id}/cancel: up to 300 characters, as a
@@ -261,12 +276,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Keep it to 300 characters.'), findsOneWidget);
+    expect(find.text('Keep it to 300 characters'), findsOneWidget);
     expect(transport.calls, isNot(contains(('POST', '/sessions/s17/cancel'))));
   });
 
   // The same period rule as the joiner's notice.
-  testWidgets('s17: the host sees the cancel reason with a period', (
+  testWidgets('s17: the host sees the cancel reason as written', (
     tester,
   ) async {
     final backend = _testBackend();
@@ -282,7 +297,7 @@ void main() {
     );
 
     expect(find.text('This session was cancelled'), findsOneWidget);
-    expect(find.text('Reason: Lapangan tutup.'), findsOneWidget);
+    expect(find.text('Reason: Lapangan tutup'), findsOneWidget);
   });
 
   testWidgets('s17: a refused reschedule shows the error in the sheet', (
@@ -296,7 +311,7 @@ void main() {
         '/sessions/s17/reschedule',
         const TikumApiException(
           409,
-          "This session can't be rescheduled.",
+          "You can't reschedule this session",
           code: 'SESSION_NOT_RESCHEDULABLE',
         ),
       ),
@@ -317,7 +332,7 @@ void main() {
     expect(
       find.descendant(
         of: sheet,
-        matching: find.text("This session can't be rescheduled."),
+        matching: find.text("You can't reschedule this session"),
       ),
       findsOneWidget,
     );
@@ -336,7 +351,7 @@ void main() {
 
       expect(find.text('This session was replaced'), findsOneWidget);
       expect(
-        find.text('You changed the venue to Kopi Kenangan.'),
+        find.text('You changed the venue to Kopi Kenangan'),
         findsOneWidget,
       );
       expect(find.text('REPLACED'), findsOneWidget);
@@ -351,7 +366,7 @@ void main() {
 
       await _pumpChat(tester, backend);
       expect(
-        find.text('Coffee Cupping was replaced by a new session.'),
+        find.text('Coffee Cupping was replaced by a new session'),
         findsOneWidget,
       );
     });
@@ -365,7 +380,7 @@ void main() {
       );
 
       expect(find.text('This session was rescheduled'), findsOneWidget);
-      expect(find.text('The new session is on Sat 29 Nov.'), findsOneWidget);
+      expect(find.text('The new session is on Sat 29 Nov'), findsOneWidget);
       expect(find.text('RESCHEDULED'), findsOneWidget);
       expect(find.text('Rescheduled to Sat 29 Nov'), findsOneWidget);
       expect(find.textContaining('eplaced'), findsNothing);
@@ -377,7 +392,7 @@ void main() {
 
       await _pumpChat(tester, backend);
       expect(
-        find.text('Coffee Cupping was rescheduled to Sat 29 Nov.'),
+        find.text('Coffee Cupping was rescheduled to Sat 29 Nov'),
         findsOneWidget,
       );
     });
@@ -395,7 +410,7 @@ void main() {
       ('49 h after the end', DateTime.utc(2025, 11, 16, 15), false),
     ]) {
       testWidgets(
-        '$label: ${open ? 'Mark attendance' : 'Manage participants'}',
+        '$label: ${open ? 'Mark attendance' : "Manage who's going"}',
         (tester) async {
           debugTikumNowOverride = now;
           await _pump(tester, const SessionDetailScreen(sessionId: 's1'));
@@ -405,7 +420,7 @@ void main() {
             open ? findsOneWidget : findsNothing,
           );
           expect(
-            find.text('Manage participants'),
+            find.text("Manage who's going"),
             open ? findsNothing : findsOneWidget,
           );
         },
@@ -437,7 +452,7 @@ void main() {
           '/sessions/s19/participants/u-andre',
           const TikumApiException(
             409,
-            'This request was already answered.',
+            'This request was already answered',
             code: 'REQUEST_NOT_PENDING',
           ),
         ),
@@ -462,7 +477,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('This request was already answered.'), findsOneWidget);
+      expect(find.text('This request was already answered'), findsOneWidget);
       expect(loads(), 2);
     });
 
@@ -486,7 +501,7 @@ void main() {
       debugTikumNowOverride = DateTime.utc(2025, 11, 24, 6);
       await _pump(tester, const SessionDetailScreen(sessionId: 's19'));
 
-      expect(find.text('Manage participants'), findsOneWidget);
+      expect(find.text("Manage who's going"), findsOneWidget);
       expect(find.textContaining('request'), findsNothing);
       final card = tester.widget<TikumNavCard>(find.byType(TikumNavCard));
       expect(card.badgeCount, isNull);

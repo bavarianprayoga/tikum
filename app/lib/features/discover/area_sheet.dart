@@ -119,7 +119,7 @@ class _AreaSheetState extends ConsumerState<_AreaSheet> {
                       child: const Text('Area', style: TikumText.title18Bold),
                     ),
                     TikumSearchField(
-                      hint: 'Search kecamatan',
+                      hint: 'Search areas',
                       onChanged: (text) => setState(() => _search = text),
                     ),
                   ],
@@ -169,7 +169,7 @@ class _AreaSheetState extends ConsumerState<_AreaSheet> {
                       Padding(
                         padding: const EdgeInsets.only(top: TikumSpace.xl),
                         child: Text(
-                          'No kecamatan matches "${_search.trim()}".',
+                          'No area matches "${_search.trim()}"',
                           style: muted,
                           textAlign: TextAlign.center,
                         ),

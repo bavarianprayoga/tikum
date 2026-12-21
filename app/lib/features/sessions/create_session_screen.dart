@@ -56,7 +56,7 @@ const String _othersSlug = 'others';
 
 /// Under a field the API refused (`400 VALIDATION_FAILED`); its own message
 /// is English for developers and isn't shown (conventions.md § Errors).
-const String apiFieldError = 'Check this field.';
+const String apiFieldError = 'Check this field';
 
 /// `400 VALIDATION_FAILED` issues as Create and Edit session field errors,
 /// keyed by the form field that holds the body field each issue names
@@ -408,7 +408,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
     final now = tikumNow();
     if (_noTime) {
-      if (!draft) e['start'] = 'Choose a date and time.';
+      if (!draft) e['start'] = 'Choose a date and time';
     } else {
       if (!draft && isStartTooSoon(_start)) e['start'] = startTooSoonMessage;
       if (!_end.isAfter(_start)) e['end'] = endBeforeStartMessage;
@@ -436,8 +436,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     if (reserved == null || reserved < 0) {
       e['reserved'] = reservedRequiredMessage;
     } else if (max != null && max >= 1 && reserved >= max) {
-      e['reserved'] =
-          'Reserved spots must leave room for you and other participants.';
+      e['reserved'] = 'Reserve fewer spots to leave room for you and others';
     }
 
     if (!draft && _feeTypes[_feeIndex] != 'free') {
@@ -644,7 +643,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       });
       return null;
     } on TikumApiException catch (e) {
-      return "Saved, but the cover photo wasn't added: ${e.message}";
+      return "Saved, but we couldn't add the cover photo. ${e.message}";
     }
   }
 
@@ -883,9 +882,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                     key: _fieldKeys['activity'],
                     label: 'Activity',
                     hint: 'e.g. Camping',
-                    helperText:
-                        'Shown instead of Others on cards and the session '
-                        'page',
+                    helperText: 'People see this name instead of Others',
                     controller: _activity,
                     errorText: errors['activity'],
                     onTap: () => _touch('activity'),
@@ -925,18 +922,18 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             label: 'Location',
             value: location?.placeName,
             subValue: location?.area.name,
-            hint: 'Search a place or drop a pin',
+            hint: 'Search for a place or drop a pin',
             errorText: errors['location'],
             onTap: _pickLocation,
           ),
-          const TikumSectionTitle('Who and cost'),
+          const TikumSectionTitle('People and cost'),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: SessionCountField(
                   key: _fieldKeys['min'],
-                  label: 'Min participants',
+                  label: 'Min people',
                   controller: _min,
                   min: 2,
                   max: 100,
@@ -949,7 +946,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               Expanded(
                 child: SessionCountField(
                   key: _fieldKeys['max'],
-                  label: 'Max participants',
+                  label: 'Max people',
                   controller: _max,
                   min: 2,
                   max: 100,
@@ -967,7 +964,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             children: [
               const SessionFormLabel('Privacy'),
               TikumSegmentedControl(
-                segments: const ['Open', 'Request', 'Friend only'],
+                segments: const ['Open', 'Request', 'Friends only'],
                 selectedIndex: _privacyIndex,
                 onChanged: (i) => setState(() => _privacyIndex = i),
               ),
@@ -1038,8 +1035,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                               : TikumCallout(
                                   title: split,
                                   body:
-                                      'The final price follows the final '
-                                      'participant count.',
+                                      'The price per person depends on how '
+                                      'many '
+                                      'people join',
                                 ),
                         ),
                       ),
@@ -1069,16 +1067,16 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                 max: 99,
                 helperText:
                     'People joining outside Tikum count toward min and '
-                    'max.',
+                    'max',
                 errorText: errors['reserved'],
                 onTap: () => _touch('reserved'),
                 onChanged: (_) => _edited('reserved'),
               ),
               TikumToggleRow(
-                label: 'Auto-cancel if under minimum',
+                label: 'Auto-cancel if too few join',
                 description:
-                    'Cancel if fewer than $minForText have joined at the '
-                    'confirmation deadline',
+                    'Cancel if fewer than $minForText people join by the '
+                    'deadline',
                 value: _autoCancel,
                 onChanged: (v) => setState(() => _autoCancel = v),
               ),
@@ -1273,7 +1271,7 @@ class _LeaveDialog extends StatelessWidget {
                   ),
                   const SizedBox(height: TikumSpace.sm),
                   Text(
-                    'Save it as a draft to finish later.',
+                    'Save it as a draft to finish later',
                     style: TikumText.body14.copyWith(
                       color: context.colors.inkMuted,
                     ),
@@ -1283,7 +1281,7 @@ class _LeaveDialog extends StatelessWidget {
                     children: [
                       Expanded(
                         child: TikumButton(
-                          label: 'Delete',
+                          label: 'Discard',
                           variant: TikumButtonVariant.secondaryDestructive,
                           onPressed: () => choose(_LeaveChoice.delete),
                         ),

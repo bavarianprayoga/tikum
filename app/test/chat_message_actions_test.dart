@@ -395,7 +395,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('You can only edit a message for 15 minutes.'),
+        find.text('You can only edit a message for 15 minutes'),
         findsOneWidget,
       );
       expect(_fieldText(tester), 'See you at 9');
@@ -452,7 +452,7 @@ void main() {
       await tester.tap(rows.at(5));
       await tester.pump();
       expect(tester.widget<TikumActionBar>(bar).onPrimary, isNotNull);
-      expect(find.text('You can forward to up to 5 chats.'), findsOneWidget);
+      expect(find.text('You can forward to up to 5 chats'), findsOneWidget);
       expect(tester.widget<TikumChatRow>(rows.at(5)).checked, isFalse);
       await tester.pumpAndSettle();
     });
@@ -547,7 +547,7 @@ void main() {
 
       await _choose(tester, 'Count me in!', 'Pin');
       expect(find.text('Replace the pinned message?'), findsOneWidget);
-      expect(find.text('Only one message can be pinned.'), findsOneWidget);
+      expect(find.text('You can pin one message at a time'), findsOneWidget);
       await tester.tap(find.text('Replace'));
       await tester.pumpAndSettle();
 

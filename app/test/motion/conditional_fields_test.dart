@@ -155,7 +155,7 @@ void main() {
       await tester.enterText(total, '400000');
       await tester.pumpAndSettle();
 
-      final range = find.textContaining(' per person');
+      final range = find.textContaining(RegExp(r'^Rp.* per person$'));
       expect(range, findsOneWidget);
       final before = tester.widget<Text>(range).data;
       final fold = _foldOf(range);
@@ -188,7 +188,7 @@ void main() {
       final line = find.text('This change creates a new session');
       expect(line, findsNothing);
 
-      final min = find.widgetWithText(TikumTextField, 'Min participants');
+      final min = find.widgetWithText(TikumTextField, 'Min people');
       final current = int.parse(
         tester.widget<TikumTextField>(min).controller!.text.trim(),
       );

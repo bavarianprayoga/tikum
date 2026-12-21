@@ -72,7 +72,7 @@ void main() {
     await tester.tap(find.text('Forgot password?'));
     await tester.pumpAndSettle();
     expect(find.byType(ResetPasswordScreen), findsOneWidget);
-    expect(find.text('Open the link on this phone.'), findsOneWidget);
+    expect(find.text('Open the link on this phone'), findsOneWidget);
     expect(find.text(resetLinkExpiredMessage), findsNothing);
     // The email typed on Login is filled in.
     expect(find.text('alvin@mail.com'), findsOneWidget);
@@ -197,7 +197,7 @@ void main() {
     expect(find.text('Your account is suspended'), findsOneWidget);
     // 07:00 UTC is 14:00 in Jakarta, the same day.
     expect(
-      find.text('You can use Tikum again on Fri 18 Dec 2026.'),
+      find.text('You can use Tikum again on Fri 18 Dec 2026'),
       findsOneWidget,
     );
     expect(find.byType(HomeScreen), findsNothing);
@@ -206,7 +206,7 @@ void main() {
     await _openLink(tester, 'tikum://app/s/s1');
     expect(find.byType(SuspendedScreen), findsOneWidget);
 
-    await tester.tap(find.text('Sign out'));
+    await tester.tap(find.text('Log out'));
     await tester.pumpAndSettle();
     expect(gateway.calls, ['signOut']);
     expect(find.byType(LoginScreen), findsOneWidget);

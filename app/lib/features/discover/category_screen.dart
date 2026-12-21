@@ -148,7 +148,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                         icon: TikumIcons.search,
                         illustration: TikumIllustration.search,
                         title: 'No sessions found',
-                        body: 'Try a wider distance, another date, or fewer filters.',
+                        body: 'Try a wider distance, another date, or fewer filters',
                       ),
                     )
                   else

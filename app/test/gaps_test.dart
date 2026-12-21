@@ -84,7 +84,10 @@ void main() {
     await tester.tap(find.text('Contact us'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Write to help@tikum.app'), findsOneWidget);
+    expect(
+      find.text("Couldn't open your email app. Email us at help@tikum.app."),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Help hides Contact us without an address', (tester) async {
@@ -104,10 +107,11 @@ void main() {
     expect(find.textContaining('only if you allow it'), findsOneWidget);
     expect(
       find.textContaining(
-        'Other users see your name, username, photo, interests, when you '
-        "joined, your friend count, the sessions you're hosting and your "
-        'attendance record (sessions hosted and attended). Your email and '
-        'home area stay private.',
+        'Others see your name, username, photo, '
+        'interests, when you joined and how many friends '
+        "you have. They also see the sessions you're "
+        "hosting and how many you've hosted and attended. "
+        'Your email and home area stay private.',
       ),
       findsOneWidget,
     );

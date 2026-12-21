@@ -33,13 +33,13 @@ const _printKey = ValueKey('host-ticket-print');
 /// link.
 Future<void> shareSessionInvite(BuildContext context, Session s) async {
   final text =
-      '${s.name} · ${dayTimeLabel(s.startTime)} · ${s.placeName} '
+      '${s.name} at ${s.placeName}, ${dayTimeLabel(s.startTime)}\n'
       '${inviteLink(s)}';
   try {
     await SharePlus.instance.share(ShareParams(text: text));
   } catch (_) {
     if (context.mounted) {
-      showTikumToast(context, "Couldn't open the share sheet");
+      showTikumToast(context, "Couldn't share the session. Try again.");
     }
   }
 }
@@ -206,7 +206,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
               ? replacementNote('You', s.replacementChanges, replacement)
               : to == null
               ? null
-              : 'The new session is on ${dayLabel(to.startTime)}.',
+              : 'The new session is on ${dayLabel(to.startTime)}',
           linkLabel: to == null ? null : 'View new session',
           onLink: to == null ? null : () => context.push('/session/${to.id}'),
         ),
@@ -215,9 +215,10 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     if (isUnderMinimum(s)) {
       return [
         TikumNotice(
-          title:
-              'Under minimum: ${s.takenCount} of ${s.minParticipants} joined',
-          body: "Choose before ${dayTimeLabel(s.startTime)} or it's cancelled.",
+          title: '${s.takenCount} joined, ${s.minParticipants} needed',
+          body:
+              'Choose before ${dayTimeLabel(s.startTime)}, or Tikum cancels '
+              'it',
           secondaryLabel: 'Cancel session',
           secondaryTone: TikumTone.alert,
           onSecondary: () => showCancelSessionDialog(context, s),
@@ -290,7 +291,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     ];
     return TikumNavCard(
       icon: TikumIcons.users,
-      title: 'Manage participants',
+      title: "Manage who's going",
       detail: parts.take(2).join(' · '),
       extraDetail: parts.length == 3 ? parts.last : null,
       badgeCount: showRequests ? requests : null,
@@ -302,10 +303,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     void chat() => openSessionChat(context, ref, s.id);
 
     if (s.isInactive) {
-      return TikumActionBar(
-        primaryLabel: 'View chat (read-only)',
-        onPrimary: chat,
-      );
+      return TikumActionBar(primaryLabel: 'View chat', onPrimary: chat);
     }
     if (s.isEnded) {
       return TikumActionBar(
@@ -368,7 +366,7 @@ String _whenDetail(Session s) {
   if (s.isCancelled) return 'Cancelled';
   if (s.isRescheduled) return rescheduledLabel(s);
   if (s.isEnded) return 'Ended at ${timeLabel(s.endTime)}';
-  if (s.isOngoing) return 'Ongoing · ends ${timeLabel(s.endTime)}';
+  if (s.isOngoing) return 'Happening now, until ${timeLabel(s.endTime)}';
   if (s.isPastDeadline) {
     return 'Deadline was ${dayTimeLabel(s.confirmationDeadline)}';
   }
@@ -397,7 +395,11 @@ Future<void> showRescheduleSheet(
         RescheduleSheet(session: session, initialStart: initialStart),
   );
   if (created == null || !context.mounted) return;
-  showTikumToast(context, 'New session created. Participants were invited.');
+  showTikumToast(
+    context,
+    'New session created. We invited everyone who '
+    'joined.',
+  );
   GoRouter.maybeOf(context)?.pushReplacement('/session/${created.id}');
 }
 
@@ -534,8 +536,8 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                           style: TikumText.title18Bold,
                         ),
                         Text(
-                          'This creates a new session and invites existing '
-                          'participants.',
+                          'This creates a new session and invites everyone who '
+                          'joined',
                           style: TikumText.body13.copyWith(
                             color: context.colors.inkMuted,
                           ),
@@ -548,7 +550,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                         Expanded(
                           flex: 3,
                           child: HostPickerField(
-                            label: 'New start',
+                            label: 'Start time',
                             value: dayTimeLabel(_start),
                             errorText: _startPassed
                                 ? startTooSoonMessage
@@ -560,7 +562,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                         Expanded(
                           flex: 2,
                           child: HostPickerField(
-                            label: 'End',
+                            label: 'End time',
                             value: timeLabel(_end),
                             onTap: _pickEnd,
                           ),
@@ -576,10 +578,10 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                       onTap: _pickDeadline,
                     ),
                     TikumToggleRow(
-                      label: 'Auto-cancel if under minimum',
+                      label: 'Auto-cancel if too few join',
                       description:
-                          'Cancel if fewer than ${s.minParticipants} have joined '
-                          'at the deadline',
+                          'Cancel if fewer than ${s.minParticipants} people '
+                          'join by the deadline',
                       value: _autoCancel,
                       onChanged: (v) => setState(() => _autoCancel = v),
                     ),
@@ -630,7 +632,7 @@ class CancelSessionDialog extends ConsumerStatefulWidget {
 }
 
 class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
-  static const _missingReason = 'Add a reason for the participants.';
+  static const _missingReason = 'Add a reason for everyone who joined';
 
   final TextEditingController _reason = TextEditingController();
   String? _error;
@@ -648,7 +650,7 @@ class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
     final error = reason.isEmpty
         ? _missingReason
         : reason.length > 300
-        ? 'Keep it to 300 characters.'
+        ? 'Keep it to 300 characters'
         : null;
     if (error != null) {
       setState(() => _error = error);
@@ -674,21 +676,21 @@ class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
     final others = _othersCount(s);
     final String body;
     if (others == 0) {
-      body = 'No one else has joined yet. The chat becomes read-only.';
+      body = 'No one else has joined yet. The chat closes.';
     } else {
-      final who = others == 1 ? '1 participant' : '$others participants';
-      body = '$who will be notified and the chat becomes read-only.';
+      final who = others == 1 ? '1 person' : '$others people';
+      body = "We'll tell $who, and the chat closes";
     }
 
     return TikumDialog(
       title: 'Cancel ${s.name}?',
       body: body,
-      cancelLabel: 'Keep',
+      cancelLabel: 'Keep session',
       confirmLabel: 'Cancel session',
       onConfirm: _submit,
       confirmBusy: _saving,
       child: TikumTextField(
-        label: 'Reason (shown to participants)',
+        label: 'Reason everyone who joined will see',
         hint: 'e.g. Not enough people could join this week',
         controller: _reason,
         errorText: _error,

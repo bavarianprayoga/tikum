@@ -168,7 +168,7 @@ void main() {
 
     // The tap saves it and closes the sheet: no Done.
     expect(
-      find.text('Makes all text in the app smaller or larger.'),
+      find.text('Makes all text in the app smaller or larger'),
       findsNothing,
     );
     expect(find.text('Extra large'), findsOneWidget);

@@ -251,8 +251,8 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       _newSessionChanges().isNotEmpty ||
       _inPlaceChanges().isNotEmpty;
 
-  /// Back or close: unsaved edits ask "Discard changes?" first, since the
-  /// session is live (app-structure.md § Edit session).
+  /// Back or close: unsaved edits ask "Discard changes to Futsal Night?"
+  /// first, since the session is live (app-structure.md § Edit session).
   Future<void> _onClose() async {
     final nav = Navigator.of(context);
     if (!_saved && _hasChanges) {
@@ -260,7 +260,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       final discard = await showTikumDialog<bool>(
         context,
         builder: (dialogContext) => TikumDialog(
-          title: 'Discard changes?',
+          title: 'Discard changes to ${_o.name}?',
           cancelLabel: 'Keep editing',
           confirmLabel: 'Discard',
           confirmVariant: TikumButtonVariant.secondaryDestructive,
@@ -358,10 +358,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
         !e.containsKey('reserved')) {
       // The new session starts with only the host joined.
       if (newSession && reserved > max - 1) {
-        e['reserved'] =
-            'Reserved spots must leave room for you and other participants.';
+        e['reserved'] = 'Reserve fewer spots to leave room for you and others';
       } else if (!newSession && o.joinedCount + reserved > max) {
-        e['reserved'] = 'Not enough free spots for that many reserved spots.';
+        e['reserved'] = 'Reserve fewer spots or raise the maximum';
       }
     }
 
@@ -412,9 +411,10 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       final confirmed = await showTikumDialog<bool>(
         context,
         builder: (_) => _NewSessionDialog(
+          sessionName: _o.name,
           body: _start.isAtSameMomentAs(_o.startTime)
-              ? 'Participants need to accept the changes.'
-              : 'Participants need to accept the new time.',
+              ? 'Everyone who joined needs to accept the changes'
+              : 'Everyone who joined needs to accept the new time',
           lines: _dialogLines(),
         ),
       );
@@ -434,13 +434,13 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
   List<String> _dialogLines() {
     final others = _o.joinedCount - 1;
     return [
-      'A new session is created for ${dayTimeLabel(_start)}',
-      'This session is marked Rescheduled and its chat is archived',
+      'The new session is on ${dayTimeLabel(_start)}',
+      'This session shows as rescheduled and its chat closes',
       if (others == 1)
-        'The 1 participant gets an invitation and decides again'
+        'The person who joined gets an invite to the new one'
       else if (others > 1)
-        'The $others participants get an invitation and decide again',
-      'The new session is also open to new people',
+        'The $others people who joined get an invite to the new one',
+      'New people can join it too',
     ];
   }
 
@@ -450,7 +450,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       await ref.read(hostActionsProvider).update(_o.id, changes);
       if (!mounted) return;
       _saved = true;
-      showTikumToast(context, 'Changes saved. Participants were notified.');
+      showTikumToast(context, 'Changes saved. We told everyone who joined.');
       Navigator.of(context).maybePop();
     } on TikumApiException catch (e) {
       if (mounted) _showSaveError(e);
@@ -485,7 +485,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       _saved = true;
       showTikumToast(
         context,
-        'New session created. Participants were invited.',
+        'New session created. We invited everyone who joined.',
       );
       final router = GoRouter.maybeOf(context);
       if (router == null) {
@@ -609,12 +609,16 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
               const TikumNotice(
                 tone: TikumTone.neutral,
                 icon: TikumIcons.info,
-                title: 'Participants are notified of every change',
+                title: 'Everyone who joined hears about each change',
                 body:
-                    'Sections and fields marked NEW SESSION create a new '
-                    'session and re-invite everyone. So do a higher price, a '
-                    'higher minimum, a lower maximum, fewer reserved spots '
-                    'and an earlier deadline.',
+                    'Changing anything marked New session creates a new '
+                    'session '
+                    'and '
+                    'invites everyone again. So does a higher price or '
+                    'minimum, '
+                    'a '
+                    'lower maximum, fewer reserved spots or an earlier '
+                    'deadline.',
               ),
               const SizedBox(height: TikumSpace.lg),
               TikumTextField(
@@ -646,8 +650,8 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                         hint: 'e.g. Camping',
                         controller: _activity,
                         helperText:
-                            'Shown instead of Others on cards and the '
-                            'session page. Saved in place.',
+                            'People see this name instead of Others. Changing '
+                            'it keeps this session.',
                         errorText: e['activity'],
                         onChanged: (_) => _edited(['activity']),
                       ),
@@ -685,7 +689,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                 child: HostPickerField(
                   label: 'Location',
                   value: _placeName,
-                  hint: 'Search a place or drop a pin',
+                  hint: 'Search for a place or drop a pin',
                   helperText: _area.id == Area.none.id
                       ? null
                       : _area.nameWithCity,
@@ -693,7 +697,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                   onTap: _pickLocation,
                 ),
               ),
-              _sectionTitle('Who and cost'),
+              _sectionTitle('People and cost'),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -703,7 +707,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                       children: [
                         SessionCountField(
                           key: _fieldKeys['min'],
-                          label: 'Min participants',
+                          label: 'Min people',
                           controller: _min,
                           min: 2,
                           max: 100,
@@ -723,7 +727,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                       children: [
                         SessionCountField(
                           key: _fieldKeys['max'],
-                          label: 'Max participants',
+                          label: 'Max people',
                           controller: _max,
                           min: 2,
                           max: 100,
@@ -745,7 +749,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                 children: [
                   _labelWithTag('Privacy'),
                   TikumSegmentedControl(
-                    segments: const ['Open', 'Request', 'Friend only'],
+                    segments: const ['Open', 'Request', 'Friends only'],
                     selectedIndex: _privacies.indexOf(_privacy),
                     onChanged: (i) => setState(() => _privacy = _privacies[i]),
                   ),
@@ -767,10 +771,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                         onChanged: (i) =>
                             setState(() => _feeType = _feeTypes[i]),
                       ),
-                      Text(
-                        'Switching to Free is saved in place',
-                        style: muted11,
-                      ),
+                      Text('Making it free keeps this session', style: muted11),
                     ],
                   ),
                   TikumReveal(
@@ -832,10 +833,10 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                     ],
                   ),
                   TikumToggleRow(
-                    label: 'Auto-cancel if under minimum',
+                    label: 'Auto-cancel if too few join',
                     description:
-                        'Cancel if fewer than $minForText have joined at the '
-                        'confirmation deadline',
+                        'Cancel if fewer than $minForText people join by the '
+                        'deadline',
                     value: _autoCancel,
                     onChanged: (v) => setState(() => _autoCancel = v),
                   ),
@@ -871,10 +872,16 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
   }
 }
 
-/// "Create a new session?" (10b): summary bullets and stacked buttons.
+/// "Move $sessionName to a new session?" (10b): summary bullets and stacked buttons.
 /// Pops true for "Create new session".
 class _NewSessionDialog extends StatelessWidget {
-  const _NewSessionDialog({required this.body, required this.lines});
+  const _NewSessionDialog({
+    required this.sessionName,
+    required this.body,
+    required this.lines,
+  });
+
+  final String sessionName;
 
   final String body;
   final List<String> lines;
@@ -900,8 +907,8 @@ class _NewSessionDialog extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'Create a new session?',
+                    Text(
+                      'Move $sessionName to a new session?',
                       style: TikumText.title18Bold,
                     ),
                     const SizedBox(height: TikumSpace.sm),

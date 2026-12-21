@@ -574,15 +574,15 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
   }
 
   static const _categoryRows = <(String, String, String)>[
-    ('sports', 'Sports', 'Badminton, Futsal, Running, Hiking.'),
-    ('games', 'Games', 'Video Games, Board Games, Chess.'),
-    ('automotive', 'Automotive', 'Morning ride, Touring, Car Meetups.'),
-    ('food_drinks', 'Food & Drinks', 'Coffee, Dining, Food Hunting.'),
-    ('entertainment', 'Entertainment', 'Concerts, Karaoke, Movies, Parties.'),
+    ('sports', 'Sports', 'Badminton, futsal, running, hiking'),
+    ('games', 'Games', 'Video games, board games, chess'),
+    ('automotive', 'Automotive', 'Morning rides, touring, car meetups'),
+    ('food_drinks', 'Food & Drinks', 'Coffee, dining, food hunting'),
+    ('entertainment', 'Entertainment', 'Concerts, karaoke, movies, parties'),
     (
       'creative_learning',
       'Creative & Learning',
-      'Photography, Workshops, Study Groups.',
+      'Photography, workshops, study groups',
     ),
     ('others', 'Others', "Anything that doesn't fit above"),
   ];
@@ -666,7 +666,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       TikumHeroTicket(
         categoryName: 'Games',
         categoryColor: games,
-        whenLabel: 'Ongoing · to 21:00',
+        whenLabel: 'Happening now, until 21:00',
         title: 'Board Game Night',
         imagePath: _categoryImage('games'),
         locationLine: 'Kopi Ruang, Pondok Aren',
@@ -704,17 +704,17 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           TikumInfoRow(
             icon: TikumIcons.user,
             title: 'Hosted by Raka',
-            detail: 'Attended 18 of 18 · hosted 6',
+            detail: 'Attended 18 of 18, hosted 6',
           ),
         ],
         filled: 8,
         max: 10,
-        slotCaption: ['8/10 joined', 'min 5'],
+        slotCaption: ['8/10 spots taken', 'min 5'],
       ),
       const TikumFeeSummary(
-        label: 'Fee · Split total',
+        label: 'Split the total',
         amount: 'Rp62.5k / person',
-        detail: 'Rp50k–100k for 5–10 people.',
+        detail: 'Rp50k–100k for 5–10 people',
       ),
       TikumParticipantsStrip(
         avatars: [
@@ -783,7 +783,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         locationLine: 'Inul Vizta, Bintaro',
         filled: 2,
         max: 8,
-        note: 'Cancelled · under minimum',
+        note: 'Cancelled, too few people joined',
         imagePath: _categoryImage('entertainment'),
         categoryColor: TikumColors.category('entertainment'),
         onTap: () => _toast('Row tapped'),
@@ -833,7 +833,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
             name: 'Raka Pratama',
             subtitle: '@raka · attended 24 of 24',
             trailing: TikumApproveButtons(
-              onReject: () => _toast('Rejected'),
+              onReject: () => _toast('Declined'),
               onApprove: () => _toast('Approved'),
             ),
           ),
@@ -882,10 +882,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         ],
       ),
       _caption('distance slider'),
-      Text(
-        'Distance from you: within $_distanceKm km',
-        style: TikumText.body14SemiBold,
-      ),
+      Text('Within $_distanceKm km of you', style: TikumText.body14SemiBold),
       TikumDistanceSlider(
         valueKm: _distanceKm,
         onChanged: (km) => setState(() => _distanceKm = km),
@@ -940,12 +937,12 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
   }
 
   static const _areas = <(String, String)>[
-    ('Cipulir', 'Kebayoran Lama · South Jakarta'),
-    ('Grogol Selatan', 'Kebayoran Lama · South Jakarta'),
-    ('Kebayoran Lama Utara', 'Kebayoran Lama · South Jakarta'),
-    ('Kebayoran Lama Selatan', 'Kebayoran Lama · South Jakarta'),
-    ('Ulujami', 'Pesanggrahan · South Jakarta'),
-    ('Petukangan Utara', 'Pesanggrahan · South Jakarta'),
+    ('Cipulir', 'Kebayoran Lama, South Jakarta'),
+    ('Grogol Selatan', 'Kebayoran Lama, South Jakarta'),
+    ('Kebayoran Lama Utara', 'Kebayoran Lama, South Jakarta'),
+    ('Kebayoran Lama Selatan', 'Kebayoran Lama, South Jakarta'),
+    ('Ulujami', 'Pesanggrahan, South Jakarta'),
+    ('Petukangan Utara', 'Pesanggrahan, South Jakarta'),
   ];
 
   static const _places = <(String, String)>[
@@ -1084,7 +1081,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         lines: [
           'A new session is created for Sun 23 Nov, 10:00',
           'This session is marked Rescheduled and its chat is archived',
-          'The 2 participants get an invitation and decide again',
+          'The 2 people who joined get an invite to the new one',
           'The new session is also open to new people',
         ],
       ),
@@ -1145,7 +1142,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         type: TikumChatRowType.session,
         title: 'Padel for Beginners · 13 Nov',
         time: '',
-        preview: 'Read-only · moved to a new session',
+        preview: 'Moved to a new session',
         day: '13',
         month: 'Nov',
         categoryColor: sports,
@@ -1155,7 +1152,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       _frame(
         TikumChatHeader(
           title: 'Board Game Night',
-          subtitle: '5 participants · Fri 14 Nov, 19:00',
+          subtitle: '5 people · Fri 14 Nov, 19:00',
           avatar: TikumAvatar('BG', size: 36, color: games),
           onBack: () {},
           onMore: () => [

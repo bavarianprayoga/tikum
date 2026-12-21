@@ -67,7 +67,7 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
       return;
     }
     if (_picked.length >= maxForwardChats) {
-      showTikumToast(context, 'You can forward to up to 5 chats.');
+      showTikumToast(context, 'You can forward to up to 5 chats');
       return;
     }
     setState(() => _picked.add(c.id));

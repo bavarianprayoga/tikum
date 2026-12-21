@@ -90,7 +90,7 @@ class _ExpiredInvitationTransport implements ApiTransport {
       _refused = true;
       throw const TikumApiException(
         409,
-        'This invitation has expired.',
+        'This invitation has expired',
         code: 'INVITATION_EXPIRED',
       );
     }
@@ -120,7 +120,7 @@ class _FullTransport implements ApiTransport {
     if (method == 'POST' && path.endsWith('/join')) {
       throw const TikumApiException(
         409,
-        'This session is full.',
+        'This session is full',
         code: 'SESSION_FULL',
       );
     }
@@ -139,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Leave Badminton Doubles?'), findsOneWidget);
-    expect(find.text('Price rises for the others'), findsOneWidget);
+    expect(find.text('The others will pay more'), findsOneWidget);
     expect(find.text('Rp62.5k → Rp71.5k / person'), findsOneWidget);
     expect(find.text('Stay'), findsOneWidget);
     expect(find.text('Leave').hitTestable(), findsOneWidget);
@@ -147,7 +147,7 @@ void main() {
     // The reason is required.
     await tester.tap(find.text('Leave').hitTestable());
     await tester.pumpAndSettle();
-    expect(find.text('Add a reason for the host.'), findsOneWidget);
+    expect(find.text("Tell the host why you're leaving"), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'misclick');
     await tester.tap(find.text('Leave').hitTestable());
@@ -222,7 +222,7 @@ void main() {
     await tester.tap(find.text('Accept & join'));
     await tester.pumpAndSettle();
 
-    expect(find.text('This invitation has expired.'), findsOneWidget);
+    expect(find.text('This invitation has expired'), findsOneWidget);
     expect(transport.gets.where((p) => p == '/sessions/s4'), hasLength(2));
     expect(find.text('INVITED'), findsNothing);
     expect(find.text('Accept & join'), findsNothing);
@@ -263,10 +263,7 @@ void main() {
   testWidgets('s4-full: shows the full notice', (tester) async {
     await _pumpDetail(tester, 's4-full');
 
-    expect(
-      find.text("This session is full, so you can't join"),
-      findsOneWidget,
-    );
+    expect(find.text("This session is full"), findsOneWidget);
     expect(find.text('Full'), findsOneWidget);
   });
 
@@ -277,8 +274,8 @@ void main() {
     ) async {
       await _pumpDetail(tester, 's20');
 
-      expect(find.text('Reason: Under minimum.'), findsOneWidget);
-      expect(find.text('View chat (read-only)'), findsOneWidget);
+      expect(find.text('Reason: Too few people joined'), findsOneWidget);
+      expect(find.text('View chat'), findsOneWidget);
     });
 
     testWidgets('a non-member sees no chat and the reason as written', (
@@ -299,12 +296,12 @@ void main() {
       await _pumpDetail(tester, 's20', api: api);
 
       expect(find.text('This session was cancelled'), findsOneWidget);
-      expect(find.text('Reason: Lapangan tutup.'), findsOneWidget);
-      expect(find.text('View chat (read-only)'), findsNothing);
+      expect(find.text('Reason: Lapangan tutup'), findsOneWidget);
+      expect(find.text('View chat'), findsNothing);
 
       await _pumpDetail(tester, 's5', api: api);
       expect(find.text('This session was rescheduled'), findsOneWidget);
-      expect(find.text('View chat (read-only)'), findsNothing);
+      expect(find.text('View chat'), findsNothing);
     });
 
     testWidgets('a reason ending in punctuation gets no extra period', (
@@ -391,7 +388,7 @@ void main() {
       });
       await _pumpDetail(tester, 's15', api: api);
 
-      expect(find.text('This invitation has expired'), findsOneWidget);
+      expect(find.text('Your invitation expired'), findsOneWidget);
       expect(find.text('Raka declined your request'), findsNothing);
     });
 
@@ -440,7 +437,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(TikumDialog),
-        matching: find.text('Your share drops to Rp83.4k.'),
+        matching: find.text('Your share drops to Rp83.4k'),
       ),
       findsOneWidget,
     );
@@ -465,7 +462,7 @@ void main() {
   testWidgets('s26: Join opens a popup and joins on confirm', (tester) async {
     await _pumpDetail(tester, 's26');
 
-    await tester.tap(find.textContaining('Join · '));
+    await tester.tap(find.textContaining('Join for '));
     await tester.pumpAndSettle();
     expect(find.byType(TikumDialog), findsOneWidget);
 
@@ -473,7 +470,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TikumDialog), findsNothing);
     expect(find.textContaining('You joined'), findsOneWidget);
-    expect(find.textContaining('Join · '), findsNothing);
+    expect(find.textContaining('Join for '), findsNothing);
   });
 
   testWidgets('s26: a refused join closes the popup and says why', (
@@ -488,13 +485,13 @@ void main() {
       api: TikumApi(backend: backend, live: _FullTransport(backend)),
     );
 
-    await tester.tap(find.textContaining('Join · '));
+    await tester.tap(find.textContaining('Join for '));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Join session'));
     await tester.pumpAndSettle();
 
     expect(find.byType(TikumDialog), findsNothing);
-    expect(find.text('This session is full.'), findsOneWidget);
+    expect(find.text('This session is full'), findsOneWidget);
     expect(find.textContaining('You joined'), findsNothing);
   });
 
@@ -528,8 +525,8 @@ void main() {
       await _pumpDetail(tester, 's26', api: api);
 
       expect(find.text('Your invitation expired'), findsOneWidget);
-      expect(find.textContaining('Join · '), findsOneWidget);
-      expect(find.text('This invitation has expired'), findsNothing);
+      expect(find.textContaining('Join for '), findsOneWidget);
+      expect(find.textContaining('It expired on '), findsNothing);
     });
 
     testWidgets('a session past its deadline shows the expired view', (
@@ -537,9 +534,10 @@ void main() {
     ) async {
       await _pumpDetail(tester, 's10-expired');
 
-      expect(find.text('This invitation has expired'), findsOneWidget);
+      expect(find.text('Your invitation expired'), findsOneWidget);
+      expect(find.textContaining('It expired on '), findsOneWidget);
       expect(find.text('Find other sessions'), findsOneWidget);
-      expect(find.text('Your invitation expired'), findsNothing);
+      expect(find.textContaining('Join for '), findsNothing);
     });
 
     testWidgets('a full session shows the expired view', (tester) async {
@@ -548,7 +546,7 @@ void main() {
       });
       await _pumpDetail(tester, 's4-full', api: api);
 
-      expect(find.text('This invitation has expired'), findsOneWidget);
+      expect(find.text('Your invitation expired'), findsOneWidget);
       expect(find.text('Full'), findsNothing);
     });
 
@@ -561,8 +559,8 @@ void main() {
       await _pumpDetail(tester, 's11', api: api);
 
       expect(find.text('Leave'), findsOneWidget);
-      expect(find.text('This invitation has expired'), findsNothing);
       expect(find.text('Your invitation expired'), findsNothing);
+      expect(find.textContaining('It expired on '), findsNothing);
     });
   });
 
@@ -614,7 +612,7 @@ void main() {
       await pumpRouted(tester, id);
       // The label is followed by the section's own text (title, count,
       // caption), which screen readers read with it.
-      final section = find.bySemanticsLabel(RegExp('^See all participants'));
+      final section = find.bySemanticsLabel(RegExp("^See who's going"));
       await tester.ensureVisible(section);
       await tester.tap(section);
       await tester.pumpAndSettle();
@@ -623,7 +621,7 @@ void main() {
     testWidgets('s11: a participant sees everyone who joined', (tester) async {
       await openList(tester, 's11');
 
-      expect(find.text('Joined · 8 of 10'), findsOneWidget);
+      expect(find.text('8 of 10 spots taken'), findsOneWidget);
       for (final name in [
         'Raka Pratama',
         'Rizky',
@@ -646,7 +644,7 @@ void main() {
     testWidgets('s4: a visitor sees all 12 names', (tester) async {
       await openList(tester, 's4');
 
-      expect(find.text('Joined · 12 of 30'), findsOneWidget);
+      expect(find.text('12 of 30 spots taken'), findsOneWidget);
       for (final name in [
         'Tika',
         'Dimas',

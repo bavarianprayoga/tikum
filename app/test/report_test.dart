@@ -92,10 +92,7 @@ void main() {
 
     final bar = find.byType(TikumActionBar);
     final cancel = find.descendant(of: bar, matching: find.text('Cancel'));
-    final submit = find.descendant(
-      of: bar,
-      matching: find.text('Submit report'),
-    );
+    final submit = find.descendant(of: bar, matching: find.text('Send report'));
     for (final label in [cancel, submit]) {
       final text = tester.renderObject<RenderParagraph>(
         find.descendant(of: label, matching: find.byType(RichText)),
@@ -127,7 +124,7 @@ void main() {
       final transport = await _openReport(tester);
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Submit report'));
+      await tester.tap(find.text('Send report'));
       await tester.pumpAndSettle();
 
       final report = transport.calls.singleWhere(
@@ -149,7 +146,7 @@ void main() {
     );
     await tester.tap(find.text('Something else'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Submit report'));
+    await tester.tap(find.text('Send report'));
     await tester.pumpAndSettle();
 
     final sheet = find.byType(ReportSheet);

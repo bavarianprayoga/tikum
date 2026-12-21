@@ -258,7 +258,7 @@ void main() {
       'Delete for me', (tester) async {
     await _pumpChat(tester, 'c-dm-tika', unsent: 'm-dm-tika-3');
 
-    await tester.longPress(find.text('This message was unsent').first);
+    await tester.longPress(find.text('Message unsent').first);
     await tester.pumpAndSettle();
 
     expect(_focus, findsOneWidget);
@@ -290,7 +290,7 @@ void main() {
       'You, ${bubble.time}, This message was unsent',
     );
 
-    await tester.longPress(find.text('This message was unsent').first);
+    await tester.longPress(find.text('Message unsent').first);
     await tester.pumpAndSettle();
 
     expect(_focus, findsOneWidget);
@@ -311,7 +311,7 @@ void main() {
       'request is on its way', (tester) async {
     final hold = Completer<void>();
     await _pumpChat(tester, 'c-dm-tika', unsent: 'm-dm-tika-3', hold: hold);
-    const line = 'This message was unsent';
+    const line = 'Message unsent';
 
     await tester.longPress(find.text(line).first);
     await tester.pumpAndSettle();

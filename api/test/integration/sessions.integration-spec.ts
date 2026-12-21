@@ -269,7 +269,11 @@ describe('SessionQuery', () => {
       const area = await fixtureArea(trx);
       const host = await createUser(trx, 'host');
       const guest = await createUser(trx, 'guest');
-      const id = await insertSession(trx, host, area);
+      // Joinable means before the start and the deadline (now() in SQL), so
+      // the session starts three weeks after the test runs, not on a date.
+      const id = await insertSession(trx, host, area, {
+        start_time: new Date(Date.now() + 21 * 86400e3),
+      });
       const invite = (status: string, sent_at: string) =>
         trx
           .insertInto('invitations')

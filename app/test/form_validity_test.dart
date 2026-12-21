@@ -92,14 +92,11 @@ void main() {
     expect(find.text('Name the activity, e.g. Camping'), findsNothing);
     await _type(tester, 'Activity', 'Camping');
     _expectEnabled(tester, 'Create session', true);
-    await _type(tester, 'Min participants', '10');
-    await _type(tester, 'Max participants', '5');
+    await _type(tester, 'Min people', '10');
+    await _type(tester, 'Max people', '5');
     _expectEnabled(tester, 'Create session', false);
-    _expectError(
-      'Min participants',
-      "The minimum can't be more than the maximum.",
-    );
-    await _type(tester, 'Max participants', '12');
+    _expectError('Min people', "The minimum can't be more than the maximum.");
+    await _type(tester, 'Max people', '12');
     _expectEnabled(tester, 'Create session', true);
   });
 
@@ -154,27 +151,30 @@ void main() {
       tester,
     ) async {
       await _open(tester, path);
+      final discardTitle = path == '/profile/edit'
+          ? 'Discard profile changes?'
+          : 'Discard changes to Coffee Cupping?';
       final route = ModalRoute.of(tester.element(_input(field)))!;
       expect(route.popDisposition, RoutePopDisposition.pop);
       await _type(tester, field, 'Unsaved edit');
       expect(route.popDisposition, RoutePopDisposition.doNotPop);
       await tester.tap(find.bySemanticsLabel(leading));
       await tester.pumpAndSettle();
-      expect(find.text('Discard changes?'), findsOneWidget);
+      expect(find.text(discardTitle), findsOneWidget);
       final discard = tester.widget<TikumButton>(
         find.widgetWithText(TikumButton, 'Discard'),
       );
       expect(discard.variant, TikumButtonVariant.secondaryDestructive);
       await tester.tap(find.text('Keep editing'));
       await tester.pumpAndSettle();
-      expect(find.text('Discard changes?'), findsNothing);
+      expect(find.text(discardTitle), findsNothing);
       expect(
         tester.widget<TextField>(_input(field)).controller!.text,
         'Unsaved edit',
       );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Discard changes?'), findsOneWidget);
+      expect(find.text(discardTitle), findsOneWidget);
       await tester.tap(find.text('Discard'));
       await tester.pumpAndSettle();
       expect(_input(field), findsNothing);
@@ -185,15 +185,15 @@ void main() {
     tester,
   ) async {
     await _open(tester, '/session/s19/edit');
-    await _type(tester, 'Min participants', '');
+    await _type(tester, 'Min people', '');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(find.text('Keep editing'));
     await tester.pumpAndSettle();
-    await _type(tester, 'Min participants', '4');
+    await _type(tester, 'Min people', '4');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Discard changes?'), findsNothing);
-    expect(_input('Min participants'), findsNothing);
+    expect(find.text('Discard changes to Coffee Cupping?'), findsNothing);
+    expect(_input('Min people'), findsNothing);
   });
 }
