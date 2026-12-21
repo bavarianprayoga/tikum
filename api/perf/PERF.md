@@ -94,6 +94,23 @@ The columns are:
 
 The noise floor of the overall p99 in the mixed run is 10 ms.
 
+### CI check on #161
+
+The `perf` check on #161 ran on a GitHub-hosted runner: base against head, A B B A, 150 requests per isolated run (run [50915647104](https://github.com/bavarianprayoga/tikum/actions/runs/50915647104)). The runner is faster than the VM, so these numbers compare with each other only. Each p99 is the best of two runs.
+
+| Endpoint | Base p99 | Head p99 | Δ | CI floor |
+| --- | ---: | ---: | ---: | ---: |
+| home | 146 | 54 | −63% | 42 |
+| sessions_search | 152 | 55 | −64% | 56 |
+| user_friends | 75 | 23 | −69% | 18 |
+| participants | 48 | 23 | −52% | 3 |
+| users_search | 77 | 72 | −6% | 10 |
+| chat_messages | 37 | 38 | +1% | 19 |
+| friends_list | 62 | 62 | 0% | 8 |
+| mixed (all) | 134 | 47 | −65% | 19 |
+
+The contract lock passed 200/200, and no row regressed.
+
 ### Production
 
 #156 and #157 have been live since 21 Dec 04:06 UTC. #161 is not merged yet.
