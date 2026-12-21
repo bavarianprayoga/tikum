@@ -175,7 +175,14 @@ The harness itself was checked three ways:
 
 ## Noise floor
 
-A change is only real when its |Δp99| exceeds what two runs of the same commit disagree by. The baseline for 32226e3 was two full suites back to back, then a third. Use `report.mjs compare` against those runs, and repeat the baseline after anything that changes the host.
+A change is only real when its |Δp99| exceeds what two runs of the same commit disagree by. The baseline for 32226e3 (21 Dec 2026, runs in `~/.cache/tikum-perf/runs/`):
+
+- isolated, with the rates and request target in [Commands](#commands): `20261221T043945Z-isolated-base1` and `20261221T053905Z-isolated-base2`, back to back;
+- mixed at 12 req/s, 300 s: `20261221T064651Z-mixed-base-mixed1`, `20261221T065346Z-mixed-base-mixed2` and `20261221T071444Z-mixed-base-mixed3`.
+
+Judge an endpoint on the isolated suite: `node report.mjs compare <base1> <base2>` gives its |Δp95| and |Δp99|. 20 of the 22 endpoints agreed within 15% on p99. `users_search` (30%) and `chat_media` (52%) did not: the draws are random, so each run asks a different mix of search terms and users, and `chat_media`'s tail is in Storage, behind Kong's and Storage's small CPU caps. Their DB time per request agreed within 10%. Judge the whole mix on the mixed suite's `(all)` row only: its p99 was 224, 222 and 214 ms. A mixed run gives most endpoints 4–80 requests, so their own p99 there is one of a handful of samples and moved by up to 160% between runs.
+
+Repeat the baseline after anything that changes the host or the caps.
 
 ## Caveats
 
