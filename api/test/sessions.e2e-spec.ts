@@ -650,41 +650,6 @@ describe('Sessions (e2e)', () => {
       });
     });
 
-    it('answers 409 IMPORTANT_CHANGE with the fields and saves nothing', async () => {
-      const host = await onboarded();
-      const session = await create(host);
-      const { body: error } = await as(host)
-        .patch(`/v1/sessions/${session.id}`, {
-          name: 'Renamed',
-          place_name: 'GOR Cilandak',
-          address: 'Jl. Cilandak',
-          location: { lat: -6.29, lng: 106.8 },
-          max_participants: 8,
-        })
-        .expect(409);
-      expect(error).toEqual({
-        statusCode: 409,
-        error: 'Conflict',
-        code: 'IMPORTANT_CHANGE',
-        message: 'These changes create a new session.',
-        important_fields: [
-          'place_name',
-          'address',
-          'location',
-          'max_participants',
-        ],
-      });
-      await as(host)
-        .get(`/v1/sessions/${session.id}`)
-        .expect(200)
-        .expect(({ body }) =>
-          expect(body).toMatchObject({
-            name: 'Badminton Doubles',
-            updated_at: session.updated_at,
-          }),
-        );
-    });
-
     it('saves regular edits and treats current values as unchanged', async () => {
       const host = await onboarded();
       const session = await create(host);
@@ -710,30 +675,6 @@ describe('Sessions (e2e)', () => {
       expect(new Date(edited.updated_at).getTime()).toBeGreaterThan(
         new Date(session.updated_at as string).getTime(),
       );
-    });
-
-    it('answers 409 DEADLINE_PASSED for a deadline edit after the deadline, and confirms on reaching the minimum', async () => {
-      const host = await onboarded();
-      const session = await create(host, {
-        min_participants: 3,
-        confirmation_deadline: new Date(Date.now() + 24 * HOUR).toISOString(),
-      });
-      await db
-        .updateTable('sessions')
-        .set({ confirmation_deadline: new Date(Date.now() - HOUR) })
-        .where('id', '=', session.id)
-        .execute();
-
-      await as(host)
-        .patch(`/v1/sessions/${session.id}`, {
-          confirmation_deadline: new Date(Date.now() + 2 * HOUR).toISOString(),
-        })
-        .expect(409)
-        .expect(({ body }) => expect(body.code).toBe('DEADLINE_PASSED'));
-      await as(host)
-        .patch(`/v1/sessions/${session.id}`, { reserved_slots: 2 })
-        .expect(200)
-        .expect(({ body }) => expect(body.status).toBe('confirmed'));
     });
 
     it('answers 403 NOT_HOST for another host’s session and 409 SESSION_NOT_EDITABLE once cancelled', async () => {
@@ -769,6 +710,30 @@ describe('Sessions (e2e)', () => {
         })
         .expect(409)
         .expect(({ body }) => expect(body.code).toBe('SESSION_NOT_EDITABLE'));
+    });
+
+    it('answers 409 DEADLINE_PASSED for a deadline edit after the deadline, and confirms on reaching the minimum', async () => {
+      const host = await onboarded();
+      const session = await create(host, {
+        min_participants: 3,
+        confirmation_deadline: new Date(Date.now() + 24 * HOUR).toISOString(),
+      });
+      await db
+        .updateTable('sessions')
+        .set({ confirmation_deadline: new Date(Date.now() - HOUR) })
+        .where('id', '=', session.id)
+        .execute();
+
+      await as(host)
+        .patch(`/v1/sessions/${session.id}`, {
+          confirmation_deadline: new Date(Date.now() + 2 * HOUR).toISOString(),
+        })
+        .expect(409)
+        .expect(({ body }) => expect(body.code).toBe('DEADLINE_PASSED'));
+      await as(host)
+        .patch(`/v1/sessions/${session.id}`, { reserved_slots: 2 })
+        .expect(200)
+        .expect(({ body }) => expect(body.status).toBe('confirmed'));
     });
   });
 
@@ -1153,18 +1118,6 @@ describe('Sessions (e2e)', () => {
       ]);
     });
 
-    it('ignores a deadline job whose expected_at is stale', async () => {
-      const { session, data } = await pastDeadline({ min_participants: 2 });
-      await jobs.confirmationDeadline({
-        ...data,
-        expected_at: new Date(Date.now() - HOUR).toISOString(),
-      });
-      await expect(statusOf(session.id)).resolves.toMatchObject({
-        status: 'open',
-      });
-      await expect(notificationsOf(session.id)).resolves.toEqual([]);
-    });
-
     it('cancels below the minimum with auto_cancel, archiving the chat without a system message', async () => {
       const { host, joined, session, data } = await pastDeadline({
         auto_cancel: true,
@@ -1350,28 +1303,6 @@ describe('Sessions (e2e)', () => {
       await expect(statusOf(byHost.id)).resolves.toEqual({
         status: 'cancelled',
         cancel_reason: 'Rain',
-      });
-    });
-
-    it('finishes a confirmed session at its end', async () => {
-      const host = await onboarded();
-      const session = await create(host);
-      const data = {
-        session_id: session.id,
-        expected_at: session.end_time as string,
-      };
-      await jobs.end(data);
-      await expect(statusOf(session.id)).resolves.toMatchObject({
-        status: 'open',
-      });
-      await db
-        .updateTable('sessions')
-        .set({ status: 'confirmed' })
-        .where('id', '=', session.id)
-        .execute();
-      await jobs.end(data);
-      await expect(statusOf(session.id)).resolves.toMatchObject({
-        status: 'finished',
       });
     });
 

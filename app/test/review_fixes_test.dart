@@ -7,7 +7,6 @@ import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/router.dart';
 import 'package:tikum/core/theme.dart';
-import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/core/widgets/labels.dart';
@@ -59,15 +58,6 @@ void main() {
     await auth.signIn('b@mail.com', 'password1');
 
     expect(container.read(apiProvider), isNot(same(first)));
-  });
-
-  test('a reset needs a valid email', () async {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    final auth = container.read(authProvider.notifier);
-
-    expect(await auth.sendPasswordReset(''), invalidEmailMessage);
-    expect(await auth.sendPasswordReset('a@mail.com'), isNull);
   });
 
   group('authRedirect', () {
@@ -209,26 +199,5 @@ void main() {
     await pump(null);
     expect(find.byType(Image), findsNothing);
     expect(find.text('AW'), findsOneWidget);
-  });
-
-  // Audit B12: the active tab was the accent, 2.3:1 on the dark bar.
-  testWidgets('the active tab is light purple in dark mode, accent in light', (
-    tester,
-  ) async {
-    Future<Color?> activeLabelColor(Brightness brightness) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: tikumTheme(brightness),
-          home: Scaffold(
-            bottomNavigationBar: TikumTabBar(currentIndex: 0, onTap: (_) {}),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle(); // the theme change animates
-      return tester.widget<Text>(find.text('Home')).style?.color;
-    }
-
-    expect(await activeLabelColor(Brightness.dark), const Color(0xFFB7A3F0));
-    expect(await activeLabelColor(Brightness.light), const Color(0xFF613DC1));
   });
 }

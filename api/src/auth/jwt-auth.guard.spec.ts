@@ -14,6 +14,7 @@ import {
   type JSONWebKeySet,
   type JWTVerifyGetKey,
 } from 'jose';
+import type { AppConfigService } from '../config/env.js';
 import { Public, type AuthenticatedRequest } from './auth.decorators.js';
 import { AuthModule, supabaseKeySet } from './auth.module.js';
 import {
@@ -178,7 +179,7 @@ describe('JwtAuthGuard', () => {
 });
 
 describe('AuthModule key set refresh', () => {
-  const config = new ConfigService({ SUPABASE_URL });
+  const config: AppConfigService = new ConfigService({ SUPABASE_URL });
   let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
   let keys: ReturnType<typeof supabaseKeySet>;
   let module: AuthModule;

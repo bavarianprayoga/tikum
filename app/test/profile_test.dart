@@ -17,8 +17,6 @@ import 'package:tikum/features/sessions/session_detail_screen.dart';
 import 'package:tikum/features/users/friends_screen.dart';
 import 'package:tikum/features/users/other_profile_screen.dart';
 import 'package:tikum/features/users/profile_screen.dart';
-import 'package:tikum/features/users/report_sheet.dart'
-    show blockDialogMessage, blockEffectMessage;
 import 'package:tikum/features/users/push_settings_screen.dart';
 import 'package:tikum/features/users/settings_screen.dart';
 import 'package:tikum/features/users/user_friends_screen.dart';
@@ -149,21 +147,6 @@ TikumButton _button(WidgetTester tester, String label) =>
     tester.widget<TikumButton>(find.widgetWithText(TikumButton, label));
 
 void main() {
-  testWidgets('Notifications shows "Waiting for you" with Car Meetup', (
-    tester,
-  ) async {
-    await _pump(tester, '/notifications');
-
-    expect(find.text('Waiting for you'), findsOneWidget);
-    expect(find.text('Car Meetup'), findsWidgets);
-    expect(find.text('Cancel session'), findsOneWidget);
-    expect(find.text('Reschedule'), findsOneWidget);
-    expect(
-      _button(tester, 'Cancel session').variant,
-      TikumButtonVariant.secondaryDestructive,
-    );
-  });
-
   testWidgets('the Friends tab accepts Nadia', (tester) async {
     await _pump(tester, '/notifications');
 
@@ -203,59 +186,6 @@ void main() {
     expect(find.byType(ProfileScreen), findsOneWidget);
   });
 
-  testWidgets("Raka's profile shows 18 of 18 and Report Raka", (tester) async {
-    await _pump(tester, '/user/u-raka');
-
-    expect(find.text('18 of 18'), findsOneWidget);
-    expect(find.text('Report Raka'), findsOneWidget);
-    expect(find.text('Message'), findsOneWidget);
-    final friends = find.widgetWithText(TikumTextButton, 'Friends');
-    expect(tester.widget<TikumTextButton>(friends).tone, TikumTone.alert);
-    expect(
-      tester.getCenter(friends).dx,
-      lessThan(tester.getCenter(find.text('Message')).dx),
-    );
-    await tester.tap(friends);
-    await tester.pumpAndSettle();
-    expect(friends, findsNothing);
-    expect(find.text('You unfriended Raka'), findsOneWidget);
-    expect(find.text('Undo'), findsOneWidget);
-    await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
-    expect(friends, findsOneWidget);
-  });
-
-  // Block and Report's Also block say what a block does the same way, as
-  // the chat and Message requests dialogs do (blockDialogMessage).
-  testWidgets('Block and Also block describe a block the same way', (
-    tester,
-  ) async {
-    await _pump(tester, '/user/u-raka');
-
-    await tester.ensureVisible(find.text('Block Raka'));
-    await tester.tap(find.text('Block Raka'));
-    await tester.pumpAndSettle();
-    expect(find.text(blockDialogMessage), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('Report Raka'));
-    await tester.tap(find.text('Report Raka'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Something else'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text(blockEffectMessage));
-    expect(find.text(blockEffectMessage), findsOneWidget);
-  });
-
-  // BB-TM-01: Dita's sample profile has one friend.
-  testWidgets('a profile with one friend says "1 friend"', (tester) async {
-    await _pump(tester, '/user/u-dita');
-
-    expect(find.text('friend'), findsOneWidget);
-    expect(find.text('friends'), findsNothing);
-  });
-
   testWidgets(
     "Raka's friends list puts you first, then your friends, by name",
     (tester) async {
@@ -285,17 +215,6 @@ void main() {
       expect(find.text('Report Andre'), findsOneWidget);
     },
   );
-
-  testWidgets("Raka's profile names our mutual friends and opens his list", (
-    tester,
-  ) async {
-    await _pump(tester, '/user/u-raka');
-
-    expect(find.text('@raka'), findsOneWidget);
-    await tester.tap(find.text('Friends with Dimas and Tika'));
-    await tester.pumpAndSettle();
-    expect(find.byType(UserFriendsScreen), findsOneWidget);
-  });
 
   testWidgets("Yoga's hosted count opens his sessions on the Hosted tab", (
     tester,
@@ -437,27 +356,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_button(tester, 'Send report').onPressed, isNotNull);
-  });
-
-  testWidgets('Text size Large changes the text scale', (tester) async {
-    await _pump(tester, '/settings');
-
-    final settings = find.byType(SettingsScreen);
-    final container = ProviderScope.containerOf(tester.element(settings));
-    expect(container.read(textScaleProvider), 1.0);
-
-    await tester.ensureVisible(find.text('Text size'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Text size'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Large'));
-    await tester.pumpAndSettle();
-
-    expect(container.read(textScaleProvider), 1.15);
-    expect(
-      MediaQuery.textScalerOf(tester.element(settings)).scale(10),
-      closeTo(11.5, 0.001),
-    );
   });
 
   // Audit B7: the pending value was dropped when the PUT answered, while

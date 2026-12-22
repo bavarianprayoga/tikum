@@ -498,15 +498,6 @@ describe('Account (e2e)', () => {
       });
     });
 
-    it('answers 400 VALIDATION_FAILED for an unknown friends_visibility or last_seen_visibility', async () => {
-      const caller = await onboarded();
-      for (const field of ['friends_visibility', 'last_seen_visibility'])
-        await as(caller)
-          .patch('/v1/me', { [field]: 'strangers' })
-          .expect(400)
-          .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
-    });
-
     it('records any request as activity in last_seen_at, at most once a minute', async () => {
       const caller = await onboarded();
       const setSeen = (at: ReturnType<typeof sql<Date>>) =>

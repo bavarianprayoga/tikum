@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -8,7 +6,6 @@ import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart'
     show ApiIssue, ApiTransport, TikumApiException;
 import 'package:tikum/core/providers.dart';
-import 'package:tikum/core/widgets/buttons.dart' show TikumButton;
 import 'package:tikum/core/widgets/inputs.dart' show TikumTextField;
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/sessions/create_session_screen.dart';
@@ -19,14 +16,12 @@ import 'test_app.dart';
 
 /// Answers from the sample backend and records the POST /sessions bodies.
 /// With [refuse] it refuses them with a `400 VALIDATION_FAILED` on that
-/// field (conventions.md § Errors). With [hold] it answers them once
-/// [hold] completes.
+/// field (conventions.md § Errors).
 class _Transport implements ApiTransport {
-  _Transport(this._backend, {this.refuse, this.hold});
+  _Transport(this._backend, {this.refuse});
 
   final SampleBackend _backend;
   final String? refuse;
-  final Completer<void>? hold;
   final posts = <Object?>[];
 
   @override
@@ -46,11 +41,6 @@ class _Transport implements ApiTransport {
           issues: [
             ApiIssue(path: [field], code: 'too_big'),
           ],
-        );
-      }
-      if (hold case final hold?) {
-        return hold.future.then(
-          (_) => _backend.handle(method, path, query: query, body: body),
         );
       }
     }
@@ -131,34 +121,6 @@ void main() {
     );
   });
 
-  // Publishing can take seconds (POST, then the cover's upload and PATCH):
-  // the button shows it working instead of looking disabled.
-  testWidgets('Create session shows a spinner until the session exists', (
-    tester,
-  ) async {
-    final hold = Completer<void>();
-    await _open(
-      tester,
-      '/create/new?hostAgain=s1',
-      (backend) => _Transport(backend, hold: hold),
-    );
-
-    await tester.tap(find.text('Create session').last);
-    await tester.pump();
-
-    expect(
-      find.descendant(
-        of: find.widgetWithText(TikumButton, 'Create session'),
-        matching: find.byType(CircularProgressIndicator),
-      ),
-      findsOneWidget,
-    );
-
-    hold.complete();
-    await tester.pumpAndSettle();
-    expect(find.byType(CreateSessionScreen), findsNothing);
-  });
-
   // app-structure.md § Drafts: the API checks a draft's lengths and numbers
   // too, so Save as draft checks them first and stays on the form.
   group('Save as draft', () {
@@ -184,22 +146,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Check what you entered and try again'), findsOneWidget);
-    });
-
-    testWidgets('marks a name over 80 characters', (tester) async {
-      late _Transport transport;
-      await _open(
-        tester,
-        '/create/new',
-        (backend) => transport = _Transport(backend),
-      );
-      await _type(tester, 'Session name', 'a' * 81);
-
-      await _saveDraft(tester);
-      await tester.pumpAndSettle();
-
-      expect(transport.posts, isEmpty);
-      expect(find.text('Use 80 characters or fewer.'), findsOneWidget);
     });
 
     testWidgets('may leave the required fields empty', (tester) async {

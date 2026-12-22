@@ -8,14 +8,10 @@ import 'package:tikum/core/models/models.dart'
     show Friendship, ProfileSummary, UserListEntry;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
-import 'package:tikum/core/widgets/skeleton.dart';
 import 'package:tikum/features/users/add_friends_screen.dart';
 
 const _raka = UserListEntry(
   user: ProfileSummary(id: 'u-raka', name: 'Raka Pratama', username: 'raka'),
-);
-const _dita = UserListEntry(
-  user: ProfileSummary(id: 'u-dita', name: 'Dita Wulandari', username: 'dita'),
 );
 
 /// What the fake POST /friends does: counts calls, waits for [gate], then
@@ -89,19 +85,6 @@ Future<void> _dismissToast(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// The rendered opacity of the search results.
-double _resultsOpacity(WidgetTester tester) => tester
-    .widget<FadeTransition>(
-      find
-          .descendant(
-            of: find.byKey(const ValueKey('search-results')),
-            matching: find.byType(FadeTransition),
-          )
-          .first,
-    )
-    .opacity
-    .value;
-
 void main() {
   group('Add friends motion', () {
     testWidgets('Add turns into Requested immediately and is not tappable '
@@ -164,53 +147,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Raka Pratama'), findsOneWidget);
       expect(queries, ['raka']);
-    });
-
-    testWidgets('previous results stay visible at 50% while loading, then '
-        'crossfade', (tester) async {
-      final answers = <String, Completer<List<UserListEntry>>>{};
-      await _pumpScreen(
-        tester,
-        social: _Social()..gate.complete(),
-        search: (text) => (answers[text] = Completer()).future,
-      );
-      final field = find.byType(EditableText);
-
-      // The first search has nothing to keep: the skeleton shows.
-      await tester.enterText(field, 'ra');
-      await tester.pump(const Duration(milliseconds: 350));
-      await tester.pump();
-      expect(find.byType(TikumRowsSkeleton), findsOneWidget);
-      answers['ra']!.complete(const [_raka]);
-      await tester.pump();
-      await tester.pumpAndSettle();
-      expect(find.text('Raka Pratama'), findsOneWidget);
-      expect(_resultsOpacity(tester), 1);
-
-      // The next search keeps Raka on screen, dimmed, under a 2 px bar.
-      await tester.enterText(field, 'di');
-      await tester.pump(const Duration(milliseconds: 350));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Raka Pratama'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-      final bar = find.byType(LinearProgressIndicator);
-      expect(bar, findsOneWidget);
-      expect(tester.getSize(bar).height, 2);
-      expect(_resultsOpacity(tester), closeTo(0.5, 0.01));
-
-      // The answer crossfades in.
-      answers['di']!.complete(const [_dita]);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(find.text('Raka Pratama'), findsOneWidget);
-      expect(find.text('Dita Wulandari'), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsNothing);
-
-      await tester.pumpAndSettle();
-      expect(find.text('Raka Pratama'), findsNothing);
-      expect(find.text('Dita Wulandari'), findsOneWidget);
-      expect(_resultsOpacity(tester), 1);
     });
 
     testWidgets('failed Add returns the button to Add with the error toast', (

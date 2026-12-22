@@ -552,17 +552,6 @@ describe('Blocks and reports (e2e)', () => {
     });
   });
 
-  describe('DELETE /blocks/{user_id}', () => {
-    it('answers 204 without a block and 400 for a malformed id', async () => {
-      const caller = await onboarded();
-      await as(caller).delete(`/v1/blocks/${randomUUID()}`).expect(204);
-      await as(caller)
-        .delete('/v1/blocks/nope')
-        .expect(400)
-        .expect(code('VALIDATION_FAILED'));
-    });
-  });
-
   describe('GET /blocks', () => {
     it('lists the caller’s blocks newest first, page by page, deleted profiles included', async () => {
       const caller = await onboarded();

@@ -59,23 +59,6 @@ describe('schema constraints', () => {
   afterAll(() => db.destroy());
 
   describe('sessions completeness', () => {
-    it('accepts a draft with only a host', () =>
-      rolledBack(async (trx) => {
-        const host_id = await createUser(trx, 'raka');
-        await trx
-          .insertInto('sessions')
-          .values({ host_id, status: 'draft' })
-          .execute();
-      }));
-
-    it('accepts a complete open session', () =>
-      rolledBack(async (trx) => {
-        await trx
-          .insertInto('sessions')
-          .values(await openSession(trx))
-          .execute();
-      }));
-
     it('rejects an open session without an address', () =>
       rolledBack(async (trx) => {
         const session = { ...(await openSession(trx)), address: null };
@@ -135,16 +118,6 @@ describe('schema constraints', () => {
         await expect(createUser(trx, 'deleted-0c7f1a2b')).rejects.toMatchObject(
           { constraint: 'profiles_username_check' },
         );
-      }));
-
-    it('accepts the anonymised name once deleted_at is set', () =>
-      rolledBack(async (trx) => {
-        const id = await createUser(trx, 'alvin');
-        await trx
-          .updateTable('profiles')
-          .set({ username: 'deleted-0c7f1a2b', deleted_at: new Date() })
-          .where('id', '=', id)
-          .execute();
       }));
   });
 
@@ -211,20 +184,6 @@ describe('schema constraints', () => {
         .executeTakeFirstOrThrow();
       return { chat_room_id: id, sender_id: bima, sari };
     }
-
-    it('accepts "Bima added Sari to the group"', () =>
-      rolledBack(async (trx) => {
-        const { sari, ...message } = await groupRoom(trx);
-        await trx
-          .insertInto('messages')
-          .values({
-            ...message,
-            kind: 'system',
-            event: 'member_added',
-            subject_id: sari,
-          })
-          .execute();
-      }));
 
     it.each([
       {

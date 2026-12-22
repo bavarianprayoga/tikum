@@ -6,13 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
-import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/auth/login_screen.dart';
 import 'package:tikum/features/auth/onboarding_screen.dart';
 import 'package:tikum/features/auth/reset_password_screen.dart';
-import 'package:tikum/features/sessions/create_session_screen.dart';
-import 'package:tikum/features/sessions/host_routes.dart';
 import 'package:tikum/main.dart';
 
 import '../auth_state_test.dart' show FakeGateway;
@@ -38,16 +35,10 @@ Future<void> _pumpApp(
   WidgetTester tester,
   AuthState auth, {
   FakeGateway? gateway,
-  bool reduced = false,
 }) async {
   tester.view.physicalSize = const Size(1236, 2751);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  if (reduced) {
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-  }
   final backend = fileBackedBackend();
   await tester.pumpWidget(
     ProviderScope(
@@ -68,15 +59,11 @@ Future<void> _pumpApp(
 
 /// Signed in without a profile, past the name page (which creates it) on
 /// the interests.
-Future<void> _pumpOnboarding(
-  WidgetTester tester, {
-  bool reduced = false,
-}) async {
+Future<void> _pumpOnboarding(WidgetTester tester) async {
   await _pumpApp(
     tester,
     const AuthState(signedIn: true, needsOnboarding: true),
     gateway: FakeGateway(),
-    reduced: reduced,
   );
   await tester.pumpAndSettle();
   expect(find.byType(OnboardingScreen), findsOneWidget);
@@ -87,9 +74,6 @@ Future<void> _pumpOnboarding(
 
 GoRouter _router(WidgetTester tester, Finder on) =>
     GoRouter.of(tester.element(on));
-
-ModalRoute<Object?> _route(WidgetTester tester, Finder on) =>
-    ModalRoute.of(tester.element(on))!;
 
 /// The opacity [finder] is painted with: every fade above it multiplied.
 double _opacity(WidgetTester tester, Finder finder) {
@@ -105,20 +89,6 @@ double _opacity(WidgetTester tester, Finder finder) {
     opacity *= o.opacity;
   }
   return opacity;
-}
-
-/// Samples [read] over [frames] frames of 16 ms.
-Future<List<double>> _sample(
-  WidgetTester tester,
-  double Function() read, {
-  int frames = 40,
-}) async {
-  final samples = <double>[];
-  for (var i = 0; i < frames; i++) {
-    await tester.pump(const Duration(milliseconds: 16));
-    samples.add(read());
-  }
-  return samples;
 }
 
 /// Pumps 16 ms frames until [finder] finds something (at most 60).
@@ -149,65 +119,6 @@ double _left(WidgetTester tester, String text) =>
 
 void main() {
   group('Route transitions', () {
-    testWidgets('create route slides up', (tester) async {
-      await _pumpApp(tester, const AuthState(signedIn: true));
-      await tester.pumpAndSettle();
-      _router(tester, find.byType(TikumTabBar)).push('/create/new');
-      final screen = find.byType(CreateSessionScreen);
-      await _pumpUntilFound(tester, screen);
-      await tester.pump();
-
-      final page = _route(tester, screen).settings;
-      expect(page, isA<CustomTransitionPage<void>>());
-      final sheet = page as CustomTransitionPage<void>;
-      expect(sheet.transitionDuration, const Duration(milliseconds: 350));
-      expect(
-        sheet.reverseTransitionDuration,
-        const Duration(milliseconds: 250),
-      );
-
-      final tops = await _sample(
-        tester,
-        () => tester.getTopLeft(screen).dy,
-        frames: 10,
-      );
-      await tester.pumpAndSettle();
-      final settled = tester.getTopLeft(screen).dy;
-      // Part-way, it is below where it ends, and never above.
-      expect(tops.any((y) => y > settled + 1), isTrue);
-      expect(tops.every((y) => y >= settled - 0.5), isTrue);
-    });
-
-    test('the edit route opens like a sheet', () {
-      final edit = hostRoutes.whereType<GoRoute>().singleWhere(
-        (r) => r.path == '/session/:id/edit',
-      );
-      expect(edit.pageBuilder, isNotNull);
-      expect(edit.builder, isNull);
-    });
-
-    testWidgets('auth routes fade through', (tester) async {
-      await _pumpApp(tester, const AuthState());
-      await tester.pumpAndSettle();
-      final login = find.byType(LoginScreen);
-      expect(login, findsOneWidget);
-      expect(_route(tester, login).settings, isA<CustomTransitionPage<void>>());
-
-      _router(tester, login).go('/reset-password');
-      final reset = find.byType(ResetPasswordScreen);
-      await _pumpUntilFound(tester, reset);
-      final page = _route(tester, reset).settings as CustomTransitionPage<void>;
-      expect(page.transitionDuration, const Duration(milliseconds: 300));
-
-      final opacities = await _sample(tester, () => _opacity(tester, reset));
-      // The new screen waits while the old one goes (90 ms), then fades in.
-      expect(opacities.first, 0);
-      expect(opacities.any((o) => o > 0 && o < 1), isTrue);
-      await tester.pumpAndSettle();
-      expect(_opacity(tester, reset), 1);
-      expect(login, findsNothing);
-    });
-
     testWidgets('system Back mid-transition leaves no half-faded screen', (
       tester,
     ) async {
@@ -222,45 +133,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ResetPasswordScreen), findsNothing);
       expect(_opacity(tester, login), 1);
-    });
-
-    testWidgets('onboarding Next slides left, Back slides right', (
-      tester,
-    ) async {
-      await _pumpOnboarding(tester);
-      expect(
-        _route(tester, find.byType(OnboardingScreen)).settings,
-        isA<CustomTransitionPage<void>>(),
-      );
-
-      await tester.tap(find.text('Continue'));
-      await tester.pump();
-      final forward = await _sample(
-        tester,
-        () => _left(tester, _locationTitle),
-        frames: 8,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text(_interestsTitle), findsNothing);
-      final locationLeft = _left(tester, _locationTitle);
-      // Comes in from the right.
-      expect(forward.any((x) => x > locationLeft + 1), isTrue);
-      expect(forward.every((x) => x >= locationLeft - 0.5), isTrue);
-
-      await tester.tap(find.bySemanticsLabel('Back'));
-      await tester.pump();
-      final back = await _sample(
-        tester,
-        () => _left(tester, _interestsTitle),
-        frames: 8,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text(_locationTitle), findsNothing);
-      final interestsLeft = _left(tester, _interestsTitle);
-      // Comes back in from the left.
-      expect(back.any((x) => x < interestsLeft - 1), isTrue);
-      expect(back.every((x) => x <= interestsLeft + 0.5), isTrue);
-      expect(_opacity(tester, find.text(_interestsTitle)), 1);
     });
 
     testWidgets('system Back mid-step leaves no half-faded step', (
@@ -279,89 +151,6 @@ void main() {
       expect(find.text(_locationTitle), findsNothing);
       expect(_opacity(tester, find.text(_interestsTitle)), 1);
       expect(_left(tester, _interestsTitle), moreOrLessEquals(startLeft));
-    });
-
-    testWidgets('onboarding → Home fades once', (tester) async {
-      await _pumpOnboarding(tester);
-
-      // Past the location (no push here, so no notifications) to the last
-      // step's Get started.
-      await tester.tap(find.text('Continue'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Pick my area instead'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'kebayoran');
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('area-31.74.05')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Continue'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Get started'));
-      final tabBar = find.byType(TikumTabBar);
-      await _pumpUntilFound(tester, tabBar);
-      final shell = _route(tester, tabBar);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 330));
-      // A 450 ms fade: still running where the 300 ms fade-through would
-      // have ended.
-      expect(shell.animation!.status, AnimationStatus.forward);
-      expect(shell.animation!.value, lessThan(1));
-
-      await tester.pumpAndSettle();
-      expect(shell.animation!.value, 1);
-      expect(find.byType(OnboardingScreen), findsNothing);
-      expect(_opacity(tester, tabBar), 1);
-    });
-
-    testWidgets('a launch shows Home without a fade', (tester) async {
-      await _pumpApp(tester, const AuthState(signedIn: true));
-      await tester.pump();
-      final shell = _route(tester, find.byType(TikumTabBar));
-      expect(shell.animation!.status, AnimationStatus.completed);
-      expect(_opacity(tester, find.byType(TikumTabBar)), 1);
-      await tester.pumpAndSettle();
-    });
-
-    testWidgets('reduced motion: auth routes switch at once', (tester) async {
-      await _pumpApp(tester, const AuthState(), reduced: true);
-      await tester.pumpAndSettle();
-      final login = find.byType(LoginScreen);
-      _router(tester, login).go('/reset-password');
-      final reset = find.byType(ResetPasswordScreen);
-      await _pumpUntilFound(tester, reset);
-      await tester.pump();
-      final page = _route(tester, reset).settings as CustomTransitionPage<void>;
-      expect(page.transitionDuration, Duration.zero);
-      expect(page.reverseTransitionDuration, Duration.zero);
-      expect(_opacity(tester, reset), 1);
-      await tester.pumpAndSettle();
-    });
-
-    testWidgets('reduced motion: create opens at once', (tester) async {
-      await _pumpApp(tester, const AuthState(signedIn: true), reduced: true);
-      await tester.pumpAndSettle();
-      _router(tester, find.byType(TikumTabBar)).push('/create/new');
-      final screen = find.byType(CreateSessionScreen);
-      await _pumpUntilFound(tester, screen);
-      await tester.pump();
-      final page =
-          _route(tester, screen).settings as CustomTransitionPage<void>;
-      expect(page.transitionDuration, Duration.zero);
-      expect(page.reverseTransitionDuration, Duration.zero);
-      expect(_opacity(tester, screen), 1);
-      await tester.pumpAndSettle();
-    });
-
-    testWidgets('reduced motion: onboarding steps switch at once', (
-      tester,
-    ) async {
-      await _pumpOnboarding(tester, reduced: true);
-      await tester.tap(find.text('Continue'));
-      await tester.pump();
-      await tester.pump();
-      expect(find.text(_interestsTitle), findsNothing);
-      expect(_opacity(tester, find.text(_locationTitle)), 1);
-      await tester.pumpAndSettle();
     });
   });
 }

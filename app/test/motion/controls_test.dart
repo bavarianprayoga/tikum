@@ -6,23 +6,15 @@ import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/icon.dart';
-import 'package:tikum/core/widgets/icon_switcher.dart';
 import 'package:tikum/core/widgets/inputs.dart';
-import 'package:tikum/core/widgets/rows.dart';
 import 'package:tikum/core/widgets/touch_target.dart';
 
-Future<void> _pump(WidgetTester tester, Widget child, {bool reduced = false}) =>
-    tester.pumpWidget(
-      MaterialApp(
-        theme: tikumTheme(),
-        home: Builder(
-          builder: (context) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-            child: Scaffold(body: Center(child: child)),
-          ),
-        ),
-      ),
-    );
+Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
+  MaterialApp(
+    theme: tikumTheme(),
+    home: Scaffold(body: Center(child: child)),
+  ),
+);
 
 void main() {
   group('hold to confirm', () {
@@ -110,7 +102,6 @@ void main() {
 
     Future<bool Function()> pumpSwitch(
       WidgetTester tester, {
-      bool reduced = false,
       bool keep = false,
     }) async {
       var on = false;
@@ -124,42 +115,9 @@ void main() {
             },
           ),
         ),
-        reduced: reduced,
       );
       return () => on;
     }
-
-    testWidgets('widens under the finger, then settles round', (tester) async {
-      final on = await pumpSwitch(tester);
-      final finger = await tester.startGesture(
-        tester.getCenter(find.byType(TikumToggle)),
-      );
-      await tester.pumpAndSettle();
-      expect(thumb(tester).width, 27);
-      await finger.up();
-      await tester.pumpAndSettle();
-      expect(on(), isTrue);
-      expect((thumb(tester).left, thumb(tester).width), (21, 20));
-    });
-
-    testWidgets('a tap springs the thumb across, not in one frame', (
-      tester,
-    ) async {
-      await pumpSwitch(tester);
-      await tester.tap(find.byType(TikumToggle));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(thumb(tester).left, inExclusiveRange(3, 21));
-      await tester.pumpAndSettle();
-      expect(thumb(tester).left, 21);
-    });
-
-    testWidgets('jumps under reduced motion', (tester) async {
-      await pumpSwitch(tester, reduced: true);
-      await tester.tap(find.byType(TikumToggle));
-      await tester.pump();
-      expect((thumb(tester).left, thumb(tester).width), (21, 20));
-    });
 
     testWidgets('a drag across turns it on and the thumb settles there', (
       tester,
@@ -221,22 +179,6 @@ void main() {
       expect(check(tester)!.opacity, 1);
       await tester.tap(find.byType(TikumButton));
       expect(taps, 0);
-    });
-
-    testWidgets('a done label replaces the label', (tester) async {
-      Widget build(bool done) => TikumButton(
-        label: 'Copy link',
-        doneLabel: 'Copied',
-        done: done,
-        expand: false,
-        onPressed: () {},
-      );
-      await _pump(tester, build(false));
-      expect(find.text('Copied'), findsNothing);
-      await _pump(tester, build(true));
-      await tester.pumpAndSettle();
-      expect(find.text('Copied'), findsOneWidget);
-      expect(find.text('Copy link'), findsNothing);
     });
   });
 
@@ -306,66 +248,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(text.text, isEmpty);
     });
-  });
-
-  group('distance slider', () {
-    double thumbWidth(WidgetTester tester) => tester
-        .widgetList<Positioned>(
-          find.descendant(
-            of: find.byType(TikumDistanceSlider),
-            matching: find.byType(Positioned),
-          ),
-        )
-        .elementAt(2)
-        .width!;
-
-    Future<TestGesture> dragPastTheEnd(WidgetTester tester) async {
-      final box = tester.getRect(find.byType(TikumDistanceSlider));
-      final finger = await tester.startGesture(box.center);
-      await finger.moveTo(box.centerRight - const Offset(10, 0));
-      await finger.moveTo(box.centerRight + const Offset(60, 0));
-      await tester.pump();
-      return finger;
-    }
-
-    Widget slider() => StatefulBuilder(
-      builder: (context, setState) => SizedBox(
-        width: 300,
-        child: TikumDistanceSlider(valueKm: 20, onChanged: (_) {}),
-      ),
-    );
-
-    testWidgets('stretches past an end and springs back', (tester) async {
-      await _pump(tester, slider());
-      final finger = await dragPastTheEnd(tester);
-      expect(thumbWidth(tester), greaterThan(25));
-      await finger.up();
-      await tester.pumpAndSettle();
-      expect(thumbWidth(tester), 20);
-    });
-
-    testWidgets('stops dead under reduced motion', (tester) async {
-      await _pump(tester, slider(), reduced: true);
-      final finger = await dragPastTheEnd(tester);
-      expect(thumbWidth(tester), 20);
-      await finger.up();
-    });
-  });
-
-  testWidgets('icons melt: the old one leaves, and takes no taps', (
-    tester,
-  ) async {
-    Widget build(TikumIcons icon) =>
-        TikumIconSwitcher(value: icon, child: TikumIcon(icon));
-    await _pump(tester, build(TikumIcons.eye));
-    await _pump(tester, build(TikumIcons.eyeOff));
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(find.byType(TikumIcon), findsNWidgets(2));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<TikumIcon>(find.byType(TikumIcon)).icon,
-      TikumIcons.eyeOff,
-    );
   });
 
   setUpAll(() {

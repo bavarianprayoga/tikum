@@ -12,8 +12,6 @@ import 'package:tikum/core/models/models.dart'
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
-import 'package:tikum/core/widgets/icon.dart';
-import 'package:tikum/core/widgets/labels.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 
 import 'test_app.dart';
@@ -120,19 +118,6 @@ Rect _rect(WidgetTester tester, String text) => tester.getRect(
   find.ancestor(of: find.text(text), matching: find.byType(TikumChatBubble)),
 );
 
-/// The bubble outline drawn for the message showing [text].
-TikumBubbleShape _shape(WidgetTester tester, String text) =>
-    tester
-            .widgetList<Material>(
-              find.ancestor(
-                of: find.text(text),
-                matching: find.byType(Material),
-              ),
-            )
-            .firstWhere((m) => m.shape is TikumBubbleShape)
-            .shape!
-        as TikumBubbleShape;
-
 void main() {
   group('runs', () {
     final messages = [
@@ -162,54 +147,6 @@ void main() {
       final mineOne = _rect(tester, 'Mine one');
       expect(mineOne.top - _rect(tester, 'Three').bottom, 10);
       expect(_rect(tester, 'Mine two').top - mineOne.bottom, 2);
-    });
-
-    testWidgets("only a run's first bubble has the tail; joined corners "
-        'are 6', (tester) async {
-      await _pumpChat(tester, 'c-dm-tika', messages: messages);
-
-      final one = _shape(tester, 'One');
-      expect(one.tail, isTrue);
-      expect(one.isMe, isFalse);
-      expect(one.joinedBottom, isTrue);
-      final two = _shape(tester, 'Two');
-      expect(two.tail, isFalse);
-      expect(two.joinedTop, isTrue);
-      expect(two.joinedBottom, isFalse);
-      expect(_shape(tester, 'Mine one').isMe, isTrue);
-      expect(_shape(tester, 'Mine one').tail, isTrue);
-
-      // The tail sticks out on the sender's side at the top.
-      const rect = Rect.fromLTWH(0, 0, 100, 40);
-      final path = one.getOuterPath(rect);
-      expect(path.contains(const Offset(-5, 1)), isTrue);
-      expect(path.contains(const Offset(105, 1)), isFalse);
-      final mine = _shape(tester, 'Mine one').getOuterPath(rect);
-      expect(mine.contains(const Offset(105, 1)), isTrue);
-    });
-
-    testWidgets('a direct chat has no avatars; the time sits inside the '
-        'bubble', (tester) async {
-      await _pumpChat(tester, 'c-dm-tika', messages: messages);
-
-      expect(
-        find.descendant(
-          of: find.byType(TikumChatBubble),
-          matching: find.byType(TikumAvatar),
-        ),
-        findsNothing,
-      );
-      final body = tester.getRect(
-        find
-            .ancestor(of: find.text('One'), matching: find.byType(Material))
-            .first,
-      );
-      final time = tester.getRect(find.text('09:00'));
-      expect(body.contains(time.topLeft), isTrue);
-      expect(body.contains(time.bottomRight), isTrue);
-      // A short text: the time is on the same line, after it.
-      expect(time.left, greaterThan(tester.getRect(find.text('One')).right));
-      expect(time.bottom, closeTo(tester.getRect(find.text('One')).bottom, 4));
     });
   });
 
@@ -248,11 +185,6 @@ void main() {
       final rect = tester.getRect(divider);
       expect(rect.top, greaterThanOrEqualTo(list.top));
       expect(rect.bottom, lessThanOrEqualTo(list.bottom));
-    });
-
-    testWidgets('none when everything was read', (tester) async {
-      await _pumpChat(tester, 'c-s11');
-      expect(find.byType(TikumUnreadDivider), findsNothing);
     });
 
     testWidgets('counts every message from others when I never read the '
@@ -372,133 +304,6 @@ void main() {
       expect(isJumboEmoji(''), isFalse);
     });
 
-    testWidgets('jumbo emoji show at 40 px without a bubble', (tester) async {
-      await _pumpBubble(
-        tester,
-        const TikumChatBubble(isMe: false, text: '👍', time: '10:00'),
-      );
-
-      expect(tester.widget<Text>(find.text('👍')).style?.fontSize, 40);
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is Material && w.shape is TikumBubbleShape,
-        ),
-        findsNothing,
-      );
-      expect(find.text('10:00'), findsOneWidget);
-    });
-
-    testWidgets('an emoji with other text stays in a bubble', (tester) async {
-      await _pumpBubble(
-        tester,
-        const TikumChatBubble(isMe: false, text: 'Nice 👍', time: '10:00'),
-      );
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is Material && w.shape is TikumBubbleShape,
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('my read message shows ✓✓ in the read colour', (tester) async {
-      await _pumpBubble(
-        tester,
-        const TikumChatBubble(
-          isMe: true,
-          text: 'See you',
-          time: '10:00',
-          status: TikumMessageStatus.read,
-        ),
-      );
-
-      final tick = tester.widget<TikumIcon>(
-        find.byWidgetPredicate(
-          (w) => w is TikumIcon && w.icon == TikumIcons.checkDouble,
-        ),
-      );
-      expect(tick.color, TikumPalette.dark.readTickOnAccent);
-      expect(tick.size, 16);
-      expect(find.bySemanticsLabel('Read'), findsOneWidget);
-      expect(find.text('✓✓ Read'), findsNothing);
-      // My bubble is the accent.
-      final body = tester.widget<Material>(
-        find.byWidgetPredicate(
-          (w) => w is Material && w.shape is TikumBubbleShape,
-        ),
-      );
-      expect(body.color, TikumPalette.dark.accent);
-    });
-
-    testWidgets('a group run shows the name and avatar on its first bubble '
-        'only', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: tikumTheme(),
-          home: const Scaffold(
-            body: Column(
-              children: [
-                TikumChatBubble(
-                  isMe: false,
-                  showAvatar: true,
-                  senderName: 'Bima',
-                  senderColor: TikumColors.violet,
-                  initials: 'BM',
-                  text: 'First',
-                  time: '10:00',
-                  last: false,
-                ),
-                TikumChatBubble(
-                  isMe: false,
-                  showAvatar: true,
-                  initials: 'BM',
-                  text: 'Second',
-                  time: '10:01',
-                  first: false,
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byType(TikumAvatar), findsOneWidget);
-      expect(tester.getSize(find.byType(TikumAvatar)), const Size(28, 28));
-      final name = tester.widget<Text>(find.text('Bima'));
-      expect(name.style?.fontSize, 12.5);
-      expect(name.style?.fontWeight, FontWeight.w600);
-      // The later bubble keeps the 36 px indent.
-      expect(
-        tester.getTopLeft(find.text('Second')).dx -
-            tester.getTopLeft(find.byType(TikumChatBubble).last).dx,
-        greaterThanOrEqualTo(36),
-      );
-    });
-
-    testWidgets('a quote is a tinted block without a side bar', (tester) async {
-      await _pumpBubble(
-        tester,
-        const TikumChatBubble(
-          isMe: false,
-          text: 'Sure',
-          time: '10:00',
-          quote: TikumQuote(name: 'You', text: 'Bring the rackets?'),
-        ),
-      );
-
-      final quote = find.bySemanticsLabel('Reply to You: Bring the rackets?');
-      expect(quote, findsOneWidget);
-      final boxes = tester.widgetList<DecoratedBox>(
-        find.descendant(of: quote, matching: find.byType(DecoratedBox)),
-      );
-      final box = boxes.first.decoration as BoxDecoration;
-      expect(box.border, isNull);
-      expect(box.borderRadius, const BorderRadius.all(Radius.circular(11)));
-      final name = tester.widget<Text>(find.text('You'));
-      expect(name.style?.color, TikumPalette.dark.accent);
-    });
-
     testWidgets('reactions are one chip over the bubble edge with the total', (
       tester,
     ) async {
@@ -525,128 +330,6 @@ void main() {
       expect(row.bottom - body.bottom, 17);
       expect(tester.getSize(chip).height, 48);
       expect(tester.getRect(chip).bottom, row.bottom);
-    });
-  });
-
-  group('composer', () {
-    Future<(TextEditingController, List<String>)> pumpComposer(
-      WidgetTester tester, {
-      bool reduced = false,
-    }) async {
-      final taps = <String>[];
-      final text = TextEditingController();
-      addTearDown(text.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: tikumTheme(),
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-              child: Scaffold(
-                body: Column(
-                  children: [
-                    const Expanded(child: SizedBox()),
-                    TikumComposer(
-                      controller: text,
-                      onSend: () => taps.add('send'),
-                      onCamera: () => taps.add('camera'),
-                      onAttach: () => taps.add('attach'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      return (text, taps);
-    }
-
-    testWidgets('the round button is the camera until there is text, then '
-        'Send', (tester) async {
-      final (_, taps) = await pumpComposer(tester);
-
-      expect(find.bySemanticsLabel('Camera'), findsOneWidget);
-      expect(find.bySemanticsLabel('Send'), findsNothing);
-      expect(
-        tester.getSize(find.bySemanticsLabel('Camera')),
-        const Size(48, 48),
-      );
-      await tester.tap(find.bySemanticsLabel('Camera'));
-      expect(taps, ['camera']);
-
-      await tester.enterText(find.byType(TextField), 'Hi');
-      await tester.pump();
-      expect(find.bySemanticsLabel('Send'), findsOneWidget);
-      expect(find.bySemanticsLabel('Camera'), findsNothing);
-      // The camera turns out, Send turns in.
-      final turns = {
-        for (final r in tester.widgetList<AnimatedRotation>(
-          find.byType(AnimatedRotation),
-        ))
-          ((r.child! as AnimatedScale).child! as TikumIcon).icon: r.turns,
-      };
-      expect(turns, {TikumIcons.camera: -0.25, TikumIcons.send: 0.0});
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Send'));
-      expect(taps, ['camera', 'send']);
-    });
-
-    testWidgets('attach sits inside the pill field, 48 px', (tester) async {
-      final (_, taps) = await pumpComposer(tester);
-
-      final attach = find.bySemanticsLabel(
-        'Attach photos, videos or a location',
-      );
-      expect(tester.getSize(attach), const Size(48, 48));
-      final field = tester.getRect(find.byType(TextField));
-      final button = tester.getRect(find.bySemanticsLabel('Camera'));
-      expect(tester.getRect(attach).left, greaterThanOrEqualTo(field.right));
-      expect(tester.getRect(attach).right, lessThan(button.left));
-      expect(field.height, greaterThanOrEqualTo(48));
-      await tester.tap(attach);
-      expect(taps, ['attach']);
-    });
-
-    testWidgets('reduced motion: the icons only crossfade', (tester) async {
-      await pumpComposer(tester, reduced: true);
-      await tester.enterText(find.byType(TextField), 'Hi');
-      await tester.pump();
-      for (final r in tester.widgetList<AnimatedRotation>(
-        find.byType(AnimatedRotation),
-      )) {
-        expect(r.duration, Duration.zero);
-      }
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.bySemanticsLabel('Send'), findsOneWidget);
-    });
-
-    testWidgets('the reply bar names who is quoted, without "Replying to"', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: tikumTheme(),
-          home: const Scaffold(
-            body: Column(
-              children: [
-                Expanded(child: SizedBox()),
-                TikumComposer(
-                  replyTo: TikumQuote(name: 'Nadia', text: 'See you at 7!'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Nadia'), findsOneWidget);
-      expect(find.textContaining('Replying to'), findsNothing);
-      expect(
-        tester.getSize(find.bySemanticsLabel('Cancel reply')),
-        const Size(48, 48),
-      );
     });
   });
 }

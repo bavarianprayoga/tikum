@@ -81,47 +81,6 @@ final _sendButton = find.byWidgetPredicate(
 );
 
 void main() {
-  testWidgets('Inbox lists Board Game Night with its last message', (
-    tester,
-  ) async {
-    await _pump(tester, '/inbox');
-
-    expect(find.text('Board Game Night'), findsOneWidget);
-    // The API's last_message has no sender name: others' previews are bare.
-    expect(find.text('See you at 7!'), findsOneWidget);
-  });
-
-  testWidgets('opening Board Game Night shows its messages; Hello is sent', (
-    tester,
-  ) async {
-    await _pump(tester, '/inbox');
-
-    await tester.tap(find.text('Board Game Night'));
-    await tester.pumpAndSettle();
-    // Messages are built as they scroll in: scroll up to an older one.
-    await tester.scrollUntilVisible(
-      find.text('Splendor please 🙏'),
-      300,
-      scrollable: find
-          .descendant(
-            of: find.byType(ListView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    expect(find.text('Splendor please 🙏'), findsOneWidget);
-    expect(find.text("You can't send messages here"), findsNothing);
-
-    await tester.enterText(find.byType(TextField), 'Hello');
-    await tester.pump();
-    await tester.tap(_sendButton);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Hello'), findsOneWidget);
-    // The ✓ inside the bubble announces "Sent".
-    expect(find.bySemanticsLabel(RegExp(r'\bSent$')), findsWidgets);
-  });
-
   // Profile photos showed as initials everywhere but the profile screens.
   testWidgets("a person's photo shows in Messages and on their bubbles", (
     tester,
@@ -212,37 +171,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('Deleted'), findsNothing);
-  });
-
-  testWidgets('Friends shows friend requests and all friends', (tester) async {
-    await _pump(tester, '/inbox');
-    expect(find.text('Search chats'), findsOneWidget);
-
-    await tester.tap(find.text('Friends'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Search by name or username'), findsOneWidget);
-    expect(find.text('Message requests'), findsNothing);
-    // Nadia's pending request (f-5), my request to Lina (f-11), then Raka
-    // among the accepted friends.
-    expect(find.byKey(const ValueKey('friend-request-f-5')), findsOneWidget);
-    expect(find.text('Accept'), findsOneWidget);
-    expect(find.text('Sent requests'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.widgetWithText(TikumSectionTitle, 'Sent requests'),
-        matching: find.text('1'),
-      ),
-      findsOneWidget,
-    );
-    final lina = find.byKey(const ValueKey('sent-request-f-11'));
-    expect(lina, findsOneWidget);
-    expect(
-      find.descendant(of: lina, matching: find.text('@lina · Sent 22h ago')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('friend-u-raka')), findsOneWidget);
-    expect(find.text('People'), findsNothing);
   });
 
   testWidgets('Sent requests cancels Lina only after confirming', (

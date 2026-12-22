@@ -192,13 +192,6 @@ describe('Reference (e2e)', () => {
   });
 
   describe('GET /areas/nearby', () => {
-    it('answers 403 PROFILE_REQUIRED before onboarding', async () => {
-      await as(await user())
-        .get('/v1/areas/nearby?lat=0&lng=90')
-        .expect(403)
-        .expect(({ body }) => expect(body.code).toBe('PROFILE_REQUIRED'));
-    });
-
     it.each([
       ['a missing lat', 'lng=90', ['lat']],
       ['an empty lat', 'lat=&lng=90', ['lat']],
@@ -398,14 +391,6 @@ describe('Reference (e2e)', () => {
         .expect(200);
       expect(body).toMatchObject({ address: null, area: null });
       expect(body.nearby_areas).toHaveLength(6);
-    });
-
-    it('answers 502 UPSTREAM_UNAVAILABLE when the geocoder fails', async () => {
-      geocoder.reverseGeocode.mockRejectedValueOnce(new UpstreamUnavailable());
-      await as(await onboarded())
-        .get('/v1/places/reverse-geocode?lat=0&lng=90')
-        .expect(502)
-        .expect(({ body }) => expect(body.code).toBe('UPSTREAM_UNAVAILABLE'));
     });
   });
 

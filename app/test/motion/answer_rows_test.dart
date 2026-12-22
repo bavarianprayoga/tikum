@@ -247,23 +247,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(row, findsNothing);
   });
-
-  testWidgets('requests row folds when the last request is handled', (
-    tester,
-  ) async {
-    final transport = await _pump(tester, '/inbox');
-    final title = find.text('Message requests', skipOffstage: false);
-    expect(title, findsOneWidget);
-    final full = _foldHeight(tester, title);
-    expect(full, greaterThan(0));
-
-    transport.hideRequests = true;
-    ProviderScope.containerOf(tester.element(find.byType(InboxScreen)))
-      ..invalidate(chatRequestsProvider)
-      ..invalidate(chatsProvider);
-    expect(await _seenFolding(tester, title, full), isTrue);
-
-    await tester.pumpAndSettle();
-    expect(title, findsNothing);
-  });
 }

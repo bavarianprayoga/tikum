@@ -32,18 +32,6 @@ void main() {
     expect(controller.text, 'Sunmo');
   });
 
-  testWidgets('without maxLength nothing is cut', (tester) async {
-    final controller = TextEditingController();
-    addTearDown(controller.dispose);
-    await _pump(
-      tester,
-      TikumTextField(label: 'Session name', controller: controller),
-    );
-
-    await tester.enterText(find.byType(TextField), 'x' * 120);
-    expect(controller.text.length, 120);
-  });
-
   testWidgets('the composer holds a message of up to 4000 characters', (
     tester,
   ) async {

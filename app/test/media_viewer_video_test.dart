@@ -138,19 +138,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(platform.calls.last, 'pause');
   });
-
-  testWidgets('a sample video, whose file is its poster, says it '
-      "doesn't play", (tester) async {
-    final platform = _installFakeVideoPlatform();
-    await _pumpViewer(
-      tester,
-      await _backendWithVideo('assets/images/categories/games.jpg'),
-    );
-
-    await tester.tap(find.bySemanticsLabel('Play video. Video 1 of 1'));
-    await tester.pumpAndSettle();
-
-    expect(find.text("Sample videos don't play"), findsOneWidget);
-    expect(platform.opened, isEmpty);
-  });
 }

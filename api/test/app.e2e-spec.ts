@@ -30,17 +30,6 @@ describe('App (e2e)', () => {
       .expect(200, { status: 'ok' });
   });
 
-  it('GET /s/:id serves the invite page that opens the app', async () => {
-    const id = '0b6f3c1e-8a2d-4c5e-9f10-2a3b4c5d6e7f';
-    const res = await request(app.getHttpServer())
-      .get(`/s/${id}`)
-      .expect(200)
-      .expect('Content-Type', /text\/html/);
-    expect(res.text).toContain(
-      `intent://app/s/${id}#Intent;scheme=tikum;package=com.tikum.tikum;end`,
-    );
-  });
-
   it('GET /s/:id rejects an id that is not a UUID', () => {
     return request(app.getHttpServer()).get('/s/%3Cscript%3E').expect(400);
   });

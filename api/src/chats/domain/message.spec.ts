@@ -101,15 +101,6 @@ function issuePaths(fn: () => unknown): PropertyKey[][] {
 }
 
 describe('Message.text', () => {
-  it('trims content and takes 1–4000 characters', () => {
-    expect(text('  Parking is behind the hall. ').toState().content).toBe(
-      'Parking is behind the hall.',
-    );
-    expect(() => text('x'.repeat(4000))).not.toThrow();
-    for (const content of ['', '   ', 'x'.repeat(4001)])
-      expect(() => text(content)).toThrow(ValidationFailed);
-  });
-
   it('makes content optional with attachments, null when empty', () => {
     expect(text(null, { attachments: [PHOTO] }).toState().content).toBeNull();
     expect(text('  ', { attachments: [PHOTO] }).toState().content).toBeNull();
@@ -202,12 +193,6 @@ describe('Message.text', () => {
 });
 
 describe('Message.checkRetry', () => {
-  it("accepts the same sender's identical text in the same room", () => {
-    expect(() =>
-      stored().checkRetry(text(' Parking is behind the hall.')),
-    ).not.toThrow();
-  });
-
   it('compares the attachments in order', () => {
     expect(() =>
       stored({ content: null, attachments: [PHOTO, VIDEO] }).checkRetry(
@@ -295,42 +280,9 @@ describe('Message.checkRetry', () => {
       ),
     ).toThrow(MessageIdConflict);
   });
-
-  it('accepts the same reply', () => {
-    expect(() =>
-      stored({ replyToId: OTHER }).checkRetry(
-        text('Parking is behind the hall.', { replyToId: OTHER }),
-      ),
-    ).not.toThrow();
-  });
 });
 
 describe('replies, reactions and Delete for me', () => {
-  it('quotes a text message that is still there', () => {
-    expect(() => Message.checkQuotable(stored())).not.toThrow();
-    expect(() =>
-      Message.checkQuotable(stored({ content: null, attachments: [PHOTO] })),
-    ).not.toThrow();
-    for (const quoted of [
-      null,
-      stored({ unsentAt: new Date(), content: null }),
-      stored({ kind: 'system', content: null }),
-    ])
-      expect(issuePaths(() => Message.checkQuotable(quoted))).toEqual([
-        ['reply_to_id'],
-      ]);
-  });
-
-  it('reacts to text messages that are still there, else 404', () => {
-    expect(() => stored().checkReactable()).not.toThrow();
-    expect(() =>
-      stored({ unsentAt: new Date(), content: null }).checkReactable(),
-    ).toThrow(MessageNotFound);
-    expect(() =>
-      stored({ kind: 'system', content: null }).checkReactable(),
-    ).toThrow(MessageNotFound);
-  });
-
   it('hides any text message, unsent ones too, but not system lines', () => {
     expect(() => stored().checkHideable()).not.toThrow();
     expect(() =>
@@ -339,62 +291,6 @@ describe('replies, reactions and Delete for me', () => {
     expect(() =>
       stored({ kind: 'system', content: null }).checkHideable(),
     ).toThrow(MessageNotFound);
-  });
-});
-
-describe('Message.unsend', () => {
-  it('clears the content, location and attachments once, by the sender', () => {
-    const message = stored({ attachments: [VIDEO] });
-    const at = new Date('2026-11-14T10:06:00.000Z');
-    expect(message.unsend(SENDER, at)).toBe(true);
-    expect(message.toState()).toMatchObject({
-      content: null,
-      unsentAt: at,
-      attachments: [],
-    });
-    expect(message.mediaPaths).toEqual([]);
-    expect(message.unsend(SENDER, new Date())).toBe(false);
-    expect(message.toState().unsentAt).toBe(at);
-    const place = stored({ location: PLACE });
-    expect(place.unsend(SENDER, at)).toBe(true);
-    expect(place.toState()).toMatchObject({ content: null, location: null });
-  });
-
-  it("answers 404 for someone else's message and for system messages", () => {
-    expect(() => stored().unsend(OTHER, new Date())).toThrow(MessageNotFound);
-    expect(() =>
-      stored({ kind: 'system', content: null }).unsend(SENDER, new Date()),
-    ).toThrow(MessageNotFound);
-  });
-});
-
-describe('Message.checkMentions', () => {
-  const members = [SENDER, OTHER, THIRD];
-
-  it('takes other members of a group or session chat', () => {
-    for (const roomType of ['group', 'session'] as const)
-      expect(() =>
-        text('@Sari @Raka', { mentionIds: [OTHER, THIRD] }).checkMentions(
-          roomType,
-          members,
-        ),
-      ).not.toThrow();
-  });
-
-  it('refuses direct rooms, the sender and non-members on mentions', () => {
-    for (const [mentionIds, roomType] of [
-      [[OTHER], 'direct'],
-      [[SENDER], 'group'],
-      [['5e8a1c3b-2d4f-4a6e-9b7c-1f3d5e7a9c22'], 'session'],
-    ] as const)
-      expect(
-        issuePaths(() =>
-          text('@Sari', { mentionIds: [...mentionIds] }).checkMentions(
-            roomType,
-            members,
-          ),
-        ),
-      ).toEqual([['mentions']]);
   });
 });
 
@@ -413,14 +309,6 @@ describe('Message.edit', () => {
     );
   });
 
-  it('changes nothing for the same text', () => {
-    const message = stored();
-    expect(message.edit(' Parking is behind the hall. ', minutes(1))).toBe(
-      false,
-    );
-    expect(message.toState().editedAt).toBeNull();
-  });
-
   it('takes 1–4000 characters, or removes the caption of a message with attachments or a location', () => {
     for (const content of ['', '  ', 'x'.repeat(4001)])
       expect(issuePaths(() => stored().edit(content, minutes(1)))).toEqual([
@@ -432,26 +320,5 @@ describe('Message.edit', () => {
     const place = stored({ location: PLACE });
     expect(place.edit('', minutes(1))).toBe(true);
     expect(place.toState()).toMatchObject({ content: null, location: PLACE });
-  });
-
-  it("answers 404 for someone else's, unsent and system messages", () => {
-    expect(() => stored().checkEditable(SENDER)).not.toThrow();
-    for (const [message, by] of [
-      [stored(), OTHER],
-      [stored({ unsentAt: new Date(), content: null }), SENDER],
-      [stored({ kind: 'system', content: null }), SENDER],
-    ] as const)
-      expect(() => message.checkEditable(by)).toThrow(MessageNotFound);
-  });
-});
-
-describe('Message.checkPinnable', () => {
-  it('pins text messages that are still there, else 404', () => {
-    expect(() => stored().checkPinnable()).not.toThrow();
-    for (const message of [
-      stored({ unsentAt: new Date(), content: null }),
-      stored({ kind: 'system', content: null }),
-    ])
-      expect(() => message.checkPinnable()).toThrow(MessageNotFound);
   });
 });

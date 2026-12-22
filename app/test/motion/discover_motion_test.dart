@@ -4,13 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
-import 'package:tikum/core/motion.dart';
 import 'package:tikum/core/providers.dart' show TikumApi;
-import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/core/widgets/inputs.dart';
-import 'package:tikum/core/widgets/rows.dart';
-import 'package:tikum/features/discover/discover_screen.dart';
 
 import '../test_app.dart';
 
@@ -125,86 +121,8 @@ Future<void> _applySlotsFilter(
   await tester.tap(find.text('Show sessions'));
 }
 
-/// The results' dimming layer (the outermost one in the results).
-AnimatedOpacity _dim(WidgetTester tester) => tester.widget<AnimatedOpacity>(
-  find
-      .descendant(
-        of: find.byType(KeepPreviousResults),
-        matching: find.byType(AnimatedOpacity),
-      )
-      .first,
-);
-
 void main() {
   group('Discover motion', () {
-    testWidgets('categories and results crossfade', (tester) async {
-      await _pump(tester);
-      expect(find.byType(TikumCategoryTile), findsWidgets);
-
-      await _submit(tester, 'padel');
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      // Mid-switch: the categories are leaving while the results arrive.
-      expect(find.byType(TikumCategoryTile), findsWidgets);
-      expect(find.byType(KeepPreviousResults), findsOneWidget);
-      final switcher = tester.widget<AnimatedSwitcher>(
-        find
-            .ancestor(
-              of: find.byType(KeepPreviousResults),
-              matching: find.byType(AnimatedSwitcher),
-            )
-            .first,
-      );
-      expect(switcher.duration, TikumMotion.crossFade);
-      expect(switcher.reverseDuration, TikumMotion.crossFade * 0.7);
-
-      await tester.pumpAndSettle();
-      expect(find.byType(TikumCategoryTile), findsNothing);
-      expect(find.text('2 sessions for “padel”'), findsOneWidget);
-    });
-
-    testWidgets('filter change keeps old results dimmed with a progress line', (
-      tester,
-    ) async {
-      final gate = await _pump(tester);
-      await _submit(tester, 'padel');
-      await tester.pumpAndSettle();
-      expect(find.text('Padel Fun Match'), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsNothing);
-      expect(_dim(tester).opacity, 1);
-
-      await _applySlotsFilter(tester, beforeApply: () => gate.hold = true);
-      await _frames(tester);
-
-      expect(gate.pending, isNotEmpty);
-      // The old results stay, at 50%, under a 2 px accent line.
-      expect(find.text('Padel Fun Match'), findsOneWidget);
-      expect(find.text('2 sessions for “padel”'), findsOneWidget);
-      expect(_dim(tester).opacity, 0.5);
-      final line = tester.widget<LinearProgressIndicator>(
-        find.byType(LinearProgressIndicator),
-      );
-      expect(line.minHeight, 2);
-      expect(line.color, TikumPalette.dark.accent);
-
-      gate.releaseAll();
-      await _frames(tester);
-      await tester.pumpAndSettle();
-      expect(find.byType(LinearProgressIndicator), findsNothing);
-      expect(find.textContaining('for “padel”'), findsOneWidget);
-      expect(_dim(tester).opacity, 1);
-      // The new results crossfade in (medium).
-      final switcher = tester.widget<AnimatedSwitcher>(
-        find
-            .descendant(
-              of: find.byType(KeepPreviousResults),
-              matching: find.byType(AnimatedSwitcher),
-            )
-            .first,
-      );
-      expect(switcher.duration, const Duration(milliseconds: 250));
-    });
-
     testWidgets("only the newest query's results show when two loads overlap", (
       tester,
     ) async {

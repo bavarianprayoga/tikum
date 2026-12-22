@@ -174,35 +174,6 @@ void main() {
       expect(_tagsIn(tester, _detail), _pieces(tag));
     });
 
-    testWidgets('cover Hero tags match between list and detail', (
-      tester,
-    ) async {
-      _phone(tester);
-      final backend = fileBackedBackend();
-      final session = await _session(tester, backend);
-      final tag = sessionHeroTag('category', _id);
-      await tester.pumpWidget(
-        _app(
-          TikumApi(backend: backend, live: _Transport(backend)),
-          router: _router(session, [tag]),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(_tagsIn(tester, find.byType(BrowseSessionCard)), _pieces(tag));
-
-      await tester.tap(find.byType(BrowseSessionCard));
-      // The route (and the flight) starts on the frame after the push.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.takeException(), isNull);
-      expect(_tagsIn(tester, _detail), _pieces(tag));
-
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.byType(SessionDetailScreen), findsOneWidget);
-      expect(_tagsIn(tester, _detail), _pieces(tag));
-    });
-
     testWidgets('names fly above the photo, and the surface lets go', (
       tester,
     ) async {

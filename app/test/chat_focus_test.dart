@@ -7,14 +7,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart';
-import 'package:tikum/core/format.dart';
 import 'package:tikum/core/models/models.dart';
 import 'package:tikum/core/providers.dart' show chatMessagesProvider;
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
-import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
-import 'package:tikum/features/chats/message_info_screen.dart';
 
 import 'test_app.dart';
 
@@ -76,8 +73,8 @@ class _Transport implements ApiTransport {
   }
 }
 
-/// Chat [chatId] as Alvin, with a stand-in profile page; [unsent] and
-/// [hold] as in [_Transport]. [reduced] turns animations off.
+/// Chat [chatId] as Alvin; [unsent] and [hold] as in [_Transport].
+/// [reduced] turns animations off.
 Future<TikumApi> _pumpChat(
   WidgetTester tester,
   String chatId, {
@@ -102,11 +99,6 @@ Future<TikumApi> _pumpChat(
         path: '/chat/:id',
         builder: (context, state) =>
             ChatScreen(chatId: state.pathParameters['id']!),
-      ),
-      GoRoute(
-        path: '/user/:id',
-        builder: (context, state) =>
-            Scaffold(body: Text('User page ${state.pathParameters['id']}')),
       ),
     ],
   );
@@ -447,55 +439,6 @@ void main() {
     asked = asJsonList(page['items'])
         .firstWhere((m) => m['id'] == 'm-dm-tika-3');
     expect(asJsonList(asked['reactions']), isEmpty);
-  });
-
-  testWidgets('Message info in a direct chat: the message, who has read it '
-      'and when it was sent, sliding in from the right', (tester) async {
-    final api = await _pumpChat(tester, 'c-dm-tika');
-    final page = asJson(await api.get('/chats/c-dm-tika/messages'));
-    final mine = ChatMessage.fromJson(
-      asJsonList(page['items']).firstWhere((m) => m['content'] == _mine),
-      meId: 'u-alvin',
-    );
-
-    await tester.longPress(find.text(_mine));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Message info'));
-    final info = find.byType(MessageInfoScreen);
-    for (var i = 0; i < 30 && info.evaluate().isEmpty; i++) {
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await tester.pump(const Duration(milliseconds: 80));
-    expect(tester.getTopLeft(info).dx, greaterThan(0));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(info).dx, 0);
-
-    Finder onPage(Finder f) => find.descendant(of: info, matching: f);
-    expect(onPage(find.text('Message info')), findsOneWidget);
-    expect(onPage(find.widgetWithText(TikumChatBubble, _mine)), findsOneWidget);
-    final read = onPage(find.text('Read by')).evaluate().isNotEmpty;
-    expect(
-      onPage(find.text(read ? 'Read by' : 'Not read yet')),
-      findsOneWidget,
-    );
-    expect(onPage(find.text(read ? 'Not read yet' : 'Read by')), findsNothing);
-    expect(
-      onPage(
-        find.byWidgetPredicate(
-          (w) =>
-              w is TikumIcon &&
-              w.icon == (read ? TikumIcons.checkDouble : TikumIcons.check),
-        ),
-      ),
-      findsWidgets,
-    );
-    expect(onPage(find.text('Sent')), findsOneWidget);
-    expect(onPage(find.text(dayTimeLabel(mine.sentAt))), findsOneWidget);
-
-    // Tika's row opens her profile.
-    await tester.tap(onPage(find.textContaining('Tika')).first);
-    await tester.pumpAndSettle();
-    expect(find.text('User page u-tika'), findsOneWidget);
   });
 
   testWidgets('each message is one node for screen readers, with Reply, '

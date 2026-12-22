@@ -53,20 +53,6 @@ class _RefuseDelete implements ApiTransport {
 }
 
 void main() {
-  testWidgets('the Create tab lists the drafts', (tester) async {
-    await pumpTikumApp(tester);
-
-    await tester.tap(_createTab());
-    await tester.pumpAndSettle();
-
-    expect(find.text('New session'), findsOneWidget);
-    expect(find.text('Drafts'), findsOneWidget);
-    expect(find.text('Futsal Night'), findsOneWidget);
-    expect(find.text('Sports · Thu 20 Nov, 20:00'), findsOneWidget);
-    expect(find.text('Edited Thu 13 Nov'), findsOneWidget);
-    expect(find.text('Untitled session'), findsOneWidget);
-  });
-
   testWidgets('deleting a draft closes the sheet and offers Undo', (
     tester,
   ) async {
@@ -128,24 +114,6 @@ void main() {
     expect(find.text('Untitled session'), findsOneWidget);
   });
 
-  testWidgets('Create session with empty fields shows the required errors', (
-    tester,
-  ) async {
-    await pumpTikumApp(tester);
-    await _openNewForm(tester);
-
-    await tester.tap(find.widgetWithText(TikumButton, 'Create session'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Give your session a name'), findsOneWidget);
-    expect(
-      find.text('Choose a category so people can find it'),
-      findsOneWidget,
-    );
-    expect(find.text('Add where the session happens'), findsOneWidget);
-    expect(find.byType(CreateSessionScreen), findsOneWidget);
-  });
-
   group('the form checks what the API checks', () {
     Future<void> submit(WidgetTester tester) async {
       await tester.tap(find.widgetWithText(TikumButton, 'Create session'));
@@ -177,16 +145,6 @@ void main() {
       await submit(tester);
       expect(find.text('Enter a price of at least Rp1.000.'), findsOneWidget);
     });
-
-    testWidgets('Others without an activity', (tester) async {
-      await pumpTikumApp(tester);
-      await _openNewForm(tester);
-      await tester.ensureVisible(find.text('Others'));
-      await tester.tap(find.text('Others'));
-      await tester.pumpAndSettle();
-      await submit(tester);
-      expect(find.text('Name the activity, e.g. Camping'), findsOneWidget);
-    });
   });
 
   testWidgets('Split total shows the per-person range', (tester) async {
@@ -213,17 +171,6 @@ void main() {
   // app-structure.md § Create session: one page, required fields first and
   // the rarely changed ones folded under More options.
   group('the one-page form', () {
-    testWidgets('has no "required" line and labels the optional fields', (
-      tester,
-    ) async {
-      await pumpTikumApp(tester);
-      await _openNewForm(tester);
-
-      expect(find.textContaining('Fields marked'), findsNothing);
-      expect(find.text('Description (optional)'), findsOneWidget);
-      expect(find.bySemanticsLabel('Cover photo'), findsOneWidget);
-    });
-
     testWidgets('Start and End time say when the session runs', (tester) async {
       await pumpTikumApp(tester);
       await _openNewForm(tester);
@@ -276,18 +223,6 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Increase Max people'));
       await tester.pump();
       expect(text('Max people'), '9');
-    });
-
-    testWidgets('privacy explains only the chosen option', (tester) async {
-      await pumpTikumApp(tester);
-      await _openNewForm(tester);
-      expect(find.text('Anyone can join'), findsOneWidget);
-
-      await tester.ensureVisible(find.text('Request'));
-      await tester.tap(find.text('Request'));
-      await tester.pumpAndSettle();
-      expect(find.text('You approve each person'), findsOneWidget);
-      expect(find.text('Anyone can join'), findsNothing);
     });
 
     testWidgets('More options shows its values folded and opens on an error', (

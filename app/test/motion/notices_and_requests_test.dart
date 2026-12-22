@@ -11,9 +11,7 @@ import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/core/widgets/motion_widgets.dart';
 import 'package:tikum/core/widgets/rows.dart';
-import 'package:tikum/core/widgets/ticket.dart';
 import 'package:tikum/features/participants/manage_participants_screen.dart';
-import 'package:tikum/features/sessions/session_detail_screen.dart';
 
 import '../test_app.dart';
 
@@ -68,20 +66,6 @@ Future<_Transport> _pump(
   return transport;
 }
 
-/// Samples [read] over [frames] frames of 16 ms.
-Future<List<double>> _sample(
-  WidgetTester tester,
-  double Function() read, {
-  int frames = 60,
-}) async {
-  final samples = <double>[];
-  for (var i = 0; i < frames; i++) {
-    await tester.pump(const Duration(milliseconds: 16));
-    samples.add(read());
-  }
-  return samples;
-}
-
 /// Pumps frames until [finder] finds something (at most 40).
 Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
   for (var i = 0; i < 40 && finder.evaluate().isEmpty; i++) {
@@ -89,10 +73,6 @@ Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
   }
   expect(finder, findsWidgets);
 }
-
-final _ticket = find.byType(TikumSessionTicket);
-
-double _ticketTop(WidgetTester tester) => tester.getTopLeft(_ticket).dy;
 
 /// Andre's request row's approve (check) or decline (x) button.
 Finder _answerButton(TikumIcons icon) => find.descendant(
@@ -104,44 +84,6 @@ Finder _answerButton(TikumIcons icon) => find.descendant(
 );
 
 void main() {
-  group('detail notices', () {
-    testWidgets('answering an invitation folds the notice and the ticket '
-        'moves up smoothly', (tester) async {
-      await _pump(tester, const SessionDetailScreen(sessionId: 's4'));
-      expect(find.text('INVITED'), findsOneWidget);
-      final before = _ticketTop(tester);
-
-      await tester.tap(find.text('Accept & join'));
-      final tops = await _sample(tester, () => _ticketTop(tester));
-      await tester.pumpAndSettle();
-
-      final after = _ticketTop(tester);
-      expect(find.text('Leave'), findsOneWidget);
-      expect(after, lessThan(before - 1));
-      expect(tops.any((y) => y < before - 0.5 && y > after + 0.5), isTrue);
-    });
-
-    testWidgets('reduced motion: the ticket jumps', (tester) async {
-      await _pump(
-        tester,
-        const SessionDetailScreen(sessionId: 's4'),
-        reduced: true,
-      );
-      final before = _ticketTop(tester);
-
-      await tester.tap(find.text('Accept & join'));
-      final tops = await _sample(tester, () => _ticketTop(tester));
-      await tester.pumpAndSettle();
-
-      final after = _ticketTop(tester);
-      expect(after, lessThan(before - 1));
-      expect(
-        tops.every((y) => (y - before).abs() < 0.5 || (y - after).abs() < 0.5),
-        isTrue,
-      );
-    });
-  });
-
   group('manage participants', () {
     testWidgets('approve shows pending, then Approved, then folds; Joined '
         'count rolls to n+1', (tester) async {

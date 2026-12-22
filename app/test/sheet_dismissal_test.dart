@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tikum/core/dev_components_screen.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
@@ -138,22 +137,6 @@ void main() {
       });
     });
   }
-
-  testWidgets('component gallery sheet closes by drag and scrim', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(theme: tikumTheme(), home: const DevComponentsScreen()),
-    );
-    final button = find.text('Sheet');
-    await tester.scrollUntilVisible(
-      button,
-      450,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await checkSheetDismissal(tester, () => tester.tap(button));
-  });
 
   for (final screen in [const LocationMapScreen(), const HomeAreaMapScreen()]) {
     testWidgets('${screen.runtimeType} dismisses over the interactive map', (

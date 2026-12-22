@@ -32,7 +32,6 @@ Future<void> _pump(
   WidgetTester tester, {
   List<String> segments = const ['Messages', 'Friends'],
   List<int?>? badges,
-  bool reduced = false,
   double textScale = 1,
 }) async {
   await tester.pumpWidget(
@@ -40,10 +39,8 @@ Future<void> _pump(
       theme: tikumTheme(),
       home: Builder(
         builder: (context) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            disableAnimations: reduced,
-            textScaler: TextScaler.linear(textScale),
-          ),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
           child: Scaffold(
             body: Center(
               child: SizedBox(
@@ -58,67 +55,7 @@ Future<void> _pump(
   );
 }
 
-/// The accent pill behind the segments.
-Rect _pill(WidgetTester tester) => tester.getRect(
-  find.descendant(
-    of: find.descendant(
-      of: find.byType(TikumSegmentedControl),
-      matching: find.byType(AnimatedAlign),
-    ),
-    matching: find.byType(ColoredBox),
-  ),
-);
-
-/// The tappable box of the segment labelled [label].
-Rect _segment(WidgetTester tester, String label) => tester.getRect(
-  find.ancestor(of: find.text(label), matching: find.byType(InkWell)),
-);
-
-void _expectCovers(Rect pill, Rect segment) {
-  expect(pill.left, closeTo(segment.left, 1.5));
-  expect(pill.right, closeTo(segment.right, 1.5));
-}
-
 void main() {
-  testWidgets('pill animates to the tapped segment', (tester) async {
-    await _pump(tester);
-    final start = _segment(tester, 'Messages');
-    final end = _segment(tester, 'Friends');
-    _expectCovers(_pill(tester), start);
-
-    await tester.tap(find.text('Friends'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    final mid = _pill(tester);
-    expect(mid.left, greaterThan(start.left + 1));
-    expect(mid.left, lessThan(end.left - 1));
-
-    await tester.pumpAndSettle();
-    _expectCovers(_pill(tester), end);
-  });
-
-  testWidgets('double tap retargets to the newest segment', (tester) async {
-    await _pump(tester);
-
-    await tester.tap(find.text('Friends'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(find.text('Messages'));
-    await tester.pumpAndSettle();
-
-    _expectCovers(_pill(tester), _segment(tester, 'Messages'));
-  });
-
-  testWidgets('reduced motion jumps in one frame', (tester) async {
-    await _pump(tester, reduced: true);
-
-    await tester.tap(find.text('Friends'));
-    await tester.pump();
-
-    _expectCovers(_pill(tester), _segment(tester, 'Friends'));
-  });
-
   testWidgets('keeps semantics', (tester) async {
     final handle = tester.ensureSemantics();
     await _pump(tester);

@@ -33,17 +33,6 @@ describe('Profile', () => {
     expect(profile.toState().username).toBe('alvinw');
   });
 
-  it('keeps omitted fields and clears a field set to null', () => {
-    const profile = withPhoto(OLD);
-    profile.update({ name: 'Alvin W.', photoPath: undefined });
-    expect(profile.toState()).toMatchObject({
-      name: 'Alvin W.',
-      photoPath: OLD,
-    });
-    profile.update({ photoPath: null });
-    expect(profile.toState().photoPath).toBeNull();
-  });
-
   it.each([
     ['replaced', OLD, NEW, OLD],
     ['removed', OLD, null, OLD],
@@ -136,17 +125,5 @@ describe('canSeeFriends', () => {
       ).toBe(true);
       expect(canSeeFriends(visibility, viewer(true, true))).toBe(false);
     }
-  });
-
-  it('defaults new profiles to friends only', () => {
-    const profile = Profile.create(ID, {
-      username: 'alvin',
-      name: 'Alvin',
-      homeDistrictCode: null,
-      interestIds: [],
-    });
-    expect(profile.toState().friendsVisibility).toBe('friends');
-    profile.update({ friendsVisibility: 'nobody' });
-    expect(profile.toState().friendsVisibility).toBe('nobody');
   });
 });

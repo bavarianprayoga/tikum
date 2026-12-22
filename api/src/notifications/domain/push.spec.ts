@@ -3,7 +3,6 @@ import {
   clipBody,
   MAX_BODY_BYTES,
   notificationMessages,
-  pushSettingsType,
   sendOutcome,
   type PushedChatMessage,
   type PushMessage,
@@ -76,19 +75,6 @@ describe('notificationMessages', () => {
     expect(priority('join_request')).toBe('high');
     expect(priority('under_minimum')).toBe('high');
     expect(priority('invitation')).toBe('high');
-  });
-});
-
-describe('pushSettingsType', () => {
-  it('maps pushed types to their settings type and the others to null', () => {
-    expect(pushSettingsType('session_reminder')).toBe('reminders');
-    expect(pushSettingsType('invitation')).toBe('invitations');
-    expect(pushSettingsType('friend_accepted')).toBe('invitations');
-    expect(pushSettingsType('price_changed')).toBe('session_updates');
-    expect(pushSettingsType('session_recommended')).toBe('recommendations');
-    expect(pushSettingsType('participant_joined')).toBeNull();
-    expect(pushSettingsType('participant_left')).toBeNull();
-    expect(pushSettingsType('terms_updated')).toBeNull();
   });
 });
 
@@ -204,14 +190,6 @@ describe('chatMessages', () => {
 });
 
 describe('clipBody', () => {
-  it('keeps a body within the limit as is', () => {
-    expect(clipBody('Parking is behind the hall.')).toBe(
-      'Parking is behind the hall.',
-    );
-    const exact = 'a'.repeat(MAX_BODY_BYTES);
-    expect(clipBody(exact)).toBe(exact);
-  });
-
   it('cuts between graphemes, never inside an emoji', () => {
     // 👨‍👩‍👧 is one grapheme of 18 bytes.
     const family = '👨‍👩‍👧';

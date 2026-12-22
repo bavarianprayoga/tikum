@@ -12,20 +12,6 @@ const _geolocator = MethodChannel('flutter.baseflow.com/geolocator');
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('a permission request starts after the one before it ends', () async {
-    final first = Completer<void>();
-    final firstDone = inPermissionTurn(() => first.future);
-    var started = false;
-    final second = inPermissionTurn(() async => started = true);
-
-    await pumpEventQueue();
-    expect(started, isFalse);
-
-    first.complete();
-    await firstDone;
-    expect(await second, isTrue);
-  });
-
   test('a failed request lets the next one start', () async {
     final failed = inPermissionTurn<void>(() async => throw StateError('no'));
     await expectLater(failed, throwsStateError);

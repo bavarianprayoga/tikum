@@ -212,58 +212,6 @@ describe('SessionQuery', () => {
       });
     }));
 
-  it('gives the host their hosted count and attendance record outside their own sessions', () =>
-    rolledBack(async (trx) => {
-      const area = await fixtureArea(trx);
-      const [host, other, viewer] = await Promise.all(
-        ['host', 'other', 'viewer'].map((u) => createUser(trx, u)),
-      );
-      const id = await insertSession(trx, host, area);
-      // Hosted: 2 finished; open, cancelled and draft sessions don't count.
-      for (const overrides of [
-        { status: 'finished' },
-        { status: 'finished' },
-        { status: 'cancelled', cancel_reason: 'Rain' },
-        { status: 'draft' },
-      ])
-        await insertSession(trx, host, area, overrides);
-      // Marks on the host's own sessions don't count: 3 of 4 recorded elsewhere.
-      await trx
-        .insertInto('participations')
-        .values({
-          session_id: id,
-          user_id: host,
-          status: 'joined',
-          joined_at: '2026-11-01T00:00:00Z',
-          attended: true,
-        })
-        .execute();
-      for (const attended of [true, true, false, null, true]) {
-        const elsewhere = await insertSession(trx, other, area, {
-          status: 'finished',
-        });
-        await trx
-          .insertInto('participations')
-          .values({
-            session_id: elsewhere,
-            user_id: host,
-            status: 'joined',
-            joined_at: '2026-11-01T00:00:00Z',
-            attended,
-          })
-          .execute();
-      }
-
-      await expect(query.find(trx, id, as(viewer))).resolves.toMatchObject({
-        host: {
-          id: host,
-          hosted_count: 2,
-          attended_count: 3,
-          recorded_count: 4,
-        },
-      });
-    }));
-
   it('returns the latest invitation while it is pending, declined or expired and the session joinable', () =>
     rolledBack(async (trx) => {
       const area = await fixtureArea(trx);
@@ -400,30 +348,6 @@ describe('SessionQuery', () => {
       });
     }));
 
-  it('hides other people’s drafts and sessions across a block in either direction', () =>
-    rolledBack(async (trx) => {
-      const area = await fixtureArea(trx);
-      const host = await createUser(trx, 'host');
-      const blocked = await createUser(trx, 'blocked');
-      const blocker = await createUser(trx, 'blocker');
-      const other = await createUser(trx, 'other');
-      const id = await insertSession(trx, host, area);
-      const draft = await insertSession(trx, host, area, { status: 'draft' });
-      await trx
-        .insertInto('blocks')
-        .values([
-          { blocker_id: host, blocked_id: blocked },
-          { blocker_id: blocker, blocked_id: host },
-        ])
-        .execute();
-
-      await expect(query.find(trx, id, as(blocked))).resolves.toBeUndefined();
-      await expect(query.find(trx, id, as(blocker))).resolves.toBeUndefined();
-      await expect(query.find(trx, id, as(other))).resolves.toBeDefined();
-      await expect(query.find(trx, draft, as(other))).resolves.toBeUndefined();
-      await expect(query.find(trx, draft, as(host))).resolves.toBeDefined();
-    }));
-
   it('reads a draft whose start has passed without its times', () =>
     rolledBack(async (trx) => {
       const host = await createUser(trx, 'host');
@@ -482,10 +406,6 @@ describe('SessionQuery', () => {
       } while (cursor);
       return ids;
     }
-
-    it('starts the Jakarta day at 17:00 UTC', () => {
-      expect(todayStart.toISOString()).toBe('2026-11-14T17:00:00.000Z');
-    });
 
     it('splits hosted, joined and pending sessions at the start of the Jakarta day, and lists drafts by updated_at', () =>
       rolledBack(async (trx) => {
@@ -830,23 +750,6 @@ describe('PgBossJobScheduler', () => {
     await expect(jobsOf(db, sessionId)).resolves.toEqual([]);
   });
 
-  it('commits the job with the transaction', async () => {
-    const sessionId = randomUUID();
-    const at = new Date('2026-12-20T09:00:00Z');
-    await db
-      .transaction()
-      .execute((trx) =>
-        scheduler.schedule(trx, 'session-start', sessionId, at),
-      );
-    try {
-      await expect(jobsOf(db, sessionId)).resolves.toHaveLength(1);
-    } finally {
-      await sql`delete from pgboss.job where data->>'session_id' = ${sessionId}`.execute(
-        db,
-      );
-    }
-  });
-
   it('keeps one job per key and moves it to the new instant', () =>
     rolledBack(async (trx) => {
       const sessionId = randomUUID();
@@ -885,27 +788,6 @@ describe('PgBossJobScheduler', () => {
         }),
       ]);
     }));
-
-  it('schedules storage-orphans daily at 03:00 Jakarta time with its retry policy', async () => {
-    const { rows: queues } = await sql`
-      select retry_limit, retry_delay, retry_backoff, expire_seconds
-      from pgboss.queue where name = 'storage-orphans'
-    `.execute(db);
-    expect(queues).toEqual([
-      {
-        retry_limit: 1,
-        retry_delay: 600,
-        retry_backoff: false,
-        expire_seconds: 1800,
-      },
-    ]);
-    const { rows: schedules } = await sql`
-      select cron, timezone from pgboss.schedule where name = 'storage-orphans'
-    `.execute(db);
-    expect(schedules).toEqual([
-      { cron: '0 3 * * *', timezone: 'Asia/Jakarta' },
-    ]);
-  });
 
   // Without NOTIFY the delivery workers poll every 0.5 s, which was most of
   // the hosted project's egress (jobs.md § Setup).

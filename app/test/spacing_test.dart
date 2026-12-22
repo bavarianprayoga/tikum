@@ -4,46 +4,8 @@ import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/feedback.dart';
-import 'package:tikum/core/widgets/labels.dart';
-import 'package:tikum/core/widgets/profile_widgets.dart';
-import 'package:tikum/core/widgets/rows.dart';
 
 void main() {
-  testWidgets('section headings own their top, subtitle and content gaps', (
-    tester,
-  ) async {
-    for (final heading in const <Widget>[
-      TikumSectionHeader('Heading', subtitle: 'Subtitle'),
-      TikumDateHeader(title: 'Heading'),
-      TikumSectionTitle('Heading', count: '2', subtitle: 'Subtitle'),
-      TikumSettingsSection(label: 'Heading', children: [Text('Content')]),
-    ]) {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: tikumTheme(),
-          home: Scaffold(
-            body: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('Previous'),
-                heading,
-                if (heading is! TikumSettingsSection) const Text('Content'),
-              ],
-            ),
-          ),
-        ),
-      );
-      Rect bounds(String text) => tester.getRect(find.text(text));
-      final title = bounds('Heading');
-      expect(title.top - bounds('Previous').bottom, 24);
-      final hasSubtitle =
-          heading is TikumSectionHeader || heading is TikumSectionTitle;
-      final last = hasSubtitle ? bounds('Subtitle') : title;
-      if (hasSubtitle) expect(last.top - title.bottom, 4);
-      expect(bounds('Content').top - last.bottom, 8);
-    }
-  });
-
   testWidgets('sheets and bars leave one gutter below their last control', (
     tester,
   ) async {

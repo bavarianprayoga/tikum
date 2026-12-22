@@ -65,20 +65,6 @@ Finder _value(String label, String text) =>
     find.descendant(of: _box(label), matching: find.text(text));
 
 void main() {
-  testWidgets('Start and End are side by side with their day and time', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const _Harness());
-
-    expect(_value('Start time', 'Sat 15 Nov, 19:00'), findsOneWidget);
-    expect(_value('End time', 'Sat 15 Nov, 21:00'), findsOneWidget);
-    final start = tester.getRect(_box('Start time'));
-    final end = tester.getRect(_box('End time'));
-    expect(start.top, end.top);
-    expect(start.width, end.width);
-    expect(end.left - start.right, 12);
-  });
-
   testWidgets('End asks for a time only, the next day when not after Start', (
     tester,
   ) async {

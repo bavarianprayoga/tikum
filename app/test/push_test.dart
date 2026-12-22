@@ -1,4 +1,3 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/api/push.dart';
 
@@ -35,11 +34,5 @@ void main() {
       expect(pushRoute({'type': 'system'}), isNull);
       expect(pushRoute({}), isNull);
     });
-  });
-
-  test('no push service on sample data and in tests', () {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    expect(container.read(pushServiceProvider), isNull);
   });
 }

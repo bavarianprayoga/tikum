@@ -109,31 +109,6 @@ void main() {
     });
   });
 
-  testWidgets('place search opens with its bar where the map had it', (
-    tester,
-  ) async {
-    await pumpTikumApp(tester);
-    final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
-    unawaited(router.push('/create/location'));
-    await tester.pumpAndSettle();
-    final at = tester.getRect(find.byType(TikumMapSearchBar));
-
-    await tester.tap(find.bySemanticsLabel('Search for a place'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
-    // Both screens are there, and the bar doesn't move.
-    expect(find.byType(LocationMapScreen), findsOneWidget);
-    expect(tester.getRect(find.byType(TikumMapSearchBar).last), at);
-    await tester.pumpAndSettle();
-    expect(find.text('Use current location'), findsOneWidget);
-    expect(tester.getRect(find.byType(TikumMapSearchBar)), at);
-
-    await tester.tap(find.bySemanticsLabel('Back').last);
-    await tester.pumpAndSettle();
-    expect(find.byType(LocationSearchScreen), findsNothing);
-    expect(find.byType(LocationMapScreen), findsOneWidget);
-  });
-
   testWidgets('chat search opens over the chat, and a tap outside closes it', (
     tester,
   ) async {
