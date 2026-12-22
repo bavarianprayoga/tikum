@@ -37,14 +37,14 @@ export function setupApp(app: INestApplication): void {
   // (app.controller.ts), so the links stay short.
   app.setGlobalPrefix('v1', { exclude: ['s/:id', 's/category/:file'] });
   app.enableShutdownHooks();
+  const express = app.getHttpAdapter().getInstance() as Express;
+  // No `X-Powered-By: Express` on every response.
+  express.disable('x-powered-by');
   // Tailscale Funnel puts the client's address in X-Forwarded-For, and
   // Docker's port mapping connects from a private address. Trusting the
   // loopback and private hops makes `req.ip` the client, which the rate
   // limit of POST /accounts/lookup counts by (UsersModule).
-  (app.getHttpAdapter().getInstance() as Express).set(
-    'trust proxy',
-    'loopback, uniquelocal',
-  );
+  express.set('trust proxy', 'loopback, uniquelocal');
   // Any origin, so the app's web build (`flutter run -d chrome`) can call the
   // API. Safe because the API reads a bearer token, never cookies: a page on
   // another origin can't act as the user without their token.
