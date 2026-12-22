@@ -9,6 +9,8 @@ export const envSchema = z.object({
   GOOGLE_MAPS_API_KEY: z.string().min(1),
   /** The service account JSON's contents; parsed on the first push. */
   FIREBASE_SERVICE_ACCOUNT: z.string().min(1),
+  /** Without it no errors are sent to Sentry (error-tracking.ts). */
+  SENTRY_DSN: z.url().optional(),
   NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
 });
 

@@ -93,6 +93,7 @@ Image URLs (avatars, covers, chat media) come from the API, which builds them fr
 | `SUPABASE_SECRET_KEY` | Secret API key. Server-side only, used to issue signed upload URLs. Never ship it in the app. |
 | `GOOGLE_MAPS_API_KEY` | Google Maps Platform server key for Places API (New) and the Geocoding API ([reference-data.md](docs/backend/api/reference-data.md)). Server-side only. Any non-empty value starts the API; `/places/*` then answers `502 UPSTREAM_UNAVAILABLE`. |
 | `FIREBASE_SERVICE_ACCOUNT` | The Firebase Admin SDK service account JSON, as the variable's value (not a file path), for push ([notifications.md § Push](docs/backend/notifications.md#push-fcm)). Server-side only. Any non-empty value starts the API; push delivery jobs then fail and retry. |
+| `SENTRY_DSN` | Optional. The Sentry project errors are sent to ([architecture.md § Error tracking](docs/backend/architecture.md#error-tracking)). Set on the server only: without it, errors are just logged. |
 
 `app/env.json` is compiled into the app with `--dart-define-from-file`, so it must only contain values that are safe to publish.
 

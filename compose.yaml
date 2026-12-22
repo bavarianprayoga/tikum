@@ -14,6 +14,8 @@ services:
     environment:
       # The port inside the container, which the mapping below publishes.
       PORT: 3000
+      # The commit Sentry shows an error under (deploy.sh sets API_TAG).
+      SENTRY_RELEASE: ${API_TAG:-local}
     ports:
       # 3000 stays free for the development API and the Bruno collection.
       # Loopback only: Tailscale Funnel proxies to it, and Docker-published

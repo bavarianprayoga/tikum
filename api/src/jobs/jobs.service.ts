@@ -4,6 +4,7 @@ import {
   Logger,
   OnModuleInit,
 } from '@nestjs/common';
+import { captureException } from '@sentry/nestjs';
 import { PgBoss } from 'pg-boss';
 import {
   DELIVERY_QUEUES,
@@ -79,13 +80,22 @@ const SESSION_WORK_OPTIONS = { pollingIntervalSeconds: 30 };
 @Injectable()
 export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
   private readonly logger = new Logger('Jobs');
+  /** When a pg-boss `error` event last went to Sentry. */
+  private bossErrorSentAt = 0;
 
   constructor(private readonly boss: PgBoss) {}
 
   /** Creates or migrates the `pgboss` schema, then the queues and the `storage-orphans` schedule. */
   async onModuleInit(): Promise<void> {
     // Without a listener an 'error' event crashes the process.
-    this.boss.on('error', (error) => this.logger.error(error));
+    this.boss.on('error', (error) => {
+      this.logger.error(error);
+      // While the database is down every worker's poll fails, so Sentry gets
+      // at most one of these a minute.
+      if (Date.now() - this.bossErrorSentAt < 60_000) return;
+      this.bossErrorSentAt = Date.now();
+      captureException(error);
+    });
     // Handler overruns, slow queries, backlogs, clock skew and the like. Most
     // carry their `type` in `data`, and the per-queue ones the `queue`; the
     // rest of `data` can hold job ids and query parameters.
@@ -152,6 +162,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
           this.logger.warn(
             `${queue} job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`,
           );
+          captureException(error, { tags: { queue, job_id: job.id } });
           throw error;
         }
       },
