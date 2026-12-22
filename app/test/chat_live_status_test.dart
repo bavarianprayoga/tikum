@@ -613,6 +613,9 @@ void main() {
       expect(find.text('Message 1'), findsNothing);
 
       transport.failOlder = false;
+      // All the way up, out from under the header.
+      await tester.drag(find.byType(ChatScreen), const Offset(0, 600));
+      await tester.pumpAndSettle();
       await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(retry, findsNothing);

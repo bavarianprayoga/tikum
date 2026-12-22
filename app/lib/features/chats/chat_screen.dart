@@ -2795,10 +2795,38 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// as it comes near the screen, or offers it again after a failure.
   Widget _olderRow() {
     if (_olderFailed) {
-      return Center(
-        child: TikumTextButton(
-          label: "Couldn't load older messages. Try again",
-          onPressed: () => unawaited(_loadOlder()),
+      final ink = context.colors.ink;
+      return Semantics(
+        button: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () => unawaited(_loadOlder()),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: TikumSpace.page),
+              alignment: Alignment.center,
+              child: Text.rich(
+                TextSpan(
+                  text: "Couldn't load older messages. ",
+                  children: [
+                    TextSpan(
+                      text: 'Try again',
+                      style: TextStyle(
+                        color: ink,
+                        decoration: TextDecoration.underline,
+                        decorationColor: ink,
+                      ),
+                    ),
+                  ],
+                ),
+                textAlign: TextAlign.center,
+                style: TikumText.body14Medium.copyWith(
+                  color: context.colors.inkMuted,
+                ),
+              ),
+            ),
+          ),
         ),
       );
     }
