@@ -9,6 +9,30 @@ permissions:
   contents: read
 
 jobs:
+  # Whether a pull request can affect the app; the app's tests read nothing
+  # outside app/. A push to main always runs everything, because deploy.sh
+  # takes a green run as proof that all of it passed.
+  changes:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.paths.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The merge commit and its parents.
+          fetch-depth: 2
+      # A git error counts as a change, so the tests run.
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- app .github/workflows/ci.yml; then
+            echo "app=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "app=true" >>"$GITHUB_OUTPUT"
+          fi
+
   api:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -118,8 +142,11 @@ jobs:
       - run: pnpm --filter api test:integration
       - run: pnpm --filter api test:e2e
 
-  app:
+  app-analyze:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: app
@@ -133,5 +160,54 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze
-      - run: flutter test
       - run: dart format --output=none --set-exit-if-changed .
+
+  # The test files, dealt out over the shards. Not `flutter test
+  # --total-shards`: that splits the tests inside each file, so every shard
+  # would compile every file.
+  app-test:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # Pinned so a new Flutter release cannot change CI results on its own.
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+      - env:
+          SHARD: ${{ strategy.job-index }}
+          SHARDS: ${{ strategy.job-total }}
+        run: >-
+          find test -name '*_test.dart' | sort |
+          awk -v shard="$SHARD" -v shards="$SHARDS" 'NR % shards == shard' |
+          xargs flutter test
+
+  # The required check for the app. It always runs, because GitHub counts a
+  # job skipped after a failed one as passed.
+  app:
+    needs: [changes, app-analyze, app-test]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - env:
+          APP: ${{ needs.changes.outputs.app }}
+          RESULTS: ${{ needs.changes.result }} ${{ needs.app-analyze.result }} ${{ needs.app-test.result }}
+        run: |
+          echo "App changed: $APP. changes, app-analyze, app-test: $RESULTS"
+          case "$APP:$RESULTS" in
+            'true:success success success' | 'false:success skipped skipped') ;;
+            *) exit 1 ;;
+          esac
