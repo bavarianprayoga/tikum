@@ -199,6 +199,15 @@ export class ChatsService implements OnApplicationBootstrap {
     });
   }
 
+  /** `POST /chats/{id}/leave`: the caller leaves a group, with a `left_group` message. */
+  async leave(callerId: string, id: string): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      const { room } = await this.lock(trx, id, callerId);
+      room.checkLeave();
+      await this.rooms.removeMember(trx, id, callerId);
+    });
+  }
+
   /**
    * `POST /uploads` with `chat_media` (uploads.md): the caller may send to
    * the room, checked as in sending, under the room's row lock.

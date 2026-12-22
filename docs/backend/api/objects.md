@@ -483,7 +483,7 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
 | --- | --- | --- |
 | `sender` | ProfileSummary | The author; for a system message, the person who caused the event. |
 | `kind` | `text` \| `system` | `system`: a centred event line ([chats.md § System messages](chats.md#system-messages)). |
-| `event` | string? | System messages only: `group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`, `message_pinned`. `null` for text messages. |
+| `event` | string? | System messages only: `group_created`, `member_added`, `left_group`, `joined_session`, `left_session`, `rescheduled`, `cancelled`, `message_pinned`. `null` for text messages. |
 | `subject` | ProfileSummary? | *Computed* from `subject_id`. The second person of a `member_added` event (who was added). `null` otherwise. |
 | `content` | string? | ≤ 4000 characters. `null` for attachment-only and location-only messages, unsent messages and system messages. |
 | `location` | object? | A shared point, not live ([chats.md § Share a location](chats.md#share-a-location)). `null` when unsent or not a location. |

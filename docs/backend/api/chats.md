@@ -12,7 +12,7 @@ Sending goes through the API. Receiving while the chat is open goes through Supa
 | --- | --- | --- | --- |
 | `session` | Publishing a session (`POST /sessions`, publishing a draft, reschedule) | Host and `joined` participants. Join adds the member, leave removes them. | The session is cancelled or rescheduled (`is_archived = true`) |
 | `direct` | `POST /chats` with `type: direct` | The two users | Never archived. Sending is blocked by a block or a declined request. |
-| `group` | `POST /chats` with `type: group` | Creator plus friends; members can add their friends | Never archived |
+| `group` | `POST /chats` with `type: group` | Creator plus friends; members can add their friends and can leave | Never archived |
 
 Only members can read or write a room. Every `/chats/{id}…` route answers `404 NOT_FOUND` unless the caller has a `chat_members` row. Archived rooms stay readable. A member can also archive a room for themself ([§ Pin and archive chats](#pin-and-archive-chats)); that doesn't make it read-only.
 
@@ -148,6 +148,18 @@ Group rooms only (`400 VALIDATION_FAILED` otherwise). `user_ids` are 1–49 dist
 
 **Responses:** `200` [ChatRoom](objects.md#chatroom) with `members`.
 
+## `POST /chats/{id}/leave`
+
+Added, not in the thesis: a member leaves a group chat. The room's creator can leave too, like any member.
+
+**Body:** none.
+
+Group rooms only (`400 VALIDATION_FAILED` on `id` otherwise): a session chat is left with its session ([`POST /sessions/{id}/leave`](participation.md#post-sessionsidleave)), and a direct chat can be archived or its user blocked.
+
+**Effects:** under the room's row lock, the caller's `chat_members` row is deleted, with their mute, pin, archive and read position, and a `left_group` system message is inserted, sender the caller. Their messages and reactions stay. From then on every route of the room answers them `404 NOT_FOUND`, and they get no push from it. A member who is their friend can add them again ([`POST /chats/{id}/members`](#post-chatsidmembers)). A group whose last member left keeps its rows, which no one can read.
+
+**Responses:** `204`. `404 NOT_FOUND` for a non-member, also when the call is repeated.
+
 ## System messages
 
 Centred event lines in a chat ("Bima joined the session", "Bima added Sari to the group"). They are `messages` rows with `kind = system`, an `event`, no `content` and no attachments ([database.md § messages](../database.md#messages)). The API inserts them in the transaction of the operation that causes them. The app renders the line from `event`, `sender` and `subject`.
@@ -156,6 +168,7 @@ Centred event lines in a chat ("Bima joined the session", "Bima added Sari to th
 | --- | --- | --- | --- | --- | --- |
 | `group_created` | [`POST /chats`](#post-chats) with `type: group` | The new group | Creator | — | Bima created the group |
 | `member_added` | [`POST /chats/{id}/members`](#post-chatsidmembers), one per added user | The group | The member who added | The added user | Bima added Sari to the group |
+| `left_group` | [`POST /chats/{id}/leave`](#post-chatsidleave) | The group | The member who left | — | Bima left the group |
 | `joined_session` | Joining a session: [`POST /sessions/{id}/join`](participation.md#post-sessionsidjoin) (direct join or valid invitation), approval in [`PATCH /sessions/{id}/participants/{user_id}`](participation.md#patch-sessionsidparticipantsuser_id), acceptance in [`PATCH /invitations/{id}`](participation.md#patch-invitationsid) | The session chat | The new participant | — | Bima joined the session |
 | `left_session` | [`POST /sessions/{id}/leave`](participation.md#post-sessionsidleave) by a `joined` participant, and [`DELETE /me`](me.md#delete-me) for the deleted user's joined sessions | The session chat | The participant who left | — | Bima left the session |
 | `rescheduled` | [`POST /sessions/{id}/reschedule`](sessions.md#post-sessionsidreschedule) | The old session's chat (archived in the same transaction) | Host | — | Lina rescheduled the session to Sun 16 Nov (date from the session's `rescheduled_to`) |

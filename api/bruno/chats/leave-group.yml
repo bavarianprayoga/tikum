@@ -1,0 +1,33 @@
+info:
+  name: Leave group
+  type: http
+  seq: 26
+
+http:
+  method: POST
+  url: "{{baseUrl}}/chats/{{groupRoomId}}/leave"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |
+  Leaves the group: [`POST /chats/{id}/leave`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chatsidleave). Run **Create group chat** first. The group gets a `left_group` system message, and the other requests on it answer `404` afterwards, so this one runs last in the folder.
+
+  | Status | `code` | When |
+  | --- | --- | --- |
+  | 204 | | Left |
+  | 400 | `VALIDATION_FAILED` | A session or direct chat |
+  | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
+  | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |
+  | 404 | `NOT_FOUND` | Not a member of the room, or already left |

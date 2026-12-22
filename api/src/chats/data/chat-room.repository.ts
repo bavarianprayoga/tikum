@@ -22,10 +22,11 @@ export interface Membership {
 
 /**
  * Data Mapper for `ChatRoom` (`chat_rooms`) and `ChatMember`
- * (`chat_members`), and the rows creating a room or adding members writes:
- * the members and the `group_created` / `member_added` / `message_pinned`
- * system messages (chats.md § System messages). The room row is the last lock of the lock
- * order session → participations → chat room (conventions.md § Concurrency).
+ * (`chat_members`), and the rows creating a room, adding members or leaving
+ * writes: the members and the `group_created` / `member_added` /
+ * `left_group` / `message_pinned` system messages (chats.md § System
+ * messages). The room row is the last lock of the lock order session →
+ * participations → chat room (conventions.md § Concurrency).
  */
 @Injectable()
 export class ChatRoomRepository {
@@ -268,6 +269,28 @@ export class ChatRoomRepository {
       )
       .execute();
     return rows.map((r) => r.user_id);
+  }
+
+  /** Leaving a group: the membership is deleted and a `left_group` message sent by the member. Callers hold the room lock. */
+  async removeMember(
+    db: Executor,
+    roomId: string,
+    userId: string,
+  ): Promise<void> {
+    await db
+      .deleteFrom('chat_members')
+      .where('chat_room_id', '=', roomId)
+      .where('user_id', '=', userId)
+      .execute();
+    await db
+      .insertInto('messages')
+      .values({
+        chat_room_id: roomId,
+        sender_id: userId,
+        kind: 'system',
+        event: 'left_group',
+      })
+      .execute();
   }
 
   async update(db: Executor, room: ChatRoom): Promise<void> {

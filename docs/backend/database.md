@@ -163,7 +163,7 @@ System messages are the centred event lines in a chat ("Bima joined the session"
 | Column | Type | Constraints |
 | --- | --- | --- |
 | `kind` | text | not null default `'text'`, check in (`text`, `system`) |
-| `event` | text | check in (`group_created`, `member_added`, `joined_session`, `left_session`, `rescheduled`, `cancelled`, `message_pinned`); `check ((kind = 'system') = (event is not null))` |
+| `event` | text | check in (`group_created`, `member_added`, `left_group`, `joined_session`, `left_session`, `rescheduled`, `cancelled`, `message_pinned`); `check ((kind = 'system') = (event is not null))` |
 | `subject_id` | uuid | FK → `profiles`, null. The second person (who was added). `check ((event is not distinct from 'member_added') = (subject_id is not null))` |
 
 `check (kind = 'text' or content is null)`: a system message carries no text, the app renders the line from `event`, `sender_id` and `subject_id`. `sender_id` is the actor.
