@@ -144,7 +144,9 @@ Accepts a request. Only the addressee may do this (`404 NOT_FOUND` for anyone el
 
 Declines (addressee), cancels (requester) or unfriends (either). The row is deleted. Nobody is notified.
 
-Unfriending doesn't change existing sessions or chats. Future direct messages follow `message_permission`, and the user loses access to the other's `friend_only` sessions they haven't joined.
+Unfriending doesn't change existing sessions or chats. Future direct messages follow `message_permission`, and the user loses access to the other's `friend_only` sessions they haven't joined: `pending` and `declined` invitations to the `open` and `confirmed` `friend_only` sessions one of them hosts, for the other, become `expired`. Invitations to other sessions stay.
+
+The transaction takes the pair lock ([`POST /blocks`](#post-blocks)), then locks those sessions in id order, then the friendship. An invitation being sent or accepted locks its session first, so it either commits before the invitations expire or sees that the friendship is gone (`403 NOT_FRIENDS`).
 
 **Responses:** `204`. `404 NOT_FOUND` when the caller isn't the requester or the addressee.
 
@@ -176,7 +178,7 @@ A deleted account's blocks are deleted with it, both ways ([me.md § DELETE /me]
 
 `joined` participations and session chats are unaffected, and a `joined` participant keeps seeing the session, so they can still leave it ([§ Blocks apply everywhere](#blocks-apply-everywhere), [sessions.md § Visibility](sessions.md#visibility)). Blocking is silent: nobody is notified of the block or of anything it removes. When the caller had already blocked the user, nothing runs and the existing block is returned.
 
-The transaction starts with the pair lock, `pg_advisory_xact_lock` on the sorted pair of user ids ([database.md § chat_rooms](../database.md#chat_rooms)), which [`POST /friends`](#post-friends) also takes. A friend request and a block of the same pair therefore run one after the other, and no friendship is left next to a block.
+The transaction starts with the pair lock, `pg_advisory_xact_lock` on the sorted pair of user ids ([database.md § chat_rooms](../database.md#chat_rooms)), which [`POST /friends`](#post-friends) and [`DELETE /friends/{id}`](#delete-friendsid) also take. A friend request and a block of the same pair therefore run one after the other, and no friendship is left next to a block.
 
 **Responses:** `201 { "user": ProfileSummary, "created_at": … }`, or `200` with the existing block when already blocked. `400 VALIDATION_FAILED` for the caller's own id or a malformed one. `404 NOT_FOUND` when there's no such user or the account is deleted.
 

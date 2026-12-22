@@ -130,11 +130,25 @@ export class FriendsService {
     });
   }
 
-  /** `DELETE /friends/{id}`: decline, cancel or unfriend, by either party. Nobody is notified. */
+  /**
+   * `DELETE /friends/{id}`: decline, cancel or unfriend, by either party.
+   * Nobody is notified. The friendship is locked after the pair and its
+   * sessions, the order `DELETE /me` takes sessions and friendships in, so
+   * the two can't deadlock.
+   */
   remove(callerId: string, id: string): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
+      const unlocked = await this.friendships.find(trx, id);
+      if (!unlocked?.involves(callerId)) throw new FriendshipNotFound();
+      const { requesterId, addresseeId } = unlocked.toState();
+      await lockPair(trx, requesterId, addresseeId);
+      await this.friendships.expireFriendOnlyInvitations(
+        trx,
+        requesterId,
+        addresseeId,
+      );
       const friendship = await this.friendships.findForUpdate(trx, id);
-      if (!friendship?.involves(callerId)) throw new FriendshipNotFound();
+      if (!friendship) throw new FriendshipNotFound();
       await this.friendships.delete(trx, friendship);
     });
   }

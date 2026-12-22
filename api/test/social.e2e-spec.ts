@@ -246,6 +246,10 @@ describe('People and friends (e2e)', () => {
         .deleteFrom('participations')
         .where('session_id', 'in', sessions)
         .execute();
+      await db
+        .deleteFrom('invitations')
+        .where('session_id', 'in', sessions)
+        .execute();
       await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
     }
     await db
@@ -1124,6 +1128,41 @@ describe('People and friends (e2e)', () => {
         .delete('/v1/friends/nope')
         .expect(400)
         .expect(code('VALIDATION_FAILED'));
+    });
+
+    it('does not let a former friend into a friend_only session through an earlier invitation', async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      const id = await befriend(host, guest);
+      const invite = async (overrides: object) => {
+        const session = await create(host, 72, overrides);
+        const { body } = await as(host)
+          .post(`/v1/sessions/${session.id}/invitations`, {
+            user_ids: [guest.id],
+          })
+          .expect(201);
+        return { session, invitation: body.items[0].id as string };
+      };
+      const pending = await invite({ privacy: 'friend_only' });
+      const declined = await invite({ privacy: 'friend_only' });
+      const open = await invite({ privacy: 'open' });
+      const respond = (invitation: string, status: string) =>
+        as(guest).patch(`/v1/invitations/${invitation}`, { status });
+      await respond(declined.invitation, 'declined').expect(200);
+
+      await as(host).delete(`/v1/friends/${id}`).expect(204);
+
+      for (const { session, invitation } of [pending, declined]) {
+        await respond(invitation, 'accepted')
+          .expect(409)
+          .expect(code('INVALID_TRANSITION'));
+        await as(guest)
+          .post(`/v1/sessions/${session.id}/join`)
+          .expect(403)
+          .expect(code('NOT_FRIEND_OF_HOST'));
+      }
+      // Invitations to other sessions stay.
+      await respond(open.invitation, 'accepted').expect(200);
     });
   });
 
