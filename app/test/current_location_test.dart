@@ -226,14 +226,16 @@ void main() {
     }
   });
 
-  testWidgets('Home shows before the location is read and reloads with it', (
+  testWidgets('Home shows before a location fix and reloads with it', (
     tester,
   ) async {
     final position = Completer<GeoPoint?>();
     final transport = await _pumpApp(
       tester,
       currentLocationProvider.overrideWith(
-        () => CurrentLocation(({ask = true}) => position.future),
+        () => CurrentLocation(({ask = true}) async => null, () {
+          return position.future;
+        }),
       ),
     );
 
@@ -290,6 +292,23 @@ void main() {
       }
     });
   }
+
+  // Every launch loaded Home twice, without the location and then with it.
+  testWidgets('with a last known position Home loads once, with it', (
+    tester,
+  ) async {
+    final transport = await _pumpApp(
+      tester,
+      currentLocationProvider.overrideWith(
+        () => CurrentLocation(
+          ({ask = true}) =>
+              Future.delayed(const Duration(milliseconds: 100), () => _here),
+        ),
+      ),
+    );
+    expect(transport.queriesOf('/home'), [containsPair('lat', '-6.234000')]);
+    expect(find.text('Happening now'), findsOneWidget);
+  });
 
   testWidgets('without a location Home loads once', (tester) async {
     final transport = await _pumpApp(tester, fixedLocation());
@@ -378,7 +397,9 @@ void main() {
     await _pumpApp(
       tester,
       currentLocationProvider.overrideWith(
-        () => CurrentLocation(({ask = true}) => position.future),
+        () => CurrentLocation(({ask = true}) async => null, () {
+          return position.future;
+        }),
       ),
     );
     final router = _router(tester);

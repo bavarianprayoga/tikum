@@ -269,12 +269,12 @@ Map<String, String> _locationQuery(Ref ref) =>
       null => const {},
     };
 
-/// GET /home, kept on the device.
-final homeFeedProvider = _kept<HomeFeed>(
-  'home',
-  (ref) => ref.watch(apiProvider).get('/home', query: _locationQuery(ref)),
-  (json, _) => HomeFeed.fromJson(asJson(json)),
-);
+/// GET /home, kept on the device. Waits for the last known position, a quick
+/// lookup, so opening the app doesn't load it without and then with it.
+final homeFeedProvider = _kept<HomeFeed>('home', (ref) async {
+  await ref.read(currentLocationProvider.notifier).lastKnown;
+  return ref.watch(apiProvider).get('/home', query: _locationQuery(ref));
+}, (json, _) => HomeFeed.fromJson(asJson(json)));
 
 const Object _unset = Object();
 
