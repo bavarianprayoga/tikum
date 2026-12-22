@@ -35,6 +35,8 @@ export interface MatchedLocation {
 /** Reference data and the place search: docs/backend/api/reference-data.md. */
 @Injectable()
 export class ReferenceService {
+  private categoryList: Promise<CategoryRow[]> | undefined;
+
   constructor(
     private readonly db: Kysely<Database>,
     private readonly categories: CategoryRepository,
@@ -43,8 +45,17 @@ export class ReferenceService {
     private readonly geocoder: ReverseGeocoder,
   ) {}
 
+  /**
+   * Categories change only by migration, and a deploy applies its migrations
+   * before it starts the API, so one read serves the process. A failed read
+   * isn't kept.
+   */
   listCategories(): Promise<CategoryRow[]> {
-    return this.categories.list(this.db);
+    this.categoryList ??= this.categories.list(this.db).catch((error) => {
+      this.categoryList = undefined;
+      throw error;
+    });
+    return this.categoryList;
   }
 
   listDistricts(prefix?: string): Promise<DistrictRow[]> {

@@ -4,6 +4,7 @@ import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
 import {
   blockedEitherWay,
+  friendIdsOf,
   isFriend,
   sessionSummary,
 } from '../../sessions/data/session.query.js';
@@ -44,7 +45,7 @@ export function mutualFriendsCount(userRef: string, viewerId: string) {
       where f.status = 'accepted'
         and (f.requester_id = ${user} or f.addressee_id = ${user})
     ) m
-    where ${isFriend('m.friend_id', viewerId)}
+    where m.friend_id in (${friendIdsOf(viewerId)})
   ) end`;
 }
 
@@ -220,7 +221,7 @@ export class UserQuery {
   ) {
     const rank = sql<
       0 | 1 | 2
-    >`case when u.id = ${viewerId}::uuid then 0 when ${isFriend('u.id', viewerId)} then 1 else 2 end`;
+    >`case when u.id = ${viewerId}::uuid then 0 when u.id in (${friendIdsOf(viewerId)}) then 1 else 2 end`;
     let query = db
       .selectFrom('friendships as f')
       .innerJoin('profiles as u', (join) =>

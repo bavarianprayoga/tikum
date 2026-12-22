@@ -13,8 +13,8 @@ export interface Home {
 }
 
 /**
- * `GET /home` (sessions.md § GET /home): five reads, six when the caller has
- * interests, three chains of them in parallel.
+ * `GET /home` (sessions.md § GET /home): six reads, three chains of them in
+ * parallel.
  */
 @Injectable()
 export class HomeService {
@@ -52,19 +52,23 @@ export class HomeService {
 
   /**
    * `recommended` then `popular_nearby` without its items when the caller
-   * has interests, else `popular_nearby` alone.
+   * has interests, else `popular_nearby` alone. `recommended` is read
+   * alongside the interests check: without interests it's empty and dropped.
    */
   private async firstSections(
     viewer: Viewer,
   ): Promise<{ key: HomeSectionKey; items: SessionView[] }[]> {
-    if (!(await this.query.hasInterests(this.db, viewer.userId)))
+    const [hasInterests, recommended] = await Promise.all([
+      this.query.hasInterests(this.db, viewer.userId),
+      this.query.recommended(this.db, viewer),
+    ]);
+    if (!hasInterests)
       return [
         {
           key: 'popular_nearby',
           items: await this.query.popularNearby(this.db, viewer),
         },
       ];
-    const recommended = await this.query.recommended(this.db, viewer);
     return [
       { key: 'recommended', items: recommended },
       {

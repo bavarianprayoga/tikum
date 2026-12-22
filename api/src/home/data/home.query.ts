@@ -4,7 +4,7 @@ import type { Executor } from '../../database/executor.js';
 import {
   SessionQuery,
   discoverable,
-  isFriend,
+  friendIdsOf,
   viewerOrigin,
   type SessionExpressions,
   type Viewer,
@@ -136,13 +136,16 @@ export class HomeQuery {
         .where((eb) =>
           eb.and([
             feedCandidate(eb, viewer.userId),
-            eb.exists(
+            eb(
+              's.id',
+              'in',
               eb
                 .selectFrom('participations as fp')
-                .select(sql`1`.as('one'))
-                .whereRef('fp.session_id', '=', 's.id')
+                .select('fp.session_id')
                 .where('fp.status', '=', 'joined')
-                .where(isFriend('fp.user_id', viewer.userId)),
+                .where(
+                  sql<boolean>`fp.user_id in (${friendIdsOf(viewer.userId)})`,
+                ),
             ),
           ]),
         )
