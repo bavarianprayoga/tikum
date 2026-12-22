@@ -2,13 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
+import { escapeLike } from '../../database/like.js';
 import {
   blockedEitherWay,
   hiddenByBlock,
   isFriend,
   sessionSummary,
 } from '../../sessions/data/session.query.js';
-import { escapeLike } from '../../users/data/user.query.js';
 
 export type FriendsList = 'accepted' | 'incoming' | 'outgoing';
 

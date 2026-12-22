@@ -56,7 +56,7 @@ http  ──▶  application service  ──▶  domain
            repositories / adapters ────┘   (implement ports, return domain objects)
 ```
 
-- `domain/` imports nothing from NestJS, Kysely, pg-boss or any SDK. It's plain TypeScript and is unit-tested without a database.
+- `domain/` imports nothing from NestJS, Kysely, pg-boss or any SDK. It's plain TypeScript and is unit-tested without a database. `pnpm --filter api lint` rejects a package import, or one from `data/`, `http/`, `infra/` or `database/`, in `domain/`.
 - Services depend on repository classes and on ports (`JobScheduler`, `PushSender`, `ObjectStorage`, `AuthAdmin`, `PlacesProvider`, `ReverseGeocoder`) injected by Nest. Adapters implement the ports.
 - Controllers only parse input, call one service method, and present the result.
 

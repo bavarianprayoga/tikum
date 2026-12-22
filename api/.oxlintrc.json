@@ -1,9 +1,37 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["unicorn", "typescript", "oxc", "import"],
   "rules": {
+    "import/no-cycle": "error",
     "typescript/no-explicit-any": "off",
-    "typescript/no-floating-promises": "error"
+    "typescript/no-floating-promises": "error",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      { "considerDefaultExhaustiveForUnions": true }
+    ]
   },
+  "overrides": [
+    {
+      "files": ["src/*/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(@|[a-z][a-z0-9-]*(/|$))",
+                "message": "domain/ is plain TypeScript: no packages (docs/backend/architecture.md § Layers)."
+              },
+              {
+                "regex": "/(data|http|infra|database)/",
+                "message": "domain/ doesn't import the layers around it (docs/backend/architecture.md § Layers)."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
   "env": {
     "node": true
   }
