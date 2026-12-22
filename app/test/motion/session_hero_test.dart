@@ -221,6 +221,48 @@ void main() {
       expect(opacity(1), 0);
     });
 
+    // It flew as one tiny line and snapped to two as it landed.
+    testWidgets('a two-line title flies in two lines', (tester) async {
+      _phone(tester);
+      final backend = fileBackedBackend();
+      final transport = _Transport(backend)..hold = Completer<void>();
+      const name = 'Friday night badminton for beginners at the big hall';
+      final json = await tester.runAsync(
+        () => backend.handle('GET', '/sessions/$_id'),
+      );
+      final session = Session.fromJson({...asJson(json), 'name': name});
+      final tag = sessionHeroTag('search', _id);
+      await tester.pumpWidget(
+        _app(
+          TikumApi(backend: backend, live: transport),
+          router: _router(session, [tag]),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(BrowseSessionCard));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 150));
+      final flying = [
+        for (final e
+            in find
+                .descendant(
+                  of: find.byType(FittedBox),
+                  matching: find.text(name),
+                )
+                .evaluate())
+          e.size!,
+      ];
+      await tester.pump(const Duration(seconds: 1));
+      final landed = tester.getSize(
+        find.descendant(of: _detail, matching: find.text(name)),
+      );
+      expect(landed.height, greaterThan(40), reason: 'two lines');
+      expect(flying, contains(landed));
+      transport.hold!.complete();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('same session in two Home sections does not crash on open', (
       tester,
     ) async {

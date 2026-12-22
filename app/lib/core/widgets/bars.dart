@@ -210,7 +210,10 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                   const SizedBox(width: 16),
                   _pastPill(context),
                   if (onNotifications != null) const SizedBox(width: 4),
-                ],
+                ] else
+                  // Keeps the pill's icon loaded: the pill would show without
+                  // it for its first frames.
+                  const Offstage(child: TikumIcon(TikumIcons.history)),
                 if (onNotifications != null)
                   Semantics(
                     button: true,
@@ -218,6 +221,9 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                     // The count, for a screen reader: "Notifications, 3
                     // unread".
                     value: unreadCount > 0 ? '$unreadCount unread' : null,
+                    // excludeSemantics drops the InkWell's own action, here
+                    // and in every control of these bars.
+                    onTap: onNotifications,
                     excludeSemantics: true,
                     child: InkWell(
                       onTap: onNotifications,
@@ -254,6 +260,7 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                   Semantics(
                     button: true,
                     label: 'Profile',
+                    onTap: onProfile,
                     excludeSemantics: true,
                     child: InkWell(
                       onTap: onProfile,
@@ -307,6 +314,7 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                   Semantics(
                     button: true,
                     label: 'Back',
+                    onTap: onBack,
                     excludeSemantics: true,
                     child: InkWell(
                       onTap: onBack,
@@ -334,21 +342,26 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
     return AnimatedSwitcher(
       duration: TikumMotion.of(context, TikumMotion.short),
       reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
-      switchInCurve: TikumMotion.enter,
-      switchOutCurve: TikumMotion.exit,
+      switchInCurve: TikumMotion.fade,
+      switchOutCurve: TikumMotion.fadeAway,
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.centerLeft,
         children: [...previous, ?current],
       ),
       transitionBuilder: (child, animation) {
         // The new title comes in from the right, the old one leaves left.
-        final direction = child.key == key ? 1.0 : -1.0;
+        final entering = child.key == key;
+        final direction = entering ? 1.0 : -1.0;
+        final move = entering ? TikumMotion.enter : TikumMotion.exit.flipped;
         return FadeTransition(
           opacity: animation,
           child: AnimatedBuilder(
             animation: animation,
             builder: (context, child) => Transform.translate(
-              offset: Offset(direction * 8 * (1 - animation.value), 0),
+              offset: Offset(
+                direction * 8 * (1 - move.transform(animation.value)),
+                0,
+              ),
               child: child,
             ),
             child: child,
@@ -379,7 +392,6 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
       button: true,
       toggled: pastSelected,
       label: 'Past',
-      // excludeSemantics drops the InkWell's action, so expose it here.
       onTap: onPast,
       excludeSemantics: true,
       child: Material(
@@ -453,14 +465,17 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
     this.onAction,
     this.actionLabel,
     this.actionMenu,
-  });
+  }) : assert(actionIcon == null || actionLabel != null);
 
   /// The rows of a ⋯ button whose menu grows out of it
   /// ([TikumMenuButton]), in place of [actionIcon].
   final List<TikumMenuAction> Function()? actionMenu;
 
   final String title;
-  final String? subtitle, actionLabel;
+  final String? subtitle;
+
+  /// The action's text, or what a screen reader calls [actionIcon].
+  final String? actionLabel;
   final TikumHeaderLeading leading;
   final VoidCallback? onLeading, onAction;
   final TikumIcons? actionIcon;
@@ -474,15 +489,16 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final isBack = leading == TikumHeaderLeading.back;
+    final leave = onLeading ?? () => Navigator.of(context).maybePop();
 
     Widget? action;
     if (actionMenu != null) {
       action = TikumMenuButton(
         icon: TikumIcons.more,
-        label: TikumIcons.more.asset,
+        label: 'More options',
         actions: actionMenu,
       );
-    } else if (actionLabel != null) {
+    } else if (actionLabel != null && actionIcon == null) {
       action = Semantics(
         button: true,
         child: InkWell(
@@ -503,7 +519,8 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
     } else if (actionIcon != null) {
       action = Semantics(
         button: true,
-        label: actionIcon!.asset,
+        label: actionLabel,
+        onTap: onAction,
         excludeSemantics: true,
         child: InkWell(
           onTap: onAction,
@@ -532,9 +549,10 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
                 Semantics(
                   button: true,
                   label: isBack ? 'Back' : 'Close',
+                  onTap: leave,
                   excludeSemantics: true,
                   child: InkWell(
-                    onTap: onLeading ?? () => Navigator.of(context).maybePop(),
+                    onTap: leave,
                     customBorder: const CircleBorder(),
                     child: SizedBox(
                       width: 48,
@@ -781,6 +799,7 @@ class TikumTabBar extends StatelessWidget {
       value: dot
           ? 'unread notifications'
           : (index == 3 && count > 0 ? '$count unread' : null),
+      onTap: () => onTap(index),
       excludeSemantics: true,
       child: InkWell(
         onTap: () => onTap(index),

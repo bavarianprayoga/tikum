@@ -13,6 +13,7 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/icon.dart';
+import 'package:tikum/core/widgets/image.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/inbox_screen.dart';
 import 'package:tikum/features/chats/message_requests_screen.dart';
@@ -103,7 +104,7 @@ void main() {
           find.descendant(of: of, matching: find.byType(Image)),
         )
         .map((i) => i.image)
-        .whereType<NetworkImage>()
+        .whereType<TikumNetworkImage>()
         .map((i) => i.url);
 
     await _pump(tester, '/inbox', api: api);
@@ -251,25 +252,28 @@ void main() {
     await _pump(tester, '/inbox');
     await tester.tap(find.text('Friends'));
     await tester.pumpAndSettle();
+    Future<void> search(String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      // People is searched once typing pauses.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+    }
 
-    await tester.enterText(find.byType(TextField), 'raka');
-    await tester.pumpAndSettle();
+    await search('raka');
     expect(find.byKey(const ValueKey('friend-u-raka')), findsOneWidget);
     expect(find.byKey(const ValueKey('person-u-raka')), findsNothing);
     expect(find.text('No one else matches "raka"'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'nadia');
-    await tester.pumpAndSettle();
+    await search('nadia');
     expect(find.byKey(const ValueKey('friend-request-f-5')), findsOneWidget);
     expect(find.byKey(const ValueKey('person-u-nadia')), findsNothing);
 
-    await tester.enterText(find.byType(TextField), 'lina');
-    await tester.pumpAndSettle();
+    await search('lina');
     expect(find.byKey(const ValueKey('sent-request-f-11')), findsOneWidget);
     expect(find.byKey(const ValueKey('person-u-lina')), findsNothing);
 
-    await tester.enterText(find.byType(TextField), 'zzz');
-    await tester.pumpAndSettle();
+    await search('zzz');
     expect(find.text('No one matches "zzz"'), findsOneWidget);
   });
 

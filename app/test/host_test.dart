@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,6 +48,9 @@ class _Transport implements ApiTransport {
   final (String, String, TikumApiException)? refuse;
   final calls = <(String, String)>[];
 
+  /// Every POST waits for it.
+  Completer<void>? hold;
+
   @override
   Future<Object?> request(
     String method,
@@ -55,6 +59,7 @@ class _Transport implements ApiTransport {
     Object? body,
   }) async {
     calls.add((method, path));
+    if (method == 'POST') await hold?.future;
     final r = refuse;
     if (r != null && r.$1 == method && r.$2 == path) throw r.$3;
     return _backend.handle(method, path, query: query, body: body);
@@ -304,6 +309,104 @@ void main() {
     );
     // The page's toast would be painted under the sheet.
     expect(find.byType(SnackBar), findsNothing);
+  });
+
+  // They closed while saving, and the action went through without a message.
+  group('s17: stays open while it saves:', () {
+    for (final (name, open, submit, keep, done) in [
+      (
+        'Cancel session',
+        'Cancel session',
+        find.descendant(
+          of: find.byType(TikumDialog),
+          matching: find.text('Cancel session'),
+        ),
+        'Keep session',
+        'Session cancelled',
+      ),
+      (
+        'Reschedule',
+        'Reschedule',
+        find.text('Reschedule & invite 1'),
+        'Reschedule Car Meetup',
+        'New session created. We invited everyone who joined.',
+      ),
+    ]) {
+      testWidgets(name, (tester) async {
+        final backend = _testBackend();
+        final transport = _Transport(backend);
+        await _pump(
+          tester,
+          const SessionDetailScreen(sessionId: 's17'),
+          api: TikumApi(backend: backend, live: transport),
+        );
+        await tester.tap(find.text(open));
+        await tester.pumpAndSettle();
+        final reason = find.descendant(
+          of: find.byType(TikumDialog),
+          matching: find.byType(TextField),
+        );
+        if (reason.evaluate().isNotEmpty) {
+          await tester.enterText(reason, 'Rain');
+        }
+        final hold = transport.hold = Completer<void>();
+        await tester.tap(submit);
+        await tester.pump();
+
+        await tester.tapAt(const Offset(5, 5)); // the scrim
+        await tester.pump(const Duration(seconds: 1));
+        await tester.binding.handlePopRoute(); // Android's Back
+        await tester.pump(const Duration(seconds: 1));
+        // "Keep session", or the sheet pulled down by its title.
+        await tester.tap(find.text(keep));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.fling(find.text(keep), const Offset(0, 300), 2000);
+        await tester.pump(const Duration(seconds: 1));
+        expect(submit, findsOneWidget);
+
+        hold.complete();
+        await tester.pumpAndSettle();
+        expect(submit, findsNothing);
+        expect(find.text(done), findsOneWidget);
+      });
+    }
+  });
+
+  // It started above the keyboard, in the middle of the page, and came down
+  // with it.
+  testWidgets('s17: the toast after Cancel session waits for the keyboard', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const SessionDetailScreen(sessionId: 's17'),
+      api: TikumApi(backend: _testBackend()),
+    );
+    await tester.tap(find.text('Cancel session'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(TikumDialog);
+    await tester.enterText(
+      find.descendant(of: dialog, matching: find.byType(TextField)),
+      'Rain',
+    );
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    final submit = find.descendant(
+      of: dialog,
+      matching: find.text('Cancel session'),
+    );
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(dialog, findsNothing);
+    expect(find.text('Session cancelled'), findsNothing);
+
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.text('Session cancelled'), findsOneWidget);
   });
 
   group('s19 moved to a new session', () {

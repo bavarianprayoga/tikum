@@ -11,7 +11,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/api/media_uploader.dart';
 import '../../core/format.dart';
-import '../../core/models/models.dart' show ChatMessage;
+import '../../core/models/models.dart' show ChatMessage, MessageAttachment;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -22,6 +22,7 @@ import '../../core/widgets/icon_switcher.dart';
 import '../../core/widgets/image.dart';
 import '../../core/widgets/menu.dart';
 import '../users/report_sheet.dart';
+import 'chat_navigation.dart' show retryFailed;
 
 const _black = Color(0xFF000000);
 
@@ -39,15 +40,50 @@ CustomTransitionPage<void> mediaViewerPage(
   transitionDuration: TikumMotion.fadeOf(context, TikumMotion.long),
   reverseTransitionDuration: TikumMotion.fadeOf(context, TikumMotion.medium),
   transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-      FadeTransition(
-        opacity: CurvedAnimation(
-          parent: animation,
-          curve: TikumMotion.standard,
-        ),
-        child: child,
-      ),
+      _ViewerFade(animation: animation, child: child),
   child: child,
 );
+
+/// The viewer's black fading in evenly, and gone halfway through the way
+/// out, so the photo is seen flying home.
+class _ViewerFade extends StatefulWidget {
+  const _ViewerFade({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  State<_ViewerFade> createState() => _ViewerFadeState();
+}
+
+class _ViewerFadeState extends State<_ViewerFade> {
+  late CurvedAnimation _opacity = _curve(widget.animation);
+
+  static CurvedAnimation _curve(Animation<double> parent) => CurvedAnimation(
+    parent: parent,
+    curve: TikumMotion.fade,
+    reverseCurve: TikumMotion.fadeAway,
+  );
+
+  @override
+  void didUpdateWidget(_ViewerFade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      _opacity.dispose();
+      _opacity = _curve(widget.animation);
+    }
+  }
+
+  @override
+  void dispose() {
+    _opacity.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _opacity, child: widget.child);
+}
 
 /// Full-screen photo / video of a message (Figma 12s other's, 12t own):
 /// black background, media header with download and more, the image fit
@@ -146,6 +182,21 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
         scale: 1 - math.min(_pull.dy.abs(), 260) / 900,
         child: child,
       ),
+    ),
+  );
+
+  /// The photo as the chat has it, smaller: until the full one is in, and
+  /// when that can't be loaded.
+  Widget _chatCopy(MessageAttachment a) => tikumImage(
+    a.imagePath,
+    fit: BoxFit.contain,
+    // As large as the full one will be.
+    width: a.width?.toDouble(),
+    height: a.height?.toDouble(),
+    decodeSize: TikumMediaThumb.decodeSize,
+    errorBuilder: (context, error, stackTrace) => ColoredBox(
+      color: context.colors.surfaceMuted,
+      child: const SizedBox(width: 240, height: 180),
     ),
   );
 
@@ -259,6 +310,8 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
             child: _pullable(
               PageView.builder(
                 controller: _pages,
+                // Zoomed in, sideways moves around in the photo.
+                physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
                 // The next photo starts unzoomed.
                 onPageChanged: (_) => _zoom.value = Matrix4.identity(),
                 itemCount: m.attachments.length,
@@ -285,14 +338,8 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
                           child: tikumImage(
                             a.imagePath,
                             fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) =>
-                                ColoredBox(
-                                  color: context.colors.surfaceMuted,
-                                  child: const SizedBox(
-                                    width: 240,
-                                    height: 180,
-                                  ),
-                                ),
+                            placeholder: (_) => _chatCopy(a),
+                            errorBuilder: (_, _, _) => _chatCopy(a),
                           ),
                         ),
                       ),
@@ -318,7 +365,16 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
             ),
         ],
       );
-    } else if (message != null || !loaded.isLoading) {
+    } else if (message == null && loaded.hasError && !loaded.retrying) {
+      body = TikumLoadError(
+        title: "This photo or video isn't available",
+        onRetry: () => retryFailed(ref, [
+          meProvider,
+          chatMessageProvider((chatId: widget.chatId, id: widget.messageId)),
+        ]),
+        retrying: loaded.isLoading,
+      );
+    } else if (message != null || loaded.hasValue) {
       body = const Center(
         child: TikumEmptyState(
           icon: TikumIcons.image,
@@ -455,6 +511,8 @@ class _VideoPageState extends State<_VideoPage> {
           child: tikumImage(
             widget.poster,
             fit: BoxFit.contain,
+            // The chat's copy, which is there already.
+            decodeSize: TikumMediaThumb.decodeSize,
             errorBuilder: (context, error, stackTrace) =>
                 const SizedBox.shrink(),
           ),

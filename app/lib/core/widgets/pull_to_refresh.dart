@@ -1,17 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api/tikum_api.dart' show TikumApiException, genericErrorMessage;
 import '../haptics.dart';
 import '../motion.dart';
 import '../theme.dart';
+import 'feedback.dart' show showTikumToast;
 
-/// The indicator stays on the canvas while the scrollable uncovers it.
+/// The indicator stays on the canvas while the scrollable uncovers it. A
+/// toast says when [onRefresh] fails.
 class TikumPullToRefresh extends StatefulWidget {
   const TikumPullToRefresh({
     super.key,
     required this.onRefresh,
     required this.child,
+    this.hasContent = true,
   });
   final Future<void> Function() onRefresh;
+
+  /// False while [child] shows its own error state (or nothing yet): that
+  /// says a failed refresh, so there is no toast.
+  final bool hasContent;
   final Widget child;
   @override
   State<TikumPullToRefresh> createState() => _PullState();
@@ -88,8 +96,16 @@ class _PullState extends State<TikumPullToRefresh>
     if (!refresh) return;
     try {
       await widget.onRefresh();
-    } catch (_) {
-      // The list's provider owns its error state.
+    } catch (e) {
+      // Once the list has shown what came of it: it keeps the old content,
+      // which would pass for new, or shows its error state.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.hasContent) return;
+        showTikumToast(
+          context,
+          e is TikumApiException ? e.message : genericErrorMessage,
+        );
+      });
     } finally {
       if (mounted) {
         setState(() => _running = false);

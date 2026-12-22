@@ -235,6 +235,7 @@ class TikumGoogleButton extends StatelessWidget {
       enabled: enabled,
       label: label,
       value: busy ? 'Loading' : null,
+      onTap: onPressed,
       excludeSemantics: true,
       child: Opacity(
         opacity: enabled || busy ? 1 : 0.4,

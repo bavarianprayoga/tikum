@@ -141,6 +141,9 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
   bool _reduced = false;
   bool _closing = false;
 
+  /// Where the opening had come when it closed.
+  double _closedAt = 1;
+
   int get _medium => TikumMotion.medium.inMilliseconds;
   int get _short => TikumMotion.short.inMilliseconds;
 
@@ -178,14 +181,28 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
     final v = _motion.value;
     if (_closing) return TikumMotion.exit.flipped.transform(v);
     if (_reduced) return v;
-    final t = ((v * _motion.duration!.inMilliseconds - startMs) / lengthMs)
-        .clamp(0.0, 1.0);
-    return TikumMotion.enter.transform(t);
+    return TikumMotion.enter.transform(_fade(startMs, lengthMs));
+  }
+
+  /// A part's opacity (0 → 1): even over the same time as its [_part], so
+  /// the fade is seen; closing, evenly back from where it was.
+  double _fade(int startMs, int lengthMs) {
+    if (_reduced) return _motion.value;
+    double at(double v) =>
+        ((v * _motion.duration!.inMilliseconds - startMs) / lengthMs).clamp(
+          0.0,
+          1.0,
+        );
+    if (!_closing) return at(_motion.value);
+    return _closedAt == 0 ? 0 : at(_closedAt) * _motion.value / _closedAt;
   }
 
   Future<void> _close([TikumFocusAction? chosen]) async {
     if (_closing) return;
-    setState(() => _closing = true);
+    setState(() {
+      _closing = true;
+      _closedAt = _motion.value;
+    });
     await _motion.reverse().orCancel.catchError((Object _) {});
     if (mounted) Navigator.of(context).pop(chosen);
   }
@@ -308,12 +325,12 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
           child: AnimatedBuilder(
             animation: _motion,
             builder: (context, _) {
-              final scrimIn = _part(0, _medium);
+              final scrimIn = _fade(0, _medium);
               final lift = _part(0, _medium);
               final barIn = _part(0, _medium);
-              final barFade = _part(0, _short);
+              final barFade = _fade(0, _short);
               final menuIn = _part(_menuDelay, _medium);
-              final menuFade = _part(_menuDelay, _short);
+              final menuFade = _fade(_menuDelay, _short);
               final dy = (y - r.top) * (_reduced ? 1 : lift);
               return Stack(
                 children: [

@@ -84,17 +84,24 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
     final Widget? list;
     if (friends == null) {
       list = async.hasError
-          ? const TikumEmptyState(
-              icon: TikumIcons.alert,
+          ? TikumLoadError(
               title: "Couldn't load your friends",
+              centered: false,
+              retrying: async.isLoading,
+              // The list is made of these two.
+              onRetry: () => ref
+                ..invalidate(friendsListProvider)
+                ..invalidate(participantsProvider(widget.sessionId)),
             )
           : null;
     } else if (shown.isEmpty) {
       list = TikumEmptyState(
         icon: TikumIcons.users,
-        title: q.isEmpty
-            ? 'All your friends are already in this session'
-            : 'No friends match "${_query.trim()}"',
+        title: q.isNotEmpty
+            ? 'No friends match "${_query.trim()}"'
+            : ref.watch(friendsListProvider).value?.isEmpty ?? false
+            ? 'No friends yet'
+            : 'All your friends are already in this session',
       );
     } else {
       list = Column(

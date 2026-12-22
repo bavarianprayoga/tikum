@@ -1,17 +1,27 @@
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart' show MethodCall, StandardMethodCodec;
+import 'package:flutter/services.dart'
+    show MethodCall, StandardMethodCodec, SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
+import 'package:tikum/core/widgets/feedback.dart';
+import 'package:tikum/core/widgets/image.dart';
+import 'package:tikum/core/widgets/host_widgets.dart';
+import 'package:tikum/features/chats/media_viewer_screen.dart';
 import 'package:tikum/features/discover/browse_session_card.dart';
+import 'package:tikum/features/home/home_screen.dart';
 import 'package:tikum/features/notifications/notifications_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
+import 'package:tikum/features/users/profile_screen.dart';
+import 'package:tikum/features/users/settings_screen.dart';
 
 import 'test_app.dart';
 
@@ -73,6 +83,17 @@ Future<void> _releaseBack(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+GoRouter _router(WidgetTester tester) =>
+    GoRouter.of(tester.element(find.byType(Scaffold).first));
+
+/// The app's own widgets hear of [state] only through the platform.
+Future<void> _sendLifecycle(WidgetTester tester, AppLifecycleState state) =>
+    tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      SystemChannels.lifecycle.name,
+      SystemChannels.lifecycle.codec.encodeMessage('$state'),
+      (_) {},
+    );
+
 void main() {
   testWidgets('Home keeps its scroll offset across details and bottom tabs', (
     tester,
@@ -104,6 +125,88 @@ void main() {
     expect(offset(), closeTo(before, 0.01));
   });
 
+  // A phone on its side: the cutout and a 3-button navigation bar covered
+  // the ends of the bars, cards and buttons.
+  testWidgets('in landscape pages keep clear of the cutout and the side bar', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(917, 412);
+    tester.view.padding = const FakeViewPadding(left: 40, right: 48);
+    tester.view.viewPadding = tester.view.padding;
+    await tester.pumpAndSettle();
+    for (final part in [
+      find.byType(TikumTopBar),
+      find.byKey(const PageStorageKey('home-feed')),
+      find.byType(TikumTabBar),
+    ]) {
+      expect(tester.getRect(part).left, 40);
+      expect(tester.getRect(part).right, 917 - 48);
+    }
+  });
+
+  // Each kind of page brings its own insets.
+  testWidgets('in landscape pushed pages keep clear, scrims reach the edges', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(917, 412);
+    tester.view.padding = const FakeViewPadding(left: 40, right: 48);
+    tester.view.viewPadding = tester.view.padding;
+    final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+    for (final (page, part) in [
+      ('/notifications', find.byType(TikumPageHeader)),
+      ('/session/s19/edit', find.byType(TikumPageHeader)),
+      ('/create/location/search', find.byType(TikumMapSearchBar)),
+    ]) {
+      unawaited(router.push(page));
+      await tester.pumpAndSettle();
+      final scaffold = find
+          .ancestor(of: part, matching: find.byType(Scaffold))
+          .first;
+      expect(tester.getRect(scaffold).left, 40, reason: page);
+      expect(tester.getRect(scaffold).right, 917 - 48, reason: page);
+      router.pop();
+      await tester.pumpAndSettle();
+    }
+
+    // The push banner is over the pages, so it has its own.
+    showTikumBanner(
+      tester.state<NavigatorState>(find.byType(Navigator).first).overlay!,
+      title: 'A banner',
+    );
+    await tester.pump(const Duration(seconds: 1));
+    final banner = tester.getRect(find.byKey(const ValueKey('tikum-banner')));
+    expect(banner.left, greaterThan(40));
+    expect(banner.right, lessThan(917 - 48));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // Light strips stood beside the black photo viewer.
+    unawaited(router.push('/chat/c-s1/media/m-1/0'));
+    await tester.pumpAndSettle();
+    final viewer = tester.getRect(find.byType(MediaViewerScreen));
+    expect((viewer.left, viewer.right), (0, 917));
+    router.pop();
+    await tester.pumpAndSettle();
+
+    // The strips beside a sheet stayed bright, and a tap there did nothing.
+    unawaited(
+      showTikumSheet<void>(
+        tester.element(find.byType(TikumTabBar)),
+        builder: (_) => const TikumSheet(title: 'A sheet', children: []),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(TikumSheet)).left, 40);
+    expect(tester.getRect(find.byType(TikumSheet)).right, 917 - 48);
+    await tester.tapAt(const Offset(10, 400));
+    await tester.pumpAndSettle();
+    expect(find.text('A sheet'), findsNothing);
+  });
+
   testWidgets("the Home profile icon shows Me's photo", (tester) async {
     const photo = 'https://example.com/u-alvin.jpg';
     final api = TikumApi(
@@ -126,7 +229,7 @@ void main() {
         matching: find.byType(Image),
       ),
     );
-    expect((image.image as NetworkImage).url, photo);
+    expect((image.image as TikumNetworkImage).url, photo);
   });
 
   // objects.md § Me: the Home dot is an unread notification; the Social
@@ -178,6 +281,43 @@ void main() {
       '${me.unreadChatCount + me.messageRequestCount} unread',
     );
     expect(valueOf('Discover'), isEmpty);
+    semantics.dispose();
+  });
+
+  // excludeSemantics drops the InkWell's own action: Switch Access and Voice
+  // Access found nothing to activate on these.
+  testWidgets('assistive tools can activate the tabs, bell, avatar and Back', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpTikumApp(tester);
+    Future<void> activate(String label) async {
+      tester.semantics.tap(find.semantics.byLabel(label));
+      await tester.pumpAndSettle();
+    }
+
+    await activate('Notifications');
+    expect(find.byType(NotificationsScreen), findsOneWidget);
+    await activate('Back');
+    expect(find.byType(NotificationsScreen), findsNothing);
+    await activate('Profile');
+    expect(find.byType(ProfileScreen), findsOneWidget);
+    await activate('Settings');
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    await activate('Back');
+    await activate('Back');
+    for (final (index, label) in [
+      (1, 'Discover'),
+      (3, 'Social'),
+      (4, 'Sessions'),
+      (0, 'Home'),
+    ]) {
+      await activate(label);
+      expect(
+        tester.widget<TikumTabBar>(find.byType(TikumTabBar)).currentIndex,
+        index,
+      );
+    }
     semantics.dispose();
   });
 
@@ -240,6 +380,122 @@ void main() {
 
     expect(find.byType(SessionDetailScreen), findsNothing);
     expect(_inTopBar('Sports'), findsOneWidget);
+  });
+
+  // Android's back preview: the page follows the finger.
+  testWidgets('a held back previews the page under a session', (tester) async {
+    await pumpTikumApp(tester);
+    _router(tester).push('/session/s19');
+    await tester.pumpAndSettle();
+    final session = find.byType(SessionDetailScreen);
+    final route = ModalRoute.of(tester.element(session))!;
+
+    await _holdBack(tester);
+    expect(route.popGestureInProgress, isTrue);
+
+    await _releaseBack(tester);
+    expect(session, findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  testWidgets('a back gesture on a session from a link goes Home', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    _router(tester).go('/s/s19');
+    await tester.pumpAndSettle();
+    expect(find.byType(SessionDetailScreen), findsOneWidget);
+
+    await _holdBack(tester);
+    await _releaseBack(tester);
+
+    expect(find.byType(SessionDetailScreen), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  // The hidden tab's field took the focus again when the page closed.
+  testWidgets("another tab's search field doesn't bring up the keyboard", (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    await tester.tap(_inTabBar('Social'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(EditableText));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    // Back closes the keyboard; the field keeps the focus.
+    tester.testTextInput.hide();
+
+    await tester.tap(_inTabBar('Home'));
+    await tester.pumpAndSettle();
+    _router(tester).push('/session/s19');
+    await tester.pumpAndSettle();
+    expect(find.byType(SessionDetailScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('Back on search results returns to the categories', (
+    tester,
+  ) async {
+    // What Android was told last: false closes the app without asking it.
+    bool? handlesBack;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+        handlesBack = call.arguments as bool;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await pumpTikumApp(tester);
+    await _sendLifecycle(tester, AppLifecycleState.resumed);
+    await tester.tap(_inTabBar('Discover'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'padel');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(handlesBack, isTrue);
+
+    // Also after a session opened from the results has closed.
+    await tester.tap(find.byType(BrowseSessionCard).first);
+    await tester.pumpAndSettle();
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('Padel Fun Match'), findsOneWidget);
+    expect(handlesBack, isTrue);
+
+    // On another tab Back is that tab's own.
+    await tester.tap(_inTabBar('Home'));
+    await tester.pumpAndSettle();
+    expect(await tester.binding.handlePopRoute(), isFalse);
+    await tester.tap(_inTabBar('Discover'));
+    await tester.pumpAndSettle();
+    expect(find.text('Padel Fun Match'), findsOneWidget);
+    expect(handlesBack, isTrue);
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('Browse categories'), findsOneWidget);
+    expect(find.text('Padel Fun Match'), findsNothing);
+    expect(await tester.binding.handlePopRoute(), isFalse);
+  });
+
+  // go_router's own page has a button to '/', which no route answers.
+  testWidgets('a link to nothing leads back to Home', (tester) async {
+    await pumpTikumApp(tester);
+    _router(tester).go('/s/s19/nothing');
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsNothing);
+
+    await tester.tap(find.text('Go to Home'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
   });
 
   testWidgets('bell opens Notifications and Back returns to Home', (

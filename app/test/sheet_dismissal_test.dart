@@ -164,4 +164,36 @@ void main() {
       expect(handle, findsNothing);
     });
   }
+
+  // The deadline sheet lost its last rows and Cancel below the edge.
+  testWidgets('a sheet too tall for landscape scrolls to its end', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(720, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: tikumTheme(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => pickDeadlineHours(context, 1),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.text('Confirmation deadline'),
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TikumSheet), findsNothing);
+  });
 }

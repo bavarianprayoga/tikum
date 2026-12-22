@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,10 +13,12 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/feedback.dart'
-    show TikumActionBar, TikumDialog;
+    show TikumActionBar, TikumDialog, runOnce;
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/participants/manage_participants_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
+
+import 'test_app.dart';
 
 /// Fixtures are read synchronously from disk (flutter test runs in the
 /// package root), so loading completes inside the fake-async test zone.
@@ -102,12 +105,15 @@ class _ExpiredInvitationTransport implements ApiTransport {
   }
 }
 
-/// Answers like the sample backend, but refuses every join with 409, as the
-/// API does when the session filled up meanwhile.
+/// Answers like the sample backend, but refuses every join with 409 while
+/// [full], as the API does when the session filled up meanwhile. A GET of a
+/// path in [down] fails as without a connection.
 class _FullTransport implements ApiTransport {
   _FullTransport(this._backend);
 
   final SampleBackend _backend;
+  bool full = true;
+  final down = <String>{};
 
   @override
   Future<Object?> request(
@@ -116,7 +122,10 @@ class _FullTransport implements ApiTransport {
     Map<String, String>? query,
     Object? body,
   }) async {
-    if (method == 'POST' && path.endsWith('/join')) {
+    if (method == 'GET' && down.contains(path)) {
+      throw const TikumApiException(0, connectionErrorMessage);
+    }
+    if (full && method == 'POST' && path.endsWith('/join')) {
       throw const TikumApiException(
         409,
         'This session is full',
@@ -127,7 +136,145 @@ class _FullTransport implements ApiTransport {
   }
 }
 
+/// Answers from the sample backend once [hold] completes for a POST, and
+/// refuses to open a declined invitation again. While [stalled], a GET gets
+/// no answer at all.
+class _SlowTransport implements ApiTransport {
+  _SlowTransport(this._backend);
+
+  final SampleBackend _backend;
+  final hold = Completer<void>();
+  bool stalled = false;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (method == 'POST') await hold.future;
+    if (stalled && method == 'GET') await Completer<void>().future;
+    if (body case {'status': 'pending'}) {
+      throw const TikumApiException(409, 'This invitation has expired');
+    }
+    return _backend.handle(method, path, query: query, body: body);
+  }
+}
+
 void main() {
+  testWidgets('s11: Leave stays open while it saves', (tester) async {
+    final backend = SampleBackend(
+      loadAsset: (key) async => File(key).readAsStringSync(),
+    );
+    final transport = _SlowTransport(backend);
+    await _pumpDetail(
+      tester,
+      's11',
+      api: TikumApi(backend: backend, live: transport),
+    );
+    await tester.tap(find.text('Leave'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'misclick');
+    await tester.tap(find.text('Leave').hitTestable());
+    await tester.pump();
+
+    await tester.tapAt(const Offset(5, 5)); // the scrim
+    await tester.pump(const Duration(seconds: 1));
+    await tester.binding.handlePopRoute(); // Android's Back
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Stay'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Leave Badminton Doubles?'), findsOneWidget);
+
+    transport.hold.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Leave Badminton Doubles?'), findsNothing);
+    expect(find.text('You left Badminton Doubles'), findsOneWidget);
+  });
+
+  // It stayed open, without a way out, for as long as the page reloaded.
+  testWidgets("s11: Leave closes when the page doesn't load again", (
+    tester,
+  ) async {
+    final backend = SampleBackend(
+      loadAsset: (key) async => File(key).readAsStringSync(),
+    );
+    final transport = _SlowTransport(backend)..hold.complete();
+    await _pumpDetail(
+      tester,
+      's11',
+      api: TikumApi(backend: backend, live: transport),
+    );
+    await tester.tap(find.text('Leave'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'misclick');
+    transport.stalled = true;
+    await tester.tap(find.text('Leave').hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('Leave Badminton Doubles?'), findsNothing);
+    expect(find.text('You left Badminton Doubles'), findsOneWidget);
+  });
+
+  // The page closed while the session failed to load again. What waited for
+  // it waited for good, and Join, Accept and Chat did nothing until the app
+  // was restarted.
+  testWidgets('s26: Join works again after leaving a failing page', (
+    tester,
+  ) async {
+    final backend = fileBackedBackend();
+    final transport = _FullTransport(backend);
+    await pumpTikumApp(
+      tester,
+      api: TikumApi(backend: backend, live: transport),
+    );
+    final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+    Future<void> join() async {
+      unawaited(router.push('/session/s26'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Join for '));
+      await tester.pumpAndSettle();
+      if (transport.full) transport.down.add('/sessions/s26');
+      await tester.tap(find.text('Join session'));
+    }
+
+    await join();
+    await tester.pump(const Duration(milliseconds: 100));
+    router.pop();
+    // Frame by frame, so the page is gone before the last retry is due.
+    for (var i = 0; i < 50; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(await runOnce(() async {}), isTrue);
+
+    transport
+      ..full = false
+      ..down.clear();
+    await join();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('You joined'), findsOneWidget);
+  });
+
+  testWidgets('s4: a refused Undo of Decline says why', (tester) async {
+    final backend = SampleBackend(
+      loadAsset: (key) async => File(key).readAsStringSync(),
+    );
+    await _pumpDetail(
+      tester,
+      's4',
+      api: TikumApi(backend: backend, live: _SlowTransport(backend)),
+    );
+    await tester.tap(find.text('Decline'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This invitation has expired'), findsOneWidget);
+  });
+
   testWidgets('s11: Leave session shows the split-total price change', (
     tester,
   ) async {

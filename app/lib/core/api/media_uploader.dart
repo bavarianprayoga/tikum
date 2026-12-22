@@ -28,6 +28,34 @@ final videoUploadOptions = BaseOptions(
   receiveTimeout: const Duration(minutes: 1),
 );
 
+/// How long a photo may take through the Storage client, which has no limit
+/// of its own. Two minutes sends 10 MB, the most a cover may be (storage.md
+/// § Buckets), at about 0.7 Mbit/s; a picked photo is scaled to 2048 px and
+/// far smaller.
+const Duration photoUploadTimeout = Duration(minutes: 2);
+
+/// What an upload of [media] that failed with [error] throws, so the screens
+/// catch one type: the connection message when Storage wasn't reached (Dio
+/// without an answer, or the Storage client's ClientException), else that
+/// the file didn't go up.
+TikumApiException uploadFailure(Exception error, PickedMedia media) {
+  final reached = switch (error) {
+    DioException(:final response, error: final cause) =>
+      response != null || cause is FileSystemException,
+    StorageException() || FileSystemException() => true,
+    _ => false,
+  };
+  return TikumApiException(
+    0,
+    reached
+        ? "Couldn't upload the ${media is PickedVideo ? 'video' : 'photo'}. "
+              'Try again.'
+        : connectionErrorMessage,
+    code: reached ? null : TikumApiException.networkUnavailable,
+    detail: '$error',
+  );
+}
+
 /// A photo or video picked on the device for a chat message.
 sealed class PickedMedia {
   const PickedMedia();
@@ -290,10 +318,15 @@ class LiveMediaUploader implements ProgressMediaUploader {
   @override
   Future<PickedImage?> fetchImage(String url) async {
     try {
-      final response = await Dio().get<List<int>>(
-        url,
-        options: Options(responseType: ResponseType.bytes),
+      // As the API client's, so a stalled download doesn't keep Create on
+      // its spinner.
+      final options = BaseOptions(
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 20),
       );
+      final response = await Dio(
+        options,
+      ).get<List<int>>(url, options: Options(responseType: ResponseType.bytes));
       final bytes = response.data;
       if (bytes == null) return null;
       final type = response.headers.value('content-type');
@@ -338,24 +371,24 @@ class LiveMediaUploader implements ProgressMediaUploader {
     final bucket = json['bucket'] as String;
     final path = json['path'] as String;
     final token = json['token'] as String;
-    switch (media) {
-      case PickedImage(:final bytes, :final contentType):
-        onProgress?.call(0, bytes.length);
-        // The Storage client reports no progress, so a photo someone waits
-        // for goes up like a video, in parts. If Storage refuses that, the
-        // client sends it below.
-        if (onProgress != null &&
-            await _tryUploadInParts(
-              bucket,
-              path,
-              token,
-              bytes,
-              contentType,
-              onProgress,
-            )) {
-          return path;
-        }
-        try {
+    try {
+      switch (media) {
+        case PickedImage(:final bytes, :final contentType):
+          onProgress?.call(0, bytes.length);
+          // The Storage client reports no progress, so a photo someone waits
+          // for goes up like a video, in parts. If Storage refuses that, the
+          // client sends it below.
+          if (onProgress != null &&
+              await _tryUploadInParts(
+                bucket,
+                path,
+                token,
+                bytes,
+                contentType,
+                onProgress,
+              )) {
+            return path;
+          }
           await Supabase.instance.client.storage
               .from(bucket)
               .uploadBinaryToSignedUrl(
@@ -363,17 +396,14 @@ class LiveMediaUploader implements ProgressMediaUploader {
                 token,
                 bytes,
                 FileOptions(contentType: contentType),
-              );
-        } on StorageException catch (e) {
-          throw TikumApiException(
-            0,
-            "Couldn't upload the photo. Try again.",
-            detail: e.message,
-          );
-        }
-        onProgress?.call(bytes.length, bytes.length);
-      case PickedVideo():
-        await _uploadFile(bucket, path, token, File(media.path), onProgress);
+              )
+              .timeout(photoUploadTimeout);
+          onProgress?.call(bytes.length, bytes.length);
+        case PickedVideo():
+          await _uploadFile(bucket, path, token, File(media.path), onProgress);
+      }
+    } on Exception catch (e) {
+      throw uploadFailure(e, media);
     }
     return path;
   }
@@ -401,11 +431,7 @@ class LiveMediaUploader implements ProgressMediaUploader {
       return true;
     } on DioException catch (e) {
       if (e.response != null) return false;
-      throw TikumApiException(
-        0,
-        "Couldn't upload the photo. Try again.",
-        detail: e.message,
-      );
+      rethrow;
     }
   }
 
@@ -450,22 +476,14 @@ class LiveMediaUploader implements ProgressMediaUploader {
     File file, [
     UploadProgress? onProgress,
   ]) async {
-    try {
-      await _putStream(
-        bucket,
-        path,
-        token,
-        file.openRead(),
-        length: await file.length(),
-        contentType: 'video/mp4',
-        onProgress: onProgress,
-      );
-    } on DioException catch (e) {
-      throw TikumApiException(
-        0,
-        "Couldn't upload the video. Try again.",
-        detail: e.message,
-      );
-    }
+    await _putStream(
+      bucket,
+      path,
+      token,
+      file.openRead(),
+      length: await file.length(),
+      contentType: 'video/mp4',
+      onProgress: onProgress,
+    );
   }
 }

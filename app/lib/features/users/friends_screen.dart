@@ -1,3 +1,5 @@
+import 'dart:async' show Timer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -54,10 +56,12 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> with UndoToasts {
             ? null
             : '$count ${count == 1 ? 'friend' : 'friends'}',
         actionIcon: TikumIcons.userPlus,
+        actionLabel: 'Add friends',
         onAction: () => context.push('/friends/add'),
       ),
       // Pull to refresh (architecture.md § Data freshness).
       body: TikumPullToRefresh(
+        hasContent: ref.watch(friendsListProvider).hasValue,
         onRefresh: () {
           ref
             ..invalidate(userSearchProvider)
@@ -89,7 +93,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> with UndoToasts {
 
 /// Pending friend requests with Decline / Accept, the requests I sent with
 /// Cancel, then all friends with a chat button, all filtered by [query]
-/// (name or @username). From 2 characters, [_people] adds everyone else who
+/// (name or @username). From 2 characters, [_People] adds everyone else who
 /// matches; "All friends" then shows only when a friend matches. A row
 /// opens the person's profile. The rows there by the time the friends
 /// first load fade in top down ([reveal]); People's search results don't.
@@ -116,6 +120,7 @@ List<Widget> friendsListChildren(
   Future<bool> accept(Friendship r) => runWithToast(
     context,
     () => ref.read(socialActionsProvider).acceptFriend(r.id),
+    key: ('friendship', r.user.id),
     message: 'You and ${r.user.firstName} are now friends',
   );
 
@@ -128,6 +133,7 @@ List<Widget> friendsListChildren(
     await runWithToast(
       context,
       () => ref.read(socialActionsProvider).declineOrRemoveFriend(r.id),
+      key: ('friendship', r.user.id),
       message: 'Friend request cancelled',
     );
   }
@@ -161,11 +167,11 @@ List<Widget> friendsListChildren(
 
   final children = <Widget>[
     // Accept holds "Friends ✓". Decline folds immediately for Undo.
-    // Built once the requests have loaded (so they don't grow in),
-    // and anew per search, so filtering doesn't hold rows on screen.
+    // Built once the requests have loaded (so they don't grow in).
     if (requestsAsync.value != null)
       TikumAnimatedColumn(
-        key: ValueKey('friend-requests-${query.trim()}'),
+        key: const ValueKey('friend-requests'),
+        filter: query.trim(),
         removeHold: allRequests.any((r) => removing.contains(r.id))
             ? Duration.zero
             : TikumAnswerButtons.confirmHold,
@@ -274,11 +280,14 @@ List<Widget> friendsListChildren(
           ? (friendsAsync.hasError
                 ? [
                     fade(
-                      const TikumEmptyState(
-                        icon: TikumIcons.alert,
+                      TikumLoadError(
                         title:
                             "Couldn't load your friends. Pull down to "
                             'try again.',
+                        onRetry: () =>
+                            friendListProviders.forEach(ref.invalidate),
+                        retrying: friendsAsync.isLoading,
+                        centered: false,
                       ),
                     ),
                   ]
@@ -301,10 +310,11 @@ List<Widget> friendsListChildren(
     ),
   );
   if (searching) {
-    children.addAll(
-      _people(
-        ref,
-        query.trim(),
+    children.addAll([
+      const TikumSectionTitle('People'),
+      _People(
+        key: const ValueKey('people'),
+        query: query.trim(),
         pendingIds: {
           for (final r in [...allRequests, ...allSent]) r.user.id,
         },
@@ -313,54 +323,71 @@ List<Widget> friendsListChildren(
             sent.isNotEmpty ||
             (shown?.isNotEmpty ?? false),
       ),
-    );
+    ]);
   }
   return children;
 }
 
 /// People: what GET /users?q= finds besides friends and people whose
 /// request is already under Friend requests or Sent requests
-/// ([pendingIds]), each with Add / Accept ([PersonRow]).
-List<Widget> _people(
-  WidgetRef ref,
-  String query, {
-  required Set<String> pendingIds,
-  required bool foundAny,
-}) {
-  final async = ref.watch(userSearchProvider(query));
-  final people = async.value;
-  final others = people == null
-      ? null
-      : [
-          for (final e in people)
-            if (!e.isFriend && !pendingIds.contains(e.id)) e,
-        ];
-  return [
-    const TikumSectionTitle('People'),
-    ...handoffChildren(
-      key: const ValueKey('people'),
-      skeleton: const TikumRowsSkeleton(TikumRowKind.person, count: 4),
-      children: others == null
-          ? (async.hasError
-                ? const [
-                    TikumEmptyState(
-                      icon: TikumIcons.alert,
-                      title:
-                          "Couldn't load people. Pull down to try "
-                          'again.',
-                    ),
-                  ]
-                : null)
-          : others.isEmpty
-          ? [
-              TikumEmptyState(
-                icon: TikumIcons.users,
-                title: foundAny
-                    ? 'No one else matches "$query"'
-                    : 'No one matches "$query"',
-              ),
-            ]
-          : [for (final e in others) PersonRow(e)],
-    ),
-  ];
+/// ([pendingIds]), each with Add / Accept ([PersonRow]). It searches once
+/// typing pauses, as Add friends does; the lists above filter at once.
+class _People extends ConsumerStatefulWidget {
+  const _People({
+    super.key,
+    required this.query,
+    required this.pendingIds,
+    required this.foundAny,
+  });
+
+  final String query;
+  final Set<String> pendingIds;
+
+  /// Whether the lists above have a match.
+  final bool foundAny;
+
+  @override
+  ConsumerState<_People> createState() => _PeopleState();
+}
+
+class _PeopleState extends ConsumerState<_People> {
+  /// The text searched for; null until typing first pauses. Scrolled back
+  /// into view, an earlier search shows at once.
+  late String? _query = ref.read(userSearchProvider(widget.query).exists)
+      ? widget.query
+      : null;
+  Timer? _timer;
+
+  void _wait() {
+    _timer?.cancel();
+    _timer = Timer(peopleSearchWait, () {
+      if (mounted) setState(() => _query = widget.query);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_query == null) _wait();
+  }
+
+  @override
+  void didUpdateWidget(_People oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.query != oldWidget.query) _wait();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PeopleResults(
+    query: _query,
+    skeletonRows: 4,
+    where: (e) => !e.isFriend && !widget.pendingIds.contains(e.id),
+    foundElsewhere: widget.foundAny,
+  );
 }

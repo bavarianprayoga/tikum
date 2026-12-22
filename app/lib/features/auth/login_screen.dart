@@ -63,6 +63,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   String? _confirmError;
   String? _codeError;
 
+  /// The address a sign-up code was sent to. Back to the email keeps it,
+  /// and the password typed for it: the same address returns to the code,
+  /// as Supabase refuses a second sign-up for a minute.
+  String? _codeSentTo;
+
   /// Seconds until Resend code works again.
   int _resendIn = 0;
   Timer? _resendTimer;
@@ -87,14 +92,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       _step = step;
       if (step == _Step.email) {
         // Another email may come next: nothing typed for this one stays.
-        for (final field in [_password, _newPassword, _confirm, _code]) {
+        for (final field in [_password, _confirm, _code]) {
           field.clear();
         }
         _passwordError = _newPasswordError = _confirmError = _codeError = null;
-        _resendTimer?.cancel();
-        _resendIn = 0;
+        if (_codeSentTo == null) _newPassword.clear();
       }
     });
+  }
+
+  /// Another address was entered: the code sent to the last one is off.
+  void _dropCode() {
+    _codeSentTo = null;
+    _newPassword.clear();
+    _resendTimer?.cancel();
+    _resendIn = 0;
   }
 
   void _showError(String message) => showTikumToast(context, message);
@@ -116,6 +128,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       setState(() => _emailError = invalidEmailMessage);
       return;
     }
+    if (_codeSentTo == _address.toLowerCase()) return _goTo(_Step.code);
+    _dropCode();
     final String account;
     try {
       final json = await ref
@@ -161,11 +175,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final form = result.form;
     if (form != null) _showError(form);
     if (result.codeSent) {
+      _codeSentTo = _address.toLowerCase();
       _goTo(_Step.code);
       _startResendWait();
     }
     // Signed in otherwise: the router opens onboarding.
   }, onError: _showError);
+
+  void _clearSignUpErrors(String _) {
+    if (_newPasswordError == null && _confirmError == null) return;
+    setState(() => _newPasswordError = _confirmError = null);
+  }
 
   Future<void> _verify() => submit(() async {
     final error = await ref
@@ -381,6 +401,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         errorText: _newPasswordError,
         helperText: 'At least 8 characters, with a letter and a number',
         textInputAction: TextInputAction.next,
+        onChanged: _clearSignUpErrors,
       ),
       TikumPasswordField(
         label: 'Confirm password',
@@ -388,6 +409,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         controller: _confirm,
         errorText: _confirmError,
         textInputAction: TextInputAction.done,
+        onChanged: _clearSignUpErrors,
       ),
       TikumButton(
         label: 'Continue',

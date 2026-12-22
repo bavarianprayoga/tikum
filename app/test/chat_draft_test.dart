@@ -1,0 +1,175 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/api/media_uploader.dart';
+import 'package:tikum/core/clock.dart' show debugTikumNowOverride;
+import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/widgets/chat_widgets.dart';
+
+import 'chat_server.dart';
+
+class _Uploader extends Fake implements MediaUploader {
+  final discarded = <String>[];
+
+  static final _photo = PickedImage(
+    Uint8List.fromList([
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, //
+      0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, //
+      0x1F, 0x15, 0xC4, 0x89, 0, 0, 0, 13, 0x49, 0x44, 0x41, 0x54, //
+      0x78, 0x9C, 0x62, 0, 1, 0, 0, 5, 0, 1, 0x0D, 0x0A, 0x2D, 0xB4, //
+      0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ]),
+    'image/png',
+  );
+
+  @override
+  Future<List<PickedMedia>> pickMedia(
+    MediaSource source, {
+    required int limit,
+  }) async => [
+    _photo,
+    PickedVideo(
+      path: 'clip.mp4',
+      thumbnail: _photo,
+      durationMs: 9000,
+      width: 720,
+      height: 1280,
+      sizeBytes: 10,
+    ),
+  ];
+
+  @override
+  Future<PickedVideo?> compressVideo(PickedVideo video) async => video;
+
+  @override
+  void discard(PickedVideo video) => discarded.add(video.path);
+}
+
+final _field = find.descendant(
+  of: find.byType(TikumComposer),
+  matching: find.byType(TextField),
+);
+
+String _written(WidgetTester tester) =>
+    tester.widget<TextField>(_field).controller!.text;
+
+void main() {
+  late MemoryStore store;
+  late _Uploader uploader;
+  setUp(() {
+    store = MemoryStore();
+    uploader = _Uploader();
+  });
+
+  Future<ChatServer> open(WidgetTester tester, [ChatServer? server]) async {
+    server ??= ChatServer(3)..readBy('u-alvin');
+    await pumpServerChat(
+      tester,
+      server,
+      overrides: [
+        unsentStoreProvider.overrideWithValue(store),
+        mediaUploaderProvider.overrideWithValue(uploader),
+      ],
+    );
+    await tester.pumpAndSettle();
+    return server;
+  }
+
+  // Audit P2: Back dropped the typed text and the picked photos.
+  testWidgets('what was written and picked is still there after Back', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(
+      find.bySemanticsLabel('Attach photos, videos or a location'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose photos or videos'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_field, 'See you at the gate');
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_field, findsNothing);
+    expect(uploader.discarded, isEmpty);
+
+    openServerChat(tester);
+    await tester.pumpAndSettle();
+    expect(_written(tester), 'See you at the gate');
+    expect(find.bySemanticsLabel(RegExp('^Remove item')), findsNWidgets(2));
+  });
+
+  testWidgets('a reply being written outlives the app, until it is sent', (
+    tester,
+  ) async {
+    final server = await open(tester);
+    await tester.longPress(find.text('Message 2'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reply'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_field, 'Which gate?');
+    await tester.pump();
+    // Android may close a hidden app without another word.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    final left = {...store.kept};
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+
+    store = MemoryStore()..kept.addAll(left);
+    await open(tester, server);
+    expect(_written(tester), 'Which gate?');
+    await tester.tap(find.bySemanticsLabel('Send'));
+    await tester.pumpAndSettle();
+    final body =
+        server.writes.firstWhere((w) => w.$2.endsWith('/messages')).$3! as Map;
+    expect((body['content'], body['reply_to_id']), ('Which gate?', 'm-2'));
+    expect(store.kept.keys.where((k) => k.startsWith('chat_draft')), isEmpty);
+  });
+
+  testWidgets('Back asks before it drops a changed edit, and keeps the '
+      'draft', (tester) async {
+    final server = ChatServer(3)..write('u-alvin', 'Seee you');
+    server.readBy('u-alvin');
+    // A minute after it was sent.
+    debugTikumNowOverride = DateTime.utc(2025, 11, 1, 0, 4);
+    addTearDown(() => debugTikumNowOverride = null);
+    await open(tester, server);
+    await tester.enterText(_field, 'A draft');
+    await tester.longPress(find.text('Seee you'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_field, 'See you');
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(_written(tester), 'See you');
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(_field, findsNothing);
+
+    openServerChat(tester);
+    await tester.pumpAndSettle();
+    expect(_written(tester), 'A draft');
+  });
+}

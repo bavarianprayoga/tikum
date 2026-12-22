@@ -56,6 +56,7 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
       ),
       // Pull to refresh (architecture.md § Data freshness).
       body: TikumPullToRefresh(
+        hasContent: ref.watch(userSessionsProvider(key)).hasValue,
         onRefresh: () => ref.refresh(userSessionsProvider(key).future),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -80,6 +81,7 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
                 ref.watch(userSessionsProvider(key)),
                 isMe,
                 profile?.firstName,
+                onRetry: () => ref.invalidate(userSessionsProvider(key)),
               ),
             ),
           ],
@@ -92,16 +94,18 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
   List<Widget>? _body(
     AsyncValue<List<Session>> async,
     bool isMe,
-    String? name,
-  ) {
+    String? name, {
+    required VoidCallback onRetry,
+  }) {
     final sessions = async.value;
-    // A failed refresh keeps the old list in `value`: the error wins.
-    if (sessions == null || (async.hasError && !async.isLoading)) {
+    if (sessions == null) {
       if (!async.hasError) return null;
-      return const [
-        TikumEmptyState(
-          icon: TikumIcons.alert,
+      return [
+        TikumLoadError(
           title: "Couldn't load these sessions. Pull down to try again.",
+          onRetry: onRetry,
+          retrying: async.isLoading,
+          centered: false,
         ),
       ];
     }

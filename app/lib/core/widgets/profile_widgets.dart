@@ -71,14 +71,18 @@ class _TikumAnswerButtonsState extends State<TikumAnswerButtons>
   bool _folded = false;
 
   // An AnimationController rather than a Timer, so the hold keeps frames
-  // coming (tests settle) and stops with the widget.
+  // coming (tests settle) and stops with the widget. A clock, not a motion:
+  // with the phone's animations off it still takes its 400 ms.
   late final AnimationController _hold =
-      AnimationController(vsync: this, duration: TikumAnswerButtons.confirmHold)
-        ..addStatusListener((status) {
-          if (status == AnimationStatus.completed && mounted) {
-            setState(() => _folded = true);
-          }
-        });
+      AnimationController(
+        vsync: this,
+        duration: TikumAnswerButtons.confirmHold,
+        animationBehavior: AnimationBehavior.preserve,
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() => _folded = true);
+        }
+      });
 
   @override
   void dispose() {
@@ -874,7 +878,7 @@ enum TikumSettingsTrailing { chevron, toggle, none }
 /// - toggle: TikumToggle showing [toggleValue]; tapping the row calls
 ///   [onChanged] with the flipped value.
 /// - none: tap calls [onTap].
-/// [tone] alert paints the icon and label in Alert (destructive rows).
+/// [tone] alert paints the icon and label in alertText (destructive rows).
 class TikumSettingsRow extends StatelessWidget {
   const TikumSettingsRow({
     super.key,
@@ -904,7 +908,7 @@ class TikumSettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = tone == TikumTone.alert
-        ? TikumColors.alert
+        ? context.colors.alertText
         : context.colors.ink;
     final isToggle = trailing == TikumSettingsTrailing.toggle;
     final handler = onChanged;

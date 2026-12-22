@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
@@ -281,7 +283,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
                       child: Text(
                         message,
                         style: TikumText.body11.copyWith(
-                          color: hasError ? TikumColors.alert : colors.inkMuted,
+                          color: hasError ? colors.alertText : colors.inkMuted,
                         ),
                       ),
                     ),
@@ -317,8 +319,8 @@ class _InlineTag extends StatelessWidget {
   }
 }
 
-/// Pill search bar. Shows the clear icon while it has text; filter icon only
-/// when onFilterTap != null.
+/// Pill search bar, 42 px tall, or taller when large text needs it. Shows
+/// the clear icon while it has text; filter icon only when onFilterTap != null.
 class TikumSearchField extends StatefulWidget {
   const TikumSearchField({
     super.key,
@@ -327,6 +329,7 @@ class TikumSearchField extends StatefulWidget {
     this.onChanged,
     this.onSubmitted,
     this.onFilterTap,
+    this.filterCount = 0,
     this.autofocus = false,
     this.maxLength,
   });
@@ -336,6 +339,9 @@ class TikumSearchField extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onFilterTap;
+
+  /// The filters that are on, counted on the filter icon.
+  final int filterCount;
   final bool autofocus;
 
   /// Typing stops at this many characters (an API's limit on the query).
@@ -385,11 +391,13 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
   Widget _iconAction({
     required TikumIcons icon,
     required String label,
+    int count = 0,
     required VoidCallback onTap,
   }) {
     return Semantics(
       button: true,
       label: label,
+      value: count > 0 ? '$count on' : null,
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
@@ -397,11 +405,22 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
         child: InkResponse(
           onTap: onTap,
           radius: 20,
-          // 28px wide and the bar's 42px height; the touch target around it
+          // 28px wide and the bar's height; the touch target around it
           // widens the hit area. The ripple is a circle round the icon.
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Center(child: TikumIcon(icon, size: 20)),
+            child: Center(
+              child: count == 0
+                  ? TikumIcon(icon, size: 20)
+                  : Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        TikumIcon(icon, size: 20),
+                        // Inside the bar: 11 px of it are above the icon.
+                        Positioned(top: -9, left: 9, child: TikumBadge(count)),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),
@@ -417,7 +436,7 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
     );
 
     return Container(
-      height: 42,
+      height: math.max(42, MediaQuery.textScalerOf(context).scale(20) + 8),
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: context.colors.surfaceMuted,
@@ -477,6 +496,7 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
               child: _iconAction(
                 icon: TikumIcons.filter,
                 label: 'Filter',
+                count: widget.filterCount,
                 onTap: widget.onFilterTap!,
               ),
             ),
@@ -819,8 +839,9 @@ class TikumChip extends StatelessWidget {
   }
 }
 
-/// 2 or 3 equal segments; the selected one is Accent with a check icon.
-/// badges[i] (optional) shows a count.
+/// 2 or 3 equal segments, 38 px tall, or taller when large text needs it;
+/// the selected one is Accent with a check icon. badges[i] (optional) shows a
+/// count.
 class TikumSegmentedControl extends StatelessWidget {
   const TikumSegmentedControl({
     super.key,
@@ -869,7 +890,7 @@ class TikumSegmentedControl extends StatelessWidget {
     }
 
     return Container(
-      height: 38,
+      height: math.max(38, MediaQuery.textScalerOf(context).scale(16) + 14),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: context.colors.surface,
@@ -963,12 +984,16 @@ class _Segment extends StatelessWidget {
                   ),
                 ),
                 Flexible(
-                  child: AnimatedDefaultTextStyle(
-                    style: style,
-                    duration: short,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    child: Text(label),
+                  // Large text shrinks to stay whole.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: AnimatedDefaultTextStyle(
+                      style: style,
+                      duration: short,
+                      maxLines: 1,
+                      softWrap: false,
+                      child: Text(label),
+                    ),
                   ),
                 ),
                 if (badge != null) ...[

@@ -83,7 +83,7 @@ class _TicketStub extends StatelessWidget {
     final behind = mine ? colors.accent : colors.surfaceMuted;
     final ink = mine ? colors.onAccent : colors.ink;
     final muted = mine
-        ? colors.onAccent.withValues(alpha: 0.78)
+        ? colors.onAccent.withValues(alpha: 0.95)
         : colors.inkMuted;
     final date = TikumText.tag12.copyWith(
       letterSpacing: 0,

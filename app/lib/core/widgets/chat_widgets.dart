@@ -48,6 +48,42 @@ const _black60 = Color(0x99000000);
 TextStyle _mono11Muted(BuildContext context) =>
     TikumText.mono11.copyWith(color: context.colors.inkMuted);
 
+/// Secondary text on my (accent) bubble: the time, "Forwarded", an address.
+/// As faint as it can be and still read (4.5:1) in every accent.
+Color _mutedOnAccent(TikumPalette colors) =>
+    colors.onAccent.withValues(alpha: 0.86);
+
+/// The tint behind a quote in someone else's bubble.
+Color _quoteTint(Brightness brightness) =>
+    _black.withValues(alpha: brightness == Brightness.dark ? 0.22 : 0.05);
+
+/// [color] (a person's avatar colour, made to carry light text) as the
+/// colour of their name: the same hue, lighter in dark mode and darker in
+/// light mode until it reads (4.5:1) on their bubble and in a quote there.
+Color _nameColor(BuildContext context, Color color) {
+  final brightness = Theme.of(context).brightness;
+  final bubble = context.colors.surfaceMuted;
+  final step = brightness == Brightness.dark ? 0.01 : -0.01;
+  final grounds = [
+    for (final c in [bubble, Color.alphaBlend(_quoteTint(brightness), bubble)])
+      c.computeLuminance() + 0.05,
+  ];
+  bool reads(Color c) {
+    final text = c.computeLuminance() + 0.05;
+    return grounds.every(
+      (ground) => math.max(text, ground) / math.min(text, ground) >= 4.5,
+    );
+  }
+
+  var name = color;
+  var hsl = HSLColor.fromColor(color);
+  while (!reads(name) && hsl.lightness > 0 && hsl.lightness < 1) {
+    hsl = hsl.withLightness((hsl.lightness + step).clamp(0, 1));
+    name = hsl.toColor();
+  }
+  return name;
+}
+
 /// One photo or video in a message or in the composer tray.
 class TikumMediaItem {
   const TikumMediaItem({
@@ -565,7 +601,7 @@ class TikumLocationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = onAccent ? context.colors.onAccent : context.colors.ink;
     final muted = onAccent
-        ? context.colors.onAccent.withValues(alpha: 0.72)
+        ? _mutedOnAccent(context.colors)
         : context.colors.inkMuted;
     final title = name?.trim() ?? '';
     final place = address?.trim() ?? '';
@@ -687,6 +723,11 @@ class TikumMediaThumb extends StatelessWidget {
   final double width, height, radius;
   final bool showPlayIcon;
 
+  /// What every thumb decodes its photo for, whatever its own size: the
+  /// largest one's area. The bubble, the media grid and the viewer's first
+  /// frame then share one copy.
+  static const decodeSize = Size(232, 180);
+
   /// [chatMediaHeroTag] of this photo, so it flies into the media viewer;
   /// null = no Hero.
   final Object? heroTag;
@@ -716,7 +757,11 @@ class TikumMediaThumb extends StatelessWidget {
                 cacheWidth: (width * 3).round(),
                 excludeFromSemantics: true,
               ),
-              null => tikumImage(imagePath, fit: BoxFit.cover),
+              null => tikumImage(
+                imagePath,
+                fit: BoxFit.cover,
+                decodeSize: decodeSize,
+              ),
             },
             if (isVideo && showPlayIcon) const Center(child: TikumPlayButton()),
             if (isVideo && durationLabel != null)
@@ -794,7 +839,10 @@ class _ReplyBar extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: style.copyWith(
                             fontWeight: FontWeight.w600,
-                            color: quote.color ?? colors.accent,
+                            color: _nameColor(
+                              context,
+                              quote.color ?? colors.accent,
+                            ),
                           ),
                         ),
                         Text(
@@ -1238,8 +1286,8 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
   Widget _status(BuildContext context) => AnimatedSwitcher(
     duration: TikumMotion.fadeOf(context, TikumMotion.short),
     reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
-    switchInCurve: TikumMotion.enter,
-    switchOutCurve: TikumMotion.exit,
+    switchInCurve: TikumMotion.fade,
+    switchOutCurve: TikumMotion.fadeAway,
     layoutBuilder: (current, previous) => Stack(
       alignment: AlignmentDirectional.centerStart,
       children: [...previous, ?current],

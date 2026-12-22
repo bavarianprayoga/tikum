@@ -13,6 +13,7 @@ import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
+import 'chat_navigation.dart' show retryFailed;
 
 /// How many chats one message can be forwarded to (chats.md § Forwarding).
 const maxForwardChats = 5;
@@ -178,9 +179,11 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
     final Widget? list;
     if (async.value == null) {
       list = async.hasError
-          ? const TikumEmptyState(
-              icon: TikumIcons.alert,
+          ? TikumLoadError(
               title: "Couldn't load your chats",
+              onRetry: () => retryFailed(ref, [meProvider, chatsProvider]),
+              retrying: async.isLoading,
+              centered: false,
             )
           : null;
     } else if (shown.isEmpty) {

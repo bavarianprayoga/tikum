@@ -37,19 +37,22 @@ class ManageParticipantsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(sessionProvider(sessionId)).value;
+    final sessionAsync = ref.watch(sessionProvider(sessionId));
+    final session = sessionAsync.value;
     final async = ref.watch(participantsProvider(sessionId));
     final participants = async.value;
 
     final Widget? body;
     if (session != null && participants != null) {
       body = _ParticipantsBody(session: session, participants: participants);
-    } else if (async.hasError) {
-      body = const SingleChildScrollView(
-        child: TikumEmptyState(
-          icon: TikumIcons.alert,
-          title: "Couldn't load who's going",
-        ),
+    } else if (async.hasError || sessionAsync.hasError) {
+      body = TikumLoadError(
+        title: "Couldn't load who's going",
+        retrying: async.isLoading || sessionAsync.isLoading,
+        onRetry: () {
+          if (sessionAsync.hasError) ref.invalidate(sessionProvider(sessionId));
+          if (async.hasError) ref.invalidate(participantsProvider(sessionId));
+        },
       );
     } else {
       body = null;
@@ -260,7 +263,7 @@ class _RequestRowState extends State<_RequestRow> {
       setState(() => _sending = null);
       showTikumToast(context, e.message);
     }
-  });
+  }, key: ('request', widget.entry.id));
 
   @override
   Widget build(BuildContext context) {

@@ -3,6 +3,8 @@ import 'dart:math' show max;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'page_transitions.dart' show TikumSideInsets;
+
 /// Spacing between elements, in logical pixels.
 abstract final class TikumSpace {
   /// A label and its supporting text.
@@ -482,13 +484,48 @@ PageTransitionsTheme tikumPageTransitions(
   (canvas, inShell),
   () => PageTransitionsTheme(
     builders: {
-      ...const PageTransitionsTheme().builders,
-      TargetPlatform.android: inShell
-          ? FadeForwardsPageTransitionsBuilder(backgroundColor: canvas)
-          : PredictiveBackPageTransitionsBuilder(fallbackColor: canvas),
+      for (final MapEntry(:key, :value) in {
+        ...const PageTransitionsTheme().builders,
+        TargetPlatform.android: inShell
+            ? FadeForwardsPageTransitionsBuilder(backgroundColor: canvas)
+            : PredictiveBackPageTransitionsBuilder(fallbackColor: canvas),
+      }.entries)
+        key: _InsetPageTransitions(value),
     },
   ),
 );
+
+/// [_motion] around a page kept clear of the sides ([TikumSideInsets]).
+class _InsetPageTransitions extends PageTransitionsBuilder {
+  const _InsetPageTransitions(this._motion);
+
+  final PageTransitionsBuilder _motion;
+
+  @override
+  Duration get transitionDuration => _motion.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => _motion.reverseTransitionDuration;
+
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition =>
+      _motion.delegatedTransition;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _motion.buildTransitions(
+    route,
+    context,
+    animation,
+    secondaryAnimation,
+    TikumSideInsets(child: child),
+  );
+}
 
 final _pageTransitions = <(Color, bool), PageTransitionsTheme>{};
 

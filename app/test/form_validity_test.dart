@@ -129,7 +129,7 @@ void main() {
     expect(find.text(passwordMismatchMessage), findsNothing);
     await tester.tap(find.text('Update password'));
     await tester.pumpAndSettle();
-    _expectError('Current password', wrongCurrentPasswordMessage);
+    _expectError('Current password', currentPasswordRequiredMessage);
     _expectError('Confirm new password', passwordMismatchMessage);
     await _type(tester, 'New password', 'newpass1');
     await _type(tester, 'Confirm new password', 'newpass1');

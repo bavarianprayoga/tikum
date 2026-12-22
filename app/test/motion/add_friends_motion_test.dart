@@ -13,6 +13,9 @@ import 'package:tikum/features/users/add_friends_screen.dart';
 const _raka = UserListEntry(
   user: ProfileSummary(id: 'u-raka', name: 'Raka Pratama', username: 'raka'),
 );
+const _sari = UserListEntry(
+  user: ProfileSummary(id: 'u-sari', name: 'Sari Dewi', username: 'sari'),
+);
 
 /// What the fake POST /friends does: counts calls, waits for [gate], then
 /// answers or fails.
@@ -115,6 +118,35 @@ void main() {
       expect(find.text('Requested'), findsOneWidget);
       expect(find.text('Add'), findsNothing);
       expect(find.text('Friend request sent'), findsOneWidget);
+      await _dismissToast(tester);
+    });
+
+    // One app-wide flag dropped the second tap, and its row went back to Add.
+    testWidgets('two people added right after each other both get a request', (
+      tester,
+    ) async {
+      final social = _Social();
+      await _pumpScreen(
+        tester,
+        social: social,
+        suggestions: const [_raka, _sari],
+        search: (_) => const [],
+      );
+
+      for (final person in [_raka, _sari]) {
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(ValueKey('person-${person.id}')),
+            matching: find.text('Add'),
+          ),
+        );
+        await tester.pump();
+      }
+      expect(social.sends, 2);
+      expect(find.text('Requested'), findsNWidgets(2));
+
+      social.gate.complete();
+      await tester.pumpAndSettle();
       await _dismissToast(tester);
     });
 

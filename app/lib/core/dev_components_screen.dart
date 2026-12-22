@@ -553,6 +553,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         TikumPageHeader(
           title: 'Session details',
           actionIcon: TikumIcons.more,
+          actionLabel: 'More options',
           onLeading: () {},
           onAction: () {},
         ),

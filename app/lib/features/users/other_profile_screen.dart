@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -101,11 +103,10 @@ class _OtherProfileScreenState extends ConsumerState<OtherProfileScreen>
         },
       );
     } else if (profile == null && async.hasError) {
-      body = const SingleChildScrollView(
-        child: TikumEmptyState(
-          icon: TikumIcons.alert,
-          title: "Couldn't load this profile",
-        ),
+      body = TikumLoadError(
+        title: "Couldn't load this profile",
+        onRetry: () => ref.invalidate(userProfileProvider(userId)),
+        retrying: async.isLoading,
       );
     } else {
       body = null;
@@ -163,9 +164,16 @@ class _ProfileBody extends ConsumerWidget {
     final ok = await runWithToast(
       context,
       () => ref.read(socialActionsProvider).block(profile.id),
-      message: '$name blocked',
+      key: ('block', profile.id),
     );
-    if (ok && context.mounted && context.canPop()) context.pop();
+    if (!ok || !context.mounted) return;
+    final message = '$name blocked';
+    if (!context.canPop()) {
+      showTikumToast(context, message);
+      return;
+    }
+    unawaited(toastAfterLeaving(Navigator.of(context), message));
+    context.pop();
   }
 
   @override
@@ -436,6 +444,7 @@ class _ProfileActionsState extends ConsumerState<_ProfileActions> {
     final ok = await runWithToast(
       context,
       () => action(social),
+      key: ('friendship', _profile.id),
       message: message,
     );
     if (ok && haptic) TikumHaptics.success();

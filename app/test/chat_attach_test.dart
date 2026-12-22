@@ -328,8 +328,9 @@ void main() {
     expect(uploader.discarded, ['small-clip.mp4']); // its file is deleted
   });
 
-  testWidgets('a compressed video is deleted once sent or removed, or when '
-      'the chat closes', (tester) async {
+  // One left in the tray stays with the chat's draft (chat_draft_test.dart).
+  testWidgets('a compressed video is deleted once sent or removed, or on '
+      'signing out', (tester) async {
     final (_, uploader) = await _pumpChat(tester);
     uploader.next = [_video(path: 'a.mp4'), _video(path: 'b.mp4')];
     await _chooseFromLibrary(tester);
@@ -344,7 +345,7 @@ void main() {
 
     uploader.next = [_video(path: 'c.mp4')];
     await _chooseFromLibrary(tester);
-    // One more still compressing when the chat closes.
+    // One more still compressing when the app's state ends, as it does then.
     uploader
       ..next = [_video(path: 'd.mp4')]
       ..hold = Completer<void>();

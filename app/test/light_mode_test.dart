@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,7 +13,9 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
+import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/display_widgets.dart';
+import 'package:tikum/features/participants/participant_avatars.dart';
 import 'package:tikum/features/users/profile_screen.dart';
 import 'package:tikum/features/users/settings_screen.dart';
 
@@ -80,6 +83,32 @@ double _contrast(Color a, Color b) {
   final hi = math.max(la, lb);
   final lo = math.min(la, lb);
   return (hi + 0.05) / (lo + 0.05);
+}
+
+/// [text]'s contrast on screen, over whatever fills are behind it.
+double _contrastOnScreen(WidgetTester tester, String text) {
+  final element = tester.element(find.text(text));
+  final fills = <Color>[];
+  element.visitAncestorElements((e) {
+    final fill = switch (e.widget) {
+      DecoratedBox(decoration: BoxDecoration(:final color)) => color,
+      Material(:final color) => color,
+      _ => null,
+    };
+    if (fill != null) fills.add(fill);
+    return fill == null || fill.a < 1;
+  });
+  final ground = fills.reversed.reduce(
+    (below, c) => Color.alphaBlend(c, below),
+  );
+  final ink = tester
+      .renderObject<RenderParagraph>(
+        find.descendant(of: find.text(text), matching: find.byType(RichText)),
+      )
+      .text
+      .style!
+      .color!;
+  return _contrast(Color.alphaBlend(ink, ground), ground);
 }
 
 ProviderContainer _container(SharedPreferencesWithCache? prefs) {
@@ -194,6 +223,77 @@ void main() {
         greaterThanOrEqualTo(4.5),
       );
     });
+  });
+
+  group('chat text', () {
+    for (final brightness in Brightness.values) {
+      testWidgets('${brightness.name}: a sender reads in their own colour, '
+          'on the bubble and quoted', (tester) async {
+        // Every colour a person can have.
+        final colors = {for (var i = 0; i < 100; i++) avatarColorFor('u-$i')};
+        expect(colors, hasLength(8));
+        final names = <Color?>{};
+        for (final color in colors) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: tikumTheme(brightness),
+              themeAnimationDuration: Duration.zero,
+              home: Scaffold(
+                body: TikumChatBubble(
+                  isMe: false,
+                  senderName: 'Bima',
+                  senderColor: color,
+                  quote: TikumQuote(
+                    name: 'Sari',
+                    text: 'See you',
+                    color: color,
+                  ),
+                  text: 'Yes',
+                  time: '19:02',
+                ),
+              ),
+            ),
+          );
+          for (final text in ['Bima', 'Sari', 'See you']) {
+            expect(
+              _contrastOnScreen(tester, text),
+              greaterThanOrEqualTo(4.5),
+              reason: '$text in $color',
+            );
+          }
+          names.add(tester.widget<Text>(find.text('Bima')).style!.color);
+        }
+        expect(names, hasLength(8), reason: 'two people look the same');
+      });
+
+      testWidgets('${brightness.name}: the small text on my bubble reads in '
+          'every accent', (tester) async {
+        for (final accent in TikumAccent.values) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: tikumTheme(brightness, accent),
+              themeAnimationDuration: Duration.zero,
+              home: const Scaffold(
+                body: TikumChatBubble(
+                  isMe: true,
+                  forwarded: true,
+                  quote: TikumQuote(name: 'Sari', text: 'See you'),
+                  text: 'Yes',
+                  time: '19:02',
+                ),
+              ),
+            ),
+          );
+          for (final text in ['Forwarded', 'Sari', 'See you', '19:02']) {
+            expect(
+              _contrastOnScreen(tester, text),
+              greaterThanOrEqualTo(4.5),
+              reason: '$text in ${accent.name}',
+            );
+          }
+        }
+      });
+    }
   });
 
   group('theme preference', () {

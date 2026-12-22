@@ -130,6 +130,7 @@ class _MenuRoute<T> extends PopupRoute<T> {
                     icon: item.icon,
                     alert: item.alert,
                     selected: item.selected,
+                    maxLines: 2,
                     onTap: () => Navigator.of(context).pop(item.value),
                   ),
               ],
@@ -253,7 +254,8 @@ class TikumMenuPanel extends StatelessWidget {
 }
 
 /// A 48px menu row: a 20px icon and the label, or in a choice the label and
-/// a check on the [selected] one.
+/// a check on the [selected] one. A label of more lines (large text) makes it
+/// taller.
 class TikumMenuRow extends StatelessWidget {
   const TikumMenuRow({
     super.key,
@@ -262,10 +264,15 @@ class TikumMenuRow extends StatelessWidget {
     this.icon,
     this.alert = false,
     this.selected,
+    this.maxLines = 1,
   });
 
   final String label;
   final VoidCallback onTap;
+
+  /// 1 where the menu's height is worked out from [height] (the message
+  /// focus view).
+  final int maxLines;
   final TikumIcons? icon;
   final bool alert;
   final bool? selected;
@@ -284,10 +291,13 @@ class TikumMenuRow extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        child: SizedBox(
-          height: height,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: height),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: maxLines > 1 ? 6 : 0,
+            ),
             child: Row(
               children: [
                 if (icon case final icon?) ...[
@@ -301,7 +311,7 @@ class TikumMenuRow extends StatelessWidget {
                 Expanded(
                   child: Text(
                     label,
-                    maxLines: 1,
+                    maxLines: maxLines,
                     overflow: TextOverflow.ellipsis,
                     style: TikumText.body14Medium.copyWith(
                       fontSize: 14.5,

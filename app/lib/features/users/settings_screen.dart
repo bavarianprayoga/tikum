@@ -291,13 +291,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         holdLabel: 'Hold to delete',
         onConfirm: () async {
           Navigator.of(dialogContext).pop();
+          // Read before the await: Settings may be gone when it answers.
+          final auth = ref.read(authProvider.notifier);
           try {
             await _actions.deleteAccount();
           } on TikumApiException catch (e) {
             if (mounted) showTikumToast(context, e.message);
             return;
           }
-          if (mounted) _signOut();
+          await auth.signOut();
+          if (mounted) context.go('/login');
         },
       ),
     );
@@ -309,21 +312,42 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final me = ref.watch(meProvider).value;
+    final meAsync = ref.watch(meProvider);
+    final me = meAsync.value;
     final settings = ref.watch(notificationSettingsProvider).value;
     final blocked = ref.watch(blockedUsersProvider).value;
     final theme = ref.watch(themeProvider);
     final textSize = ref.watch(textSizeProvider);
     final accent = ref.watch(accentProvider);
 
+    final logOut = TikumSettingsRow(
+      icon: TikumIcons.logout,
+      label: 'Log out',
+      trailing: TikumSettingsTrailing.none,
+      onTap: _confirmLogOut,
+    );
+
     if (me == null) {
       return Scaffold(
         appBar: TikumPageHeader(title: 'Settings'),
-        body: SingleChildScrollView(
-          padding: TikumInsets.page.copyWith(top: TikumSpace.xl),
-          physics: const NeverScrollableScrollPhysics(),
-          child: const TikumSettingsSkeleton(),
-        ),
+        body: meAsync.hasError
+            ? ListView(
+                padding: TikumInsets.page,
+                children: [
+                  TikumLoadError(
+                    title: "Couldn't load your profile",
+                    onRetry: () => ref.invalidate(meProvider),
+                    retrying: meAsync.isLoading,
+                    centered: false,
+                  ),
+                  logOut,
+                ],
+              )
+            : SingleChildScrollView(
+                padding: TikumInsets.page.copyWith(top: TikumSpace.xl),
+                physics: const NeverScrollableScrollPhysics(),
+                child: const TikumSettingsSkeleton(),
+              ),
       );
     }
 
@@ -441,12 +465,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
             _gap(),
-            TikumSettingsRow(
-              icon: TikumIcons.logout,
-              label: 'Log out',
-              trailing: TikumSettingsTrailing.none,
-              onTap: _confirmLogOut,
-            ),
+            logOut,
             const SizedBox(height: TikumSpace.xl),
             Semantics(
               header: true,

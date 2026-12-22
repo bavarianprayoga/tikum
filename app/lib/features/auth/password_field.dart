@@ -34,6 +34,8 @@ class TikumPasswordField extends StatefulWidget {
 class _TikumPasswordFieldState extends State<TikumPasswordField> {
   bool _obscured = true;
 
+  void _toggle() => setState(() => _obscured = !_obscured);
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -73,10 +75,11 @@ class _TikumPasswordFieldState extends State<TikumPasswordField> {
               child: Semantics(
                 button: true,
                 label: _obscured ? 'Show password' : 'Hide password',
+                onTap: _toggle,
                 excludeSemantics: true,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _obscured = !_obscured),
+                  onTap: _toggle,
                 ),
               ),
             ),

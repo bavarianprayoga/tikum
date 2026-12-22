@@ -55,7 +55,7 @@ abstract interface class PushService {
   /// Once the user has a profile: asks for permission, registers the token
   /// and listens. [open] goes to an in-app location (a tapped push);
   /// [show] gets a push that arrived in the foreground. Calling it again
-  /// while started does nothing.
+  /// while started only registers the token if that failed before.
   Future<void> start({
     required void Function(String location) open,
     required void Function(PushMessage message) show,
@@ -84,9 +84,13 @@ final pushServiceProvider = Provider<PushService?>((ref) => null);
 /// [PushService] on `firebase_messaging`. Background and killed-app
 /// notifications are shown by Android from the `notification` block.
 class FcmPushService implements PushService {
-  FcmPushService(this._ref);
+  FcmPushService(this._ref, {FirebaseMessaging? messaging})
+    : _given = messaging;
 
   final Ref _ref;
+
+  /// A fake in tests; without it Firebase's own, read only when it's used.
+  final FirebaseMessaging? _given;
   final _subscriptions = <StreamSubscription<Object?>>[];
   bool _started = false;
 
@@ -98,7 +102,13 @@ class FcmPushService implements PushService {
   static bool _permissionAsked = false;
   String? _token;
 
-  FirebaseMessaging get _messaging => FirebaseMessaging.instance;
+  /// Whether the last registration failed: the next [start] tries again.
+  bool _failed = false;
+
+  /// The last registration, for [stop] to wait for. Never fails.
+  Future<void> _registering = Future.value();
+
+  FirebaseMessaging get _messaging => _given ?? FirebaseMessaging.instance;
 
   // getToken / onTokenRefresh are deprecated in favour of register() /
   // onRegistered, which yield a Firebase Installation ID for FCM's direct
@@ -111,17 +121,26 @@ class FcmPushService implements PushService {
     required void Function(String location) open,
     required void Function(PushMessage message) show,
   }) async {
-    if (_started) return;
+    if (_started) {
+      if (_failed) await _registerToken();
+      return;
+    }
     _started = true;
     // Signed in again: this run registers whichever token FCM has now.
     _retireRetry?.cancel();
+    // Listened to, as Riverpod retries a failed load only then (readAnswer).
+    // By the container: what a provider nobody listens to listens to is
+    // paused.
+    final me = _ref.container.listen(meProvider.future, (_, _) {});
     try {
       // No profile yet (PROFILE_REQUIRED): onboarding first, then start
       // runs again (and on resume, main.dart).
-      await _ref.read(meProvider.future);
+      await me.read();
     } on Object catch (_) {
       _started = false;
       return;
+    } finally {
+      me.close();
     }
     if (!_started) return;
 
@@ -150,12 +169,10 @@ class FcmPushService implements PushService {
       if (!_permissionAsked) {
         await inPermissionTurn(_messaging.requestPermission);
       }
-      // ignore: deprecated_member_use
-      final token = await _messaging.getToken();
-      if (token != null) await _register(token);
     } on Object catch (_) {
-      // No permission or no Play services: the app works without push.
+      // No Play services: the app works without push.
     }
+    await _registerToken();
     if (!_initialHandled) {
       _initialHandled = true;
       try {
@@ -190,15 +207,32 @@ class FcmPushService implements PushService {
     }
   }
 
-  /// PUT /me/device-token {token}.
-  Future<void> _register(String token) async {
+  /// Registers the token FCM has now, unless the user signed out meanwhile.
+  Future<void> _registerToken() async {
+    try {
+      // ignore: deprecated_member_use
+      final token = await _messaging.getToken();
+      if (token != null && _started) await _register(token);
+    } on Object catch (_) {
+      // No connection or no Play services.
+      _failed = true;
+    }
+  }
+
+  Future<void> _register(String token) {
     _token = token;
+    return _registering = _send(token);
+  }
+
+  /// PUT /me/device-token {token}.
+  Future<void> _send(String token) async {
     try {
       await _ref
           .read(apiProvider)
           .put('/me/device-token', body: {'token': token});
+      _failed = false;
     } on Object catch (_) {
-      // Retried on the next start.
+      _failed = true;
     }
   }
 
@@ -219,6 +253,8 @@ class FcmPushService implements PushService {
         await _retireToken();
         return;
       }
+      // A registration under way would reach the API after the DELETE.
+      await _registering.timeout(const Duration(seconds: 5));
       // ignore: deprecated_member_use
       final token = _token ?? await _messaging.getToken();
       _token = null;

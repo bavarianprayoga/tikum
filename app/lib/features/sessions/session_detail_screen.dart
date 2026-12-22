@@ -91,8 +91,10 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
     final SessionDetailScreen(:sessionId, :initial, :heroTag) = widget;
     // Re-checks ongoing / past-deadline states every minute.
     ref.watch(minuteTickProvider);
-    final async = ref.watch(sessionProvider(sessionId));
-    final session = async.value ?? (async.hasError ? null : initial);
+    final provider = sessionProvider(sessionId);
+    final async = ref.watch(provider);
+    final failed = async.hasError && !async.retrying;
+    final session = async.value ?? (failed ? null : initial);
 
     if (session != null && session.isHost) {
       return HostSessionView(
@@ -107,12 +109,11 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
     if (session != null) {
       body = _SessionDetailBody(session: session, heroTag: heroTag);
       bottomBar = _SessionActionBar(session: session);
-    } else if (async.hasError) {
-      body = const SingleChildScrollView(
-        child: TikumEmptyState(
-          icon: TikumIcons.alert,
-          title: "Couldn't load this session",
-        ),
+    } else if (failed) {
+      body = TikumLoadError(
+        title: "Couldn't load this session",
+        retrying: async.isLoading,
+        onRetry: () => ref.invalidate(provider),
       );
     } else {
       body = null;
@@ -124,7 +125,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
         actionMenu: session == null ? null : _optionsFor(context, ref, session),
       ),
       body: TikumHandoff(
-        solid: true,
+        solid: session != null,
         skeleton: const TikumSessionSkeleton(),
         child: body,
       ),
@@ -351,7 +352,7 @@ void _toast(BuildContext context, String message) =>
 /// the state from before it. A failed refetch keeps the old data.
 Future<void> _settled(WidgetRef ref, String sessionId) async {
   try {
-    await ref.read(sessionProvider(sessionId).future);
+    await readAnswer(ref, sessionProvider(sessionId).future);
   } catch (_) {
     // The page shows its error or the old data.
   }
@@ -362,9 +363,9 @@ Future<void> _confirmLeave(BuildContext context, Session s) async {
     context,
     builder: (_) => _LeaveSessionDialog(session: s),
   );
-  if (left == true && context.mounted) {
-    showTikumToast(context, 'You left ${s.name}');
-  }
+  if (left != true || !context.mounted) return;
+  await keyboardDown(context);
+  if (context.mounted) showTikumToast(context, 'You left ${s.name}');
 }
 
 /// "Leave `<name>`?" with a required reason for the host, like
@@ -406,11 +407,14 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
       await ref
           .read(sessionActionsProvider)
           .leave(widget.session.id, reason: reason);
-      // Busy until the page has the new state, so it never shows the old
-      // Leave bar after the dialog closes.
-      await _settled(ref, widget.session.id);
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
+      // Busy until the page has the new state, so it doesn't show the old
+      // Leave bar after the dialog closes. Not for long: a stalled
+      // connection would keep the dialog open for over a minute.
+      await _settled(
+        ref,
+        widget.session.id,
+      ).timeout(const Duration(seconds: 3), onTimeout: () {});
+      if (mounted) closeSaved(context, true);
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -436,7 +440,7 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
       }
     }
 
-    return TikumDialog(
+    final dialog = TikumDialog(
       title: 'Leave ${s.name}?',
       body: s.isPastDeadline
           ? 'If you leave now, it counts as an absence'
@@ -444,6 +448,7 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
           ? "You'd need to request again to rejoin"
           : "You can join again before the deadline if there's space",
       cancelLabel: 'Stay',
+      onCancel: () => Navigator.of(context).maybePop(),
       confirmLabel: 'Leave',
       onConfirm: _submit,
       confirmBusy: _saving,
@@ -464,6 +469,7 @@ class _LeaveSessionDialogState extends ConsumerState<_LeaveSessionDialog> {
         ],
       ),
     );
+    return PopScope(canPop: !_saving, child: dialog);
   }
 }
 
@@ -1086,7 +1092,7 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
         });
       }
     }
-  });
+  }, key: ('session', widget.session.id));
 
   /// Join and Request to join confirm in [_JoinConfirmDialog] first. The
   /// page joins once it closes, so the outcome toasts on the page.
@@ -1124,16 +1130,20 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
   void _decline(SessionActions actions, Session s) {
     final invitation = s.myInvitation;
     if (invitation == null) return;
+    // The toast can outlive this page, so a refused Undo answers above it.
+    final app = Navigator.of(context, rootNavigator: true).context;
     _act(
       false,
       () => actions.respondToInvitation(invitation.id, 'declined', s.id),
       'Invitation declined',
       actionLabel: 'Undo',
-      onAction: () {
+      onAction: () async {
         // Undo re-opens the invitation.
-        actions
-            .respondToInvitation(invitation.id, 'pending', s.id)
-            .catchError((Object _) => s);
+        try {
+          await actions.respondToInvitation(invitation.id, 'pending', s.id);
+        } on TikumApiException catch (e) {
+          if (app.mounted) showTikumToast(app, e.message);
+        }
       },
     );
   }
@@ -1152,8 +1162,8 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
     return AnimatedSwitcher(
       duration: TikumMotion.fadeOf(context, TikumMotion.crossFade),
       reverseDuration: TikumMotion.exitOf(context, TikumMotion.crossFade),
-      switchInCurve: TikumMotion.enter,
-      switchOutCurve: TikumMotion.exit,
+      switchInCurve: TikumMotion.fade,
+      switchOutCurve: TikumMotion.fadeAway,
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.bottomCenter,
         children: [...previous, ?current],

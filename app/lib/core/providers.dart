@@ -1,7 +1,9 @@
 import 'dart:async' show FutureOr, Zone, unawaited;
 import 'dart:math' show max;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart'
@@ -57,12 +59,38 @@ final minuteTickProvider = StreamProvider.autoDispose<int>(
   (ref) => Stream.periodic(const Duration(minutes: 1), (i) => i),
 );
 
+/// Waits for [answer], a provider's `.future`, listening to it meanwhile.
+/// Riverpod retries a failed load ([tikumRetry]) only while something
+/// listens, so offline a plain `ref.read(provider.future)` waits forever.
+/// The app listens, not the widget of [ref]: leaving its page would end that
+/// and leave the caller waiting.
+Future<T> readAnswer<T>(
+  WidgetRef ref,
+  ProviderListenable<Future<T>> answer,
+) async {
+  final sub = ProviderScope.containerOf(
+    ref.context,
+    listen: false,
+  ).listen(answer, (_, _) {});
+  try {
+    return await sub.read();
+  } finally {
+    sub.close();
+  }
+}
+
 // ---------------------------------------------------------------- device copy
 
 /// The signed-in user's [LocalStore]. Overridden in `main()` on Android
 /// when the app runs against the API; null in tests, on sample data, on the
 /// web and while signed out, so everything loads from the API only.
 final localStoreProvider = Provider<LocalStore?>((ref) => null);
+
+/// The signed-in user's store of what they wrote and haven't sent: the
+/// chats' outboxes and drafts. Apart from [localStoreProvider], whose folder
+/// Android may empty and whose copies get too old. Overridden and null as
+/// that one is.
+final unsentStoreProvider = Provider<LocalStore?>((ref) => null);
 
 /// An [AsyncNotifier] whose API answer is kept on the device
 /// ([localStoreProvider]): the app opens on the last answer while it loads
@@ -73,10 +101,11 @@ mixin KeepsCopy<T> on AsyncNotifier<T> {
 
   /// Whether the state's value is the signed-in user's device copy, not an
   /// API answer: from [showCopy] until a build answers, also when that
-  /// build fails (offline). Screens of the user's own data keep a failed
-  /// load's value only then, as a reload after a sign-in still holds the
-  /// last account's answer; forms wait for the answer.
+  /// build fails (offline). Forms wait for the answer.
   bool get showsCopy => _copyFrom != null;
+
+  /// The store open when the state's value was read or answered.
+  LocalStore? _valueOf;
 
   /// Starts a build. On the provider's first build in an app run it shows
   /// the device copy of [key] while the build goes on to load the API's
@@ -94,9 +123,29 @@ mixin KeepsCopy<T> on AsyncNotifier<T> {
     final r = ref;
     final store = r.watch(localStoreProvider);
     if (!identical(store, _copyFrom)) _copyFrom = null;
+    // A reset link signed someone else in: a load keeps the last value while
+    // it runs and when it fails, and this one is the last account's. Riverpod
+    // replaces a value only with an answer or an error, so the state is that
+    // of a first load being retried. Not on a sign-out (no store), where the
+    // page is still leaving.
+    final before = _valueOf;
+    if (before != null && store != null && before.userId != store.userId) {
+      _valueOf = null;
+      // ignore: invalid_use_of_internal_member
+      state = AsyncLoading<T>().copyWithPrevious(
+        AsyncError(
+          StateError("The last account's $key"),
+          StackTrace.empty,
+          // ignore: invalid_use_of_internal_member
+          retrying: true,
+        ),
+        isRefresh: false,
+      );
+    }
     void keep(Object? json) {
       if (!r.mounted) return;
       _copyFrom = null;
+      _valueOf = store;
       if (store != null) unawaited(store.write(key, json));
     }
 
@@ -111,7 +160,7 @@ mixin KeepsCopy<T> on AsyncNotifier<T> {
       return keep;
     }
     if (!r.mounted) return keep;
-    _copyFrom = store;
+    _copyFrom = _valueOf = store;
     // Loading with a value in one step: Riverpod has no public way to make
     // it, and a value first would complete `.future` with the copy.
     // ignore: invalid_use_of_internal_member
@@ -123,11 +172,15 @@ mixin KeepsCopy<T> on AsyncNotifier<T> {
   }
 
   /// Sets [value], an action's answer, and keeps its [json] as the copy of
-  /// [key] in [store], the store open when the action started.
+  /// [key] in [store], the store open when the action started. A load under
+  /// way starts again: it was asked before the action and would undo it.
   void answer(T value, LocalStore? store, String key, Object? json) {
+    final loading = state.isLoading;
     state = AsyncData(value);
     _copyFrom = null;
+    _valueOf = store;
     unawaited(store?.write(key, json));
+    if (loading) ref.invalidateSelf();
   }
 }
 
@@ -202,16 +255,25 @@ class MeNotifier extends AsyncNotifier<Me> with KeepsCopy<Me> {
     required String name,
     List<int> interestCategoryIds = const [],
   }) async {
-    final json = await ref
-        .read(apiProvider)
-        .post(
-          '/me',
-          body: createProfileBody(
-            username: username,
-            name: name,
-            interestCategoryIds: interestCategoryIds,
-          ),
-        );
+    final Object? json;
+    try {
+      json = await ref
+          .read(apiProvider)
+          .post(
+            '/me',
+            body: createProfileBody(
+              username: username,
+              name: name,
+              interestCategoryIds: interestCategoryIds,
+            ),
+          );
+    } on TikumApiException catch (e) {
+      if (e.code != 'PROFILE_EXISTS') rethrow;
+      // An earlier try got through and only its answer was lost: that
+      // profile takes what the fields say now.
+      ref.invalidate(homeFeedProvider);
+      return patch({'username': username, 'name': name});
+    }
     final me = Me.fromJson(asJson(json));
     ref.invalidate(homeFeedProvider);
     // GET /me now answers: reload it (last, as it rebuilds this notifier).
@@ -1093,6 +1155,10 @@ class ChatMessagesNotifier extends AsyncNotifier<List<ChatMessage>>
 
   /// Loads the next older page. Throws [TikumApiException].
   Future<void> loadOlder({int limit = _page}) async {
+    // A reload on its way ends where the list did as it started: it would
+    // take this page out again.
+    await future.then((_) {}, onError: (Object _) {});
+    if (!ref.mounted) return;
     final r = ref;
     final before = _older;
     if (before == null) return;
@@ -1132,11 +1198,13 @@ class ChatMessagesNotifier extends AsyncNotifier<List<ChatMessage>>
     final json = await _get({'around': id, 'limit': '1'});
     final message = asItems(json).firstOrNull;
     if (message == null) return null;
-    if (r.mounted && _has(id)) {
+    // Not while a reload is on its way: it brings the message itself.
+    if (r.mounted && !state.isLoading && _has(id)) {
       _items = [for (final m in _items) m['id'] == id ? message : m];
       _show();
     }
-    return ChatMessage.fromJson(message, meId: await _myId(r));
+    // [r] is gone when the chat loaded again meanwhile.
+    return ChatMessage.fromJson(message, meId: await _myId(ref));
   }
 
   /// Lets go of the older pages, so the next load gets one page again.
@@ -1413,11 +1481,13 @@ class ChatActions {
 
   /// The lists load again once they're on screen.
   void _refreshLists() {
+    if (!_ref.mounted) return; // signed out meanwhile
     _ref.invalidate(chatsProvider);
     _ref.invalidate(chatRequestsProvider);
   }
 
   void _refresh(String chatId) {
+    if (!_ref.mounted) return;
     _refreshLists();
     _ref.invalidate(chatProvider(chatId));
     _ref.invalidate(chatMessagesProvider(chatId));
@@ -1457,10 +1527,65 @@ class OutgoingMessage {
     this.mentions = const [],
     this.location,
     this.status = OutgoingStatus.sending,
+    this.sentAt,
     this.error,
     this.errorCode,
+    this.restored = false,
+    String? folder,
     Map<PickedMedia, String>? uploaded,
-  }) : uploaded = uploaded ?? {};
+  }) : folder = folder ?? id,
+       uploaded = uploaded ?? {};
+
+  /// One the last run of the app couldn't send, from [toStore]'s [json]. A
+  /// photo whose file is gone comes back empty.
+  static Future<OutgoingMessage> fromStore(Json json, LocalStore store) async {
+    final folder = json['folder'] as String;
+    final writtenAt = parseTime(json['written_at']);
+    final device = <PickedMedia>[];
+    final uploaded = <PickedMedia, String>{};
+    for (final (i, m) in asJsonList(json['media']).indexed) {
+      Future<PickedImage> image(String key, String type) async =>
+          PickedImage(await store.readFile(key) ?? Uint8List(0), type);
+      final key = _fileKey(folder, i);
+      final media = switch (m['content_type']) {
+        final String type => await image(key, type),
+        _ => PickedVideo(
+          path: store.file(key).path,
+          thumbnail: await image(_posterKey(folder, i), 'image/jpeg'),
+          durationMs: m['duration_ms'] as int,
+          width: m['width'] as int,
+          height: m['height'] as int,
+          sizeBytes: m['size_bytes'] as int,
+        ),
+      };
+      device.add(media);
+      // Kept however old: the API may have the message with these files,
+      // although its answer was lost, and refuses the id with others.
+      if (m['uploaded'] case final String path) uploaded[media] = path;
+      if ((media, m['poster_uploaded']) case (
+        PickedVideo(:final thumbnail),
+        final String path,
+      )) {
+        uploaded[thumbnail] = path;
+      }
+    }
+    final quote = json['reply_to'];
+    return OutgoingMessage(
+      id: json['id'] as String,
+      text: json['text'] as String,
+      attachments: const [],
+      device: device,
+      writtenAt: writtenAt,
+      replyTo: quote == null ? null : MessageQuote.fromJson(asJson(quote)),
+      isForwarded: json['is_forwarded'] as bool,
+      mentions: [for (final id in json['mentions'] as List) id as String],
+      location: ChatLocation.fromJsonOrNull(json['location']),
+      status: OutgoingStatus.failed,
+      restored: true,
+      folder: folder,
+      uploaded: uploaded,
+    );
+  }
 
   /// The message id, made before anything is uploaded: it's part of the
   /// upload path (chats.md, uploads.md), and a retry with it can't
@@ -1489,6 +1614,15 @@ class OutgoingMessage {
   final DateTime writtenAt;
   final OutgoingStatus status;
 
+  /// When the API stored it, once it's [OutgoingStatus.sent].
+  final DateTime? sentAt;
+
+  /// It comes from an earlier run of the app: its files may be gone.
+  final bool restored;
+
+  /// Names its files on the device: its first [id].
+  final String folder;
+
   /// The API's reason for the last failure.
   final String? error;
 
@@ -1511,10 +1645,46 @@ class OutgoingMessage {
     OutgoingStatus.failed => 'Not sent',
   };
 
+  /// What the device keeps of it until it's sent. Its photos and videos are
+  /// files of their own ([_fileKey]). Sample-mode picks aren't kept: sample
+  /// data has no store.
+  Json toStore() => {
+    'id': id,
+    'folder': folder,
+    'text': text,
+    'written_at': timeToJson(writtenAt),
+    'reply_to': replyTo?.toJson(),
+    'is_forwarded': isForwarded,
+    'mentions': mentions,
+    'location': location?.toJson(),
+    'media': [
+      for (final m in device)
+        {
+          'uploaded': uploaded[m],
+          ...switch (m) {
+            PickedImage() => {'content_type': m.contentType},
+            PickedVideo() => {
+              'duration_ms': m.durationMs,
+              'width': m.width,
+              'height': m.height,
+              'size_bytes': m.sizeBytes,
+              'poster_uploaded': uploaded[m.thumbnail],
+            },
+          },
+        },
+    ],
+  };
+
+  static String _fileKey(String folder, int index) =>
+      'chat_media/$folder/$index';
+  static String _posterKey(String folder, int index) =>
+      '${_fileKey(folder, index)}-poster';
+
   /// A [newId] starts over: its files go to the new id's folder, so they're
   /// uploaded again.
   OutgoingMessage _as(
     OutgoingStatus status, {
+    DateTime? sentAt,
     String? error,
     String? errorCode,
     String? newId,
@@ -1529,8 +1699,11 @@ class OutgoingMessage {
     mentions: mentions,
     location: location,
     status: status,
+    sentAt: sentAt,
     error: error,
     errorCode: errorCode,
+    restored: restored,
+    folder: folder,
     uploaded: newId == null ? uploaded : null,
   );
 }
@@ -1540,23 +1713,125 @@ class OutgoingMessage {
 /// posted one at a time in the order written, since the API sets
 /// `sent_at` when it stores one, and they keep going after the chat is
 /// left. They load once the queue is empty, not after each message.
-/// Signing out (a new [apiProvider]) drops the queue.
+///
+/// Until it's sent, a message is also kept on the device
+/// ([unsentStoreProvider]), under the same id: one that the app closed on
+/// comes back as not sent, and goes out only when the user sends it again.
+/// Signing out (a new [apiProvider]) drops the queue and what is kept.
 class ChatOutbox extends Notifier<List<OutgoingMessage>> {
   ChatOutbox(this.chatId);
 
   final String chatId;
 
   late TikumApi _api;
+  LocalStore? _store;
   bool _draining = false;
+
+  /// Done once the messages kept on the device are in the queue again:
+  /// writing the queue before that would lose them.
+  late Future<void> _restored;
+
+  String get _key => 'chat_outbox/$chatId';
 
   @override
   List<OutgoingMessage> build() {
     _api = ref.watch(apiProvider);
+    _store = ref.watch(unsentStoreProvider);
+    _restored = _restore();
     return [];
   }
 
-  /// Still the account the messages were written in.
-  bool get _current => ref.mounted && identical(ref.read(apiProvider), _api);
+  Future<void> _restore() async {
+    final store = _store;
+    final json = await store?.read(_key);
+    if (store == null || json is! List) return;
+    final kept = <OutgoingMessage>[];
+    for (final m in json) {
+      try {
+        kept.add(await OutgoingMessage.fromStore(asJson(m), store));
+      } on Object catch (_) {
+        // Another version of the app wrote it.
+      }
+    }
+    if (kept.isEmpty || !_current || !identical(store, _store)) return;
+    state = [...kept, ...state];
+  }
+
+  /// Keeps what isn't sent yet on the device.
+  Future<void> _save() async {
+    final store = _store;
+    if (store == null) return;
+    await _restored;
+    if (!_current || !identical(store, _store)) return;
+    final waiting = [
+      for (final o in state)
+        if (o.status != OutgoingStatus.sent) o.toStore(),
+    ];
+    await (waiting.isEmpty ? store.delete(_key) : store.write(_key, waiting));
+  }
+
+  /// Keeps [o]'s photos and videos: a photo is only in memory, and the
+  /// uploader deletes a compressed video's file when the app next starts.
+  void _keepFiles(OutgoingMessage o) {
+    final store = _store;
+    if (store == null) return;
+    for (final (i, m) in o.device.indexed) {
+      final key = OutgoingMessage._fileKey(o.folder, i);
+      switch (m) {
+        case PickedImage():
+          unawaited(store.keepFile(key, bytes: m.bytes));
+        case PickedVideo():
+          unawaited(store.keepFile(key, path: m.path));
+          unawaited(
+            store.keepFile(
+              OutgoingMessage._posterKey(o.folder, i),
+              bytes: m.thumbnail.bytes,
+            ),
+          );
+      }
+    }
+  }
+
+  /// [o] is sent or deleted: deletes the files it had on the device, the
+  /// compressed videos and the kept ones (architecture.md § Uploads).
+  void _dropFiles(OutgoingMessage o, MediaUploader? uploader) {
+    for (final (i, m) in o.device.indexed) {
+      unawaited(_store?.deleteFile(OutgoingMessage._fileKey(o.folder, i)));
+      if (m is! PickedVideo) continue;
+      unawaited(_store?.deleteFile(OutgoingMessage._posterKey(o.folder, i)));
+      uploader?.discard(m);
+    }
+  }
+
+  /// Fails a message from an earlier run whose files are gone, before
+  /// anything is uploaded.
+  Future<void> _checkFiles(OutgoingMessage o) async {
+    if (!o.restored) return;
+    for (final (i, m) in o.device.indexed) {
+      final there = switch (m) {
+        PickedImage() => o.uploaded.containsKey(m) || m.bytes.isNotEmpty,
+        PickedVideo(:final thumbnail) =>
+          (o.uploaded.containsKey(thumbnail) || thumbnail.bytes.isNotEmpty) &&
+              (o.uploaded.containsKey(m) ||
+                  (await _store?.hasFile(
+                        OutgoingMessage._fileKey(o.folder, i),
+                      ) ??
+                      false)),
+      };
+      if (!there) {
+        throw const TikumApiException(
+          0,
+          "This photo or video isn't on your phone anymore",
+        );
+      }
+    }
+  }
+
+  /// Still the account the messages were written in, whose client is [api]
+  /// for a send that may outlive it.
+  bool _isCurrent(TikumApi api) =>
+      ref.mounted && identical(ref.read(apiProvider), api);
+  bool get _current => _isCurrent(_api);
 
   /// [attachments] are sample-mode picks; [device] media are uploaded
   /// first, and each compressed video's file is deleted once it's sent.
@@ -1572,20 +1847,20 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
     List<String> mentions = const [],
     ChatLocation? location,
   }) {
-    state = [
-      ...state,
-      OutgoingMessage(
-        id: ChatActions.newMessageId(),
-        text: text.trim(),
-        attachments: attachments,
-        device: device,
-        writtenAt: tikumNow(),
-        replyTo: replyTo,
-        isForwarded: isForwarded,
-        mentions: mentions,
-        location: location,
-      ),
-    ];
+    final message = OutgoingMessage(
+      id: ChatActions.newMessageId(),
+      text: text.trim(),
+      attachments: attachments,
+      device: device,
+      writtenAt: tikumNow(),
+      replyTo: replyTo,
+      isForwarded: isForwarded,
+      mentions: mentions,
+      location: location,
+    );
+    state = [...state, message];
+    _keepFiles(message);
+    unawaited(_save());
     unawaited(_drain());
   }
 
@@ -1602,37 +1877,61 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
   void remove(String id) {
     final removed = state.where((o) => o.id == id && o.isFailed).firstOrNull;
     if (removed == null) return;
-    _discardVideos(removed, ref.read(mediaUploaderProvider));
+    _dropFiles(removed, ref.read(mediaUploaderProvider));
     state = [
       for (final o in state)
         if (!identical(o, removed)) o,
     ];
+    unawaited(_save());
   }
 
-  /// Drops the messages that the chat's messages now have.
-  void forget(Set<String> ids) {
-    if (!state.any((o) => ids.contains(o.id))) return;
+  /// Drops the messages that the chat's [loaded] ones, oldest first, now
+  /// have. One the API stored before the newest of them is further back
+  /// than they go.
+  void forget(List<ChatMessage> loaded) {
+    if (state.isEmpty || loaded.isEmpty) return;
+    final ids = {for (final m in loaded) m.id};
+    final newest = loaded.last.sentAt;
+    bool stored(OutgoingMessage o) =>
+        ids.contains(o.id) || (o.sentAt?.isBefore(newest) ?? false);
+    final gone = state.where(stored).toList();
+    if (gone.isEmpty) return;
     state = [
       for (final o in state)
-        if (!ids.contains(o.id)) o,
+        if (!stored(o)) o,
     ];
+    // The API had it although its answer never came.
+    for (final o in gone.where((o) => o.isFailed)) {
+      _dropFiles(o, ref.read(mediaUploaderProvider));
+    }
+    unawaited(_save());
   }
 
   Future<void> _drain() async {
     if (_draining) return;
     _draining = true;
+    final api = _api;
+    // Not what an earlier send, or run of the app, left as not sent.
+    var refused = false;
+    int failed() => state.where((o) => o.isFailed).length;
     try {
-      while (_current) {
+      while (_isCurrent(api)) {
         final next = state
             .where((o) => o.status == OutgoingStatus.sending)
             .firstOrNull;
         if (next == null) break;
-        await _deliver(next);
+        final before = failed();
+        await _deliver(next, api);
+        if (_isCurrent(api) && failed() > before) refused = true;
       }
     } finally {
       _draining = false;
     }
-    if (!_current) return;
+    if (!_isCurrent(api)) {
+      // Another account signed in meanwhile: its messages waited.
+      if (ref.mounted) unawaited(_drain());
+      return;
+    }
     final room = ref.read(chatProvider(chatId).exists)
         ? ref.read(chatProvider(chatId)).value
         : null;
@@ -1644,16 +1943,16 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
               .where((o) => o.status == OutgoingStatus.sent)
               .lastOrNull
               ?.id,
-          changed:
-              (room?.isIncomingRequest ?? false) ||
-              state.any((o) => o.isFailed),
+          changed: (room?.isIncomingRequest ?? false) || refused,
         );
   }
 
-  Future<void> _deliver(OutgoingMessage o) async {
+  Future<void> _deliver(OutgoingMessage o, TikumApi api) async {
     final uploader = ref.read(mediaUploaderProvider);
+    final uploadedBefore = o.uploaded.isNotEmpty;
     final progress = ref.read(chatUploadProvider(chatId).notifier);
     try {
+      await _checkFiles(o);
       final items = [...o.attachments];
       if (uploader != null) {
         // Every file to upload, weighed by size; a video's poster is a file
@@ -1697,6 +1996,7 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
                   fields: fields,
                 );
           o.uploaded[media] = path;
+          unawaited(_save());
           done += size(media);
           report();
           return path;
@@ -1721,8 +2021,8 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
         // Uploaded: the bar fades out while the message is posted.
         progress.done();
       }
-      if (!_current) return;
-      await ref
+      if (!_isCurrent(api)) return;
+      final sent = await ref
           .read(chatActionsProvider)
           .send(
             chatId,
@@ -1734,10 +2034,20 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
             o.mentions,
             o.location,
           );
-      _discardVideos(o, uploader);
-      if (_current) _replace(o, o._as(OutgoingStatus.sent));
+      _dropFiles(o, uploader);
+      if (!_isCurrent(api)) return;
+      _replace(o, o._as(OutgoingStatus.sent, sentAt: sent.sentAt));
+      unawaited(_save());
     } on TikumApiException catch (e) {
-      if (!_current) return;
+      if (!_isCurrent(api)) return;
+      // The chat has it already ([forget]): only this answer was lost.
+      if (!state.any((x) => identical(x, o))) return _dropFiles(o, uploader);
+      // Storage deletes a file that no message uses after a day (storage.md
+      // § Retention and cleanup): what an earlier try uploaded goes up again.
+      if (e.code == 'INVALID_FILE_PATH') {
+        o.uploaded.clear();
+        if (uploadedBefore) return await _deliver(o, api);
+      }
       // A lost response hid a stored first try that this one doesn't match
       // (chats.md: 409 MESSAGE_ID_CONFLICT): Send again starts over.
       _replace(
@@ -1751,10 +2061,11 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
               : null,
         ),
       );
+      unawaited(_save());
     } on Object catch (e, stack) {
       // Not a failed request (e.g. a file that can't be read): the message
       // shows as not sent, the error is reported, and the queue goes on.
-      if (_current) _replace(o, o._as(OutgoingStatus.failed));
+      if (_isCurrent(api)) _replace(o, o._as(OutgoingStatus.failed));
       Zone.current.handleUncaughtError(e, stack);
     } finally {
       progress.done();
@@ -1764,20 +2075,118 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
   void _replace(OutgoingMessage old, OutgoingMessage next) {
     state = [for (final o in state) identical(o, old) ? next : o];
   }
-
-  /// The compressed files are only needed until the message is sent or
-  /// deleted (architecture.md § Uploads).
-  static void _discardVideos(OutgoingMessage o, MediaUploader? uploader) {
-    for (final media in o.device) {
-      if (media is PickedVideo) uploader?.discard(media);
-    }
-  }
 }
 
 final chatOutboxProvider =
     NotifierProvider.family<ChatOutbox, List<OutgoingMessage>, String>(
       ChatOutbox.new,
     );
+
+/// What a chat's composer holds, kept when the chat is left.
+class ChatDraft {
+  const ChatDraft({
+    this.text = '',
+    this.replyTo,
+    this.mentions = const {},
+    this.attachments = const [],
+    this.device = const [],
+  });
+
+  final String text;
+
+  /// The message it replies to.
+  final MessageQuote? replyTo;
+
+  /// The mentions picked in [text]: user id to the name after "@".
+  final Map<String, String> mentions;
+
+  /// The tray: sample-mode picks, and device photos and compressed videos.
+  final List<NewAttachment> attachments;
+  final List<PickedMedia> device;
+
+  bool get _hasText => text.trim().isNotEmpty || replyTo != null;
+  bool get isEmpty => !_hasText && attachments.isEmpty && device.isEmpty;
+}
+
+/// The draft of each chat that was left with one. The text, the reply and
+/// the mentions are kept on the device too, so they outlive the app; the
+/// tray's photos and videos stay until the app closes. Signing out drops
+/// them all.
+class ChatDrafts {
+  ChatDrafts(this._store, this._uploader);
+
+  final LocalStore? _store;
+  final MediaUploader? _uploader;
+  final _left = <String, ChatDraft>{};
+  bool _closed = false;
+
+  static String _key(String chatId) => 'chat_draft/$chatId';
+
+  /// The draft [chatId] was left with in this run of the app. It's the
+  /// caller's from now on.
+  ChatDraft? take(String chatId) => _left.remove(chatId);
+
+  /// The draft of [chatId] kept on the device.
+  Future<ChatDraft?> read(String chatId) async {
+    final json = await _store?.read(_key(chatId));
+    if (json == null) return null;
+    try {
+      final draft = asJson(json);
+      final quote = draft['reply_to'];
+      return ChatDraft(
+        text: draft['text'] as String,
+        replyTo: quote == null ? null : MessageQuote.fromJson(asJson(quote)),
+        mentions: asJson(draft['mentions']).cast<String, String>(),
+      );
+    } on Object catch (_) {
+      // Another version of the app wrote it.
+      return null;
+    }
+  }
+
+  /// Keeps [draft]'s text on the device, while the chat is still open.
+  void save(String chatId, ChatDraft draft) => unawaited(
+    draft._hasText
+        ? _store?.write(_key(chatId), {
+            'text': draft.text,
+            'reply_to': draft.replyTo?.toJson(),
+            'mentions': draft.mentions,
+          })
+        : _store?.delete(_key(chatId)),
+  );
+
+  /// The chat was left with [draft].
+  void leave(String chatId, ChatDraft draft) {
+    // The same chat, left on another page of it.
+    _discard(_left.remove(chatId));
+    if (_closed) return _discard(draft);
+    if (!draft.isEmpty) _left[chatId] = draft;
+    save(chatId, draft);
+  }
+
+  /// The user signed out.
+  void close() {
+    _closed = true;
+    _left.values.forEach(_discard);
+    _left.clear();
+  }
+
+  /// A compressed video's file is only needed for its message
+  /// (architecture.md § Uploads).
+  void _discard(ChatDraft? draft) => draft?.device
+      .whereType<PickedVideo>()
+      .forEach((video) => _uploader?.discard(video));
+}
+
+final chatDraftsProvider = Provider<ChatDrafts>((ref) {
+  ref.watch(apiProvider); // one per account
+  final drafts = ChatDrafts(
+    ref.watch(unsentStoreProvider),
+    ref.watch(mediaUploaderProvider),
+  );
+  ref.onDispose(drafts.close);
+  return drafts;
+});
 
 /// How far a chat's [ChatOutbox] is with uploading the device media of the
 /// message going out: the uploaded fraction (0–1) and the composer's hint,
@@ -1908,7 +2317,10 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
           ),
         ),
       );
-      if (!ref.mounted) return;
+      // Loaded again meanwhile: the page belongs to the list before that.
+      if (!ref.mounted || state.isLoading || !identical(state.value, current)) {
+        return;
+      }
       state = AsyncData(current.withPage(page));
     } on TikumApiException catch (_) {
       // The list keeps what it has; the scroll handler fires this without
@@ -2123,6 +2535,10 @@ Map<String, Object?> reportBody({
   if (blockUser) 'block_user': true,
 };
 
+/// A message report was sent, but the block after it failed.
+const String blockAfterReportFailedMessage =
+    "Report sent, but we couldn't block them. Try again.";
+
 /// Friend requests, blocks and reports (social.md). Each call goes through
 /// [TikumApi] and then refreshes the providers that show people. Errors are
 /// thrown as [TikumApiException] (`409 ALREADY_FRIENDS`,
@@ -2177,7 +2593,9 @@ class SocialActions {
   /// [userId]. [hideSession] (session reports) hides the session from Home
   /// and search. [alsoBlock] blocks the reported user (`block_user`, user
   /// reports), or for a message report the sender [blockUserId] with
-  /// POST /blocks afterwards (the API blocks only on user reports).
+  /// POST /blocks afterwards (the API blocks only on user reports). When
+  /// only that block fails, the error says the report went through; sending
+  /// it again changes nothing and blocks.
   Future<void> report({
     required String reason,
     String? details,
@@ -2202,7 +2620,15 @@ class SocialActions {
     );
     final blockId = blockUserId;
     if (alsoBlock && userId == null && blockId != null) {
-      await block(blockId);
+      try {
+        await block(blockId);
+      } on TikumApiException catch (e) {
+        throw TikumApiException(
+          e.statusCode,
+          blockAfterReportFailedMessage,
+          code: e.code,
+        );
+      }
     } else if (alsoBlock) {
       _refreshPeople();
     }

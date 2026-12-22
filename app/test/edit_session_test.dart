@@ -168,6 +168,18 @@ void main() {
     );
   });
 
+  // It dropped the letters: 1500k was saved as Rp1.500.
+  testWidgets('a price of 1500k is Rp1.500.000, as in Create', (tester) async {
+    final api = await _pumpEdit(tester, 's19');
+    await _type(tester, 'Price per person', '1500k');
+    await _save(tester);
+    await tester.tap(find.text('Create new session'));
+    await tester.pumpAndSettle();
+
+    final old = await _get(api, 's19');
+    expect((await _get(api, old.rescheduledTo!.id)).feeAmount, 1500000);
+  });
+
   testWidgets('switching to Free saves in place', (tester) async {
     final api = await _pumpEdit(tester, 's19');
     await tester.ensureVisible(find.text('Free'));

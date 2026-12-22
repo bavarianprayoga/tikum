@@ -116,6 +116,36 @@ void main() {
       expect(find.text('Give your session a name'), findsOneWidget);
     });
 
+    // The page couldn't scroll further than it was long before More options
+    // opened, so the error opened below the visible part.
+    for (final (name, screen, submit) in const [
+      ('create', CreateSessionScreen(hostAgainId: 's1'), 'Create session'),
+      ('edit', EditSessionScreen(sessionId: 's19'), 'Save changes'),
+    ]) {
+      testWidgets('$name opens More options and scrolls to its error', (
+        tester,
+      ) async {
+        await _pump(tester, screen, size: const Size(412, 600));
+        final reserved = find.widgetWithText(TikumTextField, 'Reserved spots');
+        await tester.enterText(
+          find.descendant(of: reserved, matching: find.byType(EditableText)),
+          '99',
+        );
+        await tester.pump();
+        final scrollable = _scrollableOf(
+          find.widgetWithText(TikumTextField, 'Session name'),
+        );
+        _position(tester, scrollable).jumpTo(0);
+        await tester.pump();
+
+        await tester.tap(find.text(submit).last);
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Reserve fewer spots'), findsOneWidget);
+        expect(_visible(tester, reserved, scrollable), isTrue);
+      });
+    }
+
     testWidgets('edit scrolls to its first error', (tester) async {
       await _pump(tester, const EditSessionScreen(sessionId: 's1'));
       final name = find.widgetWithText(TikumTextField, 'Session name');

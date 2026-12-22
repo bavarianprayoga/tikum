@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -59,11 +61,14 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
       setState(() => _done = true);
       await Future<void>.delayed(TikumMotion.doneHold);
       if (!mounted) return;
-      showTikumToast(
-        context,
-        'Attendance saved. You can change it for 48 hours.',
+      final navigator = Navigator.of(context);
+      unawaited(
+        toastAfterLeaving(
+          navigator,
+          'Attendance saved. You can change it for 48 hours.',
+        ),
       );
-      Navigator.of(context).maybePop();
+      unawaited(navigator.maybePop());
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -160,11 +165,10 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
         ),
       );
     } else if (async.hasError) {
-      body = const SingleChildScrollView(
-        child: TikumEmptyState(
-          icon: TikumIcons.alert,
-          title: "Couldn't load who's going",
-        ),
+      body = TikumLoadError(
+        title: "Couldn't load who's going",
+        retrying: async.isLoading,
+        onRetry: () => ref.invalidate(participantsProvider(widget.sessionId)),
       );
     } else {
       body = null;

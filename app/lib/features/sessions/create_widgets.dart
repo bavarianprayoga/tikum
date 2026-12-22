@@ -171,7 +171,7 @@ class SessionPickerField extends StatelessWidget {
                       child: Text(
                         message,
                         style: TikumText.body11.copyWith(
-                          color: hasError ? TikumColors.alert : colors.inkMuted,
+                          color: hasError ? colors.alertText : colors.inkMuted,
                         ),
                       ),
                     ),
@@ -231,7 +231,7 @@ Widget _messageLine(BuildContext context, {String? error, String? helper}) {
       child: Text(
         text,
         style: error != null
-            ? TikumText.body11.copyWith(color: TikumColors.alert)
+            ? TikumText.body11.copyWith(color: context.colors.alertText)
             : TikumText.body12.copyWith(color: context.colors.inkMuted),
       ),
     ),
@@ -538,6 +538,29 @@ List<String> moreOptionsSummary({
   "Auto-cancel ${autoCancel ? 'on' : 'off'}",
   '${int.tryParse(reserved.trim()) ?? 0} reserved',
 ];
+
+/// The fields under More options that can show an error.
+const Set<String> _moreOptionsFields = {'reserved', 'deadline'};
+
+/// Whether an error is under More options, which has to open for it.
+bool hasMoreOptionsError(Map<String, String> errors) =>
+    errors.keys.any(_moreOptionsFields.contains);
+
+/// [scrollToFirstError] of the session forms. When More options [opens] and
+/// the first error is in it (its fields are the form's last), this waits
+/// until it's open: the page can't scroll past the length it still has.
+Future<void> scrollToSessionError(
+  BuildContext context,
+  Map<String, String> errors,
+  List<(bool hasError, GlobalKey key)> fields, {
+  required bool opens,
+}) async {
+  if (opens && errors.keys.every(_moreOptionsFields.contains)) {
+    await Future<void>.delayed(TikumMotion.of(context, TikumMotion.medium));
+    if (!context.mounted) return;
+  }
+  await scrollToFirstError(context, fields);
+}
 
 /// "More options" of the session forms: the rarely changed fields, folded
 /// under a row that shows their values ([summary]).

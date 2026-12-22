@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/models/models.dart'
     show ChatMessage, ChatRoom, ProfileSummary;
 import '../../core/motion.dart';
+import '../../core/page_transitions.dart' show TikumSideInsets;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/chat_widgets.dart';
@@ -22,7 +23,7 @@ Route<void> messageInfoRoute(BuildContext context, Widget page) {
   return PageRouteBuilder<void>(
     transitionDuration: length,
     reverseTransitionDuration: length,
-    pageBuilder: (_, _, _) => page,
+    pageBuilder: (_, _, _) => TikumSideInsets(child: page),
     transitionsBuilder: (context, animation, _, child) {
       if (reduced) return FadeTransition(opacity: animation, child: child);
       return SlideTransition(

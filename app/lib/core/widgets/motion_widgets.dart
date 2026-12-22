@@ -374,20 +374,21 @@ class TikumValueSwitcher extends StatelessWidget {
     return AnimatedSwitcher(
       duration: TikumMotion.fadeOf(context, TikumMotion.short),
       reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
-      switchInCurve: TikumMotion.enter,
-      switchOutCurve: TikumMotion.exit,
+      switchInCurve: TikumMotion.fade,
+      switchOutCurve: TikumMotion.fadeAway,
       layoutBuilder: (current, previous) =>
           Stack(alignment: alignment, children: [...previous, ?current]),
       transitionBuilder: (child, animation) {
         final incoming = child.key == key;
         final from = incoming ? rise : -rise;
+        final move = incoming ? TikumMotion.enter : TikumMotion.exit.flipped;
         return FadeTransition(
           opacity: animation,
           child: AnimatedBuilder(
             animation: animation,
             child: child,
             builder: (context, child) => Transform.translate(
-              offset: Offset(0, from * (1 - animation.value)),
+              offset: Offset(0, from * (1 - move.transform(animation.value))),
               child: child,
             ),
           ),
@@ -400,7 +401,8 @@ class TikumValueSwitcher extends StatelessWidget {
 
 /// Builds with `flashing` true for [TikumMotion.changeFlash] after [value] changes (never
 /// on the first build), so a picker can tint its border when its value
-/// moves (e.g. End after picking Start).
+/// moves (e.g. End after picking Start). Nothing moves, so reduced motion
+/// shows it as long.
 class TikumChangeFlash extends StatefulWidget {
   const TikumChangeFlash({
     super.key,
@@ -420,8 +422,11 @@ class TikumChangeFlash extends StatefulWidget {
 
 class _TikumChangeFlashState extends State<TikumChangeFlash>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _flash = AnimationController(vsync: this)
-    ..addStatusListener(_onStatus);
+  late final AnimationController _flash = AnimationController(
+    vsync: this,
+    duration: TikumMotion.changeFlash,
+    animationBehavior: AnimationBehavior.preserve,
+  )..addStatusListener(_onStatus);
 
   void _onStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed && mounted) setState(() {});
@@ -431,11 +436,7 @@ class _TikumChangeFlashState extends State<TikumChangeFlash>
   void didUpdateWidget(TikumChangeFlash oldWidget) {
     super.didUpdateWidget(oldWidget);
     // The build that follows reads isAnimating.
-    if (widget.value != oldWidget.value) {
-      _flash
-        ..duration = TikumMotion.fadeOf(context, TikumMotion.changeFlash)
-        ..forward(from: 0);
-    }
+    if (widget.value != oldWidget.value) _flash.forward(from: 0);
   }
 
   @override
@@ -478,9 +479,8 @@ class _TikumTabSwitcherState extends State<TikumTabSwitcher> {
     return AnimatedSwitcher(
       duration: TikumMotion.of(context, TikumMotion.medium),
       reverseDuration: TikumMotion.exitOf(context, TikumMotion.medium),
-      switchInCurve: TikumMotion.enter,
-      // The leaving side runs its animation backwards.
-      switchOutCurve: TikumMotion.exit.flipped,
+      switchInCurve: TikumMotion.fade,
+      switchOutCurve: TikumMotion.fadeAway,
       // Both sides start at the top, so the new side doesn't jump when the
       // old one is taller.
       layoutBuilder: (current, previous) => Stack(
@@ -491,6 +491,8 @@ class _TikumTabSwitcherState extends State<TikumTabSwitcher> {
       transitionBuilder: (child, animation) {
         final entering = child.key == ValueKey(widget.tab);
         final dx = entering == _forward ? 0.08 : -0.08;
+        // The leaving side runs its animation backwards.
+        final move = entering ? TikumMotion.enter : TikumMotion.exit.flipped;
         return IgnorePointer(
           ignoring: !entering,
           child: ExcludeSemantics(
@@ -501,7 +503,7 @@ class _TikumTabSwitcherState extends State<TikumTabSwitcher> {
                 position: Tween<Offset>(
                   begin: Offset(dx, 0),
                   end: Offset.zero,
-                ).animate(animation),
+                ).chain(CurveTween(curve: move)).animate(animation),
                 child: child,
               ),
             ),
@@ -640,8 +642,7 @@ class _RingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (progress.value == 1) return;
-    final t = TikumMotion.enter.transform(progress.value);
-    final grown = _reach * t;
+    final grown = _reach * TikumMotion.enter.transform(progress.value);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         (Offset.zero & size).inflate(grown),
@@ -650,7 +651,7 @@ class _RingPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
-        ..color = color.withValues(alpha: 0.9 * (1 - t)),
+        ..color = color.withValues(alpha: 0.9 * (1 - progress.value)),
     );
   }
 
@@ -687,13 +688,13 @@ class TikumStaggeredFadeIn extends StatelessWidget {
       curve: Interval(
         delay.inMicroseconds / total.inMicroseconds,
         1,
-        curve: TikumMotion.enter,
+        curve: TikumMotion.fade,
       ),
       child: child,
       builder: (context, t, child) => Opacity(
         opacity: t,
         child: Transform.translate(
-          offset: Offset(0, rise * (1 - t)),
+          offset: Offset(0, rise * (1 - TikumMotion.enter.transform(t))),
           child: child,
         ),
       ),
@@ -786,10 +787,16 @@ class TikumAnimatedColumn extends StatefulWidget {
     required this.children,
     this.removeHold = Duration.zero,
     this.crossAxisAlignment = CrossAxisAlignment.stretch,
+    this.filter,
   });
 
   /// Every child must have a non-null, unique [Key].
   final List<Widget> children;
+
+  /// What [children] are filtered by (a search). When it changes they are
+  /// replaced at once, without folding or sliding, and those that stay keep
+  /// their state.
+  final Object? filter;
 
   /// How long a removed child stays fully visible before it folds.
   final Duration removeHold;
@@ -821,10 +828,11 @@ class _TikumAnimatedColumnState extends State<TikumAnimatedColumn>
   void didUpdateWidget(TikumAnimatedColumn oldWidget) {
     super.didUpdateWidget(oldWidget);
     _assertKeys();
-    final reduced = TikumMotion.reduced(context);
+    final filtered = widget.filter != oldWidget.filter;
+    final reduced = TikumMotion.reduced(context) || filtered;
     final before = reduced ? null : _positions();
     final oldIndex = {for (var i = 0; i < _slots.length; i++) _slots[i].key: i};
-    _sync(grow: !reduced);
+    _sync(grow: !reduced, fold: !filtered);
     if (before == null) return;
     final from = <Key, Offset>{};
     for (var i = 0; i < _slots.length; i++) {
@@ -862,8 +870,8 @@ class _TikumAnimatedColumnState extends State<TikumAnimatedColumn>
   }
 
   /// Merges the new children into the slots. Leaving slots stay right after
-  /// the kept slot that preceded them.
-  void _sync({required bool grow}) {
+  /// the kept slot that preceded them, unless they don't [fold].
+  void _sync({required bool grow, required bool fold}) {
     final byKey = {for (final s in _slots) s.key: s};
     final newKeys = {for (final c in widget.children) c.key!};
     final leading = <_SlotData>[];
@@ -872,7 +880,7 @@ class _TikumAnimatedColumnState extends State<TikumAnimatedColumn>
     for (final s in _slots) {
       if (newKeys.contains(s.key)) {
         anchor = s.key;
-      } else if (_leave(s)) {
+      } else if (fold && _leave(s)) {
         (anchor == null ? leading : after.putIfAbsent(anchor, () => [])).add(s);
       }
     }
@@ -906,7 +914,13 @@ class _TikumAnimatedColumnState extends State<TikumAnimatedColumn>
       s.collapsed = true;
       return true;
     }
-    final controller = AnimationController(vsync: this, duration: hold);
+    final controller = AnimationController(
+      vsync: this,
+      duration: hold,
+      // Time to read, not motion: a normal controller runs at 5% of its
+      // length with the phone's animations off.
+      animationBehavior: AnimationBehavior.preserve,
+    );
     s.hold = controller;
     controller.addStatusListener((status) {
       if (status != AnimationStatus.completed || s.hold != controller) return;

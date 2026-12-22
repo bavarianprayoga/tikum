@@ -16,21 +16,11 @@ import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/skeleton.dart';
 import 'user_widgets.dart';
 
-/// Toast after saving the edit profile form.
-const String profileSavedMessage = 'Profile saved';
-
 /// My profile (Figma 2a): profile pass, interests and the sessions I host.
 /// The header's settings icon opens Settings; the friends stat pushes
 /// Friends, so Back comes back here.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
-
-  Future<void> _edit(BuildContext context) async {
-    final saved = await context.push<bool>('/profile/edit');
-    if (saved == true && context.mounted) {
-      showTikumToast(context, profileSavedMessage);
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,13 +29,12 @@ class ProfileScreen extends ConsumerWidget {
 
     final Widget? body;
     if (me != null) {
-      body = _ProfileBody(me: me, onEdit: () => _edit(context));
+      body = _ProfileBody(me: me, onEdit: () => context.push('/profile/edit'));
     } else if (meAsync.hasError) {
-      body = const SingleChildScrollView(
-        child: TikumEmptyState(
-          icon: TikumIcons.alert,
-          title: "Couldn't load your profile",
-        ),
+      body = TikumLoadError(
+        title: "Couldn't load your profile",
+        onRetry: () => ref.invalidate(meProvider),
+        retrying: meAsync.isLoading,
       );
     } else {
       body = null;
@@ -55,10 +44,11 @@ class ProfileScreen extends ConsumerWidget {
       appBar: TikumPageHeader(
         title: 'Profile',
         actionIcon: TikumIcons.settings,
+        actionLabel: 'Settings',
         onAction: () => context.push('/settings'),
       ),
       body: TikumHandoff(
-        solid: true,
+        solid: me != null,
         skeleton: const TikumProfileSkeleton(),
         child: body,
       ),

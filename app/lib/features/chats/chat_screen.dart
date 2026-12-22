@@ -91,10 +91,14 @@ TikumMediaItem _pickedItem(NewAttachment a) =>
 /// A device photo or compressed video, shown from its bytes until it's
 /// uploaded: in the tray, then in its message while that goes out.
 TikumMediaItem _deviceItem(PickedMedia d) => switch (d) {
-  PickedImage() => TikumMediaItem(imagePath: '', bytes: d.bytes),
+  // Empty: its file is gone ([OutgoingMessage.fromStore]).
+  PickedImage() => TikumMediaItem(
+    imagePath: '',
+    bytes: d.bytes.isEmpty ? null : d.bytes,
+  ),
   PickedVideo() => TikumMediaItem(
     imagePath: '',
-    bytes: d.thumbnail.bytes,
+    bytes: d.thumbnail.bytes.isEmpty ? null : d.thumbnail.bytes,
     isVideo: true,
     durationLabel: durationLabel(d.durationSeconds),
   ),
@@ -115,7 +119,7 @@ class ChatScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatScreenState extends ConsumerState<ChatScreen>
-    with WidgetsBindingObserver, UndoToasts {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver, UndoToasts {
   final TextEditingController _text = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final List<NewAttachment> _picked = [];
@@ -124,9 +128,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// the message is sent.
   final List<PickedMedia> _devicePicked = [];
 
-  /// Message ids (stored or in the outbox) shown when the chat opened.
-  /// Rows for any other id (sent here or arriving) rise in.
-  Set<String>? _initialIds;
+  /// Message ids (stored or in the outbox) that have been in the list.
+  final Set<String> _listed = {};
+
+  /// Those that came in while the chat was open, sent here or arriving:
+  /// their rows rise in, once ([_entered]).
+  final Set<String> _arriving = {};
+  final Set<String> _entered = {};
+
+  /// The list has been drawn, and drawn with what came since the last visit.
+  bool _drawn = false, _upToDate = false;
 
   /// A picked video is being compressed; Send waits for it.
   bool _compressing = false;
@@ -134,9 +145,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Kept for [dispose], where `ref` can't be used.
   late final MediaUploader? _uploader;
   late final ChatActions _actions;
+  late final ChatDrafts _drafts;
 
   /// Messages unsent on screen whose DELETE waits for the Undo toast to
-  /// close (chats.md: unsending is final, so Undo delays the request).
+  /// close, or is on its way (chats.md: unsending is final, so Undo delays
+  /// the request).
   final Set<String> _unsending = {};
 
   /// Messages deleted for me stay folded through Undo and the hide
@@ -179,9 +192,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Timer? _scrollIdle;
 
   /// My `last_read_at` as the chat opened, read before marking it read;
-  /// [_lastReadKnown] once it has been read (it may be null).
+  /// [_lastReadKnown] once it has been read (it may be null) and the
+  /// messages back to it are loaded.
   DateTime? _openedLastRead;
   bool _lastReadKnown = false;
+
+  /// The chat couldn't load: Try again stays until it has.
+  bool _failed = false;
+
+  /// Hides the list while it moves to a row that isn't built yet.
+  late final AnimationController _listFade = AnimationController(
+    vsync: this,
+    duration: TikumMotion.short,
+    value: 1,
+  );
+
+  /// The list is on its way to a message ([_jumpTo]), whose pages are still
+  /// loading while [_finding].
+  bool _jumping = false, _finding = false;
+
+  /// Counts what moves the list ([_jumpTo], [_revealUnread]): the last one
+  /// to start wins.
+  int _moves = 0;
+
+  /// Each row's place in the list, from the newest, by its key.
+  Map<String, int> _places = const {};
 
   /// The unread divider, worked out once when the chat opened: before
   /// [_unreadId], counting [_unreadCount] messages. It stays until the
@@ -190,7 +225,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   String? _unreadId;
   int _unreadCount = 0;
 
-  /// The divider's key in [_anchors].
+  /// The divider's key in [_anchors] and [_places].
   static const _unreadAnchor = '\u0000unread';
 
   /// This chat's Realtime channel (null on sample data).
@@ -203,8 +238,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Timer? _typingThrottle;
 
   /// Other members typing, each with the timer that removes them 5 s after
-  /// their last `typing: true`.
+  /// their last `typing: true`. Only the header listens to [_typingIds].
   final Map<String, Timer> _typing = {};
+  final ValueNotifier<Set<String>> _typingIds = ValueNotifier(const {});
 
   /// A direct chat's refresh of the header's last seen, a minute after the
   /// room last loaded ([_restartLastSeen]).
@@ -230,6 +266,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// [_open] has marked the chat read: what comes from here on is new.
   bool _opened = false;
+
+  /// The chat couldn't load as it opened: [_open] runs again once it has,
+  /// or only [_loadUnread].
+  bool _openAgain = false, _unreadAgain = false;
+
+  /// A page back to the unread divider failed at first: it comes later, and
+  /// the list doesn't move to it any more.
+  bool _unreadLate = false;
 
   /// Messages that came over Realtime while the chat was open.
   final Set<String> _live = {};
@@ -265,6 +309,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     _reloading = true;
+    // Offline until now: the room and the messages wait for my id from Me.
+    retryFailed(ref, [meProvider]);
     do {
       _reloadAgain = false;
       await _actions.reload(widget.chatId);
@@ -273,9 +319,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// [arrived], from others, are in the chat: read if it's in view.
-  void _readArrived(List<ChatMessage> arrived) {
+  void _readArrived(List<ChatMessage> arrived) =>
+      _readIfInView(counted: !arrived.every((m) => _live.contains(m.id)));
+
+  void _readIfInView({required bool counted}) {
     if (_inView) {
-      _markRead(counted: !arrived.every((m) => _live.contains(m.id)));
+      _markRead(counted: counted);
     } else {
       _readPending = true;
     }
@@ -295,6 +344,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _short = _isShort();
     final route = ModalRoute.of(context);
     if (route != _route) {
       _route?.secondaryAnimation?.removeStatusListener(_onCovered);
@@ -361,20 +411,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void initState() {
     super.initState();
+    _uploader = ref.read(mediaUploaderProvider);
+    _actions = ref.read(chatActionsProvider);
+    _drafts = ref.read(chatDraftsProvider);
+    if (_drafts.take(widget.chatId) case final draft?) {
+      _useDraft(draft);
+    } else {
+      unawaited(_restoreDraft());
+    }
     _scroll.addListener(_onScroll);
     _text.addListener(_onComposerChange);
     _text.addListener(_onMentionChange);
     _focus.addListener(_onComposerChange);
     WidgetsBinding.instance.addObserver(this);
-    _uploader = ref.read(mediaUploaderProvider);
-    _actions = ref.read(chatActionsProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _open();
     });
   }
 
   /// Reads my last read position for the unread divider, then marks the
-  /// chat read if it has unread messages.
+  /// chat read if it has unread messages. Runs again when the chat loads
+  /// after all, if it couldn't at first ([_openAgain]).
   Future<void> _open() async {
     String? meId;
     final chat = chatMessagesProvider(widget.chatId);
@@ -395,13 +452,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ?.lastReadAt;
       unread = room.hasUnread;
     } on Object catch (_) {
-      // No divider; the screen shows the error.
+      // No divider; the screen shows the error, or the device copy.
     }
     if (!mounted) return;
     _restartLastSeen();
-    // Without Me (GET /me failed) the room can't load either.
+    // Offline, my id is Me's device copy's, and the channel's first
+    // subscription loads the chat. Without one the room can't load either.
+    meId ??= ref.read(meProvider).value?.id;
     if (meId != null) {
-      _channel = ref
+      _channel ??= ref
           .read(chatLiveProvider)
           ?.watch(
             widget.chatId,
@@ -417,16 +476,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _opened = true;
       // The room may have loaded before the last of them came.
       if (unread || _unreadIn(messages).isNotEmpty) {
-        _markRead(counted: true);
-        // Up to where the divider goes.
-        await _history.loadBackTo(_openedLastRead);
+        _readIfInView(counted: true);
+        await _loadUnread();
       } else {
         // The list may still count what was read on another device.
         ref.invalidate(chatsProvider);
+        setState(() => _lastReadKnown = true);
       }
     } on Object catch (_) {
-      // No divider; the screen shows the error, or has no older messages.
-      _opened = true;
+      // No divider; the screen shows the error.
+      _openAgain = true;
+    }
+  }
+
+  /// Loads the messages up to where the divider goes. When a page fails,
+  /// again the next time the chat loads ([_unreadAgain]), still from
+  /// [_openedLastRead]: the room's own is past them by then.
+  Future<void> _loadUnread() async {
+    try {
+      await _history.loadBackTo(_openedLastRead);
+    } on Object catch (_) {
+      _unreadAgain = _unreadLate = true;
       return;
     }
     if (mounted) setState(() => _lastReadKnown = true);
@@ -443,6 +513,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             (since == null || m.sentAt.isAfter(since)))
           m,
     ];
+  }
+
+  /// "Try again" after the chat couldn't load.
+  void _retryLoad() => retryFailed(ref, [
+    meProvider,
+    chatProvider(widget.chatId),
+    chatMessagesProvider(widget.chatId),
+  ]);
+
+  // ------------------------------------------------------------ draft
+
+  /// What the composer holds, for the next visit. An edit isn't part of it:
+  /// Back asks first ([_leaveEdit]).
+  ChatDraft get _asDraft => ChatDraft(
+    text: _editing == null ? _text.text : _draft.text,
+    replyTo: _replyTo,
+    mentions: Map.of(_mentioned),
+    attachments: List.of(_picked),
+    device: List.of(_devicePicked),
+  );
+
+  void _useDraft(ChatDraft draft) {
+    _text.value = TextEditingValue(
+      text: draft.text,
+      selection: TextSelection.collapsed(offset: draft.text.length),
+    );
+    _replyTo = draft.replyTo;
+    _mentioned.addAll(draft.mentions);
+    _picked.addAll(draft.attachments);
+    _devicePicked.addAll(draft.device);
+  }
+
+  /// The draft an earlier run of the app left, unless something is written
+  /// already.
+  Future<void> _restoreDraft() async {
+    final draft = await _drafts.read(widget.chatId);
+    if (draft == null || !mounted || !_asDraft.isEmpty || _editing != null) {
+      return;
+    }
+    setState(() => _useDraft(draft));
   }
 
   /// A direct chat's "online" / "last seen" follows the clock and the
@@ -475,6 +585,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _inBackground = true;
         _lastSeenTimer?.cancel();
         _lastSeenTimer = null;
+        // Android may close the app from here on.
+        _drafts.save(widget.chatId, _asDraft);
       case AppLifecycleState.inactive || AppLifecycleState.detached:
         break;
     }
@@ -534,14 +646,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         !room.memberRows.any((m) => m.user.id == userId)) {
       return;
     }
-    setState(() {
-      _typing.remove(userId)?.cancel();
-      if (typing) {
-        _typing[userId] = Timer(const Duration(seconds: 5), () {
-          if (mounted) setState(() => _typing.remove(userId));
-        });
-      }
-    });
+    _typing.remove(userId)?.cancel();
+    if (typing) {
+      _typing[userId] = Timer(const Duration(seconds: 5), () {
+        _typing.remove(userId);
+        _typingIds.value = {..._typing.keys};
+      });
+    }
+    _typingIds.value = {..._typing.keys};
   }
 
   /// The header line while others type: "typing…" in a direct chat, else
@@ -565,6 +677,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// The keyboard's height at the last metrics change.
   double _keyboard = 0;
 
+  /// The keyboard leaves less than [_shortHeight] under the status bar (a
+  /// phone in landscape): the header and the pinned message make way for the
+  /// message box and the newest message until it closes.
+  bool _short = false;
+  static const _shortHeight = 240.0;
+
+  bool _isShort() {
+    final view = View.of(context);
+    final left =
+        view.physicalSize.height -
+        view.viewInsets.bottom -
+        view.viewPadding.top;
+    return view.viewInsets.bottom > 0 &&
+        left < _shortHeight * view.devicePixelRatio;
+  }
+
   /// Closing the keyboard (Back) ends typing: the field lets go of the
   /// focus, so a sheet closing later doesn't bring the keyboard back.
   @override
@@ -572,6 +700,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final keyboard = View.of(context).viewInsets.bottom;
     if (_keyboard > 0 && keyboard == 0 && _focus.hasFocus) _focus.unfocus();
     _keyboard = keyboard;
+    final short = _isShort();
+    if (short != _short) setState(() => _short = short);
   }
 
   void _markRead({required bool counted}) => unawaited(
@@ -594,18 +724,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       timer.cancel();
     }
     _typing.clear();
+    _typingIds.dispose();
     _lastSeenTimer?.cancel();
-    // Leaving the chat sends the unsends still waiting.
-    for (final id in _unsending) {
-      _actions.unsend(widget.chatId, id).catchError((Object _) {});
-    }
-    _unsending.clear();
     _highlightTimer?.cancel();
     _scrollIdle?.cancel();
     _focus.dispose();
-    // Compressed videos still in the tray aren't needed any more. Sent ones
-    // belong to the outbox, which deletes them once they're sent.
-    _devicePicked.forEach(_discard);
+    _drafts.leave(widget.chatId, _asDraft);
+    _listFade.dispose();
     _text.dispose();
     _scroll.dispose();
     _scrolledUp.dispose();
@@ -662,6 +787,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _loadingOlder = false;
     }
   }
+
+  static String _messageOf(Object error) =>
+      error is TikumApiException ? error.message : genericErrorMessage;
 
   /// Marks the messages from others that [next] brings read, and counts
   /// them while the list is scrolled up.
@@ -775,19 +903,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _devicePicked.clear();
       _replyTo = null;
     });
+    _drafts.save(widget.chatId, _asDraft);
     _scrollToBottom();
   }
 
   // ------------------------------------------------------------ editing
 
   /// "Edit": the composer holds [m]'s text, focused, with the edit bar in
-  /// place of a reply. The field's draft waits in [_draft].
+  /// place of a reply. The field's draft waits in [_draft], and the reply
+  /// with it.
   void _startEdit(ChatMessage m) {
     final text = m.content ?? '';
     if (_editing == null) _draft = _text.value;
     setState(() {
       _editing = m;
-      _replyTo = null;
       _suggestions = const [];
       _mentionWord = null;
     });
@@ -804,6 +933,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     setState(() => _editing = null);
     _text.value = _draft;
     _draft = TextEditingValue.empty;
+  }
+
+  /// Back while editing: a changed text asks first, since it can't be kept
+  /// as a draft of the chat.
+  Future<void> _leaveEdit() async {
+    final m = _editing;
+    if (m == null) return;
+    final nav = Navigator.of(context);
+    if (_text.text.trim() != (m.content ?? '').trim()) {
+      final discard = await showTikumDialog<bool>(
+        context,
+        builder: (dialogContext) => TikumDialog(
+          title: 'Discard changes?',
+          cancelLabel: 'Keep editing',
+          confirmLabel: 'Discard',
+          confirmVariant: TikumButtonVariant.secondaryDestructive,
+          onConfirm: () => Navigator.of(dialogContext).pop(true),
+        ),
+      );
+      if (discard != true || !mounted) return;
+    }
+    _cancelEdit();
+    if (nav.canPop()) nav.pop();
   }
 
   /// PATCH /chats/{id}/messages/{message_id} with the field's text. The
@@ -1186,30 +1338,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (mounted) showTikumToast(context, 'Text copied');
   }
 
+  /// Unsend for everyone: folds away at once; the DELETE waits for the Undo
+  /// toast. The bubble stays folded until the chat has it unsent, then
+  /// shows that line.
   Future<void> _unsend(ChatMessage m) async {
-    // The bubble folds away at once; the DELETE waits for the toast.
-    setState(() {
-      _unsending.add(m.id);
-      _hidden.add(m.id);
-    });
-    final reason = await showTikumToast(
-      context,
-      'Message unsent',
-      actionLabel: 'Undo',
-    );
-    // Gone: the chat was left meanwhile and dispose sent it.
-    if (!_unsending.remove(m.id)) return;
-    if (reason == SnackBarClosedReason.action) {
-      if (mounted) setState(() => _reveal(m.id));
-      return;
+    final id = m.id;
+    final chatId = widget.chatId;
+    if (!_unsending.add(id)) return;
+    setState(() => _hidden.add(id));
+    var sent = false;
+    try {
+      sent = await deferWithUndo(
+        'Message unsent',
+        () => _actions.unsend(chatId, id),
+      );
+    } finally {
+      _unsending.remove(id);
+      if (mounted) {
+        setState(() {
+          if (!sent) _reveal(id);
+        });
+      }
     }
-    // Timed out, swiped away or replaced by another toast. The bubble stays
-    // folded until the reloaded list has it unsent, then shows that line.
-    _actions.unsend(widget.chatId, m.id).catchError((Object e) {
-      if (!mounted) return;
-      setState(() => _reveal(m.id));
-      if (e is TikumApiException) showTikumToast(context, e.message);
-    });
   }
 
   /// Opens an unsent bubble back (Undo, or the DELETE failed).
@@ -1321,51 +1471,108 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         onTap: jump && q.unsentAt == null ? () => _jumpTo(q.id) : null,
       );
 
-  /// Scrolls to the message [id], loading the messages up to it, and pulses
-  /// its bubble. Rows are built only as they scroll in, so the list moves up
-  /// a screen at a time until the row is built.
+  /// Scrolls to the message [id] and pulses its bubble. The pages back to it
+  /// load first when it isn't in the list yet. A row that isn't built is out
+  /// of view: the list fades out for the way there.
   Future<void> _jumpTo(String id) async {
-    final messages = ref.read(chatMessagesProvider(widget.chatId)).value;
-    var found = messages?.any((m) => m.id == id) ?? false;
-    if (!found && !_hidden.contains(id)) {
-      try {
-        found = await _history.loadTo(id);
-      } on TikumApiException catch (e) {
-        if (mounted) showTikumToast(context, e.message);
-        return;
-      }
-      // The list takes the new rows in.
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
-    }
-    if (!found || _hidden.contains(id)) {
-      showTikumToast(context, "This message isn't in the chat anymore");
+    if (_jumping) return;
+    final row = _anchors[id];
+    if (!_hidden.contains(id) && row != null && row.mounted) {
+      await Scrollable.ensureVisible(
+        row,
+        alignment: 0.5,
+        duration: TikumMotion.of(context, TikumMotion.long),
+        curve: TikumMotion.standard,
+      );
+      if (mounted) _flash(id);
       return;
     }
-    final duration = TikumMotion.of(context, TikumMotion.long);
-    while (mounted) {
-      final anchor = _anchors[id];
-      if (anchor != null && anchor.mounted) {
-        await Scrollable.ensureVisible(
-          anchor,
-          alignment: 0.5,
-          duration: duration,
-          curve: TikumMotion.standard,
-        );
-        if (mounted) _flash(id);
-        return;
+    var problem = "This message isn't in the chat anymore";
+    var found = false;
+    setState(() => _jumping = _finding = true);
+    try {
+      found = !_hidden.contains(id) && await _has(id);
+      if (!mounted) return;
+      setState(() => _finding = false);
+      if (found) {
+        final move = ++_moves;
+        await _fadeList(0);
+        final row = await _seek(id, move);
+        if (!mounted) return;
+        if (row != null && row.mounted) {
+          await Scrollable.ensureVisible(row, alignment: 0.5);
+        }
+        found = row != null;
       }
-      if (!_scroll.hasClients) return;
+    } on Object catch (e) {
+      problem = _messageOf(e);
+      found = false;
+    } finally {
+      _jumping = false;
+      if (mounted) {
+        setState(() => _finding = false);
+        unawaited(_fadeList(1));
+      }
+    }
+    if (!mounted) return;
+    if (found) {
+      _flash(id);
+    } else {
+      showTikumToast(context, problem);
+    }
+  }
+
+  /// Message [id] is in the list, once the pages back to it are loaded.
+  Future<bool> _has(String id) async {
+    final shown = ref.read(chatMessagesProvider(widget.chatId)).value;
+    return (shown?.any((m) => m.id == id) ?? false) ||
+        await _history.loadTo(id);
+  }
+
+  /// Fades the list to [opacity]; at once under reduced motion. Done too
+  /// when another fade takes over.
+  Future<void> _fadeList(double opacity) async {
+    if (!mounted) return;
+    if (TikumMotion.reduced(context)) {
+      _listFade.value = opacity;
+    } else {
+      try {
+        await _listFade.animateTo(opacity, curve: TikumMotion.fade).orCancel;
+      } on TickerCanceled {
+        // A plain TickerFuture would never complete.
+      }
+    }
+  }
+
+  /// Moves the list until the row [key] is built, and returns its context;
+  /// null when it isn't in the list, or another move than [move] started.
+  /// Rows are built only as they scroll in, so the list goes to about where
+  /// the row's place puts it, then a screen at a time towards it.
+  Future<BuildContext?> _seek(String key, int move) async {
+    await WidgetsBinding.instance.endOfFrame; // draws what has just loaded
+    for (var i = 0; i <= _places.length; i++) {
+      if (!mounted || !_scroll.hasClients || move != _moves) return null;
+      final row = _anchors[key];
+      if (row != null && row.mounted) return row;
+      final place = _places[key];
+      if (place == null) return null;
+      final built = [for (final k in _anchors.keys) ?_places[k]];
       final position = _scroll.position;
-      if (position.pixels >= position.maxScrollExtent) return;
-      _scroll.jumpTo(
-        math.min(
-          position.maxScrollExtent,
-          position.pixels + position.viewportDimension * 0.8,
-        ),
+      final double to;
+      if (i == 0) {
+        to = position.maxScrollExtent * place / _places.length;
+      } else {
+        // Reversed: older rows are at larger offsets.
+        final older = built.every((p) => p < place);
+        to =
+            position.pixels + (older ? 0.8 : -0.8) * position.viewportDimension;
+      }
+      position.jumpTo(
+        to.clamp(position.minScrollExtent, position.maxScrollExtent),
       );
       await WidgetsBinding.instance.endOfFrame;
     }
+    return null;
   }
 
   void _flash(String id) {
@@ -1407,36 +1614,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// Opens the list with the unread divider in view, 8 px under the top of
-  /// the list (the bottom stays put when it is in view already). Rows are
-  /// built only as they scroll in, so the list moves up a screen at a time
-  /// until the divider is built.
+  /// the list (the bottom stays put when it is in view already).
   Future<void> _revealUnread() async {
-    for (var i = 0; i < 100 && mounted; i++) {
-      if (!_scroll.hasClients) return;
-      final position = _scroll.position;
-      final anchor = _anchors[_unreadAnchor];
-      final box = anchor != null && anchor.mounted
-          ? anchor.findRenderObject()
-          : null;
-      if (box != null) {
-        final viewport = RenderAbstractViewport.maybeOf(box);
-        if (viewport == null) return;
-        // Reversed: a larger offset moves the divider down the screen.
-        final atTop = viewport.getOffsetToReveal(box, 1).offset + 8;
-        if (position.pixels < atTop) {
-          position.jumpTo(math.min(atTop, position.maxScrollExtent));
-          await _holdUnread();
-        }
-        return;
-      }
-      if (position.pixels >= position.maxScrollExtent) return;
-      position.jumpTo(
-        math.min(
-          position.maxScrollExtent,
-          position.pixels + position.viewportDimension * 0.8,
-        ),
-      );
-      await WidgetsBinding.instance.endOfFrame;
+    // Someone on the way to a message, or reading further up, stays there.
+    if (_jumping) return;
+    if (!_scroll.hasClients || _scroll.offset > 1) {
+      return _fadeList(1);
+    }
+    final move = ++_moves;
+    var row = _anchors[_unreadAnchor];
+    if (row == null || !row.mounted) {
+      await _fadeList(0);
+      row = await _seek(_unreadAnchor, move);
+    }
+    if (!mounted || move != _moves) return;
+    unawaited(_fadeList(1));
+    final box = row != null && row.mounted ? row.findRenderObject() : null;
+    final viewport = box == null ? null : RenderAbstractViewport.maybeOf(box);
+    if (box == null || viewport == null) return;
+    final position = _scroll.position;
+    // Reversed: a larger offset moves the divider down the screen.
+    final atTop = viewport.getOffsetToReveal(box, 1).offset + 8;
+    if (position.pixels < atTop) {
+      position.jumpTo(math.min(atTop, position.maxScrollExtent));
+      await _holdUnread();
     }
   }
 
@@ -1450,8 +1651,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (unread.isEmpty) return;
     _unreadId = unread.first.id;
     _unreadCount = unread.length;
+    if (_unreadLate) return;
+    // Not drawn yet: it's first seen where it belongs.
+    if (!_drawn) _listFade.value = 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _revealUnread();
+      if (mounted) unawaited(_revealUnread());
     });
   }
 
@@ -1950,8 +2154,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       child: AnimatedSwitcher(
         duration: TikumMotion.fadeOf(context, TikumMotion.short),
         reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
-        switchInCurve: TikumMotion.enter,
-        switchOutCurve: TikumMotion.exit,
+        switchInCurve: TikumMotion.fade,
+        switchOutCurve: TikumMotion.fadeAway,
         child: room == null || pin == null
             ? const SizedBox(key: ValueKey('no-pin'), width: double.infinity)
             : TikumPinnedMessage(
@@ -2336,8 +2540,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  /// Not on screen when the chat opened: sent here or just arrived.
-  bool _isNew(String id) => !(_initialIds?.contains(id) ?? true);
+  /// Came in while the chat was open: sent here or just arrived.
+  bool _isNew(String id) => _arriving.contains(id);
+
+  /// Notes the rows about to be drawn, and which of them come in: what is
+  /// sent here, and what arrives while the newest message is in view. Not
+  /// what the answer adds to the device copy or to an earlier visit's
+  /// messages, nor older pages, nor a catch-up of several at once.
+  void _noteRows(List<ChatMessage> messages, List<OutgoingMessage> outgoing) {
+    final fresh = messages.reversed
+        .takeWhile((m) => !_listed.contains(m.id))
+        .map((m) => m.id)
+        .toList();
+    final atBottom = !_scroll.hasClients || _scroll.offset <= _nearBottom;
+    if (_upToDate && atBottom && fresh.length <= 3) _arriving.addAll(fresh);
+    for (final o in outgoing) {
+      if (_drawn && !o.restored && !_listed.contains(o.id)) {
+        _arriving.add(o.id);
+      }
+    }
+    _listed
+      ..addAll([for (final m in messages) m.id])
+      ..addAll([for (final o in outgoing) o.id]);
+    _drawn = true;
+    _upToDate = _opened;
+  }
 
   /// An invite link opens the session here; any other address opens in
   /// the browser (or the app Android picks for it).
@@ -2640,7 +2867,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return _fold(
       id,
       ValueKey(id),
-      TikumMessageEntrance(from: from, child: row),
+      _ArrivingRow(id: id, entered: _entered, from: from, child: row),
     );
   }
 
@@ -2711,9 +2938,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // reversed, so the newest message sits above the composer, new messages
     // stay in view and the labels land above their day. Rows are built only
     // as they scroll in. The outbox's messages come after the stored ones.
+    final newest = messages.lastOrNull?.sentAt;
     final items = <(DateTime, Object)>[
       for (final m in messages) (m.sentAt, m),
-      for (final o in outgoing) (o.writtenAt, o),
+      // One that wasn't sent earlier stays under the day it's shown in.
+      for (final o in outgoing)
+        (
+          newest != null && newest.isAfter(o.writtenAt) ? newest : o.writtenAt,
+          o,
+        ),
     ];
     final rows = <Object>[];
     // Each row's key, so a row keeps its state (entrance, link preview,
@@ -2741,7 +2974,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       keys.add(id);
       if (unread) {
         rows.add(_Unread(_unreadCount));
-        keys.add('unread');
+        keys.add(_unreadAnchor);
       }
       if (newDay) {
         rows.add(day);
@@ -2755,6 +2988,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       keys.add('older');
     }
     final indexOf = {for (var i = 0; i < keys.length; i++) keys[i]: i};
+    _places = indexOf;
     return NotificationListener<ScrollNotification>(
       onNotification: _onScrollNotification,
       child: ListView.builder(
@@ -2762,7 +2996,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         controller: _scroll,
         reverse: true,
         // Keep the unread divider full width. Only messages have side margins.
-        padding: TikumInsets.pageAboveBar.copyWith(left: 0, right: 0),
+        padding: TikumInsets.pageAboveBar.copyWith(
+          left: 0,
+          right: 0,
+          bottom: _short ? TikumSpace.xs : null,
+        ),
         itemCount: rows.length,
         findChildIndexCallback: (key) =>
             key is ValueKey<String> ? indexOf[key.value] : null,
@@ -2858,7 +3096,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             return AnimatedOpacity(
               opacity: shown ? 1 : 0,
               duration: TikumMotion.fadeOf(context, TikumMotion.short),
-              curve: shown ? TikumMotion.enter : TikumMotion.exit,
+              curve: shown ? TikumMotion.fade : TikumMotion.exit,
               child: day == null
                   ? const SizedBox.shrink()
                   : TikumChatDay(day, floating: true),
@@ -2906,24 +3144,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       for (final o in ref.watch(chatOutboxProvider(widget.chatId)))
         if (!stored.contains(o.id)) o,
     ];
-    if (messages != null) {
-      final initial = _initialIds ??= {
-        ...stored,
-        for (final o in outgoing) o.id,
-      };
-      // Older pages were here before the chat opened too: no entrance.
-      final first = messages.indexWhere((m) => initial.contains(m.id));
-      for (final m in messages.take(math.max(first, 0))) {
-        initial.add(m.id);
-      }
-    }
-    final upload = ref.watch(chatUploadProvider(widget.chatId));
     ref.listen(chatMessagesProvider(widget.chatId), _onMessages);
     ref.listen(chatMessagesProvider(widget.chatId), (_, next) {
       if (next case AsyncData(:final value, isLoading: false)) {
-        ref.read(chatOutboxProvider(widget.chatId).notifier).forget({
-          for (final m in value) m.id,
-        });
+        ref.read(chatOutboxProvider(widget.chatId).notifier).forget(value);
+        if (_openAgain) {
+          _openAgain = false;
+          unawaited(_open());
+        } else if (_unreadAgain) {
+          _unreadAgain = false;
+          unawaited(_loadUnread());
+        }
       }
     });
     ref.listen(chatOutboxProvider(widget.chatId), (before, after) {
@@ -2946,19 +3177,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
     });
 
+    // Not while it tries again by itself (tikumRetry). Once it has failed,
+    // Try again stays until the chat is there.
+    bool gaveUp(AsyncValue<Object?> v) => v.hasError && !v.retrying;
+    _failed =
+        (room == null || messages == null) &&
+        (_failed || gaveUp(roomAsync) || gaveUp(messagesAsync));
     final Widget body;
     if (room != null && messages != null) {
       // Not on the device copy: it lacks what came since.
-      if (!ref.read(chatMessagesProvider(widget.chatId).notifier).showsCopy) {
-        _placeUnread(messages);
-      }
-      body = _messages(room, messages, outgoing, meId);
-    } else if (roomAsync.hasError || messagesAsync.hasError) {
-      body = const SingleChildScrollView(
-        child: TikumEmptyState(
-          icon: TikumIcons.alert,
-          title: "Couldn't load this chat",
-        ),
+      if (!_history.showsCopy) _placeUnread(messages);
+      _noteRows(messages, outgoing);
+      body = FadeTransition(
+        opacity: _listFade,
+        child: _messages(room, messages, outgoing, meId),
+      );
+    } else if (_failed) {
+      body = TikumLoadError(
+        title: "Couldn't load this chat",
+        onRetry: _retryLoad,
+        retrying: roomAsync.isLoading || messagesAsync.isLoading,
       );
     } else {
       body = Center(
@@ -2980,7 +3218,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // Typing replaces the status only, leaving session time visible.
     // Header: typing wins; a direct chat then shows online / last seen
     // when the other person shares it, else the room's own subtitle.
-    final typing = room == null ? null : _typingLabel(room);
     String? lastSeen;
     if (room != null && room.isDirect) {
       final fetched = _lastSeenPolled
@@ -2992,96 +3229,212 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             : room.otherLastSeenAt,
       );
     }
-    final subtitle = typing ?? lastSeen ?? room?.subtitle ?? '';
     final session = room?.session;
     final editing = _editing;
 
-    return Scaffold(
-      appBar: TikumChatHeader(
-        title: room?.title ?? '',
-        sessionWhen: session == null ? null : dayTimeLabel(session.startTime),
-        subtitle: subtitle.isEmpty ? null : subtitle,
-        subtitleActive: typing != null || lastSeen == 'online',
-        avatar: room == null ? null : _avatar(room, meId),
-        onMore: room == null ? null : () => _options(room, meId),
-        onTitleTap: room == null ? null : () => _openTitle(room, meId),
-        titleTapLabel: room == null || room.isDirect
-            ? 'View profile'
-            : room.isSession
-            ? 'View session'
-            : 'View members',
+    // Someone typing rebuilds the header only.
+    final header = ValueListenableBuilder<Set<String>>(
+      valueListenable: _typingIds,
+      builder: (context, _, _) {
+        final typing = room == null ? null : _typingLabel(room);
+        final subtitle = typing ?? lastSeen ?? room?.subtitle ?? '';
+        return TikumChatHeader(
+          title: room?.title ?? '',
+          sessionWhen: session == null ? null : dayTimeLabel(session.startTime),
+          subtitle: subtitle.isEmpty ? null : subtitle,
+          subtitleActive: typing != null || lastSeen == 'online',
+          avatar: room == null ? null : _avatar(room, meId),
+          onMore: room == null ? null : () => _options(room, meId),
+          onTitleTap: room == null ? null : () => _openTitle(room, meId),
+          titleTapLabel: room == null || room.isDirect
+              ? 'View profile'
+              : room.isSession
+              ? 'View session'
+              : 'View members',
+        );
+      },
+    );
+
+    final top = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [_pinnedBar(_short ? null : room), ?notice],
+    );
+    final list = TikumChatWallpaper(
+      child: Stack(
+        children: [
+          Positioned.fill(child: body),
+          if (_finding)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Center(
+                  child: CircularProgressIndicator(
+                    color: context.colors.accent,
+                  ),
+                ),
+              ),
+            ),
+          Positioned(top: 8, left: 0, right: 0, child: _floatingDayChip()),
+          Positioned(right: 10, bottom: 10, child: _jumpButton()),
+        ],
       ),
-      body: Column(
+    );
+    // An upload's progress rebuilds the composer only.
+    final composer = other != null && blocked
+        ? TikumComposer(
+            readOnly: true,
+            readOnlyLabel: 'You blocked ${other.firstName}. Tap to unblock.',
+            onReadOnlyTap: () => _confirmUnblock(other),
+          )
+        : room == null
+        ? null
+        : Consumer(
+            builder: (context, ref, _) {
+              final upload = ref.watch(chatUploadProvider(widget.chatId));
+              return TikumComposer(
+                controller: _text,
+                focusNode: _focus,
+                replyTo: _replyTo == null || editing != null
+                    ? null
+                    : _quote(_replyTo!, meId, jump: false),
+                onCancelReply: () => setState(() => _replyTo = null),
+                editing: editing == null ? null : editing.content ?? '',
+                onCancelEdit: _cancelEdit,
+                editCanBeEmpty:
+                    (editing?.hasMedia ?? false) || editing?.location != null,
+                readOnly: room.isReadOnly,
+                onSend: _compressing || _saving ? null : _send,
+                onAttach: _compressing || editing != null
+                    ? null
+                    : _openAttachSheet,
+                onCamera: _compressing || editing != null
+                    ? null
+                    : () => _openPicker(camera: true),
+                attachments: editing != null
+                    ? const []
+                    : [
+                        for (final a in _picked) _pickedItem(a),
+                        for (final d in _devicePicked) _deviceItem(d),
+                      ],
+                onRemove: _removePicked,
+                preparing: _compressing,
+                onAddMore:
+                    _compressing ||
+                        editing != null ||
+                        (_picked.isEmpty && _devicePicked.isEmpty)
+                    ? null
+                    : _openPicker,
+                maxAttachments: maxAttachmentsPerMessage,
+                uploadProgress: upload?.progress,
+                uploadLabel: upload?.label,
+              );
+            },
+          );
+    final mentions =
+        !blocked && _suggestions.isNotEmpty && !(room?.isReadOnly ?? true)
+        ? _mentionList(meId)
+        : null;
+
+    final screen = Scaffold(
+      appBar: _short
+          ? null
+          : PreferredSize(
+              preferredSize: const TikumChatHeader(title: '').preferredSize,
+              child: header,
+            ),
+      // Without the header the page starts under the status bar.
+      body: SafeArea(
+        left: false,
+        right: false,
+        bottom: false,
+        child: _ChatLayout(
+          top: top,
+          list: list,
+          mentions: mentions,
+          composer: composer,
+        ),
+      ),
+    );
+    return PopScope(
+      canPop: editing == null || _saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_leaveEdit());
+      },
+      child: screen,
+    );
+  }
+}
+
+/// The chat from under its header to the keyboard. The messages take the
+/// height the rest leaves, as in a Column. With little of it (landscape,
+/// large text) the rest scrolls instead of running over: the message box
+/// keeps its last line, and a message stays in view above it.
+class _ChatLayout extends StatelessWidget {
+  const _ChatLayout({
+    required this.top,
+    required this.list,
+    required this.mentions,
+    required this.composer,
+  });
+
+  final Widget top, list;
+  final Widget? mentions, composer;
+
+  /// A message of one line; the message box around its text, and one line
+  /// of that.
+  static const _message = 40.0, _box = 52.0, _line = 21.0;
+
+  /// [child] at its own height, or scrolling in [max].
+  static Widget _upTo(double max, Widget child, {bool fromEnd = false}) =>
+      ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: math.max(max, 0)),
+        child: SingleChildScrollView(
+          reverse: fromEnd,
+          primary: false,
+          child: child,
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, page) {
+      final height = page.maxHeight;
+      final box = math.min(
+        math.max(
+          height - _message,
+          _box + MediaQuery.textScalerOf(context).scale(_line),
+        ),
+        height,
+      );
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _pinnedBar(room),
-          ?notice,
           Expanded(
-            child: TikumChatWallpaper(
-              child: Stack(
+            child: LayoutBuilder(
+              builder: (context, rest) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Positioned.fill(child: body),
-                  Positioned(
-                    top: 8,
-                    left: 0,
-                    right: 0,
-                    child: _floatingDayChip(),
-                  ),
-                  Positioned(right: 10, bottom: 10, child: _jumpButton()),
+                  _upTo(rest.maxHeight - _message, top),
+                  Expanded(child: list),
                 ],
               ),
             ),
           ),
-          if (other != null && blocked)
-            TikumComposer(
-              readOnly: true,
-              readOnlyLabel: 'You blocked ${other.firstName}. Tap to unblock.',
-              onReadOnlyTap: () => _confirmUnblock(other),
-            )
-          else if (room != null) ...[
-            if (_suggestions.isNotEmpty && !room.isReadOnly) _mentionList(meId),
-            TikumComposer(
-              controller: _text,
-              focusNode: _focus,
-              replyTo: _replyTo == null
-                  ? null
-                  : _quote(_replyTo!, meId, jump: false),
-              onCancelReply: () => setState(() => _replyTo = null),
-              editing: editing == null ? null : editing.content ?? '',
-              onCancelEdit: _cancelEdit,
-              editCanBeEmpty:
-                  (editing?.hasMedia ?? false) || editing?.location != null,
-              readOnly: room.isReadOnly,
-              onSend: _compressing || _saving ? null : _send,
-              onAttach: _compressing || editing != null
-                  ? null
-                  : _openAttachSheet,
-              onCamera: _compressing || editing != null
-                  ? null
-                  : () => _openPicker(camera: true),
-              attachments: editing != null
-                  ? const []
-                  : [
-                      for (final a in _picked) _pickedItem(a),
-                      for (final d in _devicePicked) _deviceItem(d),
-                    ],
-              onRemove: _removePicked,
-              preparing: _compressing,
-              onAddMore:
-                  _compressing ||
-                      editing != null ||
-                      (_picked.isEmpty && _devicePicked.isEmpty)
-                  ? null
-                  : _openPicker,
-              maxAttachments: maxAttachmentsPerMessage,
-              uploadProgress: upload?.progress,
-              uploadLabel: upload?.label,
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (mentions case final mentions?) Flexible(child: mentions),
+                if (composer case final composer?)
+                  _upTo(box, composer, fromEnd: true),
+              ],
             ),
-          ],
+          ),
         ],
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
 /// Keeps its context in [anchors] under [id] while it's built, so the
@@ -3128,6 +3481,45 @@ class _ChatAnchorState extends State<_ChatAnchor> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// A new message's row: it grows, so the others move up with it instead of
+/// jumping, and its bubble comes in ([TikumMessageEntrance]). Only the first
+/// time it's built: scrolled away and back it's built again, and [entered]
+/// says it has come in.
+class _ArrivingRow extends StatefulWidget {
+  const _ArrivingRow({
+    required this.id,
+    required this.entered,
+    required this.from,
+    required this.child,
+  });
+
+  final String id;
+  final Set<String> entered;
+  final TikumEntrance from;
+  final Widget child;
+
+  @override
+  State<_ArrivingRow> createState() => _ArrivingRowState();
+}
+
+class _ArrivingRowState extends State<_ArrivingRow> {
+  late final bool _comesIn = widget.entered.add(widget.id);
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_comesIn) return widget.child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: TikumMotion.of(context, TikumMotion.medium),
+      curve: TikumMotion.enter,
+      // Clipped by the row's fold.
+      builder: (context, t, child) =>
+          Align(alignment: Alignment.topCenter, heightFactor: t, child: child),
+      child: TikumMessageEntrance(from: widget.from, child: widget.child),
+    );
+  }
 }
 
 /// A message in the list with its place in its run.

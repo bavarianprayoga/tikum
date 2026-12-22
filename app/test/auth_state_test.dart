@@ -393,6 +393,21 @@ void main() {
       );
     });
 
+    // Both said "Something went wrong", which sends people into a loop.
+    test('the rate limit and the password they have say so', () async {
+      gateway.failure = AuthFailure.rateLimited;
+      expect(
+        await notifier().sendPasswordReset('dio@example.com'),
+        rateLimitedMessage,
+      );
+      gateway.failure = AuthFailure.samePassword;
+      expect(await notifier().setNewPassword('newpass12'), samePasswordMessage);
+      expect(
+        (await notifier().changePassword('newpass12', 'newpass12')).next,
+        samePasswordMessage,
+      );
+    });
+
     // Supabase hands a new listener every auth event since launch, and
     // each sign-out starts a new notifier.
     test("a reset link from before a sign-out doesn't ask again", () async {

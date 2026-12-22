@@ -27,7 +27,8 @@ class DiscoverScreen extends ConsumerStatefulWidget {
   ConsumerState<DiscoverScreen> createState() => _DiscoverScreenState();
 }
 
-class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
+class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
+    implements PopEntry<Object?> {
   final _search = TextEditingController();
 
   /// Submitted keyword; null = browse categories (5a).
@@ -41,8 +42,37 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   final _categoriesReveal = FirstLoadReveal();
   var _resultsReveal = FirstLoadReveal();
 
+  /// Back on the results returns to the categories. Held on the tabs' own
+  /// route, where a [PopScope] here would hold this tab's: once a page over
+  /// the tabs has closed, Android asks the app about Back only for that
+  /// route, and would leave the app instead.
+  ModalRoute<Object?>? _tabsRoute;
+
+  /// False on the results while this tab is the one in view.
+  @override
+  final ValueNotifier<bool> canPopNotifier = ValueNotifier(true);
+
+  @override
+  void onPopInvoked(bool didPop) => onPopInvokedWithResult(didPop, null);
+
+  @override
+  void onPopInvokedWithResult(bool didPop, Object? result) {
+    if (!didPop && !canPopNotifier.value) _browseCategories();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(Navigator.of(context).context);
+    if (route == _tabsRoute) return;
+    _tabsRoute?.unregisterPopEntry(this);
+    _tabsRoute = route?..registerPopEntry(this);
+  }
+
   @override
   void dispose() {
+    _tabsRoute?.unregisterPopEntry(this);
+    canPopNotifier.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -89,8 +119,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   Widget build(BuildContext context) {
     final keyword = _keyword;
     final query = _filters.copyWith(q: keyword);
+    canPopNotifier.value =
+        keyword == null || !TickerMode.valuesOf(context).enabled;
     // Pull to refresh (architecture.md § Data freshness).
     return TikumPullToRefresh(
+      hasContent: keyword == null
+          ? ref.watch(categoriesProvider).hasValue
+          : ref.watch(sessionSearchProvider(query)).hasValue,
       onRefresh: () => keyword == null
           ? ref.refresh(categoriesProvider.future)
           : ref.refresh(sessionSearchProvider(query).future),
@@ -103,6 +138,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             onSubmitted: _submit,
             onChanged: _onChanged,
             onFilterTap: keyword == null ? null : _openFilters,
+            filterCount: filterCount(_filters),
             // GET /sessions takes q up to 100 characters (sessions.md).
             maxLength: 100,
           ),
@@ -111,8 +147,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           AnimatedSwitcher(
             duration: TikumMotion.fadeOf(context, TikumMotion.crossFade),
             reverseDuration: TikumMotion.exitOf(context, TikumMotion.crossFade),
-            switchInCurve: TikumMotion.enter,
-            switchOutCurve: TikumMotion.exit,
+            switchInCurve: TikumMotion.fade,
+            switchOutCurve: TikumMotion.fadeAway,
             layoutBuilder: _topAlignedLayout,
             child: keyword == null
                 ? _CategoryList(
@@ -164,17 +200,19 @@ class _CategoryList extends ConsumerWidget {
         const SizedBox(height: TikumSpace.sm),
         // The device copy stays on screen while they load, and offline.
         TikumHandoff(
-          solid: true,
-          fadeChild: false,
+          solid: !categories.hasError,
+          fadeChild: categories.hasError,
           skeleton: const BrowseLoading(layout: BrowseLoadingLayout.tiles),
           child: categories.when<Widget?>(
             skipLoadingOnReload: true,
             skipError: true,
             loading: () => null,
-            error: (error, _) => const TikumEmptyState(
-              icon: TikumIcons.alert,
+            error: (error, _) => TikumLoadError(
               title: "Couldn't load categories",
               body: 'Try again in a moment',
+              centered: false,
+              retrying: categories.isLoading,
+              onRetry: () => ref.invalidate(categoriesProvider),
             ),
             data: (list) {
               reveal.shown();
@@ -229,10 +267,12 @@ class _SearchResults extends ConsumerWidget {
       fadeFirst: false,
       queryKey: query,
       result: result,
-      error: (error) => TikumEmptyState(
-        icon: TikumIcons.alert,
+      error: (error) => TikumLoadError(
         title: "Couldn't search sessions",
         body: searchErrorBody(error),
+        centered: false,
+        retrying: result.isLoading,
+        onRetry: () => ref.invalidate(sessionSearchProvider(query)),
       ),
       data: (data) {
         reveal.shown();
@@ -286,7 +326,8 @@ class _SearchResults extends ConsumerWidget {
 /// [BrowseLoading]; while a new query or new filters load, the results
 /// last shown stay at 50% under a 2 px accent progress line, and the new
 /// results crossfade in (#28). Reloads and refreshes of the same query keep
-/// the results as before (the location arriving reloads the search).
+/// the results as before (the location arriving reloads the search), also
+/// when they fail.
 class KeepPreviousResults extends StatefulWidget {
   const KeepPreviousResults({
     super.key,
@@ -353,22 +394,23 @@ class _KeepPreviousResultsState extends State<KeepPreviousResults> {
     } else {
       child = result.when<Widget?>(
         skipLoadingOnReload: true,
+        skipError: true,
         loading: () => null,
         error: (error, _) => _buildError(error),
         data: _buildData,
       );
     }
     return TikumHandoff(
-      solid: true,
-      fadeChild: widget.fadeFirst,
+      solid: !result.hasError,
+      fadeChild: widget.fadeFirst || result.hasError,
       skeleton: const BrowseLoading(layout: BrowseLoadingLayout.results),
       child: child == null
           ? null
           : AnimatedSwitcher(
               duration: TikumMotion.fadeOf(context, TikumMotion.medium),
               reverseDuration: TikumMotion.exitOf(context, TikumMotion.medium),
-              switchInCurve: TikumMotion.enter,
-              switchOutCurve: TikumMotion.exit,
+              switchInCurve: TikumMotion.fade,
+              switchOutCurve: TikumMotion.fadeAway,
               layoutBuilder: _topAlignedLayout,
               child: child,
             ),

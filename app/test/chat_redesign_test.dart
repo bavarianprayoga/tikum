@@ -294,6 +294,38 @@ void main() {
   });
 
   group('bubble', () {
+    testWidgets('without animations the ring of a jumped-to message stays for '
+        'as long as it is highlighted', (tester) async {
+      Future<void> pump({required bool highlighted}) => tester.pumpWidget(
+        MaterialApp(
+          theme: tikumTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: TikumChatBubble(
+            isMe: false,
+            text: 'Here',
+            time: '19:02',
+            highlighted: highlighted,
+          ),
+        ),
+      );
+      Iterable<BoxShadow> ring() => tester
+          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .map((b) => b.decoration)
+          .whereType<ShapeDecoration>()
+          .expand((d) => d.shadows ?? const <BoxShadow>[]);
+
+      await pump(highlighted: false);
+      expect(ring(), isEmpty);
+      await pump(highlighted: true);
+      await tester.pump(const Duration(milliseconds: 1000));
+      expect(ring(), isNotEmpty);
+      await pump(highlighted: false);
+      expect(ring(), isEmpty);
+    });
+
     test('one to three emoji alone are jumbo', () {
       expect(isJumboEmoji('👍'), isTrue);
       expect(isJumboEmoji('❤️'), isTrue);

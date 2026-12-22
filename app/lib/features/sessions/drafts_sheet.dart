@@ -29,13 +29,14 @@ Future<void> showCreateEntry(
   final first = await runOnce(() async {
     try {
       drafts = [
-        for (final d in await ref.read(draftsProvider.future))
+        for (final d in await readAnswer(ref, draftsProvider.future))
           if (!deleting.contains(d.id)) d,
       ];
     } on Object {
-      // Opens the form, as with no drafts.
+      // Opens the form, as with no drafts. The next tap asks again.
+      if (context.mounted) ref.invalidate(draftsProvider);
     }
-  });
+  }, key: 'create-entry');
   onLoaded?.call();
   if (!first || !context.mounted) return;
   // Another tab or detail won the race with the drafts request.

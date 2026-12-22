@@ -1,3 +1,5 @@
+import 'dart:async' show Timer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +38,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// The list fades in on the first load only.
   final _reveal = FirstLoadReveal();
 
+  /// How long a loaded feed waits for the tickets and the categories, which
+  /// would push it down when they come after it.
+  static const _wait = Duration(seconds: 1);
+
+  /// Runs once, from the feed's arrival; the page shows when it ends.
+  Timer? _waiting;
+
   @override
   void initState() {
     super.initState();
@@ -46,29 +55,56 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   @override
+  void dispose() {
+    _waiting?.cancel();
+    super.dispose();
+  }
+
+  /// Whether the feed's first page still waits for one of [others].
+  bool _waitFor(List<AsyncValue<Object?>> others) {
+    if (!_reveal.animate || !others.any((o) => o.isLoading && !o.hasValue)) {
+      _waiting?.cancel();
+      return false;
+    }
+    _waiting ??= Timer(_wait, () => setState(() {}));
+    return _waiting!.isActive;
+  }
+
+  /// Loads all of Home again; the categories, which hardly change, only when
+  /// they're missing.
+  Future<void> _reload() => Future.wait([
+    ref.refresh(homeFeedProvider.future),
+    ref.refresh(yourTicketsProvider.future),
+    if (!ref.read(categoriesProvider).hasValue)
+      ref.refresh(categoriesProvider.future),
+  ]);
+
+  @override
   Widget build(BuildContext context) {
     final feed = ref.watch(homeFeedProvider);
-    final tickets = ref.watch(yourTicketsProvider).value;
-    final categories = ref.watch(categoriesProvider).value;
+    final ticketsAsync = ref.watch(yourTicketsProvider);
+    final categoriesAsync = ref.watch(categoriesProvider);
+    final tickets = ticketsAsync.value;
+    final categories = categoriesAsync.value;
     final meAsync = ref.watch(meProvider);
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
     final nearDevice = ref.watch(currentLocationProvider) != null;
 
     // The feed reloads when a location fix arrives, and the device copy
-    // shows while the API's loads: keep the old one on screen meanwhile.
-    // The copy also stays when the load fails (offline).
+    // shows while the API's loads: keep the old one on screen meanwhile,
+    // also when the load fails (offline).
     final content = feed.when<Widget?>(
-      skipLoadingOnReload: true,
-      skipError: ref.read(homeFeedProvider.notifier).showsCopy,
+      skipLoadingOnReload: feed.hasValue,
+      skipError: true,
       loading: () => null,
-      error: (error, _) => const Center(
-        child: TikumEmptyState(
-          icon: TikumIcons.alert,
-          title: "Couldn't load Home",
-          body: 'Try again in a moment',
-        ),
+      error: (error, _) => TikumLoadError(
+        title: "Couldn't load Home",
+        body: 'Try again in a moment',
+        retrying: feed.isLoading,
+        onRetry: () => _reload().ignore(),
       ),
       data: (data) {
+        if (_waitFor([ticketsAsync, categoriesAsync])) return null;
         _reveal.shown();
         final hasInterests =
             me?.hasInterests ?? (data.section('recommended') != null);
@@ -107,10 +143,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ];
         // Pull to refresh (architecture.md § Data freshness).
         return TikumPullToRefresh(
-          onRefresh: () => Future.wait([
-            ref.refresh(homeFeedProvider.future),
-            ref.refresh(yourTicketsProvider.future),
-          ]),
+          onRefresh: _reload,
           child: ListView.builder(
             key: const PageStorageKey('home-feed'),
             physics: const AlwaysScrollableScrollPhysics(),
@@ -126,8 +159,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       },
     );
     return TikumHandoff(
-      solid: true,
-      fadeChild: false,
+      solid: !feed.hasError,
+      fadeChild: feed.hasError,
       skeleton: const BrowseLoading(layout: BrowseLoadingLayout.home),
       child: content,
     );

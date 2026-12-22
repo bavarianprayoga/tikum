@@ -4,6 +4,31 @@ import 'package:material_ui/material_ui.dart';
 import 'motion.dart';
 import 'widgets/grow_clip.dart' show TikumGrowClip;
 
+/// Keeps a page clear of the camera cutout and a navigation bar at the sides
+/// (a phone in landscape). Around each page and not the whole app, so the
+/// photo viewer and the scrims of sheets and dialogs reach the edges. A phone
+/// held upright has neither, so nothing moves there.
+class TikumSideInsets extends StatelessWidget {
+  const TikumSideInsets({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final sides = media.padding.copyWith(top: 0, bottom: 0);
+    return Padding(
+      padding: sides,
+      child: MediaQuery(
+        data: media
+            .removePadding(removeLeft: true, removeRight: true)
+            .copyWith(size: sides.deflateSize(media.size)),
+        child: child,
+      ),
+    );
+  }
+}
+
 /// The part of a fade-through spent covering the old screen (90 of 300 ms).
 const _coverPart = 0.3;
 
@@ -16,7 +41,7 @@ CustomTransitionPage<void> tikumSheetPage(
   required Widget child,
 }) => CustomTransitionPage<void>(
   key: key,
-  child: child,
+  child: TikumSideInsets(child: child),
   transitionDuration: TikumMotion.of(context, TikumMotion.long),
   reverseTransitionDuration: TikumMotion.of(context, TikumMotion.medium),
   transitionsBuilder: (context, animation, secondaryAnimation, child) =>
@@ -36,7 +61,7 @@ CustomTransitionPage<void> tikumFadeThroughPage(
   final length = TikumMotion.of(context, duration);
   return CustomTransitionPage<void>(
     key: key,
-    child: child,
+    child: TikumSideInsets(child: child),
     transitionDuration: length,
     reverseTransitionDuration: length,
     transitionsBuilder: _fadeThrough,
@@ -45,7 +70,8 @@ CustomTransitionPage<void> tikumFadeThroughPage(
 
 /// A screen that opens out of something on the one below it and animates
 /// itself with its route's animation ([TikumGrowClip]): long in, medium
-/// out. With [overlay] the screen below stays in view.
+/// out. With [overlay] the screen below stays in view, under a scrim of
+/// [child]'s own, which also keeps its content clear of the sides.
 CustomTransitionPage<void> tikumGrowPage(
   BuildContext context, {
   required LocalKey key,
@@ -53,7 +79,7 @@ CustomTransitionPage<void> tikumGrowPage(
   bool overlay = false,
 }) => CustomTransitionPage<void>(
   key: key,
-  child: child,
+  child: overlay ? child : TikumSideInsets(child: child),
   opaque: !overlay,
   transitionDuration: TikumMotion.fadeOf(context, TikumMotion.long),
   reverseTransitionDuration: TikumMotion.fadeOf(context, TikumMotion.medium),
@@ -129,7 +155,8 @@ class _SheetTransitionState extends State<_SheetTransition> {
 
   @override
   Widget build(BuildContext context) => FadeTransition(
-    opacity: _curved,
+    // Even ([TikumMotion.fade]), as only the rise is curved.
+    opacity: widget.animation,
     child: SlideTransition(position: _curved.drive(_rise), child: widget.child),
   );
 }

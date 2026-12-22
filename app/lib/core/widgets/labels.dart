@@ -204,6 +204,8 @@ class TikumAvatar extends StatelessWidget {
         width: size,
         height: size,
         fit: BoxFit.cover,
+        // The largest avatar's: a row's flies into the profile's.
+        decodeSize: const Size.square(88),
         errorBuilder: (context, _, _) => _initials(context),
       ),
     );
@@ -264,7 +266,7 @@ class TikumSectionHeader extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: TikumText.title18),
+          Semantics(header: true, child: Text(title, style: TikumText.title18)),
           if (subtitle != null) ...[
             const SizedBox(height: TikumSpace.xs),
             Text(
@@ -298,6 +300,10 @@ class TikumSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final heading = Semantics(
+      header: true,
+      child: Text(title, style: TikumText.title16Bold),
+    );
     return Padding(
       padding: TikumInsets.sectionHeader,
       child: Column(
@@ -307,12 +313,12 @@ class TikumSectionTitle extends StatelessWidget {
           Row(
             children: [
               if ((badge ?? 0) > 0) ...[
-                Flexible(child: Text(title, style: TikumText.title16Bold)),
+                Flexible(child: heading),
                 const SizedBox(width: 8),
                 TikumBadge(badge!),
                 if (count != null) const Spacer(),
               ] else
-                Expanded(child: Text(title, style: TikumText.title16Bold)),
+                Expanded(child: heading),
               if (count != null) ...[
                 const SizedBox(width: 8),
                 TikumCountTicker(

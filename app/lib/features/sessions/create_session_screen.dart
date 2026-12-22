@@ -228,7 +228,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   Future<void> _load(String id) async {
     try {
-      final session = await ref.read(sessionProvider(id).future);
+      final session = await readAnswer(ref, sessionProvider(id).future);
       // Live Host again: the old cover's path is in the old session's
       // folder, which the new session can't use (uploads.md), so the photo
       // is copied: downloaded here, uploaded once the new session exists.
@@ -257,6 +257,15 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         _loadError = e;
       });
     }
+  }
+
+  void _loadAgain(String id) {
+    ref.invalidate(sessionProvider(id));
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    _load(id);
   }
 
   void _prefill(models.Session s, {required bool hostAgain}) {
@@ -476,12 +485,11 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   /// Scrolls the first field with an error into view, opening More options
   /// when the error is in it.
   void _scrollToFirstError(Map<String, String> errors) {
-    if (errors.containsKey('reserved') || errors.containsKey('deadline')) {
-      setState(() => _moreOpen = true);
-    }
+    final opens = !_moreOpen && hasMoreOptionsError(errors);
+    if (opens) setState(() => _moreOpen = true);
     final fee = _feeTypes[_feeIndex];
     unawaited(
-      scrollToFirstError(context, [
+      scrollToSessionError(context, errors, [
         for (final MapEntry(:key, :value) in _fieldKeys.entries)
           (
             switch (key) {
@@ -491,7 +499,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             },
             value,
           ),
-      ]),
+      ], opens: opens),
     );
   }
 
@@ -529,17 +537,18 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
         context.go('/session/${session.id}?created=1');
       } else {
+        unawaited(toastAfterLeaving(Navigator.of(context), coverError));
         context.go('/session/${session.id}');
-        showTikumToast(context, coverError);
       }
     } on TikumApiException catch (e) {
       if (!mounted) return;
-      setState(() {
-        _busy = _hasUpload = false;
-        _apiErrors.addAll(sessionFieldErrors(e.issues));
-      });
+      setState(() => _apiErrors.addAll(sessionFieldErrors(e.issues)));
       _showErrors(_apiErrors);
       if (_apiErrors.isEmpty) showTikumToast(context, e.message);
+    } finally {
+      // Whatever failed, Close and Back work again. Once created, the page
+      // is leaving and stays busy.
+      if (mounted && !_created) setState(() => _busy = _hasUpload = false);
     }
   }
 
@@ -580,22 +589,25 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       return;
     }
     setState(() => _busy = true);
+    var saved = false;
     try {
       final draft = await ref
           .read(hostActionsProvider)
           .saveDraft(_body(), draftId: widget.draftId);
       final coverError = await _tryAttachCover(draft);
       if (!mounted) return;
+      saved = true;
+      if (coverError != null) {
+        unawaited(toastAfterLeaving(Navigator.of(context), coverError));
+      }
       _leave();
-      if (coverError != null) showTikumToast(context, coverError);
     } on TikumApiException catch (e) {
       if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _apiErrors.addAll(sessionFieldErrors(e.issues));
-      });
+      setState(() => _apiErrors.addAll(sessionFieldErrors(e.issues)));
       _showErrors(_apiErrors);
       showTikumToast(context, e.message);
+    } finally {
+      if (mounted && !saved) setState(() => _busy = false);
     }
   }
 
@@ -642,8 +654,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         'cover_photo_path': path,
       });
       return null;
-    } on TikumApiException catch (e) {
-      return "Saved, but we couldn't add the cover photo. ${e.message}";
+    } on Exception catch (e) {
+      final why = e is TikumApiException ? e.message : genericErrorMessage;
+      return "Saved, but we couldn't add the cover photo. $why";
     }
   }
 
@@ -773,11 +786,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         child: CircularProgressIndicator(color: context.colors.accent),
       );
     } else if (_loadError != null) {
-      body = const SingleChildScrollView(
-        child: TikumEmptyState(
-          icon: TikumIcons.alert,
-          title: "Couldn't load this session",
-        ),
+      body = TikumLoadError(
+        title: "Couldn't load this session",
+        onRetry: () => _loadAgain((widget.draftId ?? widget.hostAgainId)!),
       );
     } else {
       body = _buildForm({
@@ -1253,56 +1264,64 @@ class _LeaveDialog extends StatelessWidget {
 
     return SafeArea(
       child: Center(
-        child: SizedBox(
-          width: width,
-          child: Material(
-            color: context.colors.surface,
-            borderRadius: BorderRadius.circular(20),
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.all(TikumSpace.xl),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Leave without creating?',
-                    style: TikumText.title18Bold,
-                  ),
-                  const SizedBox(height: TikumSpace.sm),
-                  Text(
-                    'Save it as a draft to finish later',
-                    style: TikumText.body14.copyWith(
-                      color: context.colors.inkMuted,
-                    ),
-                  ),
-                  const SizedBox(height: TikumSpace.lg),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TikumButton(
-                          label: 'Discard',
-                          variant: TikumButtonVariant.secondaryDestructive,
-                          onPressed: () => choose(_LeaveChoice.delete),
-                        ),
+        child: SingleChildScrollView(
+          child: SizedBox(
+            width: width,
+            child: Material(
+              color: context.colors.surface,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: const EdgeInsets.all(TikumSpace.xl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Read out as the dialog opens, as in TikumDialog.
+                    Semantics(
+                      container: true,
+                      namesRoute: true,
+                      header: true,
+                      child: const Text(
+                        'Leave without creating?',
+                        style: TikumText.title18Bold,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TikumButton(
-                          label: 'Save as draft',
-                          onPressed: () => choose(_LeaveChoice.save),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: TikumSpace.sm),
-                  Center(
-                    child: TikumTextButton(
-                      label: 'Keep editing',
-                      onPressed: () => choose(_LeaveChoice.keep),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: TikumSpace.sm),
+                    Text(
+                      'Save it as a draft to finish later',
+                      style: TikumText.body14.copyWith(
+                        color: context.colors.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: TikumSpace.lg),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TikumButton(
+                            label: 'Discard',
+                            variant: TikumButtonVariant.secondaryDestructive,
+                            onPressed: () => choose(_LeaveChoice.delete),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TikumButton(
+                            label: 'Save as draft',
+                            onPressed: () => choose(_LeaveChoice.save),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: TikumSpace.sm),
+                    Center(
+                      child: TikumTextButton(
+                        label: 'Keep editing',
+                        onPressed: () => choose(_LeaveChoice.keep),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
