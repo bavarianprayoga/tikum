@@ -71,6 +71,13 @@ describe('requestLog', () => {
     );
   });
 
+  it('logs DELETE /me/device-token/{token} without the push token', async () => {
+    await fetch(`${base}/v1/me/device-token/fcm%3Asecret-token`);
+
+    await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(1));
+    expect(log.mock.calls[0][0]).toMatch(/^GET \/v1\/me\/device-token\/… 200 /);
+  });
+
   it("doesn't log GET /v1/health, which Docker polls", async () => {
     const health = await fetch(`${base}/v1/health`);
     expect(health.headers.get('X-Request-Id')).not.toBeNull();

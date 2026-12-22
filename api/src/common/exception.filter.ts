@@ -10,6 +10,7 @@ import type { Request, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
 import type { AuthUser } from '../auth/auth.decorators.js';
 import { DomainError } from './domain-error.js';
+import { loggedPath } from './request-log.js';
 
 /**
  * Writes every error as `{ statusCode, error, code, message, ...extra }`
@@ -41,7 +42,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const request = http.getRequest<Request & { user?: AuthUser }>();
       const requestId = String(response.getHeader('X-Request-Id'));
       this.logger.error(
-        `${request.method} ${request.path} user=${request.user?.id ?? '-'} request=${requestId}`,
+        `${request.method} ${loggedPath(request)} user=${request.user?.id ?? '-'} request=${requestId}`,
         exception instanceof Error ? exception.stack : String(exception),
       );
       // The route's pattern, not the path, which can hold a user id. The
