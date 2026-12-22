@@ -5,9 +5,13 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   api:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       # Installs the pnpm version pinned in package.json#packageManager
@@ -50,6 +54,7 @@ jobs:
   # push to main it goes to GHCR, tagged with the commit, for deploy/deploy.sh.
   docker:
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
@@ -63,13 +68,21 @@ jobs:
           docker build -f api/Dockerfile -t "$IMAGE"
           --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}"
           --label "org.opencontainers.image.revision=${{ github.sha }}" .
+      # GHCR sometimes refuses a push with "unknown blob"; a retry only sends
+      # the layers it doesn't have yet.
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker push "$IMAGE"
+          for attempt in 1 2 3; do
+            if docker push "$IMAGE"; then exit 0; fi
+            echo "::warning::docker push failed (attempt $attempt of 3)"
+            sleep 10
+          done
+          exit 1
 
   db:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
