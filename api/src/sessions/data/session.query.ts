@@ -85,6 +85,16 @@ export function hiddenByBlock(viewerId: string) {
   ))`;
 }
 
+/**
+ * `true` when the session `s` is `friend_only` and the viewer is neither its
+ * host nor the host's friend: profiles and friends lists leave it out
+ * (sessions.md § GET /sessions/{id}).
+ */
+export function hiddenByPrivacy(viewerId: string) {
+  return sql<boolean>`(s.privacy = 'friend_only' and s.host_id <> ${viewerId}::uuid
+    and s.host_id not in (${friendIdsOf(viewerId)}))`;
+}
+
 /** Finished sessions hosted by the profile `userRef` names: `hosted_count` of [Me](docs/backend/api/objects.md#me). */
 export function hostedCount(userRef: string) {
   const user = sql.ref(userRef);
@@ -300,9 +310,8 @@ export class SessionQuery {
   /**
    * `GET /users/{id}/sessions` (social.md): `limit + 1` sessions of the
    * user as `viewer` sees them, newest first. `attended` and `hosted` are the
-   * sessions `attendedCount` and `hostedCount` count. Others see a
-   * `friend_only` session only as its host or the host's friend, as in
-   * `discoverable`.
+   * sessions `attendedCount` and `hostedCount` count. Others don't see the
+   * sessions `hiddenByPrivacy` hides from them.
    */
   listOfUser(
     db: Executor,
@@ -331,13 +340,7 @@ export class SessionQuery {
               ),
             );
     if (viewer.userId !== userId)
-      query = query.where((eb) =>
-        eb.or([
-          eb('s.privacy', '<>', 'friend_only'),
-          eb('s.host_id', '=', viewer.userId),
-          isFriend('s.host_id', viewer.userId),
-        ]),
-      );
+      query = query.where((eb) => eb.not(hiddenByPrivacy(viewer.userId)));
     query = query.orderBy('s.start_time', 'desc').orderBy('s.id', 'desc');
     if (page.cursor)
       query = query.where(

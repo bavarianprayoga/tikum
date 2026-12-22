@@ -77344,29 +77344,7 @@
        "is_friend": true
       },
       "created_at": "T0-5d21:47:00.802",
-      "next_session": {
-       "id": "f8e1b450-5f58-4f11-b13d-3ea94dd823fe",
-       "name": "Sketch Walk Kuningan Barat",
-       "status": "open",
-       "category": {
-        "id": 6,
-        "name": "Creative & Learning",
-        "slug": "creative_learning"
-       },
-       "custom_category": null,
-       "start_time": "T0+5d09:15:00.000",
-       "end_time": "T0+5d11:45:00.000",
-       "place_name": "Studio Kuningan Barat",
-       "area": {
-        "id": 5,
-        "name": "Kuningan Barat",
-        "district": "Mampang Prapatan",
-        "district_code": "31.74.03",
-        "city": "Jakarta Selatan",
-        "city_label": "South Jakarta"
-       },
-       "cover_photo_url": null
-      }
+      "next_session": null
      },
      {
       "id": "b2e7694e-4ef4-46f6-8cd9-b7ade9a3c6a3",
@@ -78849,29 +78827,7 @@
        "is_friend": true
       },
       "created_at": "T0-7d06:07:35.221",
-      "next_session": {
-       "id": "1592583f-b387-43bc-bad3-5d4318eff7fe",
-       "name": "Coding Meetup Babakan Sadeng",
-       "status": "open",
-       "category": {
-        "id": 6,
-        "name": "Creative & Learning",
-        "slug": "creative_learning"
-       },
-       "custom_category": null,
-       "start_time": "T0+8d18:30:00.000",
-       "end_time": "T0+8d20:45:00.000",
-       "place_name": "Studio Babakan Sadeng",
-       "area": {
-        "id": 736,
-        "name": "Babakan Sadeng",
-        "district": "Leuwisadeng",
-        "district_code": "32.01.39",
-        "city": "Bogor",
-        "city_label": "Bogor Regency"
-       },
-       "cover_photo_url": null
-      }
+      "next_session": null
      },
      {
       "id": "880be7f3-8ed4-4f77-847e-dccf4e03fc5b",
@@ -83814,29 +83770,6 @@
        "city_label": "Central Jakarta"
       },
       "cover_photo_url": "http://tikum-perf-toxiproxy:15433/storage/v1/object/public/session-covers/17cd0be3-94a5-41a0-8e74-2551aca2a0c6/4019b6bf-2902-4fc9-8885-85a34fdfd8df.jpg"
-     },
-     {
-      "id": "2eaf2ad3-d291-418c-b003-f09e9bdc5737",
-      "name": "Brunch Bareng Cipinang Cempedak",
-      "status": "open",
-      "category": {
-       "id": 4,
-       "name": "Food & Drinks",
-       "slug": "food_drinks"
-      },
-      "custom_category": null,
-      "start_time": "T0+20d15:30:00.000",
-      "end_time": "T0+20d18:15:00.000",
-      "place_name": "Warung Cipinang Cempedak",
-      "area": {
-       "id": 267,
-       "name": "Cipinang Cempedak",
-       "district": "Jatinegara",
-       "district_code": "31.75.03",
-       "city": "Jakarta Timur",
-       "city_label": "East Jakarta"
-      },
-      "cover_photo_url": null
      },
      {
       "id": "57043a69-29a8-4d12-a717-bad40bc5ca8c",
@@ -96207,6 +96140,20 @@
     "code": "UNAUTHENTICATED",
     "message": "Missing or invalid access token"
    }
+  }
+ },
+ "replaced": {
+  "friends_list: hub, accepted page 2": {
+   "revision": "f018b9b95a9e00b443e47900ac9a7ab6d2bb49dc",
+   "at": "2026-12-22T15:00:30.158Z"
+  },
+  "friends_list: hub, filtered": {
+   "revision": "f018b9b95a9e00b443e47900ac9a7ab6d2bb49dc",
+   "at": "2026-12-22T15:00:30.209Z"
+  },
+  "user_get: host with a record": {
+   "revision": "f018b9b95a9e00b443e47900ac9a7ab6d2bb49dc",
+   "at": "2026-12-22T15:00:30.235Z"
   }
  }
 }

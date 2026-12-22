@@ -6,6 +6,7 @@ import { escapeLike } from '../../database/like.js';
 import {
   blockedEitherWay,
   friendIdsOf,
+  hiddenByPrivacy,
   isFriend,
   sessionSummary,
 } from '../../sessions/data/session.query.js';
@@ -162,7 +163,8 @@ export class UserQuery {
             ),
         ).as('friendship'),
         // Up to 5 upcoming sessions the user hosts that the viewer may see
-        // (sessions.md § Visibility: no block either way).
+        // (sessions.md § Visibility: no block either way), `friend_only`
+        // ones only as the user or their friend.
         jsonArrayFrom(
           eb
             .selectFrom('sessions as s')
@@ -171,6 +173,7 @@ export class UserQuery {
             .where('s.status', 'in', ['open', 'confirmed'])
             .where(sql<boolean>`s.start_time > now()`)
             .where((w) => w.not(blockedEitherWay('s.host_id', viewerId)))
+            .where((w) => w.not(hiddenByPrivacy(viewerId)))
             .orderBy('s.start_time')
             .orderBy('s.id')
             .limit(5),

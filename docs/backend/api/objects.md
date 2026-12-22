@@ -133,7 +133,7 @@ Another user's profile (`GET /users/{id}`). Extends `ProfileSummary`.
 | `friendship` | Friendship? | *Computed.* The friendship row between caller and user, if any, without `next_session`. Drives Add friend / Requested / Accept / Friends. |
 | `is_blocked` | boolean | *Computed.* The caller blocked this user. |
 | `can_see_friends` | boolean | *Computed.* Whether the caller may open this user's friends list: always on their own profile; otherwise this user's `friends_visibility` (`everyone`, friends only, `nobody`), and never when either blocked the other. The setting itself isn't exposed. |
-| `hosting_soon` | SessionSummary[] | *Computed.* Up to 5 `open` or `confirmed` sessions this user hosts with `start_time` after now that the caller may see ([sessions.md § Visibility](sessions.md#visibility)), soonest first. Empty when either blocked the other. |
+| `hosting_soon` | SessionSummary[] | *Computed.* Up to 5 `open` or `confirmed` sessions this user hosts with `start_time` after now that the caller may see ([sessions.md § Visibility](sessions.md#visibility)), `friend_only` ones only for the user and their friends, soonest first. Empty when either blocked the other. |
 | `created_at` | timestamp | |
 
 ## Friendship
@@ -155,7 +155,7 @@ Table `friendships`.
 | `status` | `pending` \| `accepted` | Declined, cancelled and removed friendships are deleted ([social.md § DELETE /friends/{id}](social.md#delete-friendsid)). |
 | `direction` | `incoming` \| `outgoing` | *Computed.* `incoming`: the caller is `addressee_id`. Accepted friendships keep the original direction. |
 | `user` | ProfileSummary | *Computed.* The other person. |
-| `next_session` | SessionSummary? | *Computed.* Only in `GET /friends?status=accepted`: the friend's soonest `open` or `confirmed` session with `start_time` after now, hosted or joined, that the caller may see ([sessions.md § Visibility](sessions.md#visibility)). |
+| `next_session` | SessionSummary? | *Computed.* Only in `GET /friends?status=accepted`: the friend's soonest `open` or `confirmed` session with `start_time` after now, hosted or joined, that the caller may see ([sessions.md § Visibility](sessions.md#visibility)), a `friend_only` one only when the caller is its host or the host's friend. |
 
 ## Session
 

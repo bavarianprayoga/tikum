@@ -104,7 +104,7 @@ Newest first (`start_time` descending, then id). Each session as the caller may 
 | `q` | | Optional name or username filter, for `accepted`, with the same rules and matching as [`GET /users`](#get-users) (≥ 2 characters without a leading `@`). Ignored for the request lists. |
 | `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). A cursor of one `status` is `400 VALIDATION_FAILED` on another. |
 
-`next_session` is the friend's soonest `open` or `confirmed` session with `start_time` after now that they host or have joined, and that the caller may see ([sessions.md § Visibility](sessions.md#visibility)), else `null`. Block rules need no filter here: a block deletes the friendship ([`POST /blocks`](#post-blocks)).
+`next_session` is the friend's soonest `open` or `confirmed` session with `start_time` after now that they host or have joined, and that the caller may see ([sessions.md § Visibility](sessions.md#visibility)), else `null`. A `friend_only` session counts only when the caller is its host or the host's friend. Block rules need no filter here: a block deletes the friendship ([`POST /blocks`](#post-blocks)).
 
 **Responses:** `200 { "items": Friendship[], "next_cursor": … }` ([Friendship](objects.md#friendship)).
 
