@@ -37,8 +37,9 @@ interface TestUser {
 }
 
 /** Creates a confirmed user through the Auth admin API and signs it in. */
-async function signUp(): Promise<TestUser> {
-  const email = `e2e-${randomUUID()}@example.com`;
+async function signUp(
+  email = `e2e-${randomUUID()}@example.com`,
+): Promise<TestUser> {
   const password = `pw-${randomUUID()}`;
   const headers = { apikey: SECRET_KEY, 'content-type': 'application/json' };
   const created = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
@@ -67,8 +68,8 @@ describe('Account (e2e)', () => {
       .mockRejectedValue(new PlaceNotFound()),
   };
 
-  async function user(): Promise<TestUser> {
-    const created = await signUp();
+  async function user(email?: string): Promise<TestUser> {
+    const created = await signUp(email);
     users.push(created);
     return created;
   }
@@ -889,6 +890,31 @@ describe('Account (e2e)', () => {
           .expect(200);
         expect(body.items).toEqual([]);
       }
+    });
+
+    it('frees the username and the email for a new account', async () => {
+      const caller = await onboarded();
+      const username = `u${caller.id.slice(0, 8)}`;
+      await as(caller).delete('/v1/me').expect(204);
+
+      // auth-user-delete runs after the commit; its soft delete obfuscates
+      // the email, so the lookup no longer finds the account.
+      await vi.waitFor(
+        async () => {
+          await request(app.getHttpServer())
+            .post('/v1/accounts/lookup')
+            .send({ email: caller.email })
+            .expect(200, { account: 'none' });
+        },
+        { timeout: 5_000 },
+      );
+      const next = await user(caller.email);
+      await as(next)
+        .post('/v1/me', { username, name: 'Next' })
+        .expect(201)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({ username, email: caller.email }),
+        );
     });
 
     it.each([
