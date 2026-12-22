@@ -133,6 +133,25 @@ export class InvitationRepository {
     return rows.length > 0;
   }
 
+  /**
+   * The user's invitations to the session that could still be accepted,
+   * `pending` or `declined`, expire: the host rejected their request
+   * (participation.md § PATCH /sessions/{id}/participants/{user_id}).
+   */
+  async expireAcceptable(
+    db: Executor,
+    sessionId: string,
+    userId: string,
+  ): Promise<void> {
+    await db
+      .updateTable('invitations')
+      .set({ status: 'expired' })
+      .where('session_id', '=', sessionId)
+      .where('user_id', '=', userId)
+      .where('status', 'in', ['pending', 'declined'])
+      .execute();
+  }
+
   /** The user's `pending` invitations expire: their account was deleted (me.md § DELETE /me). */
   async expirePendingOf(db: Executor, userId: string): Promise<void> {
     await db
