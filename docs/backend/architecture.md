@@ -299,7 +299,23 @@ Node loads `api/.env` (`nest start --env-file .env`; the end-to-end Vitest confi
 | `SUPABASE_SECRET_KEY` | yes | Storage and Auth admin operations (account deletion). Server only. |
 | `GOOGLE_MAPS_API_KEY` | yes | Places API (New) and Geocoding, restricted to those APIs and the server's IP ([reference-data.md](api/reference-data.md)). CI sets a placeholder: no test calls Google. |
 | `FIREBASE_SERVICE_ACCOUNT` | yes | Service account JSON (the file's contents, not a path), for `firebase-admin`. Matches the `*firebase-adminsdk*.json` ignore rule if kept as a file locally. Parsed on the first push, so any non-empty value starts the API; delivery jobs then fail and retry ([notifications.md § Delivery](notifications.md#delivery)). CI sets a placeholder: no test calls Firebase. |
-| `NODE_ENV` | no | `production` disables `/v1/docs`. The Docker image sets it. |
+| `SENTRY_DSN` | no | The Sentry project errors go to ([Error tracking](#error-tracking)). Only `api/.env.production` sets it. |
+| `NODE_ENV` | no | `production` disables `/v1/docs`, and names the environment in Sentry. The Docker image sets it. |
+
+## Error tracking
+
+With `SENTRY_DSN` set, the API sends unexpected errors to [Sentry](https://docs.sentry.io/platforms/javascript/guides/nestjs/) (`common/error-tracking.ts`), under the commit it runs (`SENTRY_RELEASE` in `compose.yaml`):
+
+- what the exception filter answers with `500 INTERNAL_ERROR`, tagged with the route's pattern and the request id;
+- every failed attempt of a job, tagged with its queue and job id;
+- pg-boss's `error` events, at most one a minute, because every worker's poll fails while the database is down;
+- an uncaught exception or unhandled rejection, before the process exits.
+
+`DomainError`s and Nest's `HttpException`s are answers, not failures, and aren't sent. That's why the filter calls `captureException` itself: Sentry's `@SentryExceptionCaptured()` decorator would send every `DomainError`.
+
+An event holds the stack trace and its tags, and no personal data beyond what an error's message contains: the SDK's default integrations, which add request bodies, headers, IP addresses, query strings and local variables, are off. The request id finds the user and the path in the [request log](#request-lifecycle). Tracing and log forwarding are off.
+
+The Sentry project also has an uptime monitor, set up in Sentry itself: it requests `GET /v1/health` every minute and opens an issue after 3 failures in a row, which covers the case where the server is too broken to report anything.
 
 ## Hosting
 

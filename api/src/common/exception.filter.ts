@@ -5,6 +5,7 @@ import {
   HttpException,
   Logger,
 } from '@nestjs/common';
+import { captureException } from '@sentry/nestjs';
 import type { Request, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
 import type { AuthUser } from '../auth/auth.decorators.js';
@@ -38,10 +39,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // The request's line in the request log has the same request id
       // (request-log.ts).
       const request = http.getRequest<Request & { user?: AuthUser }>();
+      const requestId = String(response.getHeader('X-Request-Id'));
       this.logger.error(
-        `${request.method} ${request.path} user=${request.user?.id ?? '-'} request=${String(response.getHeader('X-Request-Id'))}`,
+        `${request.method} ${request.path} user=${request.user?.id ?? '-'} request=${requestId}`,
         exception instanceof Error ? exception.stack : String(exception),
       );
+      // The route's pattern, not the path, which can hold a user id. The
+      // request id finds the rest in the log.
+      const route = (request.route as { path: string } | undefined)?.path;
+      captureException(exception, {
+        tags: { route: `${request.method} ${route}`, request_id: requestId },
+      });
       status = 500;
       code = 'INTERNAL_ERROR';
       message = 'Internal server error';
