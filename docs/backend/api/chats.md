@@ -26,7 +26,7 @@ A direct chat started by someone who isn't the recipient's friend is a message r
 - The sender sees the room in their normal list and can keep sending until the recipient decides.
 - The recipient can accept (`PATCH request_status: accepted`), delete (`declined`) or block. Replying or reacting also accepts: a reaction is a reply.
 - While `pending`, and after a decline, the recipient's `last_read_at` is hidden from the sender, so reading creates no pressure to reply.
-- Between friends, `request_status` is `null`.
+- Between friends, `request_status` is `null`. When the two become friends, a `pending` or `declined` request turns `null` in the same transaction ([social.md § PATCH /friends/{id}](social.md#patch-friendsid)): it's a normal chat for both, with the messages it had.
 
 Who may start a direct chat with a user is set by their `message_permission`:
 
@@ -116,7 +116,7 @@ Any combination of:
 
 | Field | Who | Rules |
 | --- | --- | --- |
-| `request_status` | The recipient of a pending request | `accepted` or `declined`. Delete on the Message requests screen is `declined`. After that the sender gets `403 MESSAGE_REQUEST_DECLINED` and the room leaves both members' lists ([§ GET /chats](#get-chats)). |
+| `request_status` | The recipient of a pending request | `accepted` or `declined`. Delete on the Message requests screen is `declined`. After that the sender gets `403 MESSAGE_REQUEST_DECLINED` and the room leaves both members' lists ([§ GET /chats](#get-chats)), unless they become friends ([§ Message requests](#message-requests)). |
 | `is_muted` | Any member, for themself | Muted rooms send no push unless the message mentions the member ([§ Mentions](#mentions)). They're still counted as unread. |
 | `name` | Any member of a `group` | 1–50 characters. |
 | `is_pinned` | Any member, for themself, in their Messages | `true` pins the room, `false` unpins it ([§ Pin and archive chats](#pin-and-archive-chats)). |

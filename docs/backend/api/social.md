@@ -120,7 +120,7 @@ Sends a friend request. Friendship is mutual, because it unlocks `friend_only` s
 | --- | --- |
 | No friendship yet | `201` Friendship (`pending`, `outgoing`). The addressee gets `friend_request`. |
 | The caller already sent one | `200` with the existing request. |
-| The other user already sent one to the caller | That request is accepted: `200` Friendship (`accepted`). The other user gets `friend_accepted`. |
+| The other user already sent one to the caller | That request is accepted, with the effects of [`PATCH /friends/{id}`](#patch-friendsid): `200` Friendship (`accepted`). The other user gets `friend_accepted`. |
 | Already friends | `409 ALREADY_FRIENDS` |
 | Self, unknown or deleted user, or a block either way | `400 VALIDATION_FAILED` (self) / `404 NOT_FOUND` |
 
@@ -136,7 +136,9 @@ Accepts a request. Only the addressee may do this (`404 NOT_FOUND` for anyone el
 
 `accepted` is the only value; anything else is `400 VALIDATION_FAILED`.
 
-**Effects:** `status = accepted`. The requester gets `friend_accepted`.
+**Effects:** `status = accepted`. The requester gets `friend_accepted`. A message request between the two, `pending` or `declined`, becomes a normal chat ([chats.md § Message requests](chats.md#message-requests)).
+
+The transaction takes the pair lock ([`POST /blocks`](#post-blocks)) before the friendship's row, so a direct chat that either of them starts at the same moment is opened too when it commits first, and starts between friends otherwise.
 
 **Responses:** `200` Friendship (without `next_session`). `409 REQUEST_NOT_PENDING` when already accepted.
 
@@ -178,7 +180,7 @@ A deleted account's blocks are deleted with it, both ways ([me.md § DELETE /me]
 
 `joined` participations and session chats are unaffected, and a `joined` participant keeps seeing the session, so they can still leave it ([§ Blocks apply everywhere](#blocks-apply-everywhere), [sessions.md § Visibility](sessions.md#visibility)). Blocking is silent: nobody is notified of the block or of anything it removes. When the caller had already blocked the user, nothing runs and the existing block is returned.
 
-The transaction starts with the pair lock, `pg_advisory_xact_lock` on the sorted pair of user ids ([database.md § chat_rooms](../database.md#chat_rooms)), which [`POST /friends`](#post-friends) and [`DELETE /friends/{id}`](#delete-friendsid) also take. A friend request and a block of the same pair therefore run one after the other, and no friendship is left next to a block.
+The transaction starts with the pair lock, `pg_advisory_xact_lock` on the sorted pair of user ids ([database.md § chat_rooms](../database.md#chat_rooms)), which [`POST /friends`](#post-friends), [`PATCH /friends/{id}`](#patch-friendsid) and [`DELETE /friends/{id}`](#delete-friendsid) also take. A friend request and a block of the same pair therefore run one after the other, and no friendship is left next to a block.
 
 **Responses:** `201 { "user": ProfileSummary, "created_at": … }`, or `200` with the existing block when already blocked. `400 VALIDATION_FAILED` for the caller's own id or a malformed one. `404 NOT_FOUND` when there's no such user or the account is deleted.
 

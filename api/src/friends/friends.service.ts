@@ -14,7 +14,7 @@ import {
   type SuggestionView,
 } from './data/friendship.query.js';
 import { FriendshipRepository } from './data/friendship.repository.js';
-import { FriendshipNotFound } from './domain/friendship.js';
+import { FriendshipNotFound, type Friendship } from './domain/friendship.js';
 
 /**
  * Friendship use cases: docs/backend/api/social.md (Fungsi 12).
@@ -98,14 +98,8 @@ export class FriendsService {
         );
         // Deleted between the two statements: the pair is free again.
         if (!existing) continue;
-        if (existing.requestBy(callerId) === 'accepted') {
-          await this.friendships.update(trx, existing);
-          await this.notifications.notify(
-            trx,
-            { type: 'friend_accepted', actorId: callerId },
-            [existing.requesterId],
-          );
-        }
+        if (existing.requestBy(callerId) === 'accepted')
+          await this.becomeFriends(trx, callerId, existing);
         return {
           friendship: await this.find(trx, callerId, existing.id),
           created: false,
@@ -114,18 +108,21 @@ export class FriendsService {
     });
   }
 
-  /** `PATCH /friends/{id}`: the addressee accepts; the requester gets `friend_accepted`. */
+  /**
+   * `PATCH /friends/{id}`: the addressee accepts. The pair lock keeps a
+   * concurrent `POST /chats` from starting a message request between two
+   * people who are friends by then.
+   */
   accept(callerId: string, id: string): Promise<FriendshipView> {
     return this.db.transaction().execute(async (trx) => {
+      const unlocked = await this.friendships.find(trx, id);
+      if (!unlocked?.involves(callerId)) throw new FriendshipNotFound();
+      const { requesterId, addresseeId } = unlocked.toState();
+      await lockPair(trx, requesterId, addresseeId);
       const friendship = await this.friendships.findForUpdate(trx, id);
       if (!friendship) throw new FriendshipNotFound();
       friendship.accept(callerId);
-      await this.friendships.update(trx, friendship);
-      await this.notifications.notify(
-        trx,
-        { type: 'friend_accepted', actorId: callerId },
-        [friendship.requesterId],
-      );
+      await this.becomeFriends(trx, callerId, friendship);
       return this.find(trx, callerId, id);
     });
   }
@@ -151,6 +148,22 @@ export class FriendsService {
       if (!friendship) throw new FriendshipNotFound();
       await this.friendships.delete(trx, friendship);
     });
+  }
+
+  /** `callerId` accepted `friendship`: the requester gets `friend_accepted`, and the pair's message request becomes a chat. */
+  private async becomeFriends(
+    trx: Executor,
+    callerId: string,
+    friendship: Friendship,
+  ): Promise<void> {
+    const { requesterId, addresseeId } = friendship.toState();
+    await this.friendships.update(trx, friendship);
+    await this.notifications.notify(
+      trx,
+      { type: 'friend_accepted', actorId: callerId },
+      [requesterId],
+    );
+    await this.friendships.openDirectChat(trx, requesterId, addresseeId);
   }
 
   private async find(
