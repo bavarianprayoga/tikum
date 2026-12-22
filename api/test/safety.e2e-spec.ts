@@ -382,6 +382,28 @@ describe('Blocks and reports (e2e)', () => {
       expect(await participation(theirs.id, caller)).toBeNull();
     });
 
+    it('does not bring a declined invitation back to life after an unblock', async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      const session = await create(host);
+      await invite(session.id, guest);
+      const { id } = await db
+        .updateTable('invitations')
+        .set({ status: 'declined' })
+        .where('session_id', '=', session.id)
+        .returning('id')
+        .executeTakeFirstOrThrow();
+
+      await as(host).post('/v1/blocks', { user_id: guest.id }).expect(201);
+      await as(host).delete(`/v1/blocks/${guest.id}`).expect(204);
+
+      await as(guest)
+        .patch(`/v1/invitations/${id}`, { status: 'accepted' })
+        .expect(409)
+        .expect(code('INVALID_TRANSITION'));
+      expect(await participation(session.id, guest)).toBeNull();
+    });
+
     it('keeps the session visible to a joined participant across a block either way, until they leave', async () => {
       const host = await onboarded();
       const blockedByHost = await onboarded();
