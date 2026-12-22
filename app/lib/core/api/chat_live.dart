@@ -6,20 +6,21 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// New and changed messages of an open chat (docs/backend/realtime.md):
 /// Supabase Realtime Postgres Changes on `public.messages`, and on
 /// `public.chat_room_changes` for reactions and reads. The payload is the
-/// raw row, so it's only a signal: the screen reloads the messages through
+/// raw row, so it's only a signal: the screen loads the messages through
 /// the API. The same channel carries the typing Broadcast
 /// (realtime.md § Typing).
 abstract interface class ChatLive {
-  /// Calls [onMessage] on every INSERT or UPDATE of a message of
-  /// [chatRoomId], and each time the channel (re)subscribes, since missed
-  /// events aren't replayed. Calls [onRoomChange] on every change signal
-  /// (a reaction, a pin or someone's read), which brings no new message.
+  /// Calls [onMessage] with the id of each new text message of
+  /// [chatRoomId], mine too. Calls [onRoomChange] for everything else: an
+  /// edit or unsend, a system message (which changes the room), a change
+  /// signal (a reaction, a pin or someone's read), and each time the channel
+  /// (re)subscribes, since missed events aren't replayed.
   /// Calls [onTyping] for every typing event another member broadcasts;
   /// [meId] goes into the ones this device sends. Returns the channel.
   ChatChannel watch(
     String chatRoomId, {
     required String meId,
-    required void Function() onMessage,
+    required void Function(String messageId) onMessage,
     required void Function() onRoomChange,
     required void Function(String userId, bool typing) onTyping,
   });
@@ -55,7 +56,7 @@ class SupabaseChatLive implements ChatLive {
   ChatChannel watch(
     String chatRoomId, {
     required String meId,
-    required void Function() onMessage,
+    required void Function(String messageId) onMessage,
     required void Function() onRoomChange,
     required void Function(String userId, bool typing) onTyping,
   }) {
@@ -83,7 +84,7 @@ class SupabaseChatLive implements ChatLive {
   }
 
   RealtimeChannel _open(String chatRoomId) {
-    void onMessage() => _each(chatRoomId, (w) => w.onMessage());
+    void onRoomChange() => _each(chatRoomId, (w) => w.onRoomChange());
     final inRoom = PostgresChangeFilter(
       type: PostgresChangeFilterType.eq,
       column: 'chat_room_id',
@@ -103,7 +104,16 @@ class SupabaseChatLive implements ChatLive {
           schema: 'public',
           table: 'messages',
           filter: inRoom,
-          callback: (_) => onMessage(),
+          callback: (change) {
+            final row = change.newRecord;
+            if (change.eventType == PostgresChangeEvent.insert &&
+                row['kind'] == 'text') {
+              final id = row['id'] as String;
+              _each(chatRoomId, (w) => w.onMessage(id));
+            } else {
+              onRoomChange();
+            }
+          },
         )
         // Reactions, pins and reads (realtime.md § Reactions and reads).
         .onPostgresChanges(
@@ -111,7 +121,7 @@ class SupabaseChatLive implements ChatLive {
           schema: 'public',
           table: 'chat_room_changes',
           filter: inRoom,
-          callback: (_) => _each(chatRoomId, (w) => w.onRoomChange()),
+          callback: (_) => onRoomChange(),
         )
         .onBroadcast(
           event: 'typing',
@@ -129,7 +139,7 @@ class SupabaseChatLive implements ChatLive {
           },
         )
         .subscribe((status, _) {
-          if (status == RealtimeSubscribeStatus.subscribed) onMessage();
+          if (status == RealtimeSubscribeStatus.subscribed) onRoomChange();
         });
   }
 }
@@ -146,7 +156,7 @@ class _Room {
 class _Watcher {
   _Watcher(this.onMessage, this.onRoomChange, this.onTyping);
 
-  final void Function() onMessage;
+  final void Function(String messageId) onMessage;
   final void Function() onRoomChange;
   final void Function(String userId, bool typing) onTyping;
 }

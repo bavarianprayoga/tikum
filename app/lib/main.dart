@@ -308,8 +308,18 @@ class _TikumAppState extends ConsumerState<TikumApp> {
   void _showPush(PushMessage message) {
     final type = message.data['type'];
     final isMessage = type == 'message';
-    ref.invalidate(notificationsProvider);
-    ref.invalidate(meProvider);
+    final route = pushRoute(message.data);
+    // The top-most route, a pushed chat included (currentConfiguration.uri
+    // stays on the screen underneath). state throws before the first route.
+    final onScreen =
+        route != null &&
+        _router.routerDelegate.currentConfiguration.isNotEmpty &&
+        Uri.parse(route).path == _router.state.matchedLocation;
+    // An open chat reads its messages as they come: Me never counts them.
+    if (!isMessage || !onScreen) {
+      ref.invalidate(notificationsProvider);
+      ref.invalidate(meProvider);
+    }
     if (isMessage) {
       // The first message of a message request is a `message` push too.
       ref
@@ -333,14 +343,7 @@ class _TikumAppState extends ConsumerState<TikumApp> {
         ..invalidate(sessionProvider(sessionId))
         ..invalidate(participantsProvider(sessionId));
     }
-    final route = pushRoute(message.data);
-    // The top-most route, a pushed chat included (currentConfiguration.uri
-    // stays on the screen underneath). state throws before the first route.
-    if (route != null &&
-        _router.routerDelegate.currentConfiguration.isNotEmpty &&
-        Uri.parse(route).path == _router.state.matchedLocation) {
-      return;
-    }
+    if (onScreen) return;
     final overlay = _router.routerDelegate.navigatorKey.currentState?.overlay;
     final lines = [
       message.title,

@@ -51,13 +51,13 @@ Future<void> _pumpChat(
   await tester.pumpAndSettle();
 }
 
-/// Answers from the sample backend; while [holdRead] is set, POST
-/// /chats/{id}/read waits for it, as on a slow network.
-class _HeldRead implements ApiTransport {
-  _HeldRead(this._backend);
+/// Answers from the sample backend; while [holdRoom] is set, GET
+/// /chats/{id} waits for it, as on a slow network.
+class _HeldRoom implements ApiTransport {
+  _HeldRoom(this._backend);
 
   final SampleBackend _backend;
-  Completer<void>? holdRead;
+  Completer<void>? holdRoom;
 
   @override
   Future<Object?> request(
@@ -66,7 +66,7 @@ class _HeldRead implements ApiTransport {
     Map<String, String>? query,
     Object? body,
   }) async {
-    if (method == 'POST' && path.endsWith('/read')) await holdRead?.future;
+    if (method == 'GET' && path == '/chats/c-dm-tika') await holdRoom?.future;
     return _backend.handle(method, path, query: query, body: body);
   }
 }
@@ -228,7 +228,7 @@ void main() {
         fromTika('m-1', DateTime.parse('2025-11-10T09:00:00+07:00'), 'First'),
       ];
       final backend = fileBackedBackend();
-      final transport = _HeldRead(backend);
+      final transport = _HeldRoom(backend);
       final router = GoRouter(
         routes: [
           GoRoute(
@@ -271,12 +271,14 @@ void main() {
         fromTika('m-2', tikumNow().add(const Duration(hours: 1)), 'Second'),
       );
 
-      // The chat shows what it had until marking it read reloads it.
-      final read = transport.holdRead = Completer<void>();
+      // The divider waits for the room: the kept one has my last read from
+      // before the first visit, which would count both messages.
+      final room = transport.holdRoom = Completer<void>();
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
-      expect(find.text('Second'), findsNothing);
-      read.complete();
+      expect(find.text('Second'), findsOneWidget);
+      expect(find.byType(TikumUnreadDivider), findsNothing);
+      room.complete();
       await tester.pumpAndSettle();
       expect(find.text('1 unread message'), findsOneWidget);
       final divider = tester.getRect(find.byType(TikumUnreadDivider));

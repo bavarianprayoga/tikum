@@ -942,17 +942,17 @@ final chatProvider =
 
 /// GET /chats/{id}'s other_last_seen_at, refetched every minute by an open
 /// direct chat for its header (me.md § Last seen). Separate from
-/// [chatProvider], which [chatMessagesProvider] awaits: refreshing that one
-/// would reload every message page each minute.
+/// [chatProvider], whose reload sets every message's status again.
 final chatLastSeenProvider = FutureProvider.autoDispose
     .family<DateTime?, String>((ref, id) async {
       final json = await ref.watch(apiProvider).get('/chats/$id');
       return parseTimeOrNull(asJson(json)['other_last_seen_at']);
     });
 
-/// GET /chats/{id}/messages, every page (`before` = next_cursor), oldest
-/// first, with statuses from [chatProvider] ([_withStatuses]). Kept on the
-/// device; the copy takes its statuses from the room's own copy.
+/// GET /chats/{id}/messages, oldest first, with statuses from [chatProvider]
+/// ([_withStatuses]): the latest page and the older ones asked for since
+/// ([ChatMessagesNotifier.loadOlder]). Kept on the device; the copy takes
+/// its statuses from the room's own copy.
 final chatMessagesProvider =
     AsyncNotifierProvider.family<
       ChatMessagesNotifier,
@@ -966,10 +966,40 @@ class ChatMessagesNotifier extends AsyncNotifier<List<ChatMessage>>
 
   final String chatId;
 
+  /// A page as the chat opens and scrolls (the API's default), and the most
+  /// one request gives.
+  static const _page = 30, _maxPage = 100;
+
+  /// The loaded messages as the API sent them, newest first, without gaps.
+  List<Json> _items = const [];
+
+  /// `before` for the next older page; null once the first message is here.
+  String? _older;
+
+  /// Keeps the latest page on the device ([KeepsCopy.showCopy]).
+  late void Function(Object? json) _keep;
+
+  late TikumApi _api;
+  late String _meId;
+
+  bool get hasOlder => _older != null;
+
+  /// Loads the latest messages; again, as many as were loaded.
   @override
   Future<List<ChatMessage>> build() async {
-    final key = 'chat_messages/$chatId';
-    final keep = await showCopy(key, (json, store) async {
+    final r = ref;
+    _api = r.watch(apiProvider);
+    // A room that loaded again brings others' reads: only the statuses
+    // change. While the messages load too, they take the room at the end.
+    r.listen(chatProvider(chatId), (_, room) {
+      if (room is AsyncData &&
+          !room.isLoading &&
+          state is AsyncData &&
+          !state.isLoading) {
+        _show();
+      }
+    });
+    final keep = await showCopy('chat_messages/$chatId', (json, store) async {
       final room = await store.read('chat/$chatId');
       return _withStatuses(
         asJsonList(json),
@@ -977,24 +1007,154 @@ class ChatMessagesNotifier extends AsyncNotifier<List<ChatMessage>>
         store.userId,
       );
     });
-    final api = ref.watch(apiProvider);
     final meId = await _myId(ref);
-    final room = await ref.watch(chatProvider(chatId).future);
+    final oldest = _items.lastOrNull;
     final items = <Json>[];
-    String? before;
+    String? older;
     do {
-      final json = await api.get(
-        '/chats/$chatId/messages',
-        query: {'before': ?before},
-      );
+      final json = await _get({
+        'limit': '${_items.length.clamp(_page, _maxPage)}',
+        'before': ?older,
+      });
       items.addAll(asItems(json));
-      before = nextCursorOf(json);
-    } while (before != null);
-    final messages = _withStatuses(items, room, meId);
-    keep(items);
-    return messages;
+      older = nextCursorOf(json);
+    } while (older != null &&
+        oldest != null &&
+        _sentAt(items.last).isAfter(_sentAt(oldest)));
+    if (!r.mounted) return const [];
+    final room = await r.read(chatProvider(chatId).future);
+    if (!r.mounted) return const [];
+    _items = items;
+    _older = older;
+    _meId = meId;
+    _keep = keep;
+    _keepLatest();
+    return _withStatuses(items, room, meId);
+  }
+
+  Future<Object?> _get(Map<String, String> query) =>
+      _api.get('/chats/$chatId/messages', query: query);
+
+  static DateTime _sentAt(Json message) => parseTime(message['sent_at']);
+
+  bool _has(String id) => _items.any((m) => m['id'] == id);
+
+  void _keepLatest() => _keep(_items.take(_page).toList());
+
+  /// Shows [_items] with the statuses the room gives them now.
+  void _show() {
+    final room = ref.read(chatProvider(chatId)).value;
+    if (room == null) return;
+    state = AsyncData(_withStatuses(_items, room, _meId));
+  }
+
+  /// The [loadNewer] on its way for each message: my own comes back over
+  /// Realtime while its POST is still being answered.
+  final _coming = <String, Future<void>>{};
+
+  /// Loads the messages after the newest loaded one, unless [id], known to
+  /// have come, is here already.
+  Future<void> loadNewer(String id) =>
+      _coming[id] ??= _loadNewer(id).whenComplete(() => _coming.remove(id));
+
+  Future<void> _loadNewer(String id) async {
+    // A load on its way may bring it.
+    await future.then((_) {}, onError: (Object _) {});
+    if (!ref.mounted || _has(id)) return;
+    final r = ref;
+    // Nothing to load after (an empty chat, a failed load): from the start.
+    if (_items.isEmpty) {
+      r.invalidateSelf();
+      return;
+    }
+    final newer = <Json>[];
+    try {
+      String? after = _items.first['id'] as String;
+      do {
+        final json = await _get({'limit': '$_maxPage', 'after': after!});
+        newer.addAll(asItems(json));
+        after = nextCursorOf(json);
+      } while (after != null);
+    } on TikumApiException catch (_) {
+      // Loading again retries ([tikumRetry]) and shows the error.
+      if (r.mounted) r.invalidateSelf();
+      return;
+    }
+    if (!r.mounted) return;
+    // Another message's load may have brought some of these.
+    _items = [
+      for (final m in newer.reversed)
+        if (!_has(m['id'] as String)) m,
+      ..._items,
+    ];
+    _keepLatest();
+    _show();
+  }
+
+  /// Loads the next older page. Throws [TikumApiException].
+  Future<void> loadOlder({int limit = _page}) async {
+    final r = ref;
+    final before = _older;
+    if (before == null) return;
+    final json = await _get({'limit': '$limit', 'before': before});
+    // Loaded again meanwhile, or this page came from another call.
+    if (!r.mounted || _older != before) return;
+    _items = [..._items, ...asItems(json)];
+    _older = nextCursorOf(json);
+    _show();
+  }
+
+  /// Loads older pages up to the first message after [since] (null: up to
+  /// the first message of all). Throws [TikumApiException].
+  Future<void> loadBackTo(DateTime? since) async {
+    while (_older != null &&
+        (since == null || _sentAt(_items.last).isAfter(since))) {
+      await loadOlder(limit: _maxPage);
+    }
+  }
+
+  /// Loads older pages up to message [id]; false when I can't see it (it
+  /// was deleted for me). Throws [TikumApiException].
+  // ponytail: loads everything between; page around the message (`around`)
+  // if jumps across thousands of messages get slow.
+  Future<bool> loadTo(String id) async {
+    if (_has(id)) return true;
+    final message = await loadOne(id);
+    if (message == null) return false;
+    await loadBackTo(message.sentAt.subtract(const Duration(milliseconds: 1)));
+    return _has(id);
+  }
+
+  /// Message [id] with fresh signed URLs, which it also gets here if it's
+  /// loaded; null when I can't see it. Throws [TikumApiException].
+  Future<ChatMessage?> loadOne(String id) async {
+    final r = ref;
+    final json = await _get({'around': id, 'limit': '1'});
+    final message = asItems(json).firstOrNull;
+    if (message == null) return null;
+    if (r.mounted && _has(id)) {
+      _items = [for (final m in _items) m['id'] == id ? message : m];
+      _show();
+    }
+    return ChatMessage.fromJson(message, meId: await _myId(r));
+  }
+
+  /// Lets go of the older pages, so the next load gets one page again.
+  void dropOlder() {
+    if (_items.length <= _page) return;
+    _items = _items.take(_page).toList();
+    _older = _items.last['id'] as String;
   }
 }
+
+/// One message of a chat, loaded on its own: the media viewer opens items
+/// whose message the chat may not have loaded, and plays and saves files,
+/// whose signed URLs last an hour (storage.md § Reading files).
+final chatMessageProvider = FutureProvider.autoDispose
+    .family<ChatMessage?, ({String chatId, String id})>(
+      (ref, m) =>
+          ref.read(chatMessagesProvider(m.chatId).notifier).loadOne(m.id),
+    );
 
 /// A room's message [items] as the API pages them, oldest first. Unsent
 /// messages stay, without a status. My other messages are `read` once every
@@ -1104,25 +1264,26 @@ class ChatActions {
     _refresh(chatId);
   }
 
-  /// POST /chats/{id}/read (call when the chat is opened).
-  Future<void> markRead(String chatId) async {
-    // Whether the read can lower Me's unread_chat_count (the Social tab
-    // dot): unless my loaded list shows the room with nothing unread. An
-    // open chat reads on every new message, and loading Me again then
-    // would only delay the chat, whose providers wait for Me.
-    final chats = _ref.read(chatsProvider);
-    final room = chats.isLoading
-        ? null
-        : chats.value?.where((c) => c.id == chatId).firstOrNull;
-    final mayCount = room == null || room.hasUnread;
+  /// POST /chats/{id}/read, for messages the user has seen. [counted]: Me's
+  /// unread_chat_count (the Social tab's dot) may include them, so Me loads
+  /// again; not for one that came while the chat was open. The chat itself
+  /// doesn't: my read changes nothing in it.
+  Future<void> markRead(String chatId, {required bool counted}) async {
     await _api.post('/chats/$chatId/read');
-    _refresh(chatId);
-    if (mayCount) _ref.invalidate(meProvider);
+    _refreshLists();
+    if (counted) _ref.invalidate(meProvider);
   }
 
-  /// Reloads the chat and the lists without marking it read: a reaction, a
-  /// pin or someone's read changed it (realtime.md § Handling events).
-  void reload(String chatId) => _refresh(chatId);
+  /// Loads the room and its loaded messages again, without marking it read
+  /// (realtime.md § Handling events). Done once both are in, or failed.
+  Future<void> reload(String chatId) async {
+    _refresh(chatId);
+    void failed(Object _) {}
+    await _ref.read(chatProvider(chatId).future).then((_) {}, onError: failed);
+    await _ref
+        .read(chatMessagesProvider(chatId).future)
+        .then((_) {}, onError: failed);
+  }
 
   /// DELETE /chats/{id}/messages/{message_id} (own text messages; final).
   /// The screen's Undo delays this call instead of reverting it.
@@ -1161,9 +1322,8 @@ class ChatActions {
       '/chats',
       body: {'type': 'direct', 'user_id': userId},
     );
-    final id = asJson(json)['id'] as String;
-    _refresh(id);
-    return id;
+    _refreshLists();
+    return asJson(json)['id'] as String;
   }
 
   /// POST /chats {type: group, name, member_ids} (friends only). Returns
@@ -1173,9 +1333,8 @@ class ChatActions {
       '/chats',
       body: {'type': 'group', 'name': name, 'member_ids': memberIds},
     );
-    final id = asJson(json)['id'] as String;
-    _refresh(id);
-    return id;
+    _refreshLists();
+    return asJson(json)['id'] as String;
   }
 
   /// POST /chats/{id}/members {user_ids}: adds friends to a group.
@@ -1244,18 +1403,38 @@ class ChatActions {
       asJson(json),
       meId: _ref.read(meProvider).value?.id,
     );
-    _refresh(chatId);
+    _refreshLists();
+    _ref.invalidate(chatProvider(chatId));
     // Answering a request, archiving and pinning (which unarchives) change
     // Me's unread_chat_count and message_request_count: the Social tab dot.
     _ref.invalidate(meProvider);
     return room;
   }
 
-  void _refresh(String chatId) {
+  /// The lists load again once they're on screen.
+  void _refreshLists() {
     _ref.invalidate(chatsProvider);
     _ref.invalidate(chatRequestsProvider);
+  }
+
+  void _refresh(String chatId) {
+    _refreshLists();
     _ref.invalidate(chatProvider(chatId));
     _ref.invalidate(chatMessagesProvider(chatId));
+  }
+
+  /// After the [ChatOutbox]'s sends: message [sent], the last one stored,
+  /// and those before it load. The whole chat does when [changed]: a refused
+  /// send shows the room has, and a reply accepts a message request.
+  void _afterSends(String chatId, {String? sent, required bool changed}) {
+    if (changed) return _refresh(chatId);
+    _refreshLists();
+    // Not for a chat that isn't loaded (a forward).
+    if (sent != null && _ref.read(chatMessagesProvider(chatId).exists)) {
+      unawaited(
+        _ref.read(chatMessagesProvider(chatId).notifier).loadNewer(sent),
+      );
+    }
   }
 }
 
@@ -1360,7 +1539,7 @@ class OutgoingMessage {
 /// next one can be written while it goes out. Messages are uploaded and
 /// posted one at a time in the order written, since the API sets
 /// `sent_at` when it stores one, and they keep going after the chat is
-/// left. The chat reloads once the queue is empty, not after each message.
+/// left. They load once the queue is empty, not after each message.
 /// Signing out (a new [apiProvider]) drops the queue.
 class ChatOutbox extends Notifier<List<OutgoingMessage>> {
   ChatOutbox(this.chatId);
@@ -1453,7 +1632,22 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
     } finally {
       _draining = false;
     }
-    if (_current) ref.read(chatActionsProvider)._refresh(chatId);
+    if (!_current) return;
+    final room = ref.read(chatProvider(chatId).exists)
+        ? ref.read(chatProvider(chatId)).value
+        : null;
+    ref
+        .read(chatActionsProvider)
+        ._afterSends(
+          chatId,
+          sent: state
+              .where((o) => o.status == OutgoingStatus.sent)
+              .lastOrNull
+              ?.id,
+          changed:
+              (room?.isIncomingRequest ?? false) ||
+              state.any((o) => o.isFailed),
+        );
   }
 
   Future<void> _deliver(OutgoingMessage o) async {

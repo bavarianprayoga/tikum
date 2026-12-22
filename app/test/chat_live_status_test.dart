@@ -1,15 +1,21 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/chat_live.dart';
 import 'package:tikum/core/api/sample_backend.dart';
-import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/api/tikum_api.dart'
+    show ApiTransport, TikumApiException;
 import 'package:tikum/core/format.dart' show lastSeenLabel;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
+import 'package:tikum/features/chats/media_viewer_screen.dart';
 import 'package:tikum/features/users/settings_screen.dart';
 
 import 'test_app.dart';
@@ -31,19 +37,21 @@ class _FakeChannel implements ChatChannel {
 class _FakeChatLive implements ChatLive {
   final channel = _FakeChannel();
   String? meId;
-  void Function()? onMessage;
+  void Function(String messageId)? onMessage;
+  void Function()? onRoomChange;
   void Function(String userId, bool typing)? onTyping;
 
   @override
   ChatChannel watch(
     String chatRoomId, {
     required String meId,
-    required void Function() onMessage,
+    required void Function(String messageId) onMessage,
     required void Function() onRoomChange,
     required void Function(String userId, bool typing) onTyping,
   }) {
     this.meId = meId;
     this.onMessage = onMessage;
+    this.onRoomChange = onRoomChange;
     this.onTyping = onTyping;
     return channel;
   }
@@ -61,7 +69,43 @@ class _Transport implements ApiTransport {
   bool overrideLastSeen = false;
   String? lastSeen;
 
+  /// Older pages of messages fail.
+  bool failOlder = false;
+
+  /// Called with the id of a message I send before its POST is answered,
+  /// as Realtime often does.
+  void Function(String id)? onStored;
+
   int count(String call) => calls.where((c) => c == call).length;
+
+  /// Tika's message [id] in our chat, sent now.
+  Future<void> arrive(String id, String text) {
+    _fromTika.add(id);
+    return _backend.handle(
+      'POST',
+      '/chats/c-dm-tika/messages',
+      body: {'id': id, 'content': text},
+    );
+  }
+
+  final _fromTika = <String>{};
+
+  /// The sample backend only sends as me: Tika's messages get Tika back.
+  Object? _withSenders(Object? answer) => switch (answer) {
+    {'items': final List<Object?> items} => {
+      ...answer as Map<String, Object?>,
+      'items': [
+        for (final m in items.cast<Map<String, Object?>>())
+          _fromTika.contains(m['id'])
+              ? {
+                  ...m,
+                  'sender': {'id': 'u-tika', 'name': 'Tika', 'username': 't'},
+                }
+              : m,
+      ],
+    },
+    _ => answer,
+  };
 
   @override
   Future<Object?> request(
@@ -72,12 +116,15 @@ class _Transport implements ApiTransport {
   }) async {
     calls.add('$method $path');
     bodies.add(body);
-    final answer = await _backend.handle(
-      method,
-      path,
-      query: query,
-      body: body,
+    if (failOlder && query?['before'] != null) {
+      throw const TikumApiException(400, 'Failed');
+    }
+    final answer = _withSenders(
+      await _backend.handle(method, path, query: query, body: body),
     );
+    if (method == 'POST' && path.endsWith('/messages')) {
+      onStored?.call((body! as Map)['id'] as String);
+    }
     final room = RegExp(r'^/chats/[^/]+$').hasMatch(path);
     if (method == 'GET' && room && overrideLastSeen) {
       return <String, Object?>{
@@ -87,6 +134,52 @@ class _Transport implements ApiTransport {
     }
     return answer;
   }
+}
+
+/// My chat with Tika as 120 messages from Tika, a minute apart: 'Message 1'
+/// (a photo) to 'Message 120' at 18:00. I've read all but the last [unread].
+SampleBackend _longChat({int unread = 0}) {
+  String sentAt(int i) =>
+      DateTime.parse('2025-11-14T18:00:00+07:00')
+          .subtract(Duration(minutes: 120 - i))
+          .toIso8601String();
+  return SampleBackend(
+    loadAsset: (key) async {
+      final rows = jsonDecode(File(key).readAsStringSync());
+      switch (key) {
+        case 'assets/sample/messages.json':
+          (rows as List)
+            ..removeWhere((m) => (m as Map)['chat_room_id'] == 'c-dm-tika')
+            ..addAll([
+              for (var i = 1; i <= 120; i++)
+                {
+                  'id': 'm-$i',
+                  'chat_room_id': 'c-dm-tika',
+                  'sender_id': 'u-tika',
+                  'content': 'Message $i',
+                  'sent_at': sentAt(i),
+                  'unsent_at': null,
+                  'kind': 'text',
+                },
+            ]);
+        case 'assets/sample/message_attachments.json':
+          (rows as List).add({
+            'id': 'a-1',
+            'message_id': 'm-1',
+            'file_path': 'assets/images/sessions/board-game-night.jpg',
+            'media_type': 'photo',
+            'duration_seconds': null,
+          });
+        case 'assets/sample/chat_members.json':
+          for (final m in (rows as List).cast<Map<String, Object?>>()) {
+            if (m['chat_room_id'] == 'c-dm-tika' && m['user_id'] == 'u-alvin') {
+              m['last_read_at'] = sentAt(120 - unread);
+            }
+          }
+      }
+      return jsonEncode(rows);
+    },
+  );
 }
 
 /// Chat [chatId] as Alvin with [live] as the Realtime channel.
@@ -103,6 +196,13 @@ Future<void> _pumpChat(
         path: '/chat/:id',
         builder: (context, state) =>
             ChatScreen(chatId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/chat/:id/media/:messageId/:index',
+        builder: (context, state) => MediaViewerScreen(
+          chatId: state.pathParameters['id']!,
+          messageId: state.pathParameters['messageId']!,
+        ),
       ),
     ],
   );
@@ -378,10 +478,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('last seen today at 08:15'), findsOneWidget);
 
-      // Raka writes: the room reloads with Raka online.
+      // Raka reads the chat: the room reloads with Raka online.
       await tester.pump(const Duration(seconds: 30));
       transport.lastSeen = '2025-11-14T19:29:30+07:00';
-      live.onMessage!();
+      live.onRoomChange!();
       await tester.pumpAndSettle();
       expect(find.text('online'), findsOneWidget);
 
@@ -442,6 +542,162 @@ void main() {
       await tester.pump(const Duration(minutes: 2));
       await tester.pumpAndSettle();
       expect(transport.count('GET /chats/c-dm-raka'), rooms);
+    });
+  });
+
+  // Each of these once cost, or would show, the whole history.
+  group('a long chat', () {
+    const messages = 'GET /chats/c-dm-tika/messages';
+
+    Future<(_FakeChatLive, _Transport)> pump(
+      WidgetTester tester, {
+      SampleBackend? backend,
+    }) async {
+      tester.view.physicalSize = const Size(1236, 2751);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final live = _FakeChatLive();
+      final b = backend ?? _longChat();
+      final transport = _Transport(b);
+      await _pumpChat(
+        tester,
+        'c-dm-tika',
+        live: live,
+        api: TikumApi(backend: b, live: transport),
+      );
+      return (live, transport);
+    }
+
+    Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+      for (var i = 0; i < 60 && finder.evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ChatScreen), const Offset(0, 600));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    testWidgets('a message that comes in loads only what is new', (
+      tester,
+    ) async {
+      final (live, transport) = await pump(tester);
+      expect(transport.count(messages), 1);
+      transport.calls.clear();
+
+      await transport.arrive('m-new', 'Running late');
+      live.onMessage!('m-new');
+      await tester.pumpAndSettle();
+      expect(find.text('Running late'), findsOneWidget);
+      expect(transport.calls, [messages, 'POST /chats/c-dm-tika/read']);
+    });
+
+    testWidgets('a send loads it once, though it also comes over Realtime', (
+      tester,
+    ) async {
+      final (live, transport) = await pump(tester);
+      transport.calls.clear();
+      transport.onStored = (id) => live.onMessage!(id);
+
+      await tester.enterText(find.byType(TextField), 'On my way');
+      await tester.pump();
+      await tester.tap(_sendButton);
+      await tester.pumpAndSettle();
+      expect(find.text('On my way'), findsOneWidget);
+      expect(transport.calls, ['POST /chats/c-dm-tika/messages', messages]);
+    });
+
+    testWidgets('scrolling up reaches the first message, also after a page '
+        'failed', (tester) async {
+      final (_, transport) = await pump(tester);
+      transport.failOlder = true;
+      final retry = find.text("Couldn't load older messages. Try again");
+      await scrollTo(tester, retry);
+      expect(find.text('Message 1'), findsNothing);
+
+      transport.failOlder = false;
+      // All the way up, out from under the header.
+      await tester.drag(find.byType(ChatScreen), const Offset(0, 600));
+      await tester.pumpAndSettle();
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(retry, findsNothing);
+      await scrollTo(tester, find.text('Message 1'));
+      expect(find.text('Message 1'), findsOneWidget);
+    });
+
+    testWidgets('the pinned bar jumps to a message that was not loaded', (
+      tester,
+    ) async {
+      final backend = _longChat();
+      await backend.handle(
+        'PUT',
+        '/chats/c-dm-tika/pinned-message',
+        body: {'message_id': 'm-5'},
+      );
+      await pump(tester, backend: backend);
+      expect(find.text('Message 5'), findsOneWidget);
+
+      await tester.tap(find.text('Message 5'));
+      await tester.pumpAndSettle();
+      // In the bar and in its bubble.
+      expect(find.text('Message 5'), findsNWidgets(2));
+    });
+
+    testWidgets("a jump to a message I deleted says it's gone, without "
+        'loading the chat', (tester) async {
+      final backend = _longChat();
+      await backend.handle(
+        'PUT',
+        '/chats/c-dm-tika/pinned-message',
+        body: {'message_id': 'm-5'},
+      );
+      final (_, transport) = await pump(tester, backend: backend);
+      // On another device: this one doesn't know yet.
+      await backend.handle('POST', '/chats/c-dm-tika/messages/m-5/hide');
+      transport.calls.clear();
+
+      await tester.tap(find.text('Message 5'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        find.text("This message isn't in the chat anymore"),
+        findsOneWidget,
+      );
+      expect(transport.calls, [messages]);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the unread divider counts more than a page', (tester) async {
+      await pump(tester, backend: _longChat(unread: 45));
+      expect(find.text('45 unread messages'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byType(TikumUnreadDivider)).dy,
+        lessThan(tester.getTopLeft(find.text('Message 76')).dy),
+      );
+    });
+
+    testWidgets('a burst of changes keeps my place and reloads at most twice', (
+      tester,
+    ) async {
+      final (live, transport) = await pump(tester);
+      await scrollTo(tester, find.text('Message 1'));
+      transport.calls.clear();
+
+      for (var i = 0; i < 5; i++) {
+        live.onRoomChange!();
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Message 1'), findsOneWidget);
+      expect(transport.count('GET /chats/c-dm-tika'), 2);
+    });
+
+    testWidgets('the viewer opens a photo of a message that was not loaded', (
+      tester,
+    ) async {
+      await pump(tester);
+      GoRouter.of(tester.element(find.byType(ChatScreen)))
+          .push('/chat/c-dm-tika/media/m-1/0');
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaViewerScreen), findsOneWidget);
+      expect(find.text('Message 1'), findsOneWidget);
     });
   });
 
