@@ -40,8 +40,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     // The first open in an app run reads the location once, without asking
-    // for the permission (onboarding's Location step asks). The feed
-    // doesn't wait: it reloads when the location arrives.
+    // for the permission (onboarding's Location step asks). The feed waits
+    // for the last known position only: a fix reloads it when it arrives.
     ref.read(currentLocationProvider.notifier).locate();
   }
 
@@ -54,7 +54,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
     final nearDevice = ref.watch(currentLocationProvider) != null;
 
-    // The feed reloads once the location arrives, and the device copy
+    // The feed reloads when a location fix arrives, and the device copy
     // shows while the API's loads: keep the old one on screen meanwhile.
     // The copy also stays when the load fails (offline).
     final content = feed.when<Widget?>(
