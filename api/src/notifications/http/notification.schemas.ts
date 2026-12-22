@@ -3,6 +3,7 @@ import { uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
+  cursorTimeSchema,
   limitSchema,
 } from '../../common/pagination.js';
 import { TABS } from '../domain/notification.js';
@@ -20,7 +21,7 @@ export const listNotificationsQuerySchema = z.strictObject({
     .enum(['true', 'false'])
     .transform((value) => value === 'true')
     .optional(),
-  cursor: cursorSchema(z.tuple([z.iso.datetime(), uuidSchema])).optional(),
+  cursor: cursorSchema(z.tuple([cursorTimeSchema, uuidSchema])).optional(),
   limit: limitSchema,
 });
 

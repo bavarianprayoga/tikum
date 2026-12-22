@@ -371,6 +371,25 @@ describe('People and friends (e2e)', () => {
           .expect(400)
           .expect(code('VALIDATION_FAILED'));
     });
+
+    it('answers 400, not 500, for a null character and a cursor of year 0', async () => {
+      const caller = await onboarded();
+      const cursor = (key: unknown[]) =>
+        Buffer.from(JSON.stringify(key)).toString('base64url');
+      for (const path of [
+        '/v1/users?q=ab%00',
+        `/v1/users?q=ab&cursor=${cursor([1, 'a\0b', caller.id])}`,
+        `/v1/blocks?cursor=${cursor(['0000-01-01T00:00:00Z', caller.id])}`,
+      ])
+        await as(caller)
+          .get(path)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+      await as(caller)
+        .patch('/v1/me', { name: 'a\0b' })
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+    });
   });
 
   describe('GET /users/suggestions', () => {

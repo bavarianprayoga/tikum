@@ -3,6 +3,7 @@ import { uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
+  cursorTimeSchema,
   limitSchema,
 } from '../../common/pagination.js';
 import { blockSchema } from './safety.presenter.js';
@@ -14,7 +15,7 @@ export const blockedUserIdParamSchema = uuidSchema;
 
 /** `GET /blocks`. */
 export const listBlocksQuerySchema = z.strictObject({
-  cursor: cursorSchema(z.tuple([z.iso.datetime(), uuidSchema])).optional(),
+  cursor: cursorSchema(z.tuple([cursorTimeSchema, uuidSchema])).optional(),
   limit: limitSchema,
 });
 
