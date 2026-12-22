@@ -38,7 +38,7 @@ import { MessageRepository } from './data/message.repository.js';
 import {
   ChatNotFound,
   ChatRoom,
-  isIncomingRequest,
+  hidesReads,
   MessageNotAllowed,
 } from './domain/chat-room.js';
 import {
@@ -596,9 +596,9 @@ export class ChatsService implements OnApplicationBootstrap {
    * `POST /chats/{id}/read`. Archived rooms too. Reading others' new
    * messages touches the room's `chat_room_changes` row, so their read
    * receipts update through Realtime; reading nothing new doesn't, or two
-   * open chats would keep waking each other. Nor does a pending request's
-   * recipient reading it: that stays hidden until they reply (chats.md §
-   * Message requests).
+   * open chats would keep waking each other. Nor does a request's
+   * recipient reading it, unless they accepted it: that stays hidden
+   * (chats.md § Message requests).
    */
   markRead(callerId: string, roomId: string): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
@@ -606,7 +606,7 @@ export class ChatsService implements OnApplicationBootstrap {
       if (!read) throw new ChatNotFound();
       if (
         read.readNew &&
-        !isIncomingRequest(read.requestStatus, read.createdBy, callerId)
+        !hidesReads(read.requestStatus, read.createdBy, callerId)
       )
         await this.rooms.touch(trx, roomId);
     });

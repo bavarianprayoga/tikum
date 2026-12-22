@@ -91,6 +91,22 @@ export function isIncomingRequest(
   return requestStatus === 'pending' && createdBy !== viewerId;
 }
 
+/**
+ * `true` when `userId` got the room as a message request and hasn't accepted
+ * it, declined ones included: the sender doesn't see that they read it
+ * (chats.md § Message requests).
+ */
+export function hidesReads(
+  requestStatus: RequestStatus | null,
+  createdBy: string,
+  userId: string,
+): boolean {
+  return (
+    (requestStatus === 'pending' || requestStatus === 'declined') &&
+    createdBy !== userId
+  );
+}
+
 /** RuangObrolan in the class diagram (docs/backend/architecture.md § Domain model). */
 export class ChatRoom {
   private constructor(private state: ChatRoomState) {}

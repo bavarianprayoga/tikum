@@ -2445,6 +2445,31 @@ describe('Chats (e2e)', () => {
       ).toEqual(expect.any(String));
     });
 
+    it('never shows the sender of a declined request that its recipient read it', async () => {
+      const sender = await onboarded();
+      const recipient = await onboarded();
+      const room = await direct(sender, recipient);
+      await send(sender, room.id);
+      const read = () =>
+        as(recipient).post(`/v1/chats/${room.id}/read`).expect(204);
+      const seenBySender = async () => {
+        const { body } = await as(sender)
+          .get(`/v1/chats/${room.id}`)
+          .expect(200);
+        return (
+          body.members as { user: { id: string }; last_read_at: unknown }[]
+        ).find((m) => m.user.id === recipient.id)!.last_read_at;
+      };
+
+      // Declined unread, then opened: no Realtime signal either.
+      await as(recipient)
+        .patch(`/v1/chats/${room.id}`, { request_status: 'declined' })
+        .expect(200);
+      await read();
+      expect(await seenBySender()).toBeNull();
+      expect(await changedAt(room.id)).toBeUndefined();
+    });
+
     it('clears the reactions of an unsent message', async () => {
       const caller = await onboarded();
       const friend = await onboarded();

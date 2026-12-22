@@ -25,7 +25,7 @@ A direct chat started by someone who isn't the recipient's friend is a message r
 - `request_status = pending` from creation. The recipient, the member who isn't `created_by`, sees the room under Requests (`is_incoming_request = true`) and can open the sender's profile before answering.
 - The sender sees the room in their normal list and can keep sending until the recipient decides.
 - The recipient can accept (`PATCH request_status: accepted`), delete (`declined`) or block. Replying or reacting also accepts: a reaction is a reply.
-- While `pending`, the recipient's `last_read_at` is hidden from the sender, so reading creates no pressure to reply.
+- While `pending`, and after a decline, the recipient's `last_read_at` is hidden from the sender, so reading creates no pressure to reply.
 - Between friends, `request_status` is `null`.
 
 Who may start a direct chat with a user is set by their `message_permission`:
@@ -431,6 +431,6 @@ Only the rooms of the caller's Messages take them, archived by the caller or not
 
 Marks the room read up to now. No body.
 
-**Effects:** `chat_members.last_read_at = now()` for the caller. The room's row is locked first (`FOR KEY SHARE`), as in every chat write, so a send waits for the read instead of deadlocking with it. When others' text messages that aren't hidden from the caller were unread until now, the room's `chat_room_changes` row is touched, so the senders' chats update their read receipts through Realtime. Not for the recipient of a `pending` request: their reading stays hidden until they reply ([§ Message requests](#message-requests)). A read with nothing new touches nothing, so a chat screen that marks the room read on opening or reconnecting doesn't wake the others' chats.
+**Effects:** `chat_members.last_read_at = now()` for the caller. The room's row is locked first (`FOR KEY SHARE`), as in every chat write, so a send waits for the read instead of deadlocking with it. When others' text messages that aren't hidden from the caller were unread until now, the room's `chat_room_changes` row is touched, so the senders' chats update their read receipts through Realtime. Not for the recipient of a `pending` or `declined` request: their reading stays hidden unless they accept ([§ Message requests](#message-requests)). A read with nothing new touches nothing, so a chat screen that marks the room read on opening or reconnecting doesn't wake the others' chats.
 
 **Responses:** `204`.

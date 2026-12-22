@@ -424,7 +424,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 "is_host": false
 ```
 
-`last_read_at` drives read receipts. It's `null` for the recipient of a pending request until they reply ([chats.md § Message requests](chats.md#message-requests)), and for the other member of a direct room when either blocked the other ([chats.md § Blocks](chats.md#blocks)).
+`last_read_at` drives read receipts. It's `null` for the recipient of a pending request until they accept or reply, and stays `null` after a decline ([chats.md § Message requests](chats.md#message-requests)), and for the other member of a direct room when either blocked the other ([chats.md § Blocks](chats.md#blocks)).
 
 `other_last_seen_at` is the other member's last activity in a direct room, for the header's "online" or "last seen". `null` in group and session chats, and whenever the two don't share it with each other ([me.md § Last seen](me.md#last-seen)).
 

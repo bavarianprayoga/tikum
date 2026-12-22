@@ -191,8 +191,8 @@ export class ChatQuery {
   /**
    * `GET /chats/{id}`: the room as a member sees it, with every member by
    * `joined_at`, then user id. Another member's `last_read_at` is hidden
-   * from the sender while a request is pending (chats.md § Message
-   * requests) and in a direct room with a block either way (§ Blocks).
+   * from the sender of a request that is pending or declined (chats.md §
+   * Message requests) and in a direct room with a block either way (§ Blocks).
    * `other_last_seen_at` follows me.md § Last seen. `pinned_message` is
    * `null` for a viewer the message is hidden from (§ Pinned message).
    * `is_host`: the viewer hosts the room's session, `false` outside a
@@ -217,7 +217,7 @@ export class ChatQuery {
               sql<Date | null>`case
                 when cm.user_id <> ${viewerId}::uuid
                   and (
-                    (r.request_status = 'pending' and r.created_by = ${viewerId}::uuid)
+                    (r.request_status in ('pending', 'declined') and r.created_by = ${viewerId}::uuid)
                     or (r.type = 'direct' and ${blockedEitherWay('cm.user_id', viewerId)})
                   )
                 then null
