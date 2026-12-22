@@ -9,7 +9,7 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import { ApiBody, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
 import {
   AllowWithoutProfile,
@@ -29,6 +29,7 @@ import {
   deviceTokenParamSchema,
   deviceTokenSchema,
   notificationSettingsSchema,
+  passwordChangedSchema,
   updateMeSchema,
   type CreateMeBody,
   type NotificationSettingsBody,
@@ -93,8 +94,13 @@ export class MeController {
 
   @Post('password-changed')
   @HttpCode(204)
-  async passwordChanged(@CurrentUser() user: AuthUser): Promise<void> {
-    await this.users.passwordChanged(user.id);
+  @ApiBody({ required: false })
+  async passwordChanged(
+    @CurrentUser() user: AuthUser,
+    @Body({ schema: passwordChangedSchema })
+    body: z.infer<typeof passwordChangedSchema>,
+  ): Promise<void> {
+    await this.users.passwordChanged(user.id, body?.device_token);
   }
 
   @Put('device-token')

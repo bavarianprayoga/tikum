@@ -29,6 +29,19 @@ export class DeviceTokenRepository {
       .execute();
   }
 
+  /** Removes every token of the user but `keep`; `null` keeps none. */
+  async deleteOthers(
+    db: Executor,
+    userId: string,
+    keep: string | null,
+  ): Promise<void> {
+    await db
+      .deleteFrom('device_tokens')
+      .where('user_id', '=', userId)
+      .where('token', 'is distinct from', keep)
+      .execute();
+  }
+
   /** Removes `token` only if `userId` holds it. */
   async delete(db: Executor, userId: string, token: string): Promise<void> {
     await db

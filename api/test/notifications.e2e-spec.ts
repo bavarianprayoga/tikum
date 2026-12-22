@@ -547,6 +547,43 @@ describe('Notifications (e2e)', () => {
         system: 1,
       });
     });
+
+    it("stops push on the user's other devices when the app sends its own token", async () => {
+      const user = await onboarded();
+      const friend = await onboarded();
+      const here = `here-${user.id}`;
+      const lost = `lost-${user.id}`;
+      const theirs = `phone-${friend.id}`;
+      const registered = async () => {
+        const rows = await db
+          .selectFrom('device_tokens')
+          .select('token')
+          .where('user_id', 'in', [user.id, friend.id])
+          .orderBy('token')
+          .execute();
+        return rows.map((r) => r.token);
+      };
+      await as(user).put('/v1/me/device-token', { token: here }).expect(204);
+      await as(user).put('/v1/me/device-token', { token: lost }).expect(204);
+      await as(friend)
+        .put('/v1/me/device-token', { token: theirs })
+        .expect(204);
+
+      // An app version that sends no body mustn't lose its own push.
+      await as(user).post('/v1/me/password-changed').expect(204);
+      await expect(registered()).resolves.toEqual([here, lost, theirs]);
+
+      await as(user)
+        .post('/v1/me/password-changed', { device_token: here })
+        .expect(204);
+      await expect(registered()).resolves.toEqual([here, theirs]);
+
+      // This device has no token of its own.
+      await as(user)
+        .post('/v1/me/password-changed', { device_token: null })
+        .expect(204);
+      await expect(registered()).resolves.toEqual([theirs]);
+    });
   });
 
   describe('marking read', () => {
