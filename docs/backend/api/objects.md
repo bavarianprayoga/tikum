@@ -527,7 +527,7 @@ Table `notifications`.
 | `type` | string | See the catalogue in [notifications.md](../notifications.md#types). |
 | `tab` | `sessions` \| `friends` \| `system` | *Computed* from `type`, as in the [types table](../notifications.md#types). |
 | `content` | string | Rendered when created. Also used as the push body. |
-| `session` | SessionSummary? | From `session_id`. |
+| `session` | SessionSummary? | From `session_id`. `null` while a block hides the session from the caller ([sessions.md § Visibility](sessions.md#visibility)). |
 | `actor` | ProfileSummary? | The user who caused it. From `actor_id`. |
 | `needs_action` | boolean | *Computed* on every read. The notification still asks for an answer: a pending valid invitation, a pending friend request, a pending join request before the deadline, or an under-minimum session the host hasn't rescheduled or cancelled and that hasn't started. The exact rules are in [notifications.md § GET /notifications](notifications.md#get-notifications). |
 | `refs` | object | *Computed.* Ids needed to act from the notification, only the keys that apply (`{}` otherwise): `requester_id` (join request), `invitation_id` (the recipient's latest invitation to the session), `friendship_id` (friend request or accepted, while the friendship exists). |

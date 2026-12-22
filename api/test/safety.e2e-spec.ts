@@ -1308,6 +1308,44 @@ describe('Blocks and reports (e2e)', () => {
   });
 
   describe('the notification feed across a block', () => {
+    it('leaves out the session of a notice without an actor once a block hides the session', async () => {
+      const [host, guest] = await Promise.all([onboarded(), onboarded()]);
+      const { id: sessionId } = await create(host);
+      await as(guest).post(`/v1/sessions/${sessionId}/join`).expect(200);
+      // As the deadline job confirms a session: no actor.
+      const { id } = await db
+        .insertInto('notifications')
+        .values({
+          user_id: guest.id,
+          session_id: sessionId,
+          type: 'session_updated',
+          content: 'Confirmed',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const embedded = () =>
+        as(guest)
+          .get('/v1/notifications')
+          .expect(200)
+          .then(
+            ({ body }) =>
+              body.items.find((n: { id: string }) => n.id === id).session,
+          );
+
+      // A joined participant still sees the session across the block.
+      await as(host).post('/v1/blocks', { user_id: guest.id }).expect(201);
+      expect(await embedded()).toMatchObject({ id: sessionId });
+
+      await as(guest)
+        .post(`/v1/sessions/${sessionId}/leave`, { reason: 'Busy' })
+        .expect(200);
+      expect(await embedded()).toBeNull();
+      const { body } = await as(guest)
+        .patch(`/v1/notifications/${id}`, { is_read: true })
+        .expect(200);
+      expect(body.session).toBeNull();
+    });
+
     it('hides a blocked actor’s notifications from items, counts and marking, until unblocked', async () => {
       const caller = await onboarded();
       const actor = await onboarded('Andre');
