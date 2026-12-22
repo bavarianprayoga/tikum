@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
+import { escapeLike } from '../../database/like.js';
 import {
   blockedEitherWay,
   friendIdsOf,
@@ -29,11 +30,6 @@ const blocksViewer = (viewerId: string) =>
     select 1 from blocks b
     where b.blocker_id = p.id and b.blocked_id = ${viewerId}::uuid
   )`;
-
-/** `q` inside a `LIKE` pattern: `%`, `_` and `\` match themselves. */
-export function escapeLike(q: string): string {
-  return q.replace(/[\\%_]/g, '\\$&');
-}
 
 /** Accepted friends of the profile `userRef` names who are also the viewer's friends (objects.md § Profile). `0` for the viewer themself. */
 export function mutualFriendsCount(userRef: string, viewerId: string) {

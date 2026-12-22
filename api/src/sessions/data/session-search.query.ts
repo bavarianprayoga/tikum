@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type Expression, type SqlBool } from 'kysely';
 import type { Executor } from '../../database/executor.js';
-import { escapeLike } from '../../users/data/user.query.js';
+import { escapeLike } from '../../database/like.js';
 import {
   SessionQuery,
   discoverable,

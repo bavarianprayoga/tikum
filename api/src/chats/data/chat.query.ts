@@ -2,12 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Database, Executor } from '../../database/executor.js';
+import { escapeLike } from '../../database/like.js';
 import {
   blockedEitherWay,
   isFriend,
   sessionSummary,
 } from '../../sessions/data/session.query.js';
-import { escapeLike } from '../../users/data/user.query.js';
 
 export type ChatsFilter = 'active' | 'archived' | 'requests';
 
