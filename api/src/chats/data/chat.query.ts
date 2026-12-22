@@ -561,6 +561,9 @@ export class ChatQuery {
           .orderBy('u.id'),
       ).as('mentions'),
       // The quoted message of a reply, as it is now (unsent: no content).
+      // None when a block withheld it from the viewer: its hide was stored
+      // in the transaction that sent it, so before `sent_at`, where "Delete
+      // for me" comes after (chats.md § Blocks).
       jsonObjectFrom(
         eb
           .selectFrom('messages as q')
@@ -583,7 +586,15 @@ export class ChatQuery {
             )`.as('media_types'),
             'q.unsent_at',
           ])
-          .whereRef('q.id', '=', 'msg.reply_to_id'),
+          .whereRef('q.id', '=', 'msg.reply_to_id')
+          .where(
+            sql<boolean>`not exists (
+              select 1 from message_hides h
+              where h.message_id = q.id
+                and h.user_id = ${viewerId}::uuid
+                and h.hidden_at <= q.sent_at
+            )`,
+          ),
       ).as('reply_to'),
       // Each member's reaction, oldest first; the presenter groups them.
       jsonArrayFrom(

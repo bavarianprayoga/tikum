@@ -1071,6 +1071,45 @@ describe('Chats (e2e)', () => {
         .expect(code('MESSAGE_NOT_ALLOWED'));
     });
 
+    it('never show the blocker a message sent during the block through a later quote', async () => {
+      const blocker = await onboarded();
+      const blocked = await onboarded();
+      await befriend(blocker, blocked);
+      const room = await direct(blocker, blocked);
+      const deleted = await send(blocked, room.id, 'Before the block');
+      await as(blocker)
+        .post(`/v1/chats/${room.id}/messages/${deleted.id}/hide`)
+        .expect(204);
+      await block(blocker, blocked);
+      const withheld = await send(blocked, room.id, 'During the block');
+      await as(blocker).delete(`/v1/blocks/${blocked.id}`).expect(204);
+
+      const quotes = async (caller: TestUser, quotedId: string) => {
+        const id = randomUUID();
+        await as(blocked)
+          .post(`/v1/chats/${room.id}/messages`, {
+            id,
+            content: 'See above',
+            reply_to_id: quotedId,
+          })
+          .expect(201);
+        const { body } = await as(caller)
+          .get(`/v1/chats/${room.id}/messages`)
+          .expect(200);
+        return (body.items as { id: string; reply_to: unknown }[]).find(
+          (m) => m.id === id,
+        )!.reply_to;
+      };
+      expect(await quotes(blocker, withheld.id)).toBeNull();
+      expect(await quotes(blocked, withheld.id)).toMatchObject({
+        content: 'During the block',
+      });
+      // A quote of a message they deleted for themself stays readable.
+      expect(await quotes(blocker, deleted.id)).toMatchObject({
+        content: 'Before the block',
+      });
+    });
+
     it('keep a message request from a blocked user out of the recipient’s lists', async () => {
       const sender = await onboarded();
       const recipient = await onboarded();
