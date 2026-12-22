@@ -976,9 +976,9 @@ class _ChatStore {
     };
   }
 
-  /// GET /chats/{id}/messages (?before= | ?after=): one page with every
-  /// message (system and unsent included). Latest and `before` pages are
-  /// newest first, `after` pages oldest first.
+  /// GET /chats/{id}/messages (?before= | ?after= | ?around=): one page of
+  /// `limit` messages (system and unsent included). Latest and `before`
+  /// pages are newest first, `after` and `around` pages oldest first.
   _Row _messagesPage(String id, Map<String, String> params) {
     _room(id);
     final all = _roomMessages(
@@ -987,12 +987,31 @@ class _ChatStore {
     ).where((m) => !_hiddenFromMe(m)).toList();
     final before = params['before'];
     final after = params['after'];
-    if (before != null && after != null) {
+    final around = params['around'];
+    final limit = int.tryParse(params['limit'] ?? '') ?? 30;
+    if ([before, after, around].nonNulls.length > 1 ||
+        limit < 1 ||
+        limit > 100) {
       throw const TikumApiException(
         400,
-        'Use before or after, not both.',
+        'Use one of before, after and around; limit is 1-100.',
         code: 'VALIDATION_FAILED',
       );
+    }
+    if (around != null) {
+      final i = all.indexWhere((m) => m['id'] == around);
+      final half = limit ~/ 2;
+      return {
+        'items': [
+          if (i >= 0)
+            for (final m in all.sublist(
+              (i - half).clamp(0, i),
+              (i + half + 1).clamp(0, all.length),
+            ))
+              _messageJson(m),
+        ],
+        'next_cursor': null,
+      };
     }
     List<_Row> page;
     if (after != null) {
@@ -1019,8 +1038,8 @@ class _ChatStore {
       page = all.reversed.toList();
     }
     return {
-      'items': [for (final m in page) _messageJson(m)],
-      'next_cursor': null,
+      'items': [for (final m in page.take(limit)) _messageJson(m)],
+      'next_cursor': page.length > limit ? page[limit - 1]['id'] : null,
     };
   }
 

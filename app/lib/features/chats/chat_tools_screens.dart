@@ -419,28 +419,20 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
   Future<(List<ChatMediaItem>, String?)> load(String? cursor) =>
       ref.read(chatActionsProvider).media(widget.chatId, cursor: cursor);
 
-  /// The viewer pages through one message's attachments: [item]'s place
-  /// among them, from the chat's loaded [messages]; -1 when it isn't there.
-  int _indexOf(ChatMediaItem item, List<ChatMessage>? messages) =>
-      messages
-          ?.where((m) => m.id == item.messageId)
-          .firstOrNull
-          ?.attachments
-          .indexWhere((a) => a.id == item.attachment.id) ??
-      -1;
-
-  void _open(ChatMediaItem item) {
-    final index = _indexOf(
-      item,
-      ref.read(chatMessagesProvider(widget.chatId)).value,
-    );
-    context.push(
-      '/chat/${widget.chatId}/media/${item.messageId}/${index < 0 ? 0 : index}',
-    );
+  /// The viewer pages through one message's attachments: item [i]'s place
+  /// among them. A message's items follow each other in the order sent
+  /// (chats.md § GET /chats/{id}/media).
+  int _indexOf(int i) {
+    var first = i;
+    while (first > 0 && items[first - 1].messageId == items[i].messageId) {
+      first--;
+    }
+    return i - first;
   }
 
-  Widget _tile(ChatMediaItem item, List<ChatMessage>? messages) {
-    final index = _indexOf(item, messages);
+  Widget _tile(int i) {
+    final item = items[i];
+    final index = _indexOf(i);
     final a = item.attachment;
     final seconds = a.durationSeconds;
     final duration = a.isVideo && seconds != null
@@ -455,7 +447,9 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
       excludeSemantics: true,
       child: GestureDetector(
         key: ValueKey('media-${a.id}'),
-        onTap: () => _open(item),
+        onTap: () => context.push(
+          '/chat/${widget.chatId}/media/${item.messageId}/$index',
+        ),
         child: TikumMediaThumb(
           imagePath: a.imagePath,
           isVideo: a.isVideo,
@@ -463,9 +457,7 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
           width: double.infinity,
           height: double.infinity,
           radius: 4,
-          heroTag: a.isVideo || index < 0
-              ? null
-              : chatMediaHeroTag(item.messageId, index),
+          heroTag: a.isVideo ? null : chatMediaHeroTag(item.messageId, index),
         ),
       ),
     );
@@ -473,7 +465,6 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
 
   @override
   Widget build(BuildContext context) {
-    final messages = ref.watch(chatMessagesProvider(widget.chatId)).value;
     final route = ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
     final Widget body;
     if (error != null && items.isEmpty) {
@@ -499,7 +490,7 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
                   crossAxisSpacing: 4,
                 ),
                 itemCount: items.length,
-                itemBuilder: (context, i) => _tile(items[i], messages),
+                itemBuilder: (context, i) => _tile(i),
               ),
             ),
             if (error != null) SliverToBoxAdapter(child: footer()),

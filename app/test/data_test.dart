@@ -704,7 +704,7 @@ void main() {
       final before = (await container.read(meProvider.future)).unreadChatCount;
       expect(before, greaterThan(0));
       final actions = container.read(chatActionsProvider);
-      await actions.markRead('c-dm-tika');
+      await actions.markRead('c-dm-tika', counted: true);
       final tika = (await container.read(chatsProvider.future))
           .firstWhere((c) => c.id == 'c-dm-tika');
       expect(tika.unreadCount, 0);
@@ -713,9 +713,8 @@ void main() {
         (await container.read(meProvider.future)).unreadChatCount,
         before - 1,
       );
-      // Reading it again can't change the count, so Me stays: an open chat
-      // reads on every new message, and its providers wait for Me.
-      await actions.markRead('c-dm-tika');
+      // Me never counted a message that came while its chat was open.
+      await actions.markRead('c-dm-tika', counted: false);
       expect(container.read(meProvider).isLoading, isFalse);
 
       // send doesn't refresh: the chat's outbox does (chat_attach_test.dart).

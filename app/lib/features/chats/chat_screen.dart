@@ -228,19 +228,56 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// once it can, not before, so read receipts and the push stay honest.
   bool _readPending = false;
 
+  /// [_open] has marked the chat read: what comes from here on is new.
+  bool _opened = false;
+
+  /// Messages that came over Realtime while the chat was open.
+  final Set<String> _live = {};
+
+  /// A reload is on its way; [_reloadAgain] once more after it, for what
+  /// changed since it started. However many events a busy group sends, the
+  /// chat has one reload running and at most one waiting.
+  bool _reloading = false, _reloadAgain = false;
+
+  /// An older page is on its way, or failed: then only Try again loads it.
+  bool _loadingOlder = false, _olderFailed = false;
+
   /// On screen: the app in the foreground and no page over the chat (a
   /// sheet or dialog leaves it in view).
   bool get _inView =>
       !_inBackground && (_route?.secondaryAnimation?.isDismissed ?? true);
 
-  /// A new message: read if the chat is in view, else only reloaded.
-  void _onMessage() {
+  ChatMessagesNotifier get _history =>
+      ref.read(chatMessagesProvider(widget.chatId).notifier);
+
+  /// A new text message (realtime.md § Handling events).
+  void _onLiveMessage(String id) {
     if (!mounted) return;
+    _live.add(id);
+    unawaited(_history.loadNewer(id));
+  }
+
+  /// Anything else changed, or may have while the channel was down.
+  Future<void> _reload() async {
+    if (!mounted) return;
+    if (_reloading) {
+      _reloadAgain = true;
+      return;
+    }
+    _reloading = true;
+    do {
+      _reloadAgain = false;
+      await _actions.reload(widget.chatId);
+    } while (_reloadAgain && mounted);
+    _reloading = false;
+  }
+
+  /// [arrived], from others, are in the chat: read if it's in view.
+  void _readArrived(List<ChatMessage> arrived) {
     if (_inView) {
-      _markRead();
+      _markRead(counted: !arrived.every((m) => _live.contains(m.id)));
     } else {
       _readPending = true;
-      ref.read(chatActionsProvider).reload(widget.chatId);
     }
   }
 
@@ -248,7 +285,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void _catchUpRead() {
     if (!mounted || !_readPending || !_inView) return;
     _readPending = false;
-    _markRead();
+    _markRead(counted: true);
   }
 
   void _onCovered(AnimationStatus status) {
@@ -337,12 +374,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// Reads my last read position for the unread divider, then marks the
-  /// chat read.
+  /// chat read if it has unread messages.
   Future<void> _open() async {
     String? meId;
-    // Messages kept from an earlier visit lack what came since: the divider
-    // waits for the reload that marking the chat read brings.
-    final cached = ref.read(chatMessagesProvider(widget.chatId)).hasValue;
+    final chat = chatMessagesProvider(widget.chatId);
+    // Kept from an earlier visit: shown at once, while the room and the
+    // latest messages load again.
+    if (ref.read(chat) case AsyncValue(hasValue: true, isLoading: false)) {
+      _history.dropOlder();
+      unawaited(_reload());
+    }
+    var unread = false;
     try {
       // Opened straight from a push or link, Me may still be loading.
       meId = (await ref.read(meProvider.future)).id;
@@ -351,39 +393,56 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           .where((m) => m.user.id == meId)
           .firstOrNull
           ?.lastReadAt;
+      unread = room.hasUnread;
     } on Object catch (_) {
       // No divider; the screen shows the error.
     }
     if (!mounted) return;
-    final read = _markRead();
     _restartLastSeen();
-    // realtime.md § Handling events: a message (or a resubscribe, which
-    // replays nothing) marks the room read and reloads it; a reaction, pin
-    // or someone's read only reloads it. Without Me (GET /me failed) the
-    // room can't load either.
+    // Without Me (GET /me failed) the room can't load either.
     if (meId != null) {
       _channel = ref
           .read(chatLiveProvider)
           ?.watch(
             widget.chatId,
             meId: meId,
-            onMessage: _onMessage,
-            onRoomChange: () {
-              if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
-            },
+            onMessage: _onLiveMessage,
+            onRoomChange: _reload,
             onTyping: _onTyping,
           );
     }
-    if (cached) {
-      await read;
-      try {
-        await ref.read(chatMessagesProvider(widget.chatId).future);
-      } on Object catch (_) {
-        // No divider; the screen shows the error.
-      }
+    try {
+      final messages = await ref.read(chat.future);
       if (!mounted) return;
+      _opened = true;
+      // The room may have loaded before the last of them came.
+      if (unread || _unreadIn(messages).isNotEmpty) {
+        _markRead(counted: true);
+        // Up to where the divider goes.
+        await _history.loadBackTo(_openedLastRead);
+      } else {
+        // The list may still count what was read on another device.
+        ref.invalidate(chatsProvider);
+      }
+    } on Object catch (_) {
+      // No divider; the screen shows the error, or has no older messages.
+      _opened = true;
+      return;
     }
-    setState(() => _lastReadKnown = true);
+    if (mounted) setState(() => _lastReadKnown = true);
+  }
+
+  /// The messages from others after my last read as the chat opened; all of
+  /// them when I had never read it.
+  List<ChatMessage> _unreadIn(List<ChatMessage> messages) {
+    final since = _openedLastRead;
+    return [
+      for (final m in messages)
+        if (!m.isMine &&
+            !m.isSystem &&
+            (since == null || m.sentAt.isAfter(since)))
+          m,
+    ];
   }
 
   /// A direct chat's "online" / "last seen" follows the clock and the
@@ -515,11 +574,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _keyboard = keyboard;
   }
 
-  /// POST /chats/{id}/read, which also reloads the room and its messages.
-  Future<void> _markRead() => ref
-      .read(chatActionsProvider)
-      .markRead(widget.chatId)
-      .catchError((Object _) {});
+  void _markRead({required bool counted}) => unawaited(
+    _actions
+        .markRead(widget.chatId, counted: counted)
+        .catchError((Object _) {}),
+  );
 
   @override
   void dispose() {
@@ -585,10 +644,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final position = _scroll.position;
     _scrolledUp.value = position.pixels > position.viewportDimension / 2;
     if (position.pixels <= _nearBottom) _arrivals.value = 0;
+    // Ahead of the finger; the row at the top loads the page otherwise.
+    if (position.extentAfter < position.viewportDimension && !_olderFailed) {
+      unawaited(_loadOlder());
+    }
   }
 
-  /// Counts the messages from others that [next] brings while the list is
-  /// scrolled up.
+  Future<void> _loadOlder() async {
+    if (!mounted || _loadingOlder) return;
+    _loadingOlder = true;
+    try {
+      await _history.loadOlder();
+      if (_olderFailed && mounted) setState(() => _olderFailed = false);
+    } on TikumApiException catch (_) {
+      if (mounted) setState(() => _olderFailed = true);
+    } finally {
+      _loadingOlder = false;
+    }
+  }
+
+  /// Marks the messages from others that [next] brings read, and counts
+  /// them while the list is scrolled up.
   void _onMessages(
     AsyncValue<List<ChatMessage>>? previous,
     AsyncValue<List<ChatMessage>> next,
@@ -603,11 +679,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     if (before == null || after == null || after.isEmpty) return;
     final known = {for (final m in before) m.id};
-    final arrived = after
-        .where((m) => !m.isMine && !m.isSystem && !known.contains(m.id))
-        .length;
-    if (arrived > 0 && _scroll.hasClients && _scroll.offset > _nearBottom) {
-      _arrivals.value += arrived;
+    final newest = before.lastOrNull?.sentAt;
+    final arrived = [
+      for (final m in after)
+        if (!m.isMine &&
+            !m.isSystem &&
+            !known.contains(m.id) &&
+            // Not an older page.
+            (newest == null || !m.sentAt.isBefore(newest)))
+          m,
+    ];
+    if (arrived.isEmpty) return;
+    if (_opened) _readArrived(arrived);
+    if (_scroll.hasClients && _scroll.offset > _nearBottom) {
+      _arrivals.value += arrived.length;
     }
   }
 
@@ -1236,19 +1321,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         onTap: jump && q.unsentAt == null ? () => _jumpTo(q.id) : null,
       );
 
-  /// Scrolls to the message [id] and pulses its bubble. Rows are built
-  /// only as they scroll in, so the list moves up a screen at a time until
-  /// the row is built.
+  /// Scrolls to the message [id], loading the messages up to it, and pulses
+  /// its bubble. Rows are built only as they scroll in, so the list moves up
+  /// a screen at a time until the row is built.
   Future<void> _jumpTo(String id) async {
     final messages = ref.read(chatMessagesProvider(widget.chatId)).value;
-    if (messages == null ||
-        _hidden.contains(id) ||
-        !messages.any((m) => m.id == id)) {
+    var found = messages?.any((m) => m.id == id) ?? false;
+    if (!found && !_hidden.contains(id)) {
+      try {
+        found = await _history.loadTo(id);
+      } on TikumApiException catch (e) {
+        if (mounted) showTikumToast(context, e.message);
+        return;
+      }
+      // The list takes the new rows in.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    if (!found || _hidden.contains(id)) {
       showTikumToast(context, "This message isn't in the chat anymore");
       return;
     }
     final duration = TikumMotion.of(context, TikumMotion.long);
-    for (var i = 0; i < 100 && mounted; i++) {
+    while (mounted) {
       final anchor = _anchors[id];
       if (anchor != null && anchor.mounted) {
         await Scrollable.ensureVisible(
@@ -1351,14 +1446,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void _placeUnread(List<ChatMessage> messages) {
     if (_unreadDone || !_lastReadKnown) return;
     _unreadDone = true;
-    final since = _openedLastRead;
-    final unread = [
-      for (final m in messages)
-        if (!m.isMine &&
-            !m.isSystem &&
-            (since == null || m.sentAt.isAfter(since)))
-          m,
-    ];
+    final unread = _unreadIn(messages);
     if (unread.isEmpty) return;
     _unreadId = unread.first.id;
     _unreadCount = unread.length;
@@ -2662,6 +2750,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         keys.add('day-$id');
       }
     }
+    if (_history.hasOlder) {
+      rows.add(const _Older());
+      keys.add('older');
+    }
     final indexOf = {for (var i = 0; i < keys.length; i++) keys[i]: i};
     return NotificationListener<ScrollNotification>(
       onNotification: _onScrollNotification,
@@ -2691,8 +2783,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               child: TikumUnreadDivider(u.count),
             ),
             final String day => TikumChatDay(day),
+            _Older() => _olderRow(),
             _ => const SizedBox.shrink(),
           },
+        ),
+      ),
+    );
+  }
+
+  /// The top of the list while the chat has older messages: it loads them
+  /// as it comes near the screen, or offers it again after a failure.
+  Widget _olderRow() {
+    if (_olderFailed) {
+      return Center(
+        child: TikumTextButton(
+          label: "Couldn't load older messages. Try again",
+          onPressed: () => unawaited(_loadOlder()),
+        ),
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadOlder());
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: TikumSpace.lg),
+      child: Center(
+        child: SizedBox.square(
+          dimension: 24,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            color: context.colors.accent,
+          ),
         ),
       ),
     );
@@ -2760,7 +2879,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (!stored.contains(o.id)) o,
     ];
     if (messages != null) {
-      _initialIds ??= {...stored, for (final o in outgoing) o.id};
+      final initial = _initialIds ??= {
+        ...stored,
+        for (final o in outgoing) o.id,
+      };
+      // Older pages were here before the chat opened too: no entrance.
+      final first = messages.indexWhere((m) => initial.contains(m.id));
+      for (final m in messages.take(math.max(first, 0))) {
+        initial.add(m.id);
+      }
     }
     final upload = ref.watch(chatUploadProvider(widget.chatId));
     ref.listen(chatMessagesProvider(widget.chatId), _onMessages);
@@ -2993,6 +3120,11 @@ class _Placed {
   /// The space above it: 2 inside a run, 10 between runs, 0 under a day
   /// label or the unread divider.
   final double gap;
+}
+
+/// The row at the top while the chat has older messages.
+class _Older {
+  const _Older();
 }
 
 /// The unread divider's row.

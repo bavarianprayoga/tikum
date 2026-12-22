@@ -44,7 +44,7 @@ A reaction lives in `message_reactions` and a read in `chat_members.last_read_at
 alter publication supabase_realtime add table public.chat_room_changes;
 ```
 
-The row says only that something in the room changed. A read that finds nothing new touches nothing, and the chat screen answers a `chat_room_changes` event with a reload, not a read ([Handling events](#handling-events)), so one new message costs each open chat one read.
+The row says only that something in the room changed. A read that finds nothing new touches nothing, and the chat screen marks the room read only for new messages, not for a `chat_room_changes` event ([Handling events](#handling-events)), so one new message costs each open chat one read.
 
 ([Supabase: Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes), [Realtime authorization](https://supabase.com/docs/guides/realtime/authorization))
 
@@ -64,7 +64,15 @@ final channel = supabase
         column: 'chat_room_id',
         value: roomId,
       ),
-      callback: (_) => onMessage(),
+      callback: (change) {
+        final row = change.newRecord;
+        if (change.eventType == PostgresChangeEvent.insert &&
+            row['kind'] == 'text') {
+          onMessage(row['id'] as String);
+        } else {
+          onRoomChange();
+        }
+      },
     )
     // Reactions, pins and reads (same filter).
     .onPostgresChanges(
@@ -80,7 +88,7 @@ final channel = supabase
     )
     .onBroadcast(event: 'typing', callback: onTyping)
     .subscribe((status, _) {
-      if (status == RealtimeSubscribeStatus.subscribed) onMessage();
+      if (status == RealtimeSubscribeStatus.subscribed) onRoomChange();
     });
 
 // while typing, at most every 3 s; typing: false on send, clear and close
@@ -99,21 +107,22 @@ supabase.removeChannel(channel);
 
 ### Handling events
 
-In v1 the payload is only a signal. On each `INSERT` or `UPDATE` of the room's `messages`, the chat screen marks the room read and reloads it:
+The payload is only a signal: the messages themselves come from the API, as [Message](api/objects.md#message) objects with sender profiles and attachments. An open chat holds the latest messages and the older pages the user scrolled to, never the whole history, and an event loads as little as it can:
 
-1. `POST /v1/chats/{room}/read`.
-2. `GET /v1/chats/{room}`, for the members and read receipts.
-3. `GET /v1/chats/{room}/messages`, every page, as [Message](api/objects.md#message) objects with sender profiles and attachments.
+| Event | The chat screen |
+| --- | --- |
+| `INSERT` of a text message | `GET /v1/chats/{room}/messages?after={newest loaded id}`, unless that message is loaded already. If it brings messages from others while the chat is in view, `POST /v1/chats/{room}/read`; otherwise once the chat is in view again. |
+| `UPDATE` of a message (an edit or unsend), `INSERT` of a system message, `chat_room_changes` | A reload: `GET /v1/chats/{room}`, for the members, the pin and the read receipts, and as many of the latest messages as were loaded, up to 100 per page. |
 
-On a `chat_room_changes` event it reloads (steps 2 and 3) without marking the room read: a reaction, a pin or someone else's read brings no new message. Marking the room read there too would let one new message in a room with k open chats cause k reads, each touching the row and waking the k chats again: k² more reads and reloads.
-
-The Social tab's lists are refreshed too. New messages, system messages, attachments and unsends all appear through that reload. Attachments are inserted in the same transaction as the message, so they're present when the event arrives. An unsent message stays in place as "This message was unsent". The sender's own message comes back as an event too, so its app reloads once after the `POST` and once more on the event.
-
-The API's `after={last_known_id}` parameter ([chats.md § GET /chats/{id}/messages](api/chats.md#get-chatsidmessages)) would fetch only the newer messages. v1 doesn't use it.
+- **`after` misses nothing.** Messages are inserted under the room's row lock, so one stored later always sorts later ([chats.md § GET /chats/{id}/messages](api/chats.md#get-chatsidmessages)). Attachments are inserted in the same transaction as the message, so they're present when the event arrives.
+- **My own message** comes back as an event, often before its `POST` is answered. The event and the outbox share one request for it.
+- **Bursts.** A chat has at most one reload running and one waiting, however many events come in.
+- **Reads.** A `chat_room_changes` event never marks the room read: a reaction, a pin or someone else's read brings no new message. Marking it read there would let one new message in a room with k open chats cause k reads, each touching the row and waking the k chats again: k² more reads and reloads.
+- **Lists.** The Social tab's lists are refreshed too.
 
 ### Reconnects and gaps
 
-Postgres Changes doesn't replay missed events. The chat screen runs the same reload when it opens, and again each time the channel status becomes `subscribed`: on the first join, after `channelError` or `timedOut`, and when the app returns from the background. `supabase_flutter` disconnects the socket when the app is paused and rejoins the channels when it resumes.
+Postgres Changes doesn't replay missed events. The chat screen runs the same reload each time the channel status becomes `subscribed`: on the first join, after `channelError` or `timedOut`, and when the app returns from the background. `supabase_flutter` disconnects the socket when the app is paused and rejoins the channels when it resumes.
 
 ## Typing
 

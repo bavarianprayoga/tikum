@@ -157,12 +157,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
   void initState() {
     super.initState();
     _zoom.addListener(_onZoom);
-    // Signed URLs last an hour (storage.md § Reading files), and a quiet
-    // chat may have loaded them longer ago: the messages load again for
-    // fresh ones before a video plays or a file is saved.
-    Future.microtask(() {
-      if (mounted) ref.read(chatActionsProvider).reload(widget.chatId);
-    });
   }
 
   @override
@@ -240,12 +234,20 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
 
   @override
   Widget build(BuildContext context) {
-    final async = ref.watch(chatMessagesProvider(widget.chatId));
+    // The chat's own copy shows at once and follows an unsend. Loaded on its
+    // own too: for fresh signed URLs, which the chat's copy gets, and for a
+    // message the chat hasn't loaded.
+    final loaded = ref.watch(
+      chatMessageProvider((chatId: widget.chatId, id: widget.messageId)),
+    );
     final accent = ref.watch(accentProvider);
-    ChatMessage? message;
-    for (final m in async.value ?? const <ChatMessage>[]) {
-      if (m.id == widget.messageId) message = m;
-    }
+    final message =
+        ref
+            .watch(chatMessagesProvider(widget.chatId))
+            .value
+            ?.where((m) => m.id == widget.messageId)
+            .firstOrNull ??
+        loaded.value;
 
     final Widget body;
     if (message != null && message.hasMedia) {
@@ -316,7 +318,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
             ),
         ],
       );
-    } else if (async.hasError || async.hasValue) {
+    } else if (message != null || !loaded.isLoading) {
       body = const Center(
         child: TikumEmptyState(
           icon: TikumIcons.image,
