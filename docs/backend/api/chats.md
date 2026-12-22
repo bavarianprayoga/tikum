@@ -25,7 +25,7 @@ A direct chat started by someone who isn't the recipient's friend is a message r
 - `request_status = pending` from creation. The recipient, the member who isn't `created_by`, sees the room under Requests (`is_incoming_request = true`) and can open the sender's profile before answering.
 - The sender sees the room in their normal list and can keep sending until the recipient decides.
 - The recipient can accept (`PATCH request_status: accepted`), delete (`declined`) or block. Replying or reacting also accepts: a reaction is a reply.
-- While `pending`, the recipient's `last_read_at` is hidden from the sender, so reading creates no pressure to reply.
+- While `pending`, and after a decline, the recipient's `last_read_at` is hidden from the sender, so reading creates no pressure to reply.
 - Between friends, `request_status` is `null`.
 
 Who may start a direct chat with a user is set by their `message_permission`:
@@ -49,7 +49,7 @@ Blocking in chats follows WhatsApp: the blocker stops receiving anything from th
 | See the other's `other_last_seen_at` | `null` | `null` ([me.md § Last seen](me.md#last-seen)) |
 | Typing | Not sent | Not sent ([realtime.md § Typing](../realtime.md#typing)) |
 
-A message from B is inserted with a `message_hides` row for A in the same transaction, the row "Delete for me" uses. A never sees it: not in `GET /chats/{id}/messages`, not as `last_message`, not in `unread_count` or Me's counts, not through Realtime (the `messages` policy leaves out hidden rows, [database.md § Row level security](../database.md#row-level-security)) and not as a push ([notifications.md § Chat messages](../notifications.md#chat-messages)). A request room whose only messages are hidden from its recipient isn't listed under their Requests. Unblocking doesn't deliver it: WhatsApp doesn't deliver what was sent during a block either. Reactions are the exception: they're state on a message, not messages, so B's reactions from the block show again after an unblock.
+A message from B is inserted with a `message_hides` row for A in the same transaction, the row "Delete for me" uses. A never sees it: not in `GET /chats/{id}/messages`, not as `last_message`, not in `unread_count` or Me's counts, not through Realtime (the `messages` policy leaves out hidden rows, [database.md § Row level security](../database.md#row-level-security)) and not as a push ([notifications.md § Chat messages](../notifications.md#chat-messages)). A request room whose only messages are hidden from its recipient isn't listed under their Requests. Unblocking doesn't deliver it: WhatsApp doesn't deliver what was sent during a block either. A later reply that quotes it reaches A with `reply_to` `null`. Reactions are the exception: they're state on a message, not messages, so B's reactions from the block show again after an unblock.
 
 When both block each other, each is a blocker. A block also refuses starting a direct chat between the two ([§ Message requests](#message-requests)); it is otherwise silent ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)).
 
@@ -282,7 +282,7 @@ Unsend (Fungsi 8). Sender only, text messages of this room only (`404 NOT_FOUND`
 
 ## Replies
 
-A message can quote an earlier one: swipe it in the app, then send. `POST /chats/{id}/messages` takes its id as `reply_to_id` (`messages.reply_to_id`), and the [Message](objects.md#message) carries the quote as `reply_to`, read when the message is: if the quoted message is unsent later, the quote keeps its place with `content` and `location` `null` and `unsent_at` set ("Message unsent" in the app). Only text messages of the same room that aren't unsent can be quoted. A message deleted for the caller (below) can still be quoted.
+A message can quote an earlier one: swipe it in the app, then send. `POST /chats/{id}/messages` takes its id as `reply_to_id` (`messages.reply_to_id`), and the [Message](objects.md#message) carries the quote as `reply_to`, read when the message is: if the quoted message is unsent later, the quote keeps its place with `content` and `location` `null` and `unsent_at` set ("Message unsent" in the app). Only text messages of the same room that aren't unsent can be quoted. A message deleted for the caller (below) can still be quoted, and its quote stays readable to them. A message a block kept from the caller doesn't: `reply_to` is `null` for them ([§ Blocks](#blocks)).
 
 ## Reactions
 
@@ -431,6 +431,6 @@ Only the rooms of the caller's Messages take them, archived by the caller or not
 
 Marks the room read up to now. No body.
 
-**Effects:** `chat_members.last_read_at = now()` for the caller. The room's row is locked first (`FOR KEY SHARE`), as in every chat write, so a send waits for the read instead of deadlocking with it. When others' text messages that aren't hidden from the caller were unread until now, the room's `chat_room_changes` row is touched, so the senders' chats update their read receipts through Realtime. Not for the recipient of a `pending` request: their reading stays hidden until they reply ([§ Message requests](#message-requests)). A read with nothing new touches nothing, so a chat screen that marks the room read on opening or reconnecting doesn't wake the others' chats.
+**Effects:** `chat_members.last_read_at = now()` for the caller. The room's row is locked first (`FOR KEY SHARE`), as in every chat write, so a send waits for the read instead of deadlocking with it. When others' text messages that aren't hidden from the caller were unread until now, the room's `chat_room_changes` row is touched, so the senders' chats update their read receipts through Realtime. Not for the recipient of a `pending` or `declined` request: their reading stays hidden unless they accept ([§ Message requests](#message-requests)). A read with nothing new touches nothing, so a chat screen that marks the room read on opening or reconnecting doesn't wake the others' chats.
 
 **Responses:** `204`.

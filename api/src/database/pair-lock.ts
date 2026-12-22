@@ -2,9 +2,9 @@ import { sql } from 'kysely';
 import type { Executor } from './executor.js';
 
 /**
- * Serialises every pair-level operation on two users (`POST /friends`,
- * `POST /blocks`, a report with `block_user`, and later direct rooms) with a
- * transaction-level advisory lock on the sorted pair, the key of
+ * Serialises every pair-level operation on two users (`POST /friends`, `DELETE
+ * /friends/{id}`, `POST /blocks`, a report with `block_user`, and later direct
+ * rooms) with a transaction-level advisory lock on the sorted pair, the key of
  * docs/backend/database.md § chat_rooms. Taken at the start of the
  * transaction, before any read; released at commit or rollback.
  */

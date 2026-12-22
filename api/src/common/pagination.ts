@@ -13,6 +13,14 @@ export const limitSchema = z
   .default(20);
 
 /**
+ * A timestamp in a cursor's key, as the queries write it. Year 0 is a valid
+ * ISO 8601 date, but Postgres has none, so its cast would fail.
+ */
+export const cursorTimeSchema = z.iso
+  .datetime()
+  .refine((time) => !time.startsWith('0000'));
+
+/**
  * `cursor`, decoded into `key`. A cursor that isn't one of ours fails as
  * `400 VALIDATION_FAILED` on `cursor`, before any of it reaches SQL.
  */

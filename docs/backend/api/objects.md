@@ -424,7 +424,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 "is_host": false
 ```
 
-`last_read_at` drives read receipts. It's `null` for the recipient of a pending request until they reply ([chats.md § Message requests](chats.md#message-requests)), and for the other member of a direct room when either blocked the other ([chats.md § Blocks](chats.md#blocks)).
+`last_read_at` drives read receipts. It's `null` for the recipient of a pending request until they accept or reply, and stays `null` after a decline ([chats.md § Message requests](chats.md#message-requests)), and for the other member of a direct room when either blocked the other ([chats.md § Blocks](chats.md#blocks)).
 
 `other_last_seen_at` is the other member's last activity in a direct room, for the header's "online" or "last seen". `null` in group and session chats, and whenever the two don't share it with each other ([me.md § Last seen](me.md#last-seen)).
 
@@ -492,7 +492,7 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
 | `location.address` | string? | ≤ 200 characters, usually filled from [`GET /places/reverse-geocode`](reference-data.md#get-placesreverse-geocode). |
 | `is_forwarded` | boolean | Sent with the "Forwarded" label ([chats.md § Forwarding](chats.md#forwarding)). |
 | `mentions` | ProfileSummary[] | *Computed.* The members the message mentions, by name. Empty when there are none ([chats.md § Mentions](chats.md#mentions)). |
-| `reply_to` | object? | *Computed* from `reply_to_id`: the quoted message of a reply as it is now, with its `id`, `sender`, `content`, `location` and `media_types` (as on MessagePreview) and `unsent_at`. Once it's unsent, `content` and `location` are `null` and `unsent_at` is set. `null` for other messages ([chats.md § Replies](chats.md#replies)). |
+| `reply_to` | object? | *Computed* from `reply_to_id`: the quoted message of a reply as it is now, with its `id`, `sender`, `content`, `location` and `media_types` (as on MessagePreview) and `unsent_at`. Once it's unsent, `content` and `location` are `null` and `unsent_at` is set. `null` for other messages, and when a block kept the quoted message from the caller ([chats.md § Replies](chats.md#replies)). |
 | `reactions` | Reaction[] | *Computed.* One entry per emoji, the most chosen first (ties: the earliest reaction first), each with its `users` in the order they reacted. A member has at most one reaction per message. Empty when there are none ([chats.md § Reactions](chats.md#reactions)). |
 | `edited_at` | timestamp? | The last edit; `null` for a message never edited ([chats.md § Edits](chats.md#edits)). |
 | `unsent_at` | timestamp? | Set when the sender unsends. `content`, `location`, `attachments` and `reactions` are then empty. |
@@ -527,7 +527,7 @@ Table `notifications`.
 | `type` | string | See the catalogue in [notifications.md](../notifications.md#types). |
 | `tab` | `sessions` \| `friends` \| `system` | *Computed* from `type`, as in the [types table](../notifications.md#types). |
 | `content` | string | Rendered when created. Also used as the push body. |
-| `session` | SessionSummary? | From `session_id`. |
+| `session` | SessionSummary? | From `session_id`. `null` while a block hides the session from the caller ([sessions.md § Visibility](sessions.md#visibility)). |
 | `actor` | ProfileSummary? | The user who caused it. From `actor_id`. |
 | `needs_action` | boolean | *Computed* on every read. The notification still asks for an answer: a pending valid invitation, a pending friend request, a pending join request before the deadline, or an under-minimum session the host hasn't rescheduled or cancelled and that hasn't started. The exact rules are in [notifications.md § GET /notifications](notifications.md#get-notifications). |
 | `refs` | object | *Computed.* Ids needed to act from the notification, only the keys that apply (`{}` otherwise): `requester_id` (join request), `invitation_id` (the recipient's latest invitation to the session), `friendship_id` (friend request or accepted, while the friendship exists). |

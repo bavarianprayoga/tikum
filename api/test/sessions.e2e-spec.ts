@@ -2585,6 +2585,34 @@ describe('Sessions (e2e)', () => {
           [{ status: 'joined' }],
         );
       });
+
+      it('does not let a rejected requester in through an invitation from before the rejection', async () => {
+        const { host, guest, session, invite, respond, id } = await invited();
+        await respond(id, 'declined').expect(200);
+        await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
+        await as(host)
+          .patch(`/v1/sessions/${session.id}/participants/${guest.id}`, {
+            status: 'rejected',
+          })
+          .expect(200);
+
+        await respond(id, 'accepted')
+          .expect(409)
+          .expect(code('INVALID_TRANSITION'));
+        await respond(id, 'pending')
+          .expect(409)
+          .expect(code('INVALID_TRANSITION'));
+        await expect(participationOf(session.id, guest)).resolves.toMatchObject(
+          [{ status: 'rejected' }],
+        );
+
+        // Inviting them again afterwards still overrides the rejection.
+        await respond(await invite(), 'accepted')
+          .expect(200)
+          .expect(({ body }) =>
+            expect(body.my_participation_status).toBe('joined'),
+          );
+      });
     });
   });
 

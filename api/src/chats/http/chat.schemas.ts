@@ -3,6 +3,7 @@ import { uuidSchema, uuidV4Schema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
+  cursorTimeSchema,
   limitSchema,
 } from '../../common/pagination.js';
 import { MAX_MENTIONS, REACTION_EMOJIS } from '../domain/message.js';
@@ -37,8 +38,8 @@ export const listChatsQuerySchema = z
     cursor: cursorSchema(
       z.tuple([
         z.enum(['active', 'archived', 'requests']),
-        z.iso.datetime().nullable(),
-        z.iso.datetime(),
+        cursorTimeSchema.nullable(),
+        cursorTimeSchema,
         uuidSchema,
       ]),
     ).optional(),
@@ -142,7 +143,7 @@ export const listMessagesQuerySchema = z
 export const listMediaQuerySchema = z.strictObject({
   cursor: cursorSchema(
     // `message_attachments.position` is a smallint.
-    z.tuple([z.iso.datetime(), uuidSchema, z.int().min(0).max(32_767)]),
+    z.tuple([cursorTimeSchema, uuidSchema, z.int().min(0).max(32_767)]),
   ).optional(),
   limit: z
     .string()

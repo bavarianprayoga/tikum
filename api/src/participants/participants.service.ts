@@ -254,6 +254,8 @@ export class ParticipantsService {
       } else {
         participation.reject();
         await this.participations.save(trx, participation);
+        // Only an invitation sent after the rejection overrides it.
+        await this.invitations.expireAcceptable(trx, id, userId);
         await this.notifications.notify(
           trx,
           { ...notice, type: 'request_rejected' },

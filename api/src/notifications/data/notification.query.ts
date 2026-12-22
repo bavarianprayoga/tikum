@@ -4,6 +4,7 @@ import { jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
 import {
   blockedEitherWay,
+  hiddenByBlock,
   isFriend,
   sessionSummary,
 } from '../../sessions/data/session.query.js';
@@ -144,12 +145,14 @@ export class NotificationQuery {
         sql<string>`to_char(n.sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
           'sent_at_key',
         ),
-        // SessionSummary columns (objects.md § SessionSummary).
+        // SessionSummary columns (objects.md § SessionSummary); `null` once a
+        // block hides the session (sessions.md § Visibility).
         jsonObjectFrom(
           eb
             .selectFrom('sessions as s')
             .select(sessionSummary)
-            .whereRef('s.id', '=', 'n.session_id'),
+            .whereRef('s.id', '=', 'n.session_id')
+            .where((w) => w.not(hiddenByBlock(userId))),
         ).as('session'),
         // ProfileSummary columns (objects.md § ProfileSummary).
         jsonObjectFrom(

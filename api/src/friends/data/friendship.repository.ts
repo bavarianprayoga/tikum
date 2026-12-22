@@ -144,6 +144,15 @@ export class FriendshipRepository {
     return row ? toFriendship(row) : null;
   }
 
+  async find(db: Executor, id: string): Promise<Friendship | null> {
+    const row = await db
+      .selectFrom('friendships')
+      .select(COLUMNS)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return row ? toFriendship(row) : null;
+  }
+
   async findForUpdate(db: Executor, id: string): Promise<Friendship | null> {
     const row = await db
       .selectFrom('friendships')
@@ -160,6 +169,42 @@ export class FriendshipRepository {
       .updateTable('friendships')
       .set({ status })
       .where('id', '=', id)
+      .execute();
+  }
+
+  /**
+   * The session effect of ending a friendship (social.md § DELETE
+   * /friends/{id}): the pair's invitations that could still be accepted,
+   * `pending` or `declined`, to the `friend_only` sessions either of them
+   * hosts expire. The sessions are locked first, in id order, as
+   * `BlockRepository.releaseSessions` does, so an invitation or acceptance in
+   * progress commits before the update reads.
+   */
+  async expireFriendOnlyInvitations(
+    db: Executor,
+    a: string,
+    b: string,
+  ): Promise<void> {
+    const sessions = await db
+      .selectFrom('sessions')
+      .select('id')
+      .where('host_id', 'in', [a, b])
+      .where('privacy', '=', 'friend_only')
+      .where('status', 'in', ['open', 'confirmed'])
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    if (sessions.length === 0) return;
+    await db
+      .updateTable('invitations')
+      .set({ status: 'expired' })
+      .where('status', 'in', ['pending', 'declined'])
+      .where('user_id', 'in', [a, b])
+      .where(
+        'session_id',
+        'in',
+        sessions.map((s) => s.id),
+      )
       .execute();
   }
 

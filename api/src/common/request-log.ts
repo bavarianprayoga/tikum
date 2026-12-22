@@ -7,6 +7,15 @@ import type { AuthUser } from '../auth/auth.decorators.js';
 const logger = new Logger('HTTP');
 
 /**
+ * The path as the logs show it, without the FCM token of `DELETE
+ * /me/device-token/{token}`: whoever has a device's token can register it
+ * (me.md § PUT /me/device-token).
+ */
+export function loggedPath({ path }: Request): string {
+  return path.replace(/(\/me\/device-token\/).+/i, '$1…');
+}
+
+/**
  * Gives every response an `X-Request-Id` and logs one line per request once
  * the response is done or the client went away (conventions.md § Request id).
  * The path is logged without the query string, which carries search text and
@@ -27,7 +36,7 @@ export function requestLog(
     response.on('close', () => {
       const duration = Math.round(performance.now() - start);
       const status = response.headersSent ? response.statusCode : '-';
-      const line = `${method} ${path} ${status} ${duration}ms user=${request.user?.id ?? '-'} request=${id}`;
+      const line = `${method} ${loggedPath(request)} ${status} ${duration}ms user=${request.user?.id ?? '-'} request=${id}`;
       logger.log(
         response.writableFinished
           ? line

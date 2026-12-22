@@ -3,6 +3,7 @@ import { uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
+  cursorTimeSchema,
   limitSchema,
 } from '../../common/pagination.js';
 import { userQueryTextSchema } from '../../users/http/user.schemas.js';
@@ -26,7 +27,7 @@ export const listFriendsQuerySchema = z
         z.tuple([z.literal('accepted'), z.string(), uuidSchema]),
         z.tuple([
           z.enum(['incoming', 'outgoing']),
-          z.iso.datetime(),
+          cursorTimeSchema,
           uuidSchema,
         ]),
       ]),

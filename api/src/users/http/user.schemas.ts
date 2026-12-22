@@ -3,6 +3,7 @@ import { uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
+  cursorTimeSchema,
   limitSchema,
 } from '../../common/pagination.js';
 import { sessionSchema } from '../../sessions/http/session.presenter.js';
@@ -51,7 +52,7 @@ export const userFriendsResponseSchema = searchUsersResponseSchema;
 /** `GET /users/{id}/sessions`. */
 export const userSessionsQuerySchema = z.strictObject({
   role: z.enum(['attended', 'hosted']),
-  cursor: cursorSchema(z.tuple([z.iso.datetime(), uuidSchema])).optional(),
+  cursor: cursorSchema(z.tuple([cursorTimeSchema, uuidSchema])).optional(),
   limit: limitSchema,
 });
 

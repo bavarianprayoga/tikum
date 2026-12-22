@@ -125,7 +125,7 @@ UC-05: approve or reject a join request. Host only.
 | `status` | Checks | Effects |
 | --- | --- | --- |
 | `joined` (approve) | Participation is `pending` (`409 REQUEST_NOT_PENDING`); `now < confirmation_deadline` (`409 DEADLINE_PASSED`: the participant count becomes final at the deadline); `available_slots > 0` under the session lock (`409 SESSION_FULL`, UC-05 alternate flow 4a) | `joined_at = now()`, chat membership (step 6) and a `joined_session` system message, sender the requester ([chats.md](chats.md#system-messages)); the requester gets `request_approved` (step 7) |
-| `rejected` | Participation is `pending` | The requester gets `request_rejected` (S-1, then step 7) |
+| `rejected` | Participation is `pending` | The requester's `pending` and `declined` invitations to the session become `expired`, so only an invitation the host sends afterwards lets them join. The requester gets `request_rejected` (S-1, then step 7) |
 
 The checks run in the order of the table row: `REQUEST_NOT_PENDING`, then `DEADLINE_PASSED`, then `SESSION_FULL`. Repeating an approval or a rejection therefore answers `409 REQUEST_NOT_PENDING`.
 
@@ -196,7 +196,7 @@ UC-03. Only the invited user may change it (`404 NOT_FOUND` for anyone else).
 | --- | --- | --- |
 | `pending` → `accepted` | Valid | Participation becomes `joined` directly, also on `request` sessions, because the host chose the person. Chat membership and a `joined_session` system message ([chats.md](chats.md#system-messages)). The host gets `participant_joined` (steps 5–8). |
 | `pending` → `declined` | Always | None (S-1). |
-| `declined` → `accepted` | Valid | As `pending` → `accepted`. |
+| `declined` → `accepted` | Valid | As `pending` → `accepted`. A declined invitation ends (`expired`) when the host rejects the user's request ([above](#patch-sessionsidparticipantsuser_id)), when either blocks the other ([social.md § POST /blocks](social.md#post-blocks)), and on a `friend_only` session when they stop being friends ([social.md § DELETE /friends/{id}](social.md#delete-friendsid)). |
 | `declined` → `pending` | Valid | Undo of a decline from the app's snackbar. |
 | Same status as current | — | `200`, no change. |
 | anything else | — | `409 INVALID_TRANSITION` |

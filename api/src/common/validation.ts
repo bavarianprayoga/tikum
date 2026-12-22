@@ -1,13 +1,46 @@
-import { StandardSchemaValidationPipe } from '@nestjs/common';
+import {
+  StandardSchemaValidationPipe,
+  type ArgumentMetadata,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { ValidationFailed } from './domain-error.js';
+
+/** The path of the first string in `value` with a null character, or `undefined`. */
+function nullCharacterPath(value: unknown): PropertyKey[] | undefined {
+  if (typeof value === 'string') return value.includes('\0') ? [] : undefined;
+  if (typeof value !== 'object' || value === null) return undefined;
+  for (const [key, child] of Object.entries(value)) {
+    const path = nullCharacterPath(child);
+    if (path) return [Array.isArray(value) ? Number(key) : key, ...path];
+  }
+  return undefined;
+}
+
+/**
+ * Also refuses a null character in any string that passed its schema:
+ * Postgres `text` can't hold one, so the statement would fail.
+ */
+class ValidationPipe extends StandardSchemaValidationPipe {
+  override async transform<T>(
+    value: T,
+    metadata: ArgumentMetadata,
+  ): Promise<T> {
+    const result = await super.transform(value, metadata);
+    const path = metadata.schema && nullCharacterPath(result);
+    if (path)
+      throw new ValidationFailed([
+        { path, code: 'custom', message: 'must not contain a null character' },
+      ]);
+    return result;
+  }
+}
 
 /**
  * Validates every `@Body({ schema })`, `@Query({ schema })` and
  * `@Param(name, { schema })`. Every schema in the API is a zod schema, so the
  * Standard Schema issues are zod issues, which carry `code`.
  */
-export const validationPipe = new StandardSchemaValidationPipe({
+export const validationPipe = new ValidationPipe({
   exceptionFactory: (issues) =>
     new ValidationFailed(issues as readonly z.core.$ZodIssue[]),
 });

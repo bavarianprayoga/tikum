@@ -144,7 +144,9 @@ Accepts a request. Only the addressee may do this (`404 NOT_FOUND` for anyone el
 
 Declines (addressee), cancels (requester) or unfriends (either). The row is deleted. Nobody is notified.
 
-Unfriending doesn't change existing sessions or chats. Future direct messages follow `message_permission`, and the user loses access to the other's `friend_only` sessions they haven't joined.
+Unfriending doesn't change existing sessions or chats. Future direct messages follow `message_permission`, and the user loses access to the other's `friend_only` sessions they haven't joined: `pending` and `declined` invitations to the `open` and `confirmed` `friend_only` sessions one of them hosts, for the other, become `expired`. Invitations to other sessions stay.
+
+The transaction takes the pair lock ([`POST /blocks`](#post-blocks)), then locks those sessions in id order, then the friendship. An invitation being sent or accepted locks its session first, so it either commits before the invitations expire or sees that the friendship is gone (`403 NOT_FRIENDS`).
 
 **Responses:** `204`. `404 NOT_FOUND` when the caller isn't the requester or the addressee.
 
@@ -171,12 +173,12 @@ A deleted account's blocks are deleted with it, both ways ([me.md § DELETE /me]
 1. Insert the block (unique per pair and direction, [database.md § blocks](../database.md#blocks)). A user the caller blocked may block the caller back.
 2. Delete any friendship between the two, `pending` or `accepted`.
 3. Lock the `open` and `confirmed` sessions either of them hosts, in id order (lock order session → participations, [conventions.md § Concurrency](conventions.md#concurrency)). Joining, inviting, approving a request and accepting an invitation lock their session first, so one in progress commits before steps 4 and 5 read, and one that waited for the lock sees the block: the join answers `404 NOT_FOUND`, the invitation `403 NOT_FRIENDS` (the friendship is gone). Locking only the sessions with a `pending` row between the two would miss a request or invitation not yet committed.
-4. Expire `pending` invitations between them: to sessions one of them hosts, for the other.
+4. Expire `pending` and `declined` invitations between them: to sessions one of them hosts, for the other. A declined invitation can still be accepted ([participation.md § PATCH /invitations/{id}](participation.md#patch-invitationsid)), so it would come back with an unblock.
 5. Reject the blocked user's `pending` requests for the caller's sessions, and withdraw the caller's `pending` requests for the blocked user's sessions (the row is deleted, as [leave](participation.md#post-sessionsidleave) does).
 
 `joined` participations and session chats are unaffected, and a `joined` participant keeps seeing the session, so they can still leave it ([§ Blocks apply everywhere](#blocks-apply-everywhere), [sessions.md § Visibility](sessions.md#visibility)). Blocking is silent: nobody is notified of the block or of anything it removes. When the caller had already blocked the user, nothing runs and the existing block is returned.
 
-The transaction starts with the pair lock, `pg_advisory_xact_lock` on the sorted pair of user ids ([database.md § chat_rooms](../database.md#chat_rooms)), which [`POST /friends`](#post-friends) also takes. A friend request and a block of the same pair therefore run one after the other, and no friendship is left next to a block.
+The transaction starts with the pair lock, `pg_advisory_xact_lock` on the sorted pair of user ids ([database.md § chat_rooms](../database.md#chat_rooms)), which [`POST /friends`](#post-friends) and [`DELETE /friends/{id}`](#delete-friendsid) also take. A friend request and a block of the same pair therefore run one after the other, and no friendship is left next to a block.
 
 **Responses:** `201 { "user": ProfileSummary, "created_at": … }`, or `200` with the existing block when already blocked. `400 VALIDATION_FAILED` for the caller's own id or a malformed one. `404 NOT_FOUND` when there's no such user or the account is deleted.
 
@@ -232,7 +234,7 @@ Tikum has no admin role, no moderation panel and no endpoint that changes a repo
 | Command | Effects |
 | --- | --- |
 | `list-reports` | Pending reports, oldest first, one line each: id, created date, target type and id, `reason`, the number of pending reports on the same target, the offender's username (or `deleted`), their `strike_count` and, while they're suspended, `suspended_until`. "No pending reports." when there are none. |
-| `show-report <report_id>` | The report (reporter, `reason`, `details`, dates, `status`, `decision`, `reviewed_at`, `hide_session`), its target (a message's text when reported, from `message_content`, and now, or "unsent"; attachment count, sender, room and `sent_at`; a session's name, host, start, status and place; a user's name and username) and the offender (username, `strike_count`, `suspended_until`, whether deleted, and their earlier reports with decisions and dates). `not_found` and exit code 1 for an unknown id. |
+| `show-report <report_id>` | The report (reporter, `reason`, `details`, dates, `status`, `decision`, `reviewed_at`, `hide_session`), its target (a message's text when reported, from `message_content`, and now, or "unsent"; attachment count, sender, room and `sent_at`; a session's name, host, start, status and place; a user's name and username) and the offender (username, `strike_count`, `suspended_until`, whether deleted, and their earlier reports with decisions and dates). Line breaks, control characters and text direction overrides in what users wrote print as codes (`\u000a`), so a report can't add lines to the output or control the reviewer's terminal. `not_found` and exit code 1 for an unknown id. |
 | `review-report <report_id> <decision>` | Closes the report and every other `pending` report on the same target, and applies the decision (below). |
 | `unsuspend-user <user_id>` | Sets `suspended_until = null` when the user is suspended. Prints `unsuspended` or `not_suspended`. Sessions, device tokens and strikes aren't restored. |
 

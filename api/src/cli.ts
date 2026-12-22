@@ -13,6 +13,7 @@
 import { NestFactory } from '@nestjs/core';
 import { Kysely } from 'kysely';
 import { PgBoss } from 'pg-boss';
+import { fields } from './common/cli-fields.js';
 import { uuidSchema } from './common/validation.js';
 import { AppModule } from './app.module.js';
 import { NotificationsService } from './notifications/notifications.service.js';
@@ -49,17 +50,6 @@ function parseDecision([type, days, ...rest]: string[]): ReviewDecision | null {
 function at(instant: Date | null): string {
   if (instant === null) return '-';
   return `${instant.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-}
-
-/** Aligned `label  value` lines, indented. */
-function fields(rows: [string, string | number | boolean][]): string {
-  const width = Math.max(...rows.map(([label]) => label.length));
-  return rows
-    .map(([label, value]) => {
-      const text = typeof value === 'boolean' ? (value ? 'yes' : 'no') : value;
-      return `  ${label.padEnd(width)}  ${text}`;
-    })
-    .join('\n');
 }
 
 type App = Awaited<ReturnType<typeof NestFactory.create>>;

@@ -3,6 +3,7 @@ import { uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
+  cursorTimeSchema,
   limitSchema,
 } from '../../common/pagination.js';
 import {
@@ -102,7 +103,7 @@ export const getSessionQuerySchema = z
 export const mySessionsQuerySchema = z
   .strictObject({
     scope: z.enum(['upcoming', 'past', 'drafts']).default('upcoming'),
-    cursor: cursorSchema(z.tuple([z.iso.datetime(), uuidSchema])).optional(),
+    cursor: cursorSchema(z.tuple([cursorTimeSchema, uuidSchema])).optional(),
     limit: limitSchema,
     ...origin,
   })
