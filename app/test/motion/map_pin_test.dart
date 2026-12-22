@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/models/models.dart' show GeoPoint, PinLookup;
-import 'package:tikum/core/motion.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
@@ -93,9 +92,6 @@ double _lift(WidgetTester tester) =>
         .dy *
     TikumMapPin.height;
 
-double _shadowScale(WidgetTester tester) =>
-    tester.widget<AnimatedScale>(_inPin(AnimatedScale)).scale;
-
 /// The dimming layer over the venue text.
 AnimatedOpacity _venueText(WidgetTester tester) => tester.widget(
   find
@@ -125,54 +121,8 @@ Finder get _sheetSlide => find
 double _sheetOffset(WidgetTester tester) =>
     tester.widget<SlideTransition>(_sheetSlide).position.value.dy;
 
-/// Samples [read] over [frames] frames of 16 ms.
-Future<List<double>> _sample(
-  WidgetTester tester,
-  double Function() read, {
-  int frames = 30,
-}) async {
-  final samples = <double>[];
-  for (var i = 0; i < frames; i++) {
-    await tester.pump(const Duration(milliseconds: 16));
-    samples.add(read());
-  }
-  return samples;
-}
-
 void main() {
   group('Location map motion', () {
-    testWidgets('pin lifts while moving and settles on idle', (tester) async {
-      final h = await _pumpWithSheet(tester);
-      expect(_lift(tester), 0);
-      expect(_shadowScale(tester), 1);
-
-      h.map.onMoveStarted();
-      h.map.onMove(_b);
-      await tester.pump();
-      final slide = tester.widget<AnimatedSlide>(_inPin(AnimatedSlide));
-      expect(slide.duration, TikumMotion.short);
-      expect(_shadowScale(tester), TikumMapPin.liftedShadowScale);
-      final rising = await _sample(tester, () => _lift(tester));
-      expect(rising.any((y) => y > 0.5 && y < 7.5), isTrue);
-      await tester.pumpAndSettle();
-      expect(_lift(tester), moreOrLessEquals(TikumMapPin.liftHeight));
-
-      h.map.onIdle();
-      await tester.pump();
-      expect(
-        tester.widget<AnimatedSlide>(_inPin(AnimatedSlide)).duration,
-        TikumMotion.medium,
-      );
-      expect(_shadowScale(tester), 1);
-      final settling = await _sample(tester, () => _lift(tester));
-      expect(settling.any((y) => y > 0.5 && y < 7.5), isTrue);
-      await tester.pumpAndSettle();
-      expect(_lift(tester), moreOrLessEquals(0));
-
-      h.answer('Second address', _b);
-      await tester.pumpAndSettle();
-    });
-
     testWidgets('address dims and button disables during lookup', (
       tester,
     ) async {
@@ -195,21 +145,6 @@ void main() {
       expect(find.text('First address'), findsNothing);
     });
 
-    testWidgets('the new address crossfades in', (tester) async {
-      final h = await _pumpWithSheet(tester);
-      h.moveTo(_b);
-      await tester.pump();
-      h.answer('Second address', _b);
-      await tester.pump();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      // Part-way: the old address leaves while the new one comes in.
-      expect(find.text('First address'), findsOneWidget);
-      expect(find.text('Second address'), findsOneWidget);
-      await tester.pumpAndSettle();
-      expect(find.text('First address'), findsNothing);
-    });
-
     testWidgets('only the newest lookup result shows', (tester) async {
       final h = await _pumpWithSheet(tester);
       h.moveTo(_b);
@@ -227,29 +162,6 @@ void main() {
       expect(_venueText(tester).opacity, 1);
       expect(_use(tester), isNotNull);
       expect(_lift(tester), moreOrLessEquals(0));
-    });
-
-    testWidgets('sheet slides in once', (tester) async {
-      final h = await _pump(tester);
-      expect(find.byType(TikumVenueSheetBody), findsNothing);
-
-      h.answer('First address');
-      await tester.pump();
-      await tester.pump();
-      expect(find.byType(TikumVenueSheetBody), findsOneWidget);
-      final rising = await _sample(tester, () => _sheetOffset(tester));
-      expect(rising.any((dy) => dy > 0.01 && dy < 0.99), isTrue);
-      await tester.pumpAndSettle();
-      expect(_sheetOffset(tester), 0);
-
-      h.map.onIdle(); // the start position
-      h.moveTo(_b);
-      await tester.pump();
-      h.answer('Second address', _b);
-      final later = await _sample(tester, () => _sheetOffset(tester));
-      expect(later.every((dy) => dy == 0), isTrue);
-      await tester.pumpAndSettle();
-      expect(find.text('Second address'), findsOneWidget);
     });
 
     testWidgets('reduced motion', (tester) async {

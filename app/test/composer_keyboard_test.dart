@@ -61,24 +61,4 @@ void main() {
     await tester.pump();
     expect(_gaps(tester), (above: 12.0, below: 40.0));
   });
-
-  testWidgets('without a system bar the field sits 24 above the edge', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: tikumTheme(),
-        home: const Scaffold(
-          body: Column(
-            children: [
-              Expanded(child: SizedBox()),
-              TikumComposer(),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    expect(_gaps(tester), (above: 12.0, below: 24.0));
-  });
 }

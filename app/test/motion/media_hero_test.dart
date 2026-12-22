@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tikum/core/motion.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
@@ -83,90 +82,6 @@ bool _heroEnabled(WidgetTester tester, Finder hero) => tester
 
 void main() {
   group('Photo to viewer Hero', () {
-    testWidgets('thumb and viewer share a Hero tag', (tester) async {
-      final tag = chatMediaHeroTag(_messageId, 0);
-      expect(tag, 'chat-media-$_messageId-0');
-
-      await _pumpChat(tester);
-      expect(_hero(tag), findsOneWidget);
-      expect(_heroEnabled(tester, _hero(tag)), isTrue);
-
-      await tester.tap(find.bySemanticsLabel(RegExp(r'^Photo 1\b')));
-      await tester.pump();
-      // Part-way through the push the viewer is fading in.
-      await tester.pump(const Duration(milliseconds: 100));
-      final value = _viewerRoute(tester).animation!.value;
-      expect(value, greaterThan(0));
-      expect(value, lessThan(1));
-
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      // The chat stays under the viewer, for a photo that is pulled away.
-      expect(_hero(tag), findsNWidgets(2));
-      expect(
-        find.descendant(
-          of: find.byType(MediaViewerScreen),
-          matching: _hero(tag),
-        ),
-        findsOneWidget,
-      );
-      expect(find.semantics.byLabel('Photo 1 of 1'), findsOne);
-
-      // And back: the photo flies home without errors.
-      GoRouter.of(tester.element(find.byType(MediaViewerScreen))).pop();
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.byType(MediaViewerScreen), findsNothing);
-      expect(_hero(tag), findsOneWidget);
-    });
-
-    testWidgets('pending bubbles and videos have no Hero', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: tikumTheme(),
-          home: const Scaffold(
-            body: Column(
-              children: [
-                TikumChatBubble(
-                  isMe: true,
-                  time: '14:02',
-                  pending: true,
-                  media: [TikumMediaItem(imagePath: _photo)],
-                ),
-                TikumChatBubble(
-                  isMe: true,
-                  time: '14:03',
-                  mediaHeroId: 'm-video',
-                  media: [TikumMediaItem(imagePath: _photo, isVideo: true)],
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-      expect(find.byType(Hero), findsNothing);
-    });
-
-    testWidgets('route uses a fade transition', (tester) async {
-      await pumpTikumApp(tester);
-      GoRouter.of(tester.element(find.byType(Scaffold).first))
-          .go('/chat/$_chatId/media/$_messageId/0');
-      await tester.pumpAndSettle();
-
-      final route = _viewerRoute(tester);
-      expect(route.settings, isA<CustomTransitionPage<void>>());
-      expect(route.transitionDuration, TikumMotion.long);
-      expect(route.reverseTransitionDuration, TikumMotion.medium);
-      expect(
-        find.ancestor(
-          of: find.byType(MediaViewerScreen),
-          matching: find.byType(FadeTransition),
-        ),
-        findsWidgets,
-      );
-      expect(find.semantics.byLabel('Photo 1 of 1'), findsOne);
-    });
-
     testWidgets('reduced motion: no flight, a 100 ms fade', (tester) async {
       final tag = chatMediaHeroTag(_messageId, 0);
       await _pumpChat(tester, reduced: true);

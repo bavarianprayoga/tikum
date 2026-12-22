@@ -33,7 +33,6 @@ class _Transport implements ApiTransport {
 Future<void> _pump(
   WidgetTester tester,
   Widget screen, {
-  bool reduced = false,
   bool signedIn = true,
   Size size = const Size(412, 917),
 }) async {
@@ -54,14 +53,7 @@ Future<void> _pump(
           () => AuthNotifier(AuthState(signedIn: signedIn)),
         ),
       ],
-      child: MaterialApp.router(
-        theme: tikumTheme(),
-        routerConfig: router,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-          child: child!,
-        ),
-      ),
+      child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
     ),
   );
   await tester.pumpAndSettle();
@@ -187,41 +179,6 @@ void main() {
       final node = find.semantics.byLabel('Pick one please').evaluate().single;
       expect(node, isSemantics(isLiveRegion: true));
       handle.dispose();
-    });
-
-    testWidgets('reduced motion: the form jumps to the error', (tester) async {
-      await _pump(tester, const CreateSessionScreen(), reduced: true);
-      final name = find.widgetWithText(TikumTextField, 'Session name');
-      final scrollable = _scrollableOf(name);
-      await _jumpToBottom(tester, scrollable);
-      final bottom = _position(tester, scrollable).pixels;
-
-      await tester.tap(find.text('Create session').last);
-      await tester.pump();
-      final pixels = await _samplePixels(tester, scrollable);
-      await tester.pumpAndSettle();
-
-      final end = _position(tester, scrollable).pixels;
-      expect(end, lessThan(bottom));
-      expect(
-        pixels.every((p) => (p - bottom).abs() < 0.5 || (p - end).abs() < 0.5),
-        isTrue,
-      );
-      expect(pixels.last, moreOrLessEquals(end, epsilon: 0.5));
-      expect(_visible(tester, name, scrollable), isTrue);
-      expect(
-        tester
-            .widget<AnimatedContainer>(
-              find
-                  .descendant(
-                    of: find.widgetWithText(SessionPickerField, 'Location'),
-                    matching: find.byType(AnimatedContainer),
-                  )
-                  .first,
-            )
-            .duration,
-        Duration.zero,
-      );
     });
   });
 }

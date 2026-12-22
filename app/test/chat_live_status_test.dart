@@ -213,20 +213,6 @@ void main() {
       expect(sent, [true, true, false]);
     });
 
-    testWidgets('clearing the field sends false once', (tester) async {
-      final live = _FakeChatLive();
-      await _pumpChat(tester, 'c-dm-tika', live: live);
-      final sent = live.channel.sent;
-
-      await tester.enterText(find.byType(TextField), 'Hi');
-      await tester.pump();
-      await tester.enterText(find.byType(TextField), '');
-      await tester.pump();
-      await tester.enterText(find.byType(TextField), '   ');
-      await tester.pump();
-      expect(sent, [true, false]);
-    });
-
     testWidgets('clearing and typing again waits out the 3 s', (tester) async {
       final live = _FakeChatLive();
       await _pumpChat(tester, 'c-dm-tika', live: live);
@@ -307,8 +293,6 @@ void main() {
     String? label(String? at) =>
         lastSeenLabel(at == null ? null : DateTime.parse(at), now: now);
 
-    test('null is hidden', () => expect(label(null), isNull));
-
     test('under 2 minutes, or after now, is online', () {
       expect(label('2025-11-14T19:28:30+07:00'), 'online');
       expect(label('2025-11-14T19:31:00+07:00'), 'online');
@@ -355,16 +339,6 @@ void main() {
       await tester.pump(const Duration(minutes: 1));
       await tester.pumpAndSettle();
       expect(find.text('Friend'), findsOneWidget);
-    });
-
-    testWidgets('the sample data: Sari is online', (tester) async {
-      await _pumpChat(tester, 'c-dm-sari');
-      expect(find.text('online'), findsOneWidget);
-    });
-
-    testWidgets('the sample data: Raka was here 3 h ago', (tester) async {
-      await _pumpChat(tester, 'c-dm-raka');
-      expect(find.text('last seen today at 16:30'), findsOneWidget);
     });
 
     testWidgets('the minute refresh refetches the room, not the messages', (

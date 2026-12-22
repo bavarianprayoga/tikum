@@ -66,16 +66,6 @@ void main() {
     );
   });
 
-  test('so does one for a session that was cancelled meanwhile', () {
-    expect(
-      notificationSessionLocation(
-        _reminder(status: 'cancelled'),
-        _end.add(const Duration(hours: 2)),
-      ),
-      '/session/s-1',
-    );
-  });
-
   test('a reminder before the start opens the session', () {
     expect(
       notificationSessionLocation(

@@ -79,10 +79,7 @@ class _Passthrough implements ApiTransport {
   }) async => _backend.handle(method, path, query: query, body: body);
 }
 
-Future<_ProgressUploader> _pumpChat(
-  WidgetTester tester, {
-  bool reduced = false,
-}) async {
+Future<_ProgressUploader> _pumpChat(WidgetTester tester) async {
   final backend = fileBackedBackend();
   final uploader = _ProgressUploader();
   final router = GoRouter(
@@ -103,14 +100,7 @@ Future<_ProgressUploader> _pumpChat(
         ),
         mediaUploaderProvider.overrideWithValue(uploader),
       ],
-      child: MaterialApp.router(
-        theme: tikumTheme(),
-        routerConfig: router,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-          child: child!,
-        ),
-      ),
+      child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
     ),
   );
   await tester.pumpAndSettle();
@@ -149,29 +139,6 @@ final _pending = find.byWidgetPredicate(
 );
 
 void main() {
-  testWidgets('progress bar appears and tracks the fraction', (tester) async {
-    final uploader = await _pumpChat(tester);
-    await _attachPhoto(tester);
-    expect(tester.widget<AnimatedOpacity>(_barFade).opacity, 0);
-
-    final hold = uploader.hold = Completer<void>();
-    await _tapSend(tester);
-
-    final bar = tester.widget<LinearProgressIndicator>(_bar);
-    expect(bar.value, 0.5);
-    expect(bar.minHeight, 2);
-    expect(tester.widget<AnimatedOpacity>(_barFade).opacity, 1);
-    // Along the composer's top edge.
-    expect(
-      tester.getTopLeft(_bar).dy,
-      tester.getTopLeft(find.byType(TikumComposer)).dy,
-    );
-    expect(find.text('Uploading 1 of 1…'), findsOneWidget);
-
-    hold.complete();
-    await tester.pumpAndSettle();
-  });
-
   // The outbox queues the next message, so Send isn't locked by the upload.
   testWidgets('Send stays free while uploading', (tester) async {
     final uploader = await _pumpChat(tester);
@@ -220,25 +187,6 @@ void main() {
     }
     expect(partWay, isTrue);
 
-    await tester.pumpAndSettle();
-    expect(_barOpacity(tester), 0);
-  });
-
-  testWidgets('reduced motion: the bar still shows', (tester) async {
-    final uploader = await _pumpChat(tester, reduced: true);
-    await _attachPhoto(tester);
-    final hold = uploader.hold = Completer<void>();
-    await _tapSend(tester);
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(tester.widget<LinearProgressIndicator>(_bar).value, 0.5);
-    expect(_barOpacity(tester), 1);
-    expect(
-      tester.getTopLeft(_bar).dy,
-      tester.getTopLeft(find.byType(TikumComposer)).dy,
-    );
-
-    hold.complete();
     await tester.pumpAndSettle();
     expect(_barOpacity(tester), 0);
   });

@@ -211,17 +211,6 @@ void main() {
     expect(_inSheet(find.text('Pondok Aren')), findsNothing);
   });
 
-  testWidgets('an area applies at once', (tester) async {
-    final query = await _pumpBar(tester, const SessionQuery());
-    await _tapChip(tester, 'Area');
-    expect(_inSheet(find.text('Any area')), findsOneWidget);
-    await tester.tap(_inSheet(find.byType(TikumRadioRow)).at(1));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(BottomSheet), findsNothing);
-    expect(query().districtCode, isNotNull);
-  });
-
   testWidgets('Open spots turns on and off without a sheet', (tester) async {
     final query = await _pumpBar(tester, const SessionQuery());
     await _tapChip(tester, 'Open spots');

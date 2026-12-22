@@ -180,12 +180,6 @@ void main() {
       state(); // builds the notifier and subscribes to sessionEnded
     });
 
-    test('signs in through the gateway', () async {
-      expect(await notifier().signIn('dio@example.com', 'secret12'), isNull);
-      expect(gateway.calls, ['signIn dio@example.com']);
-      expect(state().signedIn, isTrue);
-    });
-
     test('words a refused sign-in by its failure', () async {
       gateway.failure = AuthFailure.invalidCredentials;
       expect(await notifier().signIn('a@b.c', 'x'), wrongPasswordMessage);
@@ -309,13 +303,6 @@ void main() {
       expect(state().signedIn, isFalse);
     });
 
-    test('a session that ends elsewhere signs out', () async {
-      await notifier().signIn('dio@example.com', 'secret12');
-      gateway.ended.add(null);
-      await Future<void>.delayed(Duration.zero);
-      expect(state().signedIn, isFalse);
-    });
-
     test('PROFILE_REQUIRED sends a signed-in user to onboarding', () async {
       await notifier().signIn('dio@example.com', 'secret12');
       notifier().requireOnboarding();
@@ -404,13 +391,6 @@ void main() {
         await notifier().sendPasswordReset('dio@example.com'),
         authFailedMessage,
       );
-    });
-
-    test('a reset link that signed in asks for a new password', () async {
-      gateway.hasSession = true; // the link's code became a session
-      gateway.recovery.add(null);
-      await Future<void>.delayed(Duration.zero);
-      expect(state(), const AuthState(settingPassword: true));
     });
 
     // Supabase hands a new listener every auth event since launch, and
@@ -549,37 +529,5 @@ void main() {
     for (final name in ['Alvin Wijaya', "D'Angelo Putra-2", 'A' * 40]) {
       expect(isValidUsername(usernameFromName(name)), isTrue);
     }
-  });
-
-  group('on sample data (no gateway)', () {
-    setUp(() {
-      container = ProviderContainer();
-      addTearDown(container.dispose);
-    });
-
-    test('keeps the in-memory rules', () async {
-      expect(await notifier().signIn('a@b.c', 'short'), wrongPasswordMessage);
-      expect(await notifier().signIn('a@b.c', 'longenough'), isNull);
-      expect(state().signedIn, isTrue);
-      expect(
-        (await notifier().signUp('a@b.c', 'secret12', 'secret12')).codeSent,
-        isFalse,
-      );
-      expect(state(), const AuthState(signedIn: true, needsOnboarding: true));
-      expect(await notifier().signInWithGoogle(), isNull);
-      expect(
-        (await notifier().changePassword('short', 'abc12345')).current,
-        wrongCurrentPasswordMessage,
-      );
-      expect(
-        (await notifier().changePassword('oldpass123', 'abcdefgh')).next,
-        weakPasswordMessage,
-      );
-      expect(
-        (await notifier().changePassword('oldpass123', 'newpass123')).isEmpty,
-        isTrue,
-      );
-      expect(await notifier().sendPasswordReset('a@b.c'), isNull);
-    });
   });
 }

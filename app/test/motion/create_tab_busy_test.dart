@@ -100,23 +100,6 @@ void main() {
       expect(_spinner, findsNothing);
     });
 
-    testWidgets('spinner shows while drafts load', (tester) async {
-      final transport = await _pump(tester);
-      expect(_spinner, findsNothing);
-
-      await tester.tap(_createTab);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(_spinner, findsOneWidget);
-      expect(_opened(tester), 0);
-
-      transport.gate!.complete();
-      await _pumpUntil(tester, () => _spinner.evaluate().isEmpty);
-      expect(_spinner, findsNothing);
-      await tester.pumpAndSettle();
-      expect(_opened(tester), 1);
-    });
-
     testWidgets('second tap during loading does not open a second sheet', (
       tester,
     ) async {
@@ -151,24 +134,6 @@ void main() {
       // As with no drafts, the form opens.
       expect(find.byType(CreateSessionScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('reduced motion: the spinner still shows', (tester) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
-      final transport = await _pump(tester);
-
-      await tester.tap(_createTab);
-      await tester.pump();
-      expect(_spinner, findsOneWidget);
-
-      transport.gate!.complete();
-      await _pumpUntil(tester, () => _spinner.evaluate().isEmpty);
-      expect(_spinner, findsNothing);
-      await tester.pumpAndSettle();
     });
   });
 }

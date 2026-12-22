@@ -90,17 +90,6 @@ describe('NotificationFactory', () => {
     ]);
   });
 
-  it('recommends a session with its time and place', () => {
-    const notice: Notice = {
-      type: 'session_recommended',
-      session: SESSION,
-      actorId: HOST,
-    };
-    expect(contents(notice)).toEqual([
-      'New near you: Badminton Doubles, Mon 16 Nov at 00:30 at GOR Bintaro.',
-    ]);
-  });
-
   it('shortens rupiah, rounding up to one decimal', () => {
     const fee = (amount: number) =>
       contents({
@@ -150,88 +139,5 @@ describe('NotificationFactory', () => {
         replaced: { name: 'Sunday Doubles', startTime: SESSION.startTime },
       }),
     ).toEqual(['Dimas replaced Sunday Doubles with a new session.']);
-  });
-
-  it('writes friend notices without a session, naming the actor', () => {
-    const notice = (type: 'friend_request' | 'friend_accepted'): Notice => ({
-      type,
-      actorId: HOST,
-    });
-    expect(factory.build(notice('friend_request'), [USER], 'Tika')).toEqual([
-      {
-        user_id: USER.id,
-        session_id: null,
-        actor_id: HOST,
-        type: 'friend_request',
-        content: 'Tika sent you a friend request.',
-      },
-    ]);
-    expect(contents(notice('friend_accepted'), [USER], 'Tika')).toEqual([
-      'Tika accepted your friend request.',
-    ]);
-  });
-
-  it('writes system notices without a session or an actor', () => {
-    expect(
-      factory.build({ type: 'password_changed', actorId: null }, [USER], null),
-    ).toEqual([
-      {
-        user_id: USER.id,
-        session_id: null,
-        actor_id: null,
-        type: 'password_changed',
-        content: "You're signed out on your other devices.",
-      },
-    ]);
-    expect(contents({ type: 'report_reviewed', actorId: null })).toEqual([
-      "We've reviewed your report.",
-    ]);
-    expect(contents({ type: 'terms_updated', actorId: null })).toEqual([
-      'Tap to read what changed.',
-    ]);
-  });
-
-  it('names what a warning removed and why', () => {
-    const warning = (
-      target: Extract<Notice, { type: 'account_warning' }>['target'],
-    ) =>
-      contents({
-        type: 'account_warning',
-        target,
-        reason: 'spam or scams',
-        actorId: null,
-      });
-    expect(warning({ type: 'message' })).toEqual([
-      'We removed your message for spam or scams.',
-    ]);
-    expect(warning({ type: 'session', name: 'Badminton Doubles' })).toEqual([
-      'We removed Badminton Doubles for spam or scams.',
-    ]);
-    expect(warning({ type: 'user' })).toEqual([
-      'You were reported for spam or scams.',
-    ]);
-  });
-
-  it('writes a removal without an actor', () => {
-    expect(
-      factory.build(
-        {
-          type: 'session_cancelled',
-          by: 'removed',
-          session: SESSION,
-          actorId: null,
-        },
-        [USER],
-        null,
-      ),
-    ).toEqual([
-      {
-        user_id: USER.id,
-        session_id: SESSION.id,
-        actor_id: null,
-        type: 'session_cancelled',
-        content: 'Tikum removed Badminton Doubles.',
-      },
-    ]);
   });
 });

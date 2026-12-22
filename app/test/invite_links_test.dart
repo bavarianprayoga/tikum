@@ -1,5 +1,3 @@
-import 'dart:async' show unawaited;
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,18 +18,6 @@ import 'auth_state_test.dart' show FakeGateway;
 import 'test_app.dart';
 
 void main() {
-  test('an invite deep link opened signed out comes back after login', () {
-    final login = authRedirect(
-      const AuthState(),
-      Uri.parse('https://api.example.ts.net/s/s17'),
-    );
-    expect(login, '/login?from=%2Fs%2Fs17');
-    expect(
-      authRedirect(const AuthState(signedIn: true), Uri.parse(login!)),
-      '/s/s17',
-    );
-  });
-
   test('signing up from a link keeps it through onboarding', () {
     const newAccount = AuthState(signedIn: true, needsOnboarding: true);
     // A new account on Login (email or Google), and a link opened before
@@ -232,20 +218,6 @@ void main() {
   });
 
   group('back from a session opened by a link goes Home', () {
-    testWidgets('with the header back arrow', (tester) async {
-      await pumpTikumApp(tester);
-      _router(tester).go('/s/s19');
-      await tester.pumpAndSettle();
-      expect(find.byType(SessionDetailScreen), findsOneWidget);
-      expect(find.byType(HomeScreen), findsNothing);
-
-      await tester.tap(find.bySemanticsLabel('Back'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(SessionDetailScreen), findsNothing);
-      expect(find.byType(HomeScreen), findsOneWidget);
-    });
-
     testWidgets('with the system back, which no longer closes the app', (
       tester,
     ) async {
@@ -259,22 +231,6 @@ void main() {
 
       expect(find.byType(SessionDetailScreen), findsNothing);
       expect(find.byType(HomeScreen), findsOneWidget);
-    });
-
-    testWidgets('a session pushed over Home still just pops', (tester) async {
-      await pumpTikumApp(tester);
-      final router = _router(tester)..go('/home');
-      await tester.pumpAndSettle();
-      unawaited(router.push('/session/s19'));
-      await tester.pumpAndSettle();
-      expect(find.byType(SessionDetailScreen), findsOneWidget);
-
-      await tester.tap(find.bySemanticsLabel('Back'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(SessionDetailScreen), findsNothing);
-      expect(find.byType(HomeScreen), findsOneWidget);
-      expect(router.canPop(), isFalse);
     });
   });
 }

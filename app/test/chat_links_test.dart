@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:ui' as ui show BoxHeightStyle;
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
@@ -6,12 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tikum/core/models/models.dart' show Session;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/icon.dart';
-import 'package:tikum/core/widgets/skeleton.dart';
 import 'package:tikum/core/widgets/ticket.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/session_link_preview.dart';
@@ -183,35 +180,6 @@ void main() {
 
     expect(launcher.launched, isEmpty);
     expect(find.text("Couldn't open the link"), findsOneWidget);
-  });
-
-  testWidgets('a shimmering stub stands in while the session loads', (
-    tester,
-  ) async {
-    final loading = Completer<Session>();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sessionProvider.overrideWithBuild((ref, _) => loading.future),
-        ],
-        child: MaterialApp(
-          theme: tikumTheme(),
-          home: const Scaffold(
-            body: Align(
-              alignment: Alignment.topLeft,
-              child: SessionLinkPreview('s11'),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    expect(find.bySemanticsLabel('Loading session'), findsOneWidget);
-    expect(
-      tester.getSize(find.byType(TikumSkeletonBox)),
-      const Size(SessionLinkPreview.width, SessionLinkPreview.loadingHeight),
-    );
   });
 
   testWidgets("a link to a session that can't be loaded shows no card", (

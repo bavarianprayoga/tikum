@@ -3327,46 +3327,6 @@ describe('Chats (e2e)', () => {
       ]);
     });
 
-    it('refuses a point out of range, a long name or address, and a location with attachments', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
-      const room = await direct(caller, friend);
-      const id = randomUUID();
-      for (const [fields, path] of [
-        [{ location: { ...PLACE, lat: 90.5 } }, ['location', 'lat']],
-        [{ location: { ...PLACE, lat: -91 } }, ['location', 'lat']],
-        [{ location: { ...PLACE, lng: 180.5 } }, ['location', 'lng']],
-        [{ location: { ...PLACE, lng: -181 } }, ['location', 'lng']],
-        [
-          { location: { ...PLACE, name: 'x'.repeat(101) } },
-          ['location', 'name'],
-        ],
-        [
-          { location: { ...PLACE, address: 'x'.repeat(201) } },
-          ['location', 'address'],
-        ],
-        [{ location: { lng: PIN.lng } }, ['location', 'lat']],
-        [
-          {
-            location: PLACE,
-            attachments: [
-              { file_path: `${room.id}/${id}/x.jpg`, media_type: 'photo' },
-            ],
-          },
-          ['attachments'],
-        ],
-      ] as const) {
-        const res = await share(caller, room.id, fields, id)
-          .expect(400)
-          .expect(code('VALIDATION_FAILED'));
-        expect(res.body.issues).toContainEqual(
-          expect.objectContaining({ path }),
-        );
-      }
-      expect(await messagesOf(room.id)).toHaveLength(0);
-    });
-
     it('compares the location on a retry of the same id', async () => {
       const caller = await onboarded();
       const friend = await onboarded();

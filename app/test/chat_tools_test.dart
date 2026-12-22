@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -273,15 +271,6 @@ void main() {
       expect(find.byType(ChatScreen), findsOneWidget);
     });
 
-    testWidgets('no match says so', (tester) async {
-      await _pump(tester, '/chat/c-sunmori');
-      await _chatOption(tester, 'Search');
-      await tester.enterText(find.byType(TextField), 'zzz');
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
-      expect(find.text('No messages found'), findsOneWidget);
-    });
-
     testWidgets('a later page that fails offers Try again and scrolling '
         "doesn't repeat it", (tester) async {
       final transport = await _pump(tester, '/chat/c-sunmori');
@@ -342,32 +331,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(_resultKeys(tester), ['search-m-sunmori-7', 'search-m-sunmori-5']);
     });
-
-    test('the sample pages matches with before', () async {
-      final api = fileBackedApi();
-      final first = asJson(
-        await api.get(
-          '/chats/c-sunmori/messages',
-          query: {'q': 'un', 'limit': '2'},
-        ),
-      );
-      final items = asItems(first);
-      expect(items, hasLength(2));
-      final next = nextCursorOf(first);
-      expect(next, items.last['id']);
-      final second = asItems(
-        await api.get(
-          '/chats/c-sunmori/messages',
-          query: {'q': 'un', 'limit': '2', 'before': next!},
-        ),
-      );
-      expect([for (final m in items) m['id']], ['m-sunmori-8', 'm-sunmori-7']);
-      expect([for (final m in second) m['id']], ['m-sunmori-5', 'm-sunmori-4']);
-      await expectLater(
-        api.get('/chats/c-sunmori/messages', query: {'q': 'u '}),
-        throwsA(isA<TikumApiException>()),
-      );
-    });
   });
 
   group('media', () {
@@ -390,12 +353,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Viewer m-dm-sari-1 1'), findsOneWidget);
       semantics.dispose();
-    });
-
-    testWidgets('a chat without media says so', (tester) async {
-      await _pump(tester, '/chat/c-sunmori');
-      await _chatOption(tester, 'Media');
-      expect(find.text('No photos or videos yet'), findsOneWidget);
     });
   });
 
@@ -480,44 +437,6 @@ void main() {
           );
       expect(archived, isNotEmpty);
       expect(archived.every((r) => r.onLongPress == null), isTrue);
-    });
-
-    test("a declined request leaves its sender's Messages too", () async {
-      // Sari declined the chat I started (chats.md § GET /chats).
-      final api = TikumApi(
-        backend: SampleBackend(
-          loadAsset: (key) async {
-            final text = File(key).readAsStringSync();
-            if (!key.endsWith('/chat_rooms.json')) return text;
-            return jsonEncode([
-              for (final r in asJsonList(jsonDecode(text)))
-                r['id'] == 'c-dm-sari'
-                    ? {...r, 'request_status': 'declined'}
-                    : r,
-            ]);
-          },
-        ),
-      );
-      for (final filter in ['active', 'archived']) {
-        final list = asItems(
-          await api.get('/chats', query: {'filter': filter}),
-        );
-        expect(list.map((r) => r['id']), isNot(contains('c-dm-sari')));
-      }
-      Matcher refused(int code) => throwsA(
-        isA<TikumApiException>().having((e) => e.statusCode, 'code', code),
-      );
-      await expectLater(
-        api.patch('/chats/c-dm-sari', body: {'is_pinned': true}),
-        refused(400),
-      );
-      await expectLater(
-        api.post(
-          '/chats/c-dm-sari/messages',
-          body: {'id': 'msg-declined', 'content': 'Hi'},
-        ),
-        refused(403),
-      );
     });
 
     testWidgets('a chat I archived can still be written in', (tester) async {

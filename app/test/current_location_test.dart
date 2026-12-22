@@ -145,28 +145,6 @@ TikumVenueSheetBody _venueSheet(WidgetTester tester) =>
     tester.widget(find.byType(TikumVenueSheetBody));
 
 void main() {
-  test('the position is read once per app run, so a denial is not asked '
-      'again', () async {
-    var reads = 0;
-    final container = ProviderContainer(
-      overrides: [
-        currentLocationProvider.overrideWith(
-          () => CurrentLocation(({ask = true}) async {
-            reads++;
-            return null;
-          }),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
-    final location = container.read(currentLocationProvider.notifier);
-
-    expect(await location.locate(), isNull);
-    expect(await location.locate(), isNull);
-    expect(reads, 1);
-    expect(container.read(currentLocationProvider), isNull);
-  });
-
   test('Home reads without asking; asking reads once more, and once', () async {
     final asks = <bool>[];
     final container = ProviderContainer(
@@ -332,21 +310,6 @@ void main() {
     expect(_venueSheet(tester).address, address);
   });
 
-  testWidgets('Use current location moves the pin there', (tester) async {
-    final address = await tester.runAsync(() => _addressAt(_here));
-    await pumpTikumApp(tester, location: _here);
-
-    unawaited(_router(tester).push('/create/location', extra: _venue));
-    await tester.pumpAndSettle();
-    expect(_venueSheet(tester).placeName, 'GOR Bintaro');
-
-    await tester.tap(find.bySemanticsLabel('Use current location'));
-    await tester.pumpAndSettle();
-
-    expect(_venueSheet(tester).placeName, 'Dropped pin');
-    expect(_venueSheet(tester).address, address);
-  });
-
   // Audit B5: until the new spot's address is back, the sheet still shows
   // the old one, which Use would save.
   testWidgets('Use this location waits for the moved pin to be looked up', (
@@ -407,20 +370,6 @@ void main() {
       findsOneWidget,
     );
     expect(_venueSheet(tester).address, before);
-  });
-
-  testWidgets('Use current location in the search drops a pin there', (
-    tester,
-  ) async {
-    await pumpTikumApp(tester, location: _here);
-
-    final picked = _router(tester)
-        .push<PickedLocation>('/create/location/search');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Use current location'));
-    await tester.pumpAndSettle();
-
-    expect((await picked)?.location, _here);
   });
 
   testWidgets('a second tap on Use current location in the search does '

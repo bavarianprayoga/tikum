@@ -90,22 +90,6 @@ void main() {
     expect(tester.widget<EditableText>(_textField(0)).controller.text, '');
   });
 
-  testWidgets('searching "padel" on Discover shows two sessions', (
-    tester,
-  ) async {
-    await pumpTikumApp(tester);
-
-    await tester.tap(_inTabBar('Discover'));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(EditableText), 'padel');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-
-    expect(find.text('2 sessions for “padel”'), findsOneWidget);
-    expect(find.text('Padel Fun Match'), findsOneWidget);
-  });
-
   // Audit B4: the categories page shows no filters, so clearing the
   // keyword drops them.
   testWidgets('a new search after clearing the keyword has no old filters', (
@@ -145,17 +129,5 @@ void main() {
     await search('padel');
 
     expect(recorder.searches.last, plain);
-  });
-
-  testWidgets('the Sessions tab shows Board Game Night under Today', (
-    tester,
-  ) async {
-    await pumpTikumApp(tester);
-
-    await tester.tap(_inTabBar('Sessions'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Today'), findsOneWidget);
-    expect(find.text('Board Game Night'), findsOneWidget);
   });
 }

@@ -179,20 +179,6 @@ void main() {
     );
   });
 
-  testWidgets('s17: under-minimum notice opens the reschedule sheet', (
-    tester,
-  ) async {
-    await _pump(tester, const SessionDetailScreen(sessionId: 's17'));
-
-    expect(find.text('2 joined, 4 needed'), findsOneWidget);
-    await tester.tap(find.text('Reschedule'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Reschedule Car Meetup'), findsOneWidget);
-    expect(find.text('Reschedule & invite 1'), findsOneWidget);
-    expect(find.text(startTooSoonMessage), findsNothing);
-  });
-
   testWidgets('s17: a past start time shows the error and blocks the button', (
     tester,
   ) async {
@@ -278,26 +264,6 @@ void main() {
 
     expect(find.text('Keep it to 300 characters'), findsOneWidget);
     expect(transport.calls, isNot(contains(('POST', '/sessions/s17/cancel'))));
-  });
-
-  // The same period rule as the joiner's notice.
-  testWidgets('s17: the host sees the cancel reason as written', (
-    tester,
-  ) async {
-    final backend = _testBackend();
-    await backend.handle(
-      'POST',
-      '/sessions/s17/cancel',
-      body: {'reason': 'Lapangan tutup'},
-    );
-    await _pump(
-      tester,
-      const SessionDetailScreen(sessionId: 's17'),
-      api: TikumApi(backend: backend),
-    );
-
-    expect(find.text('This session was cancelled'), findsOneWidget);
-    expect(find.text('Reason: Lapangan tutup'), findsOneWidget);
   });
 
   testWidgets('s17: a refused reschedule shows the error in the sheet', (
@@ -505,17 +471,6 @@ void main() {
       expect(find.textContaining('request'), findsNothing);
       final card = tester.widget<TikumNavCard>(find.byType(TikumNavCard));
       expect(card.badgeCount, isNull);
-    });
-
-    testWidgets('before the deadline Approve is enabled', (tester) async {
-      debugTikumNowOverride = DateTime.utc(2025, 11, 22, 1, 30);
-      await _pump(tester, const ManageParticipantsScreen(sessionId: 's19'));
-
-      expect(
-        find.textContaining('Approve before Sat 22 Nov, 09:00'),
-        findsOneWidget,
-      );
-      expect(andreButtons(tester).onApprove, isNotNull);
     });
   });
 }

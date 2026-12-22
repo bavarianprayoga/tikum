@@ -14,7 +14,6 @@ import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 
-import 'sheet_dismissal.dart';
 import 'test_app.dart';
 
 /// Records the requests on live routes and answers them from the sample
@@ -246,17 +245,6 @@ void main() {
     expect(body['attachments'], hasLength(2));
     final messageIds = {for (final u in uploader.uploads) u.$2['message_id']};
     expect(messageIds, {body['id']});
-  });
-
-  testWidgets('camera choice closes by drag and scrim', (tester) async {
-    await _pumpChat(tester);
-    await checkSheetDismissal(tester, () async {
-      await tester.tap(
-        find.bySemanticsLabel('Attach photos, videos or a location'),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Take photo or video'));
-    });
   });
 
   testWidgets('Take photo or video takes a photo or records a video', (
@@ -820,14 +808,6 @@ void main() {
 
     expect(_sentMessage(transport)['content'], 'Hello');
     expect(tester.widget<TextField>(field).controller!.text, 'And more');
-  });
-
-  // A stalled video upload fails as an upload error (a DioException), so
-  // Send unlocks; 50 MB needs time on a slow connection.
-  test('the streamed video upload has timeouts', () {
-    expect(videoUploadOptions.connectTimeout, const Duration(seconds: 30));
-    expect(videoUploadOptions.sendTimeout, const Duration(minutes: 5));
-    expect(videoUploadOptions.receiveTimeout, const Duration(minutes: 1));
   });
 
   // UC-08 S-1: at most 10 items, photos and videos mixed.

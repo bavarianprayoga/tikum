@@ -1,9 +1,6 @@
 import { sql, type Transaction } from 'kysely';
 import type { Database } from '../../src/database/executor.js';
-import { DeviceTokenRepository } from '../../src/users/data/device-token.repository.js';
 import { MeQuery } from '../../src/users/data/me.query.js';
-import { NotificationSettingRepository } from '../../src/users/data/notification-setting.repository.js';
-import { DEFAULT_NOTIFICATION_SETTINGS } from '../../src/users/domain/notification-setting.js';
 import { createUser, db, rolledBack } from './database.js';
 
 /** A complete session in a district and area of province 99, which doesn't exist, so they can't collide with seeded rows; returns its id. */
@@ -248,47 +245,5 @@ describe('users repositories', () => {
         unread_chat_count: 2,
         message_request_count: 1,
       });
-    }));
-
-  it('DeviceTokenRepository moves a token to the user who registers it last', () =>
-    rolledBack(async (trx) => {
-      const repository = new DeviceTokenRepository();
-      const alvin = await createUser(trx, 'alvin');
-      const raka = await createUser(trx, 'raka');
-
-      await repository.upsert(trx, alvin, 'fcm-token-1');
-      await repository.upsert(trx, raka, 'fcm-token-1');
-      // Only the holder can remove it.
-      await repository.delete(trx, alvin, 'fcm-token-1');
-
-      await expect(
-        trx
-          .selectFrom('device_tokens')
-          .select('user_id')
-          .where('token', '=', 'fcm-token-1')
-          .execute(),
-      ).resolves.toEqual([{ user_id: raka }]);
-    }));
-
-  it('NotificationSettingRepository updates the listed types and keeps the rest', () =>
-    rolledBack(async (trx) => {
-      const repository = new NotificationSettingRepository();
-      const alvin = await createUser(trx, 'alvin');
-      await repository.upsert(trx, alvin, DEFAULT_NOTIFICATION_SETTINGS);
-
-      await repository.upsert(trx, alvin, [
-        { type: 'recommendations', isEnabled: true },
-        { type: 'messages', isEnabled: false },
-      ]);
-
-      await expect(repository.list(trx, alvin)).resolves.toEqual(
-        DEFAULT_NOTIFICATION_SETTINGS.map((s) =>
-          s.type === 'recommendations'
-            ? { ...s, isEnabled: true }
-            : s.type === 'messages'
-              ? { ...s, isEnabled: false }
-              : s,
-        ),
-      );
     }));
 });

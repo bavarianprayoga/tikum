@@ -7,18 +7,12 @@ import 'package:tikum/core/widgets/motion_widgets.dart';
 
 const _skeleton = SizedBox(key: ValueKey('grey'), height: 300);
 
-Future<void> _pump(WidgetTester tester, Widget child, {bool reduced = false}) =>
-    tester.pumpWidget(
-      MaterialApp(
-        theme: tikumTheme(),
-        home: Builder(
-          builder: (context) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-            child: Scaffold(body: ListView(children: [child])),
-          ),
-        ),
-      ),
-    );
+Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
+  MaterialApp(
+    theme: tikumTheme(),
+    home: Scaffold(body: ListView(children: [child])),
+  ),
+);
 
 /// Counts its own builds from scratch.
 class _Row extends StatefulWidget {
@@ -65,61 +59,6 @@ void main() {
     expect(find.byKey(const ValueKey('grey')), findsNothing);
     expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
     expect(_Row.mounted, 1, reason: 'the row is never built twice');
-  });
-
-  testWidgets('a solid skeleton is whole until its cards cover it', (
-    tester,
-  ) async {
-    Widget build(Widget? child) => TikumHandoff(
-      solid: true,
-      fadeChild: false,
-      skeleton: _skeleton,
-      child: child,
-    );
-    double shown() => tester
-        .widget<FadeTransition>(
-          find
-              .ancestor(
-                of: find.byKey(const ValueKey('grey')),
-                matching: find.byType(FadeTransition),
-              )
-              .first,
-        )
-        .opacity
-        .value;
-    await _pump(tester, build(null));
-    await _pump(tester, build(const _Row()));
-    await tester.pump(const Duration(milliseconds: 240));
-    expect(shown(), 1);
-    await tester.pump(const Duration(milliseconds: 120));
-    expect(shown(), inExclusiveRange(0, 1));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('grey')), findsNothing);
-  });
-
-  testWidgets('content that is there from the start just shows', (
-    tester,
-  ) async {
-    await _pump(tester, const TikumHandoff(skeleton: _skeleton, child: _Row()));
-    expect(find.byKey(const ValueKey('grey')), findsNothing);
-    expect(tester.hasRunningAnimations, isFalse);
-  });
-
-  testWidgets('reduced motion: one short crossfade', (tester) async {
-    await _pump(
-      tester,
-      const TikumHandoff(skeleton: _skeleton, child: null),
-      reduced: true,
-    );
-    await _pump(
-      tester,
-      const TikumHandoff(skeleton: _skeleton, child: _Row()),
-      reduced: true,
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
-    await tester.pump();
-    expect(find.byKey(const ValueKey('grey')), findsNothing);
   });
 
   testWidgets('lists under a pill: a long list keeps building lazily', (

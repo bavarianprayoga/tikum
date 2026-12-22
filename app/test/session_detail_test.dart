@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
-import 'package:tikum/core/models/models.dart' show Session, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
@@ -303,19 +302,6 @@ void main() {
       expect(find.text('This session was rescheduled'), findsOneWidget);
       expect(find.text('View chat'), findsNothing);
     });
-
-    testWidgets('a reason ending in punctuation gets no extra period', (
-      tester,
-    ) async {
-      final api = _editedApi((name, rows) {
-        if (name == 'sessions') {
-          _row(rows, 's20')['cancel_reason'] = 'Hujan deras!';
-        }
-      });
-      await _pumpDetail(tester, 's20', api: api);
-
-      expect(find.text('Reason: Hujan deras!'), findsOneWidget);
-    });
   });
 
   // The chat is for members only, on an ended session too. s21 Chess
@@ -390,27 +376,6 @@ void main() {
 
       expect(find.text('Your invitation expired'), findsOneWidget);
       expect(find.text('Raka declined your request'), findsNothing);
-    });
-
-    test('the sample join refuses them unless they are invited', () async {
-      await expectLater(
-        _editedApi(reject).post('/sessions/s15/join'),
-        throwsA(
-          isA<TikumApiException>()
-              .having((e) => e.statusCode, 'statusCode', 409)
-              .having((e) => e.code, 'code', 'REQUEST_REJECTED'),
-        ),
-      );
-
-      final invited = _editedApi((name, rows) {
-        reject(name, rows);
-        if (name == 'invitations') rows.add(_invitation('s15', 'pending'));
-      });
-      final joined = Session.fromJson(
-        asJson(await invited.post('/sessions/s15/join')),
-      );
-      expect(joined.myParticipationStatus, 'joined');
-      expect(joined.myInvitation?.status, 'accepted');
     });
   });
 

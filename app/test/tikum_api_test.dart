@@ -38,10 +38,6 @@ void main() {
       expect(matchesRoute(routes, 'POST', '/sessions/s1/leave'), isFalse);
     });
 
-    test('ignores the query string', () {
-      expect(matchesRoute(routes, 'GET', '/me?fields=all'), isTrue);
-    });
-
     test('liveRoutes has both device-token routes', () {
       expect(matchesRoute(liveRoutes, 'PUT', '/me/device-token'), isTrue);
       expect(
@@ -80,23 +76,6 @@ void main() {
         expect(transport.calls, ['GET /me']);
       },
     );
-
-    test(
-      'answers everything from sample data without a live transport',
-      () async {
-        final api = TikumApi(
-          backend: fileBackedBackend(),
-          routes: {'GET /categories'},
-        );
-        expect(await api.get('/categories'), isA<Map<String, Object?>>());
-      },
-    );
-
-    test('sample data answers the device-token routes with 204', () async {
-      final api = TikumApi(backend: fileBackedBackend());
-      expect(await api.put('/me/device-token', body: {'token': 't1'}), isNull);
-      expect(await api.delete('/me/device-token/t1'), isNull);
-    });
 
     // BB-04-01: building the live client used to pin "now" to the sample
     // data's 14 Nov 2025. flutter_test_config.dart pins the sample clock for

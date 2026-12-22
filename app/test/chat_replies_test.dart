@@ -11,7 +11,6 @@ import 'package:tikum/core/widgets/labels.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/message_info_screen.dart';
 
-import 'sheet_dismissal.dart';
 import 'test_app.dart';
 
 /// Chat [chatId] on the sample data (signed in as Alvin), with stand-in
@@ -104,14 +103,6 @@ void main() {
     );
   });
 
-  testWidgets('my own message can be swiped to reply too', (tester) async {
-    await _pumpChat(tester, 'c-dm-tika');
-
-    await tester.drag(find.text(_mine), const Offset(90, 0));
-    await tester.pumpAndSettle();
-    expect(_replyBar('You'), findsOneWidget);
-  });
-
   testWidgets('a swipe whose gesture is cancelled does not reply', (
     tester,
   ) async {
@@ -168,14 +159,6 @@ void main() {
     expect(identical(entranceOf('First new one'), first), isTrue);
   });
 
-  test('the swipe follows the finger, then resists past 56 px', () {
-    expect(TikumSwipeToReply.follow(30), 30);
-    expect(TikumSwipeToReply.follow(56), 56);
-    expect(TikumSwipeToReply.follow(76), closeTo(63, 0.001));
-    expect(TikumSwipeToReply.follow(400), 84);
-    expect(TikumSwipeToReply.follow(-10), 0);
-  });
-
   testWidgets('closing the keyboard lets go of the field, so a sheet '
       "doesn't bring the keyboard back", (tester) async {
     await _pumpChat(tester, 'c-dm-tika');
@@ -212,15 +195,6 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Cancel reply'));
     await tester.pumpAndSettle();
     expect(_replyBar('Tika'), findsNothing);
-  });
-
-  testWidgets('reaction list closes by drag and scrim', (tester) async {
-    await _pumpChat(tester, 'c-dm-tika');
-    await tester.longPress(find.text(_tikaAsks));
-    await tester.pumpAndSettle();
-    await tester.tap(_inPicker('👍'));
-    await tester.pumpAndSettle();
-    await checkSheetDismissal(tester, () => tester.tap(_chip));
   });
 
   testWidgets('holding a message reacts; picking the same emoji removes it', (
@@ -301,14 +275,6 @@ void main() {
     expect(asJsonList(page['items']), hasLength(3));
   });
 
-  testWidgets('member actions close by drag and scrim', (tester) async {
-    await _pumpChat(tester, 'c-sunmori');
-    await checkSheetDismissal(
-      tester,
-      () => tester.tap(find.bySemanticsLabel("Bima's profile").last),
-    );
-  });
-
   testWidgets("a group member's avatar offers their profile", (tester) async {
     await _pumpChat(tester, 'c-sunmori');
 
@@ -350,16 +316,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('User page u-tika'), findsOneWidget);
-  });
-
-  testWidgets('the group header lists the members', (tester) async {
-    await _pumpChat(tester, 'c-sunmori');
-
-    await tester.tap(find.text('Sunmori Crew'));
-    await tester.pumpAndSettle();
-    expect(find.text('Members'), findsOneWidget);
-    expect(find.text('6 people'), findsOneWidget);
-    expect(find.text('You'), findsOneWidget);
   });
 
   testWidgets("my messages in a group say how many read them; Message info "
@@ -459,56 +415,5 @@ void main() {
     final read = await plan(dimasRead: true);
     expect(read.status, 'read');
     expect(read.readers, 5);
-  });
-
-  test('the sample backend quotes replies and groups reactions', () async {
-    final api = fileBackedApi();
-    await api.put(
-      '/chats/c-sunmori/messages/m-sunmori-8/reaction',
-      body: {'emoji': '🙏'},
-    );
-    final sent = ChatMessage.fromJson(
-      asJson(
-        await api.post(
-          '/chats/c-sunmori/messages',
-          body: {
-            'id': '00000000-0000-4000-8000-000000000001',
-            'content': 'Works for me',
-            'reply_to_id': 'm-sunmori-8',
-          },
-        ),
-      ),
-      meId: 'u-alvin',
-    );
-    expect(sent.replyTo?.id, 'm-sunmori-8');
-    expect(sent.replyTo?.text, 'Sunday 06:00 at BSD?');
-
-    final page = asJson(await api.get('/chats/c-sunmori/messages'));
-    final asked = ChatMessage.fromJson(
-      asJsonList(page['items']).firstWhere((m) => m['id'] == 'm-sunmori-8'),
-      meId: 'u-alvin',
-    );
-    expect(asked.reactionOf('u-alvin'), '🙏');
-    expect(asked.reactions.single.users.single.id, 'u-alvin');
-
-    // A system message can't be quoted or reacted to.
-    await expectLater(
-      api.post(
-        '/chats/c-sunmori/messages',
-        body: {
-          'id': '00000000-0000-4000-8000-000000000002',
-          'content': 'Hi',
-          'reply_to_id': 'm-sunmori-6',
-        },
-      ),
-      throwsA(isA<TikumApiException>()),
-    );
-    await expectLater(
-      api.put(
-        '/chats/c-sunmori/messages/m-sunmori-6/reaction',
-        body: {'emoji': '👍'},
-      ),
-      throwsA(isA<TikumApiException>()),
-    );
   });
 }

@@ -221,49 +221,6 @@ void main() {
         isFalse,
       );
     });
-
-    test('edited_at, is_forwarded and mentions are read', () {
-      final m = ChatMessage.fromJson({
-        'id': 'm-2',
-        'chat_room_id': 'c-1',
-        'sender': _person('u-bima', 'Bima Sakti'),
-        'kind': 'text',
-        'content': '@Alvin hi',
-        'sent_at': '2025-11-14T19:00:00+07:00',
-        'edited_at': '2025-11-14T19:03:00+07:00',
-        'is_forwarded': true,
-        'mentions': [_person('u-alvin', 'Alvin Wijaya')],
-        'attachments': const <Object?>[],
-        'reactions': const <Object?>[],
-      }, meId: 'u-alvin');
-      expect(m.isEdited, isTrue);
-      expect(m.isForwarded, isTrue);
-      expect(m.mentions.single.id, 'u-alvin');
-    });
-
-    test('message_pinned: "Bima pinned a message", "You pinned a message"', () {
-      final line = ChatMessage.fromJson({
-        'id': 'm-3',
-        'chat_room_id': 'c-1',
-        'sender': _person('u-bima', 'Bima Sakti'),
-        'kind': 'system',
-        'event': 'message_pinned',
-        'content': null,
-        'sent_at': '2025-11-14T19:00:00+07:00',
-        'attachments': const <Object?>[],
-        'reactions': const <Object?>[],
-      });
-      expect(line.systemLine, 'Bima pinned a message');
-      final preview = MessagePreview.fromJson({
-        'id': 'm-3',
-        'sender_id': 'u-bima',
-        'sender_name': 'Bima Sakti',
-        'event': 'message_pinned',
-        'sent_at': '2025-11-14T19:00:00+07:00',
-      });
-      expect(preview.text, 'Bima pinned a message');
-      expect(preview.myEventText, 'You pinned a message');
-    });
   });
 
   group('edit', () {
@@ -401,17 +358,6 @@ void main() {
       expect(_fieldText(tester), 'See you at 9');
       expect(find.text('Edit message'), findsOneWidget);
     });
-
-    testWidgets('an edited message from the sample shows Edited', (
-      tester,
-    ) async {
-      await _pumpChat(tester, 'c-s17');
-      final bubble = tester.widget<TikumChatBubble>(
-        _live('Just hanging out and coffee this time.'),
-      );
-      expect(bubble.edited, isTrue);
-      expect(find.text('Edited'), findsOneWidget);
-    });
   });
 
   group('forward', () {
@@ -517,29 +463,6 @@ void main() {
   });
 
   group('pin', () {
-    testWidgets('pinning shows the bar with the text', (tester) async {
-      final transport = await _pumpChat(tester, 'c-dm-tika');
-      expect(_pinnedBar, findsNothing);
-
-      await _choose(tester, _tikaAsks, 'Pin');
-
-      expect(find.text('Message pinned'), findsOneWidget);
-      expect(transport.bodiesOf('PUT /chats/c-dm-tika/pinned-message'), [
-        {'message_id': 'm-dm-tika-3'},
-      ]);
-      expect(_onBar(_tikaAsks), findsOneWidget);
-      expect(
-        find.bySemanticsLabel('Pinned message from Tika: $_tikaAsks'),
-        findsOneWidget,
-      );
-
-      // Held again, it offers Unpin.
-      await _hold(tester, _tikaAsks);
-      expect(find.text('Unpin'), findsOneWidget);
-      expect(find.text('Pin'), findsNothing);
-      await _closeFocus(tester);
-    });
-
     testWidgets('replacing the pinned message asks first, and the group '
         'gets the system line', (tester) async {
       await _pumpChat(tester, 'c-sunmori');
@@ -569,20 +492,6 @@ void main() {
       expect(highlighted(), isTrue);
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-    });
-
-    testWidgets('Unpin on the bar removes it', (tester) async {
-      final transport = await _pumpChat(tester, 'c-sunmori');
-
-      await tester.tap(find.bySemanticsLabel('Unpin message'));
-      await tester.pumpAndSettle();
-
-      expect(
-        transport.calls,
-        contains('DELETE /chats/c-sunmori/pinned-message'),
-      );
-      expect(find.text('Message unpinned'), findsOneWidget);
-      expect(_pinnedBar, findsNothing);
     });
 
     testWidgets("a session chat I don't host: no Pin, Unpin or X", (

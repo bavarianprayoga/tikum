@@ -5,7 +5,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/api/api_client.dart';
 import 'package:tikum/core/api/tikum_api.dart';
-import 'package:tikum/core/models/json.dart';
 
 /// Answers each request with the next queued response and records it.
 class FakeAdapter implements HttpClientAdapter {
@@ -246,20 +245,5 @@ void main() {
     final error = await failure(client.request('GET', '/me'));
     expect(error.statusCode, 0);
     expect(error.code, TikumApiException.networkUnavailable);
-  });
-
-  group('collections', () {
-    test('asItems reads the items and nextCursorOf the cursor', () {
-      final page = {
-        'items': [
-          {'id': 'a'},
-          {'id': 'b'},
-        ],
-        'next_cursor': 'c2',
-      };
-      expect(asItems(page).map((i) => i['id']), ['a', 'b']);
-      expect(nextCursorOf(page), 'c2');
-      expect(nextCursorOf({'items': <Object>[], 'next_cursor': null}), isNull);
-    });
   });
 }

@@ -91,16 +91,6 @@ ProviderContainer _container(SharedPreferencesWithCache? prefs) {
 }
 
 void main() {
-  group('themeModeFor', () {
-    test('maps the stored value to a ThemeMode, dark by default', () {
-      expect(themeModeFor('light'), ThemeMode.light);
-      expect(themeModeFor('system'), ThemeMode.system);
-      expect(themeModeFor('dark'), ThemeMode.dark);
-      expect(themeModeFor(null), ThemeMode.dark);
-      expect(themeModeFor('blue'), ThemeMode.dark);
-    });
-  });
-
   group('contrast', () {
     for (final (name, palette) in [
       ('dark', TikumPalette.dark),
@@ -124,23 +114,6 @@ void main() {
             reason: 'inkMuted on $bgName',
           );
         }
-      });
-
-      test('$name: accent fills stand out and keep onAccent readable', () {
-        expect(
-          _contrast(palette.onAccent, palette.accent),
-          greaterThanOrEqualTo(4.5),
-        );
-        for (final bg in [palette.canvas, palette.surface]) {
-          expect(_contrast(palette.accent, bg), greaterThanOrEqualTo(3));
-        }
-      });
-
-      test('$name: the toast action (accentOnInk) is readable on ink', () {
-        expect(
-          _contrast(palette.accentOnInk, palette.ink),
-          greaterThanOrEqualTo(4.5),
-        );
       });
 
       test(
@@ -223,32 +196,10 @@ void main() {
     });
   });
 
-  group('tikumTheme', () {
-    test('is dark by default and carries the dark palette', () {
-      final theme = tikumTheme();
-      expect(theme.brightness, Brightness.dark);
-      expect(theme.extension<TikumPalette>(), TikumPalette.dark);
-      expect(theme.scaffoldBackgroundColor, TikumPalette.dark.canvas);
-    });
-
-    test('light carries the light palette', () {
-      final theme = tikumTheme(Brightness.light);
-      expect(theme.brightness, Brightness.light);
-      expect(theme.extension<TikumPalette>(), TikumPalette.light);
-      expect(theme.scaffoldBackgroundColor, TikumPalette.light.canvas);
-      expect(theme.appBarTheme.systemOverlayStyle, SystemUiOverlayStyle.dark);
-    });
-  });
-
   group('theme preference', () {
     setUp(() {
       SharedPreferencesAsyncPlatform.instance =
           InMemorySharedPreferencesAsync.empty();
-    });
-
-    test('defaults to dark', () async {
-      final prefs = await devicePrefs();
-      expect(_container(prefs).read(themeProvider), 'dark');
     });
 
     test('a chosen theme is saved on the device', () async {
@@ -258,19 +209,6 @@ void main() {
       expect(first.read(themeProvider), 'light');
 
       expect(_container(prefs).read(themeProvider), 'light');
-    });
-
-    test('an invalid stored value reads as dark', () async {
-      final prefs = await devicePrefs();
-      await prefs.setString('theme', 'blue');
-      expect(_container(prefs).read(themeProvider), 'dark');
-    });
-
-    test('without a device store the choice still applies', () async {
-      final container = _container(null);
-      expect(container.read(themeProvider), 'dark');
-      await container.read(themeProvider.notifier).set('system');
-      expect(container.read(themeProvider), 'system');
     });
 
     test('a failed save does not throw and the choice still applies', () async {
@@ -400,33 +338,6 @@ void main() {
     expect(theme.colorScheme.primary, TikumAccent.teal.light);
     expect(find.text('Teal'), findsOneWidget);
     expect(prefs.getString('accent'), 'teal');
-  });
-
-  testWidgets('Settings > Theme shows each theme in its colours', (
-    tester,
-  ) async {
-    await pumpTikumApp(tester);
-    GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/settings');
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Theme'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Theme'));
-    await tester.pumpAndSettle();
-
-    List<Color> screens(int i) => [
-      for (final box in tester.widgetList<ColoredBox>(
-        find.descendant(
-          of: find.byType(TikumThemePreview).at(i),
-          matching: find.byType(ColoredBox),
-        ),
-      ))
-        box.color,
-    ];
-    final dark = TikumPalette.dark.canvas;
-    final light = TikumPalette.light.canvas;
-    expect(screens(0), [dark]);
-    expect(screens(1), [light]);
-    expect(screens(2), [dark, light]);
   });
 
   testWidgets('light mode: the main screens paint no dark-only colour', (

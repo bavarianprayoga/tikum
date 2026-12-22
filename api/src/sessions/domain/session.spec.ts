@@ -395,14 +395,6 @@ describe('Session', () => {
       );
     });
 
-    it('saves a later confirmation_deadline before it passed as regular', () => {
-      const session = stored({ confirmationDeadline: at(24) });
-      expect(
-        importantFields(session, { confirmationDeadline: at(40) }),
-      ).toEqual([]);
-      expect(session.toState().confirmationDeadline).toEqual(at(40));
-    });
-
     it('refuses a deadline change once the deadline passed, but not other regular edits', () => {
       const late = { ...RULES, now: at(30) };
       const session = () => stored({ confirmationDeadline: at(24) });

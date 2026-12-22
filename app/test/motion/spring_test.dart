@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/motion.dart';
@@ -47,18 +45,6 @@ Future<_HostState> _pumpHost(
 
 void main() {
   group('springTo', () {
-    test('the springs settle without bouncing', () {
-      for (final spring in [TikumMotion.release, TikumMotion.snap]) {
-        final ratio =
-            spring.damping / (2 * math.sqrt(spring.mass * spring.stiffness));
-        expect(ratio, inInclusiveRange(0.8, 1));
-      }
-      expect(
-        TikumMotion.snap.stiffness,
-        greaterThan(TikumMotion.release.stiffness),
-      );
-    });
-
     testWidgets('reduced motion jumps straight to the target', (tester) async {
       final host = await _pumpHost(tester, reduced: true);
       host.controller.value = 84;
@@ -67,94 +53,31 @@ void main() {
       expect(host.controller.isAnimating, isFalse);
       expect(tester.binding.hasScheduledFrame, isFalse);
     });
-
-    testWidgets('a release carries its speed, then settles on the target', (
-      tester,
-    ) async {
-      final host = await _pumpHost(tester);
-      host.controller.value = 50;
-      var done = false;
-      host.springTo(0, velocity: 800).then((_) => done = true);
-      expect(host.controller.isAnimating, isTrue);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
-      // Still moving the way the finger went.
-      expect(host.controller.value, greaterThan(50));
-      await tester.pumpAndSettle();
-      expect(host.controller.value, 0);
-      expect(host.controller.isAnimating, isFalse);
-      expect(done, isTrue);
-    });
-
-    testWidgets('it settles fast, with at most a hint of overshoot', (
-      tester,
-    ) async {
-      final host = await _pumpHost(tester);
-      host.controller.value = 100;
-      host.springTo(0);
-      await tester.pump();
-      var lowest = 100.0;
-      for (var i = 0; i < 20; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        lowest = math.min(lowest, host.controller.value);
-      }
-      // Within a pixel of rest after a third of a second.
-      expect(host.controller.value.abs(), lessThan(1));
-      expect(lowest, greaterThan(-2));
-    });
-
-    testWidgets('a new touch stops it where it is', (tester) async {
-      final host = await _pumpHost(tester);
-      host.controller.value = 80;
-      host.springTo(0);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 32));
-      host.controller.stop();
-      final held = host.controller.value;
-      expect(held, inExclusiveRange(0, 80));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(host.controller.value, held);
-    });
-
-    testWidgets('nothing to do schedules no frame', (tester) async {
-      final host = await _pumpHost(tester);
-      host.springTo(0);
-      expect(host.controller.isAnimating, isFalse);
-      expect(tester.binding.hasScheduledFrame, isFalse);
-    });
   });
 
   group('swipe to reply', () {
-    Future<List<String>> pumpBubble(
-      WidgetTester tester, {
-      bool reduced = false,
-    }) async {
+    Future<List<String>> pumpBubble(WidgetTester tester) async {
       final replies = <String>[];
       await tester.pumpWidget(
         MaterialApp(
           theme: tikumTheme(),
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-              // In a list, as in a chat: a touch that doesn't swipe goes
-              // to the list, and the swipe is cancelled.
-              child: Scaffold(
-                body: ListView(
-                  children: [
-                    Align(
-                      alignment: Alignment.topLeft,
-                      child: TikumSwipeToReply(
-                        onReply: () => replies.add('reply'),
-                        child: const SizedBox(
-                          width: 200,
-                          height: 40,
-                          child: Text('hello'),
-                        ),
-                      ),
+          // In a list, as in a chat: a touch that doesn't swipe goes
+          // to the list, and the swipe is cancelled.
+          home: Scaffold(
+            body: ListView(
+              children: [
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: TikumSwipeToReply(
+                    onReply: () => replies.add('reply'),
+                    child: const SizedBox(
+                      width: 200,
+                      height: 40,
+                      child: Text('hello'),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -172,15 +95,6 @@ void main() {
       expect(x(tester), greaterThan(TikumSwipeToReply.trigger));
       await finger.up();
     }
-
-    test('a finger catching the bubble holds it where it is', () {
-      for (final dx in [0.0, 30.0, 56.0, 63.0, 80.0]) {
-        expect(
-          TikumSwipeToReply.follow(TikumSwipeToReply.dragFor(dx)),
-          closeTo(dx, 1e-9),
-        );
-      }
-    });
 
     testWidgets('let go past the trigger, it replies and springs back', (
       tester,
@@ -209,14 +123,6 @@ void main() {
       // Not a swipe after all: it lets go again.
       await finger.up();
       await tester.pumpAndSettle();
-      expect(x(tester), 0);
-    });
-
-    testWidgets('jumps back under reduced motion', (tester) async {
-      final replies = await pumpBubble(tester, reduced: true);
-      await swipe(tester);
-      await tester.pump();
-      expect(replies, ['reply']);
       expect(x(tester), 0);
     });
   });

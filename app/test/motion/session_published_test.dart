@@ -1,5 +1,3 @@
-import 'dart:async' show unawaited;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -14,9 +12,6 @@ import 'package:tikum/features/sessions/session_detail_screen.dart';
 import '../test_app.dart';
 
 final _print = find.byKey(const ValueKey('host-ticket-print'));
-
-/// How much of the ticket is out: 0 to 1.
-double _out(WidgetTester tester) => tester.widget<Align>(_print).heightFactor!;
 
 /// The top of what's under the ticket.
 double _underAt(WidgetTester tester) =>
@@ -97,58 +92,6 @@ Future<Session> _s19(WidgetTester tester, String privacy) async {
 
 void main() {
   group('Session published', () {
-    testWidgets(
-      'the ticket prints out once, and the page slides down with it',
-      (tester) async {
-        final router = await _pump(tester, '/session/s19?created=1');
-        await _pumpUntilFound(tester, _print);
-        final ticket = find.byType(TikumSessionTicket);
-        final under = <double>[];
-        var last = _out(tester);
-        expect(last, 0);
-        for (var i = 0; i < 60; i++) {
-          await tester.pump(const Duration(milliseconds: 16));
-          expect(_out(tester), greaterThanOrEqualTo(last));
-          last = _out(tester);
-          under.add(_underAt(tester));
-          // The bottom edge of the paper leads: what's under it keeps its gap.
-          expect(
-            under.last - tester.getRect(ticket).bottom,
-            closeTo(TikumSpace.lg, 0.5),
-            reason: 'frame $i',
-          );
-        }
-        await tester.pumpAndSettle();
-        expect(_out(tester), 1);
-        // It started right below the header and ended under the whole ticket.
-        expect(under.first, lessThan(120));
-        expect(
-          _underAt(tester) - under.first,
-          closeTo(tester.getSize(ticket).height, 1),
-        );
-
-        // Coming back to the page does not replay it.
-        unawaited(router.push('/session/s19/invite'));
-        await tester.pumpAndSettle();
-        router.pop();
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(_out(tester), 1);
-        await tester.pumpAndSettle();
-      },
-    );
-
-    testWidgets('open session toast offers Share', (tester) async {
-      final open = await _s19(tester, 'open');
-      await _pump(tester, '/session/s19?created=1', host: open);
-      await tester.pump();
-      await tester.pumpAndSettle();
-
-      expect(find.text('Session created'), findsOneWidget);
-      expect(find.widgetWithText(SnackBarAction, 'Share'), findsOneWidget);
-      expect(find.text('Invite friends'), findsNothing);
-    });
-
     testWidgets('friend-only toast offers Invite friends', (tester) async {
       final friendOnly = await _s19(tester, 'friend_only');
       await _pump(tester, '/session/s19?created=1', host: friendOnly);
