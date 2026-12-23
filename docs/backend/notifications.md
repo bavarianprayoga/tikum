@@ -108,7 +108,7 @@ The implemented templates (`{when}` is "Sun 15 Nov at 19:00", `{time}` the time 
 | `join_request` | | {actor} asked to join {name}. |
 | `participant_joined` | Direct join, accepted invitation | {actor} joined {name}. |
 | `participant_left` | Leave | {actor} left {name}. Reason: {reason} |
-| `participant_left` | Account deleted | {actor} left {name}. |
+| `participant_left` | Account deleted | Deleted user left {name}. |
 | `request_approved` | | Your request to join {name} was approved. |
 | `request_rejected` | | Your request to join {name} was declined. |
 | `price_changed` | | {name} now costs {fee} per person. |
@@ -140,7 +140,7 @@ A reschedule invitation names the old session, which the invitee joined, and `{w
 
 Rounding up follows the shares themselves, which are rounded up to the next rupiah ([conventions.md § Money and numbers](api/conventions.md#money-and-numbers)): the text never shows less than a participant pays. The app's `formatRupiahShort` (`core/format.dart`) writes amounts the same way. A trailing `.0` is dropped. The numbers use `Intl.NumberFormat` (`en-GB`, `maximumFractionDigits: 1`).
 
-Dates carry no "today" or "tomorrow": the text isn't re-rendered, and a feed read days later would be wrong.
+Dates carry no "today" or "tomorrow": the text isn't re-rendered, and a feed read days later would be wrong. The one later change is a deleted account's `{actor}`, which becomes `Deleted user` ([me.md § DELETE /me](api/me.md#delete-me)). A new template that starts with `{actor}` needs its next words in `AFTER_ACTOR` (`notification-factory.ts`).
 
 Times in `content` are formatted in Asia/Jakarta with `Intl.DateTimeFormat` (`en-GB`, `timeZone: 'Asia/Jakarta'`) ([conventions.md § Time](api/conventions.md#time)). Final copy follows the UI wording in Figma and the helper-text rules, not this table.
 

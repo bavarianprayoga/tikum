@@ -737,7 +737,7 @@ describe('Account (e2e)', () => {
         {
           user_id: otherHost.id,
           type: 'participant_left',
-          content: 'Test left Badminton Doubles.',
+          content: 'Deleted user left Badminton Doubles.',
         },
         {
           user_id: guest.id,
@@ -892,6 +892,33 @@ describe('Account (e2e)', () => {
           .expect(200);
         expect(body.items).toEqual([]);
       }
+    });
+
+    it('takes the name out of the notifications others got, an earlier name too', async () => {
+      const caller = await onboarded();
+      const other = await onboarded();
+      const third = await onboarded();
+      const session = await publish(other, 'request');
+      await as(caller).post(`/v1/sessions/${session}/join`).expect(200);
+      await as(third).post(`/v1/sessions/${session}/join`).expect(200);
+      await as(caller).patch('/v1/me', { name: 'Raka left' }).expect(200);
+      await as(caller).post('/v1/friends', { user_id: other.id }).expect(201);
+
+      await as(caller).delete('/v1/me').expect(204);
+
+      const contents = async (tab: string) => {
+        const { body } = await as(other)
+          .get(`/v1/notifications?tab=${tab}`)
+          .expect(200);
+        return body.items.map((n: { content: string }) => n.content);
+      };
+      expect(await contents('friends')).toEqual([
+        'Deleted user sent you a friend request.',
+      ]);
+      expect(await contents('sessions')).toEqual([
+        'Test asked to join Badminton Doubles.',
+        'Deleted user asked to join Badminton Doubles.',
+      ]);
     });
 
     it('frees the username and the email for a new account', async () => {

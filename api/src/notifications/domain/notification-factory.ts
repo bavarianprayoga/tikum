@@ -116,6 +116,20 @@ function rupiah(amount: number): string {
   return `Rp${NUMBER.format(Math.ceil(amount / 100_000) / 10)}jt`;
 }
 
+/**
+ * What follows the actor's name in the templates that start with it, as a
+ * regular expression. A deleted account's name is replaced up to there
+ * (me.md § DELETE /me).
+ */
+export const AFTER_ACTOR = {
+  friend_request: 'sent you',
+  friend_accepted: 'accepted your',
+  join_request: 'asked to join',
+  participant_joined: 'joined',
+  participant_left: 'left',
+  invitation: '(?:invited you to|rescheduled|replaced)',
+} satisfies Partial<Record<NoticeEvent['type'], string>>;
+
 /** "Sun 15 Nov at 19:00", in Asia/Jakarta (conventions.md § Time). */
 function at(instant: Date): string {
   return `${DATE.format(instant)} at ${TIME.format(instant)}`;

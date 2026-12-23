@@ -82,6 +82,11 @@ export class NotificationsService implements OnApplicationBootstrap {
     }
   }
 
+  /** A deleted account's new `name` in the notifications it caused (me.md § DELETE /me). */
+  renameActor(db: Executor, userId: string, name: string): Promise<void> {
+    return this.notifications.renameActor(db, userId, name);
+  }
+
   /**
    * `terms_updated` to every live profile (notifications.md § Types), run
    * by `cli.ts notify-terms-updated`. One transaction, so a failed run
