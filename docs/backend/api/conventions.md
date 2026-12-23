@@ -42,7 +42,7 @@ Spec: [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) (bearer tokens), [Supab
 - Path ids are UUIDs, except `categories.id` and `areas.id` (integers) and Google `place_id` (string). A malformed id returns `400 VALIDATION_FAILED`; a well-formed id that doesn't exist or isn't visible to the caller returns `404 NOT_FOUND`.
 - Query parameters that accept several values repeat the key: `?category_id=1&category_id=3`.
 - Booleans in query strings are `true` or `false`.
-- Strings are trimmed before validation. A string that is empty after trimming, or contains a null character (U+0000), which Postgres can't store, fails validation (`400 VALIDATION_FAILED`). To keep a value, omit the field. To clear a nullable field, send `null`.
+- Strings are trimmed before validation. A string that is empty after trimming, or contains a null character (U+0000), which Postgres can't store, fails validation (`400 VALIDATION_FAILED`). So does the name of a profile, a group or a session without a visible character, such as one of only zero-width spaces. To keep a value, omit the field. To clear a nullable field, send `null`.
 - Unknown body fields are rejected with `400 VALIDATION_FAILED` (strict schemas). This catches typos like `max_participant`.
 - `PATCH` bodies are partial: omitted fields stay unchanged, `null` clears a nullable field.
 

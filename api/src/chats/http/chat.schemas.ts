@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { uuidSchema, uuidV4Schema } from '../../common/validation.js';
+import {
+  nameSchema,
+  uuidSchema,
+  uuidV4Schema,
+} from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
@@ -29,7 +33,7 @@ const userIds = (field: string) =>
     .max(49)
     .refine(distinct, { message: `${field} must be distinct` });
 
-const groupName = z.string().trim().min(1).max(50);
+const groupName = nameSchema(50);
 
 /** `GET /chats`. A cursor only continues the list it came from. */
 export const listChatsQuerySchema = z

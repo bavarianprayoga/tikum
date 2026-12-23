@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { uuidSchema } from '../../common/validation.js';
+import { nameSchema, uuidSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
@@ -29,7 +29,7 @@ const participants = z.int().min(2).max(100);
 
 /** Fields of `POST /sessions` other than `status`; every nullable column may be sent as `null`. */
 const sessionFields = {
-  name: text(80).nullable().optional(),
+  name: nameSchema(80).nullable().optional(),
   description: text(2000).nullable().optional(),
   category_id: z.int32().positive().nullable().optional(),
   custom_category: text(30).nullable().optional(),

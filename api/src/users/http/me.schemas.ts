@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nameSchema } from '../../common/validation.js';
 
 // docs/backend/api/me.md. Strings are trimmed before validation
 // (docs/backend/api/conventions.md § Requests).
@@ -11,7 +12,7 @@ const username = z
     /^[A-Za-z0-9][A-Za-z0-9._]{2,29}$/,
     'username must be 3–30 characters of a–z, 0–9, . and _, starting with a letter or digit',
   );
-const name = z.string().trim().min(1).max(50);
+const name = nameSchema(50);
 const districtCode = z
   .string()
   .trim()
