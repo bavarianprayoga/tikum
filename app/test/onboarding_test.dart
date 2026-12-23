@@ -9,12 +9,12 @@ import 'package:tikum/core/api/push.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart'
     show ApiIssue, ApiTransport, TikumApiException;
+import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/location.dart';
 import 'package:tikum/core/models/models.dart' show GeoPoint;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart' show TikumAccent;
 import 'package:tikum/core/widgets/inputs.dart';
-import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/auth/onboarding_screen.dart';
 import 'package:tikum/features/home/home_screen.dart';
 import 'package:tikum/main.dart';

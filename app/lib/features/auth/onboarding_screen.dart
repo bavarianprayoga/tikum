@@ -4,10 +4,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/push.dart' show pushServiceProvider;
+import '../../core/auth/auth_redirect.dart' show inAppLink;
+import '../../core/auth/auth_state.dart';
 import '../../core/models/models.dart' show District;
 import '../../core/motion.dart';
+import '../../core/page_transitions.dart' show fadeInHomeOnce;
 import '../../core/providers.dart';
-import '../../core/router.dart' show fadeInHomeOnce, inAppLink;
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/display_widgets.dart';
@@ -15,7 +17,6 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
-import 'auth_state.dart';
 import 'auth_widgets.dart';
 
 enum _Step { profile, interests, location, notifications, display }
@@ -131,7 +132,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   /// Pushed from the Home banner: back there. Otherwise on to the link that
-  /// led to sign-up (`?from=`, router.dart), or Home.
+  /// led to sign-up (`?from=`, auth_redirect.dart), or Home.
   void _close() {
     if (!mounted) return;
     if (context.canPop()) {

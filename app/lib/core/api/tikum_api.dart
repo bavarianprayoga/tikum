@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../features/auth/auth_state.dart';
+import '../auth/auth_state.dart';
 import 'sample_backend.dart';
 
 /// Shown when a request gets no answer from the API (no network, timeout).

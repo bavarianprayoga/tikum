@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/api/push.dart' show pushServiceProvider;
-import '../../core/api/tikum_api.dart'
+import '../api/push.dart' show pushServiceProvider;
+import '../api/tikum_api.dart'
     show apiTransportProvider, connectionErrorMessage;
 import 'auth_gateway.dart';
 

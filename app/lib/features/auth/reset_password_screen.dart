@@ -2,12 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/inputs.dart';
 import 'auth_frame.dart';
-import 'auth_state.dart';
 import 'auth_widgets.dart';
 
 const String resetLinkSentMessage = 'Reset link sent. Check your email.';

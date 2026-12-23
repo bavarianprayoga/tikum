@@ -4,6 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/tikum_api.dart' show apiProvider;
+import '../../core/auth/auth_state.dart'
+    show
+        PasswordChangeErrors,
+        authProvider,
+        googleAccountMessage,
+        passwordMismatchMessage;
 import '../../core/models/json.dart' show asJson;
 import '../../core/motion.dart';
 import '../../core/providers.dart' show meProvider, readAnswer;
@@ -13,12 +19,6 @@ import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart' show TikumIcons;
 import '../../core/widgets/inputs.dart';
-import '../auth/auth_state.dart'
-    show
-        PasswordChangeErrors,
-        authProvider,
-        googleAccountMessage,
-        passwordMismatchMessage;
 import '../auth/reset_password_screen.dart' show resetLinkSentMessage;
 
 const String passwordUpdatedMessage = 'Password updated';

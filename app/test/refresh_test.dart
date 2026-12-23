@@ -12,11 +12,11 @@ import 'package:tikum/core/api/push.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart'
     show ApiTransport, TikumApiException;
+import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/local_store.dart';
 import 'package:tikum/core/models/models.dart' show Json, Me, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/bars.dart' show TikumTabBar;
-import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/main.dart';
 
 import 'test_app.dart';

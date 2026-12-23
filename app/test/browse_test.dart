@@ -2,11 +2,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/providers.dart' show TikumApi;
 import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/inputs.dart';
-import 'package:tikum/features/auth/auth_state.dart';
 
 import 'test_app.dart';
 

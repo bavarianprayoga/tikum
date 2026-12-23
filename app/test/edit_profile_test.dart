@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold, TextField;
+import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/inputs.dart';
-import 'package:tikum/features/auth/auth_state.dart';
 
 import 'test_app.dart';
 

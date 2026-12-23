@@ -8,9 +8,9 @@ import 'package:tikum/core/api/media_uploader.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart'
     show ApiIssue, ApiTransport, TikumApiException;
+import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/inputs.dart' show TikumTextField;
-import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/sessions/create_session_screen.dart';
 import 'package:tikum/features/sessions/create_widgets.dart';
 import 'package:tikum/main.dart';

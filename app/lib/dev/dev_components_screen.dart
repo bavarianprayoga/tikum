@@ -1,20 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/theme.dart';
+import '../core/widgets/bars.dart';
+import '../core/widgets/buttons.dart';
+import '../core/widgets/chat_widgets.dart';
+import '../core/widgets/feedback.dart';
+import '../core/widgets/host_widgets.dart';
+import '../core/widgets/icon.dart';
+import '../core/widgets/illustration.dart';
+import '../core/widgets/inputs.dart';
+import '../core/widgets/labels.dart';
 import '../features/auth/auth_widgets.dart';
-import 'theme.dart';
-import 'widgets/bars.dart';
-import 'widgets/buttons.dart';
-import 'widgets/chat_widgets.dart';
-import 'widgets/feedback.dart';
-import 'widgets/host_widgets.dart';
-import 'widgets/icon.dart';
-import 'widgets/illustration.dart';
-import 'widgets/inputs.dart';
-import 'widgets/menu.dart';
-import 'widgets/labels.dart';
-import 'widgets/profile_widgets.dart';
-import 'widgets/rows.dart';
-import 'widgets/ticket.dart';
+import '../core/widgets/menu.dart';
+import '../core/widgets/profile_widgets.dart';
+import '../core/widgets/rows.dart';
+import '../core/widgets/ticket.dart';
 
 const _slugs = [
   'sports',

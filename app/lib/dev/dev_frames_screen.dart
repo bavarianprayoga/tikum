@@ -1,9 +1,9 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'theme.dart';
-import 'widgets/bars.dart';
-import 'widgets/icon.dart';
+import '../core/theme.dart';
+import '../core/widgets/bars.dart';
+import '../core/widgets/icon.dart';
 
 /// How a frame row opens its screen.
 enum _FrameNav { push, go, none }

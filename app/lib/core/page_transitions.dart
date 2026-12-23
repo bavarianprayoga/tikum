@@ -160,3 +160,17 @@ class _SheetTransitionState extends State<_SheetTransition> {
     child: SlideTransition(position: _curved.drive(_rise), child: widget.child),
   );
 }
+
+/// Set by [fadeInHomeOnce]; [takeHomeFadeIn] reads and clears it.
+var _homeFadesIn = false;
+
+/// Onboarding calls this just before it goes Home: the shell then fades in
+/// over [TikumMotion.signature] instead of the usual fade-through.
+void fadeInHomeOnce() => _homeFadesIn = true;
+
+/// Whether the shell's next page fades in: true once per [fadeInHomeOnce].
+bool takeHomeFadeIn() {
+  final fadesIn = _homeFadesIn;
+  _homeFadesIn = false;
+  return fadesIn;
+}

@@ -8,6 +8,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart' show initialsOf;
 import '../../core/models/models.dart' show Me;
 import '../../core/api/media_uploader.dart';
+import '../../core/auth/auth_state.dart'
+    show
+        invalidUsernameMessage,
+        isValidUsername,
+        nameRequiredMessage,
+        nameTooLongMessage,
+        usernameRequiredMessage;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -18,13 +25,6 @@ import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/photo_sheet.dart';
-import '../auth/auth_state.dart'
-    show
-        invalidUsernameMessage,
-        isValidUsername,
-        nameRequiredMessage,
-        nameTooLongMessage,
-        usernameRequiredMessage;
 
 /// Bundled images offered by the sample photo picker (no gallery in sample
 /// mode).

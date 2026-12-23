@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../features/auth/auth_state.dart' show authProvider;
+import '../auth/auth_state.dart' show authProvider;
 import '../permission_turn.dart';
 import '../providers.dart' show meProvider;
 import 'tikum_api.dart';
