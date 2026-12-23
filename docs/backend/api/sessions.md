@@ -81,7 +81,7 @@ Implementation: `ST_DWithin(sessions.location, origin, max_distance_km * 1000)` 
 
 **Responses:** `200` [Session](objects.md#session). `404 NOT_FOUND` when not visible. `400 VALIDATION_FAILED` for a malformed id or only one of `lat`/`lng`.
 
-Anyone who can see a session can open it, including `friend_only` sessions reached through a profile. Joining enforces the privacy rule.
+Anyone who can see a session can open it by its id, `friend_only` sessions included; joining enforces the privacy rule. Lists show a `friend_only` session only to its host and the host's friends: Home, search, a profile's `hosting_soon` and session lists, and a friend's `next_session`.
 
 ## `POST /sessions`
 

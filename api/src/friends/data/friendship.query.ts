@@ -6,6 +6,7 @@ import { escapeLike } from '../../database/like.js';
 import {
   blockedEitherWay,
   hiddenByBlock,
+  hiddenByPrivacy,
   isFriend,
   sessionSummary,
 } from '../../sessions/data/session.query.js';
@@ -44,7 +45,8 @@ export class FriendshipQuery {
     let query = this.select(db, viewerId).select((eb) =>
       // social.md § GET /friends: the friend's next upcoming session, hosted
       // or joined (the host's participation is `joined` too), visible to the
-      // viewer (sessions.md § Visibility).
+      // viewer (sessions.md § Visibility), `friend_only` ones only as the
+      // host or the host's friend.
       jsonObjectFrom(
         eb
           .selectFrom('sessions as s')
@@ -62,6 +64,7 @@ export class FriendshipQuery {
             ),
           )
           .where((w) => w.not(hiddenByBlock(viewerId)))
+          .where((w) => w.not(hiddenByPrivacy(viewerId)))
           .orderBy('s.start_time')
           .orderBy('s.id')
           .limit(1),

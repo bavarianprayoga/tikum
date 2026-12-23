@@ -572,6 +572,26 @@ describe('People and friends (e2e)', () => {
       expect(body.hosting_soon).toEqual([]);
     });
 
+    it("shows an upcoming friend_only session only to its host and the host's friends", async () => {
+      const [host, friend, stranger] = await Promise.all([
+        onboarded(),
+        onboarded(),
+        onboarded(),
+      ]);
+      await befriend(host, friend);
+      const closed = await create(host, 24, { privacy: 'friend_only' });
+      const open = await create(host, 48);
+      const hostingSoon = async (viewer: TestUser) =>
+        ids(
+          (await as(viewer).get(`/v1/users/${host.id}`).expect(200)).body
+            .hosting_soon,
+        );
+
+      expect(await hostingSoon(stranger)).toEqual([open.id]);
+      for (const viewer of [host, friend])
+        expect(await hostingSoon(viewer)).toEqual([closed.id, open.id]);
+    });
+
     it('returns the same shape for the caller', async () => {
       const caller = await onboarded();
       await befriend(caller, await onboarded());
@@ -1232,6 +1252,29 @@ describe('People and friends (e2e)', () => {
       expect(filtered.map((f) => f.user.id)).toEqual([budi.id]);
       const { items: byUsername } = await list(`?q=@${citra.username}`);
       expect(byUsername.map((f) => f.user.id)).toEqual([citra.id]);
+    });
+
+    it("skips a friend_only session in next_session unless the caller is the host's friend", async () => {
+      const [caller, friend, host] = await Promise.all([
+        onboarded(),
+        onboarded(),
+        onboarded(),
+      ]);
+      await befriend(caller, friend);
+      await befriend(friend, host);
+      const closed = await create(host, 24, { privacy: 'friend_only' });
+      await join(closed.id, friend);
+      const open = await create(friend, 48);
+      const next = async () =>
+        (
+          await as(caller).get('/v1/friends?q=Test').expect(200)
+        ).body.items.find(
+          (f: { user: { id: string } }) => f.user.id === friend.id,
+        ).next_session.id;
+
+      expect(await next()).toBe(open.id);
+      await befriend(caller, host);
+      expect(await next()).toBe(closed.id);
     });
 
     it('lists incoming and outgoing requests newest first, without next_session', async () => {
