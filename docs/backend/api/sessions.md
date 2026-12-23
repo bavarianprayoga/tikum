@@ -89,6 +89,7 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
 
 ```json
 {
+  "id": "5d0b7a6e-62a9-4b0e-9a0f-0c2b8f1e9d11",
   "status": "open",
   "name": "Badminton Doubles",
   "description": "Friendly doubles, all levels welcome.",
@@ -112,6 +113,21 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
   "auto_cancel": false
 }
 ```
+
+### Repeating a create
+
+`id` is optional: a UUID v4 the client generates for the session, so a create whose response was lost can be sent again ([conventions.md § Idempotency](conventions.md#idempotency-and-retries)). Without it the API generates one, and every request creates a session. It applies to `open` and `draft`.
+
+| `id` | Response |
+| --- | --- |
+| Not stored yet | `201`: the session is created with this id. |
+| The caller's session, with the fields of this body | `200`: the session as it is now. Nothing is created, scheduled or notified again. |
+| Anything else: another body, a session edited since, another host's session | `409 SESSION_ID_CONFLICT`. Nothing changes. The answer is the same in each case, so it doesn't tell whose session it is. |
+
+- The body is compared with the stored session after normalising: trimmed text, times as instants, and omitted fields as their defaults.
+- What changes without an edit of those fields doesn't count: the status of a published session (`confirmed`, `cancelled`, …), the cover, and the deadline a `confirmation_deadline: null` got. A `draft` body matches a draft only, and an `open` body a published session only.
+- The stored session is looked up after the per-field format checks and before the rules below, so a repeat gets its `200` when `start_time` is less than 1 h away by now or Google doesn't answer.
+- Of two simultaneous requests with one `id`, one creates the session (`201`) and the other waits for it (`200`).
 
 ### Validation for `status: "open"` (UC-04 alternate flow 2a)
 
@@ -159,7 +175,7 @@ Every field except `status` is optional, and every nullable column may be `null`
 
 `status: "draft"`: insert the session only. Drafts have no chat room and no jobs (class diagram: "sesi berstatus draf belum memiliki ruang obrolan").
 
-**Responses:** `201` [Session](objects.md#session). `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `502 UPSTREAM_UNAVAILABLE` (the Place Details call of the area rule).
+**Responses:** `201` [Session](objects.md#session), or `200` for a repeat with the same `id` ([§ Repeating a create](#repeating-a-create)). `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `409 SESSION_ID_CONFLICT`, `502 UPSTREAM_UNAVAILABLE` (the Place Details call of the area rule).
 
 The cover photo is attached afterwards with [`POST /uploads`](uploads.md) (`purpose: session_cover`) and `PATCH /sessions/{id}`, because the object path contains the session id. `POST /sessions` therefore doesn't take `cover_photo_path` (an unknown key, `400 VALIDATION_FAILED`). "Host again" is a client-side pre-fill of this request from an ended session ([app-structure.md § Host again](../../frontend/app-structure.md#host-again)).
 
@@ -169,7 +185,7 @@ Edits a session or completes a draft. Host only (`403 NOT_HOST`).
 
 ### Drafts
 
-Any field from `POST /sessions`, and `cover_photo_path`, can be set or cleared. `"status": "open"` publishes the draft: the merged draft must pass the full `open` validation, and the effects of `POST /sessions` apply. Creating the session from the draft consumes the draft: the row keeps its id and becomes `open`. A draft whose `start_time` has passed loses `start_time`, `end_time` and `confirmation_deadline` on its next edit, as it already reads without them ([me.md § GET /me/sessions](me.md#get-mesessions)).
+Any field from `POST /sessions` except `id`, and `cover_photo_path`, can be set or cleared. `"status": "open"` publishes the draft: the merged draft must pass the full `open` validation, and the effects of `POST /sessions` apply. Creating the session from the draft consumes the draft: the row keeps its id and becomes `open`. A draft whose `start_time` has passed loses `start_time`, `end_time` and `confirmation_deadline` on its next edit, as it already reads without them ([me.md § GET /me/sessions](me.md#get-mesessions)).
 
 ### Published sessions
 
@@ -270,7 +286,7 @@ UC-07. Replaces the session with a new one and invites its participants and pend
 }
 ```
 
-The body accepts any field of `POST /sessions` except `status`, all optional; `status` or an unknown key is `400 VALIDATION_FAILED`. An empty body `{}` makes a replacement with the same details. Omitted fields are copied from the old session, and so is `reserved_slots`; `null` clears a nullable field, as on a draft. Two fields aren't copied:
+The body accepts any field of `POST /sessions` except `id` and `status`, all optional; either of them or an unknown key is `400 VALIDATION_FAILED`. An empty body `{}` makes a replacement with the same details. Omitted fields are copied from the old session, and so is `reserved_slots`; `null` clears a nullable field, as on a draft. Two fields aren't copied:
 
 - `confirmation_deadline` is the body's value, else (omitted or `null`) the default for the new `start_time` ([Validation](#validation-for-status-open-uc-04-alternate-flow-2a)). The old deadline belongs to the old start and has often passed.
 - `cover_photo_path`: the new session gets its own copy of the old cover (below), or none when the old session has none.

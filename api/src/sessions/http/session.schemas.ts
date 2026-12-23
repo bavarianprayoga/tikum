@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { nameSchema, uuidSchema } from '../../common/validation.js';
+import {
+  nameSchema,
+  uuidSchema,
+  uuidV4Schema,
+} from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
@@ -27,7 +31,7 @@ const instant = z.iso
   .transform((value) => new Date(value));
 const participants = z.int().min(2).max(100);
 
-/** Fields of `POST /sessions` other than `status`; every nullable column may be sent as `null`. */
+/** Fields of `POST /sessions` other than `id` and `status`; every nullable column may be sent as `null`. */
 const sessionFields = {
   name: nameSchema(80).nullable().optional(),
   description: text(2000).nullable().optional(),
@@ -60,6 +64,7 @@ const sessionFields = {
 
 /** `POST /sessions`. The cover is attached afterwards with `PATCH`: its path contains the session id. */
 export const createSessionSchema = z.strictObject({
+  id: uuidV4Schema.optional(),
   status: z.enum(['open', 'draft']),
   ...sessionFields,
 });
@@ -73,7 +78,7 @@ export const updateSessionSchema = z.strictObject({
 
 /**
  * `POST /sessions/{id}/reschedule`: any field of `POST /sessions` except
- * `status`; omitted fields are copied from the old session.
+ * `id` and `status`; omitted fields are copied from the old session.
  */
 export const rescheduleSessionSchema = z.strictObject(sessionFields);
 

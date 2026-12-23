@@ -5,6 +5,7 @@ import {
   ImportantChange,
   NotADraft,
   Session,
+  SessionIdConflict,
   SessionNotCancellable,
   SessionNotEditable,
   SessionNotReschedulable,
@@ -200,6 +201,75 @@ describe('Session', () => {
           RULES,
         ),
       ).not.toThrow();
+    });
+  });
+
+  describe('checkRetry', () => {
+    it('takes a repeat of the body after what changes by itself: the status, the cover and the default deadline', () => {
+      for (const [now, lead] of [
+        [NOW, 24],
+        [at(1), 1],
+      ] as const) {
+        const created = Session.create(ID, HOST, 'open', OPEN, {
+          ...RULES,
+          now,
+        }).toState();
+        expect(created.confirmationDeadline).toEqual(at(48 - lead));
+        for (const status of ['open', 'confirmed', 'cancelled'] as const)
+          Session.fromPersistence({
+            ...created,
+            status,
+            coverPhotoPath: `${ID}/cover.png`,
+          }).checkRetry(HOST, 'open', OPEN);
+      }
+      // Omitted fields are the defaults a draft was saved with.
+      Session.create(ID, HOST, 'draft', { name: 'Someday' }, RULES).checkRetry(
+        HOST,
+        'draft',
+        { name: 'Someday', feeAmount: 0, location: null },
+      );
+    });
+
+    it('refuses another host, another status and a difference in any field', () => {
+      const session = Session.create(ID, HOST, 'open', OPEN, RULES);
+      const others: SessionPatch = {
+        name: 'Futsal',
+        description: null,
+        categoryId: 7,
+        customCategory: 'Padel',
+        startTime: at(49),
+        endTime: at(51),
+        confirmationDeadline: at(40),
+        placeId: null,
+        placeName: 'Another venue',
+        address: 'Another address',
+        location: { lat: -6.2722, lng: 106.7184 },
+        locationNote: null,
+        areaId: 47,
+        feeType: 'per_person',
+        feeAmount: 500001,
+        minParticipants: 4,
+        maxParticipants: 11,
+        reservedSlots: 1,
+        privacy: 'open',
+        autoCancel: true,
+      };
+      expect(Object.keys(others).sort()).toEqual(Object.keys(OPEN).sort());
+      for (const [field, value] of Object.entries(others))
+        expect(
+          () => session.checkRetry(HOST, 'open', { ...OPEN, [field]: value }),
+          field,
+        ).toThrow(SessionIdConflict);
+      expect(() => session.checkRetry(ID, 'open', OPEN)).toThrow(
+        SessionIdConflict,
+      );
+      expect(() => session.checkRetry(HOST, 'draft', OPEN)).toThrow(
+        SessionIdConflict,
+      );
+      // A deadline the host moved off the default.
+      expect(() =>
+        stored({ confirmationDeadline: at(40) }).checkRetry(HOST, 'open', OPEN),
+      ).toThrow(SessionIdConflict);
     });
   });
 

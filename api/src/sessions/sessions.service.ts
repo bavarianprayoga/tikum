@@ -67,21 +67,51 @@ export class SessionsService {
     return this.find(this.db, viewer, id);
   }
 
-  /** `POST /sessions`: a draft, or a published session with its host participation and chat. */
+  /**
+   * `POST /sessions`: a draft, or a published session with its host
+   * participation and chat. An `id` already stored as the caller's identical
+   * session is a retry (`200`); any other use of it is `409
+   * SESSION_ID_CONFLICT`. It's looked up before the rules, whose answer to a
+   * retry can differ (the clock, Google). Concurrent requests with one `id`
+   * meet at the insert, and the later one finds the stored row.
+   */
   async create(
     hostId: string,
+    id: string | undefined,
     status: 'draft' | 'open',
     fields: SessionPatch,
-  ): Promise<SessionView> {
+  ): Promise<{ session: SessionView; created: boolean }> {
+    const viewer = { userId: hostId, origin: null };
+    const retried = async (db: Executor, stored: Session) => {
+      stored.checkRetry(hostId, status, fields);
+      return {
+        session: await this.find(db, viewer, stored.id),
+        created: false,
+      };
+    };
+    const stored =
+      id === undefined ? null : await this.sessions.find(this.db, id);
+    if (stored) return retried(this.db, stored);
+
     const rules = await this.rules();
-    const session = Session.create(randomUUID(), hostId, status, fields, rules);
+    const session = Session.create(
+      id ?? randomUUID(),
+      hostId,
+      status,
+      fields,
+      rules,
+    );
     const place = await this.lookUpPlaceArea(session);
     return this.db.transaction().execute(async (trx) => {
       await this.checkAreaNearPin(trx, session, place);
-      await this.sessions.insert(trx, session);
+      if (!(await this.sessions.insert(trx, session)))
+        return retried(trx, (await this.sessions.find(trx, session.id))!);
       if (session.status === 'open')
         await this.publish(trx, session, rules.now);
-      return this.find(trx, { userId: hostId, origin: null }, session.id);
+      return {
+        session: await this.find(trx, viewer, session.id),
+        created: true,
+      };
     });
   }
 
