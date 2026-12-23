@@ -118,13 +118,15 @@ Sends a friend request. Friendship is mutual, because it unlocks `friend_only` s
 
 | Situation | Result |
 | --- | --- |
-| No friendship yet | `201` Friendship (`pending`, `outgoing`). The addressee gets `friend_request`. |
+| No friendship yet | `201` Friendship (`pending`, `outgoing`). The addressee gets `friend_request`, at most once every 24 hours from the same caller. |
 | The caller already sent one | `200` with the existing request. |
 | The other user already sent one to the caller | That request is accepted: `200` Friendship (`accepted`). The other user gets `friend_accepted`. |
 | Already friends | `409 ALREADY_FRIENDS` |
 | Self, unknown or deleted user, or a block either way | `400 VALIDATION_FAILED` (self) / `404 NOT_FOUND` |
 
 The transaction starts with the pair lock ([`POST /blocks`](#post-blocks)), so a block of the pair can't commit between the block check and the insert, and requests sent both ways at the same moment run one after the other and end in one accepted friendship. The insert still does nothing on the pair's unique index (one row per pair, [database.md § friendships](../database.md#friendships)), and the existing row is then locked (`FOR UPDATE`) and decided by the table above. Notifications are created only when the row changed, so a retry creates none ([conventions.md § Idempotency](conventions.md#idempotency-and-retries)).
+
+A cancelled or declined request leaves no row, so the caller can send another. When their last `friend_request` to the addressee is under 24 hours old, the new request creates no notification and no push. The earlier one works for it: `needs_action` and `refs` are read from the current friendship ([notifications.md § GET /notifications](notifications.md#get-notifications)).
 
 ## `PATCH /friends/{id}`
 

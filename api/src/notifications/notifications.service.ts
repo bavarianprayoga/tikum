@@ -83,6 +83,28 @@ export class NotificationsService implements OnApplicationBootstrap {
   }
 
   /**
+   * `notify` for one user, unless the actor's last notification of this type
+   * to them is under 24 hours old. That one still works for the new event:
+   * the feed reads `needs_action` and `refs` from the current rows.
+   */
+  async notifyOncePerDay(
+    db: Executor,
+    notice: Notice & { actorId: string },
+    userId: string,
+  ): Promise<void> {
+    if (
+      await this.notifications.sentWithinDay(
+        db,
+        notice.type,
+        notice.actorId,
+        userId,
+      )
+    )
+      return;
+    await this.notify(db, notice, [userId]);
+  }
+
+  /**
    * `terms_updated` to every live profile (notifications.md § Types), run
    * by `cli.ts notify-terms-updated`. One transaction, so a failed run
    * creates nothing and can be rerun. Returns how many users it notified.

@@ -944,6 +944,43 @@ describe('People and friends (e2e)', () => {
       expect(await friendsFeed(user)).toHaveLength(1);
     });
 
+    it('notifies at most once a day about requests one person cancels and sends again', async () => {
+      const caller = await onboarded();
+      const user = await onboarded();
+      const request = async (from: TestUser) => {
+        const { body } = await as(from)
+          .post('/v1/friends', { user_id: user.id })
+          .expect(201);
+        return body.id as string;
+      };
+      const cancel = (id: string) =>
+        as(caller).delete(`/v1/friends/${id}`).expect(204);
+
+      await cancel(await request(caller));
+      const again = await request(caller);
+      // The first notification answers the request that waits now.
+      expect(await friendsFeed(user)).toEqual([
+        expect.objectContaining({
+          type: 'friend_request',
+          needs_action: true,
+          refs: { friendship_id: again },
+        }),
+      ]);
+
+      await request(await onboarded());
+      expect(await friendsFeed(user)).toHaveLength(2);
+
+      await db
+        .updateTable('notifications')
+        .set({ sent_at: new Date(Date.now() - 24 * HOUR - 60_000) })
+        .where('user_id', '=', user.id)
+        .where('actor_id', '=', caller.id)
+        .execute();
+      await cancel(again);
+      await request(caller);
+      expect(await friendsFeed(user)).toHaveLength(3);
+    });
+
     it("accepts the other user's request instead of sending one back", async () => {
       const requester = await onboarded();
       const caller = await onboarded({ name: 'Dimas' });

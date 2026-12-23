@@ -56,7 +56,9 @@ export class FriendsService {
    * index for a concurrent insert to commit and then does nothing, and the
    * pair's row is then locked and decided on. The pair lock, taken first,
    * keeps a concurrent `POST /blocks` from committing between the block
-   * check and the insert. `created` is `true` for a new request (`201`).
+   * check and the insert. `created` is `true` for a new request (`201`). A
+   * request sent again after a cancel or a decline notifies at most once a
+   * day.
    */
   send(
     callerId: string,
@@ -81,10 +83,10 @@ export class FriendsService {
           userId,
         );
         if (created) {
-          await this.notifications.notify(
+          await this.notifications.notifyOncePerDay(
             trx,
             { type: 'friend_request', actorId: callerId },
-            [userId],
+            userId,
           );
           return {
             friendship: await this.find(trx, callerId, created.id),

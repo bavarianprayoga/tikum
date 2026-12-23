@@ -45,7 +45,7 @@ Settings types are the push toggles in [Settings](../frontend/app-structure.md#s
 | `invitation` | sessions | `invitations` | Invitee | The host invites a friend; a reschedule invites old participants and pending invitees | yes | While the invitation is `pending` and valid |
 | `session_reminder` | sessions | `reminders` | Host and joined participants; the deadline and attendance reminders the host only | [Reminder jobs](jobs.md#session-reminder) | yes | — |
 | `session_recommended` | sessions | `recommendations` | Users it suits ([§ Recommendations](#recommendations)) | A session is published: created open, a draft published, or a reschedule's replacement | yes | — |
-| `friend_request` | friends | `invitations` | Addressee | A friend request is sent | yes | While the request is `pending` |
+| `friend_request` | friends | `invitations` | Addressee | A friend request is sent, unless the same requester's last one is under 24 hours old ([api/social.md § POST /friends](api/social.md#post-friends)) | yes | While the request is `pending` |
 | `friend_accepted` | friends | `invitations` | Requester | The request is accepted | yes | — |
 | `report_reviewed` | system | — | Each reporter of the closed reports, unless their account is deleted | A developer reviews a report: `cli.ts review-report` closes every pending report on its target ([api/social.md § Reviewing reports](api/social.md#reviewing-reports)) | no | — |
 | `account_warning` | system | — | The offender, unless their account is deleted | A developer reviews a report with `warn`: `cli.ts review-report` | no | — |
