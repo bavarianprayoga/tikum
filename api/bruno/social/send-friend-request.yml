@@ -28,7 +28,7 @@ runtime:
             apikey: bru.interpolate("{{supabasePublishableKey}}"),
             "Content-Type": "application/json",
           },
-          data: { email: "friend-" + suffix + "@example.com", password: "friend-" + suffix + "-pw" },
+          data: { email: "friend-" + suffix + "@example.com", password: "friend-" + suffix + "-pw1" },
         });
         bru.setVar("friendGuestToken", signUp.data.access_token);
         bru.setVar("friendGuestId", signUp.data.user.id);

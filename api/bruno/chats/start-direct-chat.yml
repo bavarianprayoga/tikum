@@ -26,7 +26,7 @@ runtime:
             apikey: bru.interpolate("{{supabasePublishableKey}}"),
             "Content-Type": "application/json",
           },
-          data: { email: "chat-" + suffix + "@example.com", password: "chat-" + suffix + "-pw" },
+          data: { email: "chat-" + suffix + "@example.com", password: "chat-" + suffix + "-pw1" },
         });
         const guestToken = signUp.data.access_token;
         bru.setVar("chatGuestToken", guestToken);
