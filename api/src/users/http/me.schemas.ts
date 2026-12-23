@@ -41,7 +41,8 @@ export const updateMeSchema = z.strictObject({
   interest_category_ids: interestCategoryIds.optional(),
 });
 
-const deviceToken = z.string().trim().min(1);
+/** 800 always fit the unique index's 2704-byte row, even at 3 bytes a character. */
+const deviceToken = z.string().trim().min(1).max(800);
 
 export const deviceTokenSchema = z.strictObject({ token: deviceToken });
 

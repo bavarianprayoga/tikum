@@ -195,7 +195,7 @@ Registers the device's FCM registration token for push ([notifications.md](../no
 
 The app calls this after sign-in, on every app start, and from `FirebaseMessaging.onTokenRefresh` ([FCM: manage tokens](https://firebase.google.com/docs/cloud-messaging/manage-tokens)).
 
-**Responses:** `204`. `400 VALIDATION_FAILED` (missing or empty `token`).
+**Responses:** `204`. `400 VALIDATION_FAILED` (`token` missing, empty or over 800 characters).
 
 ## `DELETE /me/device-token/{token}`
 
@@ -225,7 +225,7 @@ The app doesn't send a body yet, so its calls only add the notice.
 
 With `device_token`, the same transaction deletes the other device tokens as in the table.
 
-**Responses:** `204`. `400 VALIDATION_FAILED` (empty `device_token`, or an unknown field).
+**Responses:** `204`. `400 VALIDATION_FAILED` (`device_token` empty or over 800 characters, or an unknown field).
 
 ## Notification settings
 

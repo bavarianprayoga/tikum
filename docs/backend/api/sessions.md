@@ -117,7 +117,7 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
 
 | Rule | Field in `issues[].path` |
 | --- | --- |
-| `name` 1–80, `description` ≤ 2000, `location_note` ≤ 200 characters | the field |
+| `name` 1–80, `description` ≤ 2000, `place_name` ≤ 200, `address` ≤ 500, `location_note` ≤ 200 characters | the field |
 | `name`, `category_id`, `start_time`, `end_time`, `place_name`, `address`, `location`, `area_id`, `fee_type`, `min_participants`, `max_participants` and `privacy` are required (not `null`) | the field |
 | `category_id` exists | `category_id` |
 | `custom_category` (1–30 characters) is required when the category is `others` and must be `null` otherwise | `custom_category` |

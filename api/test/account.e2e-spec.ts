@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { StorageClient } from '@supabase/storage-js';
 import { Kysely, sql, type Transaction } from 'kysely';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
@@ -661,6 +661,19 @@ describe('Account (e2e)', () => {
         .expect(204);
       await expect(holder()).resolves.toEqual([]);
       await as(second).delete('/v1/me/device-token/unknown').expect(204);
+    });
+
+    it('answers 400 for a token too long for the unique index', async () => {
+      await as(await onboarded())
+        .put('/v1/me/device-token', {
+          token: randomBytes(3000).toString('base64url'),
+        })
+        .expect(400)
+        .expect(({ body }) =>
+          expect(body.issues).toEqual([
+            expect.objectContaining({ path: ['token'], code: 'too_big' }),
+          ]),
+        );
     });
   });
 
