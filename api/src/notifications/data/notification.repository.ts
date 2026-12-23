@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
 import { JobScheduler } from '../../jobs/job-scheduler.js';
 import { blockedEitherWay } from '../../sessions/data/session.query.js';
@@ -8,9 +9,10 @@ import {
   type NotificationType,
   type Tab,
 } from '../domain/notification.js';
-import type {
-  NewNotification,
-  Recipient,
+import {
+  AFTER_ACTOR,
+  type NewNotification,
+  type Recipient,
 } from '../domain/notification-factory.js';
 import {
   pushSettingsType,
@@ -136,6 +138,31 @@ export class NotificationRepository {
     return rows.map((r) => r.token);
   }
 
+  /**
+   * Writes `name` over a deleted account's in the notifications it caused.
+   * They may hold an earlier name, so everything before the words of the
+   * template goes. Locks the account's own notifications too, which its
+   * deletion deletes next, all in id order: two accounts that notified each
+   * other can be deleted at once.
+   */
+  async renameActor(db: Executor, userId: string, name: string): Promise<void> {
+    await db
+      .selectFrom('notifications')
+      .select('id')
+      .where((eb) =>
+        eb.or([eb('user_id', '=', userId), eb('actor_id', '=', userId)]),
+      )
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    await sql`
+      update notifications n
+      set content = regexp_replace(n.content, '^.*? (?=' || t.words || ' )', ${name} || ' ')
+      from jsonb_each_text(${JSON.stringify(AFTER_ACTOR)}::jsonb) as t (type, words)
+      where n.actor_id = ${userId} and n.type = t.type
+    `.execute(db);
+  }
+
   /** Deletes tokens FCM no longer accepts, whoever holds them. */
   async deleteTokens(db: Executor, tokens: readonly string[]): Promise<void> {
     await db.deleteFrom('device_tokens').where('token', 'in', tokens).execute();
@@ -161,19 +188,29 @@ export class NotificationRepository {
     return result.numUpdatedRows > 0n;
   }
 
-  /** Marks the user's unread notifications of the tab read, or of every tab without one; only those the feed shows. */
+  /**
+   * Marks the user's unread notifications of the tab read, or of every tab
+   * without one; only those the feed shows. Locks them in id order, as
+   * `renameActor` does.
+   */
   async markAllRead(
     db: Executor,
     userId: string,
     tab: Tab | undefined,
   ): Promise<void> {
-    let query = db
-      .updateTable('notifications')
-      .set({ is_read: true })
+    let unread = db
+      .selectFrom('notifications')
+      .select('id')
       .where('user_id', '=', userId)
       .where('is_read', '=', false)
-      .where((eb) => eb.not(blockedEitherWay('actor_id', userId)));
-    if (tab) query = query.where('type', 'in', TAB_TYPES[tab]);
-    await query.execute();
+      .where((eb) => eb.not(blockedEitherWay('actor_id', userId)))
+      .orderBy('id')
+      .forUpdate();
+    if (tab) unread = unread.where('type', 'in', TAB_TYPES[tab]);
+    await db
+      .updateTable('notifications')
+      .set({ is_read: true })
+      .where('id', 'in', unread)
+      .execute();
   }
 }

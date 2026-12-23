@@ -165,8 +165,9 @@ export class UsersService implements OnApplicationBootstrap {
   /**
    * `DELETE /me`'s transaction (me.md), also a ban's (social.md § Reviewing
    * reports), whose hosted sessions are removed (`hosted`): the profile
-   * locked, the user withdrawn from their upcoming sessions, the social rows
-   * deleted and the profile anonymised. Returns the avatar to delete after
+   * locked, the user withdrawn from their upcoming sessions, their name taken
+   * out of other people's notifications, the social rows deleted and the
+   * profile anonymised. Returns the avatar to delete after
    * the commit, or `null`. `401` for a profile already deleted, as by a
    * concurrent `DELETE /me`; a ban locks the offender first and skips a
    * deleted one.
@@ -181,6 +182,7 @@ export class UsersService implements OnApplicationBootstrap {
     if (!profile) throw new Unauthenticated();
     await this.participants.withdrawAccount(trx, userId, now, hosted);
     const photo = profile.delete();
+    await this.notifications.renameActor(trx, userId, profile.toState().name);
     await this.profiles.delete(trx, profile);
     return photo;
   }

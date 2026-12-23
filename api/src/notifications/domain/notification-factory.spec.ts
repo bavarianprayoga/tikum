@@ -1,4 +1,5 @@
 import {
+  AFTER_ACTOR,
   NotificationFactory,
   type Notice,
   type NoticeSession,
@@ -50,6 +51,34 @@ describe('NotificationFactory', () => {
         content: 'Kevin joined Badminton Doubles.',
       },
     ]);
+  });
+
+  it('starts every text that names the actor so that a deletion finds the name', () => {
+    const replaced = { name: 'Morning Run', startTime: SESSION.startTime };
+    const earlier = { ...replaced, startTime: new Date(0) };
+    const notices: Notice[] = [
+      { type: 'friend_request', actorId: HOST },
+      { type: 'friend_accepted', actorId: HOST },
+      ...(
+        [
+          { type: 'join_request' },
+          { type: 'participant_joined' },
+          { type: 'participant_left', reason: null },
+          { type: 'participant_left', reason: 'I left town' },
+          { type: 'invitation', source: 'friend' },
+          { type: 'invitation', source: 'reschedule', replaced },
+          { type: 'invitation', source: 'reschedule', replaced: earlier },
+        ] as const
+      ).map((event) => ({ ...event, session: SESSION, actorId: HOST })),
+    ];
+    for (const notice of notices) {
+      const words = AFTER_ACTOR[notice.type as keyof typeof AFTER_ACTOR];
+      const [before] = contents(notice, [USER], 'Kevin');
+      const [after] = contents(notice, [USER], 'Deleted user');
+      expect(
+        before.replace(new RegExp(`^.*? (?=${words} )`), 'Deleted user '),
+      ).toBe(after);
+    }
   });
 
   it('writes dates in Asia/Jakarta', () => {
