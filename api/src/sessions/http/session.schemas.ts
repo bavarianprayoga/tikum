@@ -37,8 +37,8 @@ const sessionFields = {
   end_time: instant.nullable().optional(),
   confirmation_deadline: instant.nullable().optional(),
   place_id: placeIdParamSchema.nullable().optional(),
-  place_name: z.string().trim().min(1).nullable().optional(),
-  address: z.string().trim().min(1).nullable().optional(),
+  place_name: text(200).nullable().optional(),
+  address: text(500).nullable().optional(),
   location: z
     .strictObject({
       lat: z.number().min(-90).max(90),

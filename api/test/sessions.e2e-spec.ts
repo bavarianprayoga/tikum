@@ -444,6 +444,20 @@ describe('Sessions (e2e)', () => {
             expect.objectContaining({ path: ['fee_amount'], code: 'too_big' }),
           ]),
         );
+
+      // `text` columns with no limit of their own, returned in every list.
+      await as(host)
+        .post(
+          '/v1/sessions',
+          body({ place_name: 'x'.repeat(201), address: 'x'.repeat(501) }),
+        )
+        .expect(400)
+        .expect(({ body }) =>
+          expect(body.issues).toEqual([
+            expect.objectContaining({ path: ['place_name'], code: 'too_big' }),
+            expect.objectContaining({ path: ['address'], code: 'too_big' }),
+          ]),
+        );
     });
 
     it('answers 400 AREA_NOT_NEAR_PIN for an area outside the 6 nearest, after the other rules', async () => {

@@ -961,7 +961,8 @@
                   "device_token": {
                     "nullable": true,
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 800
                   }
                 },
                 "additionalProperties": false
@@ -992,7 +993,8 @@
                 "properties": {
                   "token": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 800
                   }
                 },
                 "required": [
@@ -2082,12 +2084,14 @@
                   "place_name": {
                     "nullable": true,
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 200
                   },
                   "address": {
                     "nullable": true,
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 500
                   },
                   "location": {
                     "nullable": true,
@@ -2529,12 +2533,14 @@
                   "place_name": {
                     "nullable": true,
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 200
                   },
                   "address": {
                     "nullable": true,
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 500
                   },
                   "location": {
                     "nullable": true,
@@ -2790,12 +2796,14 @@
                   "place_name": {
                     "nullable": true,
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 200
                   },
                   "address": {
                     "nullable": true,
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 500
                   },
                   "location": {
                     "nullable": true,
