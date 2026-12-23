@@ -13,7 +13,7 @@ import {
   type Session,
 } from '../sessions/domain/session.js';
 import { SessionsService } from '../sessions/sessions.service.js';
-import { InvitationRepository } from './data/invitation.repository.js';
+import { InvitationRepository } from '../sessions/data/invitation.repository.js';
 import {
   ParticipantQuery,
   type InvitedView,
@@ -25,7 +25,7 @@ import {
   InvitationNotFound,
   NotFriends,
   type InvitationStatus,
-} from './domain/invitation.js';
+} from '../sessions/domain/invitation.js';
 import {
   Participation,
   ParticipationNotFound,

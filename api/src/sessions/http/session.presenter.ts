@@ -1,60 +1,22 @@
 import { z } from 'zod';
-import { timestampSchema } from '../../common/time.js';
-import type { InvitationStatus } from '../../participants/domain/invitation.js';
-import type { ParticipationStatus } from '../../participants/domain/participation.js';
-import type { AreaRow } from '../../reference/data/area.repository.js';
-import type { CategoryRow } from '../../reference/data/category.repository.js';
-import {
-  areaSchema,
-  presentArea,
-} from '../../reference/http/area.presenter.js';
-import {
-  categorySchema,
-  presentCategory,
-} from '../../reference/http/category.presenter.js';
+import { timestampSchema, iso } from '../../common/time.js';
+import type { InvitationStatus } from '../domain/invitation.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import {
   presentProfileSummary,
   profileSummarySchema,
-} from '../../users/http/profile-summary.presenter.js';
+} from '../../read-models/profile-summary.js';
 import type { SessionView } from '../data/session.query.js';
+import {
+  presentSessionSummary,
+  sessionSummarySchema,
+} from '../../read-models/session-summary.js';
 import {
   availableSlots,
   feePerPerson,
   type FeeType,
   type Privacy,
-  type SessionStatus,
 } from '../domain/session.js';
-
-/** Timestamps arrive as `Date` from columns and as strings from JSON subqueries. */
-function iso(value: Date | string): string;
-function iso(value: Date | string | null): string | null;
-function iso(value: Date | string | null): string | null {
-  return value === null ? null : new Date(value).toISOString();
-}
-
-/** [SessionSummary](docs/backend/api/objects.md#sessionsummary). */
-export const sessionSummarySchema = z
-  .strictObject({
-    id: z.uuid(),
-    name: z.string().nullable(),
-    status: z.enum([
-      'draft',
-      'open',
-      'confirmed',
-      'cancelled',
-      'rescheduled',
-      'finished',
-    ]),
-    category: categorySchema.nullable(),
-    custom_category: z.string().nullable(),
-    start_time: timestampSchema.nullable(),
-    end_time: timestampSchema.nullable(),
-    place_name: z.string().nullable(),
-    area: areaSchema.nullable(),
-    cover_photo_url: z.string().nullable(),
-  })
-  .meta({ id: 'SessionSummary' });
 
 /** [Invitation](docs/backend/api/objects.md#invitation). */
 export const invitationSchema = z
@@ -123,40 +85,6 @@ export const sessionSchema = sessionSummarySchema
     replacement_changes: z.array(z.string()).nullable(),
   })
   .meta({ id: 'Session' });
-
-export interface SessionSummaryRow {
-  id: string;
-  name: string | null;
-  status: string;
-  category: CategoryRow | null;
-  custom_category: string | null;
-  start_time: Date | string | null;
-  end_time: Date | string | null;
-  place_name: string | null;
-  area: AreaRow | null;
-  cover_photo_path: string | null;
-}
-
-/** [SessionSummary](docs/backend/api/objects.md#sessionsummary): a session embedded in notifications, chats and profiles. */
-export function presentSessionSummary(
-  session: SessionSummaryRow,
-  uploads: UploadsService,
-): z.infer<typeof sessionSummarySchema> {
-  return {
-    id: session.id,
-    name: session.name,
-    status: session.status as SessionStatus,
-    category: session.category && presentCategory(session.category),
-    custom_category: session.custom_category,
-    start_time: iso(session.start_time),
-    end_time: iso(session.end_time),
-    place_name: session.place_name,
-    area: session.area && presentArea(session.area),
-    cover_photo_url: session.cover_photo_path
-      ? uploads.coverUrl(session.cover_photo_path)
-      : null,
-  };
-}
 
 export interface InvitationRow {
   id: string;
@@ -240,8 +168,9 @@ export function presentSession(
     fee_per_person: feePerPerson(counts),
     distance_km: session.distance_km,
     is_host: session.is_host,
-    my_participation_status:
-      session.my_participation_status as ParticipationStatus | null,
+    my_participation_status: session.my_participation_status as z.infer<
+      typeof sessionSchema
+    >['my_participation_status'],
     my_invitation:
       invitation &&
       presentInvitation(invitation, session.confirmation_deadline, host),

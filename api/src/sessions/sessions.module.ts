@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { JobsModule } from '../jobs/jobs.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
-import { InvitationRepository } from '../participants/data/invitation.repository.js';
+import { InvitationRepository } from './data/invitation.repository.js';
 import { ReferenceModule } from '../reference/reference.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { SessionSearchQuery } from './data/session-search.query.js';

@@ -17,7 +17,7 @@ import { ParticipantsModule } from './participants/participants.module.js';
 import { ReferenceModule } from './reference/reference.module.js';
 import { SafetyModule } from './safety/safety.module.js';
 import { SessionsModule } from './sessions/sessions.module.js';
-import { UploadsController } from './uploads/http/uploads.controller.js';
+import { UploadsController } from './uploads.controller.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 import { UsersModule } from './users/users.module.js';
 

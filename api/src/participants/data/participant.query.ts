@@ -4,10 +4,9 @@ import { jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
 import {
   attendedCount,
-  isFriend,
   recordedCount,
 } from '../../sessions/data/session.query.js';
-import { mutualFriendsCount } from '../../users/data/user.query.js';
+import { isFriend, mutualFriendsCount } from '../../read-models/visibility.js';
 
 /** Which participations to read: a group of `GET /sessions/{id}/participants`, or given users. */
 export type ParticipantFilter =

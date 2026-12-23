@@ -12,7 +12,7 @@ import {
 import { JobsService } from '../jobs/jobs.service.js';
 import { chatMessages } from '../notifications/domain/push.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { NotFriends } from '../participants/domain/invitation.js';
+import { NotFriends } from '../sessions/domain/invitation.js';
 import type { ChatMediaContentType } from '../uploads/domain/upload.js';
 import {
   UploadsService,
@@ -29,11 +29,11 @@ import {
   type ChatRoomDetailView,
   type ChatRoomView,
   type ChatsCursor,
-  type ChatsFilter,
   type MediaCursor,
   type MediaView,
   type MessageView,
 } from './data/chat.query.js';
+import { type ChatsFilter } from '../read-models/chat-list.js';
 import { MessageRepository } from './data/message.repository.js';
 import {
   ChatNotFound,

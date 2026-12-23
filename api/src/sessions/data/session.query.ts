@@ -2,6 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Database, Executor } from '../../database/executor.js';
+import {
+  blockedEitherWay,
+  friendIdsOf,
+  hiddenByBlock,
+  hiddenByPrivacy,
+  isFriend,
+} from '../../read-models/visibility.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
 
 /** Who reads the session, and from where (`lat`/`lng`, else the home district centre). */
@@ -38,62 +45,6 @@ const COMPARED_COLUMNS = [
   'privacy',
   'auto_cancel',
 ];
-
-/** `true` when the profile `u.id` names has an accepted friendship with the viewer, through the unique (least, greatest) index. */
-export function isFriend(userRef: string, viewerId: string) {
-  const user = sql.ref(userRef);
-  return sql<boolean>`exists (
-    select 1 from friendships f
-    where f.status = 'accepted'
-      and least(f.requester_id, f.addressee_id) = least(${user}, ${viewerId}::uuid)
-      and greatest(f.requester_id, f.addressee_id) = greatest(${user}, ${viewerId}::uuid)
-  )`;
-}
-
-/**
- * The ids of the viewer's accepted friends, read through the
- * `(requester_id, status)` and `(addressee_id, status)` indexes. `x in (…)`
- * is `isFriend(x)` in a `where` without hashing every friendship.
- */
-export function friendIdsOf(viewerId: string) {
-  return sql<string>`select case when f.requester_id = ${viewerId}::uuid then f.addressee_id else f.requester_id end
-    from friendships f
-    where f.status = 'accepted'
-      and (f.requester_id = ${viewerId}::uuid or f.addressee_id = ${viewerId}::uuid)`;
-}
-
-/** `true` when the profile `userRef` names and the viewer blocked each other in either direction (social.md § Blocks apply everywhere). */
-export function blockedEitherWay(userRef: string, viewerId: string) {
-  const user = sql.ref(userRef);
-  return sql<boolean>`exists (
-    select 1 from blocks b
-    where (b.blocker_id = ${user} and b.blocked_id = ${viewerId}::uuid)
-       or (b.blocker_id = ${viewerId}::uuid and b.blocked_id = ${user})
-  )`;
-}
-
-/**
- * `true` when a block hides the session `s` from the viewer (sessions.md §
- * Visibility): its host and the viewer blocked each other either way, and
- * the viewer has no `joined` participation in it.
- */
-export function hiddenByBlock(viewerId: string) {
-  return sql<boolean>`(${blockedEitherWay('s.host_id', viewerId)} and not exists (
-    select 1 from participations vp
-    where vp.session_id = s.id and vp.user_id = ${viewerId}::uuid
-      and vp.status = 'joined'
-  ))`;
-}
-
-/**
- * `true` when the session `s` is `friend_only` and the viewer is neither its
- * host nor the host's friend: profiles and friends lists leave it out
- * (sessions.md § GET /sessions/{id}).
- */
-export function hiddenByPrivacy(viewerId: string) {
-  return sql<boolean>`(s.privacy = 'friend_only' and s.host_id <> ${viewerId}::uuid
-    and s.host_id not in (${friendIdsOf(viewerId)}))`;
-}
 
 /** Finished sessions hosted by the profile `userRef` names: `hosted_count` of [Me](docs/backend/api/objects.md#me). */
 export function hostedCount(userRef: string) {
@@ -179,46 +130,6 @@ export function discoverable(eb: SessionExpressions, userId: string) {
       sql<boolean>`s.host_id in (${friendIdsOf(userId)})`,
     ]),
   ]);
-}
-
-/**
- * [SessionSummary](docs/backend/api/objects.md#sessionsummary) columns of
- * `sessions as s`, for `jsonObjectFrom` / `jsonArrayFrom` subqueries that
- * `presentSessionSummary` renders.
- */
-export function sessionSummary(
-  eb: ExpressionBuilder<Database & { s: Database['sessions'] }, 's'>,
-) {
-  return [
-    's.id',
-    's.name',
-    's.status',
-    's.custom_category',
-    's.start_time',
-    's.end_time',
-    's.place_name',
-    's.cover_photo_path',
-    jsonObjectFrom(
-      eb
-        .selectFrom('categories as c')
-        .select(['c.id', 'c.name', 'c.slug'])
-        .whereRef('c.id', '=', 's.category_id'),
-    ).as('category'),
-    jsonObjectFrom(
-      eb
-        .selectFrom('areas as a')
-        .innerJoin('districts as d', 'd.code', 'a.district_code')
-        .select([
-          'a.id',
-          'a.name',
-          'a.district',
-          'a.district_code',
-          'a.city',
-          'd.city_label',
-        ])
-        .whereRef('a.id', '=', 's.area_id'),
-    ).as('area'),
-  ] as const;
 }
 
 /** A draft whose start has passed reads without its times (me.md § GET /me/sessions). */

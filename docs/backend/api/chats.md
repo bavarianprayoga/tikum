@@ -66,7 +66,7 @@ Sorted by the last message's `sent_at` descending, falling back to `created_at` 
 
 The cursor is a keyset on the caller's `pinned_at` (`active` only; an unpinned room sorts as pinned at `-infinity`), that sort key, both at their full microsecond precision, and the room id. It's only valid with the `filter` it came from (`400 VALIDATION_FAILED` on `cursor` otherwise). `limit`: default 20, maximum 50. One SQL statement per page.
 
-The `active` and `requests` predicates are the ones Me's `unread_chat_count` and `message_request_count` count with ([objects.md § Me](objects.md#me)), and ChatRoom's `unread_count` is the same rule as `unread_chat_count`'s: one definition in `api/src/chats/data/chat.query.ts` serves both.
+The `active` and `requests` predicates are the ones Me's `unread_chat_count` and `message_request_count` count with ([objects.md § Me](objects.md#me)), and ChatRoom's `unread_count` is the same rule as `unread_chat_count`'s: one definition in `api/src/read-models/chat-list.ts` serves both.
 
 **Responses:** `200 { "items": ChatRoom[], "next_cursor": string | null }`.
 

@@ -13,7 +13,7 @@ import {
   type SessionState,
   type SessionStatus,
 } from '../domain/session.js';
-import { blockedEitherWay, isFriend } from './session.query.js';
+import { blockedEitherWay, isFriend } from '../../read-models/visibility.js';
 
 /** The radius of `session_recommended` around the recipient's home district centre. */
 const RECOMMENDATION_METRES = 10_000;

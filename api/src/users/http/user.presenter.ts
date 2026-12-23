@@ -11,7 +11,7 @@ import {
 import {
   presentSessionSummary,
   sessionSummarySchema,
-} from '../../sessions/http/session.presenter.js';
+} from '../../read-models/session-summary.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import type { ProfileView } from '../data/user.query.js';
 import { canSeeFriends, type FriendsVisibility } from '../domain/profile.js';
@@ -19,7 +19,7 @@ import {
   presentProfileSummary,
   profileSummarySchema,
   type ProfileSummaryRow,
-} from './profile-summary.presenter.js';
+} from '../../read-models/profile-summary.js';
 
 /** An item of `GET /users`: a ProfileSummary and `mutual_friends_count`. */
 export const userSearchItemSchema = profileSummarySchema.extend({

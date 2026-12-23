@@ -1,5 +1,5 @@
 import { DomainError } from '../../common/domain-error.js';
-import type { Session } from '../../sessions/domain/session.js';
+import type { Session } from './session.js';
 
 export type InvitationStatus = 'pending' | 'accepted' | 'declined' | 'expired';
 

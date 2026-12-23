@@ -8,8 +8,8 @@ import {
   hiddenByBlock,
   hiddenByPrivacy,
   isFriend,
-  sessionSummary,
-} from '../../sessions/data/session.query.js';
+} from '../../read-models/visibility.js';
+import { sessionSummary } from '../../read-models/session-summary.js';
 
 export type FriendsList = 'accepted' | 'incoming' | 'outgoing';
 

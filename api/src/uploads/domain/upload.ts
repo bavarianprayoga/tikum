@@ -101,3 +101,5 @@ export const ChatMediaPath = {
     );
   },
 };
+
+export type MediaType = 'photo' | 'video';

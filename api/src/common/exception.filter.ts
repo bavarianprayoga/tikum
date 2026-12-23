@@ -8,7 +8,6 @@ import {
 import { captureException } from '@sentry/nestjs';
 import type { Request, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
-import type { AuthUser } from '../auth/auth.decorators.js';
 import { DomainError } from './domain-error.js';
 import { loggedPath } from './request-log.js';
 
@@ -39,7 +38,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     } else {
       // The request's line in the request log has the same request id
       // (request-log.ts).
-      const request = http.getRequest<Request & { user?: AuthUser }>();
+      const request = http.getRequest<Request & { user?: { id: string } }>();
       const requestId = String(response.getHeader('X-Request-Id'));
       this.logger.error(
         `${request.method} ${loggedPath(request)} user=${request.user?.id ?? '-'} request=${requestId}`,

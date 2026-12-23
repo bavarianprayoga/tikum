@@ -8,8 +8,9 @@ import {
   friendIdsOf,
   hiddenByPrivacy,
   isFriend,
-  sessionSummary,
-} from '../../sessions/data/session.query.js';
+  mutualFriendsCount,
+} from '../../read-models/visibility.js';
+import { sessionSummary } from '../../read-models/session-summary.js';
 import { profileRecord } from './me.query.js';
 
 /** The match group (0: username prefix, 1: name only), the sort key in it and the id (keyset pagination). */
@@ -31,20 +32,6 @@ const blocksViewer = (viewerId: string) =>
     select 1 from blocks b
     where b.blocker_id = p.id and b.blocked_id = ${viewerId}::uuid
   )`;
-
-/** Accepted friends of the profile `userRef` names who are also the viewer's friends (objects.md § Profile). `0` for the viewer themself. */
-export function mutualFriendsCount(userRef: string, viewerId: string) {
-  const user = sql.ref(userRef);
-  return sql<number>`case when ${user} = ${viewerId}::uuid then 0 else (
-    select count(*)::int from (
-      select case when f.requester_id = ${user} then f.addressee_id else f.requester_id end as friend_id
-      from friendships f
-      where f.status = 'accepted'
-        and (f.requester_id = ${user} or f.addressee_id = ${user})
-    ) m
-    where m.friend_id in (${friendIdsOf(viewerId)})
-  ) end`;
-}
 
 /**
  * Read models for other users: the search results of `GET /users` and the

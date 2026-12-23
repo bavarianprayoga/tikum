@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
 import { JobScheduler } from '../../jobs/job-scheduler.js';
-import { blockedEitherWay } from '../../sessions/data/session.query.js';
-import type { NotificationType as SettingsType } from '../../users/domain/notification-setting.js';
+import { blockedEitherWay } from '../../read-models/visibility.js';
+import type { NotificationType as SettingsType } from '../domain/notification-setting.js';
 import {
   TAB_TYPES,
   type NotificationType,

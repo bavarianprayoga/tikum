@@ -72,3 +72,10 @@ export const nameSchema = (max: number) =>
         /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u.test(value),
       'must contain a visible character',
     );
+
+/** A name or username to match: trimmed, one leading `@` ignored, then at least 2 characters. */
+export const userQueryTextSchema = z
+  .string()
+  .trim()
+  .transform((q) => q.replace(/^@/, ''))
+  .pipe(z.string().min(2));

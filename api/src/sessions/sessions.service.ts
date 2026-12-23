@@ -6,7 +6,7 @@ import { startOfJakartaDay } from '../common/time.js';
 import type { Database, Executor } from '../database/executor.js';
 import { JobScheduler } from '../jobs/job-scheduler.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { InvitationRepository } from '../participants/data/invitation.repository.js';
+import { InvitationRepository } from './data/invitation.repository.js';
 import { AreaRepository } from '../reference/data/area.repository.js';
 import { CategoryRepository } from '../reference/data/category.repository.js';
 import type { LatLng } from '../reference/domain/places-provider.js';

@@ -1,10 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
-import {
-  blockedEitherWay,
-  isFriend,
-} from '../../sessions/data/session.query.js';
+import { blockedEitherWay, isFriend } from '../../read-models/visibility.js';
 import type { MessagePermission } from '../../users/domain/profile.js';
 import { ChatMember, type OrganizationContext } from '../domain/chat-member.js';
 import {
@@ -12,7 +9,7 @@ import {
   type ChatRoomType,
   type RequestStatus,
 } from '../domain/chat-room.js';
-import { inMessages, listedIn } from './chat.query.js';
+import { inMessages, listedIn } from '../../read-models/chat-list.js';
 
 /** A room and the caller's membership of it. */
 export interface Membership {

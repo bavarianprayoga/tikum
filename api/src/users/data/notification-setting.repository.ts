@@ -3,7 +3,7 @@ import type { Executor } from '../../database/executor.js';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   type NotificationSetting,
-} from '../domain/notification-setting.js';
+} from '../../notifications/domain/notification-setting.js';
 
 @Injectable()
 export class NotificationSettingRepository {

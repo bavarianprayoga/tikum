@@ -1,4 +1,4 @@
-import { Session, type SessionState } from '../../sessions/domain/session.js';
+import { Session, type SessionState } from './session.js';
 import { Invitation, type InvitationStatus } from './invitation.js';
 
 const HOUR = 60 * 60 * 1000;

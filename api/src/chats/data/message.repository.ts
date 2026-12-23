@@ -6,10 +6,10 @@ import type { PushedChatMessage } from '../../notifications/domain/push.js';
 import {
   Message,
   MessageAttachment,
-  type MediaType,
   type MessageKind,
   type ReactionEmoji,
 } from '../domain/message.js';
+import { type MediaType } from '../../uploads/domain/upload.js';
 
 function toMessage(row: {
   id: string;
