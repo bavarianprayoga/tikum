@@ -12,23 +12,11 @@ import {
 } from '../reference/http/category.presenter.js';
 import type { UploadsService } from '../uploads/uploads.service.js';
 
-/**
- * [SessionSummary](docs/backend/api/objects.md#sessionsummary) columns of
- * `sessions as s`, for `jsonObjectFrom` / `jsonArrayFrom` subqueries that
- * `presentSessionSummary` renders.
- */
-export function sessionSummary(
+/** The `category` and `area` objects of `sessions as s`. */
+export function categoryAndArea(
   eb: ExpressionBuilder<Database & { s: Database['sessions'] }, 's'>,
 ) {
   return [
-    's.id',
-    's.name',
-    's.status',
-    's.custom_category',
-    's.start_time',
-    's.end_time',
-    's.place_name',
-    's.cover_photo_path',
     jsonObjectFrom(
       eb
         .selectFrom('categories as c')
@@ -49,6 +37,27 @@ export function sessionSummary(
         ])
         .whereRef('a.id', '=', 's.area_id'),
     ).as('area'),
+  ] as const;
+}
+
+/**
+ * [SessionSummary](docs/backend/api/objects.md#sessionsummary) columns of
+ * `sessions as s`, for `jsonObjectFrom` / `jsonArrayFrom` subqueries that
+ * `presentSessionSummary` renders.
+ */
+export function sessionSummary(
+  eb: ExpressionBuilder<Database & { s: Database['sessions'] }, 's'>,
+) {
+  return [
+    's.id',
+    's.name',
+    's.status',
+    's.custom_category',
+    's.start_time',
+    's.end_time',
+    's.place_name',
+    's.cover_photo_path',
+    ...categoryAndArea(eb),
   ] as const;
 }
 

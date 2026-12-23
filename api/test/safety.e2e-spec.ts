@@ -1006,6 +1006,8 @@ describe('Blocks and reports (e2e)', () => {
         .select(['type', 'session_id', 'actor_id', 'content'])
         .where('user_id', '=', user.id)
         .orderBy('sent_at')
+        // Notices of one transaction have the same `sent_at`.
+        .orderBy('type')
         .execute();
 
     const reportRow = (id: string) =>
