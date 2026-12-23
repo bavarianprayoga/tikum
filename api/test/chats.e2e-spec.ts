@@ -657,6 +657,49 @@ describe('Chats (e2e)', () => {
       expect(await listIds(other)).not.toContain(declined.id);
       await as(recipient).get(`/v1/chats/${declined.id}`).expect(200);
     });
+
+    it('becomes a normal chat when the two become friends, unanswered or declined', async () => {
+      const recipient = await onboarded();
+      const bystander = await onboarded();
+      const untouched = await direct(bystander, recipient);
+      await send(bystander, untouched.id);
+
+      // Declined, then the sender's friend request is accepted.
+      const sender = await onboarded();
+      const declined = await direct(sender, recipient);
+      await send(sender, declined.id);
+      await as(recipient)
+        .patch(`/v1/chats/${declined.id}`, { request_status: 'declined' })
+        .expect(200);
+      const { body: request } = await as(sender)
+        .post('/v1/friends', { user_id: recipient.id })
+        .expect(201);
+      await as(recipient)
+        .patch(`/v1/friends/${request.id}`, { status: 'accepted' })
+        .expect(200);
+
+      // Unanswered, then both ask to be friends.
+      const other = await onboarded();
+      const pending = await direct(other, recipient);
+      await send(other, pending.id);
+      await as(recipient).post('/v1/friends', { user_id: other.id });
+      await as(other)
+        .post('/v1/friends', { user_id: recipient.id })
+        .expect(200);
+
+      for (const [from, room] of [
+        [sender, declined],
+        [other, pending],
+      ] as const) {
+        expect((await roomRow(room.id)).request_status).toBeNull();
+        await send(from, room.id);
+        await send(recipient, room.id);
+        expect(await listIds(from)).toContain(room.id);
+        expect(await listIds(recipient)).toContain(room.id);
+      }
+      // Someone else's request still waits.
+      expect(await listIds(recipient, 'requests')).toEqual([untouched.id]);
+    });
   });
 
   describe('PATCH /chats/{id}', () => {

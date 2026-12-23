@@ -173,6 +173,26 @@ export class FriendshipRepository {
   }
 
   /**
+   * The chat effect of becoming friends (chats.md § Message requests): the
+   * pair's message request, unanswered or declined, becomes a normal chat.
+   */
+  async openDirectChat(db: Executor, a: string, b: string): Promise<void> {
+    await db
+      .updateTable('chat_rooms')
+      .set({ request_status: null })
+      .where('request_status', 'in', ['pending', 'declined'])
+      .where('id', 'in', (eb) =>
+        eb
+          .selectFrom('chat_members as ma')
+          .innerJoin('chat_members as mb', 'mb.chat_room_id', 'ma.chat_room_id')
+          .select('ma.chat_room_id')
+          .where('ma.user_id', '=', a)
+          .where('mb.user_id', '=', b),
+      )
+      .execute();
+  }
+
+  /**
    * The session effect of ending a friendship (social.md § DELETE
    * /friends/{id}): the pair's invitations that could still be accepted,
    * `pending` or `declined`, to the `friend_only` sessions either of them
