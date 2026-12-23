@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Database, Executor } from '../../database/executor.js';
+import { categoryAndArea } from '../../read-models/session-summary.js';
 import {
   blockedEitherWay,
   friendIdsOf,
@@ -337,26 +338,7 @@ export class SessionQuery {
           sql<string>`to_char(s.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
             'updated_at_key',
           ),
-          jsonObjectFrom(
-            eb
-              .selectFrom('categories as c')
-              .select(['c.id', 'c.name', 'c.slug'])
-              .whereRef('c.id', '=', 's.category_id'),
-          ).as('category'),
-          jsonObjectFrom(
-            eb
-              .selectFrom('areas as a')
-              .innerJoin('districts as d', 'd.code', 'a.district_code')
-              .select([
-                'a.id',
-                'a.name',
-                'a.district',
-                'a.district_code',
-                'a.city',
-                'd.city_label',
-              ])
-              .whereRef('a.id', '=', 's.area_id'),
-          ).as('area'),
+          ...categoryAndArea(eb),
           // The host's ProfileSummary plus their record (objects.md § Session `host`).
           jsonObjectFrom(
             profile()

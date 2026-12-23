@@ -117,10 +117,7 @@ export class FriendsService {
    */
   accept(callerId: string, id: string): Promise<FriendshipView> {
     return this.db.transaction().execute(async (trx) => {
-      const unlocked = await this.friendships.find(trx, id);
-      if (!unlocked?.involves(callerId)) throw new FriendshipNotFound();
-      const { requesterId, addresseeId } = unlocked.toState();
-      await lockPair(trx, requesterId, addresseeId);
+      await this.lockPairOf(trx, callerId, id);
       const friendship = await this.friendships.findForUpdate(trx, id);
       if (!friendship) throw new FriendshipNotFound();
       friendship.accept(callerId);
@@ -137,10 +134,11 @@ export class FriendsService {
    */
   remove(callerId: string, id: string): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
-      const unlocked = await this.friendships.find(trx, id);
-      if (!unlocked?.involves(callerId)) throw new FriendshipNotFound();
-      const { requesterId, addresseeId } = unlocked.toState();
-      await lockPair(trx, requesterId, addresseeId);
+      const { requesterId, addresseeId } = await this.lockPairOf(
+        trx,
+        callerId,
+        id,
+      );
       await this.friendships.expireFriendOnlyInvitations(
         trx,
         requesterId,
@@ -150,6 +148,19 @@ export class FriendsService {
       if (!friendship) throw new FriendshipNotFound();
       await this.friendships.delete(trx, friendship);
     });
+  }
+
+  /** Locks the pair of the friendship `id`, which `callerId` has to be part of. The friendship itself isn't locked yet. */
+  private async lockPairOf(
+    trx: Executor,
+    callerId: string,
+    id: string,
+  ): Promise<{ requesterId: string; addresseeId: string }> {
+    const unlocked = await this.friendships.find(trx, id);
+    if (!unlocked?.involves(callerId)) throw new FriendshipNotFound();
+    const { requesterId, addresseeId } = unlocked.toState();
+    await lockPair(trx, requesterId, addresseeId);
+    return { requesterId, addresseeId };
   }
 
   /** `callerId` accepted `friendship`: the requester gets `friend_accepted`, and the pair's message request becomes a chat. */
