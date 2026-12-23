@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
 import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
 import type { Database } from '../src/database/executor.js';
+import { JobScheduler } from '../src/jobs/job-scheduler.js';
 import {
   PushSender,
   type PushMessage,
@@ -897,6 +898,38 @@ describe('Notifications (e2e)', () => {
       await as(guest).post('/v1/me/password-changed').expect(204);
       const changed = await notificationOf(guest, 'password_changed');
       await expect(deliveryJobs(changed)).resolves.toEqual([]);
+    });
+
+    it('delivers a burst without waiting for the next poll', async () => {
+      const user = await onboarded();
+      // More than the workers of the two apps that can run at once.
+      const ids = Array.from({ length: 30 }, () => randomUUID());
+      await db.transaction().execute(async (trx) => {
+        await trx
+          .insertInto('notifications')
+          .values(
+            ids.map((id) => ({
+              id,
+              user_id: user.id,
+              type: 'session_updated',
+              content: 'The host updated Badminton Doubles.',
+            })),
+          )
+          .execute();
+        await app.get(JobScheduler).deliverNotifications(trx, ids);
+      });
+      // One NOTIFY for the whole transaction; the workers poll every 30 s.
+      await vi.waitFor(
+        async () => {
+          const { rows } = await sql`
+            select id from pgboss.job
+            where name = 'notification-delivery' and state <> 'completed'
+              and data->>'notification_id' = any(${ids})
+          `.execute(db);
+          expect(rows).toEqual([]);
+        },
+        { timeout: 10_000, interval: 200 },
+      );
     });
 
     it("pushes to each of the recipient's devices in the documented format", async () => {

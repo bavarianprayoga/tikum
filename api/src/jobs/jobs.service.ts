@@ -59,10 +59,8 @@ const STORAGE_ORPHANS_QUEUE_OPTIONS = {
  * `notify` queue) as a backstop. Every 0.5 s (pg-boss's minimum) applies only
  * while the listener is down.
  */
-const DELIVERY_WORK_OPTIONS = {
-  localConcurrency: 5,
-  pollingIntervalSeconds: 0.5,
-};
+const DELIVERY_WORKERS = 5;
+const DELIVERY_WORK_OPTIONS = { pollingIntervalSeconds: 0.5 };
 
 /**
  * Session workers poll every 30 s: their jobs are due at a future instant,
@@ -141,6 +139,11 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
    * Runs `handler` for each job of `queue`, one job per fetch. A throw fails
    * the attempt and pg-boss retries it by the queue's policy; it's logged
    * first, since pg-boss only records it in `pgboss.job.output`.
+   *
+   * After a job a worker fetches again at once instead of at its next poll,
+   * until a fetch finds nothing (jobs.md § Setup). `notifyWorker` wakes one
+   * worker by id and `localConcurrency` returns only the first one's, so each
+   * worker is its own `boss.work`.
    */
   async work<T>(
     queue: SessionQueue | DeliveryQueue | AccountQueue | MaintenanceQueue,
@@ -148,25 +151,29 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
   ): Promise<void> {
     const delivery = (DELIVERY_QUEUES as readonly string[]).includes(queue);
     const session = (SESSION_QUEUES as readonly string[]).includes(queue);
-    await this.boss.work<T>(
-      queue,
-      {
-        batchSize: 1,
-        ...(delivery && DELIVERY_WORK_OPTIONS),
-        ...(session && SESSION_WORK_OPTIONS),
-      },
-      async ([job]) => {
-        try {
-          await handler(job.data);
-        } catch (error) {
-          this.logger.warn(
-            `${queue} job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`,
-          );
-          captureException(error, { tags: { queue, job_id: job.id } });
-          throw error;
-        }
-      },
-    );
+    for (let i = 0; i < (delivery ? DELIVERY_WORKERS : 1); i++) {
+      const workerId: string = await this.boss.work<T>(
+        queue,
+        {
+          batchSize: 1,
+          ...(delivery && DELIVERY_WORK_OPTIONS),
+          ...(session && SESSION_WORK_OPTIONS),
+        },
+        async ([job]) => {
+          try {
+            await handler(job.data);
+          } catch (error) {
+            this.logger.warn(
+              `${queue} job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`,
+            );
+            captureException(error, { tags: { queue, job_id: job.id } });
+            throw error;
+          } finally {
+            this.boss.notifyWorker(workerId);
+          }
+        },
+      );
+    }
   }
 
   /**
