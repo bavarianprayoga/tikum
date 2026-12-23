@@ -54,6 +54,7 @@ Run `flutter doctor` until the Flutter, Android toolchain and Android Studio che
 ## Local setup
 
 ```bash
+git config core.hooksPath .githooks             # once; runs CI's quick checks before each push
 pnpm install                                    # API dependencies and the Supabase CLI
 echo '[]' > supabase/signing_keys.json         # once; gitignored, one key per developer
 pnpm exec supabase gen signing-key --algorithm ES256 --append
@@ -184,6 +185,8 @@ pnpm --filter api duplicates origin/main  # code copied inside api/src since ori
 
 cd app && flutter analyze && flutter test
 ```
+
+The pre-push hook ([.githooks/pre-push](.githooks/pre-push)) runs the ones that need no database, on the parts a push changes: lint, layers, unit tests and formatting for `api/`, and analysis, formatting and import layers for `app/`. `git push --no-verify` skips it.
 
 ## Building
 
