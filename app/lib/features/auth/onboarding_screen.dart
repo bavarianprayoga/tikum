@@ -31,8 +31,8 @@ enum _Step { profile, interests, location, notifications, display }
 /// 3. Location: Allow location access asks for the permission. Without a
 ///    position (denied, location off) the kecamatan search shows, and
 ///    Continue saves the pick as the Home area (`PATCH /me`). Pick my area
-///    instead opens the search without asking. No Skip: distances need one
-///    or the other.
+///    instead opens the search without asking, and Use my location instead
+///    goes back. No Skip: distances need one or the other.
 /// 4. Notifications: Turn on notifications asks for the permission; a
 ///    denial shows what the user misses and Continue. Left out when
 ///    Android allows notifications already (below Android 13).
@@ -387,6 +387,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       child: Semantics(
                         button: true,
                         label: 'Back',
+                        onTap: _saving ? null : () => _goTo(previous),
                         excludeSemantics: true,
                         child: InkWell(
                           onTap: _saving ? null : () => _goTo(previous),
@@ -510,6 +511,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       children: [
         const SizedBox(height: TikumSpace.lg),
         ...categories.when(
+          skipLoadingOnReload: true,
+          skipError: true,
           data: (list) => [
             for (final c in list) ...[
               TikumInterestRow(
@@ -530,9 +533,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
           ],
           error: (error, _) => [
-            Text(
-              "Couldn't load the categories",
-              style: TikumText.body14.copyWith(color: TikumColors.alert),
+            TikumLoadError(
+              title: "Couldn't load the categories",
+              onRetry: () => ref.invalidate(categoriesProvider),
+              retrying: categories.isLoading,
+              centered: false,
             ),
           ],
         ),
@@ -545,32 +550,38 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     title: 'Where are you?',
     subtitle: 'We use it to show how far sessions are from you',
     onSkip: null,
-    button: _pickingArea
-        ? TikumButton(
+    button: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: TikumSpace.sm,
+      children: [
+        if (_pickingArea)
+          TikumButton(
             label: 'Continue',
             onPressed: _saving || _area == null ? null : _saveArea,
             busy: _saving,
           )
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: TikumSpace.sm,
-            children: [
-              TikumButton(
-                label: 'Allow location access',
-                onPressed: _saving ? null : _allowLocation,
-                busy: _saving,
-              ),
-              Center(
-                child: TikumTextButton(
-                  label: 'Pick my area instead',
-                  onPressed: _saving
-                      ? null
-                      : () => setState(() => _pickingArea = true),
-                ),
-              ),
-            ],
+        else
+          TikumButton(
+            label: 'Allow location access',
+            onPressed: _saving ? null : _allowLocation,
+            busy: _saving,
           ),
+        Center(
+          child: TikumTextButton(
+            label: _pickingArea
+                ? 'Use my location instead'
+                : 'Pick my area instead',
+            onPressed: _saving
+                ? null
+                : () => setState(() {
+                    _pickingArea = !_pickingArea;
+                    _locationDenied = false;
+                  }),
+          ),
+        ),
+      ],
+    ),
     children: [
       if (_pickingArea) ...[
         const SizedBox(height: TikumSpace.xl),
@@ -650,7 +661,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       ),
       const SizedBox(height: TikumSpace.sm),
       if (districts.hasError && !districts.hasValue)
-        _note(context, "Couldn't load the areas")
+        TikumLoadError(
+          title: "Couldn't load the areas",
+          onRetry: () => ref.invalidate(districtsProvider),
+          retrying: districts.isLoading,
+          centered: false,
+        )
       else if (query.isNotEmpty && districts.hasValue && matches.isEmpty)
         _note(context, 'No area matches "${_areaQuery.trim()}"')
       else
@@ -844,6 +860,7 @@ class _ThemeCard extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      onTap: onTap,
       excludeSemantics: true,
       child: Material(
         color: colors.surface,
@@ -943,6 +960,7 @@ class _TextSizePicker extends StatelessWidget {
                           button: true,
                           selected: value == size,
                           label: label,
+                          onTap: () => onChanged(size),
                           excludeSemantics: true,
                           child: InkWell(
                             key: ValueKey('text-size-$size'),
@@ -1020,6 +1038,7 @@ class _AccentPicker extends StatelessWidget {
             button: true,
             selected: value == accent,
             label: accent.label,
+            onTap: () => onChanged(accent),
             excludeSemantics: true,
             child: InkWell(
               key: ValueKey('accent-${accent.name}'),

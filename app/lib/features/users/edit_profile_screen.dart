@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -34,7 +35,7 @@ const List<String> _samplePhotos = [
 ];
 
 /// Edit profile (Figma 2b): photo, name, username and interests. Leaving
-/// with unsaved edits asks "Discard profile changes?". Pops true after saving.
+/// with unsaved edits asks "Discard profile changes?".
 class EditProfileScreen extends ConsumerWidget {
   const EditProfileScreen({super.key});
 
@@ -47,9 +48,10 @@ class EditProfileScreen extends ConsumerWidget {
       return Scaffold(
         appBar: const TikumPageHeader(title: 'Edit profile'),
         body: meAsync.hasError
-            ? const TikumEmptyState(
-                icon: TikumIcons.alert,
+            ? TikumLoadError(
                 title: "Couldn't load your profile",
+                onRetry: () => ref.invalidate(meProvider),
+                retrying: meAsync.isLoading,
               )
             : Center(
                 child: CircularProgressIndicator(color: context.colors.accent),
@@ -254,7 +256,10 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       if (!mounted) return;
       setState(() => _done = true);
       await Future<void>.delayed(TikumMotion.doneHold);
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted) return;
+      final navigator = Navigator.of(context);
+      unawaited(toastAfterLeaving(navigator, 'Profile saved'));
+      navigator.pop();
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() {

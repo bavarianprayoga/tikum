@@ -112,6 +112,9 @@ const String weakPasswordMessage =
     'Use at least 8 characters, with a letter and a number';
 const String passwordMismatchMessage = "Passwords don't match";
 const String wrongCurrentPasswordMessage = "That's not your current password";
+const String currentPasswordRequiredMessage = 'Enter your current password';
+const String samePasswordMessage =
+    'This is your current password. Try another one.';
 const String invalidEmailMessage = 'Enter a valid email address';
 const String nameRequiredMessage = 'Enter your name';
 const String usernameRequiredMessage = 'Choose a username';
@@ -219,6 +222,7 @@ class AuthNotifier extends Notifier<AuthState> {
         return switch (failure) {
           AuthFailure.invalidCredentials => wrongPasswordMessage,
           AuthFailure.emailNotConfirmed => emailNotConfirmedMessage,
+          AuthFailure.rateLimited => rateLimitedMessage,
           AuthFailure.network => connectionErrorMessage,
           _ => authFailedMessage,
         };
@@ -354,9 +358,11 @@ class AuthNotifier extends Notifier<AuthState> {
         redirectTo: authCallbackUrl,
       );
     } on AuthFailure catch (failure) {
-      return failure == AuthFailure.network
-          ? connectionErrorMessage
-          : authFailedMessage;
+      return switch (failure) {
+        AuthFailure.rateLimited => rateLimitedMessage,
+        AuthFailure.network => connectionErrorMessage,
+        _ => authFailedMessage,
+      };
     }
     return null;
   }
@@ -371,6 +377,8 @@ class AuthNotifier extends Notifier<AuthState> {
     } on AuthFailure catch (failure) {
       return switch (failure) {
         AuthFailure.weakPassword => weakPasswordMessage,
+        AuthFailure.samePassword => samePasswordMessage,
+        AuthFailure.rateLimited => rateLimitedMessage,
         AuthFailure.network => connectionErrorMessage,
         _ => authFailedMessage,
       };
@@ -395,13 +403,11 @@ class AuthNotifier extends Notifier<AuthState> {
     state = const AuthState();
   }
 
-  /// Checks only what is known locally. In sample mode the length check
-  /// stands in for the gateway verifying the current password.
+  /// Checks only what is known locally; whether [current] is right shows
+  /// when [changePassword] is refused.
   PasswordChangeErrors validatePasswordChange(String current, String next) =>
       PasswordChangeErrors(
-        current: current.isEmpty || (_gateway == null && current.length < 8)
-            ? wrongCurrentPasswordMessage
-            : null,
+        current: current.isEmpty ? currentPasswordRequiredMessage : null,
         next: isStrongPassword(next) ? null : weakPasswordMessage,
       );
 
@@ -415,8 +421,13 @@ class AuthNotifier extends Notifier<AuthState> {
     String next,
   ) async {
     final errors = validatePasswordChange(current, next);
+    if (!errors.isEmpty) return errors;
     final gateway = _gateway;
-    if (!errors.isEmpty || gateway == null) return errors;
+    if (gateway == null) {
+      return PasswordChangeErrors(
+        current: current.length < 8 ? wrongCurrentPasswordMessage : null,
+      );
+    }
     try {
       await gateway.changePassword(currentPassword: current, newPassword: next);
     } on AuthFailure catch (failure) {
@@ -426,6 +437,12 @@ class AuthNotifier extends Notifier<AuthState> {
         ),
         AuthFailure.weakPassword => const PasswordChangeErrors(
           next: weakPasswordMessage,
+        ),
+        AuthFailure.samePassword => const PasswordChangeErrors(
+          next: samePasswordMessage,
+        ),
+        AuthFailure.rateLimited => const PasswordChangeErrors(
+          form: rateLimitedMessage,
         ),
         AuthFailure.network => const PasswordChangeErrors(
           form: connectionErrorMessage,

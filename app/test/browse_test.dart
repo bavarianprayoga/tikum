@@ -130,4 +130,45 @@ void main() {
 
     expect(recorder.searches.last, plain);
   });
+
+  // Reset set 8 km, which a new search doesn't have, and nothing on the
+  // results said that filters were on.
+  testWidgets('search results show their filters, and Reset clears them all', (
+    tester,
+  ) async {
+    final backend = fileBackedBackend();
+    final recorder = _SearchRecorder(backend);
+    await pumpTikumApp(
+      tester,
+      api: TikumApi(backend: backend, live: recorder),
+    );
+    await tester.tap(_inTabBar('Discover'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'padel');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    final plain = recorder.searches.last;
+    final filter = find.bySemanticsLabel('Filter');
+    String filtersOn() => tester.getSemantics(filter).value;
+    expect(filtersOn(), isEmpty);
+
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Today'));
+    await tester.tap(find.text('Free'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show sessions'));
+    await tester.pumpAndSettle();
+    expect(recorder.searches.last, isNot(plain));
+    expect(filtersOn(), '2 on');
+
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show sessions'));
+    await tester.pumpAndSettle();
+    expect(recorder.searches.last, plain);
+    expect(filtersOn(), isEmpty);
+  });
 }

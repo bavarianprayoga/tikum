@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/tikum_api.dart' show apiProvider;
 import '../../core/models/json.dart' show asJson;
 import '../../core/motion.dart';
-import '../../core/providers.dart' show meProvider;
+import '../../core/providers.dart' show meProvider, readAnswer;
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
@@ -76,7 +76,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   Future<void> _checkAccount() async {
     String? account;
     try {
-      final email = (await ref.read(meProvider.future)).email;
+      final email = (await readAnswer(ref, meProvider.future)).email;
       if (email != null) {
         final json = await ref
             .read(apiProvider)
@@ -142,8 +142,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       setState(() => _saved = true);
       await Future<void>.delayed(TikumMotion.doneHold);
       if (!mounted) return;
-      showTikumToast(context, passwordUpdatedMessage);
-      Navigator.of(context).pop();
+      final navigator = Navigator.of(context);
+      unawaited(toastAfterLeaving(navigator, passwordUpdatedMessage));
+      navigator.pop();
       return;
     }
     setState(() {
@@ -199,7 +200,6 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                       ? errors.current
                       : null,
                   textInputAction: TextInputAction.next,
-                  onTap: () => _touch(_current),
                   onChanged: (_) => setState(() {
                     _touched.add(_current);
                     _currentError = null;

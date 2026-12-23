@@ -2,16 +2,20 @@ import 'dart:async' show unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io';
 import 'dart:isolate' show Isolate;
+import 'dart:typed_data' show Uint8List;
 
 /// The signed-in user's last API answers, kept on the device so the app
 /// opens on them while it loads the current ones (architecture.md § Data
-/// freshness). One JSON file per key in `<root>/<userId>/`.
+/// freshness). One JSON file per key in `<root>/<userId>/`. What the user
+/// wrote and hasn't sent is kept the same way in a store of its own, with
+/// its photos and videos as files beside it ([keepFile]).
 ///
 /// Opening a user's store deletes any other user's folder (a sign-out cut
-/// short) and the copies not written for [maxAge]. Signing out deletes
-/// every copy ([clear]).
+/// short), what a write cut short left and, unless it [keeps], the copies not
+/// written for [maxAge].
+/// Signing out deletes every copy ([clear]).
 class LocalStore {
-  LocalStore(this._root, this.userId)
+  LocalStore(this._root, this.userId, {this.keeps = false})
     : _dir = Directory('${_root.path}/$userId') {
     _tidied = _tidy();
   }
@@ -23,6 +27,9 @@ class LocalStore {
   /// The signed-in user: `auth.users.id`, which is also their `profiles.id`
   /// (Me's id).
   final String userId;
+
+  /// It holds what only this phone has, so nothing in it gets too old.
+  final bool keeps;
 
   /// Copies not written for this long are deleted when a store opens.
   static const maxAge = Duration(days: 30);
@@ -64,8 +71,55 @@ class LocalStore {
   Future<void> write(String key, Object? json) {
     if (_closed) return Future.value();
     final text = jsonEncode(json);
+    return _inTurn(
+      key,
+      () => _replace(_file(key), (temp) async {
+        await temp.writeAsString(text, flush: true);
+      }),
+    );
+  }
+
+  /// Deletes the copy of [key].
+  Future<void> delete(String key) => _inTurn(key, () => _delete(_file(key)));
+
+  /// The file kept as [key], whether or not it's there.
+  File file(String key) => File('${_dir.path}/${Uri.encodeComponent(key)}');
+
+  /// Keeps a file as [key]: [bytes], or a copy of the file at [path].
+  Future<void> keepFile(String key, {Uint8List? bytes, String? path}) =>
+      _inTurn(
+        key,
+        () => _replace(file(key), (temp) async {
+          if (bytes != null) await temp.writeAsBytes(bytes, flush: true);
+          if (path != null) await File(path).copy(temp.path);
+        }),
+      );
+
+  /// The file kept as [key], or null when it's gone.
+  Future<Uint8List?> readFile(String key) async {
+    await _tidied;
+    await _writes[key];
+    try {
+      return await file(key).readAsBytes();
+    } on IOException {
+      return null;
+    }
+  }
+
+  /// Whether the file kept as [key] is still there.
+  Future<bool> hasFile(String key) async {
+    await _writes[key];
+    return file(key).exists();
+  }
+
+  /// Deletes the file kept as [key].
+  Future<void> deleteFile(String key) => _inTurn(key, () => _delete(file(key)));
+
+  /// Runs [work] on [key] after what is already under way for it.
+  Future<void> _inTurn(String key, Future<void> Function() work) {
+    if (_closed) return Future.value();
     final previous = _writes[key] ?? Future<void>.value();
-    final next = _writes[key] = previous.then((_) => _replace(key, text));
+    final next = _writes[key] = previous.then((_) => work());
     unawaited(
       next.whenComplete(() {
         if (identical(_writes[key], next)) _writes.remove(key);
@@ -74,20 +128,34 @@ class LocalStore {
     return next;
   }
 
-  Future<void> _replace(String key, String text) async {
+  Future<void> _delete(File file) async {
+    try {
+      await file.delete();
+    } on IOException {
+      // Not there.
+    }
+  }
+
+  /// [write]s a new file that then takes the place of [file].
+  Future<void> _replace(
+    File file,
+    Future<void> Function(File temp) write,
+  ) async {
+    await _tidied; // it deletes the temporary files it finds
     if (_closed) return;
-    final file = _file(key);
     final temp = File('${file.path}.tmp');
     try {
       await _dir.create(recursive: true);
-      await temp.writeAsString(text, flush: true);
+      await write(temp);
       if (_closed) {
         await temp.delete();
       } else {
         await temp.rename(file.path);
       }
     } on IOException {
-      // Not kept this time: the next answer is.
+      // Not kept this time: the next answer is. What was written of it only
+      // takes up storage, which may just have run out.
+      await _delete(temp);
     }
   }
 
@@ -110,7 +178,7 @@ class LocalStore {
   Future<void> _tidy() async {
     final cutoff = DateTime.now().subtract(maxAge);
     for (final entry in await _entries(_root)) {
-      if (entry is! Directory || entry.path == _dir.path) continue;
+      if (entry is! Directory || entry.uri == _dir.uri) continue;
       try {
         await entry.delete(recursive: true);
       } on IOException {
@@ -118,8 +186,10 @@ class LocalStore {
       }
     }
     for (final entry in await _entries(_dir)) {
+      if (entry is! File) continue;
       try {
-        if (entry is File && (await entry.lastModified()).isBefore(cutoff)) {
+        if (entry.path.endsWith('.tmp') ||
+            !keeps && (await entry.lastModified()).isBefore(cutoff)) {
           await entry.delete();
         }
       } on IOException {

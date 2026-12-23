@@ -37,6 +37,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
     final profile = ref.watch(userProfileProvider(widget.userId)).value;
     final name = profile?.firstName;
     final count = profile?.friendsCount;
+    final friends = ref.watch(userFriendsProvider(widget.userId));
     return Scaffold(
       appBar: TikumPageHeader(
         title: name == null ? 'Friends' : "$name's friends",
@@ -46,6 +47,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
       ),
       // Pull to refresh (architecture.md § Data freshness).
       body: TikumPullToRefresh(
+        hasContent: friends.hasValue && !_isPrivate(friends),
         onRefresh: () => ref.refresh(userFriendsProvider(widget.userId).future),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -58,7 +60,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
             const SizedBox(height: TikumSpace.sm),
             ...handoffChildren(
               skeleton: const TikumRowsSkeleton(TikumRowKind.person),
-              children: _rows(),
+              children: _rows(friends),
             ),
           ],
         ),
@@ -66,31 +68,34 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
     );
   }
 
+  /// Also with the old list, which a failed refresh keeps in `value`.
+  static bool _isPrivate(AsyncValue<Object?> friends) =>
+      switch (friends.error) {
+        TikumApiException(code: 'FRIENDS_HIDDEN') => true,
+        _ => false,
+      };
+
   /// Null while the friends load.
-  List<Widget>? _rows() {
-    final async = ref.watch(userFriendsProvider(widget.userId));
+  List<Widget>? _rows(AsyncValue<List<UserListEntry>> async) {
+    if (_isPrivate(async)) {
+      return const [
+        TikumEmptyState(
+          icon: TikumIcons.lock,
+          title: 'This friends list is private',
+        ),
+      ];
+    }
     final friends = async.value;
-    // A failed refresh keeps the old list in `value`: the error wins, so a
-    // list hidden meanwhile shows the lock.
-    if (friends == null || (async.hasError && !async.isLoading)) {
-      final error = async.error;
-      if (error is TikumApiException && error.code == 'FRIENDS_HIDDEN') {
-        return const [
-          TikumEmptyState(
-            icon: TikumIcons.lock,
-            title: 'This friends list is private',
-          ),
-        ];
-      }
-      if (async.hasError) {
-        return const [
-          TikumEmptyState(
-            icon: TikumIcons.alert,
-            title: "Couldn't load friends. Pull down to try again.",
-          ),
-        ];
-      }
-      return null;
+    if (friends == null) {
+      if (!async.hasError) return null;
+      return [
+        TikumLoadError(
+          title: "Couldn't load friends. Pull down to try again.",
+          onRetry: () => ref.invalidate(userFriendsProvider(widget.userId)),
+          retrying: async.isLoading,
+          centered: false,
+        ),
+      ];
     }
 
     final q = _query.trim().toLowerCase().replaceFirst('@', '');

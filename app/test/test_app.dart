@@ -72,13 +72,15 @@ Future<void> enterPickerTime(
 /// device store behind [displayPrefsProvider] (e.g. with `theme` = `light`
 /// to start in light mode); without it the defaults apply (Dark, Default
 /// size). [location] is the device's position, read when Home opens; null
-/// by default (location off). [api] replaces [fileBackedApi].
+/// by default (location off). [api] replaces [fileBackedApi]. [settle]
+/// false stops at the first frame, for a page that keeps loading.
 Future<void> pumpTikumApp(
   WidgetTester tester, {
   bool signedIn = true,
   SharedPreferencesWithCache? prefs,
   GeoPoint? location,
   TikumApi? api,
+  bool settle = true,
 }) async {
   tester.view.physicalSize = const Size(1236, 2751);
   tester.view.devicePixelRatio = 3;
@@ -99,7 +101,7 @@ Future<void> pumpTikumApp(
       child: const TikumApp(),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 }
 
 /// Records the URLs the app opens instead of leaving the test; with

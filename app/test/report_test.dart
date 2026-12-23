@@ -40,6 +40,20 @@ class _RecordingTransport implements ApiTransport {
   }
 }
 
+/// Takes reports and refuses blocks.
+class _RefusedBlock implements ApiTransport {
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (path == '/blocks') throw const TikumApiException(500, 'Failed');
+    return const <String, Object?>{};
+  }
+}
+
 /// Opens Raka's profile and the report sheet, with requests recorded.
 Future<_RecordingTransport> _openReport(
   WidgetTester tester, {
@@ -134,6 +148,36 @@ void main() {
       expect(find.text(reportSentMessage), findsOneWidget);
     });
   }
+
+  // The block's error alone read as if the report had failed too.
+  test(
+    'a failed block after a message report says the report went through',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          apiProvider.overrideWithValue(TikumApi(live: _RefusedBlock())),
+        ],
+      );
+      addTearDown(container.dispose);
+      await expectLater(
+        container
+            .read(socialActionsProvider)
+            .report(
+              reason: 'spam_or_scam',
+              messageId: 'm1',
+              alsoBlock: true,
+              blockUserId: 'u-raka',
+            ),
+        throwsA(
+          isA<TikumApiException>().having(
+            (e) => e.message,
+            'message',
+            blockAfterReportFailedMessage,
+          ),
+        ),
+      );
+    },
+  );
 
   testWidgets('a refused report shows the error in the sheet', (tester) async {
     await _openReport(

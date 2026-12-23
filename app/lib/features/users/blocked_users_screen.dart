@@ -25,6 +25,7 @@ class BlockedUsersScreen extends ConsumerWidget {
     return runWithToast(
       context,
       () => ref.read(socialActionsProvider).unblock(b.userId),
+      key: ('unblock', b.userId),
       message: '${b.user.firstName} unblocked',
     );
   }
@@ -37,10 +38,12 @@ class BlockedUsersScreen extends ConsumerWidget {
     final List<Widget>? children;
     if (blocked == null) {
       children = async.hasError
-          ? const [
-              TikumEmptyState(
-                icon: TikumIcons.alert,
+          ? [
+              TikumLoadError(
                 title: "Couldn't load blocked users",
+                onRetry: () => ref.invalidate(blockedUsersProvider),
+                retrying: async.isLoading,
+                centered: false,
               ),
             ]
           : null;

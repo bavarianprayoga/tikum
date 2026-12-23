@@ -48,6 +48,9 @@ import 'page_transitions.dart';
 import 'providers.dart';
 import 'theme.dart' show tikumPageTransitions;
 import 'widgets/bars.dart';
+import 'widgets/buttons.dart';
+import 'widgets/feedback.dart' show TikumEmptyState;
+import 'widgets/icon.dart' show TikumIcons;
 
 const _authRoutes = {'/login', '/reset-password', '/set-password'};
 
@@ -135,6 +138,24 @@ GoRouter createRouter({
       final current = auth?.value;
       return current == null ? null : authRedirect(current, state.uri);
     },
+    // A link to a page the app doesn't have.
+    errorBuilder: (context, state) => Scaffold(
+      body: Center(
+        child: SingleChildScrollView(
+          child: TikumEmptyState(
+            icon: TikumIcons.alert,
+            title: "This link doesn't open anything in Tikum",
+            action: TikumButton(
+              label: 'Go to Home',
+              variant: TikumButtonVariant.secondary,
+              size: TikumButtonSize.medium,
+              expand: false,
+              onPressed: () => context.go('/home'),
+            ),
+          ),
+        ),
+      ),
+    ),
     routes: [
       StatefulShellRoute(
         navigatorContainerBuilder: (context, navigationShell, children) =>
@@ -265,29 +286,31 @@ GoRouter createRouter({
         // A link (tikum://app/s/<id>, or the login it led to) opens the
         // session with nothing under it: back then goes Home instead of
         // closing the app. The header's back arrow and the system back both
-        // land here through Navigator.maybePop.
+        // land here through Navigator.maybePop. Over another page nothing is
+        // held back, or Android wouldn't preview that page.
         pageBuilder: (context, state) {
-          final page = PopScope(
-            canPop: false,
-            onPopInvokedWithResult: (didPop, result) {
-              if (didPop) return;
-              if (context.canPop()) {
-                context.pop(result);
-              } else {
-                context.go('/home');
-              }
-            },
-            child: SessionDetailScreen.route(
-              state.pathParameters['id']!,
-              state.extra,
+          // A page per link: go_router's own key is the same for every
+          // session opened with go, so publishing from Host again on such a
+          // page turned it into the new session's while Create left on top.
+          final key = ValueKey('${state.pageKey.value} ${state.uri}');
+          final page = Builder(
+            builder: (context) => PopScope(
+              canPop: ModalRoute.canPopOf(context) ?? false,
+              onPopInvokedWithResult: (didPop, result) {
+                if (!didPop) context.go('/home');
+              },
+              child: SessionDetailScreen.route(
+                state.pathParameters['id']!,
+                state.extra,
+              ),
             ),
           );
           if (state.extra case SessionRouteExtra(heroTag: final tag?)
               when tag.isNotEmpty) {
             final reduced = TikumMotion.reduced(context);
             return CustomTransitionPage<void>(
-              key: state.pageKey,
-              child: page,
+              key: key,
+              child: TikumSideInsets(child: page),
               transitionDuration: TikumMotion.fadeOf(context, TikumMotion.long),
               reverseTransitionDuration: TikumMotion.fadeOf(
                 context,
@@ -302,7 +325,7 @@ GoRouter createRouter({
                   ),
             );
           }
-          return MaterialPage<void>(key: state.pageKey, child: page);
+          return MaterialPage<void>(key: key, child: page);
         },
       ),
       // Invite links: tikum://app/s/<id>, from the API's /s/<id> page.
@@ -610,9 +633,10 @@ class _AppShellState extends ConsumerState<_AppShell> {
 /// The tab branches stacked, the current one on top: switching fades the
 /// old branch out (90 ms) and then fades and scales the new one in, so it
 /// reads as one fade-through. Each branch keeps its state (scroll, pushed
-/// routes). Only the current branch takes taps, is read by screen readers
-/// and runs tickers; a branch that has finished fading out goes offstage,
-/// as with go_router's indexed stack.
+/// routes). Only the current branch takes taps and the focus (a hidden
+/// search field would bring up the keyboard), is read by screen readers and
+/// runs tickers; a branch that has finished fading out goes offstage, as
+/// with go_router's indexed stack.
 class _FadeThroughBranches extends StatefulWidget {
   const _FadeThroughBranches({
     required this.currentIndex,
@@ -687,7 +711,10 @@ class _FadeThroughBranchesState extends State<_FadeThroughBranches> {
               scale: active ? 1 : 0.98,
               duration: scale,
               curve: TikumMotion.enter,
-              child: TickerMode(enabled: active, child: widget.children[i]),
+              child: ExcludeFocus(
+                excluding: !active,
+                child: TickerMode(enabled: active, child: widget.children[i]),
+              ),
             ),
           ),
         ),

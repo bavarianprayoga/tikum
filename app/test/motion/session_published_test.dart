@@ -1,3 +1,6 @@
+import 'dart:async' show unawaited;
+
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -5,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/models/models.dart' show Session;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/bars.dart' show TikumTabBar;
 import 'package:tikum/core/widgets/ticket.dart';
+import 'package:tikum/features/sessions/create_session_screen.dart';
 import 'package:tikum/features/sessions/host_session_view.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
@@ -90,6 +95,24 @@ Future<Session> _s19(WidgetTester tester, String privacy) async {
   return Session.fromJson({...s.toJson(), 'privacy': privacy});
 }
 
+GoRouter _router(WidgetTester tester) =>
+    GoRouter.of(tester.element(find.byType(Scaffold).first));
+
+/// Expects "Session created" to be nowhere until Create has left, and then
+/// to stay on the session page.
+Future<void> _showsOnce(WidgetTester tester) async {
+  final shown = <bool>[];
+  for (var i = 0; i < 120; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+    final toast = find.text('Session created').evaluate().isNotEmpty;
+    if (toast) expect(find.byType(CreateSessionScreen), findsNothing);
+    if (shown.isEmpty || shown.last != toast) shown.add(toast);
+  }
+  expect(shown, [false, true]);
+  expect(find.text('Session created'), findsOneWidget);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('Session published', () {
     testWidgets('friend-only toast offers Invite friends', (tester) async {
@@ -106,6 +129,91 @@ void main() {
       await tester.tap(invite);
       await tester.pumpAndSettle();
       expect(find.text('Invite page'), findsOneWidget);
+    });
+
+    // It showed on the page that was leaving, went with it and came back.
+    // Every way in goes through the app's own router and Create.
+    for (final (way, open) in <(String, Future<void> Function(WidgetTester))>[
+      // The draft has the new session's id, so the session is there already
+      // in the page's first frame.
+      (
+        'a draft from the Create tab',
+        (tester) async {
+          await ProviderScope.containerOf(
+                tester.element(find.byType(TikumTabBar)),
+              )
+              .read(apiProvider)
+              .patch(
+                '/sessions/d-futsal-night',
+                body: {
+                  'place_name': 'GOR Bintaro',
+                  'address': 'Jl. 1',
+                  'area_id': 1,
+                },
+              );
+          await tester.tap(
+            find.descendant(
+              of: find.byType(TikumTabBar),
+              matching: find.text('Create'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Futsal Night'));
+        },
+      ),
+      (
+        'Host again on a session from a list',
+        (tester) async {
+          unawaited(_router(tester).push('/session/s1'));
+          await tester.pumpAndSettle();
+          unawaited(_router(tester).push('/create/new?hostAgain=s1'));
+        },
+      ),
+      (
+        'Host again on a session from a link',
+        (tester) async {
+          _router(tester).go('/session/s1');
+          await tester.pumpAndSettle();
+          unawaited(_router(tester).push('/create/new?hostAgain=s1'));
+        },
+      ),
+    ]) {
+      testWidgets('the toast shows once, after Create has left: $way', (
+        tester,
+      ) async {
+        var shares = 0;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('dev.fluttercommunity.plus/share'),
+          (_) async {
+            shares++;
+            return null;
+          },
+        );
+        await pumpTikumApp(tester);
+        await open(tester);
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateSessionScreen), findsOneWidget);
+        await tester.tap(find.text('Create session').last);
+
+        await _showsOnce(tester);
+        await tester.tap(find.text('Share').last);
+        await tester.pumpAndSettle();
+        expect(shares, 1);
+      });
+    }
+
+    testWidgets('the toast shows once from a link', (tester) async {
+      await pumpTikumApp(tester);
+      _router(tester).go('/session/s19?created=1');
+      await _showsOnce(tester);
+
+      // Loading the session again doesn't bring it back.
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(find.text('Session created'), findsNothing);
+      ProviderScope.containerOf(tester.element(find.byType(HostSessionView)))
+          .invalidate(sessionProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('Session created'), findsNothing);
     });
 
     testWidgets('visiting the host view normally plays nothing', (

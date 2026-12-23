@@ -412,7 +412,12 @@ class _Photo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget image = tikumImage(path, fit: BoxFit.cover);
+    final Widget image = tikumImage(
+      path,
+      fit: BoxFit.cover,
+      // The session page's cover: a row's flies into it.
+      decodeSize: Size(MediaQuery.sizeOf(context).width, 240),
+    );
     if (!grayscale) return image;
     return ColorFiltered(colorFilter: _grayscale, child: image);
   }
@@ -443,25 +448,56 @@ Widget _fitFlight(
   BuildContext to,
 ) {
   final push = direction == HeroFlightDirection.push;
-  final page = ((push ? to : from).widget as Hero).child;
-  final list = ((push ? from : to).widget as Hero).child;
-  Widget fit(Widget child) =>
-      FittedBox(alignment: AlignmentDirectional.centerStart, child: child);
+  final (pageHero, listHero) = push ? (to, from) : (from, to);
+  final page = (pageHero.widget as Hero).child;
+  final list = (listHero.widget as Hero).child;
+  // A text keeps the line breaks it has at that end: a FittedBox alone gives
+  // it no width, and two lines would fly as one tiny one.
+  Widget fit(Widget child, BuildContext hero) {
+    final width = child is Text ? _heroSize(hero)?.width : null;
+    return FittedBox(
+      alignment: AlignmentDirectional.centerStart,
+      child: width == null
+          ? child
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: width),
+              child: child,
+            ),
+    );
+  }
+
   return Material(
     type: MaterialType.transparency,
-    child: page is Text && list is Text && page.data != list.data
+    child:
+        page is Text &&
+            list is Text &&
+            (page.data != list.data || _wraps(page, pageHero))
         ? Stack(
             fit: StackFit.expand,
             children: [
               FadeTransition(
                 opacity: ReverseAnimation(animation),
-                child: fit(list),
+                child: fit(list, listHero),
               ),
-              FadeTransition(opacity: animation, child: fit(page)),
+              FadeTransition(opacity: animation, child: fit(page, pageHero)),
             ],
           )
-        : fit(page),
+        : fit(page, pageHero),
   );
+}
+
+Size? _heroSize(BuildContext hero) {
+  final box = hero.findRenderObject();
+  return box is RenderBox && box.hasSize ? box.size : null;
+}
+
+/// Whether [text] takes more than one line in [hero]. On a list ticket it is
+/// always one.
+bool _wraps(Text text, BuildContext hero) {
+  final size = text.style?.fontSize ?? 14;
+  final line =
+      MediaQuery.textScalerOf(hero).scale(size) * (text.style?.height ?? 1.2);
+  return (_heroSize(hero)?.height ?? 0) > line * 1.5;
 }
 
 /// The flying surface lies over the page's ticket, which has its own. It fades
@@ -1362,7 +1398,7 @@ class TikumSessionListRow extends StatelessWidget {
     final showFee = feeLabel != null && !_desaturated;
     final noteStyle = switch (status) {
       TikumListStatus.cancelled => TikumText.body12Medium.copyWith(
-        color: TikumColors.alert,
+        color: context.colors.alertText,
       ),
       TikumListStatus.rescheduled => TikumText.body12.copyWith(
         color: context.colors.inkMuted,

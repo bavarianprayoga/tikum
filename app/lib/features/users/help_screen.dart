@@ -9,6 +9,7 @@ import '../../core/widgets/bars.dart';
 import '../../core/widgets/feedback.dart' show showTikumToast;
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/labels.dart';
+import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/profile_widgets.dart';
 
 /// (question, answer) pairs shown under "Common questions".
@@ -86,10 +87,7 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
       body: ListView(
         padding: TikumInsets.page.copyWith(top: 0),
         children: [
-          Semantics(
-            header: true,
-            child: const TikumSectionHeader('Common questions'),
-          ),
+          const TikumSectionHeader('Common questions'),
           for (final (i, (question, answer)) in _questions.indexed)
             _QuestionRow(
               question: question,
@@ -141,7 +139,6 @@ class _QuestionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = TikumMotion.of(context, TikumMotion.short);
     final header = Semantics(
       button: true,
       expanded: open,
@@ -166,8 +163,8 @@ class _QuestionRow extends StatelessWidget {
                   const SizedBox(width: 12),
                   AnimatedRotation(
                     turns: open ? 0.25 : 0,
-                    duration: duration,
-                    curve: Curves.easeOut,
+                    duration: TikumMotion.of(context, TikumMotion.short),
+                    curve: TikumMotion.standard,
                     child: TikumIcon(
                       TikumIcons.chevronRight,
                       size: 18,
@@ -191,25 +188,21 @@ class _QuestionRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
-          TikumAnimatedSize(
-            duration: duration,
-            curve: Curves.easeOut,
-            alignment: Alignment.topCenter,
-            child: open
-                ? Padding(
-                    padding: const EdgeInsets.only(
-                      left: TikumSpace.xxl,
-                      bottom: TikumSpace.md,
-                    ),
-                    child: Text(
-                      answer,
-                      style: TikumText.body14.copyWith(
-                        color: context.colors.inkMuted,
-                        height: 1.5,
-                      ),
-                    ),
-                  )
-                : const SizedBox(width: double.infinity),
+          TikumReveal(
+            visible: open,
+            child: Padding(
+              padding: const EdgeInsets.only(
+                left: TikumSpace.xxl,
+                bottom: TikumSpace.md,
+              ),
+              child: Text(
+                answer,
+                style: TikumText.body14.copyWith(
+                  color: context.colors.inkMuted,
+                  height: 1.5,
+                ),
+              ),
+            ),
           ),
         ],
       ),

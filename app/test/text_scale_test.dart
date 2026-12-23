@@ -102,6 +102,15 @@ List<String> _shortened(WidgetTester tester, Finder within) => [
     if (p.didExceedMaxLines) p.text.toPlainText(),
 ];
 
+/// Texts under [within] with a word broken over two lines.
+List<String> _brokenWords(WidgetTester tester, Finder within) => [
+  for (final p in tester.renderObjectList<RenderParagraph>(
+    find.descendant(of: within, matching: find.byType(RichText)),
+  ))
+    if (p.getMinIntrinsicWidth(double.infinity) > p.size.width + 0.5)
+      p.text.toPlainText(),
+];
+
 /// Nothing overflowed (a RenderFlex overflow is reported as an exception)
 /// and no text is cut off.
 void _expectFits(WidgetTester tester) {
@@ -520,6 +529,77 @@ void main() {
       });
     });
   }
+
+  // Extra large on a phone at its largest font size: their fixed heights cut
+  // the text off.
+  testWidgets('the search field and the segments grow at 2.6x', (tester) async {
+    final text = TextEditingController(text: 'futsal');
+    addTearDown(text.dispose);
+    await _pumpScaled(
+      tester,
+      2.6,
+      _page([
+        TikumSearchField(controller: text),
+        TikumSegmentedControl(
+          segments: const ['All', 'Free'],
+          selectedIndex: 0,
+          onChanged: (_) {},
+        ),
+      ]),
+    );
+    _expectFits(tester);
+    final field = tester.renderObject<RenderBox>(find.byType(EditableText));
+    expect(
+      field.size.height,
+      greaterThanOrEqualTo(field.getMinIntrinsicHeight(field.size.width)),
+    );
+  });
+
+  // The phone's largest size with Extra large on top: "Dec…", "Friend…" and
+  // "Leav" over "e".
+  testWidgets('labels stay whole on one line at 2.6x', (tester) async {
+    await _pumpScaled(
+      tester,
+      2.6,
+      _page([
+        TikumUserRow(
+          initials: 'ND',
+          name: 'Nadia',
+          subtitle: '@nadia',
+          trailing: TikumAnswerButtons(onDecline: () {}, onAccept: () {}),
+        ),
+        TikumSegmentedControl(
+          segments: const ['Open', 'Request', 'Friends only'],
+          selectedIndex: 0,
+          onChanged: (_) {},
+        ),
+        // As wide as Stay and Leave in a dialog.
+        Row(
+          spacing: 12,
+          children: [
+            for (final label in ['Stay', 'Leave'])
+              SizedBox(
+                width: 134,
+                child: TikumButton(label: label, onPressed: () {}),
+              ),
+          ],
+        ),
+      ]),
+    );
+    _expectFits(tester);
+    for (final part in [
+      find.byType(TikumButton),
+      find.byType(TikumSegmentedControl),
+    ]) {
+      expect(_shortened(tester, part), isEmpty);
+      expect(_brokenWords(tester, part), isEmpty);
+    }
+    final heights = {
+      for (final b in find.byType(TikumButton).evaluate().take(2))
+        b.size!.height.round(),
+    };
+    expect(heights, hasLength(1), reason: 'Decline is as tall as Accept');
+  });
 
   // The whole app, text set the way a user sets it: Settings > Text size >
   // Extra large, on a phone at its default font size (1.3x) or at about

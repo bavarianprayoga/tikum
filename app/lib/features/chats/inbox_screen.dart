@@ -23,6 +23,7 @@ import '../../core/widgets/undo_toasts.dart';
 import '../participants/participant_avatars.dart';
 import '../users/friend_removals.dart';
 import '../users/friends_screen.dart';
+import 'chat_navigation.dart' show retryFailed;
 
 /// The Social tab's side: 0 Messages, 1 Friends. A provider, not widget
 /// state, so other screens can open the tab on Friends.
@@ -405,9 +406,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
       if (!async.hasError) return null;
       return [
         fade(
-          const TikumEmptyState(
-            icon: TikumIcons.alert,
+          TikumLoadError(
             title: "Couldn't load your chats. Pull down to try again.",
+            onRetry: () => retryFailed(ref, [meProvider, chatsProvider]),
+            retrying: async.isLoading,
+            centered: false,
           ),
         ),
       ];
@@ -439,9 +442,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
       ];
     }
     // A chat whose new message moves it up slides to its new place; one
-    // that leaves the list folds away.
+    // that leaves the list folds away. Typing filters the rows at once.
     Widget rows(String key, List<ChatRoom> list) => TikumAnimatedColumn(
       key: ValueKey(key),
+      filter: _query.trim(),
       children: [
         for (final c in list)
           Padding(
@@ -510,14 +514,22 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
 
     // Pull to refresh (architecture.md § Data freshness).
     return TikumPullToRefresh(
+      hasContent: onMessages
+          ? chats.hasValue
+          : ref.watch(friendsListProvider).hasValue,
       onRefresh: () {
+        retryFailed(ref, [meProvider]);
         ref
+          ..invalidate(chatsProvider)
           ..invalidate(chatRequestsProvider)
           ..invalidate(userSearchProvider);
         for (final list in friendListProviders) {
           ref.invalidate(list);
         }
-        return ref.refresh(chatsProvider.future);
+        // The list on screen says whether it worked.
+        return onMessages
+            ? ref.read(chatsProvider.future)
+            : ref.read(friendsListProvider.future);
       },
       child: ListView(
         controller: _scroll,

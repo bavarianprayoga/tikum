@@ -89,8 +89,11 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
     _address = null;
     if (mounted) setState(() {});
     String? address;
+    final pin = pinLookupProvider(point);
     try {
-      address = (await ref.read(pinLookupProvider(point).future)).address;
+      // A failed lookup is kept like an answer: ask again.
+      if (ref.read(pin).hasError) ref.invalidate(pin);
+      address = (await readAnswer(ref, pin.future)).address;
     } on TikumApiException {
       address = null; // The point can still be sent without one.
     }

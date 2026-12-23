@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/theme.dart';
@@ -78,5 +79,38 @@ void main() {
       expect(_menu, findsNothing);
     }
     expect(log, isEmpty);
+  });
+
+  testWidgets('a label too long for large text wraps instead of being cut', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    const label = 'Leave session';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: tikumTheme(),
+        home: Scaffold(
+          body: TikumMenuButton(
+            icon: TikumIcons.more,
+            label: 'more',
+            actions: () => [TikumMenuItem(value: () {}, label: label)],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(TikumMenuButton));
+    await tester.pumpAndSettle();
+    final text = tester.renderObject<RenderParagraph>(find.text(label));
+    expect(text.didExceedMaxLines, isFalse);
+    expect(
+      tester
+          .getRect(find.byType(TikumMenuRow))
+          .contains(tester.getRect(find.text(label)).bottomLeft),
+      isTrue,
+    );
   });
 }

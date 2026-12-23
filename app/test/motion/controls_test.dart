@@ -69,6 +69,31 @@ void main() {
       expect(log, ['deleted']);
     });
 
+    // Flutter runs a normal controller at 5% of its length then: 200 ms
+    // deleted the account. A MediaQuery override doesn't show it.
+    testWidgets("the phone's animations off don't shorten the hold", (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final log = await pumpDialog(tester);
+      Future<void> hold(Duration time) async {
+        final finger = await tester.startGesture(tester.getCenter(button()));
+        await tester.pump();
+        await tester.pump(time);
+        await finger.up();
+        await tester.pumpAndSettle();
+      }
+
+      await hold(const Duration(milliseconds: 200));
+      expect(log, isEmpty);
+      await hold(TikumMotion.hold + const Duration(milliseconds: 20));
+      expect(log, ['deleted']);
+    });
+
     testWidgets('a finger that slides off lets go', (tester) async {
       final log = await pumpDialog(tester);
       final finger = await tester.startGesture(tester.getCenter(button()));
@@ -179,6 +204,34 @@ void main() {
       expect(check(tester)!.opacity, 1);
       await tester.tap(find.byType(TikumButton));
       expect(taps, 0);
+    });
+  });
+
+  group('action bar', () {
+    // "Leave" wrapped inside its opening slot, so the bar hopped up.
+    testWidgets('is never taller than settled while a slot opens', (
+      tester,
+    ) async {
+      Widget bar(String? secondary) => SizedBox(
+        width: 360,
+        child: TikumActionBar(
+          primaryLabel: secondary == null ? 'Join' : 'Chat',
+          onPrimary: () {},
+          secondaryLabel: secondary,
+          onSecondary: () {},
+        ),
+      );
+      double height() => tester.getSize(find.byType(TikumActionBar)).height;
+
+      await _pump(tester, bar(null));
+      await _pump(tester, bar('Leave'));
+      final heights = <double>[];
+      while (tester.binding.hasScheduledFrame) {
+        heights.add(height());
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(heights.length, greaterThan(5));
+      expect(heights, everyElement(lessThanOrEqualTo(height())));
     });
   });
 

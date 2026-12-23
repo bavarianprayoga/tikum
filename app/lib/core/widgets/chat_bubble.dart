@@ -210,7 +210,7 @@ class TikumChatBubble extends StatelessWidget {
   /// Others' messages in group and session chats, on a run's first bubble.
   final String? senderName;
 
-  /// [senderName]'s colour (their avatar colour).
+  /// [senderName]'s colour: their avatar colour, made to read as text.
   final Color? senderColor;
   final String? text;
   final String time;
@@ -425,7 +425,7 @@ class TikumChatBubble extends StatelessWidget {
   /// "Forwarded" with its icon, muted and italic, at the top of the bubble.
   Widget _forwardedLine(BuildContext context) {
     final muted = isMe
-        ? context.colors.onAccent.withValues(alpha: 0.72)
+        ? _mutedOnAccent(context.colors)
         : context.colors.inkMuted;
     return _quiet(
       Row(
@@ -459,7 +459,7 @@ class TikumChatBubble extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: TikumText.body12SemiBold.copyWith(
         fontSize: 12.5,
-        color: senderColor ?? context.colors.accent,
+        color: _nameColor(context, senderColor ?? context.colors.accent),
       ),
     );
     final open = onAvatarTap;
@@ -480,7 +480,7 @@ class TikumChatBubble extends StatelessWidget {
     final Widget body;
     if (unsent) {
       final muted = isMe
-          ? context.colors.onAccent.withValues(alpha: 0.72)
+          ? _mutedOnAccent(context.colors)
           : context.colors.inkMuted;
       body = Row(
         mainAxisSize: MainAxisSize.min,
@@ -909,7 +909,8 @@ class _ChipPopState extends State<_ChipPop>
 }
 
 /// An accent ring around the bubble that pulses twice when [active] turns
-/// true (a quote jumped here); 100 ms under reduced motion.
+/// true (a quote jumped here); under reduced motion it stands still for as
+/// long as [active] is.
 class _PulseRing extends StatefulWidget {
   const _PulseRing({
     required this.active,
@@ -953,7 +954,8 @@ class _PulseRingState extends State<_PulseRing>
   }
 
   void _start() {
-    _pulse.duration = TikumMotion.fadeOf(context, TikumMotion.highlight);
+    if (TikumMotion.reduced(context)) return;
+    _pulse.duration = TikumMotion.highlight;
     _pulse.forward(from: 0);
   }
 
@@ -965,11 +967,12 @@ class _PulseRingState extends State<_PulseRing>
 
   @override
   Widget build(BuildContext context) {
+    final still = TikumMotion.reduced(context) && widget.active;
     return AnimatedBuilder(
       animation: _pulse,
       child: widget.child,
       builder: (context, child) {
-        final v = _ring.transform(_pulse.value);
+        final v = still ? 1.0 : _ring.transform(_pulse.value);
         return DecoratedBox(
           decoration: ShapeDecoration(
             shape: widget.shape,
@@ -1029,9 +1032,7 @@ class _BubbleMeta extends StatelessWidget {
     Color? fill;
     switch (look) {
       case _MetaLook.bubble:
-        color = isMe
-            ? colors.onAccent.withValues(alpha: 0.86)
-            : colors.inkMuted;
+        color = isMe ? _mutedOnAccent(colors) : colors.inkMuted;
         readColor = isMe ? colors.readTickOnAccent : colors.accent;
       case _MetaLook.pill:
         color = colors.inkMuted;
@@ -1109,15 +1110,18 @@ class _StatusIcon extends StatelessWidget {
     return AnimatedSwitcher(
       duration: TikumMotion.fadeOf(context, TikumMotion.short),
       reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
-      switchInCurve: TikumMotion.enter,
-      switchOutCurve: TikumMotion.exit,
+      switchInCurve: TikumMotion.fade,
+      switchOutCurve: TikumMotion.fadeAway,
       transitionBuilder: (child, animation) {
         final fade = FadeTransition(opacity: animation, child: child);
         if (reduced || child.key == const ValueKey(TikumMessageStatus.read)) {
           return fade;
         }
         return ScaleTransition(
-          scale: Tween<double>(begin: 0.5, end: 1).animate(animation),
+          scale: Tween<double>(
+            begin: 0.5,
+            end: 1,
+          ).chain(CurveTween(curve: TikumMotion.enter)).animate(animation),
           child: fade,
         );
       },
@@ -1274,8 +1278,8 @@ class TikumQuote {
   final String name;
   final String text;
 
-  /// The name's colour: the sender's avatar colour, the palette's
-  /// accent for "You". Null = accent.
+  /// The name's colour: the sender's avatar colour (made to read as text),
+  /// the palette's accent for "You". Null = accent.
   final Color? color;
   final VoidCallback? onTap;
 }
@@ -1313,14 +1317,16 @@ class _QuoteBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final fill = onAccent
-        ? colors.onAccent.withValues(alpha: 0.14)
-        : _black.withValues(alpha: dark ? 0.22 : 0.05);
-    final nameColor = onAccent ? colors.onAccent : quote.color ?? colors.accent;
-    final textColor = (onAccent ? colors.onAccent : colors.ink).withValues(
-      alpha: 0.78,
-    );
+        ? colors.onAccent.withValues(alpha: 0.12)
+        : _quoteTint(Theme.of(context).brightness);
+    final nameColor = onAccent
+        ? colors.onAccent
+        : _nameColor(context, quote.color ?? colors.accent);
+    // Anything fainter doesn't read on the tinted accent (4.5:1).
+    final textColor = onAccent
+        ? colors.onAccent
+        : colors.ink.withValues(alpha: 0.78);
     final style = TikumText.body12.copyWith(fontSize: 12.5);
     final tap = quote.onTap;
     return Semantics(
@@ -1693,17 +1699,17 @@ class TikumMessageEntrance extends StatelessWidget {
       // Only a change of `end` replays it, so rebuilds don't.
       tween: Tween(begin: 0, end: 1),
       duration: TikumMotion.fadeOf(context, TikumMotion.medium),
-      curve: TikumMotion.enter,
+      curve: TikumMotion.fade,
       child: child,
       builder: (context, t, child) {
         var moved = child!;
         if (!reduced) {
-          final rest = 1 - t;
+          final rest = 1 - TikumMotion.enter.transform(t);
           moved = switch (from) {
             TikumEntrance.mine => Transform.translate(
               offset: Offset(0, 22 * rest),
               child: Transform.scale(
-                scale: 0.94 + 0.06 * t,
+                scale: 1 - 0.06 * rest,
                 alignment: Alignment.bottomRight,
                 child: moved,
               ),
@@ -1847,7 +1853,7 @@ class TikumJumpToLatest extends StatelessWidget {
           key: fadeKey,
           opacity: visible ? 1 : 0,
           duration: TikumMotion.fadeOf(context, TikumMotion.short),
-          curve: curve,
+          curve: visible ? TikumMotion.fade : TikumMotion.exit,
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: visible ? 0 : 8),
             duration: TikumMotion.of(context, TikumMotion.short),

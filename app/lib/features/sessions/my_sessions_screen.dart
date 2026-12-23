@@ -44,13 +44,17 @@ final showPastProvider = NotifierProvider<ShowPastNotifier, bool>(
   ShowPastNotifier.new,
 );
 
+/// The moment whose day [s] is listed under: its start, or now while it
+/// runs, so one that started yesterday evening isn't a past session yet.
+DateTime _listedAt(Session s) => s.isOngoing ? tikumNow() : s.startTime;
+
 /// Whether I have a session before today (Jakarta day): the Past pill only
 /// shows when there is something to unfold. False while loading.
 final hasPastSessionsProvider = Provider<bool>((ref) {
   final list = ref.watch(mySessionsProvider).value;
   if (list == null) return false;
   final today = jakartaDay(tikumNow());
-  return list.any((s) => jakartaDay(s.startTime).isBefore(today));
+  return list.any((s) => jakartaDay(_listedAt(s)).isBefore(today));
 });
 
 /// Row status from the session's state and the sample clock.
@@ -141,13 +145,36 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
         await _controller.animateTo(
           0,
           duration: duration,
-          curve: TikumMotion.exit,
+          curve: TikumMotion.standard,
         );
       }
     }
     if (!mounted || generation != _pastGeneration) return;
     setState(() => _pastVisible = false);
   }
+
+  /// Pull to refresh (architecture.md § Data freshness).
+  Widget _refreshable(Widget list, {bool hasContent = true}) =>
+      TikumPullToRefresh(
+        hasContent: hasContent,
+        onRefresh: () => ref.refresh(mySessionsProvider.future),
+        child: list,
+      );
+
+  /// The empty or error state: in the middle, or scrolling where it doesn't
+  /// fit, and pulled to refresh like the list.
+  Widget _message(Widget message) => _refreshable(
+    hasContent: message is! TikumLoadError,
+    CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(child: message),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -170,19 +197,19 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
       _offered = null;
     }
     if (pending == null) _offered = null;
-    // The device copy stays on screen while the list loads, and when the
-    // load fails (offline); another account's list never does.
-    final onCopy = ref.read(mySessionsProvider.notifier).showsCopy;
-
+    // The list stays on screen while it loads again, and when that fails
+    // (offline).
     final content = sessions.when<Widget?>(
-      skipLoadingOnReload: onCopy,
-      skipError: onCopy,
+      skipLoadingOnReload: sessions.hasValue,
+      skipError: true,
       loading: () => null,
-      error: (error, _) => const Center(
-        child: TikumEmptyState(
-          icon: TikumIcons.alert,
+      error: (error, _) => _message(
+        TikumLoadError(
           title: "Couldn't load your sessions",
           body: 'Try again in a moment',
+          retrying: sessions.isLoading,
+          onRetry: () => ref.invalidate(mySessionsProvider),
+          centered: false,
         ),
       ),
       data: (list) {
@@ -191,12 +218,13 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
         final past = <_DayGroup>[];
         final upcoming = <_DayGroup>[];
         for (final s in list) {
-          final day = jakartaDay(s.startTime);
+          final at = _listedAt(s);
+          final day = jakartaDay(at);
           final target = day.isBefore(today) ? past : upcoming;
           if (target.isNotEmpty && target.last.day == day) {
             target.last.sessions.add(s);
           } else {
-            target.add(_DayGroup(day, s.startTime, [s]));
+            target.add(_DayGroup(day, at, [s]));
           }
         }
         if (visible &&
@@ -214,8 +242,8 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
         final showPast = _pastVisible && past.isNotEmpty;
 
         if (upcoming.isEmpty && !showPast) {
-          return const Center(
-            child: TikumEmptyState(
+          return _message(
+            const TikumEmptyState(
               icon: TikumIcons.sessions,
               illustration: TikumIllustration.sessions,
               title: 'No upcoming sessions',
@@ -240,10 +268,8 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
           ],
         ];
 
-        // Pull to refresh (architecture.md § Data freshness).
-        return TikumPullToRefresh(
-          onRefresh: () => ref.refresh(mySessionsProvider.future),
-          child: CustomScrollView(
+        return _refreshable(
+          CustomScrollView(
             key: const PageStorageKey('my-sessions'),
             controller: _controller,
             center: _centerKey,
@@ -271,8 +297,8 @@ class _MySessionsScreenState extends ConsumerState<MySessionsScreen> {
       },
     );
     return TikumHandoff(
-      solid: true,
-      fadeChild: false,
+      solid: !sessions.hasError,
+      fadeChild: sessions.hasError,
       skeleton: const BrowseLoading(layout: BrowseLoadingLayout.rows),
       child: content,
     );

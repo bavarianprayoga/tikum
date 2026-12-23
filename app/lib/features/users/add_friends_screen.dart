@@ -21,6 +21,9 @@ import '../participants/participant_avatars.dart';
 import 'friend_removals.dart';
 import 'user_widgets.dart';
 
+/// A people search runs this long after the last keystroke.
+const peopleSearchWait = Duration(milliseconds: 300);
+
 /// Add friends ('/friends/add', Figma 2j): search everyone by name or
 /// username, or pick from "People from your sessions". "Add" sends a
 /// request and turns into "Requested".
@@ -32,16 +35,9 @@ class AddFriendsScreen extends ConsumerStatefulWidget {
 }
 
 class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
-  /// The search runs this long after the last keystroke.
-  static const _debounce = Duration(milliseconds: 300);
-
   /// The text searched for: the field's text once typing pauses.
   String _query = '';
   Timer? _timer;
-
-  /// The last search results on screen. While a newer query loads they stay
-  /// visible, dimmed, instead of a spinner.
-  ({String query, List<UserListEntry> people})? _shown;
 
   @override
   void dispose() {
@@ -53,103 +49,36 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
     _timer?.cancel();
     if (text.trim().isEmpty) {
       // Back to the suggestions at once; the next search starts fresh.
-      setState(() {
-        _query = '';
-        _shown = null;
-      });
+      setState(() => _query = '');
       return;
     }
-    _timer = Timer(_debounce, () {
+    _timer = Timer(peopleSearchWait, () {
       if (mounted) setState(() => _query = text);
     });
   }
 
-  List<Widget> _list(
-    AsyncValue<List<UserListEntry>> async, {
-    required String emptyTitle,
-  }) {
+  List<Widget> _suggestions() {
+    final async = ref.watch(friendSuggestionsProvider);
     final people = async.value;
     return handoffChildren(
       skeleton: const TikumRowsSkeleton(TikumRowKind.person),
       children: people == null
-          ? (async.hasError ? const [_peopleError] : null)
+          ? (async.hasError
+                ? [
+                    _PeopleError(
+                      onRetry: () => ref.invalidate(friendSuggestionsProvider),
+                      retrying: async.isLoading,
+                    ),
+                  ]
+                : null)
           : people.isEmpty
-          ? [TikumEmptyState(icon: TikumIcons.users, title: emptyTitle)]
+          ? const [
+              TikumEmptyState(
+                icon: TikumIcons.users,
+                title: 'No suggestions right now',
+              ),
+            ]
           : [for (final e in people) PersonRow(e)],
-    );
-  }
-
-  static const _peopleError = TikumEmptyState(
-    icon: TikumIcons.alert,
-    title: "Couldn't load people",
-  );
-
-  /// The results for [query], after a 2 px slot for the loading bar. While
-  /// a new query loads, the previous results stay at 50% under the bar,
-  /// then crossfade to the new ones.
-  List<Widget> _results(String query) {
-    final async = ref.watch(userSearchProvider(query));
-    final people = async.value;
-    if (people != null) {
-      _shown = (query: query, people: people);
-    } else if (!async.isLoading) {
-      _shown = null;
-    }
-    final shown = _shown;
-    final stale = shown != null && shown.query != query;
-    return [
-      SizedBox(
-        height: 2,
-        child: stale
-            ? LinearProgressIndicator(
-                minHeight: 2,
-                color: context.colors.accent,
-                backgroundColor: Colors.transparent,
-              )
-            : null,
-      ),
-      TikumHandoff(
-        key: const ValueKey('search'),
-        skeleton: const TikumRowsSkeleton(TikumRowKind.person),
-        child: shown == null
-            ? (async.hasError ? _peopleError : null)
-            : _found(shown, stale: stale),
-      ),
-    ];
-  }
-
-  Widget _found(
-    ({String query, List<UserListEntry> people}) shown, {
-    required bool stale,
-  }) {
-    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
-    return AnimatedOpacity(
-      key: const ValueKey('search-results'),
-      opacity: stale ? 0.5 : 1,
-      duration: fade,
-      curve: TikumMotion.standard,
-      child: AnimatedSwitcher(
-        duration: fade,
-        reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
-        switchInCurve: TikumMotion.standard,
-        switchOutCurve: TikumMotion.standard,
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.topCenter,
-          children: [...previous, ?current],
-        ),
-        child: Column(
-          key: ValueKey(shown.query),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: shown.people.isEmpty
-              ? [
-                  TikumEmptyState(
-                    icon: TikumIcons.users,
-                    title: 'No one matches "${shown.query}"',
-                  ),
-                ]
-              : [for (final e in shown.people) PersonRow(e)],
-        ),
-      ),
     );
   }
 
@@ -169,18 +98,144 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
           ),
           if (searching) ...[
             const SizedBox(height: TikumSpace.lg),
-            ..._results(query),
+            PeopleResults(query: query),
           ] else ...[
             const TikumSectionTitle('People from your sessions'),
-            ..._list(
-              ref.watch(friendSuggestionsProvider),
-              emptyTitle: 'No suggestions right now',
-            ),
+            ..._suggestions(),
           ],
         ],
       ),
     );
   }
+}
+
+/// The people a search for [query] finds, after a 2 px slot for the loading
+/// bar, on Add friends and in the Friends search. While a new query loads,
+/// the previous results stay at 50% under the bar, then crossfade to the new
+/// ones. A null [query] is a search still to come: the skeleton shows.
+class PeopleResults extends ConsumerStatefulWidget {
+  const PeopleResults({
+    super.key,
+    required this.query,
+    this.skeletonRows = 7,
+    this.where,
+    this.foundElsewhere = false,
+  });
+
+  final String? query;
+  final int skeletonRows;
+
+  /// The people to show of those found; all without it.
+  final bool Function(UserListEntry person)? where;
+
+  /// Other lists on the page have a match, so none here is "no one else".
+  final bool foundElsewhere;
+
+  @override
+  ConsumerState<PeopleResults> createState() => _PeopleResultsState();
+}
+
+class _PeopleResultsState extends ConsumerState<PeopleResults> {
+  /// The last results on screen. While a newer query loads they stay
+  /// visible, dimmed, instead of a skeleton.
+  ({String query, List<UserListEntry> people})? _shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final query = widget.query;
+    final async = query == null ? null : ref.watch(userSearchProvider(query));
+    final people = async?.value;
+    if (people != null) {
+      _shown = (query: query!, people: people);
+    } else if (async != null && !async.isLoading) {
+      _shown = null;
+    }
+    final shown = _shown;
+    final stale = shown != null && shown.query != query;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 2,
+          child: stale
+              ? LinearProgressIndicator(
+                  minHeight: 2,
+                  color: context.colors.accent,
+                  backgroundColor: Colors.transparent,
+                )
+              : null,
+        ),
+        TikumHandoff(
+          skeleton: TikumRowsSkeleton(
+            TikumRowKind.person,
+            count: widget.skeletonRows,
+          ),
+          child: shown != null
+              ? _found(shown, stale: stale)
+              : async != null && async.hasError
+              ? _PeopleError(
+                  onRetry: () => ref.invalidate(userSearchProvider(query!)),
+                  retrying: async.isLoading,
+                )
+              : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _found(
+    ({String query, List<UserListEntry> people}) shown, {
+    required bool stale,
+  }) {
+    final fade = TikumMotion.fadeOf(context, TikumMotion.short);
+    final where = widget.where;
+    final people = where == null ? shown.people : shown.people.where(where);
+    return AnimatedOpacity(
+      key: const ValueKey('search-results'),
+      opacity: stale ? 0.5 : 1,
+      duration: fade,
+      curve: TikumMotion.standard,
+      child: AnimatedSwitcher(
+        duration: fade,
+        reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),
+        switchInCurve: TikumMotion.standard,
+        switchOutCurve: TikumMotion.standard,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: [...previous, ?current],
+        ),
+        child: Column(
+          key: ValueKey(shown.query),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: people.isEmpty
+              ? [
+                  TikumEmptyState(
+                    icon: TikumIcons.users,
+                    title: widget.foundElsewhere
+                        ? 'No one else matches "${shown.query}"'
+                        : 'No one matches "${shown.query}"',
+                  ),
+                ]
+              : [for (final e in people) PersonRow(e)],
+        ),
+      ),
+    );
+  }
+}
+
+class _PeopleError extends StatelessWidget {
+  const _PeopleError({required this.onRetry, required this.retrying});
+
+  final VoidCallback onRetry;
+  final bool retrying;
+
+  @override
+  Widget build(BuildContext context) => TikumLoadError(
+    title: "Couldn't load people",
+    onRetry: onRetry,
+    retrying: retrying,
+    centered: false,
+  );
 }
 
 /// A person from GET /users or GET /users/suggestions, on Add friends and
@@ -201,6 +256,10 @@ class _PersonRowState extends ConsumerState<PersonRow> {
   /// "Add" was tapped and the outgoing requests don't show it yet: the row
   /// says "Requested" and ignores taps.
   bool _requested = false;
+
+  /// "Accept" worked and [PersonRow.entry] doesn't say `is_friend` yet: the
+  /// row says "Friends", not "Add" between the two reloads.
+  bool _accepted = false;
 
   /// Our pending request with the person, from GET /friends?status=outgoing
   /// and ?status=incoming (search results only carry `is_friend`).
@@ -224,6 +283,7 @@ class _PersonRowState extends ConsumerState<PersonRow> {
       final cancelled = await runWithToast(
         context,
         () => social.declineOrRemoveFriend(pending.id),
+        key: ('friendship', widget.entry.id),
         message: 'Friend request cancelled',
       );
       if (cancelled && mounted) setState(() => _requested = false);
@@ -233,9 +293,11 @@ class _PersonRowState extends ConsumerState<PersonRow> {
       final accepted = await runWithToast(
         context,
         () => social.acceptFriend(pending.id),
+        key: ('friendship', widget.entry.id),
         message: 'You and $name are now friends',
       );
       if (accepted) TikumHaptics.success();
+      if (accepted && mounted) setState(() => _accepted = true);
       return;
     }
     if (_requested) return;
@@ -243,6 +305,7 @@ class _PersonRowState extends ConsumerState<PersonRow> {
     final sent = await runWithToast(
       context,
       () => social.sendFriendRequest(widget.entry.id),
+      key: ('friendship', widget.entry.id),
       message: 'Friend request sent',
     );
     if (!sent && mounted) setState(() => _requested = false);
@@ -255,9 +318,10 @@ class _PersonRowState extends ConsumerState<PersonRow> {
     final removing = ref.watch(friendRemovalsProvider).contains(pending?.id);
     // The outgoing requests now hold ours: they take over.
     if (pending != null) _requested = false;
+    if (e.isFriend) _accepted = false;
     final String label;
     final VoidCallback? onPressed;
-    if (e.isFriend) {
+    if (e.isFriend || _accepted) {
       label = 'Friends';
       onPressed = null;
     } else if (removing) {

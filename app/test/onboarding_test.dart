@@ -33,6 +33,9 @@ class _RecordingTransport implements ApiTransport {
   /// Thrown by POST /me when set.
   Object? postMeFailure;
 
+  /// GET /areas/districts gets no answer.
+  bool areasFail = false;
+
   @override
   Future<Object?> request(
     String method,
@@ -43,6 +46,9 @@ class _RecordingTransport implements ApiTransport {
     calls.add((method, path, body));
     final failure = postMeFailure;
     if (failure != null && method == 'POST' && path == '/me') throw failure;
+    if (areasFail && path == '/areas/districts') {
+      throw const TikumApiException(0, connectionErrorMessage);
+    }
     return _backend.handle(method, path, query: query, body: body);
   }
 }
@@ -201,6 +207,29 @@ void main() {
     expect(find.text('What are you into?'), findsOneWidget);
   });
 
+  // POST /me got through but its answer was lost: every retry then gets
+  // PROFILE_EXISTS, and this step has no Skip.
+  testWidgets('a profile that already exists goes on to the interests', (
+    tester,
+  ) async {
+    final transport = _RecordingTransport(fileBackedBackend())
+      ..postMeFailure = const TikumApiException(
+        409,
+        'Your profile is already set up',
+        code: 'PROFILE_EXISTS',
+      );
+    await _pumpOnboarding(tester, FakeGateway(), transport);
+
+    await tester.enterText(_field('Name'), 'Dita W');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('What are you into?'), findsOneWidget);
+    expect(transport.calls.singleWhere((c) => c.$1 == 'PATCH').$3, {
+      'username': 'ditaw',
+      'name': 'Dita W',
+    });
+  });
+
   testWidgets('a username POST /me refuses shows on the Username field', (
     tester,
   ) async {
@@ -264,7 +293,8 @@ void main() {
     // each choice at once.
     expect(find.text('Display settings'), findsOneWidget);
     expect(find.bySemanticsLabel('Step 5 of 5'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Light'));
+    // As an assistive tool taps it: excludeSemantics drops the InkWell's own.
+    tester.semantics.tap(find.semantics.byLabel('Light'));
     await tester.pumpAndSettle();
     expect(container.read(themeProvider), 'light');
     await tester.tap(find.bySemanticsLabel('Large'));
@@ -338,6 +368,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Where are you?'), findsOneWidget);
     expect(transport.calls.where((c) => c.$1 == 'PATCH'), isEmpty);
+  });
+
+  // Without a location and without the areas there was nothing left to press.
+  testWidgets('denied and no areas: Try again loads them, and the location '
+      'can be asked again', (tester) async {
+    final transport = _RecordingTransport(fileBackedBackend())
+      ..areasFail = true;
+    await _pumpOnboarding(tester, FakeGateway(), transport);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Allow location access'));
+    // Past the automatic retries.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't load the areas"), findsOneWidget);
+
+    await tester.tap(find.text('Use my location instead'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Allow location access'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't load the areas"), findsOneWidget);
+
+    transport.areasFail = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'kebayoran');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('area-31.74.05')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Display settings'), findsOneWidget);
   });
 
   group('the notification permission', () {

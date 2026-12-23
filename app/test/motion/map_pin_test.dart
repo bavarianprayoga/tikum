@@ -164,6 +164,41 @@ void main() {
       expect(_lift(tester), moreOrLessEquals(0));
     });
 
+    // The stop after a move of the app's own was always taken for that
+    // move's, also when a finger had taken the map somewhere else: the pin
+    // and the saved place differed.
+    testWidgets('a map grabbed before it first stops looks up the new spot', (
+      tester,
+    ) async {
+      final h = await _pump(tester);
+      h.answer('First address');
+      await tester.pumpAndSettle();
+
+      h.moveTo(_b);
+      h.answer('Second address', _b);
+      await tester.pumpAndSettle();
+      expect(find.text('Second address'), findsOneWidget);
+    });
+
+    testWidgets('an area chosen for the last spot leaves the new one alone', (
+      tester,
+    ) async {
+      final h = await _pumpWithSheet(tester);
+      await tester.tap(find.bySemanticsLabel('Change area'));
+      await tester.pumpAndSettle();
+      final area = find.byType(TikumAreaRow).first;
+      expect(area, findsOneWidget);
+
+      // The map was still moving when the sheet opened.
+      h.moveTo(_b);
+      h.answer('Second address', _b);
+      await tester.pump();
+      await tester.tap(area);
+      await tester.pumpAndSettle();
+      expect(find.text('Second address'), findsOneWidget);
+      expect(find.text('First address'), findsNothing);
+    });
+
     testWidgets('reduced motion', (tester) async {
       final h = await _pump(tester, reduced: true);
       h.answer('First address');

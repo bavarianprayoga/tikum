@@ -17,6 +17,7 @@ import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
 import '../users/report_sheet.dart' show blockDialogMessage;
+import 'chat_navigation.dart' show retryFailed;
 
 /// Message requests ('/message-requests', Figma 7b), opened from the row at
 /// the top of the Social tab's Messages: each request with Block / Delete /
@@ -24,11 +25,12 @@ import '../users/report_sheet.dart' show blockDialogMessage;
 class MessageRequestsScreen extends ConsumerWidget {
   const MessageRequestsScreen({super.key});
 
-  /// Runs [action]; whether it went through. A refusal shows as a toast.
-  /// runOnce: a second tap would send a second PATCH, whose 409 toast
+  /// Runs [action] on [c]; whether it went through. A refusal shows as a
+  /// toast. runOnce: a second tap would send a second PATCH, whose 409 toast
   /// replaces the first one's.
   Future<bool> _answer(
     BuildContext context,
+    ChatRoom c,
     Future<Object?> Function() action,
   ) async {
     var ok = false;
@@ -39,7 +41,7 @@ class MessageRequestsScreen extends ConsumerWidget {
       } on TikumApiException catch (e) {
         if (context.mounted) showTikumToast(context, e.message);
       }
-    });
+    }, key: ('chat request', c.id));
     return ok;
   }
 
@@ -48,6 +50,7 @@ class MessageRequestsScreen extends ConsumerWidget {
   Future<bool> _delete(BuildContext context, WidgetRef ref, ChatRoom c) async {
     final ok = await _answer(
       context,
+      c,
       () => ref.read(chatActionsProvider).respondToRequest(c.id, false),
     );
     if (ok && context.mounted) {
@@ -59,6 +62,7 @@ class MessageRequestsScreen extends ConsumerWidget {
   Future<bool> _accept(BuildContext context, WidgetRef ref, ChatRoom c) async {
     final ok = await _answer(
       context,
+      c,
       () => ref.read(chatActionsProvider).respondToRequest(c.id, true),
     );
     // Back from the chat returns to the Social tab, not this list.
@@ -156,11 +160,14 @@ class MessageRequestsScreen extends ConsumerWidget {
         child: requests != null
             ? _list(context, ref, requests)
             : async.hasError
-            ? const TikumEmptyState(
-                icon: TikumIcons.alert,
+            ? TikumLoadError(
                 title:
                     "Couldn't load your message requests. Pull down to "
                     'try again.',
+                onRetry: () =>
+                    retryFailed(ref, [meProvider, chatRequestsProvider]),
+                retrying: async.isLoading,
+                centered: false,
               )
             : null,
       ),
@@ -169,7 +176,11 @@ class MessageRequestsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: const TikumPageHeader(title: 'Message requests'),
       body: TikumPullToRefresh(
-        onRefresh: () => ref.refresh(chatRequestsProvider.future),
+        hasContent: requests != null,
+        onRefresh: () {
+          retryFailed(ref, [meProvider]);
+          return ref.refresh(chatRequestsProvider.future);
+        },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: TikumInsets.page,

@@ -12,6 +12,8 @@ import 'motion_widgets.dart' show TikumTabSwitcher;
 ///
 /// [solid] is for cards: their skeleton has the card's own surface, so it
 /// stays whole until the card covers it, and the page never shows through.
+/// An error has no surface: pass false for it, or its text reads on top of
+/// the grey cards.
 /// Under reduced motion both are one short crossfade.
 class TikumHandoff extends StatefulWidget {
   const TikumHandoff({

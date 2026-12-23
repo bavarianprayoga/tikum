@@ -138,7 +138,10 @@ LatLng _latLng(GeoPoint p) => LatLng(p.lat, p.lng);
 /// A dropped pin at [point] (GET /places/reverse-geocode). The venue name
 /// is typed on the details screen.
 Future<PickedLocation> _pinAt(WidgetRef ref, GeoPoint point) async {
-  final lookup = await ref.read(pinLookupProvider(point).future);
+  final pin = pinLookupProvider(point);
+  // A failed lookup is kept like an answer: ask again.
+  if (ref.read(pin).hasError) ref.invalidate(pin);
+  final lookup = await readAnswer(ref, pin.future);
   return PickedLocation(
     placeName: '',
     address: lookup.address ?? '',
@@ -211,10 +214,18 @@ class _AreaSheet extends ConsumerWidget {
           ),
         ),
       );
-    } else if (async == null || async.hasError) {
+    } else if (p == null || async == null) {
+      // A location saved before pins existed has no areas around it.
       content = const TikumEmptyState(
         icon: TikumIcons.alert,
         title: "Couldn't load the areas",
+      );
+    } else if (async.hasError && !async.retrying) {
+      content = TikumLoadError(
+        title: "Couldn't load the areas",
+        retrying: async.isLoading,
+        onRetry: () => ref.invalidate(areasNearbyProvider(p)),
+        centered: false,
       );
     } else {
       content = Padding(
@@ -265,16 +276,24 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
   PickedLocation? _picked;
   GoogleMapController? _map;
 
-  /// The camera centre while the host moves the map.
-  GeoPoint? _center;
+  /// The camera centre.
+  late GeoPoint _center;
 
   /// The camera is moving: the pin is lifted.
   bool _moving = false;
   bool _sheetHidden = false;
 
-  /// Set before the app moves the camera itself (a searched place), so the
-  /// stop that follows doesn't replace the place with a dropped pin.
-  bool _ignoreNextIdle = false;
+  /// Where the app moves the camera itself (the start position, a searched
+  /// place), until it stops: a stop there doesn't replace the place with a
+  /// dropped pin. A stop anywhere else is the host's, who took over the map.
+  GeoPoint? _target;
+
+  /// The spot whose lookup failed and why, until another lookup answers.
+  (GeoPoint, String)? _failed;
+
+  /// What the host typed on the details page before going back to move the
+  /// pin: the next spot keeps the name and the note.
+  PickedLocation? _typed;
 
   /// Numbers the spot lookups: only the latest one's answer is used, and
   /// "Use this location" waits for it, so [_picked] is never a spot the map
@@ -290,14 +309,14 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
   void initState() {
     super.initState();
     _picked = widget.initial;
+    // The pin starts at the current location when it's known.
+    final start =
+        _picked?.location ??
+        ref.read(currentLocationProvider) ??
+        defaultMapPoint;
     // The first camera stop is the start position, not a move.
-    _ignoreNextIdle = true;
-    if (_picked == null) {
-      // The pin starts at the current location when it's known.
-      final start = ref.read(currentLocationProvider) ?? defaultMapPoint;
-      _center = start;
-      _lookUp(start);
-    }
+    _center = _target = start;
+    if (_picked == null) _lookUp(start);
   }
 
   @override
@@ -310,16 +329,26 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     _sheetHidden = false;
     final id = ++_lookups;
     // From initState nothing is built yet (and no sheet shows).
-    if (_picked != null) setState(() {});
+    if (_picked != null || _failed != null) setState(() {});
     try {
       final pin = await _pinAt(ref, point);
-      if (mounted && id == _lookups) setState(() => _picked = pin);
+      if (mounted && id == _lookups) {
+        setState(() {
+          _picked = pin.copyWith(
+            placeName: _typed?.placeName,
+            locationNote: _typed?.locationNote,
+          );
+          _failed = null;
+        });
+      }
     } on TikumApiException catch (e) {
       if (mounted && id == _lookups) {
         // The earlier spot isn't where the map is now: Use this location
-        // would send it. Moving the map tries again.
-        setState(() => _picked = null);
-        showTikumToast(context, e.message);
+        // would send it. Try again or moving the map looks it up again.
+        setState(() {
+          _picked = null;
+          _failed = (point, e.message);
+        });
       }
     } finally {
       if (id == _lookups) {
@@ -330,10 +359,8 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
   }
 
   void _moveCamera(GeoPoint point) {
-    final map = _map;
-    if (map == null) return;
-    _ignoreNextIdle = true;
-    map.animateCamera(CameraUpdate.newLatLng(_latLng(point)));
+    _target = point;
+    _map?.animateCamera(CameraUpdate.newLatLng(_latLng(point)));
   }
 
   /// Moves the pin to the current location; without one, it stays.
@@ -351,14 +378,11 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
   void _onCameraMove(GeoPoint center) => _center = center;
 
   void _onCameraIdle() {
-    // The pin settles on every stop, also the ignored ones.
+    // The pin settles on every stop, also the app's own.
     if (_moving) setState(() => _moving = false);
-    if (_ignoreNextIdle) {
-      _ignoreNextIdle = false;
-      return;
-    }
-    final center = _center;
-    if (center != null) _lookUp(center);
+    final target = _target;
+    _target = null;
+    if (target == null || !_samePlace(_center, target)) _lookUp(_center);
   }
 
   Future<void> _openSearch() async {
@@ -370,6 +394,7 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
       _dropLookups();
       _sheetHidden = false;
       _picked = result;
+      _failed = _typed = null;
     });
     final location = result.location;
     if (location != null) _moveCamera(location);
@@ -379,19 +404,28 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     final picked = _picked;
     if (picked == null) return;
     final area = await showAreaSheet(context, picked.area, picked.location);
-    if (!mounted || area == null) return;
+    // An area near another pin, when a lookup answered meanwhile.
+    if (!mounted || area == null || !identical(picked, _picked)) return;
     setState(() => _picked = picked.copyWith(area: area));
   }
 
   Future<void> _use() async {
     final picked = _picked;
     if (picked == null) return;
-    final result = await context.push<PickedLocation>(
+    final result = await context.push<LocationDetails>(
       '/create/location/details',
       extra: picked,
     );
     if (!mounted || result == null) return;
-    context.pop(result);
+    final location = result.location;
+    if (result.confirmed) return context.pop(location);
+    setState(() {
+      _picked = location;
+      // A searched place's own name stays with the place.
+      _typed = location.placeName == picked.placeName && picked.placeId != null
+          ? location.copyWith(placeName: '')
+          : location;
+    });
   }
 
   Widget _mapView(BuildContext context) {
@@ -415,13 +449,13 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     }
     return GoogleMap(
       initialCameraPosition: CameraPosition(
-        target: _latLng(_picked?.location ?? _center ?? defaultMapPoint),
+        target: _latLng(_picked?.location ?? _center),
         zoom: 16,
       ),
       onMapCreated: (c) {
         _map = c;
         // Its first stop is the start position, not a move.
-        _ignoreNextIdle = true;
+        _center = _target = _picked?.location ?? _center;
       },
       onCameraMoveStarted: _onCameraMoveStarted,
       onCameraMove: (p) =>
@@ -433,9 +467,37 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     );
   }
 
+  /// The place under the pin, or why it couldn't be looked up; null until
+  /// the first lookup answers.
+  Widget? _sheet(BuildContext context) {
+    if (_picked case final picked?) {
+      return TikumVenueSheetBody(
+        placeName: picked.placeName.isEmpty ? 'Dropped pin' : picked.placeName,
+        address: picked.address.isEmpty ? null : picked.address,
+        areaName: picked.area.name,
+        areaDetail: areaDistrictCity(picked.area),
+        lookingUp: _lookingUp,
+        onChangeArea: _changeArea,
+        onUse: _use,
+      );
+    }
+    if (_failed case (final point, final message)) {
+      return _mapPanel(
+        context,
+        child: TikumLoadError(
+          title: message,
+          retrying: _lookingUp,
+          onRetry: () => _lookUp(point),
+          centered: false,
+        ),
+      );
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final picked = _sheetHidden ? null : _picked;
+    final sheet = _sheetHidden ? null : _sheet(context);
 
     return Scaffold(
       body: Stack(
@@ -468,7 +530,7 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
               child: SafeArea(
                 bottom: false,
                 child: _StepAside(
-                  aside: _moving && !_ignoreNextIdle,
+                  aside: _moving && _target == null,
                   to: const Offset(0, -1.4),
                   child: Padding(
                     padding: TikumInsets.horizontal.copyWith(
@@ -489,7 +551,7 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
             bottom: 0,
             child: PointerInterceptor(
               child: _StepAside(
-                aside: _moving && !_ignoreNextIdle,
+                aside: _moving && _target == null,
                 to: const Offset(0, 1),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -497,7 +559,7 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
                   children: [
                     Padding(
                       padding: TikumInsets.horizontal.copyWith(
-                        bottom: picked == null
+                        bottom: sheet == null
                             ? TikumInsets.bottomGutter(context)
                             : TikumSpace.sm,
                       ),
@@ -514,23 +576,11 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
                         ],
                       ),
                     ),
-                    if (picked != null)
+                    if (sheet != null)
                       _SlideUpOnce(
                         child: _MapSheet(
                           onDismiss: () => setState(() => _sheetHidden = true),
-                          child: TikumVenueSheetBody(
-                            placeName: picked.placeName.isEmpty
-                                ? 'Dropped pin'
-                                : picked.placeName,
-                            address: picked.address.isEmpty
-                                ? null
-                                : picked.address,
-                            areaName: picked.area.name,
-                            areaDetail: areaDistrictCity(picked.area),
-                            lookingUp: _lookingUp,
-                            onChangeArea: _changeArea,
-                            onUse: _use,
-                          ),
+                          child: sheet,
                         ),
                       ),
                   ],
@@ -543,6 +593,26 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
     );
   }
 }
+
+/// The surface of a panel at the bottom of a map.
+Widget _mapPanel(BuildContext context, {required Widget child}) => Material(
+  color: context.colors.surface,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+  ),
+  child: Padding(
+    padding: TikumInsets.horizontal.copyWith(
+      top: TikumSpace.lg,
+      bottom: TikumInsets.bottomGutter(context),
+    ),
+    child: child,
+  ),
+);
+
+/// Whether two camera centres are the same spot: about 5 metres apart at
+/// most, as the map rounds the centre it was sent to.
+bool _samePlace(GeoPoint a, GeoPoint b) =>
+    (a.lat - b.lat).abs() < 5e-5 && (a.lng - b.lng).abs() < 5e-5;
 
 /// Non-modal map panels leave panning available outside their bounds.
 class _MapSheet extends StatefulWidget {
@@ -771,12 +841,9 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
   @override
   Widget build(BuildContext context) {
     final nearby = areasNearbyProvider(_pin);
-    ref.listen(nearby, (_, next) {
-      if (next.error case final TikumApiException e) {
-        showTikumToast(context, e.message);
-      }
-    });
-    final area = ref.watch(nearby).value?.firstOrNull;
+    final async = ref.watch(nearby);
+    final area = async.value?.firstOrNull;
+    final error = async.retrying ? null : async.error;
     final muted13 = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     return Scaffold(
@@ -855,52 +922,55 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
                     if (!_sheetHidden)
                       _MapSheet(
                         onDismiss: () => setState(() => _sheetHidden = true),
-                        child: Material(
-                          color: context.colors.surface,
-                          shape: const RoundedRectangleBorder(
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(20),
-                            ),
-                          ),
-                          child: Padding(
-                            padding: TikumInsets.horizontal.copyWith(
-                              top: TikumSpace.lg,
-                              bottom: TikumInsets.bottomGutter(context),
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const TikumSheetHandle(),
-                                const SizedBox(height: TikumSpace.sm),
-                                Text(
-                                  'Home area',
-                                  style: TikumText.body12Medium.copyWith(
-                                    color: context.colors.inkMuted,
-                                  ),
+                        child: _mapPanel(
+                          context,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const TikumSheetHandle(),
+                              const SizedBox(height: TikumSpace.sm),
+                              Text(
+                                'Home area',
+                                style: TikumText.body12Medium.copyWith(
+                                  color: context.colors.inkMuted,
                                 ),
-                                const SizedBox(height: TikumSpace.xs),
-                                Text(
-                                  area == null
-                                      ? 'Finding the area…'
-                                      : '${area.district}, ${area.city}',
-                                  style: TikumText.title18Bold,
-                                ),
-                                const SizedBox(height: TikumSpace.xs),
-                                Text(
-                                  'We only save the area, not your exact '
-                                  'spot',
-                                  style: muted13,
-                                ),
-                                const SizedBox(height: TikumSpace.lg),
+                              ),
+                              const SizedBox(height: TikumSpace.xs),
+                              Text(
+                                area != null
+                                    ? '${area.district}, ${area.city}'
+                                    : error != null
+                                    ? "Couldn't load the areas"
+                                    : async.hasValue
+                                    ? 'No area found here. Move the map.'
+                                    : 'Finding the area…',
+                                style: TikumText.title18Bold,
+                              ),
+                              const SizedBox(height: TikumSpace.xs),
+                              Text(
+                                error is TikumApiException
+                                    ? error.message
+                                    : 'We only save the area, not your exact '
+                                          'spot',
+                                style: muted13,
+                              ),
+                              const SizedBox(height: TikumSpace.lg),
+                              if (error != null)
+                                TikumButton(
+                                  label: 'Try again',
+                                  variant: TikumButtonVariant.secondary,
+                                  busy: async.isLoading,
+                                  onPressed: () => ref.invalidate(nearby),
+                                )
+                              else
                                 TikumButton(
                                   label: 'Set as home area',
                                   onPressed: area == null
                                       ? null
                                       : () => context.pop(area),
                                 ),
-                              ],
-                            ),
+                            ],
                           ),
                         ),
                       ),
@@ -1023,7 +1093,7 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
                   padding: EdgeInsets.only(
                     top: top + TikumSpace.sm + barHeight + TikumSpace.sm,
                   ),
-                  child: _results(context, async, places, muted),
+                  child: _results(context, q, async, places, muted),
                 ),
               ),
             ),
@@ -1055,6 +1125,7 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
 
   Widget _results(
     BuildContext context,
+    String q,
     AsyncValue<List<PlaceSuggestion>>? async,
     List<PlaceSuggestion>? places,
     TextStyle muted,
@@ -1088,10 +1159,14 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
                 padding: const EdgeInsets.symmetric(vertical: TikumSpace.lg),
                 child: Text('No places found', style: muted),
               ),
-          ] else if (async.hasError)
-            const TikumEmptyState(
-              icon: TikumIcons.alert,
+          ] else if (async.hasError && !async.retrying)
+            TikumLoadError(
               title: "Couldn't search for places. Try again.",
+              retrying: async.isLoading,
+              onRetry: () => ref.invalidate(
+                placeSuggestionsProvider((q: q, sessionToken: _sessionToken)),
+              ),
+              centered: false,
             )
           else
             Padding(
@@ -1119,7 +1194,12 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
 
 // ---------------------------------------------------------------- 6h
 
-/// Venue details (6h). Pops with the edited [PickedLocation].
+/// What [LocationDetailsScreen] pops with: the edited location, [confirmed]
+/// with Use this location, or not when the host went back to the map.
+typedef LocationDetails = ({PickedLocation location, bool confirmed});
+
+/// Venue details (6h). Pops with [LocationDetails]; null when it's left
+/// without a change.
 class LocationDetailsScreen extends StatefulWidget {
   const LocationDetailsScreen({super.key, required this.initial});
 
@@ -1135,6 +1215,7 @@ class _LocationDetailsScreenState extends State<LocationDetailsScreen> {
   late final TextEditingController _note;
   late Area _area;
   String? _nameError;
+  String? _addressError;
 
   @override
   void initState() {
@@ -1159,28 +1240,43 @@ class _LocationDetailsScreenState extends State<LocationDetailsScreen> {
     setState(() => _area = area);
   }
 
+  PickedLocation get _edited {
+    final note = _note.text.trim();
+    return PickedLocation(
+      placeName: _name.text.trim(),
+      address: _address.text.trim(),
+      area: _area,
+      locationNote: note.isEmpty ? null : note,
+      placeId: widget.initial.placeId,
+      location: widget.initial.location,
+    );
+  }
+
+  bool get _changed {
+    final PickedLocation(:placeName, :address, :area, :locationNote) =
+        widget.initial;
+    return _name.text != placeName ||
+        _address.text != address ||
+        _area.id != area.id ||
+        _note.text != (locationNote ?? '');
+  }
+
   void _use() {
-    final name = _name.text.trim();
-    if (name.isEmpty) {
-      setState(() => _nameError = 'Add the venue name');
+    final location = _edited;
+    // The API requires both (sessions.md § POST /sessions).
+    if (location.placeName.isEmpty || location.address.isEmpty) {
+      setState(() {
+        _nameError = location.placeName.isEmpty ? 'Add the venue name' : null;
+        _addressError = location.address.isEmpty ? 'Add the address' : null;
+      });
       return;
     }
-    final note = _note.text.trim();
-    context.pop(
-      PickedLocation(
-        placeName: name,
-        address: _address.text.trim(),
-        area: _area,
-        locationNote: note.isEmpty ? null : note,
-        placeId: widget.initial.placeId,
-        location: widget.initial.location,
-      ),
-    );
+    context.pop((location: location, confirmed: true));
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final page = Scaffold(
       appBar: const TikumPageHeader(title: 'Location'),
       body: SingleChildScrollView(
         padding: TikumInsets.pageAboveBar,
@@ -1190,20 +1286,20 @@ class _LocationDetailsScreenState extends State<LocationDetailsScreen> {
           children: [
             TikumMapPreview(
               center: widget.initial.location,
-              onMovePin: () => context.pop(),
+              onMovePin: () => Navigator.of(context).maybePop(),
             ),
             TikumTextField(
               label: 'Venue name',
               controller: _name,
               errorText: _nameError,
-              onChanged: (_) {
-                if (_nameError != null) setState(() => _nameError = null);
-              },
+              onChanged: (_) => setState(() => _nameError = null),
             ),
             TikumTextField(
               label: 'Address',
               controller: _address,
               multiline: true,
+              errorText: _addressError,
+              onChanged: (_) => setState(() => _addressError = null),
             ),
             SessionPickerField(
               label: 'Area',
@@ -1216,6 +1312,7 @@ class _LocationDetailsScreenState extends State<LocationDetailsScreen> {
               hint: 'e.g. Court 3, 2nd floor',
               controller: _note,
               maxLength: 200,
+              onChanged: (_) => setState(() {}),
             ),
           ],
         ),
@@ -1224,6 +1321,13 @@ class _LocationDetailsScreenState extends State<LocationDetailsScreen> {
         primaryLabel: 'Use this location',
         onPrimary: _use,
       ),
+    );
+    return PopScope(
+      canPop: !_changed,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) context.pop((location: _edited, confirmed: false));
+      },
+      child: page,
     );
   }
 }

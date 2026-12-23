@@ -54,12 +54,11 @@ class EditSessionScreen extends ConsumerWidget {
         title: 'Edit session',
         leading: TikumHeaderLeading.close,
       ),
-      body: async.hasError
-          ? const SingleChildScrollView(
-              child: TikumEmptyState(
-                icon: TikumIcons.alert,
-                title: "Couldn't load this session",
-              ),
+      body: async.hasError && !async.retrying
+          ? TikumLoadError(
+              title: "Couldn't load this session",
+              retrying: async.isLoading,
+              onRetry: () => ref.invalidate(sessionProvider(sessionId)),
             )
           : Center(
               child: CircularProgressIndicator(color: context.colors.accent),
@@ -148,14 +147,13 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
   /// Opens More options when an error is in it, then scrolls the first
   /// error into view.
   void _scrollToFirstError() {
-    if (_errors.containsKey('reserved') || _errors.containsKey('deadline')) {
-      setState(() => _moreOpen = true);
-    }
+    final opens = !_moreOpen && hasMoreOptionsError(_errors);
+    if (opens) setState(() => _moreOpen = true);
     unawaited(
-      scrollToFirstError(context, [
+      scrollToSessionError(context, _errors, [
         for (final MapEntry(:key, :value) in _fieldKeys.entries)
           (_errors.containsKey(key), value),
-      ]),
+      ], opens: opens),
     );
   }
 
@@ -177,6 +175,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
 
   int? _int(TextEditingController c) =>
       int.tryParse(c.text.replaceAll(RegExp(r'[^0-9]'), ''));
+
+  /// The typed price, read as Create reads it ("1500k" is Rp1.500.000).
+  int? get _fee => parseRupiah(_price.text);
 
   String? get _customCategory {
     if (_category.slug != 'others') return null;
@@ -211,10 +212,10 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     if (!_end.isAtSameMomentAs(o.endTime)) m['end_time'] = _end;
     if (_feeType != o.feeType && _feeType != 'free') {
       m['fee_type'] = _feeType;
-      m['fee_amount'] = _int(_price) ?? 0;
+      m['fee_amount'] = _fee ?? 0;
     }
     if (_privacy != o.privacy) m['privacy'] = _privacy;
-    final price = _int(_price);
+    final price = _fee;
     if (_feeType != 'free' &&
         _feeType == o.feeType &&
         price != null &&
@@ -247,7 +248,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       _int(_min) == null ||
       _int(_max) == null ||
       _int(_reserved) == null ||
-      (_feeType != 'free' && _int(_price) == null) ||
+      (_feeType != 'free' && _fee == null) ||
       _newSessionChanges().isNotEmpty ||
       _inPlaceChanges().isNotEmpty;
 
@@ -294,7 +295,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       m['fee_amount'] = 0;
     }
     if (_feeType != 'free' && _feeType == o.feeType) {
-      final price = _int(_price);
+      final price = _fee;
       if (price != null && price != o.feeAmount) m['fee_amount'] = price;
     }
     final min = _int(_min);
@@ -329,7 +330,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     }
 
     if (_feeType != 'free') {
-      final price = _int(_price);
+      final price = _fee;
       if (price == null || price < 1000) {
         e['price'] = priceTooLowMessage;
       }
@@ -387,7 +388,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     return e.isEmpty;
   }
 
-  /// Typing in a field clears its error, and those checked against it, as
+  /// A field's new value clears its error, and those checked against it, as
   /// in Create. Rebuilds either way: the NEW SESSION hints follow the text.
   void _edited(List<String> keys) => setState(
     () => _errors = {
@@ -450,8 +451,14 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       await ref.read(hostActionsProvider).update(_o.id, changes);
       if (!mounted) return;
       _saved = true;
-      showTikumToast(context, 'Changes saved. We told everyone who joined.');
-      Navigator.of(context).maybePop();
+      final navigator = Navigator.of(context);
+      unawaited(
+        toastAfterLeaving(
+          navigator,
+          'Changes saved. We told everyone who joined.',
+        ),
+      );
+      unawaited(navigator.maybePop());
     } on TikumApiException catch (e) {
       if (mounted) _showSaveError(e);
     }
@@ -483,17 +490,17 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
           );
       if (!mounted) return;
       _saved = true;
-      showTikumToast(
-        context,
-        'New session created. We invited everyone who joined.',
-      );
+      const message = 'New session created. We invited everyone who joined.';
+      final navigator = Navigator.of(context);
       final router = GoRouter.maybeOf(context);
       if (router == null) {
-        Navigator.of(context).maybePop();
+        unawaited(toastAfterLeaving(navigator, message));
+        unawaited(navigator.maybePop());
         return;
       }
       // Edit screen and old session -> the new session.
       router.pop();
+      unawaited(toastAfterLeaving(navigator, message));
       router.pushReplacement('/session/${created.id}');
     } on TikumApiException catch (e) {
       if (mounted) _showSaveError(e);
@@ -505,7 +512,8 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
   Future<void> _pickDeadline() async {
     final picked = await pickDeadlineHours(context, _deadlineHours);
     if (picked == null || !mounted) return;
-    setState(() => _deadlineHours = picked);
+    _deadlineHours = picked;
+    _edited(['deadline']);
   }
 
   /// The location flow of Create (6e-6h), starting at the current venue.
@@ -522,14 +530,13 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       ),
     );
     if (picked == null || !mounted) return;
-    setState(() {
-      _placeName = picked.placeName;
-      _address = picked.address;
-      _locationNote = picked.locationNote;
-      _area = picked.area;
-      _placeId = picked.placeId;
-      _location = picked.location;
-    });
+    _placeName = picked.placeName;
+    _address = picked.address;
+    _locationNote = picked.locationNote;
+    _area = picked.area;
+    _placeId = picked.placeId;
+    _location = picked.location;
+    _edited(['location']);
   }
 
   // ------------------------------------------------------------ build
@@ -638,7 +645,10 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                     selected: _category,
                     tagLabel: _newTag,
                     errorText: e['category'],
-                    onSelected: (c) => setState(() => _category = c),
+                    onSelected: (c) {
+                      _category = c;
+                      _edited(['category', 'activity']);
+                    },
                   ),
                   TikumReveal(
                     visible: _category.slug == 'others',
@@ -678,10 +688,11 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                 endKey: _fieldKeys['end'],
                 startError: e['start'],
                 endError: e['end'],
-                onChanged: (start, end) => setState(() {
+                onChanged: (start, end) {
                   _start = start;
                   _end = end;
-                }),
+                  _edited(['start', 'end', 'deadline']);
+                },
               ),
               const SizedBox(height: TikumSpace.lg),
               KeyedSubtree(
@@ -768,8 +779,10 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
                       TikumSegmentedControl(
                         segments: const ['Free', 'Per person', 'Split total'],
                         selectedIndex: _feeTypes.indexOf(_feeType),
-                        onChanged: (i) =>
-                            setState(() => _feeType = _feeTypes[i]),
+                        onChanged: (i) {
+                          _feeType = _feeTypes[i];
+                          _edited(['price']);
+                        },
                       ),
                       Text('Making it free keeps this session', style: muted11),
                     ],
@@ -907,9 +920,15 @@ class _NewSessionDialog extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Move $sessionName to a new session?',
-                      style: TikumText.title18Bold,
+                    // Read out as the dialog opens, as in TikumDialog.
+                    Semantics(
+                      container: true,
+                      namesRoute: true,
+                      header: true,
+                      child: Text(
+                        'Move $sessionName to a new session?',
+                        style: TikumText.title18Bold,
+                      ),
                     ),
                     const SizedBox(height: TikumSpace.sm),
                     Text(

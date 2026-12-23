@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,7 +14,8 @@ import '../../core/widgets/rows.dart';
 /// Opens the Area sheet (app-structure.md § Discover): the kecamatan near
 /// the user as chips, then "Any area" and every kecamatan of [districts] by
 /// city, with a search. A tap pops with `(code,)`, "Any area" with
-/// `(null,)`; null means the sheet was dismissed.
+/// `(null,)`; null means the sheet was dismissed. On a phone in landscape
+/// it opens over the top bar and the tab bar, whose room it needs.
 Future<(String?,)?> showAreaSheet(
   BuildContext context, {
   required List<District> districts,
@@ -21,6 +23,7 @@ Future<(String?,)?> showAreaSheet(
 }) {
   return showTikumSheet<(String?,)>(
     context,
+    overShell: MediaQuery.sizeOf(context).height < 600,
     builder: (context) => _AreaSheet(districts: districts, selected: selected),
   );
 }
@@ -88,11 +91,6 @@ class _AreaSheetState extends ConsumerState<_AreaSheet> {
     }
     final cities = byCity.keys.toList()..sort();
 
-    Widget heading(String text) => Padding(
-      padding: TikumInsets.sectionHeader,
-      child: Text(text, style: muted),
-    );
-
     return Padding(
       padding: EdgeInsets.only(bottom: keyboard),
       child: SizedBox(
@@ -104,80 +102,119 @@ class _AreaSheetState extends ConsumerState<_AreaSheet> {
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: TikumInsets.horizontal.copyWith(top: TikumSpace.sm),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: TikumSpace.sm,
-                  children: [
-                    const TikumSheetHandle(),
-                    Semantics(
-                      header: true,
-                      child: const Text('Area', style: TikumText.title18Bold),
+          child: LayoutBuilder(
+            builder: (context, room) {
+              // The keyboard of a phone in landscape leaves room for the
+              // field and a little of the list: no title then, and less
+              // space. Asks the view, as a tab's MediaQuery has no keyboard.
+              final tight =
+                  room.maxHeight < 200 &&
+                  View.of(context).viewInsets.bottom > 0;
+
+              Widget heading(String text) => Padding(
+                padding: tight
+                    ? const EdgeInsets.symmetric(vertical: TikumSpace.xs)
+                    : TikumInsets.sectionHeader,
+                child: Text(text, style: muted),
+              );
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Scrolls when even that is too much (the phone was turned
+                  // while the sheet was open in a tab), and leaves a row of
+                  // the list while no keyboard is up.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: math.max(room.maxHeight - (tight ? 0 : 48), 0),
                     ),
-                    TikumSearchField(
-                      hint: 'Search areas',
-                      onChanged: (text) => setState(() => _search = text),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: TikumInsets.page.copyWith(
-                    top: 0,
-                    bottom: TikumInsets.bottomGutter(context),
-                  ),
-                  children: [
-                    if (near.isNotEmpty) ...[
-                      heading(nearby != null ? 'Near you' : 'Your home area'),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: TikumInsets.horizontal.copyWith(
+                        top: tight ? TikumSpace.xs : TikumSpace.sm,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: TikumSpace.sm,
                         children: [
-                          for (final d in near)
-                            TikumChip(
+                          if (!tight) ...[
+                            const TikumSheetHandle(),
+                            Semantics(
+                              header: true,
+                              child: const Text(
+                                'Area',
+                                style: TikumText.title18Bold,
+                              ),
+                            ),
+                          ],
+                          TikumSearchField(
+                            key: const ValueKey('search'),
+                            hint: 'Search areas',
+                            onChanged: (text) => setState(() => _search = text),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      padding: TikumInsets.page.copyWith(
+                        top: 0,
+                        bottom: TikumInsets.bottomGutter(context),
+                      ),
+                      children: [
+                        if (near.isNotEmpty) ...[
+                          heading(
+                            nearby != null ? 'Near you' : 'Your home area',
+                          ),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final d in near)
+                                TikumChip(
+                                  label: d.name,
+                                  selected: d.code == widget.selected,
+                                  onTap: () => _pick(d.code),
+                                ),
+                            ],
+                          ),
+                        ],
+                        if (query.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: TikumSpace.lg),
+                            child: TikumRadioRow(
+                              label: 'Any area',
+                              selected: widget.selected == null,
+                              onTap: () => _pick(null),
+                            ),
+                          ),
+                        for (final city in cities) ...[
+                          heading(city),
+                          for (final d in byCity[city]!)
+                            TikumRadioRow(
                               label: d.name,
                               selected: d.code == widget.selected,
                               onTap: () => _pick(d.code),
                             ),
                         ],
-                      ),
-                    ],
-                    if (query.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: TikumSpace.lg),
-                        child: TikumRadioRow(
-                          label: 'Any area',
-                          selected: widget.selected == null,
-                          onTap: () => _pick(null),
-                        ),
-                      ),
-                    for (final city in cities) ...[
-                      heading(city),
-                      for (final d in byCity[city]!)
-                        TikumRadioRow(
-                          label: d.name,
-                          selected: d.code == widget.selected,
-                          onTap: () => _pick(d.code),
-                        ),
-                    ],
-                    if (cities.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: TikumSpace.xl),
-                        child: Text(
-                          'No area matches "${_search.trim()}"',
-                          style: muted,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+                        if (cities.isEmpty)
+                          Padding(
+                            padding: EdgeInsets.only(
+                              top: tight ? TikumSpace.xs : TikumSpace.xl,
+                            ),
+                            child: Text(
+                              'No area matches "${_search.trim()}"',
+                              style: muted,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

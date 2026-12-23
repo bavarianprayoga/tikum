@@ -123,7 +123,7 @@ class TikumButton extends StatelessWidget {
       ),
       TikumButtonVariant.secondaryDestructive => (
         fill: colors.surface,
-        ink: TikumColors.alert,
+        ink: colors.alertText,
         edge: colors.border,
       ),
     };
@@ -178,15 +178,22 @@ class TikumButton extends StatelessWidget {
         ],
         Flexible(
           // Large text that doesn't fit wraps to a second line instead of
-          // cutting the label short; a small pill stays one line.
-          child: Text(
-            shownText,
-            semanticsLabel: shownText == label ? semanticLabel : null,
-            style: textStyle.copyWith(color: ink),
-            maxLines: small ? 1 : 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-          ),
+          // cutting the label short; a small pill stays one line and a
+          // single word whole, both by shrinking.
+          child: small || !shownText.contains(' ')
+              ? TikumFitLabel(
+                  shownText,
+                  semanticsLabel: shownText == label ? semanticLabel : null,
+                  style: textStyle.copyWith(color: ink),
+                )
+              : Text(
+                  shownText,
+                  semanticsLabel: shownText == label ? semanticLabel : null,
+                  style: textStyle.copyWith(color: ink),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
         ),
       ],
     );
@@ -314,6 +321,43 @@ class TikumButton extends StatelessWidget {
   }
 }
 
+/// A label on one line that shrinks when it's too wide (large text), as tall
+/// as it would be unshrunk, so the labels beside it stay in line. [style]
+/// needs a size and a height.
+class TikumFitLabel extends StatelessWidget {
+  const TikumFitLabel(
+    this.label, {
+    super.key,
+    required this.style,
+    this.semanticsLabel,
+  });
+
+  final String label;
+  final TextStyle style;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      // Whole pixels, as text is laid out.
+      minHeight:
+          (MediaQuery.textScalerOf(context).scale(style.fontSize!) *
+                  style.height!)
+              .floorToDouble(),
+    ),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        label,
+        semanticsLabel: semanticsLabel,
+        style: style,
+        maxLines: 1,
+        softWrap: false,
+      ),
+    ),
+  );
+}
+
 /// A large button as a progress bar: [fill] covers the left [progress] of
 /// [empty], and the label is readable on both.
 class _ProgressFace extends StatelessWidget {
@@ -379,8 +423,8 @@ class _ProgressFace extends StatelessWidget {
 /// reader or a switch it is a normal button named [semanticLabel]: activating
 /// it there is already deliberate.
 ///
-/// The fill is the progress, so reduced motion keeps it and only drops the
-/// drain.
+/// The fill is the progress, so reduced motion keeps it at its full length
+/// and only drops the drain.
 class TikumHoldButton extends StatefulWidget {
   const TikumHoldButton({
     super.key,
@@ -404,6 +448,9 @@ class _TikumHoldButtonState extends State<TikumHoldButton>
   late final AnimationController _fill = AnimationController(
     vsync: this,
     duration: TikumMotion.hold,
+    // With the phone's animations off a normal controller runs at 5% of its
+    // length, and a tap would confirm.
+    animationBehavior: AnimationBehavior.preserve,
   )..addStatusListener(_onStatus);
 
   bool _hinting = false;
@@ -557,7 +604,7 @@ class _FillClipper extends CustomClipper<Rect> {
 double tikumSlotWidth(BuildContext context, double width) =>
     MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3).scale(width);
 
-/// Text-only action with optional 16px icon. neutral = Ink muted, alert = Alert.
+/// Text-only action with optional 16px icon. neutral = Ink muted, alert = alertText.
 class TikumTextButton extends StatelessWidget {
   const TikumTextButton({
     super.key,
@@ -575,7 +622,7 @@ class TikumTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = tone == TikumTone.alert
-        ? TikumColors.alert
+        ? context.colors.alertText
         : context.colors.inkMuted;
     final enabled = onPressed != null;
 

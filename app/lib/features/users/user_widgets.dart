@@ -12,10 +12,12 @@ import '../../core/widgets/ticket.dart';
 import '../sessions/my_sessions_screen.dart' show listNoteOf, listStatusOf;
 
 /// Runs [action]; shows [message] (with an optional Undo-style action) as a
-/// toast, or the API error. Returns true on success.
+/// toast, or the API error. Returns true on success. [key] is [runOnce]'s:
+/// give one (the action and the person's id) on rows.
 Future<bool> runWithToast(
   BuildContext context,
   Future<Object?> Function() action, {
+  Object? key,
   String? message,
   String? actionLabel,
   VoidCallback? onAction,
@@ -36,7 +38,7 @@ Future<bool> runWithToast(
     } on TikumApiException catch (e) {
       if (context.mounted) showTikumToast(context, e.message);
     }
-  });
+  }, key: key);
   return ok;
 }
 

@@ -17,8 +17,13 @@
         tools:node="remove"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         tools:node="remove"/>
+    <!-- No backup: the app's storage holds the sign-in tokens. On Android 12+
+         allowBackup only stops the cloud backup; dataExtractionRules stops the
+         copy to a new phone. -->
     <application
         android:label="tikum"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

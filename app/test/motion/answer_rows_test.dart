@@ -9,6 +9,7 @@ import 'package:tikum/core/models/json.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/motion_widgets.dart';
+import 'package:tikum/core/widgets/profile_widgets.dart';
 import 'package:tikum/features/chats/inbox_screen.dart';
 import 'package:tikum/features/users/blocked_users_screen.dart';
 import 'package:tikum/features/users/friends_screen.dart';
@@ -225,6 +226,33 @@ void main() {
       expect(_inNadia(find.text('Friends')), findsNothing);
       expect(find.text(_failure), findsOneWidget);
     });
+  });
+
+  // Flutter runs animations at 5% of their length then, clocks included
+  // (a MediaQuery override doesn't do that).
+  testWidgets("the answer shows for its 400 ms with the phone's animations "
+      'off', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: tikumTheme(),
+        home: Scaffold(
+          body: TikumAnswerButtons(
+            onDecline: () {},
+            onAccept: () {},
+            foldAfterAnswer: true,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Accept'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(_foldHeight(tester, find.text('Friends')), greaterThan(0));
+    await tester.pumpAndSettle();
+    expect(_foldHeight(tester, find.text('Friends')), 0);
   });
 
   testWidgets('blocked user row folds on Unblock', (tester) async {

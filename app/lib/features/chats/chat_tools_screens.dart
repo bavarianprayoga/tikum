@@ -31,21 +31,34 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
   /// Bumped on a new search, so an older page that answers late is dropped.
   int _generation = 0;
 
+  /// What is on screen is the last search's, until the new one's first page
+  /// (or its error) is in.
+  bool _stale = false;
+  bool get stale => _stale;
+
   Future<(List<T>, String?)> load(String? cursor);
 
-  void restart() {
+  /// Empties the list. With [keep] it stays, [stale], for the search that
+  /// [more] starts next.
+  void restart({bool keep = false}) {
     _generation++;
     setState(() {
-      items.clear();
+      _stale = keep && (_done || items.isNotEmpty);
+      if (!_stale) _clear();
       _cursor = null;
-      _done = false;
       _loading = false;
       error = null;
     });
   }
 
+  void _clear() {
+    items.clear();
+    _done = false;
+    _stale = false;
+  }
+
   Future<void> more() async {
-    if (_loading || _done) return;
+    if (_loading || (_done && !_stale)) return;
     final generation = _generation;
     setState(() {
       _loading = true;
@@ -55,6 +68,7 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
       final (page, next) = await load(_cursor);
       if (!mounted || generation != _generation) return;
       setState(() {
+        if (_stale) _clear();
         items.addAll(page);
         _cursor = next;
         _done = next == null;
@@ -65,6 +79,7 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
       // way, so the list never spins on with no Try again.
       if (!mounted || generation != _generation) return;
       setState(() {
+        if (_stale) _clear();
         error = e is TikumApiException
             ? e
             : const TikumApiException(0, genericErrorMessage);
@@ -98,27 +113,48 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
     if (e == null) return spinner();
     return Padding(
       padding: TikumInsets.page.copyWith(top: TikumSpace.lg),
-      child: Row(
-        children: [
-          Expanded(child: TikumErrorLine(e.message)),
-          TikumTextButton(
-            label: 'Try again',
-            onPressed: () => unawaited(more()),
-          ),
-        ],
-      ),
+      child: _errorRow(e.message),
     );
   }
 
-  Widget errorState() => TikumEmptyState(
-    icon: TikumIcons.alert,
-    title: error?.message ?? "Couldn't load these messages",
-    action: TikumButton(
-      label: 'Try again',
-      variant: TikumButtonVariant.secondary,
-      size: TikumButtonSize.medium,
-      expand: false,
-      onPressed: () => unawaited(more()),
+  Widget _errorRow(String message) => Row(
+    children: [
+      Expanded(child: TikumErrorLine(message)),
+      TikumTextButton(label: 'Try again', onPressed: () => unawaited(more())),
+    ],
+  );
+
+  Widget errorState() {
+    final message = error?.message ?? "Couldn't load these messages";
+    return fitted(
+      TikumEmptyState(
+        icon: TikumIcons.alert,
+        title: message,
+        action: TikumButton(
+          label: 'Try again',
+          variant: TikumButtonVariant.secondary,
+          size: TikumButtonSize.medium,
+          expand: false,
+          onPressed: () => unawaited(more()),
+        ),
+      ),
+      short: _errorRow(message),
+    );
+  }
+
+  /// [state], or [short] in the strip that the keyboard leaves of a phone in
+  /// landscape, where [state]'s icon and padding would push its text out of
+  /// sight. Scrolls when it's still too tall.
+  Widget fitted(Widget state, {required Widget short}) => LayoutBuilder(
+    builder: (context, room) => SingleChildScrollView(
+      child: room.maxHeight >= 140
+          ? state
+          : ConstrainedBox(
+              constraints: BoxConstraints(minHeight: room.maxHeight),
+              child: Center(
+                child: Padding(padding: TikumInsets.horizontal, child: short),
+              ),
+            ),
     ),
   );
 }
@@ -126,7 +162,8 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
 /// Search in a chat (chats.md § Search in a chat), over the chat: its
 /// header opens into the search field, the results drop under it, and the
 /// chat stays in view behind. From 2 characters, a short pause after typing,
-/// the matching text messages newest first, more as the list nears its end.
+/// the matching text messages newest first, more as the list nears its end;
+/// the last search's stay, dimmed, until the new ones are in.
 /// Tapping one pops with its id, so the chat scrolls to it.
 class ChatSearchScreen extends ConsumerStatefulWidget {
   const ChatSearchScreen({super.key, required this.chatId});
@@ -144,9 +181,26 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
   /// The query the list shows; under 2 characters, none.
   String _q = '';
 
+  /// How far the results have dropped down.
+  CurvedAnimation? _drop;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
+    if (_drop?.parent == route) return;
+    _drop?.dispose();
+    _drop = CurvedAnimation(
+      parent: route,
+      curve: const Interval(0.2, 1, curve: TikumMotion.enter),
+      reverseCurve: TikumMotion.exit.flipped,
+    );
+  }
+
   @override
   void dispose() {
     _debounce?.cancel();
+    _drop?.dispose();
     super.dispose();
   }
 
@@ -160,8 +214,9 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
       final q = value.trim();
       if (q == _q) return;
       _q = q;
-      restart();
-      if (q.length >= 2) unawaited(more());
+      final searching = q.length >= 2;
+      restart(keep: searching);
+      if (searching) unawaited(more());
     });
   }
 
@@ -196,13 +251,15 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
     final when = daysFromToday(m.sentAt) == 0
         ? timeLabel(m.sentAt)
         : shortDateLabel(m.sentAt);
+    void open() => context.pop(m.id);
     return Semantics(
       button: true,
       label: '$who, $when: ${m.text}',
+      onTap: open,
       excludeSemantics: true,
       child: InkWell(
         key: ValueKey('search-${m.id}'),
-        onTap: () => context.pop(m.id),
+        onTap: open,
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: TikumSpace.page,
@@ -260,9 +317,14 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
     } else if (error != null && items.isEmpty) {
       results = errorState();
     } else if (items.isEmpty && done) {
-      results = const TikumEmptyState(
-        icon: TikumIcons.search,
-        title: 'No messages found',
+      const title = 'No messages found';
+      results = fitted(
+        const TikumEmptyState(icon: TikumIcons.search, title: title),
+        short: const Text(
+          title,
+          textAlign: TextAlign.center,
+          style: TikumText.title16,
+        ),
       );
     } else {
       results = NotificationListener<ScrollNotification>(
@@ -280,12 +342,14 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
     final animation =
         ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
     final colors = context.colors;
+    final right = MediaQuery.paddingOf(context).right;
     void close() => Navigator.of(context).maybePop();
 
     final header = TikumGrowClip(
       animation: animation,
       // Out of the ⋯ button it was chosen from.
-      from: (size) => Rect.fromLTWH(size.width - 48, size.height - 55, 44, 44),
+      from: (size) =>
+          Rect.fromLTWH(size.width - right - 48, size.height - 55, 44, 44),
       child: Material(
         color: colors.surface,
         child: DecoratedBox(
@@ -366,11 +430,7 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
               Flexible(
                 // Drops down with its results and folds up as it closes.
                 child: SizeTransition(
-                  sizeFactor: CurvedAnimation(
-                    parent: animation,
-                    curve: const Interval(0.2, 1, curve: TikumMotion.enter),
-                    reverseCurve: TikumMotion.exit.flipped,
-                  ),
+                  sizeFactor: _drop!,
                   alignment: Alignment.topCenter,
                   child: Material(
                     color: colors.surface,
@@ -382,7 +442,19 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
                       duration: TikumMotion.of(context, TikumMotion.medium),
                       curve: TikumMotion.enter,
                       alignment: Alignment.topCenter,
-                      child: results,
+                      child: AnimatedOpacity(
+                        opacity: stale ? 0.5 : 1,
+                        duration: TikumMotion.fadeOf(
+                          context,
+                          TikumMotion.short,
+                        ),
+                        curve: TikumMotion.standard,
+                        child: SafeArea(
+                          top: false,
+                          bottom: false,
+                          child: results,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -439,17 +511,18 @@ class _ChatMediaScreenState extends ConsumerState<ChatMediaScreen>
         ? durationLabel(seconds)
         : null;
     final from = '${item.sender.firstName}, ${shortDateLabel(item.sentAt)}';
+    void open() =>
+        context.push('/chat/${widget.chatId}/media/${item.messageId}/$index');
     return Semantics(
       button: true,
       label: a.isVideo
           ? 'Video${duration == null ? '' : ', $duration'}, from $from'
           : 'Photo from $from',
+      onTap: open,
       excludeSemantics: true,
       child: GestureDetector(
         key: ValueKey('media-${a.id}'),
-        onTap: () => context.push(
-          '/chat/${widget.chatId}/media/${item.messageId}/$index',
-        ),
+        onTap: open,
         child: TikumMediaThumb(
           imagePath: a.imagePath,
           isVideo: a.isVideo,

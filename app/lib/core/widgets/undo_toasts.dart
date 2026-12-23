@@ -10,6 +10,10 @@ import 'feedback.dart';
 mixin UndoToasts<T extends StatefulWidget> on State<T> {
   final _pending = <VoidCallback>{};
 
+  /// Android may close the app once it's hidden, so what still waits for
+  /// Undo is sent then.
+  AppLifecycleListener? _lifecycle;
+
   /// Returns false on Undo or failure so the caller can reveal the item.
   /// Capture actions and IDs before calling, as [send] can run in dispose.
   Future<bool> deferWithUndo(String message, Future<void> Function() send) {
@@ -18,6 +22,8 @@ mixin UndoToasts<T extends StatefulWidget> on State<T> {
     final navigator = Navigator.of(context);
     var visible = false;
     var closed = false;
+    var flushed = false;
+    _lifecycle ??= AppLifecycleListener(onHide: _flushAll);
 
     Future<bool> commit() async {
       try {
@@ -35,13 +41,14 @@ mixin UndoToasts<T extends StatefulWidget> on State<T> {
 
     // The messenger may still be building the previous route, or this
     // toast may be queued behind one that's animating out.
-    void dismissIfGone() {
-      if (mounted || closed || !messenger.mounted) return;
+    void dismissIfFlushed() {
+      if (!flushed || closed || !messenger.mounted) return;
       messenger.hideCurrentSnackBar();
     }
 
     void flush() {
-      if (visible) scheduleMicrotask(dismissIfGone);
+      flushed = true;
+      if (visible) scheduleMicrotask(dismissIfFlushed);
       result.complete(commit());
     }
 
@@ -52,7 +59,7 @@ mixin UndoToasts<T extends StatefulWidget> on State<T> {
       actionLabel: 'Undo',
       onVisible: () {
         visible = true;
-        if (!mounted) scheduleMicrotask(dismissIfGone);
+        if (flushed) scheduleMicrotask(dismissIfFlushed);
       },
       // Claim Undo on tap, before the exit animation or a route pop.
       onAction: () {
@@ -70,12 +77,17 @@ mixin UndoToasts<T extends StatefulWidget> on State<T> {
     return result.future;
   }
 
-  @override
-  void dispose() {
+  void _flushAll() {
     for (final flush in _pending) {
       flush();
     }
     _pending.clear();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    _flushAll();
     super.dispose();
   }
 }

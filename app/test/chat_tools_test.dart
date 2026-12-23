@@ -11,11 +11,16 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
+import 'package:tikum/core/widgets/labels.dart' show TikumBadge;
 import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/chat_tools_screens.dart';
+import 'package:tikum/features/chats/forward_screen.dart';
 import 'package:tikum/features/chats/inbox_screen.dart';
+import 'package:tikum/features/chats/media_viewer_screen.dart';
+import 'package:tikum/features/chats/message_requests_screen.dart';
+import 'package:tikum/features/chats/new_message_screen.dart';
 import 'package:tikum/features/chats/share_location_screen.dart';
 import 'package:tikum/features/sessions/location_screens.dart'
     show LocationMapCallbacks;
@@ -41,6 +46,12 @@ class _Transport implements ApiTransport {
   /// A search answers a page whose message the app can't read.
   bool unreadablePages = false;
 
+  /// Requests with a `q` wait for this.
+  Completer<void>? holdSearch;
+
+  /// Everything fails.
+  bool offline = false;
+
   List<Object?> bodiesOf(String call) => [
     for (var i = 0; i < calls.length; i++)
       if (calls[i] == call) bodies[i],
@@ -64,6 +75,8 @@ class _Transport implements ApiTransport {
     calls.add('$method $path');
     queries.add(q);
     bodies.add(body);
+    if (offline) throw const TikumApiException(404, 'Not now');
+    if (q?['q'] != null) await holdSearch?.future;
     if (failLaterPages && q?['before'] != null) {
       throw const TikumApiException(503, "Couldn't load more messages.");
     }
@@ -81,12 +94,16 @@ class _Transport implements ApiTransport {
 
 /// The Inbox, the chat and its Search and Media pages as Alvin, with a
 /// stand-in for the viewer.
-Future<_Transport> _pump(WidgetTester tester, String location) async {
+Future<_Transport> _pump(
+  WidgetTester tester,
+  String location, {
+  bool offline = false,
+}) async {
   tester.view.physicalSize = const Size(1236, 2751);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final backend = fileBackedBackend();
-  final transport = _Transport(backend);
+  final transport = _Transport(backend)..offline = offline;
   final router = GoRouter(
     initialLocation: location,
     routes: [
@@ -119,6 +136,23 @@ Future<_Transport> _pump(WidgetTester tester, String location) async {
             '${state.pathParameters['index']}',
           ),
         ),
+      ),
+      GoRoute(
+        path: '/viewer',
+        builder: (context, state) =>
+            const MediaViewerScreen(chatId: 'c-s1', messageId: 'm-s1-5'),
+      ),
+      GoRoute(
+        path: '/message-requests',
+        builder: (context, state) => const MessageRequestsScreen(),
+      ),
+      GoRoute(
+        path: '/forward',
+        builder: (context, state) => const ForwardScreen(text: 'Hi'),
+      ),
+      GoRoute(
+        path: '/new-message',
+        builder: (context, state) => const NewMessageScreen(),
       ),
     ],
   );
@@ -332,6 +366,125 @@ void main() {
       expect(_resultKeys(tester), ['search-m-sunmori-7', 'search-m-sunmori-5']);
     });
   });
+
+  testWidgets('typing on in a chat search keeps the last results until the '
+      'new ones are in', (tester) async {
+    final transport = await _pump(tester, '/chat/c-sunmori');
+    await _chatOption(tester, 'Search');
+    await tester.enterText(find.byType(TextField), 'puncak');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    final old = _resultKeys(tester);
+    expect(old, isNotEmpty);
+
+    transport.holdSearch = Completer();
+    await tester.enterText(find.byType(TextField), 'un');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(_resultKeys(tester), old);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    transport.holdSearch!.complete();
+    await tester.pumpAndSettle();
+    expect(_resultKeys(tester), contains('search-m-sunmori-8'));
+    expect(_resultKeys(tester).toSet(), hasLength(_resultKeys(tester).length));
+  });
+
+  testWidgets('a screen reader opens a search result and a photo', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(tester, '/chat/c-dm-sari');
+    await _chatOption(tester, 'Media');
+    tester.semantics.tap(
+      find.semantics.byLabel(RegExp(r'^Video, 0:12, from Alvin')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Viewer m-dm-sari-1 1'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, '/chat/c-sunmori');
+    await _chatOption(tester, 'Search');
+    await tester.enterText(find.byType(TextField), 'puncak');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    tester.semantics.tap(find.semantics.byLabel(RegExp('uncak')).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatSearchScreen), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('a search in Social filters the chats at once', (tester) async {
+    await _pump(tester, '/inbox');
+    final all = _activeTitles(tester);
+    expect(all, contains('Tika'));
+
+    await tester.enterText(find.byType(TextField), 'tika');
+    await tester.pump();
+    expect(_activeTitles(tester), ['Tika']);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    expect(_activeTitles(tester), all);
+    // In place already, none still growing in.
+    final last = find.text(all.last).first;
+    final at = tester.getTopLeft(last);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(last), at);
+  });
+
+  // Every letter built the rows anew, and their badges scaled in again.
+  testWidgets('a search in Social leaves the rows it keeps alone', (
+    tester,
+  ) async {
+    await _pump(tester, '/inbox');
+    final badge = find.descendant(
+      of: find.byType(TikumChatRow),
+      matching: find.byType(TikumBadge),
+    );
+    final unread = find.ancestor(
+      of: badge.first,
+      matching: find.byType(TikumChatRow),
+    );
+    final title = tester.widget<TikumChatRow>(unread).title;
+    for (final typed in [title.substring(0, 1), title.substring(0, 2)]) {
+      await tester.enterText(find.byType(TextField), typed);
+      await tester.pump();
+      final scale = tester.widget<Transform>(
+        find
+            .descendant(
+              of: find.descendant(
+                of: find.ancestor(
+                  of: find.text(title),
+                  matching: find.byType(TikumChatRow),
+                ),
+                matching: find.byType(TikumBadge),
+              ),
+              matching: find.byType(Transform),
+            )
+            .first,
+      );
+      expect(scale.transform.storage.first, 1); // across
+    }
+  });
+
+  for (final (location, loaded) in [
+    ('/inbox', find.byType(TikumChatRow)),
+    ('/message-requests', find.byType(TikumRequestCard)),
+    ('/forward', find.byType(TikumChatRow)),
+    ('/new-message', find.byKey(const ValueKey('friend-u-sari'))),
+    ('/viewer', find.byType(InteractiveViewer)),
+  ]) {
+    testWidgets('$location that failed to load tries again', (tester) async {
+      final transport = await _pump(tester, location, offline: true);
+      expect(loaded, findsNothing);
+
+      transport.offline = false;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(loaded, findsWidgets);
+    });
+  }
 
   group('media', () {
     testWidgets('a grid of the chat photos and videos opens the viewer', (

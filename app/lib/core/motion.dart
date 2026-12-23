@@ -81,6 +81,16 @@ abstract final class TikumMotion {
   /// Things moving within the screen.
   static const Curve standard = Cubic(0.2, 0.0, 0.0, 1.0);
 
+  /// Opacity of what arrives: even, so the fade is seen. [enter] covers half
+  /// its way in the first frame, which suits a position or a size but makes
+  /// a fade look like a cut.
+  static const Curve fade = Curves.linear;
+
+  /// Opacity of what leaves, as an AnimatedSwitcher.switchOutCurve (which
+  /// runs from 1 back to 0): gone halfway through, so the old content and
+  /// the new one never read on top of each other.
+  static const Curve fadeAway = Interval(0.5, 1);
+
   /// What a finger lets go of (a swiped bubble, a pulled list, a stretched
   /// slider): settles fast, with at most a hint of overshoot, never bouncy.
   static final SpringDescription release = SpringDescription.withDampingRatio(

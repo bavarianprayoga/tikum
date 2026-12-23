@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -46,7 +48,19 @@ String? districtNameIn(List<District>? districts, String? code) {
   return null;
 }
 
-/// Default distance after Reset (km).
+/// The number of filters of a keyword search [query] that are on: a time
+/// range counts once. The category page has its own count (FilterBar).
+int filterCount(SessionQuery query) => [
+  query.categoryId != null,
+  query.date != null,
+  query.timeFrom != null || query.timeTo != null,
+  query.maxDistanceKm != null,
+  query.districtCode != null,
+  query.feeMin != null || query.feeMax != null,
+  query.hasSlots,
+].where((on) => on).length;
+
+/// Default distance after Reset (km), on a category page.
 const int defaultDistanceKm = 8;
 
 /// The distance a fresh search starts with: [defaultDistanceKm] when the
@@ -164,7 +178,9 @@ Future<SessionQuery?> pickArea(
 ) async {
   final List<District> districts;
   try {
-    districts = await ref.read(districtsProvider.future);
+    // A failed load is kept like an answer: ask again.
+    if (ref.read(districtsProvider).hasError) ref.invalidate(districtsProvider);
+    districts = await readAnswer(ref, districtsProvider.future);
   } on TikumApiException catch (e) {
     if (context.mounted) showTikumToast(context, e.message);
     return null;
@@ -233,13 +249,29 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     });
   }
 
+  /// A range that ends before it starts, which the API refuses (sessions.md
+  /// § GET /sessions).
+  String? get _timeError =>
+      (_query.timeFrom ?? '00:00').compareTo(_query.timeTo ?? '23:59') > 0
+      ? endBeforeStartMessage
+      : null;
+
+  /// Closes the sheet with the query, or shows the hours to correct.
+  void _apply() {
+    if (_timeError == null) return Navigator.of(context).pop(_query);
+    // Folded away, they scroll into view once they have unfolded.
+    if (_more || widget.only != null) return _showHours();
+    setState(() => _more = true);
+  }
+
   void _reset() {
     _custom = false;
     _update(switch (widget.only) {
       null => SessionQuery(
         q: widget.initial.q,
         categoryId: widget.showCategory ? null : widget.initial.categoryId,
-        maxDistanceKm: defaultDistanceFor(ref),
+        // A keyword search starts without a limit.
+        maxDistanceKm: widget.showCategory ? null : defaultDistanceFor(ref),
       ),
       FilterSection.time => _query.copyWith(timeFrom: null, timeTo: null),
       FilterSection.distance => _query.copyWith(
@@ -435,6 +467,21 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     );
   }
 
+  /// Scrolls to the Start and End fields: they unfold under the buttons on
+  /// most phones.
+  void _showHours() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final fields = _hoursKey.currentContext;
+      if (fields == null) return;
+      Scrollable.ensureVisible(
+        fields,
+        duration: TikumMotion.of(context, TikumMotion.medium),
+        curve: TikumMotion.enter,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
+
   Widget _timeSection() {
     final from = _query.timeFrom, to = _query.timeTo;
     void select(String? start, String? end) {
@@ -469,18 +516,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   selected: _timeName == 'Custom',
                   onTap: () {
                     setState(() => _custom = true);
-                    // The fields unfold under the buttons on most phones.
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      final fields = _hoursKey.currentContext;
-                      if (fields == null) return;
-                      Scrollable.ensureVisible(
-                        fields,
-                        duration: TikumMotion.of(context, TikumMotion.medium),
-                        curve: TikumMotion.enter,
-                        alignmentPolicy:
-                            ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-                      );
-                    });
+                    _showHours();
                   },
                 ),
               ],
@@ -513,6 +549,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   child: TikumTextField(
                     label: 'End',
                     controller: _end,
+                    errorText: _timeError,
                     readOnly: true,
                     trailingIcon: TikumIcons.clock,
                     onTap: () => _pickTime(start: false),
@@ -528,6 +565,8 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   Widget _distanceSection() {
     final km = _query.maxDistanceKm?.round();
     final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
+    // Where a drag inwards is Android's back gesture, past the page margin.
+    final back = MediaQuery.systemGestureInsetsOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: TikumSpace.sm,
@@ -536,11 +575,19 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
           km == null ? 'Any distance' : 'Within $km km of you',
           style: TikumText.body14SemiBold,
         ),
-        TikumDistanceSlider(
-          valueKm: km ?? _anyDistanceKm,
-          onChanged: (value) => _update(
-            _query.copyWith(
-              maxDistanceKm: value >= _anyDistanceKm ? null : value.toDouble(),
+        Padding(
+          padding: EdgeInsets.only(
+            left: max(0, back.left - TikumSpace.page),
+            right: max(0, back.right - TikumSpace.page),
+          ),
+          child: TikumDistanceSlider(
+            valueKm: km ?? _anyDistanceKm,
+            onChanged: (value) => _update(
+              _query.copyWith(
+                maxDistanceKm: value >= _anyDistanceKm
+                    ? null
+                    : value.toDouble(),
+              ),
             ),
           ),
         ),
@@ -735,6 +782,9 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                       _moreFilters(),
                       TikumCollapsible(
                         collapsed: !_more,
+                        onEnd: () {
+                          if (_more && _timeError != null) _showHours();
+                        },
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           spacing: TikumSpace.xl,
@@ -769,10 +819,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                     ),
                   ),
                   Expanded(
-                    child: TikumButton(
-                      label: showLabel,
-                      onPressed: () => Navigator.of(context).pop(_query),
-                    ),
+                    child: TikumButton(label: showLabel, onPressed: _apply),
                   ),
                 ],
               ),

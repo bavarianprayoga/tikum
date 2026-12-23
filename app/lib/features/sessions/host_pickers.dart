@@ -191,7 +191,8 @@ class _HostPickerFieldState extends State<HostPickerField>
   }
 
   /// The new value rises 4 px into place and fades in while the old one
-  /// fades out upwards (only fades under reduced motion).
+  /// fades out upwards, gone halfway through (only fades under reduced
+  /// motion).
   Widget _crossfade(Widget field) {
     final rise = TikumMotion.reduced(context) ? 0.0 : 4.0;
     final style = TikumText.body14.copyWith(
@@ -203,8 +204,8 @@ class _HostPickerFieldState extends State<HostPickerField>
       child: field,
       builder: (context, field) {
         final t = _swap.value;
-        final shownIn = TikumMotion.enter.transform(t);
-        final shownOut = TikumMotion.exit.transform(t);
+        final movedIn = TikumMotion.enter.transform(t);
+        final movedOut = TikumMotion.exit.transform(t);
         final old = _previous;
         return Stack(
           alignment: AlignmentDirectional.centerStart,
@@ -214,9 +215,9 @@ class _HostPickerFieldState extends State<HostPickerField>
                 child: IgnorePointer(
                   child: ExcludeSemantics(
                     child: Opacity(
-                      opacity: 1 - shownOut,
+                      opacity: TikumMotion.fadeAway.transform(1 - t),
                       child: Transform.translate(
-                        offset: Offset(0, -rise * shownOut),
+                        offset: Offset(0, -rise * movedOut),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: Text(
@@ -232,9 +233,9 @@ class _HostPickerFieldState extends State<HostPickerField>
                 ),
               ),
             Opacity(
-              opacity: shownIn,
+              opacity: TikumMotion.fade.transform(t),
               child: Transform.translate(
-                offset: Offset(0, rise * (1 - shownIn)),
+                offset: Offset(0, rise * (1 - movedIn)),
                 child: field,
               ),
             ),

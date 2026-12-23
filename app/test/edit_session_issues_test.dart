@@ -8,14 +8,15 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/features/sessions/create_session_screen.dart';
+import 'package:tikum/features/sessions/create_widgets.dart';
 import 'package:tikum/features/sessions/edit_session_screen.dart';
 
 import 'test_app.dart';
 
 /// Answers from the sample backend, but refuses PATCH /sessions/s19 and
 /// POST /sessions/s19/reschedule with a `400 VALIDATION_FAILED` on
-/// `max_participants`, `address` and `description` (conventions.md §
-/// Errors).
+/// `max_participants`, `address`, `description`, `category_id` and
+/// `confirmation_deadline` (conventions.md § Errors).
 class _RefusingTransport implements ApiTransport {
   _RefusingTransport(this._backend);
 
@@ -38,6 +39,8 @@ class _RefusingTransport implements ApiTransport {
           ApiIssue(path: ['max_participants'], code: 'too_small'),
           ApiIssue(path: ['address'], code: 'too_big'),
           ApiIssue(path: ['description'], code: 'too_big'),
+          ApiIssue(path: ['category_id'], code: 'invalid'),
+          ApiIssue(path: ['confirmation_deadline'], code: 'invalid'),
         ],
       );
     }
@@ -112,6 +115,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(_errorUnder('Max people'), findsNothing);
       expect(_errorUnder('Location'), findsOneWidget);
+
+      // So does picking another category or deadline: those errors stayed.
+      await tester.pump(const Duration(seconds: 5)); // the toast goes
+      await tester.pumpAndSettle();
+      Finder inCategory(String text) => find.descendant(
+        of: find.byType(SessionCategoryChips),
+        matching: find.text(text),
+      );
+      expect(inCategory(apiFieldError), findsOneWidget);
+      await tester.ensureVisible(inCategory('Sports'));
+      await tester.tap(inCategory('Sports'));
+      await tester.pumpAndSettle();
+      expect(inCategory(apiFieldError), findsNothing);
+
+      expect(_errorUnder('Confirmation deadline'), findsOneWidget);
+      final deadline = find.widgetWithText(
+        TikumTextField,
+        'Confirmation deadline',
+      );
+      await tester.ensureVisible(deadline);
+      await tester.tap(deadline);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 hours before start'));
+      await tester.pumpAndSettle();
+      expect(_errorUnder('Confirmation deadline'), findsNothing);
     });
   }
 }

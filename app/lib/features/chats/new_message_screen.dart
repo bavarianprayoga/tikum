@@ -15,6 +15,7 @@ import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
+import 'chat_navigation.dart' show retryFailed;
 
 /// All my friends (GET /friends without a session).
 final _allFriendsProvider = friendsProvider('');
@@ -52,6 +53,7 @@ class _TapRow extends StatelessWidget {
 /// The rows of [shown], an empty state, or an error; null while the friends
 /// load. [row] builds each.
 List<Widget>? _friendRows(
+  WidgetRef ref,
   AsyncValue<List<FriendEntry>> async,
   List<FriendEntry>? shown,
   String query,
@@ -59,10 +61,13 @@ List<Widget>? _friendRows(
 ) {
   if (shown == null) {
     if (!async.hasError) return null;
-    return const [
-      TikumEmptyState(
-        icon: TikumIcons.alert,
+    return [
+      TikumLoadError(
         title: "Couldn't load your friends",
+        onRetry: () =>
+            retryFailed(ref, [friendsListProvider, _allFriendsProvider]),
+        retrying: async.isLoading,
+        centered: false,
       ),
     ];
   }
@@ -142,6 +147,7 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
           ...handoffChildren(
             skeleton: const TikumRowsSkeleton(TikumRowKind.person),
             children: _friendRows(
+              ref,
               async,
               shown,
               _query,
@@ -301,6 +307,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
           ...handoffChildren(
             skeleton: const TikumRowsSkeleton(TikumRowKind.person),
             children: _friendRows(
+              ref,
               async,
               shown,
               _query,

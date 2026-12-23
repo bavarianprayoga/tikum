@@ -14,14 +14,14 @@ import 'package:tikum/features/sessions/create_session_screen.dart';
 import '../test_app.dart';
 
 /// Answers from the sample backend; the drafts load (GET
-/// /me/sessions?scope=drafts) waits for [gate] and, with [fail], answers a
-/// 404 (not retried).
+/// /me/sessions?scope=drafts) waits for [gate] and, with [fail], fails with
+/// it.
 class _Transport implements ApiTransport {
   _Transport(this._backend);
 
   final SampleBackend _backend;
   Completer<void>? gate;
-  bool fail = false;
+  TikumApiException? fail;
   var draftLoads = 0;
 
   @override
@@ -36,7 +36,7 @@ class _Transport implements ApiTransport {
         query?['scope'] == 'drafts') {
       draftLoads++;
       if (gate case final gate?) await gate.future;
-      if (fail) throw const TikumApiException(404, 'Not found');
+      if (fail case final error?) throw error;
     }
     return _backend.handle(method, path, query: query, body: body);
   }
@@ -119,9 +119,34 @@ void main() {
       expect(_opened(tester), 1);
     });
 
+    // Offline: the drafts load is retried, which only happens while
+    // something listens to it. Create never opened, and no other action
+    // (runOnce) worked until the app was restarted.
+    testWidgets('offline, the form opens and the next tap asks again', (
+      tester,
+    ) async {
+      final transport = await _pump(tester);
+      transport
+        ..fail = const TikumApiException(0, 'Offline')
+        ..gate = null;
+
+      await tester.tap(_createTab);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateSessionScreen), findsOneWidget);
+      expect(await runOnce(() async {}), isTrue);
+
+      transport.fail = null;
+      await tester.tap(find.bySemanticsLabel('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(_createTab);
+      await tester.pumpAndSettle();
+      expect(find.text('Futsal Night'), findsOneWidget);
+    });
+
     testWidgets('spinner clears if the drafts fail to load', (tester) async {
       final transport = await _pump(tester);
-      transport.fail = true;
+      transport.fail = const TikumApiException(404, 'Not found');
 
       await tester.tap(_createTab);
       await tester.pump(const Duration(milliseconds: 16));

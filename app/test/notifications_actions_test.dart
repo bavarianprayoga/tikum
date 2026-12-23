@@ -1,3 +1,5 @@
+import 'dart:async' show Completer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -24,6 +26,9 @@ class _RecordingTransport implements ApiTransport {
   final Object? Function(String path, Map<String, String>? query)? fake;
   final calls = <(String, String, Map<String, String>?, Object?)>[];
 
+  /// A PATCH waits for it.
+  Future<void>? held;
+
   @override
   Future<Object?> request(
     String method,
@@ -32,6 +37,7 @@ class _RecordingTransport implements ApiTransport {
     Object? body,
   }) async {
     calls.add((method, path, query, body));
+    if (method == 'PATCH') await held;
     final faked = fake?.call(path, query);
     if (faked != null) return faked;
     final answer = await _backend.handle(
@@ -139,6 +145,36 @@ void main() {
     expect(patch.$4, {'status': 'joined'});
   });
 
+  // The second card's tap did nothing until the first one had its answer.
+  testWidgets('two cards answered right after each other both go through', (
+    tester,
+  ) async {
+    final backend = fileBackedBackend();
+    final transport = await _joinRequestTransport(backend);
+    await _pumpNotifications(tester, transport, backend);
+    final sent = Completer<void>();
+    transport
+      ..held = sent.future
+      ..calls.clear();
+
+    await tester.tap(find.text('Approve').first);
+    await tester.pump();
+    await tester.tap(find.text('Accept & join').first);
+    await tester.pump();
+    sent.complete();
+    await tester.pumpAndSettle();
+
+    expect(
+      transport.calls
+          .where((c) => c.$1 == 'PATCH' && c.$4.toString().contains('status'))
+          .map((c) => c.$4),
+      [
+        {'status': 'joined'},
+        {'status': 'accepted'},
+      ],
+    );
+  });
+
   // As on Manage participants: s19's deadline is Sat 22 Nov 09:00 Jakarta
   // = 02:00 UTC; pending requests expire then.
   testWidgets('after the deadline a join request can only be rejected', (
@@ -173,6 +209,35 @@ void main() {
     );
     expect(button('Approve').onPressed, isNull);
     expect(button('Decline').onPressed, isNotNull);
+  });
+
+  testWidgets('an Undo of a declined invitation that fails says so', (
+    tester,
+  ) async {
+    final backend = fileBackedBackend();
+    late final _RecordingTransport transport;
+    transport = _RecordingTransport(
+      backend,
+      fake: (path, _) {
+        if (path.startsWith('/invitations/') &&
+            asJson(transport.calls.last.$4)['status'] == 'pending') {
+          throw const TikumApiException(409, 'This session is full.');
+        }
+        return null;
+      },
+    );
+    await _pumpNotifications(tester, transport, backend);
+
+    await tester.tap(find.text('Decline').first);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Invitation declined'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('This session is full.'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
   });
 
   testWidgets('the list loads the next page of notifications (next_cursor)', (

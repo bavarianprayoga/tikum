@@ -147,6 +147,31 @@ void main() {
     });
   });
 
+  testWidgets('the leave dialog scrolls when the text is too large for it', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    await _openNewForm(tester);
+    await tester.enterText(_field('Session name'), 'Camping');
+    // A phone in landscape, at the largest text size.
+    tester.view.physicalSize = const Size(2751, 1000);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    tester.takeException(); // Only the dialog is under test.
+
+    await tester.tap(find.bySemanticsLabel('Close'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leave without creating?'), findsNothing);
+    expect(find.byType(CreateSessionScreen), findsOneWidget);
+  });
+
   testWidgets('Split total shows the per-person range', (tester) async {
     await pumpTikumApp(tester);
     await _openNewForm(tester);

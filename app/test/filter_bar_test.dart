@@ -1,13 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/clock.dart';
 import 'package:tikum/core/models/models.dart' show GeoPoint;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/bars.dart';
+import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/core/widgets/menu.dart';
 import 'package:tikum/core/widgets/rows.dart';
+import 'package:tikum/features/discover/category_screen.dart';
 import 'package:tikum/features/discover/filter_bar.dart';
 
 import 'test_app.dart';
@@ -58,8 +62,225 @@ Finder _inSheet(Finder finder) =>
 Finder _inMenu(Finder finder) =>
     find.descendant(of: find.byType(TikumMenuPanel), matching: finder);
 
+/// The app on Discover's Sports page, under its top bar and above its tabs.
+Future<void> _openSports(WidgetTester tester) async {
+  await pumpTikumApp(tester);
+  GoRouter.of(tester.element(find.byType(Scaffold).first))
+      .go('/discover/category/sports');
+  await tester.pumpAndSettle();
+}
+
+/// A phone of 427 x 952, on its side or upright, with a [keyboard] that high.
+void _phone(
+  WidgetTester tester, {
+  bool landscape = true,
+  double keyboard = 0,
+}) => tester.view
+  ..devicePixelRatio = 1
+  ..physicalSize = landscape ? const Size(952, 427) : const Size(427, 952)
+  ..padding = FakeViewPadding(top: 52, bottom: keyboard > 0 ? 0 : 24)
+  ..viewPadding = const FakeViewPadding(top: 52, bottom: 24)
+  ..viewInsets = FakeViewPadding(bottom: keyboard);
+
+void _textSize(WidgetTester tester, double scale) {
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+}
+
+Rect _sheet(WidgetTester tester) => tester.getRect(find.byType(BottomSheet));
+
+Rect _fieldRect(WidgetTester tester) =>
+    tester.getRect(_inSheet(find.byType(TikumSearchField)));
+
+String _typed(WidgetTester tester) =>
+    tester.widget<TextField>(_inSheet(find.byType(TextField))).controller!.text;
+
 void main() {
   tearDown(() => debugTikumNowOverride = null);
+
+  for (final scale in [1.0, 2.0, 2.6]) {
+    testWidgets('in landscape the Area sheet has room for its list above the '
+        'keyboard at ${scale}x text', (tester) async {
+      await _openSports(tester);
+      _phone(tester);
+      _textSize(tester, scale);
+      await tester.pumpAndSettle();
+      await _tapChip(tester, 'Area');
+      void expectTitle() {
+        final title = tester.getRect(_inSheet(find.text('Area')));
+        expect(title.top, greaterThanOrEqualTo(_sheet(tester).top));
+        expect(title.bottom, lessThanOrEqualTo(_fieldRect(tester).top));
+      }
+
+      expectTitle();
+      final state = tester.state(_inSheet(find.byType(EditableText)));
+
+      await tester.showKeyboard(_inSheet(find.byType(TextField)));
+      _phone(tester, keyboard: 262);
+      await tester.pumpAndSettle();
+      expect(_sheet(tester).top, 52); // up to the status bar
+      for (final (text, answer) in [
+        ('zzzz', 'No area matches "zzzz"'),
+        ('serp', 'Serpong'),
+      ]) {
+        await tester.enterText(_inSheet(find.byType(TextField)), text);
+        await tester.pumpAndSettle();
+        final field = _fieldRect(tester);
+        expect(field.top, greaterThanOrEqualTo(52));
+        expect(field.bottom, lessThan(165));
+        if (scale > 1) continue; // the list scrolls to it, below
+        final line = tester.getRect(find.text(answer));
+        expect(line.top, greaterThanOrEqualTo(field.bottom));
+        expect(line.bottom, lessThanOrEqualTo(165));
+      }
+
+      // Closing the keyboard keeps what was typed.
+      _phone(tester);
+      await tester.pumpAndSettle();
+      expectTitle();
+      expect(tester.state(_inSheet(find.byType(EditableText))), state);
+      expect(_typed(tester), 'serp');
+
+      _phone(tester, keyboard: 262);
+      await tester.pumpAndSettle();
+      await tester.dragUntilVisible(
+        find.text('Serpong').hitTestable(),
+        _inSheet(find.byType(ListView)),
+        const Offset(0, -40),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Serpong'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.widgetWithText(TikumChip, 'Serpong'), findsOneWidget);
+    });
+
+    testWidgets('turning the phone keeps the open Area sheet whole at '
+        '${scale}x text', (tester) async {
+      await _openSports(tester);
+      _phone(tester, landscape: false);
+      _textSize(tester, scale);
+      await tester.pumpAndSettle();
+      await _tapChip(tester, 'Area');
+      await tester.showKeyboard(_inSheet(find.byType(TextField)));
+      await tester.enterText(_inSheet(find.byType(TextField)), 'serp');
+      final state = tester.state(_inSheet(find.byType(EditableText)));
+      for (final (landscape, keyboard) in [
+        (false, 320.0),
+        (true, 262.0),
+        (true, 0.0),
+        (true, 262.0),
+        (false, 320.0),
+      ]) {
+        _phone(tester, landscape: landscape, keyboard: keyboard);
+        await tester.pumpAndSettle(); // an overflow fails the test
+        expect(tester.state(_inSheet(find.byType(EditableText))), state);
+        expect(_typed(tester), 'serp');
+        expect(
+          tester
+              .widget<EditableText>(_inSheet(find.byType(EditableText)))
+              .focusNode
+              .hasFocus,
+          isTrue,
+        );
+        if (keyboard == 0) expect(_inSheet(find.text('Area')), findsOneWidget);
+      }
+    });
+  }
+
+  testWidgets('an Area sheet opened in landscape has room for its list once '
+      'the phone is upright', (tester) async {
+    await _openSports(tester);
+    _phone(tester);
+    await tester.pumpAndSettle();
+    await _tapChip(tester, 'Area');
+    await tester.showKeyboard(_inSheet(find.byType(TextField)));
+    _phone(tester, landscape: false, keyboard: 320);
+    await tester.pumpAndSettle();
+    expect(_inSheet(find.text('Area')), findsOneWidget);
+    expect(
+      tester.getSize(_inSheet(find.byType(ListView))).height,
+      greaterThan(200),
+    );
+  });
+
+  testWidgets('upright, the Area sheet stays between the top bar and the tab '
+      'bar', (tester) async {
+    await _openSports(tester);
+    await _tapChip(tester, 'Area');
+    expect(
+      _sheet(tester).top,
+      greaterThanOrEqualTo(tester.getRect(find.byType(TikumTopBar)).bottom),
+    );
+    expect(_sheet(tester).bottom, tester.getRect(find.byType(TikumTabBar)).top);
+  });
+
+  // The sheet is over the whole app there, not in the tab.
+  for (final full in [false, true]) {
+    testWidgets('in landscape the Area sheet closes and picks as ever, from '
+        '${full ? 'the full filter sheet' : 'its chip'}', (tester) async {
+      await _openSports(tester);
+      _phone(tester);
+      await tester.pumpAndSettle();
+      final sheets = find.byType(BottomSheet);
+      final areaSheet = find.ancestor(
+        of: find.text('Search areas'),
+        matching: sheets,
+      );
+      if (full) {
+        await _tapChip(tester, 'Filters');
+        await _tapChip(tester, 'More filters');
+      }
+      final under = full ? findsOneWidget : findsNothing;
+      Future<void> open(String chip) async {
+        if (!full) return _tapChip(tester, chip);
+        final field = find.byWidgetPredicate(
+          (w) => w is TikumTextField && w.leadingIcon == TikumIcons.pin,
+        );
+        await tester.ensureVisible(field);
+        await tester.pumpAndSettle();
+        await tester.tap(field);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> closed() async {
+        await tester.pumpAndSettle();
+        expect(areaSheet, findsNothing);
+        expect(sheets, under);
+        expect(find.byType(CategoryScreen), findsOneWidget);
+      }
+
+      await open('Area');
+      expect(areaSheet, findsOneWidget);
+      await tester.binding.handlePopRoute(); // Back
+      await closed();
+
+      await open('Area');
+      expect(areaSheet, findsOneWidget);
+      await tester.tapAt(const Offset(476, 20)); // the scrim
+      await closed();
+
+      Finder shown(String area) => full
+          ? find.descendant(of: sheets, matching: find.text(area))
+          : find.widgetWithText(TikumChip, area);
+      await open('Area');
+      await tester.enterText(
+        find.descendant(of: areaSheet, matching: find.byType(TextField)),
+        'cisauk',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cisauk'));
+      await closed();
+      expect(shown('Cisauk'), findsOneWidget);
+
+      await open('Cisauk');
+      await tester.ensureVisible(find.text('Any area').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Any area').last);
+      await closed();
+      expect(shown('Cisauk'), findsNothing);
+    });
+  }
 
   // app-structure.md § Discover: a chip edits only its own filter.
   testWidgets('each chip opens only its own filter', (tester) async {

@@ -98,6 +98,25 @@ void main() {
       expect(find.text('Other'), findsOneWidget);
     });
 
+    // Flutter runs a normal controller at 5% of its length then, so the
+    // answer showed for one frame. A MediaQuery override doesn't show it.
+    testWidgets("the phone's animations off keep the hold", (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await _pump(tester, _requests(showRequest: true), reduced: true);
+      await tester.tap(find.text('Accept'));
+      await tester.pump();
+      await _pump(tester, _requests(showRequest: false), reduced: true);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Confirmed'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump();
+      expect(find.text('Confirmed', skipOffstage: false), findsNothing);
+    });
+
     testWidgets('reduced motion: one pump reaches the final layout', (
       tester,
     ) async {

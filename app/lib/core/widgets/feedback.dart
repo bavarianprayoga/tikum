@@ -8,23 +8,22 @@ import 'buttons.dart';
 import 'icon.dart';
 import 'illustration.dart';
 
-/// Runs [action] unless an earlier call is still running, so a double tap
-/// on Join, Approve or Add friend sends one request. Returns false when the
-/// tap was ignored.
-// ponytail: one app-wide flag (one action at a time); key it per button if
-// two actions ever need to run together.
-bool _actionRunning = false;
-
-Future<bool> runOnce(Future<void> Function() action) async {
-  if (_actionRunning) return false;
-  _actionRunning = true;
+/// Runs [action] unless an earlier call with the same [key] is still
+/// running, so a double tap on Join, Approve or Add friend sends one request.
+/// Returns false when the tap was ignored. Without a [key] all calls share
+/// one flag; give one (the action and the row's id) where two rows may work
+/// at the same time.
+Future<bool> runOnce(Future<void> Function() action, {Object? key}) async {
+  if (!_running.add(key)) return false;
   try {
     await action();
     return true;
   } finally {
-    _actionRunning = false;
+    _running.remove(key);
   }
 }
+
+final Set<Object?> _running = {};
 
 /// Centred confirm dialog. child = optional summary box or TikumTextField shown
 /// above the buttons.
@@ -81,7 +80,13 @@ class TikumDialog extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(title, style: TikumText.title18Bold),
+                      // Read out as the dialog opens.
+                      Semantics(
+                        container: true,
+                        namesRoute: true,
+                        header: true,
+                        child: Text(title, style: TikumText.title18Bold),
+                      ),
                       if (body != null) ...[
                         const SizedBox(height: TikumSpace.sm),
                         Text(
@@ -228,31 +233,46 @@ class TikumSheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const TikumSheetHandle(),
-            if (title != null) ...[
-              const SizedBox(height: TikumSpace.sm),
-              Text(title!, style: TikumText.title18Bold),
-              if (subtitle != null) ...[
-                const SizedBox(height: TikumSpace.xs),
-                Text(
-                  subtitle!,
-                  style: TikumText.body13.copyWith(
-                    color: context.colors.inkMuted,
-                  ),
+            // Scrolls when it's taller than the sheet may be: in landscape
+            // or with large text.
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (title != null) ...[
+                      const SizedBox(height: TikumSpace.sm),
+                      Semantics(
+                        header: true,
+                        child: Text(title!, style: TikumText.title18Bold),
+                      ),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: TikumSpace.xs),
+                        Text(
+                          subtitle!,
+                          style: TikumText.body13.copyWith(
+                            color: context.colors.inkMuted,
+                          ),
+                        ),
+                      ],
+                    ],
+                    for (final item in children) ...[
+                      const SizedBox(height: TikumSpace.sm),
+                      item,
+                    ],
+                    if (showCancel) ...[
+                      const SizedBox(height: TikumSpace.sm),
+                      TikumButton(
+                        label: 'Cancel',
+                        variant: TikumButtonVariant.secondary,
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-            ],
-            for (final item in children) ...[
-              const SizedBox(height: TikumSpace.sm),
-              item,
-            ],
-            if (showCancel) ...[
-              const SizedBox(height: TikumSpace.sm),
-              TikumButton(
-                label: 'Cancel',
-                variant: TikumButtonVariant.secondary,
-                onPressed: () => Navigator.of(context).pop(),
               ),
-            ],
+            ),
           ],
         ),
       ),
@@ -261,20 +281,28 @@ class TikumSheet extends StatelessWidget {
 }
 
 /// showModalBottomSheet with barrierColor scrim, transparent background,
-/// radius 20 top, isScrollControlled.
+/// radius 20 top, isScrollControlled. With [overShell] it opens over the
+/// whole app, the tab's top bar and tab bar included, and limits its own
+/// height.
 Future<T?> showTikumSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
+  bool overShell = false,
 }) {
   return showModalBottomSheet<T>(
     context: context,
+    useRootNavigator: overShell,
     isScrollControlled: true,
+    // Clear of a camera cutout at the side; the scrim reaches the edges.
+    useSafeArea: true,
     isDismissible: true,
     enableDrag: true,
     showDragHandle: false, // Each body draws its own TikumSheetHandle.
     // Keep a tappable strip of scrim even for a tall form.
     constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * .9,
+      maxHeight: overShell
+          ? double.infinity
+          : MediaQuery.sizeOf(context).height * .9,
     ),
     backgroundColor: Colors.transparent,
     elevation: 0,
@@ -283,7 +311,7 @@ Future<T?> showTikumSheet<T>(
   );
 }
 
-/// 48px row in a sheet: 20px icon + label. tone alert = Alert colour.
+/// 48px row in a sheet: 20px icon + label. tone alert = alertText.
 class TikumSheetActionRow extends StatelessWidget {
   const TikumSheetActionRow({
     super.key,
@@ -301,7 +329,7 @@ class TikumSheetActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = tone == TikumTone.alert
-        ? TikumColors.alert
+        ? context.colors.alertText
         : context.colors.ink;
     return Semantics(
       button: true,
@@ -334,8 +362,10 @@ class TikumSheetActionRow extends StatelessWidget {
 
 /// Toast as a floating SnackBar (Ink fill, radius 12, 24px side margin,
 /// 16px above the bottom / tab bar). It hides by itself after 4 s, with an
-/// action too. Completes with why it closed: [SnackBarClosedReason.action]
-/// once the action was tapped.
+/// action too. With a screen reader on, one with an action stays until it's
+/// used or dismissed, or the page or the app is left ([_closeOnLeaving]).
+/// Completes with why it closed: [SnackBarClosedReason.action] once the
+/// action was tapped.
 Future<SnackBarClosedReason> showTikumToast(
   BuildContext context,
   String message, {
@@ -345,12 +375,14 @@ Future<SnackBarClosedReason> showTikumToast(
 }) {
   final messenger = ScaffoldMessenger.of(context);
   final colors = context.colors;
+  final stays =
+      actionLabel != null && MediaQuery.accessibleNavigationOf(context);
   messenger.hideCurrentSnackBar();
-  return messenger
+  final closed = messenger
       .showSnackBar(
         SnackBar(
           // A SnackBar with an action stays until tapped by default.
-          persist: false,
+          persist: stays,
           onVisible: onVisible,
           // SnackBar content does not inherit the page text colour.
           content: Text(
@@ -375,6 +407,55 @@ Future<SnackBarClosedReason> showTikumToast(
         ),
       )
       .closed;
+  if (stays) _closeOnLeaving(messenger, closed, ModalRoute.of(context));
+  return closed;
+}
+
+/// Waits for the keyboard to go down after the dialog it was open for has
+/// closed: a toast before that starts in the middle of the page and comes
+/// down with it. A second at most, in case another field has the focus.
+Future<void> keyboardDown(BuildContext context) async {
+  final view = View.of(context);
+  final waited = Stopwatch()..start();
+  while (view.viewInsets.bottom > 0 && waited.elapsed.inSeconds < 1) {
+    await WidgetsBinding.instance.endOfFrame;
+  }
+}
+
+/// Shows a toast once the page on top of [navigator] has made way for the
+/// next one: call it right before going there. Before that it would show on
+/// both pages, leave with the old one and come back.
+Future<void> toastAfterLeaving(NavigatorState navigator, String message) async {
+  // Asks about the page on top first; answering true pops nothing.
+  Route<Object?>? page;
+  navigator.popUntil((route) {
+    page = route;
+    return true;
+  });
+  if (page case TransitionRoute<Object?>(:final completed)) await completed;
+  if (navigator.mounted) showTikumToast(navigator.context, message);
+}
+
+/// A toast that stays until it's answered closes once its [page] or the app
+/// is left. An unsent message or a declined request goes to the API only
+/// when its Undo closes, so it must not wait for an answer that never comes,
+/// and Undo must not outlive the page that can still do it.
+void _closeOnLeaving(
+  ScaffoldMessengerState messenger,
+  Future<SnackBarClosedReason> closed,
+  ModalRoute<Object?>? page,
+) {
+  var open = true;
+  void close() {
+    if (open && messenger.mounted) messenger.hideCurrentSnackBar();
+  }
+
+  final lifecycle = AppLifecycleListener(onHide: close);
+  page?.completed.whenComplete(close);
+  closed.whenComplete(() {
+    open = false;
+    lifecycle.dispose();
+  });
 }
 
 /// The banner on screen, replaced by the next one.
@@ -439,7 +520,8 @@ class _TikumBannerState extends State<_TikumBanner>
   late final _curve = CurvedAnimation(
     parent: _motion,
     curve: Curves.easeOutQuart,
-    reverseCurve: Curves.easeInCubic,
+    // Flipped, because a reverse curve runs from 1 to 0.
+    reverseCurve: Curves.easeInCubic.flipped,
   );
   late final _slide = Tween(
     begin: const Offset(0, -1.4),
@@ -562,10 +644,11 @@ class _TikumBannerState extends State<_TikumBanner>
       ),
     );
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final insets = MediaQuery.paddingOf(context);
     return Positioned(
-      top: MediaQuery.paddingOf(context).top + TikumSpace.sm,
-      left: TikumSpace.page,
-      right: TikumSpace.page,
+      top: insets.top + TikumSpace.sm,
+      left: insets.left + TikumSpace.page,
+      right: insets.right + TikumSpace.page,
       child: Semantics(
         container: true,
         liveRegion: true,
@@ -605,7 +688,7 @@ class TikumErrorLine extends StatelessWidget {
       liveRegion: true,
       child: Text(
         message,
-        style: TikumText.body13.copyWith(color: TikumColors.alert),
+        style: TikumText.body13.copyWith(color: context.colors.alertText),
       ),
     );
   }
@@ -674,6 +757,45 @@ class TikumEmptyState extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// A page or list that couldn't load: what failed and Try again, centred in
+/// the space it gets and scrolling when that is too short. [retrying] while
+/// the new attempt runs. In a list or a sliver, pass `centered: false`.
+class TikumLoadError extends StatelessWidget {
+  const TikumLoadError({
+    super.key,
+    required this.title,
+    this.body,
+    required this.onRetry,
+    this.retrying = false,
+    this.centered = true,
+  });
+
+  final String title;
+  final String? body;
+  final VoidCallback onRetry;
+  final bool retrying;
+  final bool centered;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = TikumEmptyState(
+      icon: TikumIcons.alert,
+      title: title,
+      body: body,
+      action: TikumButton(
+        label: 'Try again',
+        variant: TikumButtonVariant.secondary,
+        size: TikumButtonSize.medium,
+        expand: false,
+        busy: retrying,
+        onPressed: onRetry,
+      ),
+    );
+    if (!centered) return content;
+    return Center(child: SingleChildScrollView(child: content));
   }
 }
 
@@ -866,7 +988,8 @@ class TikumActionBar extends StatelessWidget {
   final VoidCallback? onPrimary, onSecondary;
 
   /// Reveals validation hints on a tap while the form is invalid. The
-  /// button stays disabled and exposes no submit action to accessibility.
+  /// button stays disabled; to a screen reader it is a button that does
+  /// this, or it would never say what's missing.
   final VoidCallback? onInvalidPrimary;
   final TikumButtonVariant primaryVariant;
 
@@ -906,19 +1029,28 @@ class TikumActionBar extends StatelessWidget {
       progress: primaryProgress,
       progressLabel: primaryProgressLabel,
     );
+    final onInvalid =
+        onPrimary == null &&
+            !primaryBusy &&
+            !primaryDone &&
+            primaryProgress == null
+        ? onInvalidPrimary
+        : null;
+    final invalid = onInvalid != null;
     final primary = onInvalidPrimary == null
         ? button
-        : GestureDetector(
-            excludeFromSemantics: true,
-            behavior: HitTestBehavior.opaque,
-            onTap:
-                onPrimary == null &&
-                    !primaryBusy &&
-                    !primaryDone &&
-                    primaryProgress == null
-                ? onInvalidPrimary
-                : null,
-            child: button,
+        : Semantics(
+            button: invalid ? true : null,
+            enabled: invalid ? true : null,
+            label: invalid ? primaryLabel : null,
+            onTap: onInvalid,
+            excludeSemantics: invalid,
+            child: GestureDetector(
+              excludeFromSemantics: true,
+              behavior: HitTestBehavior.opaque,
+              onTap: onInvalid,
+              child: button,
+            ),
           );
     final _Split split = (
       side: side == null ? 0 : 1,
@@ -980,9 +1112,14 @@ typedef _Split = ({double side, double share});
 class _SplitTween extends Tween<_Split> {
   _SplitTween({required super.end});
 
+  /// A slot that arrives has its own share from the first frame (where
+  /// [Tween] returns [begin]): laid out narrower, its label would wrap and
+  /// make the bar taller while it opens.
   @override
-  _Split lerp(double t) => (
+  _Split transform(double t) => (
     side: begin!.side + (end!.side - begin!.side) * t,
-    share: begin!.share + (end!.share - begin!.share) * t,
+    share: begin!.side == 0
+        ? end!.share
+        : begin!.share + (end!.share - begin!.share) * t,
   );
 }

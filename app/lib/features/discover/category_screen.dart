@@ -97,6 +97,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
 
     // Pull to refresh (architecture.md § Data freshness).
     return TikumPullToRefresh(
+      hasContent: result.hasValue,
       onRefresh: () => search != null
           ? ref.refresh(search.future)
           : ref.refresh(categoriesProvider.future),
@@ -121,10 +122,12 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             fadeFirst: false,
             queryKey: _query.copyWith(categoryId: categoryId),
             result: result,
-            error: (error) => TikumEmptyState(
-              icon: TikumIcons.alert,
+            error: (error) => TikumLoadError(
               title: "Couldn't load sessions",
               body: searchErrorBody(error),
+              centered: false,
+              retrying: (search == null ? categories : result).isLoading,
+              onRetry: () => ref.invalidate(search ?? categoriesProvider),
             ),
             data: (data) {
               _reveal.shown();

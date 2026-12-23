@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' show Scaffold, TextField;
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
+import 'package:tikum/features/auth/auth_gateway.dart' show AuthFailure;
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/auth/reset_password_screen.dart'
     show resetLinkSentMessage;
@@ -80,6 +81,27 @@ void main() {
 
     expect(gateway.calls, ['reset alvin@mail.com $authCallbackUrl']);
     expect(find.text(resetLinkSentMessage), findsOneWidget);
+  });
+
+  // It appeared as soon as the empty field was tapped.
+  testWidgets("That's not your current password shows only once refused", (
+    tester,
+  ) async {
+    final gateway = await _open(tester, 'password');
+    final fields = find.byType(TextField);
+    await tester.tap(fields.first);
+    await tester.pumpAndSettle();
+    expect(find.text(wrongCurrentPasswordMessage), findsNothing);
+
+    await tester.enterText(fields.at(0), 'wrongpass1');
+    await tester.enterText(fields.at(1), 'newpass12');
+    await tester.enterText(fields.at(2), 'newpass12');
+    await tester.pumpAndSettle();
+    expect(find.text(wrongCurrentPasswordMessage), findsNothing);
+    gateway.failure = AuthFailure.invalidCredentials;
+    await tester.tap(find.text('Update password'));
+    await tester.pumpAndSettle();
+    expect(find.text(wrongCurrentPasswordMessage), findsOneWidget);
   });
 
   testWidgets('an account with a password can ask for the link too', (

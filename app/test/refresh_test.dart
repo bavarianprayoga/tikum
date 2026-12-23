@@ -80,6 +80,34 @@ class _HeldTransport implements ApiTransport {
   }
 }
 
+/// Answers with [answer], else from the sample backend, at the time of the
+/// request; the answer to a held one ([holdNext]) arrives later.
+class _LateTransport implements ApiTransport {
+  _LateTransport(this._backend);
+
+  final SampleBackend _backend;
+  Object? Function(String path, Map<String, String>? query)? answer;
+  final _held = <String, Completer<void>>{};
+
+  /// Holds back the answer to the next GET of [path] until it completes.
+  Completer<void> holdNext(String path) => _held[path] = Completer<void>();
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    final held = method == 'GET' ? _held.remove(path) : null;
+    final json =
+        answer?.call(path, query) ??
+        await _backend.handle(method, path, query: query, body: body);
+    await held?.future;
+    return json;
+  }
+}
+
 /// Hands the test the `show` callback main.dart passes to
 /// [PushService.start].
 class _FakePush implements PushService {
@@ -206,6 +234,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_homeLoads(transport), 2);
+  });
+
+  // The notification shade and system dialogs only make the app inactive:
+  // nothing changed meanwhile.
+  testWidgets("closing the notification shade doesn't load Home again", (
+    tester,
+  ) async {
+    final transport = await _pumpHome(tester);
+
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(_homeLoads(transport), 1);
   });
 
   // The other person accepts or declines from their own phone, so Social →
@@ -525,6 +568,88 @@ void main() {
       expect(find.text('Nadia asked to join.'), findsNothing);
       expect(_loads(transport, '/sessions/s19'), page + 1);
     });
+  });
+
+  group('an answer that comes late', () {
+    late SampleBackend backend;
+    setUp(() => backend = fileBackedBackend());
+
+    ProviderContainer container(ApiTransport live) {
+      final container = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [
+          apiProvider.overrideWithValue(TikumApi(backend: backend, live: live)),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    // Me loads again (the app came back) while a profile change is saved:
+    // the load asked before the change, so it has the old name.
+    test("of a reload doesn't undo a change made meanwhile", () async {
+      final live = _LateTransport(backend);
+      final app = container(live);
+      app.listen(meProvider, (_, _) {});
+      await app.read(meProvider.future);
+
+      final reload = live.holdNext('/me');
+      app.invalidate(meProvider);
+      await pumpEventQueue();
+      await app.read(meProvider.notifier).patch({'name': 'New Name'});
+      expect(app.read(meProvider).value!.name, 'New Name');
+      reload.complete();
+      await pumpEventQueue();
+
+      expect(app.read(meProvider).value!.name, 'New Name');
+      expect((await app.read(meProvider.future)).name, 'New Name');
+    });
+
+    // The next page was asked for the list as it was before the refresh.
+    test(
+      "of a next page doesn't bring back the rows from before a refresh",
+      () async {
+        Json page(String id, {String? next}) => {
+          'items': [
+            {
+              'id': id,
+              'type': 'system',
+              'tab': 'system',
+              'title': id,
+              'content': id,
+              'is_read': true,
+              'needs_action': false,
+              'sent_at': '2026-11-14T10:00:00Z',
+              'refs': <String, Object?>{},
+            },
+          ],
+          'next_cursor': next,
+          'unread_counts': {'sessions': 0, 'friends': 0, 'system': 0},
+        };
+        final live = _LateTransport(backend);
+        var first = page('old', next: 'c1');
+        live.answer = (path, query) => switch (query) {
+          _ when path != '/notifications' => null,
+          {'needs_action': 'true'} => {...page('x'), 'items': <Object?>[]},
+          {'cursor': _} => page('older'),
+          _ => first,
+        };
+        final app = container(live);
+        final system = notificationsProvider('system');
+        app.listen(system, (_, _) {});
+        await app.read(system.future);
+
+        final more = live.holdNext('/notifications');
+        final loading = app.read(system.notifier).loadMore();
+        first = page('new', next: 'c2');
+        app.invalidate(system);
+        await app.read(system.future);
+        more.complete();
+        await loading;
+
+        expect(app.read(system).requireValue.items.map((n) => n.id), ['new']);
+      },
+    );
   });
 
   // architecture.md § Data freshness: the app opens on the device copy of

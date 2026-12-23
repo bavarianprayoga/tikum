@@ -133,16 +133,21 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     final invitationId = n.refs.invitationId;
     if (invitationId == null) return false;
     final actions = ref.read(sessionActionsProvider);
+    // The toast can outlive this screen.
+    final navigator = Navigator.of(context);
     _markRead(n.id, n.isRead);
     return runWithToast(
       context,
       () => actions.respondToInvitation(invitationId, 'declined', s.id),
+      key: ('invitation', invitationId),
       message: 'Invitation declined',
       actionLabel: 'Undo',
-      onAction: () {
-        actions
-            .respondToInvitation(invitationId, 'pending', s.id)
-            .catchError((Object _) => s);
+      onAction: () async {
+        try {
+          await actions.respondToInvitation(invitationId, 'pending', s.id);
+        } on TikumApiException catch (e) {
+          if (navigator.mounted) showTikumToast(navigator.context, e.message);
+        }
       },
     );
   }
@@ -162,6 +167,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       () => ref
           .read(hostActionsProvider)
           .respondToRequest(s.id, requesterId, approve),
+      key: ('request', s.id, requesterId),
       message: approve
           ? '${who ?? 'They'} joined ${s.name}'
           : who == null
@@ -181,6 +187,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       () => ref
           .read(sessionActionsProvider)
           .respondToInvitation(invitationId, 'accepted', s.id),
+      key: ('invitation', invitationId),
       message: 'You joined ${s.name}',
     );
     if (ok) TikumHaptics.success();
@@ -200,6 +207,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     return runWithToast(
       context,
       () => ref.read(socialActionsProvider).acceptFriend(requestId),
+      key: ('friendship', n.actor?.id ?? requestId),
       message: 'You and $name are now friends',
     );
   }
@@ -508,11 +516,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
             FirstLoadFadeIn(
               index: 0,
               reveal: reveal,
-              child: const TikumEmptyState(
-                icon: TikumIcons.alert,
+              child: TikumLoadError(
                 title:
                     "Couldn't load your notifications. "
                     "Pull down to try again.",
+                centered: false,
+                retrying: async.isLoading,
+                onRetry: () => ref.invalidate(notificationsProvider(tab)),
               ),
             ),
           ]
@@ -540,6 +550,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         },
         // Pull to refresh (architecture.md § Data freshness).
         child: TikumPullToRefresh(
+          hasContent: data != null,
           onRefresh: () => ref.refresh(notificationsProvider(tab).future),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),

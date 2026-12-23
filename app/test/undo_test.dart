@@ -43,7 +43,8 @@ enum _Action {
   decline('DELETE /friends/f-5'),
   social('DELETE /friends/f-5'),
   notification('DELETE /friends/f-5'),
-  delete('POST /chats/c-dm-tika/messages/m-dm-tika-2/hide');
+  delete('POST /chats/c-dm-tika/messages/m-dm-tika-2/hide'),
+  unsend('DELETE /chats/c-dm-tika/messages/m-dm-tika-2');
 
   const _Action(this.call);
   final String call;
@@ -53,14 +54,14 @@ enum _Action {
     decline => const FriendsScreen(),
     social => const Scaffold(body: InboxScreen()),
     notification => const NotificationsScreen(initialTab: 1),
-    delete => const ChatScreen(chatId: 'c-dm-tika'),
+    delete || unsend => const ChatScreen(chatId: 'c-dm-tika'),
   };
 
   Finder get row => switch (this) {
     unfriend => find.widgetWithText(TikumTextButton, 'Friends'),
     decline || social => find.byKey(const ValueKey('friend-request-f-5')),
     notification => find.byKey(const ValueKey('notification-n-nadia-request')),
-    delete => find.text(_mine),
+    delete || unsend => find.text(_mine),
   };
 
   Future<_Writes> start(WidgetTester tester) async {
@@ -91,10 +92,12 @@ enum _Action {
       await tester.pumpAndSettle();
     }
     expect(row, findsOneWidget);
-    if (this == delete) {
+    if (this == delete || this == unsend) {
       await tester.longPress(row);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete for me'));
+      await tester.tap(
+        find.text(this == delete ? 'Delete for me' : 'Unsend for everyone'),
+      );
     } else {
       await tester.tap(this == unfriend ? row : find.text('Decline'));
     }
@@ -150,6 +153,31 @@ void main() {
     expect(find.text(_error), findsOneWidget);
   });
 
+  // Android may close a hidden app: what waited for Undo was lost with it.
+  testWidgets('hiding the app sends at once and takes Undo away', (
+    tester,
+  ) async {
+    final writes = await _Action.unsend.start(tester);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    expect(writes.calls, [_Action.unsend.call]);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
+    await _expire(tester);
+    expect(writes.calls, [_Action.unsend.call]);
+  });
+
   testWidgets('a pending decline also hides Accept on the profile', (
     tester,
   ) async {
@@ -166,6 +194,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Accept'), findsOneWidget);
     expect(writes.calls, isEmpty);
+  });
+
+  // 4 s is too short to find Undo with a screen reader.
+  group('with a screen reader', () {
+    void screenReader(WidgetTester tester) {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+    }
+
+    testWidgets('Undo waits, and leaving the app sends the write', (
+      tester,
+    ) async {
+      screenReader(tester);
+      final writes = await _Action.decline.start(tester);
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text('Undo'), findsOneWidget);
+      expect(writes.calls, isEmpty);
+
+      final binding = tester.binding;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.idle();
+      expect(writes.calls, [_Action.decline.call]);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+      expect(writes.calls, [_Action.decline.call]);
+    });
+
+    testWidgets('a toast goes with the page it belongs to', (tester) async {
+      screenReader(tester);
+      await _Action.unfriend.start(tester);
+      final page = tester.element(find.byType(OtherProfileScreen));
+      showTikumToast(page, 'Message unsent', actionLabel: 'Undo');
+      await tester.pumpAndSettle();
+      expect(find.text('Message unsent'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Message unsent'), findsNothing);
+    });
   });
 
   for (final action in _Action.values) {

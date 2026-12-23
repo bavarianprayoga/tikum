@@ -74,6 +74,9 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
   /// so rebuilds and coming back to the page never replay it.
   bool? _created;
 
+  /// The page's entrance, while the toast waits for its end.
+  Animation<double>? _entrance;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -82,11 +85,36 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
         GoRouter.maybeOf(context) != null &&
         GoRouterState.of(context).uri.queryParameters['created'] == '1';
     _created = created;
-    if (created) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _showCreatedToast();
-      });
-    }
+    if (created) WidgetsBinding.instance.addPostFrameCallback(_waitToToast);
+  }
+
+  /// Create is still on screen until this page has arrived: a toast before
+  /// that shows on both pages and goes with the old one. Asked after the
+  /// first frame: in it Flutter may lay the page out offstage to measure its
+  /// heroes, and the entrance then reads as over. That is so when the session
+  /// is there at once, as a published draft's is.
+  void _waitToToast(Duration _) {
+    if (!mounted) return;
+    final entrance = ModalRoute.of(context)?.animation;
+    if (entrance == null || entrance.isCompleted) return _showCreatedToast();
+    _entrance = entrance..addStatusListener(_onEntrance);
+  }
+
+  void _onEntrance(AnimationStatus status) {
+    if (!status.isCompleted) return;
+    _entrance?.removeStatusListener(_onEntrance);
+    _entrance = null;
+    _toastNextFrame();
+  }
+
+  void _toastNextFrame() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) _showCreatedToast();
+  });
+
+  @override
+  void dispose() {
+    _entrance?.removeStatusListener(_onEntrance);
+    super.dispose();
   }
 
   void _showCreatedToast() {
@@ -395,12 +423,14 @@ Future<void> showRescheduleSheet(
         RescheduleSheet(session: session, initialStart: initialStart),
   );
   if (created == null || !context.mounted) return;
-  showTikumToast(
-    context,
-    'New session created. We invited everyone who '
-    'joined.',
-  );
-  GoRouter.maybeOf(context)?.pushReplacement('/session/${created.id}');
+  const message = 'New session created. We invited everyone who joined.';
+  final router = GoRouter.maybeOf(context);
+  if (router == null) {
+    showTikumToast(context, message);
+    return;
+  }
+  unawaited(toastAfterLeaving(Navigator.of(context), message));
+  router.pushReplacement('/session/${created.id}');
 }
 
 /// Bottom sheet: new start and end, confirmation deadline, auto-cancel and
@@ -483,9 +513,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
             deadlineHours: _deadlineHours,
             autoCancel: _autoCancel,
           );
-      // A swipe or scrim tap may already have popped this sheet.
-      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
-      Navigator.of(context).pop(created);
+      if (mounted) closeSaved(context, created);
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -502,7 +530,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
     final keyboard = MediaQuery.of(context).viewInsets.bottom;
     final blocked = _startPassed || _deadlinePassed || _saving;
 
-    return Padding(
+    final sheet = Padding(
       padding: EdgeInsets.only(bottom: keyboard),
       child: Material(
         color: context.colors.surface,
@@ -601,6 +629,27 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
         ),
       ),
     );
+    return PopScope(
+      canPop: !_saving,
+      child: GestureDetector(
+        // Pulling a sheet down closes it without asking the PopScope.
+        onVerticalDragStart: _saving ? (_) {} : null,
+        child: sheet,
+      ),
+    );
+  }
+}
+
+/// Closes the dialog or sheet of [context] with [result] once its action has
+/// gone through (it can't be closed before). Under a page that opened over
+/// it meanwhile (a tapped push) it goes without one.
+void closeSaved<T>(BuildContext context, T result) {
+  final route = ModalRoute.of(context)!;
+  final navigator = Navigator.of(context);
+  if (route.isCurrent) {
+    navigator.pop(result);
+  } else {
+    navigator.removeRoute(route);
   }
 }
 
@@ -615,9 +664,9 @@ Future<void> showCancelSessionDialog(
     context,
     builder: (_) => CancelSessionDialog(session: session),
   );
-  if (cancelled == true && context.mounted) {
-    showTikumToast(context, 'Session cancelled');
-  }
+  if (cancelled != true || !context.mounted) return;
+  await keyboardDown(context);
+  if (context.mounted) showTikumToast(context, 'Session cancelled');
 }
 
 /// "Cancel `<name>`?" with a required reason. Pops true when cancelled.
@@ -659,8 +708,7 @@ class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
     setState(() => _saving = true);
     try {
       await ref.read(hostActionsProvider).cancel(widget.session.id, reason);
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
+      if (mounted) closeSaved(context, true);
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -682,21 +730,25 @@ class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
       body = "We'll tell $who, and the chat closes";
     }
 
-    return TikumDialog(
-      title: 'Cancel ${s.name}?',
-      body: body,
-      cancelLabel: 'Keep session',
-      confirmLabel: 'Cancel session',
-      onConfirm: _submit,
-      confirmBusy: _saving,
-      child: TikumTextField(
-        label: 'Reason everyone who joined will see',
-        hint: 'e.g. Not enough people could join this week',
-        controller: _reason,
-        errorText: _error,
-        onChanged: (_) {
-          if (_error != null) setState(() => _error = null);
-        },
+    return PopScope(
+      canPop: !_saving,
+      child: TikumDialog(
+        title: 'Cancel ${s.name}?',
+        body: body,
+        cancelLabel: 'Keep session',
+        onCancel: () => Navigator.of(context).maybePop(),
+        confirmLabel: 'Cancel session',
+        onConfirm: _submit,
+        confirmBusy: _saving,
+        child: TikumTextField(
+          label: 'Reason everyone who joined will see',
+          hint: 'e.g. Not enough people could join this week',
+          controller: _reason,
+          errorText: _error,
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+        ),
       ),
     );
   }

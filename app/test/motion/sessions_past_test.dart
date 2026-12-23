@@ -5,7 +5,7 @@ import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/clock.dart';
 import 'package:tikum/core/format.dart';
-import 'package:tikum/core/models/session.dart';
+import 'package:tikum/core/models/models.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/core/widgets/rows.dart';
@@ -14,12 +14,14 @@ import 'package:tikum/features/sessions/my_sessions_screen.dart';
 import '../test_app.dart';
 
 /// Answers from the sample backend; with [noPast] GET /me/sessions?scope=past
-/// answers no sessions.
+/// answers no sessions, with [overnight] only one, which started yesterday
+/// and still runs.
 class _Transport implements ApiTransport {
-  _Transport(this._backend, {this.noPast = false});
+  _Transport(this._backend, {this.noPast = false, this.overnight = false});
 
   final SampleBackend _backend;
   final bool noPast;
+  final bool overnight;
 
   @override
   Future<Object?> request(
@@ -34,9 +36,24 @@ class _Transport implements ApiTransport {
       query: query,
       body: body,
     );
-    if (!noPast || path != '/me/sessions' || query?['scope'] != 'past') {
-      return answer;
+    if (path != '/me/sessions' || query?['scope'] != 'past') return answer;
+    if (overnight) {
+      final json = asJson(answer);
+      return {
+        ...json,
+        'items': [
+          {
+            ...asItems(json).first,
+            'name': 'Night Shift',
+            'status': 'confirmed',
+            'start_time': '2025-11-13T22:00:00+07:00',
+            'end_time': '2025-11-14T22:00:00+07:00',
+          },
+        ],
+        'next_cursor': null,
+      };
     }
+    if (!noPast) return answer;
     if (answer is List) return const <Object?>[];
     if (answer is Map<String, Object?>) {
       return {...answer, 'items': const <Object?>[], 'next_cursor': null};
@@ -48,6 +65,7 @@ class _Transport implements ApiTransport {
 Future<void> _pumpSessions(
   WidgetTester tester, {
   bool noPast = false,
+  bool overnight = false,
   bool reduced = false,
 }) async {
   if (reduced) {
@@ -60,7 +78,7 @@ Future<void> _pumpSessions(
     tester,
     api: TikumApi(
       backend: backend,
-      live: _Transport(backend, noPast: noPast),
+      live: _Transport(backend, noPast: noPast, overnight: overnight),
     ),
   );
   await tester.tap(
@@ -212,6 +230,17 @@ void main() {
       expect(_position(tester).pixels, 0);
       expect(_recentPastHeader(tester), findsNothing);
       expect(ys.any((y) => y < unfolded - 1 && y > before + 1), isTrue);
+    });
+
+    testWidgets('a session still running since yesterday is under Today', (
+      tester,
+    ) async {
+      await _pumpSessions(tester, overnight: true);
+      final row = find.text('Night Shift');
+      expect(row, findsOneWidget);
+      expect(_header('Today'), findsOneWidget);
+      expect(_y(tester, row), greaterThan(_y(tester, _header('Today'))));
+      expect(_pastPill, findsNothing);
     });
 
     testWidgets('no past sessions hides the pill', (tester) async {
