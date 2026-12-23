@@ -900,6 +900,59 @@ describe('Chats (e2e)', () => {
           .expect(400)
           .expect(code('VALIDATION_FAILED'));
     });
+
+    it('takes a member who leaves out of the group with a left_group line, until a friend adds them again', async () => {
+      const caller = await onboarded();
+      const leaver = await onboarded('Sari');
+      await befriend(caller, leaver);
+      const room = await group(caller, [leaver]);
+      await send(caller, room.id);
+
+      await as(leaver).post(`/v1/chats/${room.id}/leave`).expect(204);
+      await as(leaver).get(`/v1/chats/${room.id}`).expect(404);
+      expect(await listIds(leaver)).not.toContain(room.id);
+      const { body } = await as(caller).get(`/v1/chats/${room.id}`).expect(200);
+      expect(
+        body.members.map((m: { user: { id: string } }) => m.user.id),
+      ).toEqual([caller.id]);
+      expect(body.last_message).toMatchObject({
+        sender_id: leaver.id,
+        sender_name: 'Sari',
+        event: 'left_group',
+        content: null,
+      });
+      // The line is from someone who is no longer a member.
+      const { body: messages } = await as(caller)
+        .get(`/v1/chats/${room.id}/messages`)
+        .expect(200);
+      expect(messages.items[0]).toMatchObject({
+        event: 'left_group',
+        sender: summary(leaver, true, 'Sari'),
+        subject: null,
+      });
+
+      await as(caller)
+        .post(`/v1/chats/${room.id}/members`, { user_ids: [leaver.id] })
+        .expect(200)
+        .expect(({ body: again }) => expect(again.member_count).toBe(2));
+      await as(leaver).get(`/v1/chats/${room.id}`).expect(200);
+    });
+
+    it('refuses to leave a session or direct chat this way', async () => {
+      const host = await onboarded();
+      const joiner = await onboarded();
+      await befriend(host, joiner);
+      const session = await createSession(host);
+      await as(joiner).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const pair = await direct(host, joiner);
+      for (const id of [await sessionRoom(session.id), pair.id]) {
+        await as(joiner)
+          .post(`/v1/chats/${id}/leave`)
+          .expect(400)
+          .expect(code('VALIDATION_FAILED'));
+        await as(joiner).get(`/v1/chats/${id}`).expect(200);
+      }
+    });
   });
 
   describe('session chats', () => {
@@ -3519,6 +3572,7 @@ describe('Chats (e2e)', () => {
         as(outsider).post(`/v1/chats/${room.id}/members`, {
           user_ids: [friend.id],
         }),
+        as(outsider).post(`/v1/chats/${room.id}/leave`),
         as(outsider).get(`/v1/chats/${room.id}/messages`),
         as(outsider).get(`/v1/chats/${room.id}/media`),
         as(outsider).post(`/v1/chats/${room.id}/messages`, {

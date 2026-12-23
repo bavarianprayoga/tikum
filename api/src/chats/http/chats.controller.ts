@@ -138,6 +138,15 @@ export class ChatsController {
     return presentChatRoomDetail(room, user.id, this.uploads);
   }
 
+  @Post(':id/leave')
+  @HttpCode(204)
+  async leave(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: chatIdParamSchema }) id: string,
+  ): Promise<void> {
+    await this.chats.leave(user.id, id);
+  }
+
   @Get(':id/messages')
   @ApiOkResponse({ standardSchema: listMessagesResponseSchema })
   async listMessages(

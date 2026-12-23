@@ -9,6 +9,7 @@ export type MessageKind = 'text' | 'system';
 export type SystemEvent =
   | 'group_created'
   | 'member_added'
+  | 'left_group'
   | 'joined_session'
   | 'left_session'
   | 'rescheduled'

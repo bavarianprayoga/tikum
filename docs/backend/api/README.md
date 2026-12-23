@@ -65,6 +65,7 @@ Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared res
 | `GET` | [`/chats/{id}`](chats.md#get-chatsid) | Room detail with members | 3.38 | UC-08, Fungsi 8 |
 | `PATCH` | [`/chats/{id}`](chats.md#patch-chatsid) | Accept or decline a request, mute, rename, pin, archive | 3.38 | Fungsi 8 |
 | `POST` | [`/chats/{id}/members`](chats.md#post-chatsidmembers) | Add people to a group chat | 3.38 | Fungsi 8 |
+| `POST` | [`/chats/{id}/leave`](chats.md#post-chatsidleave) | Leave a group chat | added | Fungsi 8 |
 | `GET` | [`/chats/{id}/messages`](chats.md#get-chatsidmessages) | Message history, search in a chat, a message in place | 3.38 | UC-08 |
 | `GET` | [`/chats/{id}/media`](chats.md#get-chatsidmedia) | Photos and videos of a chat | added | Fungsi 8 |
 | `POST` | [`/chats/{id}/messages`](chats.md#post-chatsidmessages) | Send a message | 3.38 | UC-08 |

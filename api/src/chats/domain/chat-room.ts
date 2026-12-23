@@ -241,6 +241,15 @@ export class ChatRoom {
         },
       ]);
   }
+
+  /**
+   * `POST /chats/{id}/leave`: groups only. A session chat's members follow
+   * its participants, and a direct chat keeps its two.
+   */
+  checkLeave(): void {
+    if (this.state.type !== 'group')
+      throw invalid('id', 'Only group chats can be left');
+  }
 }
 
 function invalid(field: string, message: string): ValidationFailed {
