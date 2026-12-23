@@ -26,6 +26,7 @@ Stacked pull requests are fine for large features, but each one has to build, pa
 - Changes to the toolchain (package manager, framework major versions, linters, CI) go through their own pull request with a stated reason.
 - API: `pnpm --filter api format` (Prettier), `pnpm --filter api lint` (oxlint) and `pnpm --filter api layers` (dependency-cruiser, [architecture.md § Module layers](docs/backend/architecture.md#module-layers)) must be clean.
 - App: Flutter 3.50.1, the version CI pins. `dart format .` and `flutter analyze` must be clean.
+- `pnpm --filter api duplicates origin/main` (jscpd) lists code a branch copied inside `api/src`: 70 tokens or more, tests left out. The `api-duplicates` CI job runs it on every pull request. Share the code instead, or merge anyway when two copies are the better design: the job isn't a required check.
 
 ## Database changes
 

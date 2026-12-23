@@ -1,0 +1,9 @@
+{
+  "path": ["src"],
+  "format": ["typescript"],
+  "ignore": ["**/*.spec.ts", "**/database.types.ts"],
+  "mode": "weak",
+  "minTokens": 70,
+  "minLines": 5,
+  "reporters": ["console"]
+}

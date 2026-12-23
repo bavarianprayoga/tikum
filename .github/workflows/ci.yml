@@ -75,6 +75,26 @@ jobs:
           review: false
           github-token: ''
 
+  # Code a pull request copies inside api/src (api/.jscpd.json). Not a required
+  # check: a copy can be the right call, so a failure is for the author to look
+  # at and doesn't block the merge.
+  api-duplicates:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The merge commit and its parents; the first is the base branch.
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter api
+      - run: pnpm --filter api duplicates HEAD^1
+
   # The deployed image (compose.yaml), built on arm64 like the server. On a
   # push to main it goes to GHCR, tagged with the commit, for deploy/deploy.sh.
   docker:

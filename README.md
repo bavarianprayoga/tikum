@@ -180,6 +180,7 @@ pnpm --filter api test:integration  # database integration tests (local Supabase
 pnpm --filter api test:e2e        # end-to-end tests (local Supabase running)
 pnpm --filter api test:cov        # unit tests with coverage
 pnpm --filter api format          # Prettier
+pnpm --filter api duplicates origin/main  # code copied inside api/src since origin/main (jscpd)
 
 cd app && flutter analyze && flutter test
 ```
