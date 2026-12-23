@@ -40,11 +40,16 @@ export const updateMeSchema = z.strictObject({
   interest_category_ids: interestCategoryIds.optional(),
 });
 
-export const deviceTokenSchema = z.strictObject({
-  token: z.string().trim().min(1),
-});
+const deviceToken = z.string().trim().min(1);
+
+export const deviceTokenSchema = z.strictObject({ token: deviceToken });
 
 export const deviceTokenParamSchema = z.string().min(1);
+
+/** Optional as a whole: app versions from before `device_token` send no body. */
+export const passwordChangedSchema = z
+  .strictObject({ device_token: deviceToken.nullable().optional() })
+  .optional();
 
 export const notificationSettingsSchema = z.strictObject({
   items: z

@@ -248,17 +248,24 @@ export class UsersService implements OnApplicationBootstrap {
   /**
    * `POST /me/password-changed`: a `password_changed` notice. Supabase Auth
    * changes the password, so the app reports it; a repeat call adds another.
+   * Push stops on every device but the one holding `deviceToken` (`null`: it
+   * has none); `undefined`, from an app version that doesn't send it, leaves
+   * the tokens. The notice comes first: its foreign key locks the profile,
+   * which `DELETE /me` locks before the tokens.
    */
-  async passwordChanged(userId: string): Promise<void> {
-    await this.db
-      .transaction()
-      .execute((trx) =>
-        this.notifications.notify(
-          trx,
-          { type: 'password_changed', actorId: null },
-          [userId],
-        ),
+  async passwordChanged(
+    userId: string,
+    deviceToken: string | null | undefined,
+  ): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      await this.notifications.notify(
+        trx,
+        { type: 'password_changed', actorId: null },
+        [userId],
       );
+      if (deviceToken !== undefined)
+        await this.deviceTokens.deleteOthers(trx, userId, deviceToken);
+    });
   }
 
   /** `GET /users`: one page of the search. */

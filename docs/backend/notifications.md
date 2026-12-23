@@ -124,7 +124,7 @@ The implemented templates (`{when}` is "Sun 15 Nov at 19:00", `{time}` the time 
 | `account_warning` | A user | You were reported for {reason}. |
 | `terms_updated` | | Tap to read what changed. |
 
-Supabase Auth revokes the user's other sessions when the password changes ([`User.UpdatePassword`](https://github.com/supabase/auth/blob/master/internal/models/user.go)). Their access tokens stay valid until they expire, then those devices are signed out, so `password_changed` is in practice read on the device that made the change.
+Supabase Auth revokes the user's other sessions when the password changes ([`User.UpdatePassword`](https://github.com/supabase/auth/blob/master/internal/models/user.go)). Their access tokens stay valid until they expire, then those devices are signed out, so `password_changed` is in practice read on the device that made the change. Push to the other devices stops when the app sends its own token with the call ([`POST /me/password-changed`](api/me.md#post-mepassword-changed)).
 
 `{reason}` of `account_warning` is the phrase for the given report's `reason` code ([api/social.md § Reviewing reports](api/social.md#reviewing-reports)).
 
