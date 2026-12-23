@@ -35,7 +35,7 @@ The app talks to the API for everything except sign-in (Supabase Auth), live cha
 | Tool | Version | Notes |
 | --- | --- | --- |
 | Node.js | 24 LTS or newer | Enforced through `engines` in the root `package.json`. |
-| pnpm | 12 | The exact version is pinned in `packageManager` (currently `pnpm@12.18.0`), and pnpm switches to it automatically. [Installation](https://pnpm.io/installation). |
+| pnpm | 12 | The exact version is pinned in `packageManager`, and pnpm switches to it automatically. [Installation](https://pnpm.io/installation). |
 | Docker | Docker Engine or Docker Desktop | Required by `supabase start`, which runs Postgres, Auth, Storage, Realtime and Studio in containers. |
 | Supabase CLI | 3.4 | Installed as a workspace dev dependency. Run it through `pnpm exec supabase`; no global install. |
 | Bruno | 3.1 or newer | Optional. API client for the collection in `api/bruno`, which uses the OpenCollection YAML format ([download](https://www.usebruno.com/downloads)). |
