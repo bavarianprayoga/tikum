@@ -25,7 +25,7 @@ runtime:
             apikey: bru.interpolate("{{supabasePublishableKey}}"),
             "Content-Type": "application/json",
           },
-          data: { email: "deleted-" + suffix + "@example.com", password: "deleted-" + suffix + "-pw" },
+          data: { email: "deleted-" + suffix + "@example.com", password: "deleted-" + suffix + "-pw1" },
         });
         bru.setVar("deletedUserToken", signUp.data.access_token);
         await bru.sendRequest({
