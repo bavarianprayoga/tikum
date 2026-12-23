@@ -81,6 +81,23 @@ class _TikumRevealState extends State<TikumReveal> {
   }
 }
 
+/// Clips to the box and [overhang] more on each side.
+class TikumOverhangClipper extends CustomClipper<Rect> {
+  const TikumOverhangClipper(this.overhang);
+
+  final double overhang;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-overhang, 0, size.width + overhang, size.height);
+
+  @override
+  Rect getApproximateClipRect(Size size) => getClip(size);
+
+  @override
+  bool shouldReclip(TikumOverhangClipper old) => old.overhang != overhang;
+}
+
 /// Folds [child] away (height → 0 and fade) when [collapsed]; grows it back
 /// when false. The child stays mounted, so its state survives; while
 /// collapsed it takes no taps and is hidden from screen readers.
@@ -90,6 +107,7 @@ class TikumCollapsible extends StatelessWidget {
     required this.collapsed,
     required this.child,
     this.onEnd,
+    this.overhang = 0,
   });
 
   final bool collapsed;
@@ -97,6 +115,9 @@ class TikumCollapsible extends StatelessWidget {
 
   /// Called when a fold or a grow finishes.
   final VoidCallback? onEnd;
+
+  /// How far [child] may draw past its sides, e.g. a bubble's tail.
+  final double overhang;
 
   @override
   Widget build(BuildContext context) {
@@ -117,6 +138,7 @@ class TikumCollapsible extends StatelessWidget {
             onEnd: onEnd,
             child: child,
             builder: (context, factor, child) => ClipRect(
+              clipper: overhang == 0 ? null : TikumOverhangClipper(overhang),
               child: Align(
                 alignment: Alignment.topCenter,
                 heightFactor: factor,

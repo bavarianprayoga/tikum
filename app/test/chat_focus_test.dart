@@ -9,10 +9,13 @@ import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart';
 import 'package:tikum/core/models/models.dart';
 import 'package:tikum/core/providers.dart' show chatMessagesProvider;
+import 'package:tikum/core/motion.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
+import 'package:tikum/core/widgets/menu.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 
+import 'chat_server.dart';
 import 'test_app.dart';
 
 const _tikaAsks = 'Coming to the Morning Run on Sunday?';
@@ -146,6 +149,34 @@ Finder _live(String text) => find.byWidgetPredicate(
 /// The copy of the held message in the focus view.
 Finder get _copy =>
     find.descendant(of: _focus, matching: find.byType(TikumChatBubble));
+
+/// The part of [row]'s bubble that shows, its tail included: what the clips
+/// around it leave.
+Rect _shown(WidgetTester tester, Finder row) {
+  final bubble = find.descendant(
+    of: row,
+    matching: find.byType(TikumSwipeToReply),
+  );
+  const tail = TikumBubbleShape.tailWidth;
+  final own = tester.getRect(bubble);
+  var shown = Rect.fromLTRB(
+    own.left - tail,
+    own.top,
+    own.right + tail,
+    own.bottom,
+  );
+  RenderObject child = tester.renderObject(bubble);
+  for (var parent = child.parent; parent != null; parent = child.parent) {
+    final clip = parent.describeApproximatePaintClip(child);
+    if (clip != null) {
+      shown = shown.intersect(
+        MatrixUtils.transformRect(parent.getTransformTo(null), clip),
+      );
+    }
+    child = parent;
+  }
+  return shown;
+}
 
 /// The opacity the list's row of [bubble] is drawn at (0 while held).
 double _rowOpacity(WidgetTester tester, Finder bubble) => tester
@@ -358,6 +389,182 @@ void main() {
       expect(row.bottom, lessThanOrEqualTo(400), reason: label);
       expect(row.right, lessThanOrEqualTo(800), reason: label);
     }
+  });
+
+  // In landscape the menu rode up over the emoji.
+  for (final mine in [true, false]) {
+    testWidgets('in landscape the menu opens beside the emoji, on '
+        '${mine ? 'my' : "someone else's"} message', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(952, 427)
+        ..padding = const FakeViewPadding(top: 52, bottom: 24)
+        ..viewPadding = const FakeViewPadding(top: 52, bottom: 24);
+      addTearDown(tester.view.reset);
+      final api = await _pumpChat(tester, 'c-dm-tika');
+
+      final text = mine ? _mine : _tikaAsks;
+      await tester.ensureVisible(find.text(text));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text(text));
+      await tester.pumpAndSettle();
+
+      final bar = tester.getRect(_bar);
+      final menu = tester.getRect(find.byType(TikumMenuPanel));
+      if (mine) {
+        expect(menu.right, lessThanOrEqualTo(bar.left));
+        expect(menu.left, greaterThanOrEqualTo(10));
+      } else {
+        expect(menu.left, greaterThanOrEqualTo(bar.right));
+        expect(menu.right, lessThanOrEqualTo(942));
+      }
+      for (final e in reactionEmojis) {
+        expect(_inBar(e).hitTestable(), findsOneWidget, reason: e);
+      }
+      final last = mine ? reactionEmojis.last : reactionEmojis.first;
+      await tester.tap(_inBar(last));
+      await tester.pumpAndSettle();
+      final page = asJson(await api.get('/chats/c-dm-tika/messages'));
+      final message = asJsonList(page['items'])
+          .firstWhere((m) => m['content'] == text);
+      expect(asJsonList(message['reactions']).single['emoji'], last);
+    });
+  }
+
+  testWidgets('in landscape a held message shows its text beside the menu', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(952, 427)
+      ..padding = const FakeViewPadding(top: 52, bottom: 24)
+      ..viewPadding = const FakeViewPadding(top: 52, bottom: 24);
+    addTearDown(tester.view.reset);
+    await _pumpChat(tester, 'c-s13');
+
+    // A name and "Forwarded" above the text.
+    await tester.longPress(find.text('Bibs provided'));
+    await tester.pumpAndSettle();
+    final text = tester.getRect(
+      find.descendant(of: _copy, matching: find.text('Bibs provided')),
+    );
+    final shown = _shown(tester, _copy);
+    expect(shown.bottom, greaterThanOrEqualTo(text.bottom));
+    expect(shown.bottom, lessThanOrEqualTo(427 - 24));
+    expect(tester.getRect(_bar).bottom, lessThanOrEqualTo(shown.top));
+    expect(tester.getRect(_bar).top, greaterThanOrEqualTo(52));
+  });
+
+  // A bubble wider than the emoji.
+  for (final sender in ['u-alvin', 'u-tika']) {
+    testWidgets('in landscape the menu leaves a wide message in view, from '
+        '$sender', (tester) async {
+      const text = 'Shall we meet at the gate?';
+      final server = ChatServer(4)..write(sender, text);
+      server.readBy('u-alvin');
+      await pumpServerChat(tester, server);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(952, 427)
+        ..padding = const FakeViewPadding(top: 52, bottom: 24)
+        ..viewPadding = const FakeViewPadding(top: 52, bottom: 24);
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text(text));
+      await tester.pumpAndSettle();
+      final bubble = tester.getRect(
+        find.descendant(of: _copy, matching: find.byType(TikumSwipeToReply)),
+      );
+      final menu = tester.getRect(find.byType(TikumMenuPanel));
+      expect(bubble.width, greaterThan(tester.getSize(_bar).width));
+      expect(menu.overlaps(bubble), isFalse);
+      expect(menu.left, greaterThanOrEqualTo(10));
+      expect(menu.right, lessThanOrEqualTo(942));
+    });
+  }
+
+  // My one-line message dropped 7 px in the first frame, and its tail, cut
+  // in the list, came out.
+  for (final (name, sender, text) in [
+    ('my first', 'u-alvin', 'Mine'),
+    ('my last', 'u-alvin', 'Mine again'),
+    ('my reacted', 'u-alvin', 'Mine, liked'),
+    ('my tall', 'u-alvin', 'Mine${'\nand more' * 22}'),
+    ("someone's first", 'u-tika', 'Theirs'),
+    ("someone's last", 'u-tika', 'Theirs again'),
+    ("someone's reacted", 'u-tika', 'Theirs, liked'),
+    ("someone's tall", 'u-tika', 'Theirs${'\nand more' * 22}'),
+  ]) {
+    testWidgets('$name message is lifted from where it is and put back there', (
+      tester,
+    ) async {
+      final server = ChatServer(2)
+        ..write(sender == 'u-alvin' ? 'u-tika' : 'u-alvin', 'Before');
+      final kind = name.split(' ').last;
+      if (kind == 'last') server.write(sender, 'First');
+      final id = server.write(sender, text)['id']! as String;
+      if (kind == 'reacted') server.react(id, 'u-tika', '👍');
+      server.readBy('u-alvin');
+      await pumpServerChat(tester, server);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(427, 952)
+        ..padding = const FakeViewPadding(top: 52, bottom: 24)
+        ..viewPadding = const FakeViewPadding(top: 52, bottom: 24);
+      await tester.pumpAndSettle();
+      final row = _live(text);
+      final before = _shown(tester, row);
+      final bubble = tester.getRect(
+        find.descendant(of: row, matching: find.byType(TikumSwipeToReply)),
+      );
+      expect(before.width, bubble.width + 2 * TikumBubbleShape.tailWidth);
+
+      final hold = await tester.startGesture(bubble.center);
+      await tester.pump(const Duration(milliseconds: 510));
+      expect(_focus, findsOneWidget);
+      expect(_shown(tester, _copy), rectMoreOrLessEquals(before));
+      await tester.pumpAndSettle();
+      await hold.up();
+
+      // The list takes over in the frame the view would be done.
+      final exit = TikumMotion.exitOf(
+        tester.element(_focus),
+        TikumMotion.medium,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(exit - const Duration(milliseconds: 1));
+      late Rect last;
+      while (_focus.evaluate().isNotEmpty) {
+        last = _shown(tester, _copy);
+        await tester.pump(const Duration(microseconds: 20));
+      }
+      expect(last, rectMoreOrLessEquals(before, epsilon: 0.5));
+    });
+  }
+
+  testWidgets('upright, the menu stays under the message on its side', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(427, 952)
+      ..padding = const FakeViewPadding(top: 52, bottom: 24)
+      ..viewPadding = const FakeViewPadding(top: 52, bottom: 24);
+    addTearDown(tester.view.reset);
+    await _pumpChat(tester, 'c-dm-tika');
+
+    await tester.longPress(find.text(_mine));
+    await tester.pumpAndSettle();
+    final bar = tester.getRect(_bar);
+    final menu = tester.getRect(find.byType(TikumMenuPanel));
+    expect(menu.right, bar.right);
+    // The bar, 8 px, the message, 8 px, the menu.
+    final message = tester.getRect(
+      find.ancestor(of: _copy, matching: find.byType(Positioned)).first,
+    );
+    expect(message.top, bar.bottom + 8);
+    expect(menu.top, message.bottom + 8);
   });
 
   testWidgets('Back closes the focus view, and so does a tap outside', (

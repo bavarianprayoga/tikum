@@ -281,13 +281,17 @@ class TikumSheet extends StatelessWidget {
 }
 
 /// showModalBottomSheet with barrierColor scrim, transparent background,
-/// radius 20 top, isScrollControlled.
+/// radius 20 top, isScrollControlled. With [overShell] it opens over the
+/// whole app, the tab's top bar and tab bar included, and limits its own
+/// height.
 Future<T?> showTikumSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
+  bool overShell = false,
 }) {
   return showModalBottomSheet<T>(
     context: context,
+    useRootNavigator: overShell,
     isScrollControlled: true,
     // Clear of a camera cutout at the side; the scrim reaches the edges.
     useSafeArea: true,
@@ -296,7 +300,9 @@ Future<T?> showTikumSheet<T>(
     showDragHandle: false, // Each body draws its own TikumSheetHandle.
     // Keep a tappable strip of scrim even for a tall form.
     constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * .9,
+      maxHeight: overShell
+          ? double.infinity
+          : MediaQuery.sizeOf(context).height * .9,
     ),
     backgroundColor: Colors.transparent,
     elevation: 0,

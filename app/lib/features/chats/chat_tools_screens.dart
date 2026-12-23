@@ -113,27 +113,48 @@ mixin _Pages<W extends ConsumerStatefulWidget, T> on ConsumerState<W> {
     if (e == null) return spinner();
     return Padding(
       padding: TikumInsets.page.copyWith(top: TikumSpace.lg),
-      child: Row(
-        children: [
-          Expanded(child: TikumErrorLine(e.message)),
-          TikumTextButton(
-            label: 'Try again',
-            onPressed: () => unawaited(more()),
-          ),
-        ],
-      ),
+      child: _errorRow(e.message),
     );
   }
 
-  Widget errorState() => TikumEmptyState(
-    icon: TikumIcons.alert,
-    title: error?.message ?? "Couldn't load these messages",
-    action: TikumButton(
-      label: 'Try again',
-      variant: TikumButtonVariant.secondary,
-      size: TikumButtonSize.medium,
-      expand: false,
-      onPressed: () => unawaited(more()),
+  Widget _errorRow(String message) => Row(
+    children: [
+      Expanded(child: TikumErrorLine(message)),
+      TikumTextButton(label: 'Try again', onPressed: () => unawaited(more())),
+    ],
+  );
+
+  Widget errorState() {
+    final message = error?.message ?? "Couldn't load these messages";
+    return fitted(
+      TikumEmptyState(
+        icon: TikumIcons.alert,
+        title: message,
+        action: TikumButton(
+          label: 'Try again',
+          variant: TikumButtonVariant.secondary,
+          size: TikumButtonSize.medium,
+          expand: false,
+          onPressed: () => unawaited(more()),
+        ),
+      ),
+      short: _errorRow(message),
+    );
+  }
+
+  /// [state], or [short] in the strip that the keyboard leaves of a phone in
+  /// landscape, where [state]'s icon and padding would push its text out of
+  /// sight. Scrolls when it's still too tall.
+  Widget fitted(Widget state, {required Widget short}) => LayoutBuilder(
+    builder: (context, room) => SingleChildScrollView(
+      child: room.maxHeight >= 140
+          ? state
+          : ConstrainedBox(
+              constraints: BoxConstraints(minHeight: room.maxHeight),
+              child: Center(
+                child: Padding(padding: TikumInsets.horizontal, child: short),
+              ),
+            ),
     ),
   );
 }
@@ -296,9 +317,14 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
     } else if (error != null && items.isEmpty) {
       results = errorState();
     } else if (items.isEmpty && done) {
-      results = const TikumEmptyState(
-        icon: TikumIcons.search,
-        title: 'No messages found',
+      const title = 'No messages found';
+      results = fitted(
+        const TikumEmptyState(icon: TikumIcons.search, title: title),
+        short: const Text(
+          title,
+          textAlign: TextAlign.center,
+          style: TikumText.title16,
+        ),
       );
     } else {
       results = NotificationListener<ScrollNotification>(

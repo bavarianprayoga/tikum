@@ -25,7 +25,8 @@ class TikumFocusAction {
 /// [rect] (global): the screen dims and blurs, [bubble] is drawn again in
 /// place and lifts, the [emojis] bar sits above it and the menu below it,
 /// on the sender's side ([isMe]). [leadingInset] is where others' bubble
-/// starts in its row (after the avatar column).
+/// starts in its row (after the avatar column), and [bubbleWidth] how wide
+/// the bubble is in it: a menu beside the bar keeps clear of it.
 ///
 /// Back, a tap outside, an emoji or a menu row closes it. [onReact] gets
 /// the picked emoji and its button's global rect at once, while the view
@@ -36,6 +37,7 @@ Future<TikumFocusAction?> showTikumMessageFocus(
   required Rect rect,
   required bool isMe,
   double leadingInset = 0,
+  double bubbleWidth = 0,
   required Widget Function(double lift) bubble,
   List<String> emojis = const [],
   String? selected,
@@ -63,6 +65,7 @@ Future<TikumFocusAction?> showTikumMessageFocus(
         rect: local,
         isMe: isMe,
         leadingInset: leadingInset,
+        bubbleWidth: bubbleWidth,
         bubble: bubble,
         emojis: emojis,
         selected: selected,
@@ -81,16 +84,18 @@ Future<TikumFocusAction?> showTikumMessageFocus(
 /// lifts 3% from its sender's side with a soft shadow, moving only as far
 /// as it must for the bar to fit under the app bar and the menu above the
 /// bottom inset (a bubble taller than 45% of the screen is cut there with
-/// a fade); the bar grows from 60% at the bubble's edge with the emoji
-/// landing 25 ms apart; the menu fades and scales in from 94% 40 ms
-/// later. Closing reverses it all at the exit speed. Under reduced motion
-/// everything fades (100 ms) and nothing moves.
+/// a fade as it lifts; on a short screen the menu goes beside the bar);
+/// the bar grows from 60% at the bubble's edge with the emoji landing
+/// 25 ms apart; the menu fades and scales in from 94% 40 ms later. Closing
+/// reverses it all at the exit speed. Under reduced motion everything
+/// fades (100 ms) and nothing moves.
 class TikumMessageFocus extends StatefulWidget {
   const TikumMessageFocus({
     super.key,
     required this.rect,
     required this.isMe,
     this.leadingInset = 0,
+    this.bubbleWidth = 0,
     required this.bubble,
     this.emojis = const [],
     this.selected,
@@ -106,7 +111,7 @@ class TikumMessageFocus extends StatefulWidget {
   /// The message's row, in the view's coordinates.
   final Rect rect;
   final bool isMe;
-  final double leadingInset;
+  final double leadingInset, bubbleWidth;
 
   /// The message drawn again; [lift] (0 → 1) sets its shadow.
   final Widget Function(double lift) bubble;
@@ -120,6 +125,7 @@ class TikumMessageFocus extends StatefulWidget {
   static const double gap = 8;
   static const double screenMargin = 10;
   static const double maxBubbleShare = 0.45;
+  static const double liftScale = 1.03;
   static const double barHeight = 58;
   static const double menuWidth = 220;
   static const double rowHeight = TikumMenuRow.height;
@@ -213,19 +219,23 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
     _close();
   }
 
-  /// [child] (the bubble, [full] tall) cut to [height] with a fade at the
-  /// bottom.
-  Widget _capped(Widget child, double full, double height) {
-    if (full <= height) return child;
+  /// [child] (the bubble, [full] tall) cut to its box with a fade at the
+  /// bottom, as far as [cut] (0 → 1).
+  Widget _capped(Widget child, double full, double cut) {
     return ShaderMask(
       blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) => const LinearGradient(
+      shaderCallback: (bounds) => LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [_white, _white, Color(0x00FFFFFF)],
-        stops: [0, 0.82, 1],
+        colors: [
+          _white,
+          _white,
+          _white.withValues(alpha: 1 - cut),
+        ],
+        stops: const [0, 0.82, 1],
       ).createShader(bounds),
       child: ClipRect(
+        clipper: const TikumOverhangClipper(TikumBubbleShape.tailWidth),
         child: OverflowBox(
           alignment: Alignment.topCenter,
           minHeight: full,
@@ -274,21 +284,22 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
         size.height -
         math.max(media.padding.bottom, media.viewInsets.bottom) -
         12;
-    // The bubble, the chip hanging under it included, capped at 45% of the
-    // screen and at what the bar and the menu leave free, so the menu is
-    // always on screen (a tall photo message on a short phone).
-    final room = bottom - top - (rows == 0 ? 0 : menuHeight + gap);
-    final height = math.max(
-      48.0,
-      math.min(
-        math.min(r.height, size.height * TikumMessageFocus.maxBubbleShare),
-        room,
-      ),
-    );
-    final y = math.max(
-      top,
-      math.min(r.top, bottom - (rows == 0 ? 0 : menuHeight + gap) - height),
-    );
+    // The bubble's height, the chip hanging under it included, and its
+    // top: capped at 45% of the screen and at what the bar and [below]
+    // leave free, so the menu is always on screen (a tall photo message on
+    // a short phone).
+    (double, double) place(double below) {
+      final height = math.max(
+        48.0,
+        math.min(
+          math.min(r.height, size.height * TikumMessageFocus.maxBubbleShare),
+          bottom - top - below,
+        ),
+      );
+      return (height, math.max(top, math.min(r.top, bottom - below - height)));
+    }
+
+    var (height, y) = place(rows == 0 ? 0 : menuHeight + gap);
     // On a short screen (landscape, split screen) the bar, the bubble and
     // the menu may not all fit: the menu then rides up over the bubble's
     // lower part, and scrolls when even it alone is taller than the screen.
@@ -300,11 +311,38 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
       math.min(y + height + gap, bottom - math.min(menuHeight, menuSpace)),
     );
 
+    const margin = TikumMessageFocus.screenMargin;
     double alignX(double width) {
       final x = isMe ? r.right - width : r.left + widget.leadingInset;
-      const margin = TikumMessageFocus.screenMargin;
       return x.clamp(margin, math.max(margin, size.width - margin - width));
     }
+
+    // Where it would ride up over the bar too, the menu goes beside the bar
+    // if the screen is wide enough, so that every emoji stays in reach. The
+    // bubble then has the height under the bar to itself; the menu goes
+    // past a wide one, as far as the screen allows.
+    const menuWidth = TikumMessageFocus.menuWidth;
+    final barLeft = alignX(barWidth);
+    final inset = widget.leadingInset;
+    final wide = math.max(
+      0.0,
+      (inset + widget.bubbleWidth) * TikumMessageFocus.liftScale -
+          inset -
+          barWidth,
+    );
+    final minLeft = media.padding.left + margin;
+    final maxLeft = size.width - media.padding.right - margin - menuWidth;
+    final beside = isMe ? barLeft - gap - menuWidth : barLeft + barWidth + gap;
+    var menuLeft = alignX(menuWidth);
+    if (hasBar && menuTop < y - gap && beside >= minLeft && beside <= maxLeft) {
+      (height, y) = place(0);
+      menuLeft = isMe
+          ? math.max(minLeft, beside - wide)
+          : math.min(maxLeft, beside + wide);
+    }
+    // How much of the bubble shows; one lower than its place keeps its own
+    // height there, mine in the middle.
+    final shown = math.min(height, r.height);
 
     final dark = Theme.of(context).brightness == Brightness.dark;
     final scrim = dark ? _black50 : const Color(0x4D1F1F1F);
@@ -331,7 +369,10 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
               final barFade = _fade(0, _short);
               final menuIn = _part(_menuDelay, _medium);
               final menuFade = _fade(_menuDelay, _short);
-              final dy = (y - r.top) * (_reduced ? 1 : lift);
+              // Starts and ends exactly on the message in the list.
+              final moved = _reduced ? 1.0 : lift;
+              final dy = (y - r.top) * moved;
+              final cut = shown + (r.height - shown) * (1 - moved);
               return Stack(
                 children: [
                   Positioned.fill(
@@ -354,20 +395,34 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
                     left: r.left,
                     top: r.top + dy,
                     width: r.width,
-                    height: height,
+                    height: math.max(height, cut),
                     child: AbsorbPointer(
                       child: ExcludeSemantics(
                         child: Transform.scale(
-                          scale: _reduced ? 1 : 1 + 0.03 * lift,
+                          scale: _reduced
+                              ? 1
+                              : 1 + (TikumMessageFocus.liftScale - 1) * lift,
                           alignment: senderSide,
-                          child: _capped(widget.bubble(lift), r.height, height),
+                          child: Align(
+                            alignment: Alignment(0, isMe ? moved - 1 : -1),
+                            child: SizedBox(
+                              height: cut,
+                              child: shown < r.height
+                                  ? _capped(
+                                      widget.bubble(lift),
+                                      r.height,
+                                      moved,
+                                    )
+                                  : widget.bubble(lift),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                   if (hasBar)
                     Positioned(
-                      left: alignX(barWidth),
+                      left: barLeft,
                       top: y - gap - TikumMessageFocus.barHeight,
                       child: Opacity(
                         opacity: barFade,
@@ -388,7 +443,7 @@ class _TikumMessageFocusState extends State<TikumMessageFocus>
                     ),
                   if (rows > 0)
                     Positioned(
-                      left: alignX(TikumMessageFocus.menuWidth),
+                      left: menuLeft,
                       top: menuTop,
                       child: Opacity(
                         opacity: menuFade,

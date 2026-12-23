@@ -1844,6 +1844,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return box.localToGlobal(Offset.zero) & box.size;
   }
 
+  /// How wide the bubble in the row of [id] is.
+  double _bubbleWidth(String id) {
+    var width = 0.0;
+    void find(Element e) {
+      if (e.widget is TikumSwipeToReply) {
+        width = e.size?.width ?? 0;
+      } else {
+        e.visitChildElements(find);
+      }
+    }
+
+    _anchors[id]?.visitChildElements(find);
+    return width;
+  }
+
   /// Holds [id]'s row in the focus view ([showTikumMessageFocus]): the row
   /// is hidden while the view draws it again; the chosen row's action runs
   /// once the view has closed.
@@ -1872,12 +1887,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     final rect = _rowRect(id);
     if (rect == null) return;
+    final bubbleWidth = _bubbleWidth(id);
     setState(() => _focusedId = id);
     final chosen = await showTikumMessageFocus(
       context,
       rect: rect,
       isMe: isMe,
       leadingInset: leadingInset,
+      bubbleWidth: bubbleWidth,
       bubble: bubble,
       emojis: emojis,
       selected: selected,
@@ -2879,6 +2896,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       key: key,
       collapsed: hidden,
       onEnd: hidden ? () => _markFolded(id) : null,
+      overhang: TikumBubbleShape.tailWidth,
       child: hidden && _folded.contains(id) ? const SizedBox.shrink() : child,
     );
   }
@@ -3108,12 +3126,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// The round jump-to-latest button: half a screen up, or once someone
-  /// wrote while the list was scrolled up (motion #24).
-  Widget _jumpButton() {
+  /// wrote while the list was scrolled up (motion #24). Hidden while the
+  /// list is too short to hold it and its count ([fits]).
+  Widget _jumpButton({required bool fits}) {
     return ListenableBuilder(
       listenable: Listenable.merge([_scrolledUp, _arrivals]),
       builder: (context, _) => TikumJumpToLatest(
-        visible: _scrolledUp.value || _arrivals.value > 0,
+        visible: fits && (_scrolledUp.value || _arrivals.value > 0),
         count: _arrivals.value,
         onTap: _toLatest,
       ),
@@ -3260,37 +3279,44 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       children: [_pinnedBar(_short ? null : room), ?notice],
     );
     final list = TikumChatWallpaper(
-      child: Stack(
-        children: [
-          Positioned.fill(child: body),
-          if (_finding)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Center(
-                  child: CircularProgressIndicator(
-                    color: context.colors.accent,
+      child: LayoutBuilder(
+        builder: (context, space) => Stack(
+          children: [
+            Positioned.fill(child: body),
+            if (_finding)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      color: context.colors.accent,
+                    ),
                   ),
                 ),
               ),
+            Positioned(top: 8, left: 0, right: 0, child: _floatingDayChip()),
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: _jumpButton(fits: space.maxHeight >= 62),
             ),
-          Positioned(top: 8, left: 0, right: 0, child: _floatingDayChip()),
-          Positioned(right: 10, bottom: 10, child: _jumpButton()),
-        ],
+          ],
+        ),
       ),
     );
     // An upload's progress rebuilds the composer only.
     final composer = other != null && blocked
-        ? TikumComposer(
+        ? (bool _) => TikumComposer(
             readOnly: true,
             readOnlyLabel: 'You blocked ${other.firstName}. Tap to unblock.',
             onReadOnlyTap: () => _confirmUnblock(other),
           )
         : room == null
         ? null
-        : Consumer(
+        : (bool compact) => Consumer(
             builder: (context, ref, _) {
               final upload = ref.watch(chatUploadProvider(widget.chatId));
               return TikumComposer(
+                compact: compact,
                 controller: _text,
                 focusNode: _focus,
                 replyTo: _replyTo == null || editing != null
@@ -3351,6 +3377,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           list: list,
           mentions: mentions,
           composer: composer,
+          quoting: _short && (_replyTo != null || editing != null),
         ),
       ),
     );
@@ -3367,21 +3394,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 /// The chat from under its header to the keyboard. The messages take the
 /// height the rest leaves, as in a Column. With little of it (landscape,
 /// large text) the rest scrolls instead of running over: the message box
-/// keeps its last line, and a message stays in view above it.
+/// keeps its last line, and a message stays in view above it. While
+/// [quoting], the message replied to or edited is that message: its bar
+/// takes the height, on one line, if it then fits above the message box.
 class _ChatLayout extends StatelessWidget {
   const _ChatLayout({
     required this.top,
     required this.list,
     required this.mentions,
     required this.composer,
+    required this.quoting,
   });
 
   final Widget top, list;
-  final Widget? mentions, composer;
+  final Widget? mentions;
+
+  /// The message box, given whether its reply or edit bar is compact
+  /// ([TikumComposer.compact]).
+  final Widget Function(bool compact)? composer;
+  final bool quoting;
 
   /// A message of one line; the message box around its text, and one line
-  /// of that.
+  /// of that; what the reply or edit bar adds to it, and when compact.
   static const _message = 40.0, _box = 52.0, _line = 21.0;
+  static const _bar = 60.0, _compactBar = 36.0;
 
   /// [child] at its own height, or scrolling in [max].
   static Widget _upTo(double max, Widget child, {bool fromEnd = false}) =>
@@ -3398,13 +3434,15 @@ class _ChatLayout extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, page) {
       final height = page.maxHeight;
-      final box = math.min(
-        math.max(
-          height - _message,
-          _box + MediaQuery.textScalerOf(context).scale(_line),
-        ),
-        height,
-      );
+      final field = _box + MediaQuery.textScalerOf(context).scale(_line);
+      final compact =
+          quoting &&
+          mentions == null &&
+          height < _message + _bar + field &&
+          height >= _compactBar + field;
+      final box = compact
+          ? height
+          : math.min(math.max(height - _message, field), height);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -3427,7 +3465,7 @@ class _ChatLayout extends StatelessWidget {
               children: [
                 if (mentions case final mentions?) Flexible(child: mentions),
                 if (composer case final composer?)
-                  _upTo(box, composer, fromEnd: true),
+                  _upTo(box, composer(compact), fromEnd: true),
               ],
             ),
           ),

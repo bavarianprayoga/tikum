@@ -114,11 +114,13 @@ class _IconTap extends StatelessWidget {
   const _IconTap({
     required this.label,
     required this.onTap,
+    this.height = 48,
     required this.child,
   });
 
   final String label;
   final VoidCallback? onTap;
+  final double height;
   final Widget child;
 
   @override
@@ -134,7 +136,11 @@ class _IconTap extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),
-          child: SizedBox(width: 48, height: 48, child: Center(child: child)),
+          child: SizedBox(
+            width: 48,
+            height: height,
+            child: Center(child: child),
+          ),
         ),
       ),
     );
@@ -801,10 +807,12 @@ class TikumMediaThumb extends StatelessWidget {
 
 /// The quoted message above the composer's field: the name in its colour
 /// ("You" or a first name), one line of the text, and a close button.
+/// [compact] has the name and the text on one line.
 class _ReplyBar extends StatelessWidget {
-  const _ReplyBar({required this.quote, this.onCancel});
+  const _ReplyBar({required this.quote, required this.compact, this.onCancel});
 
   final TikumQuote quote;
+  final bool compact;
   final VoidCallback? onCancel;
 
   @override
@@ -812,14 +820,14 @@ class _ReplyBar extends StatelessWidget {
     final colors = context.colors;
     final style = TikumText.body12.copyWith(fontSize: 12.5);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
+      padding: EdgeInsets.fromLTRB(2, 0, 2, compact ? 4 : 8),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.surfaceMuted,
           borderRadius: const BorderRadius.all(Radius.circular(12)),
         ),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
+          constraints: BoxConstraints(minHeight: compact ? 40 : 52),
           child: Row(
             children: [
               Expanded(
@@ -827,37 +835,22 @@ class _ReplyBar extends StatelessWidget {
                   container: true,
                   label: 'Replying to ${quote.name}: ${quote.text}',
                   excludeSemantics: true,
-                  child: Padding(
+                  child: _QuoteLines(
+                    compact: compact,
                     padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          quote.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: style.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: _nameColor(
-                              context,
-                              quote.color ?? colors.accent,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          quote.text,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: style.copyWith(color: colors.inkMuted),
-                        ),
-                      ],
+                    title: quote.name,
+                    titleStyle: style.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: _nameColor(context, quote.color ?? colors.accent),
                     ),
+                    text: quote.text,
+                    textStyle: style.copyWith(color: colors.inkMuted),
                   ),
                 ),
               ),
               _IconTap(
                 label: 'Cancel reply',
+                height: compact ? 40 : 48,
                 onTap: onCancel,
                 child: TikumIcon(TikumIcons.x, size: 16, color: colors.ink),
               ),
@@ -870,11 +863,13 @@ class _ReplyBar extends StatelessWidget {
 }
 
 /// The message being edited, above the composer's field: "Edit message",
-/// one line of its text as sent, and a close button.
+/// one line of its text as sent, and a close button. [compact] has both on
+/// one line.
 class _EditBar extends StatelessWidget {
-  const _EditBar({required this.text, this.onCancel});
+  const _EditBar({required this.text, required this.compact, this.onCancel});
 
   final String text;
+  final bool compact;
   final VoidCallback? onCancel;
 
   @override
@@ -882,14 +877,14 @@ class _EditBar extends StatelessWidget {
     final colors = context.colors;
     final style = TikumText.body12.copyWith(fontSize: 12.5);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
+      padding: EdgeInsets.fromLTRB(2, 0, 2, compact ? 4 : 8),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.surfaceMuted,
           borderRadius: const BorderRadius.all(Radius.circular(12)),
         ),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
+          constraints: BoxConstraints(minHeight: compact ? 40 : 52),
           child: Row(
             children: [
               Padding(
@@ -905,33 +900,22 @@ class _EditBar extends StatelessWidget {
                   container: true,
                   label: 'Edit message: $text',
                   excludeSemantics: true,
-                  child: Padding(
+                  child: _QuoteLines(
+                    compact: compact,
                     padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Edit message',
-                          maxLines: 1,
-                          style: style.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: colors.accent,
-                          ),
-                        ),
-                        Text(
-                          text,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: style.copyWith(color: colors.inkMuted),
-                        ),
-                      ],
+                    title: 'Edit message',
+                    titleStyle: style.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.accent,
                     ),
+                    text: text,
+                    textStyle: style.copyWith(color: colors.inkMuted),
                   ),
                 ),
               ),
               _IconTap(
                 label: 'Cancel edit',
+                height: compact ? 40 : 48,
                 onTap: onCancel,
                 child: TikumIcon(TikumIcons.x, size: 16, color: colors.ink),
               ),
@@ -939,6 +923,56 @@ class _EditBar extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The texts of [_ReplyBar] and [_EditBar]: [title] above [text], or before
+/// it when [compact].
+class _QuoteLines extends StatelessWidget {
+  const _QuoteLines({
+    required this.compact,
+    required this.padding,
+    required this.title,
+    required this.titleStyle,
+    required this.text,
+    required this.textStyle,
+  });
+
+  final bool compact;
+  final EdgeInsets padding;
+  final String title, text;
+  final TextStyle titleStyle, textStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: titleStyle,
+    );
+    final second = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: textStyle,
+    );
+    return Padding(
+      padding: compact ? padding.copyWith(top: 0, bottom: 0) : padding,
+      child: compact
+          ? Row(
+              spacing: TikumSpace.sm,
+              children: [
+                Flexible(child: first),
+                Expanded(flex: 3, child: second),
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [first, second],
+            ),
     );
   }
 }
@@ -1570,6 +1604,7 @@ class TikumComposer extends StatelessWidget {
     this.editing,
     this.onCancelEdit,
     this.editCanBeEmpty = false,
+    this.compact = false,
   });
 
   final TextEditingController? controller;
@@ -1613,6 +1648,10 @@ class TikumComposer extends StatelessWidget {
   /// Editing a caption: Save stays enabled with an empty field (the API
   /// then removes the caption). Otherwise an empty field disables it.
   final bool editCanBeEmpty;
+
+  /// The reply or edit bar on one line and close to the field, for a phone
+  /// in landscape with the keyboard up.
+  final bool compact;
 
   static final _noText = ValueNotifier<TextEditingValue>(
     TextEditingValue.empty,
@@ -1697,9 +1736,13 @@ class TikumComposer extends StatelessWidget {
           curve: TikumMotion.enter,
           alignment: Alignment.bottomCenter,
           child: edit != null
-              ? _EditBar(text: edit, onCancel: onCancelEdit)
+              ? _EditBar(text: edit, compact: compact, onCancel: onCancelEdit)
               : quote != null
-              ? _ReplyBar(quote: quote, onCancel: onCancelReply)
+              ? _ReplyBar(
+                  quote: quote,
+                  compact: compact,
+                  onCancel: onCancelReply,
+                )
               : const SizedBox(width: double.infinity),
         ),
         // The tray grows open upwards from the input row, so the field
@@ -1848,7 +1891,7 @@ class TikumComposer extends StatelessWidget {
       ),
       child: Padding(
         padding: TikumInsets.horizontal.copyWith(
-          top: TikumSpace.md,
+          top: compact ? TikumSpace.xs : TikumSpace.md,
           bottom: bottom,
         ),
         child: readOnly ? _readOnlyLine(context) : _editor(context),
