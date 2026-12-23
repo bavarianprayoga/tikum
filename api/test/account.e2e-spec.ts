@@ -420,6 +420,8 @@ describe('Account (e2e)', () => {
         ['interest_category_ids'],
       ],
       ['a malformed username', { username: '_alvin' }, ['username']],
+      // Zero-width space, Hangul filler and braille blank: `trim` keeps them.
+      ['an invisible name', { name: '\u200b\u3164\u2800' }, ['name']],
     ])('answers 400 VALIDATION_FAILED for %s', async (_case, extra, path) => {
       const caller = await user();
       await as(caller)

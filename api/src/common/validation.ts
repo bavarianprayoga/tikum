@@ -55,3 +55,20 @@ export const uuidSchema = z.uuid().toLowerCase();
 
 /** A client-generated UUID v4 (a message id), lowercased as `uuidSchema`. */
 export const uuidV4Schema = z.uuidv4().toLowerCase();
+
+/**
+ * A name others see in lists, 1 to `max` characters. `trim` keeps zero-width
+ * characters, the Hangul filler and the braille blank, and a name of only
+ * those shows as nothing.
+ */
+export const nameSchema = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1, { abort: true })
+    .max(max)
+    .refine(
+      (value) =>
+        /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u.test(value),
+      'must contain a visible character',
+    );
