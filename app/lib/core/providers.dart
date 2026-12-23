@@ -2108,7 +2108,7 @@ class ChatDraft {
   bool get isEmpty => !_hasText && attachments.isEmpty && device.isEmpty;
 }
 
-/// The draft of each chat that was left with one. The text, the reply and
+/// The draft each chat was left with. The text, the reply and
 /// the mentions are kept on the device too, so they outlive the app; the
 /// tray's photos and videos stay until the app closes. Signing out drops
 /// them all.
@@ -2122,8 +2122,8 @@ class ChatDrafts {
 
   static String _key(String chatId) => 'chat_draft/$chatId';
 
-  /// The draft [chatId] was left with in this run of the app. It's the
-  /// caller's from now on.
+  /// The draft [chatId] was left with in this run of the app: an empty one
+  /// when it was sent or deleted. It's the caller's from now on.
   ChatDraft? take(String chatId) => _left.remove(chatId);
 
   /// The draft of [chatId] kept on the device.
@@ -2160,7 +2160,7 @@ class ChatDrafts {
     // The same chat, left on another page of it.
     _discard(_left.remove(chatId));
     if (_closed) return _discard(draft);
-    if (!draft.isEmpty) _left[chatId] = draft;
+    _left[chatId] = draft;
     save(chatId, draft);
   }
 

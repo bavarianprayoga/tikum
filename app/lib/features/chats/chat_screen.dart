@@ -341,7 +341,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (status != AnimationStatus.dismissed) return;
     _catchUpRead();
     // Once the page that was over it is gone and has left its draft.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _takeDraftBack());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _takeDraftBack()) setState(() {});
+    });
   }
 
   @override
@@ -583,18 +585,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// The same chat was open over this page (Message on the profile behind the
-  /// header): what was written there goes on here, unless something else is
-  /// written here already.
-  void _takeDraftBack() {
-    if (!mounted || _editing != null) return;
-    final untouched =
-        (_text.text.isEmpty || _text.text == _draftText) &&
-        _picked.isEmpty &&
-        _devicePicked.isEmpty;
-    if (!untouched) return;
-    if (_drafts.take(widget.chatId) case final draft?) {
-      setState(() => _useDraft(draft));
-    }
+  /// header): what its composer was left with goes on here, also when that is
+  /// nothing, as it was sent. Not when something else is written here already.
+  /// Returns whether the composer changed.
+  bool _takeDraftBack() {
+    final untouched = _text.text.isEmpty || _text.text == _draftText;
+    if (_editing != null || !untouched) return false;
+    final draft = _drafts.take(widget.chatId);
+    if (draft == null) return false;
+    _useDraft(draft);
+    return true;
   }
 
   /// A direct chat's "online" / "last seen" follows the clock and the
@@ -628,6 +628,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _lastSeenTimer?.cancel();
         _lastSeenTimer = null;
         // Android may close the app from here on.
+        if (_takeDraftBack()) setState(() {});
         _keepDraft();
       case AppLifecycleState.inactive || AppLifecycleState.detached:
         break;
@@ -771,6 +772,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _highlightTimer?.cancel();
     _scrollIdle?.cancel();
     _focus.dispose();
+    _takeDraftBack();
     _keepDraft(leaving: true);
     _listFade.dispose();
     _text.dispose();

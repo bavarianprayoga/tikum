@@ -234,6 +234,48 @@ void main() {
     });
   });
 
+  // The page underneath still had the draft, and kept it again as it closed.
+  for (final (how, leave) in [
+    ('going back through it', false),
+    ('leaving both from the page between', true),
+  ]) {
+    testWidgets('a draft sent from the same chat on top is gone, $how', (
+      tester,
+    ) async {
+      store.kept['chat_draft/c-dm-tika'] = {
+        'text': 'See you',
+        'reply_to': null,
+        'mentions': <String, Object?>{},
+      };
+      await open(tester);
+      expect(_written(tester), 'See you');
+      final router = GoRouter.of(tester.element(find.byType(ChatScreen)));
+      for (final page in ['/profile', '/chat']) {
+        router.push(page);
+        await tester.pumpAndSettle();
+      }
+      expect(_written(tester), 'See you');
+      await tester.tap(find.bySemanticsLabel('Send'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_field, findsNothing);
+      if (leave) {
+        router.go('/');
+      } else {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(_written(tester), '');
+        await tester.binding.handlePopRoute();
+      }
+      await tester.pumpAndSettle();
+      expect(store.kept.keys.where((k) => k.startsWith('chat_draft')), isEmpty);
+      openServerChat(tester);
+      await tester.pumpAndSettle();
+      expect(_written(tester), '');
+    });
+  }
+
   testWidgets('leaving before the draft was read keeps it', (tester) async {
     final slow = store = _SlowStore();
     slow.kept['chat_draft/c-dm-tika'] = {

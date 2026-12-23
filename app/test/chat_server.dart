@@ -353,6 +353,10 @@ Future<ChatEvents> pumpServerChat(
             builder: (context, state) =>
                 const ChatScreen(chatId: ChatServer.room),
           ),
+          GoRoute(
+            path: 'profile',
+            builder: (context, state) => const Scaffold(),
+          ),
         ],
       ),
     ],
