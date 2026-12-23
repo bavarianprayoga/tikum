@@ -35,7 +35,7 @@ The app talks to the API for everything except sign-in (Supabase Auth), live cha
 | Tool | Version | Notes |
 | --- | --- | --- |
 | Node.js | 24 LTS or newer | Enforced through `engines` in the root `package.json`. |
-| pnpm | 12 | The exact version is pinned in `packageManager` (currently `pnpm@12.18.0`), and pnpm switches to it automatically. [Installation](https://pnpm.io/installation). |
+| pnpm | 12 | The exact version is pinned in `packageManager`, and pnpm switches to it automatically. [Installation](https://pnpm.io/installation). |
 | Docker | Docker Engine or Docker Desktop | Required by `supabase start`, which runs Postgres, Auth, Storage, Realtime and Studio in containers. |
 | Supabase CLI | 3.4 | Installed as a workspace dev dependency. Run it through `pnpm exec supabase`; no global install. |
 | Bruno | 3.1 or newer | Optional. API client for the collection in `api/bruno`, which uses the OpenCollection YAML format ([download](https://www.usebruno.com/downloads)). |
@@ -54,6 +54,7 @@ Run `flutter doctor` until the Flutter, Android toolchain and Android Studio che
 ## Local setup
 
 ```bash
+git config core.hooksPath .githooks             # once; runs CI's quick checks before each push
 pnpm install                                    # API dependencies and the Supabase CLI
 echo '[]' > supabase/signing_keys.json         # once; gitignored, one key per developer
 pnpm exec supabase gen signing-key --algorithm ES256 --append
@@ -184,6 +185,8 @@ pnpm --filter api duplicates origin/main  # code copied inside api/src since ori
 
 cd app && flutter analyze && flutter test
 ```
+
+The pre-push hook ([.githooks/pre-push](.githooks/pre-push)) runs the ones that need no database, on the parts a push changes: lint, layers, unit tests and formatting for `api/`, and analysis, formatting and import layers for `app/`. `git push --no-verify` skips it.
 
 ## Building
 

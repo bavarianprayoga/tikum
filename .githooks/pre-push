@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# CI's quick checks, on the parts of the repository a push changes. The database
+# and app tests, the OpenAPI document and the image build stay in CI.
+# Turn it on: git config core.hooksPath .githooks
+# Skip it once: git push --no-verify
+set -uo pipefail
+
+# Git points these at this repository, and Flutter runs git in its own checkout.
+unset $(git rev-parse --local-env-vars)
+
+# The checks read the files on disk, so only the checked-out commit can be checked.
+head=$(git rev-parse HEAD)
+changed=
+while read -r ref sha _; do
+  if [[ $sha == "$head" ]]; then
+    changed=$(git diff --name-only "origin/main...$sha" -- api app)
+  elif [[ $sha =~ [^0] ]]; then # all zeros: the push deletes a branch
+    echo "pre-push: $ref isn't checked out, so only CI checks it"
+  fi
+done
+
+dirty=$(comm -12 <(sort <<<"$changed") <(git diff --name-only HEAD | sort))
+if [[ -n $dirty ]]; then
+  echo "pre-push: commit or stash the edits in these files first, the push doesn't have them:"
+  echo "$dirty"
+  exit 1
+fi
+
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+names=() pids=()
+check() {
+  local dir=$1 name=$2
+  shift 2
+  (cd "$dir" && "$@") </dev/null >"$out/${#names[@]}" 2>&1 &
+  names+=("$name") pids+=($!)
+}
+
+if grep -q '^api/' <<<"$changed"; then
+  check . 'api format (fix: pnpm --filter api format)' pnpm --filter api format:check
+  check . 'api lint' pnpm --filter api lint
+  check . 'api layers' pnpm --filter api layers
+  check . 'api unit tests' pnpm --filter api test
+fi
+if grep -q '^app/' <<<"$changed"; then
+  check app 'app import layers' tool/check-imports.sh
+  if command -v flutter >/dev/null; then
+    check app 'app format (fix: cd app && dart format .)' dart format --output=none --set-exit-if-changed .
+    check app 'app analyze' flutter analyze
+  else
+    echo "pre-push: flutter isn't on PATH, so only CI checks the app's format and analysis"
+  fi
+fi
+
+failed=0
+for i in "${!names[@]}"; do
+  if ! wait "${pids[$i]}"; then
+    failed=1
+    echo "pre-push: FAILED ${names[$i]}"
+    cat "$out/$i"
+  fi
+done
+exit $failed
