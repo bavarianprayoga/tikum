@@ -39,7 +39,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Pins a message: [`PUT /chats/{id}/pinned-message`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#put-chatsidpinned-message). Run **Send message** first. The pin replaces any earlier one; the post-response script reads it back as `pinned_message` from `GET /chats/{id}`. In a direct room there's no system line; in group and session chats a `message_pinned` line follows.
+  Pins a message: [`PUT /chats/{id}/pinned-message`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#put-chatsidpinned-message). Run **Send message** first. The pin replaces any earlier one; the post-response script reads it back as `pinned_message` from `GET /chats/{id}`. In a direct room there's no system line; in group and session chats a `message_pinned` line follows. From the recipient of a pending message request, a pin also accepts it.
 
   | Status | `code` | When |
   | --- | --- | --- |

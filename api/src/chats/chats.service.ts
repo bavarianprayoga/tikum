@@ -526,9 +526,10 @@ export class ChatsService implements OnApplicationBootstrap {
    * message of the room that isn't unsent replaces the earlier pin. In a
    * session chat only the host pins. Like sending: not in an archived room,
    * and not in a direct room where the caller blocked the other member or
-   * with a declined request. A new pin adds a `message_pinned` line in group
-   * and session chats, which Realtime passes to open chats. In a direct room
-   * it touches `chat_room_changes` instead.
+   * with a declined request. A new pin by the recipient of a pending request
+   * accepts it, as a reaction does. In group and session chats a new pin adds
+   * a `message_pinned` line, which Realtime passes to open chats. In a direct
+   * room it touches `chat_room_changes` instead.
    */
   pin(callerId: string, roomId: string, messageId: string): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
@@ -543,6 +544,7 @@ export class ChatsService implements OnApplicationBootstrap {
           (await this.rooms.directBlock(trx, roomId, callerId)).blocking,
       });
       if (!room.pin(messageId)) return;
+      room.acceptOnReply(callerId);
       await this.rooms.update(trx, room);
       if (room.type === 'direct') await this.rooms.touch(trx, roomId);
       else await this.rooms.insertPinnedLine(trx, roomId, callerId);
