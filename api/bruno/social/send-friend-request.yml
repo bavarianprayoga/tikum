@@ -78,7 +78,7 @@ docs: |
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 201 | | A new `pending` request; the addressee gets `friend_request` |
+  | 201 | | A new `pending` request; the addressee gets `friend_request`, at most once every 24 hours from the same user |
   | 200 | | The caller already sent one (unchanged), or the other user had: it's accepted and they get `friend_accepted` |
   | 400 | `VALIDATION_FAILED` | `user_id` isn't a UUID, or is the caller's |
   | 404 | `NOT_FOUND` | No such user, a deleted one, or a block either way |

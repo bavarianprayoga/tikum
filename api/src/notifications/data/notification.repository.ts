@@ -63,6 +63,25 @@ export class NotificationRepository {
     );
   }
 
+  /** Whether `actorId` caused a notification of `type` for the user in the last 24 hours. */
+  async sentWithinDay(
+    db: Executor,
+    type: NotificationType,
+    actorId: string,
+    userId: string,
+  ): Promise<boolean> {
+    const row = await db
+      .selectFrom('notifications')
+      .select('id')
+      .where('user_id', '=', userId)
+      .where('actor_id', '=', actorId)
+      .where('type', '=', type)
+      .where(sql<boolean>`sent_at > now() - interval '24 hours'`)
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   /** The ids of every live profile (deleted_at is null), in id order. */
   async liveUserIds(db: Executor): Promise<string[]> {
     const rows = await db
