@@ -151,6 +151,9 @@ String? _userId() => Supabase.instance.client.auth.currentUser?.id;
 
 /// [provider] as the signed-in user's store under [root], whose id [userId]
 /// gives; signing out deletes everything in it. [keeps]: [LocalStore.keeps].
+/// What such a store holds is nowhere else, so it also outlives a reset link,
+/// which signs out until the new password is set: most often it is the same
+/// account's, and another's deletes it as it opens its own.
 Override userStore(
   Provider<LocalStore?> provider,
   Directory root,
@@ -160,10 +163,14 @@ Override userStore(
   // The last store's writes under way, which deleting the copies waits for.
   var closed = Future<void>.value();
   return provider.overrideWith((ref) {
-    final signedIn = ref.watch(authProvider.select((auth) => auth.signedIn));
+    final (signedIn, settingPassword) = ref.watch(
+      authProvider.select((auth) => (auth.signedIn, auth.settingPassword)),
+    );
     final id = userId();
     if (!signedIn || id == null) {
-      unawaited(closed.then((_) => LocalStore.clear(root)));
+      if (!keeps || !settingPassword) {
+        unawaited(closed.then((_) => LocalStore.clear(root)));
+      }
       return null;
     }
     final store = LocalStore(root, id, keeps: keeps);

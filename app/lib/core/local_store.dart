@@ -11,7 +11,8 @@ import 'dart:typed_data' show Uint8List;
 /// its photos and videos as files beside it ([keepFile]).
 ///
 /// Opening a user's store deletes any other user's folder (a sign-out cut
-/// short) and, unless it [keeps], the copies not written for [maxAge].
+/// short), what a write cut short left and, unless it [keeps], the copies not
+/// written for [maxAge].
 /// Signing out deletes every copy ([clear]).
 class LocalStore {
   LocalStore(this._root, this.userId, {this.keeps = false})
@@ -140,6 +141,7 @@ class LocalStore {
     File file,
     Future<void> Function(File temp) write,
   ) async {
+    await _tidied; // it deletes the temporary files it finds
     if (_closed) return;
     final temp = File('${file.path}.tmp');
     try {
@@ -151,7 +153,9 @@ class LocalStore {
         await temp.rename(file.path);
       }
     } on IOException {
-      // Not kept this time: the next answer is.
+      // Not kept this time: the next answer is. What was written of it only
+      // takes up storage, which may just have run out.
+      await _delete(temp);
     }
   }
 
@@ -181,10 +185,11 @@ class LocalStore {
         // Tried again when a store next opens.
       }
     }
-    if (keeps) return;
     for (final entry in await _entries(_dir)) {
+      if (entry is! File) continue;
       try {
-        if (entry is File && (await entry.lastModified()).isBefore(cutoff)) {
+        if (entry.path.endsWith('.tmp') ||
+            !keeps && (await entry.lastModified()).isBefore(cutoff)) {
           await entry.delete();
         }
       } on IOException {

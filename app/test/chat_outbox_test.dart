@@ -12,6 +12,7 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/main.dart' show userStore;
 
+import 'auth_state_test.dart' show FakeGateway;
 import 'chat_server.dart';
 
 /// Stores each upload under a numbered path; [discard]ed videos are listed.
@@ -270,6 +271,61 @@ void main() {
 
     await second.read(authProvider.notifier).signOut();
     await until(() => !kept.existsSync() && !cache.existsSync());
+  });
+
+  // Set new password signs out and in again: a reset link opened by someone
+  // signed in took what they had written with it.
+  test('a reset link leaves what is not sent', () async {
+    final kept = Directory('${root.path}/unsent');
+    final gateway = FakeGateway()..hasSession = true;
+    final app = ProviderContainer(
+      retry: (_, _) => null,
+      overrides: [
+        apiProvider.overrideWithValue(
+          TikumApi(backend: server.backend, live: server),
+        ),
+        authProvider.overrideWith(
+          () => AuthNotifier(const AuthState(signedIn: true), gateway),
+        ),
+        userStore(unsentStoreProvider, kept, () => 'u-alvin', keeps: true),
+      ],
+    );
+    addTearDown(app.dispose);
+    app.listen(outbox, (_, _) {});
+    server.offline = true;
+    app.read(outbox.notifier).send('See you there');
+    await until(
+      () => files('chat_outbox').isNotEmpty && app.read(outbox).single.isFailed,
+    );
+
+    gateway.recovery.add(null);
+    await until(() => app.read(authProvider).settingPassword);
+    app.read(outbox);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await app.read(authProvider.notifier).setNewPassword('password123');
+    await until(() => app.read(outbox).isNotEmpty);
+    expect(app.read(outbox).single.text, 'See you there');
+
+    // Left without a new password, it is a sign-out like any other.
+    gateway.recovery.add(null);
+    await until(() => app.read(authProvider).settingPassword);
+    app.read(outbox);
+    await app.read(authProvider.notifier).signOut();
+    app.read(outbox);
+    await until(() => !kept.existsSync());
+  });
+
+  // Closed in the middle of a copy, a video's half took up storage until
+  // signing out: its message never writes that file again.
+  test('a half-written file is gone the next time the app opens', () async {
+    final folder = Directory('${root.path}/u-alvin')..createSync();
+    final half = File('${folder.path}/chat_media%2Fx%2F0.tmp')
+      ..writeAsBytesSync([1]);
+    final whole = File('${folder.path}/chat_media%2Fx%2F1')
+      ..writeAsBytesSync([1, 2]);
+    start();
+    await until(() => !half.existsSync());
+    expect(whole.existsSync(), isTrue);
   });
 
   // A reset link for another account keeps the app's state.

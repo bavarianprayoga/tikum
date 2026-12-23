@@ -1,11 +1,14 @@
+import 'dart:async' show Completer;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/media_uploader.dart';
 import 'package:tikum/core/clock.dart' show debugTikumNowOverride;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
+import 'package:tikum/features/chats/chat_screen.dart';
 
 import 'chat_server.dart';
 
@@ -44,6 +47,17 @@ class _Uploader extends Fake implements MediaUploader {
 
   @override
   void discard(PickedVideo video) => discarded.add(video.path);
+}
+
+/// A device store whose reads wait for [hold].
+class _SlowStore extends MemoryStore {
+  final hold = Completer<void>();
+
+  @override
+  Future<Object?> read(String key) async {
+    await hold.future;
+    return super.read(key);
+  }
 }
 
 final _field = find.descendant(
@@ -171,5 +185,84 @@ void main() {
     openServerChat(tester);
     await tester.pumpAndSettle();
     expect(_written(tester), 'A draft');
+  });
+
+  // Message on the profile behind the header opens the chat a second time.
+  group('the same chat open twice', () {
+    Future<void> openTwice(WidgetTester tester) async {
+      GoRouter.of(tester.element(find.byType(ChatScreen))).push('/chat');
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatScreen, skipOffstage: false), findsNWidgets(2));
+    }
+
+    Future<void> back(WidgetTester tester) async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('what was written on top is in the one under it, and kept', (
+      tester,
+    ) async {
+      await open(tester);
+      await openTwice(tester);
+      await tester.enterText(_field, 'A long message');
+      await tester.pump();
+      await back(tester);
+      expect(_written(tester), 'A long message');
+      await back(tester);
+      expect(_field, findsNothing);
+      openServerChat(tester);
+      await tester.pumpAndSettle();
+      expect(_written(tester), 'A long message');
+    });
+
+    testWidgets('a draft continued on top replaces the one under it', (
+      tester,
+    ) async {
+      store.kept['chat_draft/c-dm-tika'] = {
+        'text': 'See you',
+        'reply_to': null,
+        'mentions': <String, Object?>{},
+      };
+      await open(tester);
+      await openTwice(tester);
+      expect(_written(tester), 'See you');
+      await tester.enterText(_field, 'See you at the gate');
+      await tester.pump();
+      await back(tester);
+      expect(_written(tester), 'See you at the gate');
+    });
+  });
+
+  testWidgets('leaving before the draft was read keeps it', (tester) async {
+    final slow = store = _SlowStore();
+    slow.kept['chat_draft/c-dm-tika'] = {
+      'text': 'See you',
+      'reply_to': null,
+      'mentions': <String, Object?>{},
+    };
+    await open(tester);
+    expect(_written(tester), '');
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_field, findsNothing);
+    expect(slow.kept, contains('chat_draft/c-dm-tika'));
+
+    openServerChat(tester);
+    await tester.pumpAndSettle();
+    slow.hold.complete();
+    await tester.pumpAndSettle();
+    expect(_written(tester), 'See you');
+    // Emptied here, it's gone.
+    await tester.enterText(_field, '');
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(slow.kept, isEmpty);
   });
 }

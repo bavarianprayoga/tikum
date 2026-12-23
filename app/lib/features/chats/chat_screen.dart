@@ -338,7 +338,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   void _onCovered(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) _catchUpRead();
+    if (status != AnimationStatus.dismissed) return;
+    _catchUpRead();
+    // Once the page that was over it is gone and has left its draft.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeDraftBack());
   }
 
   @override
@@ -534,13 +537,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     device: List.of(_devicePicked),
   );
 
+  /// The chat's draft is this page's: it was put in the composer or kept from
+  /// it. Until then an empty composer doesn't mean there is none: it's still
+  /// being read, or another page of the same chat has it.
+  bool _hasDraft = false;
+
+  /// The text the last draft came with.
+  String _draftText = '';
+
+  /// Keeps what the composer holds, with [leaving] as the page closes.
+  void _keepDraft({bool leaving = false}) {
+    final draft = _asDraft;
+    if (draft.isEmpty && !_hasDraft) return;
+    _hasDraft = true;
+    if (leaving) {
+      _drafts.leave(widget.chatId, draft);
+    } else {
+      _drafts.save(widget.chatId, draft);
+    }
+  }
+
   void _useDraft(ChatDraft draft) {
+    _hasDraft = true;
+    _draftText = draft.text;
     _text.value = TextEditingValue(
       text: draft.text,
       selection: TextSelection.collapsed(offset: draft.text.length),
     );
     _replyTo = draft.replyTo;
-    _mentioned.addAll(draft.mentions);
+    _mentioned
+      ..clear()
+      ..addAll(draft.mentions);
     _picked.addAll(draft.attachments);
     _devicePicked.addAll(draft.device);
   }
@@ -553,6 +580,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     setState(() => _useDraft(draft));
+  }
+
+  /// The same chat was open over this page (Message on the profile behind the
+  /// header): what was written there goes on here, unless something else is
+  /// written here already.
+  void _takeDraftBack() {
+    if (!mounted || _editing != null) return;
+    final untouched =
+        (_text.text.isEmpty || _text.text == _draftText) &&
+        _picked.isEmpty &&
+        _devicePicked.isEmpty;
+    if (!untouched) return;
+    if (_drafts.take(widget.chatId) case final draft?) {
+      setState(() => _useDraft(draft));
+    }
   }
 
   /// A direct chat's "online" / "last seen" follows the clock and the
@@ -586,7 +628,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _lastSeenTimer?.cancel();
         _lastSeenTimer = null;
         // Android may close the app from here on.
-        _drafts.save(widget.chatId, _asDraft);
+        _keepDraft();
       case AppLifecycleState.inactive || AppLifecycleState.detached:
         break;
     }
@@ -729,7 +771,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _highlightTimer?.cancel();
     _scrollIdle?.cancel();
     _focus.dispose();
-    _drafts.leave(widget.chatId, _asDraft);
+    _keepDraft(leaving: true);
     _listFade.dispose();
     _text.dispose();
     _scroll.dispose();
@@ -903,7 +945,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _devicePicked.clear();
       _replyTo = null;
     });
-    _drafts.save(widget.chatId, _asDraft);
+    _keepDraft();
     _scrollToBottom();
   }
 
