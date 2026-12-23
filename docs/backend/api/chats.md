@@ -24,7 +24,7 @@ A direct chat started by someone who isn't the recipient's friend is a message r
 
 - `request_status = pending` from creation. The recipient, the member who isn't `created_by`, sees the room under Requests (`is_incoming_request = true`) and can open the sender's profile before answering.
 - The sender sees the room in their normal list and can keep sending until the recipient decides.
-- The recipient can accept (`PATCH request_status: accepted`), delete (`declined`) or block. Replying or reacting also accepts: a reaction is a reply.
+- The recipient can accept (`PATCH request_status: accepted`), delete (`declined`) or block. Replying, reacting or pinning a message also accepts: the sender sees each of them. Unpinning doesn't.
 - While `pending`, and after a decline, the recipient's `last_read_at` is hidden from the sender, so reading creates no pressure to reply.
 - Between friends, `request_status` is `null`. When the two become friends, a `pending` or `declined` request turns `null` in the same transaction ([social.md § PATCH /friends/{id}](social.md#patch-friendsid)): it's a normal chat for both, with the messages it had.
 
@@ -419,7 +419,7 @@ Checked in this order, under the room's row lock:
 | A text message of this room, not unsent | `404 NOT_FOUND` |
 | As for sending: not archived, and in a direct room the caller didn't block the other member and the request isn't `declined` | `409 CHAT_ARCHIVED`, `403 MESSAGE_NOT_ALLOWED`, `403 MESSAGE_REQUEST_DECLINED` |
 
-**Effects:** `chat_rooms.pinned_message_id`, replacing an earlier pin. In group and session chats a `message_pinned` line from the caller ([§ System messages](#system-messages)), which Realtime passes to open chats. In a direct room the room's `chat_room_changes` row is touched instead. Pinning the pinned message changes nothing.
+**Effects:** `chat_rooms.pinned_message_id`, replacing an earlier pin. From the recipient of a `pending` request it also sets `request_status = accepted` ([§ Message requests](#message-requests)). In group and session chats a `message_pinned` line from the caller ([§ System messages](#system-messages)), which Realtime passes to open chats. In a direct room the room's `chat_room_changes` row is touched instead. Pinning the pinned message changes nothing.
 
 **Responses:** `204`.
 

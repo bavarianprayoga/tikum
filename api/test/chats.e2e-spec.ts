@@ -2580,6 +2580,25 @@ describe('Chats (e2e)', () => {
       ).toEqual(expect.any(String));
     });
 
+    it('accepts a pending request when its recipient pins a message, not when the sender does or on an unpin', async () => {
+      const sender = await onboarded();
+      const recipient = await onboarded();
+      const room = await direct(sender, recipient);
+      const [first, second] = [
+        await send(sender, room.id),
+        await send(sender, room.id),
+      ];
+      const path = `/v1/chats/${room.id}/pinned-message`;
+      const status = async () => (await roomRow(room.id)).request_status;
+
+      await as(sender).put(path, { message_id: first.id }).expect(204);
+      expect(await status()).toBe('pending');
+      await as(recipient).delete(path).expect(204);
+      expect(await status()).toBe('pending');
+      await as(recipient).put(path, { message_id: second.id }).expect(204);
+      expect(await status()).toBe('accepted');
+    });
+
     it('never shows the sender of a declined request that its recipient read it', async () => {
       const sender = await onboarded();
       const recipient = await onboarded();
