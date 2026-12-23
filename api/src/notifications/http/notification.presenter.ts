@@ -3,12 +3,12 @@ import { timestampSchema } from '../../common/time.js';
 import {
   presentSessionSummary,
   sessionSummarySchema,
-} from '../../sessions/http/session.presenter.js';
+} from '../../read-models/session-summary.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import {
   presentProfileSummary,
   profileSummarySchema,
-} from '../../users/http/profile-summary.presenter.js';
+} from '../../read-models/profile-summary.js';
 import type { NotificationView } from '../data/notification.query.js';
 import { tabOf } from '../domain/notification.js';
 

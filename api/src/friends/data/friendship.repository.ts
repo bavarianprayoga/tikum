@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
-import { blockedEitherWay } from '../../sessions/data/session.query.js';
+import { blockedEitherWay } from '../../read-models/visibility.js';
 import { Friendship, type FriendshipStatus } from '../domain/friendship.js';
 
 const COLUMNS = [

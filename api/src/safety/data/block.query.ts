@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
-import { isFriend } from '../../sessions/data/session.query.js';
+import { isFriend } from '../../read-models/visibility.js';
 
 /** The `created_at` of the last item of a page and its id (keyset pagination). */
 export type BlockCursor = [createdAt: string, id: string];

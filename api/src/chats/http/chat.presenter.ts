@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { timestampSchema } from '../../common/time.js';
+import { iso, timestampSchema } from '../../common/time.js';
 import {
   presentSessionSummary,
   sessionSummarySchema,
-} from '../../sessions/http/session.presenter.js';
+} from '../../read-models/session-summary.js';
 import type {
   SignedUrls,
   UploadsService,
@@ -11,7 +11,7 @@ import type {
 import {
   presentProfileSummary,
   profileSummarySchema,
-} from '../../users/http/profile-summary.presenter.js';
+} from '../../read-models/profile-summary.js';
 import type {
   ChatRoomDetailView,
   ChatRoomView,
@@ -25,17 +25,10 @@ import {
 } from '../domain/chat-room.js';
 import {
   REACTION_EMOJIS,
-  type MediaType,
   type MessageKind,
   type ReactionEmoji,
 } from '../domain/message.js';
-
-/** Timestamps arrive as `Date` from columns and as strings from JSON subqueries. */
-function iso(value: Date | string): string;
-function iso(value: Date | string | null): string | null;
-function iso(value: Date | string | null): string | null {
-  return value === null ? null : new Date(value).toISOString();
-}
+import { type MediaType } from '../../uploads/domain/upload.js';
 
 const mediaTypeSchema = z.enum(['photo', 'video']);
 

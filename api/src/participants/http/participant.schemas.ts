@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { uuidSchema } from '../../common/validation.js';
 import { invitationSchema } from '../../sessions/http/session.presenter.js';
-import { profileSummarySchema } from '../../users/http/profile-summary.presenter.js';
+import { profileSummarySchema } from '../../read-models/profile-summary.js';
 import { participantSchema } from './participant.presenter.js';
 
 // docs/backend/api/participation.md. Request schemas are strict

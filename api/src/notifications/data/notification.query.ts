@@ -6,8 +6,8 @@ import {
   blockedEitherWay,
   hiddenByBlock,
   isFriend,
-  sessionSummary,
-} from '../../sessions/data/session.query.js';
+} from '../../read-models/visibility.js';
+import { sessionSummary } from '../../read-models/session-summary.js';
 import { TAB_TYPES, TABS, type Tab } from '../domain/notification.js';
 
 /** The `sent_at` of the last item of a page and its id (keyset pagination). */

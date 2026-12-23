@@ -18,7 +18,7 @@ import {
 } from '../../sessions/http/session.presenter.js';
 import { sessionIdParamSchema } from '../../sessions/http/session.schemas.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
-import { presentProfileSummary } from '../../users/http/profile-summary.presenter.js';
+import { presentProfileSummary } from '../../read-models/profile-summary.js';
 import { ParticipantsService } from '../participants.service.js';
 import {
   participantSchema,

@@ -8,7 +8,7 @@ import {
 } from '../../reference/http/category.presenter.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import type { MeView } from '../data/me.query.js';
-import type { NotificationSetting } from '../domain/notification-setting.js';
+import type { NotificationSetting } from '../../notifications/domain/notification-setting.js';
 import type {
   FriendsVisibility,
   LastSeenVisibility,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { uuidSchema } from '../../common/validation.js';
+import { uuidSchema, userQueryTextSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
@@ -11,13 +11,6 @@ import { userSearchItemSchema } from './user.presenter.js';
 
 // docs/backend/api/social.md. Request schemas are strict
 // (conventions.md § Requests).
-
-/** A name or username to match: trimmed, one leading `@` ignored, then at least 2 characters. */
-export const userQueryTextSchema = z
-  .string()
-  .trim()
-  .transform((q) => q.replace(/^@/, ''))
-  .pipe(z.string().min(2));
 
 export const userIdParamSchema = uuidSchema;
 

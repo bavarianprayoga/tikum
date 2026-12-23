@@ -4,7 +4,7 @@ import type { UploadsService } from '../../uploads/uploads.service.js';
 import {
   presentProfileSummary,
   profileSummarySchema,
-} from '../../users/http/profile-summary.presenter.js';
+} from '../../read-models/profile-summary.js';
 import type { ParticipantView } from '../data/participant.query.js';
 import type { ParticipationStatus } from '../domain/participation.js';
 

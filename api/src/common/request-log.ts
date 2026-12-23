@@ -2,7 +2,6 @@ import { Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import type { AuthUser } from '../auth/auth.decorators.js';
 
 const logger = new Logger('HTTP');
 
@@ -22,7 +21,7 @@ export function loggedPath({ path }: Request): string {
  * coordinates. `GET /v1/health` isn't logged: Docker's health check polls it.
  */
 export function requestLog(
-  request: Request & { user?: AuthUser },
+  request: Request & { user?: { id: string } },
   response: Response,
   next: NextFunction,
 ): void {

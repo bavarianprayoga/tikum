@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { UploadsService } from '../../uploads/uploads.service.js';
+import type { UploadsService } from '../uploads/uploads.service.js';
 
 export interface ProfileSummaryRow {
   id: string;

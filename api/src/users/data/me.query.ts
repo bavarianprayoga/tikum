@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
-import { hasUnread, listedIn } from '../../chats/data/chat.query.js';
+import { hasUnread, listedIn } from '../../read-models/chat-list.js';
 import type { Database, Executor } from '../../database/executor.js';
 import {
   attendedCount,
-  blockedEitherWay,
   hostedCount,
   recordedCount,
 } from '../../sessions/data/session.query.js';
+import { blockedEitherWay } from '../../read-models/visibility.js';
 
 /**
  * The interests and the computed counts that [Me](docs/backend/api/objects.md#me)
@@ -80,7 +80,7 @@ export class MeQuery {
           .as('unread_notification_count'),
         // Rooms of Social → Messages with an unread message, and the pending
         // message requests: the predicates of GET /chats and ChatRoom's
-        // `unread_count` (chats/data/chat.query.ts).
+        // `unread_count` (read-models/chat-list.ts).
         eb
           .selectFrom('chat_members as m')
           .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')

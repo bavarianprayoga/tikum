@@ -4,7 +4,7 @@ import type { UploadsService } from '../../uploads/uploads.service.js';
 import {
   presentProfileSummary,
   profileSummarySchema,
-} from '../../users/http/profile-summary.presenter.js';
+} from '../../read-models/profile-summary.js';
 import type { BlockView } from '../data/block.query.js';
 import type { ReportView } from '../data/report.repository.js';
 

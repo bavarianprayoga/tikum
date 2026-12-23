@@ -3,6 +3,7 @@ import {
   ValidationFailed,
   type ValidationIssue,
 } from '../../common/domain-error.js';
+import { type MediaType } from '../../uploads/domain/upload.js';
 import type { ChatRoomType } from './chat-room.js';
 
 export type MessageKind = 'text' | 'system';
@@ -15,8 +16,6 @@ export type SystemEvent =
   | 'rescheduled'
   | 'cancelled'
   | 'message_pinned';
-
-export type MediaType = 'photo' | 'video';
 
 /** `messages.content` (database.md § messages). */
 export const MAX_CONTENT_LENGTH = 4000;

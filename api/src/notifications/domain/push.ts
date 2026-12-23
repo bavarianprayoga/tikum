@@ -1,5 +1,5 @@
-import type { MediaType } from '../../chats/domain/message.js';
-import type { NotificationType as SettingsType } from '../../users/domain/notification-setting.js';
+import type { MediaType } from '../../uploads/domain/upload.js';
+import type { NotificationType as SettingsType } from './notification-setting.js';
 import type { NotificationType } from './notification.js';
 
 /**

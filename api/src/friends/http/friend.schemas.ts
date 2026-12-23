@@ -1,12 +1,11 @@
 import { z } from 'zod';
-import { uuidSchema } from '../../common/validation.js';
+import { uuidSchema, userQueryTextSchema } from '../../common/validation.js';
 import {
   cursorPageSchema,
   cursorSchema,
   cursorTimeSchema,
   limitSchema,
 } from '../../common/pagination.js';
-import { userQueryTextSchema } from '../../users/http/user.schemas.js';
 import {
   friendsListItemSchema,
   suggestionSchema,

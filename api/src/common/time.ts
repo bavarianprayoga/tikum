@@ -19,3 +19,13 @@ export function startOfJakartaDay(instant: Date): Date {
  * `2026-11-15T12:00:00.000Z` (docs/backend/api/conventions.md § Time).
  */
 export const timestampSchema = z.iso.datetime({ precision: 3 });
+
+/**
+ * A timestamp of a row in a response body. Timestamps arrive as `Date` from
+ * columns and as strings from JSON subqueries.
+ */
+export function iso(value: Date | string): string;
+export function iso(value: Date | string | null): string | null;
+export function iso(value: Date | string | null): string | null {
+  return value === null ? null : new Date(value).toISOString();
+}

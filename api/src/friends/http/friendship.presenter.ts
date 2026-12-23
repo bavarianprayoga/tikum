@@ -3,13 +3,13 @@ import { timestampSchema } from '../../common/time.js';
 import {
   presentSessionSummary,
   sessionSummarySchema,
-} from '../../sessions/http/session.presenter.js';
+} from '../../read-models/session-summary.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import {
   presentProfileSummary,
   profileSummarySchema,
   type ProfileSummaryRow,
-} from '../../users/http/profile-summary.presenter.js';
+} from '../../read-models/profile-summary.js';
 import type {
   FriendsListItem,
   FriendshipView,

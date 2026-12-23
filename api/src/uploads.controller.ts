@@ -1,11 +1,14 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { ApiCreatedResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
-import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
-import { ChatsService } from '../../chats/chats.service.js';
-import { SessionsService } from '../../sessions/sessions.service.js';
-import { UploadsService, type Upload } from '../uploads.service.js';
-import { createUploadSchema, uploadResponseSchema } from './upload.schemas.js';
+import { CurrentUser, type AuthUser } from './auth/auth.decorators.js';
+import { ChatsService } from './chats/chats.service.js';
+import { SessionsService } from './sessions/sessions.service.js';
+import { UploadsService, type Upload } from './uploads/uploads.service.js';
+import {
+  createUploadSchema,
+  uploadResponseSchema,
+} from './uploads/http/upload.schemas.js';
 
 /**
  * `POST /uploads`. Each purpose is authorised by the module that owns the

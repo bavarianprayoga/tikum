@@ -16,8 +16,7 @@ import { ChatsService } from './chats.service.js';
  * `chat-message-push`, and `NotificationsModule` to send it; nothing imports
  * this one.
  * `ChatsService` authorises `chat_media` uploads for `UploadsController`.
- * `MeQuery` reuses the list predicates of `chat.query.ts` as plain
- * functions.
+ * `MeQuery` shares the list predicates of `read-models/chat-list.ts`.
  */
 @Module({
   imports: [FriendsModule, UploadsModule, JobsModule, NotificationsModule],

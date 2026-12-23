@@ -4,11 +4,11 @@ import type { Executor } from '../../database/executor.js';
 import {
   SessionQuery,
   discoverable,
-  friendIdsOf,
   viewerOrigin,
   type SessionExpressions,
   type Viewer,
 } from '../../sessions/data/session.query.js';
+import { friendIdsOf } from '../../read-models/visibility.js';
 
 /** Items per section (sessions.md § GET /home). */
 const SECTION_SIZE = 10;
