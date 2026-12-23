@@ -10,6 +10,7 @@ http:
     type: json
     data: |-
       {
+        "id": "{{newDraftId}}",
         "status": "draft",
         "name": "Badminton Doubles",
         "category_id": 1,
@@ -20,6 +21,10 @@ http:
 
 runtime:
   scripts:
+    - type: before-request
+      code: |-
+        const { v4: uuidv4 } = require("uuid");
+        bru.setVar("newDraftId", uuidv4());
     - type: after-response
       code: |-
         if (res.status === 201) {
@@ -29,6 +34,9 @@ runtime:
     - expression: res.status
       operator: eq
       value: "201"
+    - expression: res.body.id
+      operator: eq
+      value: "{{newDraftId}}"
     - expression: res.body.status
       operator: eq
       value: "'draft'"
@@ -48,7 +56,9 @@ docs: |
   | Status | `code` | When |
   | --- | --- | --- |
   | 201 | | The draft [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session) |
+  | 200 | | Sent again with the same `id` and body: the session as it is now, nothing created twice |
   | 400 | `VALIDATION_FAILED` | A field fails its format or a rule the table enforces on drafts |
   | 400 | `AREA_NOT_NEAR_PIN` | `area_id` isn't one of the 6 areas nearest `location` |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |
+  | 409 | `SESSION_ID_CONFLICT` | The `id` belongs to a session with another body, edited since, or of another host |

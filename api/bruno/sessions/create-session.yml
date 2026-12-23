@@ -10,6 +10,7 @@ http:
     type: json
     data: |-
       {
+        "id": "{{newSessionId}}",
         "status": "open",
         "name": "Badminton Doubles",
         "description": "Friendly doubles, all levels welcome.",
@@ -38,6 +39,8 @@ runtime:
   scripts:
     - type: before-request
       code: |-
+        const { v4: uuidv4 } = require("uuid");
+        bru.setVar("newSessionId", uuidv4());
         // Starts at 12:00 UTC (19:00 WIB) three days from now, so it passes start_time ≥ now + 1 h.
         const start = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
         start.setUTCHours(12, 0, 0, 0);
@@ -52,6 +55,9 @@ runtime:
     - expression: res.status
       operator: eq
       value: "201"
+    - expression: res.body.id
+      operator: eq
+      value: "{{newSessionId}}"
     - expression: res.body.status
       operator: eq
       value: "'open'"
@@ -74,7 +80,9 @@ docs: |
   | Status | `code` | When |
   | --- | --- | --- |
   | 201 | | Created with the host's participation (`joined`), the session chat and the host's membership |
+  | 200 | | Sent again with the same `id` and body: the session as it is now, nothing created twice |
   | 400 | `VALIDATION_FAILED` | A field or rule of § Validation for `status: "open"` fails; adds `issues` |
   | 400 | `AREA_NOT_NEAR_PIN` | `area_id` isn't one of the 6 areas nearest `location` (checked once everything else is valid) |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |
+  | 409 | `SESSION_ID_CONFLICT` | The `id` belongs to a session with another body, edited since, or of another host |

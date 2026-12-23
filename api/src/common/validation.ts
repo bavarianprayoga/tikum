@@ -53,7 +53,7 @@ export const validationPipe = new ValidationPipe({
  */
 export const uuidSchema = z.uuid().toLowerCase();
 
-/** A client-generated UUID v4 (a message id), lowercased as `uuidSchema`. */
+/** A client-generated UUID v4 (a message or session id), lowercased as `uuidSchema`. */
 export const uuidV4Schema = z.uuidv4().toLowerCase();
 
 /**

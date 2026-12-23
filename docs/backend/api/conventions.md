@@ -71,7 +71,7 @@ Every response, errors included, carries an `X-Request-Id` header: a UUID the AP
 
 - `uuid` v4 strings for every table except `categories` and `areas`, which use integer ids.
 - Requests may send UUIDs (path, query and body) in any letter case. The API lowercases them before use, and responses always return them lowercase.
-- `POST /chats/{id}/messages` takes a client-generated message id (see [Idempotency](#idempotency-and-retries)). No other endpoint accepts client ids.
+- `POST /chats/{id}/messages` takes a client-generated message id, and `POST /sessions` takes an optional client-generated session id (see [Idempotency](#idempotency-and-retries)). No other endpoint accepts client ids.
 
 ## Time
 
@@ -193,6 +193,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 409 | `CHAT_ARCHIVED` | Archived chats are read-only. |
 | 409 | `PIN_LIMIT` | At most 3 chats can be pinned, counting the pinned rooms in the caller's Messages ([chats.md § Pin and archive chats](chats.md#pin-and-archive-chats)). |
 | 409 | `MESSAGE_ID_CONFLICT` | A client message id was reused for a different message. |
+| 409 | `SESSION_ID_CONFLICT` | A client session id was reused for a different session, or its session was edited since ([sessions.md § Repeating a create](sessions.md#repeating-a-create)). |
 | 409 | `ALREADY_FRIENDS` | Friend request to an existing friend. |
 | 429 | `TOO_MANY_REQUESTS` | The caller went over a rate-limited endpoint's limit: per client address on [`POST /accounts/lookup`](me.md#post-accountslookup), per user on the three Places endpoints ([reference-data.md § Google usage and cost](reference-data.md#google-usage-and-cost)). |
 | 502 | `UPSTREAM_UNAVAILABLE` | Google Places or Geocoding failed or timed out, Supabase Storage timed out or couldn't be reached ([storage.md § Failures](../storage.md#failures)), or, on any route that needs a token, the Supabase Auth key set couldn't be fetched to verify it ([architecture.md § Authentication](../architecture.md#authentication)). |
@@ -207,7 +208,7 @@ Mobile networks drop responses, so the app retries. The rules below make retries
 - **State transitions are idempotent.** Repeating `POST /sessions/{id}/join` while already `joined` or `pending` returns `200` with the current state and sends no second notification. The same holds for `leave`, accepting an accepted invitation, re-sending a pending friend request, blocking a blocked user, and unblocking.
 - **Messages carry a client-generated id.** `POST /chats/{id}/messages` with an `id` that already exists for the same sender and room returns `200` with the stored message. No duplicate row, no duplicate push.
 - **Side effects run once per state change.** Notifications and push are created in the same transaction as the change that causes them ([architecture.md § Side effects](../architecture.md#side-effects-notifications-push-and-jobs)), so a retried request that changes nothing produces nothing.
-- `POST /sessions` is not idempotent. The app disables the Create button while the request is in flight.
+- **Sessions can carry a client-generated id.** `POST /sessions` with an `id` that already exists for the same host and body returns `200` with the stored session: no second session, chat, jobs or notifications ([sessions.md § Repeating a create](sessions.md#repeating-a-create)). Without an `id` it isn't idempotent. The app doesn't send one yet and disables the Create button while the request is in flight.
 
 ## Concurrency
 

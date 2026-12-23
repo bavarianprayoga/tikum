@@ -584,6 +584,149 @@ describe('Sessions (e2e)', () => {
           .expect(404)
           .expect(({ body }) => expect(body.code).toBe('NOT_FOUND'));
     });
+
+    describe('with a client id', () => {
+      /** Everything creating the session wrote. */
+      const written = async (id: string) => ({
+        sessions: await db
+          .selectFrom('sessions')
+          .selectAll()
+          .where('id', '=', id)
+          .execute(),
+        participations: await db
+          .selectFrom('participations')
+          .selectAll()
+          .where('session_id', '=', id)
+          .execute(),
+        rooms: await db
+          .selectFrom('chat_rooms')
+          .selectAll()
+          .where('session_id', '=', id)
+          .execute(),
+        jobs: await sql`
+          select id, name from pgboss.job
+          where data->>'session_id' = ${id} order by id
+        `
+          .execute(db)
+          .then((result) => result.rows),
+        notifications: await notificationIds(id),
+      });
+
+      it('answers a repeat 200 with the session and creates nothing else', async () => {
+        const host = await onboarded();
+        // Lives at the pin with an interest no other test publishes in, so
+        // this session is the only one recommended to them.
+        const neighbour = await onboarded();
+        await db
+          .updateTable('profiles')
+          .set({ home_district_code: '36.74.03' })
+          .where('id', '=', neighbour.id)
+          .execute();
+        await db
+          .insertInto('user_interests')
+          .values({ user_id: neighbour.id, category_id: 3 })
+          .execute();
+
+        const id = randomUUID();
+        const input = body({ category_id: 3 });
+        const { body: session } = await as(host)
+          .post('/v1/sessions', { ...input, id })
+          .expect(201);
+        expect(session.id).toBe(id);
+        const before = await written(id);
+        expect(before.rooms).toHaveLength(1);
+        expect(before.jobs.length).toBeGreaterThan(0);
+        expect(before.notifications.length).toBeGreaterThan(0);
+
+        // The same body in another notation.
+        await as(host)
+          .post('/v1/sessions', {
+            ...input,
+            id: id.toUpperCase(),
+            name: ` ${input.name} `,
+            start_time: input.start_time.replace('Z', '+00:00'),
+          })
+          .expect(200, session);
+        expect(await written(id)).toEqual(before);
+
+        const draft = { id: randomUUID(), status: 'draft', name: 'Someday' };
+        const { body: saved } = await as(host)
+          .post('/v1/sessions', draft)
+          .expect(201);
+        await as(host).post('/v1/sessions', draft).expect(200, saved);
+      });
+
+      it('answers 409 SESSION_ID_CONFLICT for another body or host and leaves the session as it was', async () => {
+        const host = await onboarded();
+        const other = await onboarded();
+        const input = { ...body(), id: randomUUID() };
+        await as(host).post('/v1/sessions', input).expect(201);
+        const before = await written(input.id);
+
+        for (const [caller, sent] of [
+          [host, { ...input, name: 'Futsal' }],
+          [other, input],
+        ] as const)
+          await as(caller)
+            .post('/v1/sessions', sent)
+            .expect(409)
+            .expect(({ body }) =>
+              expect(body.code).toBe('SESSION_ID_CONFLICT'),
+            );
+        expect(await written(input.id)).toEqual(before);
+      });
+
+      it('answers a repeat that the clock and Google would refuse by now', async () => {
+        const host = await onboarded();
+        places.locate.mockResolvedValue(CIATER_PLACE);
+        const input = { ...body({ area_id: farArea }), id: randomUUID() };
+        await as(host).post('/v1/sessions', input).expect(201);
+
+        // Half an hour before the start.
+        const start = new Date(Date.now() + HOUR / 2);
+        const times = {
+          start_time: start.toISOString(),
+          end_time: new Date(start.getTime() + HOUR).toISOString(),
+        };
+        await db
+          .updateTable('sessions')
+          .set({
+            ...times,
+            confirmation_deadline: new Date(start.getTime() - 24 * HOUR),
+          })
+          .where('id', '=', input.id)
+          .execute();
+        places.locate.mockRejectedValue(new UpstreamUnavailable());
+        await as(host)
+          .post('/v1/sessions', { ...input, ...times })
+          .expect(200)
+          .expect(({ body }) => expect(body.id).toBe(input.id));
+      });
+
+      it('creates one session from two concurrent requests, both answered with it', async () => {
+        const host = await onboarded();
+        // Both requests are past the lookup of the id when Google answers.
+        let arrive: () => void;
+        const bothArrived = new Promise<void>((resolve) => (arrive = resolve));
+        places.locate.mockImplementation(async () => {
+          if (places.locate.mock.calls.length === 2) arrive();
+          await bothArrived;
+          return CIATER_PLACE;
+        });
+        const input = { ...body({ area_id: farArea }), id: randomUUID() };
+        const responses = await Promise.all([
+          as(host).post('/v1/sessions', input),
+          as(host).post('/v1/sessions', input),
+        ]);
+        expect(responses.map((r) => r.status).sort((a, b) => a - b)).toEqual([
+          200, 201,
+        ]);
+        expect(responses[0].body).toEqual(responses[1].body);
+        const rows = await written(input.id);
+        expect(rows.participations).toHaveLength(1);
+        expect(rows.rooms).toHaveLength(1);
+      });
+    });
   });
 
   describe('GET /sessions/{id}', () => {
@@ -662,6 +805,24 @@ describe('Sessions (e2e)', () => {
         joined_count: 1,
         chat_room_id: expect.any(String),
       });
+
+      // The app sends it again when the answer was lost.
+      const jobsBefore = await sessionJobs(draft.id);
+      const notifiedBefore = await notificationIds(draft.id);
+      await as(host)
+        .patch(`/v1/sessions/${draft.id}`, {
+          name: 'Badminton Doubles',
+          status: 'open',
+        })
+        .expect(200)
+        .expect(({ body }) =>
+          expect(body).toEqual({
+            ...published,
+            updated_at: expect.any(String),
+          }),
+        );
+      expect(await sessionJobs(draft.id)).toEqual(jobsBefore);
+      expect(await notificationIds(draft.id)).toEqual(notifiedBefore);
     });
 
     it('saves regular edits and treats current values as unchanged', async () => {

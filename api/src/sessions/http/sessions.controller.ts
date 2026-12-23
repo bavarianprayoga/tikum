@@ -8,8 +8,10 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import type { Response } from 'express';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
@@ -70,16 +72,20 @@ export class SessionsController {
 
   @Post()
   @ApiCreatedResponse({ standardSchema: sessionSchema })
+  @ApiOkResponse({ standardSchema: sessionSchema })
   async create(
     @CurrentUser() user: AuthUser,
     @Body({ schema: createSessionSchema }) body: CreateSessionBody,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    const { status, ...fields } = body;
-    const session = await this.sessions.create(
+    const { id, status, ...fields } = body;
+    const { session, created } = await this.sessions.create(
       user.id,
+      id,
       status,
       toPatch(fields),
     );
+    res.status(created ? 201 : 200);
     return presentSession(session, this.uploads);
   }
 

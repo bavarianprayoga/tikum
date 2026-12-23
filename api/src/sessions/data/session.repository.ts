@@ -169,21 +169,28 @@ export class SessionRepository {
     });
   }
 
-  /** `rescheduledFromId`: the session a reschedule replaces with this one. */
+  /**
+   * `rescheduledFromId`: the session a reschedule replaces with this one.
+   * `false` when the id is already stored, after waiting for a concurrent
+   * insert of it to commit.
+   */
   async insert(
     db: Executor,
     session: Session,
     rescheduledFromId: string | null = null,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
-      await db
+      const row = await db
         .insertInto('sessions')
         .values({
           id: session.id,
           ...toRow(session.toState()),
           rescheduled_from_id: rescheduledFromId,
         })
-        .execute();
+        .onConflict((oc) => oc.column('id').doNothing())
+        .returning('id')
+        .executeTakeFirst();
+      return row !== undefined;
     } catch (error) {
       throw toDomainError(error);
     }

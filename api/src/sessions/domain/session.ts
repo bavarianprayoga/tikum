@@ -82,6 +82,31 @@ const FIELD_NAMES = {
   autoCancel: 'auto_cancel',
 } as const satisfies Record<keyof SessionFields, string>;
 
+/** The fields of a session created with an empty body: the columns' defaults. */
+const EMPTY: SessionFields = {
+  name: null,
+  description: null,
+  categoryId: null,
+  customCategory: null,
+  coverPhotoPath: null,
+  startTime: null,
+  endTime: null,
+  confirmationDeadline: null,
+  placeId: null,
+  placeName: null,
+  address: null,
+  location: null,
+  locationNote: null,
+  areaId: null,
+  feeType: null,
+  feeAmount: 0,
+  minParticipants: null,
+  maxParticipants: null,
+  reservedSlots: 0,
+  privacy: null,
+  autoCancel: false,
+};
+
 type Field = keyof SessionFields;
 const FIELDS = Object.keys(FIELD_NAMES) as Field[];
 
@@ -118,6 +143,12 @@ function defaultDeadline(start: Date, now: Date): Date {
   const lead =
     start.getTime() - now.getTime() >= 48 * HOUR_MS ? 24 * HOUR_MS : HOUR_MS;
   return new Date(start.getTime() - lead);
+}
+
+/** Whether `deadline` is a default for `start`; which of the two depends on when the session was published. */
+function isDefaultDeadline(deadline: Date, start: Date): boolean {
+  const lead = start.getTime() - deadline.getTime();
+  return lead === 24 * HOUR_MS || lead === HOUR_MS;
 }
 
 /** `cancel_reason` of a system cancellation (database.md § sessions). */
@@ -191,6 +222,16 @@ const MIN_FEE = 1000;
 export class SessionNotFound extends DomainError {
   constructor() {
     super(404, 'NOT_FOUND', 'Session not found');
+  }
+}
+
+export class SessionIdConflict extends DomainError {
+  constructor() {
+    super(
+      409,
+      'SESSION_ID_CONFLICT',
+      'This session id was already used for a different session',
+    );
   }
 }
 
@@ -433,30 +474,40 @@ export class Session {
       status: 'draft',
       cancelReason: null,
       joinedCount: 0,
-      name: null,
-      description: null,
-      categoryId: null,
-      customCategory: null,
-      coverPhotoPath: null,
-      startTime: null,
-      endTime: null,
-      confirmationDeadline: null,
-      placeId: null,
-      placeName: null,
-      address: null,
-      location: null,
-      locationNote: null,
-      areaId: null,
-      feeType: null,
-      feeAmount: 0,
-      minParticipants: null,
-      maxParticipants: null,
-      reservedSlots: 0,
-      privacy: null,
-      autoCancel: false,
+      ...EMPTY,
     });
     session.change(fields, status === 'open', rules);
     return session;
+  }
+
+  /**
+   * A `POST /sessions` with an `id` that's already stored as this session
+   * (conventions.md § Idempotency and retries): a retry when it's the same
+   * host's and its fields are the stored ones, else `409
+   * SESSION_ID_CONFLICT`. What changes without an edit of those fields
+   * doesn't count: a published session's status, the cover, which a `PATCH`
+   * attaches, and which default deadline a `null` got.
+   */
+  checkRetry(
+    hostId: string,
+    status: 'draft' | 'open',
+    fields: SessionPatch,
+  ): void {
+    const stored = this.state;
+    const sent = merge({ ...EMPTY }, fields);
+    const matches = (f: Field) =>
+      f === 'coverPhotoPath' ||
+      same(sent[f], stored[f]) ||
+      (f === 'confirmationDeadline' &&
+        sent.confirmationDeadline === null &&
+        status === 'open' &&
+        isDefaultDeadline(stored.confirmationDeadline!, stored.startTime!));
+    if (
+      stored.hostId !== hostId ||
+      (stored.status === 'draft') !== (status === 'draft') ||
+      !FIELDS.every(matches)
+    )
+      throw new SessionIdConflict();
   }
 
   get id(): string {
@@ -682,7 +733,7 @@ export class Session {
   ): Session {
     // An already rescheduled session fails here too, under the row lock.
     if (!this.isBeforeStart(rules.now)) throw new SessionNotReschedulable();
-    const next = merge(
+    const next = merge<SessionState>(
       {
         ...this.state,
         id,
@@ -957,7 +1008,7 @@ export class Session {
 }
 
 /** Sets the fields `fields` defines on `state`. */
-function merge(state: SessionState, fields: SessionPatch): SessionState {
+function merge<T extends SessionFields>(state: T, fields: SessionPatch): T {
   for (const f of FIELDS)
     if (fields[f] !== undefined)
       (state as unknown as Record<Field, unknown>)[f] = fields[f];
