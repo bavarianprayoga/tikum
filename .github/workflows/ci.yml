@@ -129,6 +129,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Linux may give a download's outgoing connection one of the local stack's
+      # ports (supabase/config.jsonc), and `supabase start` then fails with
+      # "address already in use". First, before anything downloads.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7

@@ -54,6 +54,9 @@ jobs:
       # `perf` label and on every dispatched run; otherwise only the contract lock.
       PERF_LOAD: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'perf') }}
     steps:
+      # The perf stack's ports (api/perf/lib.sh), kept from outgoing connections
+      # as in ci.yml's db job.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
       - uses: actions/checkout@v7
         with:
           # api.sh builds each side from `git archive <sha>`.
