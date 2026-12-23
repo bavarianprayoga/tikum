@@ -46,6 +46,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter api lint
+      - run: pnpm --filter api layers
       - run: pnpm --filter api test
       - run: pnpm --filter api build
       - run: pnpm --filter api format:check

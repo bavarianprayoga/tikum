@@ -174,6 +174,7 @@ CI runs the same commands on every pull request and on pushes to `main`.
 
 ```bash
 pnpm --filter api lint            # oxlint (type-aware)
+pnpm --filter api layers          # import direction between the API's modules (dependency-cruiser)
 pnpm --filter api test            # unit tests (Vitest)
 pnpm --filter api test:integration  # database integration tests (local Supabase running)
 pnpm --filter api test:e2e        # end-to-end tests (local Supabase running)
