@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/models/models.dart' show asJson;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -12,7 +13,6 @@ import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/inputs.dart';
-import 'auth_state.dart';
 import 'auth_widgets.dart';
 import 'password_field.dart';
 
@@ -34,7 +34,7 @@ const _resendSeconds = 60;
 ///    emails, Check your email takes the 6-digit code Supabase sent, with
 ///    Resend code once a minute.
 ///
-/// A new account goes on to onboarding and a login to Home (router.dart).
+/// A new account goes on to onboarding and a login to Home (auth_redirect.dart).
 /// The route stays `/login` throughout, so `?from=` (a link opened while
 /// signed out) is kept.
 class LoginScreen extends ConsumerStatefulWidget {

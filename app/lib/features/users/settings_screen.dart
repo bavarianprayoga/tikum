@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/format.dart' show textScaleFor, textSizeLabel;
 import '../../core/models/models.dart' show Area, Me;
 import '../../core/providers.dart';
@@ -14,7 +15,6 @@ import '../../core/widgets/icon.dart';
 import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/skeleton.dart';
-import '../auth/auth_state.dart';
 import 'push_settings_screen.dart' show pushSummary;
 
 /// "system" follows the device, shown as "Same as device"; anything other

@@ -4,13 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/auth/auth_redirect.dart';
+import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/providers.dart';
-import 'package:tikum/core/router.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/core/widgets/labels.dart';
-import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/main.dart';
 
 /// Checks for the HIGH findings of the 2026-12-01 Flutter review.

@@ -182,6 +182,13 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: dart format --output=none --set-exit-if-changed .
+      # docs/frontend/architecture.md § Layout: core imports no feature, and
+      # neither imports the files next to main.dart.
+      - name: Check import layers
+        run: |
+          own="^(import|export) '(package:tikum/|(\.\./)+)"
+          ! { grep -rnE "$own(router\.dart|main\.dart|dev/)" lib/core lib/features ||
+            grep -rnE "${own}features/" lib/core; }
 
   # The test files, dealt out over the shards. Not `flutter test
   # --total-shards`: that splits the tests inside each file, so every shard

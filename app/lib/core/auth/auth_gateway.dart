@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
-import '../../core/api/api_client.dart';
-import '../../core/api/tikum_api.dart'
-    show TikumApiException, connectionErrorMessage;
-import '../../core/config.dart';
+import '../api/api_client.dart';
+import '../api/tikum_api.dart' show TikumApiException, connectionErrorMessage;
+import '../config.dart';
 
 /// Why Supabase Auth refused, as the auth screens word it.
 enum AuthFailure implements Exception {

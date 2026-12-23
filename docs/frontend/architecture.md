@@ -9,14 +9,19 @@ How the Flutter app (Android only) connects to Supabase, the Tikum API, FCM and 
 ```text
 app/lib/
   main.dart            bootstrap: Supabase.initialize, Firebase.initializeApp, ProviderScope (new after each sign-out), router
-  core/                config, clock, formatting, router (deep links), theme, shared widgets
+  router.dart          every route and deep link
+  dev/                 debug-only screens: the component gallery and the frame list
+  core/                config, clock, formatting, theme, shared widgets
+    auth/              the sign-in state, the Supabase Auth gateway and the sign-in redirects
     api/               TikumApi and ApiClient, the sample backends, uploads, chat Realtime, push
     models/            JSON models with hand-written fromJson/toJson (json.dart helpers)
     local_store.dart   the signed-in user's last API answers, kept on the device
     providers.dart     Riverpod providers and the actions that call the API
-  features/<feature>/  screens and their widgets: auth (with the auth state), home, discover,
-                       sessions, participants, chats, notifications, users
+  features/<feature>/  screens and their widgets: auth, home, discover, sessions, participants,
+                       chats, notifications, users
 ```
+
+Imports go one way: `main.dart`, `router.dart` and `dev/` may import everything, features may import `core/` and each other, and `core/` imports no feature. CI checks it (`app-analyze` in `.github/workflows/ci.yml`). Something in `core/` that needs a feature belongs in that feature, or the part it needs belongs in `core/`.
 
 The UI says "session" everywhere ([app-structure.md § Language](app-structure.md#language)), and so do the code's folders: `features/sessions`, the Sessions tab.
 

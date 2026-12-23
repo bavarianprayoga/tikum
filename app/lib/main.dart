@@ -22,6 +22,8 @@ import 'core/api/push.dart';
 import 'core/api/sample_backend.dart' show SampleBackend;
 import 'core/api/tikum_api.dart'
     show apiTransportProvider, genericErrorMessage, tikumRetry;
+import 'core/auth/auth_gateway.dart';
+import 'core/auth/auth_state.dart';
 import 'core/clock.dart' show tikumClock;
 import 'core/config.dart';
 import 'core/local_store.dart';
@@ -47,14 +49,12 @@ import 'core/providers.dart'
         themeProvider,
         unsentStoreProvider,
         yourTicketsProvider;
-import 'core/router.dart';
 import 'core/theme.dart';
 import 'core/widgets/feedback.dart' show showTikumBanner;
 import 'core/widgets/icon.dart' show TikumIcons;
 import 'core/widgets/theme_spread.dart';
-import 'features/auth/auth_gateway.dart';
-import 'features/auth/auth_state.dart';
 import 'firebase_options.dart';
+import 'router.dart';
 
 /// Opens the device settings store (theme, text size and accent) before
 /// the first frame, so the app starts with the saved choices. A broken

@@ -7,11 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/rows.dart';
 import 'package:tikum/core/widgets/skeleton.dart';
 import 'package:tikum/core/widgets/ticket.dart';
-import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/main.dart';
 
 import 'test_app.dart';

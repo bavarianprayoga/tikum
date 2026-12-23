@@ -4,124 +4,56 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/features/sessions/host_routes.dart';
 
-import '../features/auth/auth_state.dart';
-import '../features/auth/login_screen.dart';
-import '../features/auth/onboarding_screen.dart';
-import '../features/auth/reset_password_screen.dart';
-import '../features/auth/set_password_screen.dart';
-import '../features/auth/suspended_screen.dart';
-import '../features/chats/chat_screen.dart';
-import '../features/chats/chat_tools_screens.dart';
-import '../features/chats/inbox_screen.dart';
-import '../features/chats/message_requests_screen.dart';
-import '../features/chats/media_viewer_screen.dart';
-import '../features/chats/new_message_screen.dart';
-import '../features/discover/category_screen.dart';
-import '../features/discover/discover_screen.dart';
-import '../features/home/home_screen.dart';
-import '../features/notifications/notifications_screen.dart';
-import '../features/sessions/create_session_screen.dart';
-import '../features/sessions/drafts_sheet.dart';
-import '../features/sessions/location_screens.dart';
-import '../features/sessions/my_sessions_screen.dart';
-import '../features/sessions/session_detail_screen.dart';
-import '../features/users/add_friends_screen.dart';
-import '../features/users/blocked_users_screen.dart';
-import '../features/users/change_password_screen.dart';
-import '../features/users/edit_profile_screen.dart';
-import '../features/users/friends_screen.dart';
-import '../features/users/help_screen.dart';
-import '../features/users/other_profile_screen.dart';
-import '../features/users/profile_screen.dart';
-import '../features/users/push_settings_screen.dart';
-import '../features/users/settings_screen.dart';
-import '../features/users/terms_screen.dart';
-import '../features/users/user_friends_screen.dart';
-import '../features/users/user_sessions_screen.dart';
-import '../features/users/user_widgets.dart' show ProfileRouteExtra;
-import 'dev_components_screen.dart';
-import 'dev_frames_screen.dart';
-import 'format.dart' show greeting;
-import 'models/models.dart';
-import 'motion.dart';
-import 'page_transitions.dart';
-import 'providers.dart';
-import 'theme.dart' show tikumPageTransitions;
-import 'widgets/bars.dart';
-import 'widgets/buttons.dart';
-import 'widgets/feedback.dart' show TikumEmptyState;
-import 'widgets/icon.dart' show TikumIcons;
-
-const _authRoutes = {'/login', '/reset-password', '/set-password'};
-
-/// Where the sign-in state sends [uri] (null = stay). A link opened while
-/// signed out (or while the session is restored) goes to Login with
-/// `?from=`, and signing in continues there instead of Home.
-String? authRedirect(AuthState auth, Uri uri) {
-  final path = uri.path;
-  if (auth.settingPassword) {
-    return path == '/set-password' ? null : '/set-password';
-  }
-  // A password reset link (tikum://auth-callback) is supabase_flutter's: a
-  // valid one signs in (settingPassword above). An expired or used one
-  // carries the error, in the fragment or the query.
-  if (uri.host == 'auth-callback') {
-    if (auth.signedIn) return '/home';
-    final error =
-        Uri.splitQueryString(uri.fragment)['error_code'] ??
-        uri.queryParameters['error_code'];
-    return error == 'otp_expired' ? '/reset-password?expired=1' : '/login';
-  }
-  final onAuthPage = path == '/splash' || _authRoutes.contains(path);
-  final from = onAuthPage
-      ? inAppLink(uri.queryParameters['from'])
-      // Path and query only: a deep link's uri can carry its scheme and host.
-      : (path == '/home' || path == '/onboarding' || path == '/suspended'
-            ? null
-            : Uri(
-                path: path,
-                query: uri.hasQuery ? uri.query : null,
-              ).toString());
-  if (auth.initializing) {
-    return path == '/splash' ? null : _withFrom('/splash', from);
-  }
-  if (!auth.signedIn) {
-    return _authRoutes.contains(path) ? null : _withFrom('/login', from);
-  }
-  // The API answered ACCOUNT_SUSPENDED: nothing else until sign-out.
-  if (auth.suspendedUntil != null) {
-    return path == '/suspended' ? null : '/suspended';
-  }
-  if (path == '/suspended') return '/home';
-  if (auth.needsOnboarding) {
-    // Keeps the link (signing up from it, or a new Google account) so
-    // onboarding can end there instead of Home.
-    return path == '/onboarding' ? null : _withFrom('/onboarding', from);
-  }
-  return onAuthPage ? from ?? '/home' : null;
-}
-
-String _withFrom(String path, String? from) =>
-    from == null ? path : '$path?from=${Uri.encodeComponent(from)}';
-
-/// [from] when it is a path inside the app (never another host, never an
-/// auth page), else null.
-String? inAppLink(String? from) {
-  if (from == null || !from.startsWith('/') || from.startsWith('//')) {
-    return null;
-  }
-  final path = Uri.parse(from).path;
-  return path == '/splash' || _authRoutes.contains(path) ? null : from;
-}
+import 'core/auth/auth_redirect.dart';
+import 'core/auth/auth_state.dart';
+import 'core/format.dart' show greeting;
+import 'core/models/models.dart';
+import 'core/motion.dart';
+import 'core/page_transitions.dart';
+import 'core/providers.dart';
+import 'core/theme.dart' show tikumPageTransitions;
+import 'core/widgets/bars.dart';
+import 'core/widgets/buttons.dart';
+import 'core/widgets/feedback.dart' show TikumEmptyState;
+import 'core/widgets/icon.dart' show TikumIcons;
+import 'dev/dev_components_screen.dart';
+import 'dev/dev_frames_screen.dart';
+import 'features/auth/login_screen.dart';
+import 'features/auth/onboarding_screen.dart';
+import 'features/auth/reset_password_screen.dart';
+import 'features/auth/set_password_screen.dart';
+import 'features/auth/suspended_screen.dart';
+import 'features/chats/chat_screen.dart';
+import 'features/chats/chat_tools_screens.dart';
+import 'features/chats/inbox_screen.dart';
+import 'features/chats/media_viewer_screen.dart';
+import 'features/chats/message_requests_screen.dart';
+import 'features/chats/new_message_screen.dart';
+import 'features/discover/category_screen.dart';
+import 'features/discover/discover_screen.dart';
+import 'features/home/home_screen.dart';
+import 'features/notifications/notifications_screen.dart';
+import 'features/sessions/create_session_screen.dart';
+import 'features/sessions/drafts_sheet.dart';
+import 'features/sessions/location_screens.dart';
+import 'features/sessions/my_sessions_screen.dart';
+import 'features/sessions/session_detail_screen.dart';
+import 'features/users/add_friends_screen.dart';
+import 'features/users/blocked_users_screen.dart';
+import 'features/users/change_password_screen.dart';
+import 'features/users/edit_profile_screen.dart';
+import 'features/users/friends_screen.dart';
+import 'features/users/help_screen.dart';
+import 'features/users/other_profile_screen.dart';
+import 'features/users/profile_screen.dart';
+import 'features/users/push_settings_screen.dart';
+import 'features/users/settings_screen.dart';
+import 'features/users/terms_screen.dart';
+import 'features/users/user_friends_screen.dart';
+import 'features/users/user_sessions_screen.dart';
+import 'features/users/user_widgets.dart' show ProfileRouteExtra;
 
 const _categoryPrefix = '/discover/category/';
-
-/// Set by [fadeInHomeOnce]; the shell's next page reads and clears it.
-var _homeFadesIn = false;
-
-/// Onboarding calls this just before it goes Home: the shell then fades in
-/// over [TikumMotion.signature] instead of the usual fade-through.
-void fadeInHomeOnce() => _homeFadesIn = true;
 
 /// Builds a new router. A function (not a global) so every test gets a fresh
 /// one. [auth] drives the sign-in redirects and refreshes the router when it
@@ -166,8 +98,7 @@ GoRouter createRouter({
         // Arriving from sign-in fades through; from onboarding, one
         // signature-length fade. A launch shows the shell without one.
         pageBuilder: (context, state, navigationShell) {
-          final fromOnboarding = _homeFadesIn;
-          _homeFadesIn = false;
+          final fromOnboarding = takeHomeFadeIn();
           return tikumFadeThroughPage(
             context,
             key: state.pageKey,

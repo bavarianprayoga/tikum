@@ -9,8 +9,8 @@ import 'package:tikum/core/api/tikum_api.dart'
         TikumApiException,
         apiTransportProvider,
         connectionErrorMessage;
-import 'package:tikum/features/auth/auth_gateway.dart';
-import 'package:tikum/features/auth/auth_state.dart';
+import 'package:tikum/core/auth/auth_gateway.dart';
+import 'package:tikum/core/auth/auth_state.dart';
 
 /// Supabase Auth stand-in: fails with [failure] when set.
 class FakeGateway implements AuthGateway {

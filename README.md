@@ -11,7 +11,7 @@ Android app for finding participants and organising shared activities.
 │   ├── test/            End-to-end tests (Vitest + Supertest); test/integration/: database integration tests
 │   └── bruno/           Bruno collection (OpenCollection YAML) for calling the API by hand
 ├── app/                 Flutter app, Android only
-│   ├── lib/core/        Cross-feature code: API client, models, theme, routing, shared widgets
+│   ├── lib/core/        Cross-feature code: API client, sign-in state, models, theme, shared widgets
 │   ├── lib/features/    One folder per feature (auth, home, discover, sessions, chats, …)
 │   └── android/         Gradle project (application id com.tikum.tikum)
 ├── supabase/            Supabase CLI project

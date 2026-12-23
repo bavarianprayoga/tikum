@@ -5,8 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tikum/core/api/push.dart';
+import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/providers.dart';
-import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/main.dart';
 
 import 'test_app.dart';

@@ -6,10 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/api/media_uploader.dart';
+import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/local_store.dart';
 import 'package:tikum/core/models/models.dart' show ChatMessage;
 import 'package:tikum/core/providers.dart';
-import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/main.dart' show userStore;
 
 import 'auth_state_test.dart' show FakeGateway;

@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/inputs.dart';
-import 'package:tikum/features/auth/auth_state.dart';
 import 'package:tikum/features/sessions/create_widgets.dart';
 
 import 'test_app.dart';

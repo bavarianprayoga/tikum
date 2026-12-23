@@ -1,13 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/clock.dart' show toJakarta;
 import '../../core/format.dart' show dayLabel;
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart' show showTikumToast;
 import 'auth_frame.dart';
-import 'auth_state.dart';
 import 'auth_widgets.dart';
 
 /// Shown instead of the app while the API answers `403 ACCOUNT_SUSPENDED`
