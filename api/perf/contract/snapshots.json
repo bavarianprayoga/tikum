@@ -22095,6 +22095,7 @@
       "distance_km": 3.2,
       "is_host": false,
       "my_participation_status": "pending",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -22204,6 +22205,7 @@
       "distance_km": 0.8,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -22345,6 +22347,7 @@
       "distance_km": 5.5,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -22478,6 +22481,7 @@
       "distance_km": 5.6,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -22586,6 +22590,7 @@
       "distance_km": 3.4,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -22710,6 +22715,7 @@
       "distance_km": 38.2,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -22865,6 +22871,7 @@
       "distance_km": 16.1,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -23014,6 +23021,7 @@
       "distance_km": 14.8,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -23123,6 +23131,7 @@
       "distance_km": 4.2,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -23256,6 +23265,7 @@
       "distance_km": 1,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -23356,6 +23366,7 @@
       "distance_km": 15.7,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -23497,6 +23508,7 @@
       "distance_km": 7.5,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -23597,6 +23609,7 @@
       "distance_km": 8.4,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -23746,6 +23759,7 @@
       "distance_km": 7.2,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -23895,6 +23909,7 @@
       "distance_km": 7.7,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -23995,6 +24010,7 @@
       "distance_km": 7.5,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -24142,6 +24158,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -24266,6 +24283,7 @@
       "distance_km": null,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -24358,6 +24376,7 @@
       "distance_km": null,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -24491,6 +24510,7 @@
       "distance_km": null,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -24583,6 +24603,7 @@
       "distance_km": null,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -24683,6 +24704,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -24816,6 +24838,7 @@
       "distance_km": null,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -24941,6 +24964,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -25066,6 +25090,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -25199,6 +25224,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -25332,6 +25358,7 @@
       "distance_km": null,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -25470,6 +25497,7 @@
       "distance_km": null,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -25570,6 +25598,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -25703,6 +25732,7 @@
       "distance_km": null,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -25828,6 +25858,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -25972,6 +26003,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -26105,6 +26137,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -26238,6 +26271,7 @@
       "distance_km": null,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -26362,6 +26396,7 @@
       "distance_km": null,
       "is_host": true,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -26423,6 +26458,7 @@
       "distance_km": null,
       "is_host": true,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -26512,6 +26548,7 @@
       "distance_km": 37.9,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -26650,6 +26687,7 @@
       "distance_km": 1.8,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -26750,6 +26788,7 @@
       "distance_km": 7.1,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -26834,6 +26873,7 @@
       "distance_km": 1.6,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -26918,6 +26958,7 @@
       "distance_km": 3.3,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -27042,6 +27083,7 @@
       "distance_km": 11.3,
       "is_host": true,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -27185,6 +27227,7 @@
     "distance_km": 15.5,
     "is_host": true,
     "my_participation_status": "joined",
+    "join_error": null,
     "my_invitation": null,
     "friends_going": [
      {
@@ -27327,6 +27370,7 @@
     "distance_km": 25.6,
     "is_host": false,
     "my_participation_status": "joined",
+    "join_error": null,
     "my_invitation": null,
     "friends_going": [
      {
@@ -27469,6 +27513,7 @@
     "distance_km": 13.3,
     "is_host": false,
     "my_participation_status": null,
+    "join_error": null,
     "my_invitation": null,
     "friends_going": [
      {
@@ -27634,6 +27679,7 @@
     "distance_km": 21.6,
     "is_host": false,
     "my_participation_status": null,
+    "join_error": null,
     "my_invitation": {
      "id": "d42600d0-e25d-4d17-ac44-7dea4434906a",
      "session_id": "02bf4954-b7c2-4f09-98b4-7173070d8f2e",
@@ -27791,6 +27837,7 @@
     "distance_km": 7.7,
     "is_host": false,
     "my_participation_status": null,
+    "join_error": "NOT_FRIEND_OF_HOST",
     "my_invitation": null,
     "friends_going": [],
     "friends_going_count": 0,
@@ -27910,6 +27957,7 @@
     "distance_km": null,
     "is_host": true,
     "my_participation_status": null,
+    "join_error": "SESSION_NOT_JOINABLE",
     "my_invitation": null,
     "friends_going": [],
     "friends_going_count": 0,
@@ -27994,6 +28042,7 @@
     "distance_km": 4,
     "is_host": true,
     "my_participation_status": null,
+    "join_error": "SESSION_NOT_JOINABLE",
     "my_invitation": null,
     "friends_going": [],
     "friends_going_count": 0,
@@ -28093,6 +28142,7 @@
     "distance_km": null,
     "is_host": true,
     "my_participation_status": "joined",
+    "join_error": null,
     "my_invitation": null,
     "friends_going": [],
     "friends_going_count": 0,
@@ -28202,6 +28252,7 @@
     "distance_km": null,
     "is_host": true,
     "my_participation_status": "joined",
+    "join_error": null,
     "my_invitation": null,
     "friends_going": [],
     "friends_going_count": 0,
@@ -28345,6 +28396,7 @@
     "distance_km": 57.8,
     "is_host": true,
     "my_participation_status": "joined",
+    "join_error": null,
     "my_invitation": null,
     "friends_going": [],
     "friends_going_count": 0,
@@ -28480,6 +28532,7 @@
     "distance_km": 3.1,
     "is_host": true,
     "my_participation_status": "joined",
+    "join_error": null,
     "my_invitation": null,
     "friends_going": [
      {
@@ -28630,6 +28683,7 @@
     "distance_km": null,
     "is_host": false,
     "my_participation_status": null,
+    "join_error": null,
     "my_invitation": {
      "id": "98a4791b-65bb-4a10-9a06-acd58a579a3f",
      "session_id": "0193b001-d511-4207-9867-93febf4f181a",
@@ -28779,6 +28833,7 @@
     "distance_km": null,
     "is_host": false,
     "my_participation_status": null,
+    "join_error": "SESSION_NOT_JOINABLE",
     "my_invitation": null,
     "friends_going": [],
     "friends_going_count": 0,
@@ -28896,6 +28951,7 @@
     "distance_km": 11.4,
     "is_host": false,
     "my_participation_status": null,
+    "join_error": null,
     "my_invitation": null,
     "friends_going": [],
     "friends_going_count": 0,
@@ -30325,6 +30381,7 @@
         "distance_km": 7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -30474,6 +30531,7 @@
         "distance_km": 22.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -30566,6 +30624,7 @@
         "distance_km": 3.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -30715,6 +30774,7 @@
         "distance_km": 28.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -30807,6 +30867,7 @@
         "distance_km": 42.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -30924,6 +30985,7 @@
         "distance_km": 31.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -31024,6 +31086,7 @@
         "distance_km": 53.8,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -31132,6 +31195,7 @@
         "distance_km": 33.3,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -31240,6 +31304,7 @@
         "distance_km": 11.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -31332,6 +31397,7 @@
         "distance_km": 2.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -31421,6 +31487,7 @@
         "distance_km": 9.8,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -31570,6 +31637,7 @@
         "distance_km": 5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -31703,6 +31771,7 @@
         "distance_km": 7.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -31844,6 +31913,7 @@
         "distance_km": 9.8,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -31985,6 +32055,7 @@
         "distance_km": 5.3,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -32109,6 +32180,7 @@
         "distance_km": 5.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -32258,6 +32330,7 @@
         "distance_km": 6.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -32407,6 +32480,7 @@
         "distance_km": 9.9,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -32540,6 +32614,7 @@
         "distance_km": 4.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -32673,6 +32748,7 @@
         "distance_km": 9.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -32819,6 +32895,7 @@
         "distance_km": 7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -32968,6 +33045,7 @@
         "distance_km": 44.3,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -33109,6 +33187,7 @@
         "distance_km": 3.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -33258,6 +33337,7 @@
         "distance_km": 42.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -33375,6 +33455,7 @@
         "distance_km": 2.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -33524,6 +33605,7 @@
         "distance_km": 15.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -33657,6 +33739,7 @@
         "distance_km": 7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -33790,6 +33873,7 @@
         "distance_km": 18.9,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -33891,6 +33975,7 @@
         "distance_km": 15.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -34024,6 +34109,7 @@
         "distance_km": 25.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -34194,6 +34280,7 @@
         "distance_km": 12,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -34327,6 +34414,7 @@
         "distance_km": 18.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -34427,6 +34515,7 @@
         "distance_km": 36.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -34535,6 +34624,7 @@
         "distance_km": 21.9,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -34659,6 +34749,7 @@
         "distance_km": 35.3,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -34767,6 +34858,7 @@
         "distance_km": 18.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -34851,6 +34943,7 @@
         "distance_km": 11.6,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -34984,6 +35077,7 @@
         "distance_km": 46.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -35084,6 +35178,7 @@
         "distance_km": 23.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -35200,6 +35295,7 @@
         "distance_km": 22.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -35289,6 +35385,7 @@
         "distance_km": 8.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -35438,6 +35535,7 @@
         "distance_km": 9.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -35562,6 +35660,7 @@
         "distance_km": 3.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -35711,6 +35810,7 @@
         "distance_km": 9.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -35835,6 +35935,7 @@
         "distance_km": 7.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -35984,6 +36085,7 @@
         "distance_km": 5.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -36108,6 +36210,7 @@
         "distance_km": 5.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -36232,6 +36335,7 @@
         "distance_km": 7.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -36356,6 +36460,7 @@
         "distance_km": 7.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -36480,6 +36585,7 @@
         "distance_km": 9.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -36609,6 +36715,7 @@
         "distance_km": 4.3,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -36710,6 +36817,7 @@
         "distance_km": 12,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -36843,6 +36951,7 @@
         "distance_km": 28.3,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -36976,6 +37085,7 @@
         "distance_km": 25.3,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -37069,6 +37179,7 @@
         "distance_km": 7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -37202,6 +37313,7 @@
         "distance_km": 10.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -37303,6 +37415,7 @@
         "distance_km": 16.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -37436,6 +37549,7 @@
         "distance_km": 25.3,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -37569,6 +37683,7 @@
         "distance_km": 11.6,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -37702,6 +37817,7 @@
         "distance_km": 13.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -37843,6 +37959,7 @@
         "distance_km": 3.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -37976,6 +38093,7 @@
         "distance_km": 3.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -38076,6 +38194,7 @@
         "distance_km": 31,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -38184,6 +38303,7 @@
         "distance_km": 7.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -38308,6 +38428,7 @@
         "distance_km": 26.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -38416,6 +38537,7 @@
         "distance_km": 5.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -38500,6 +38622,7 @@
         "distance_km": 19.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -38633,6 +38756,7 @@
         "distance_km": 47.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -38733,6 +38857,7 @@
         "distance_km": 12.6,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -38849,6 +38974,7 @@
         "distance_km": 29.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -38938,6 +39064,7 @@
         "distance_km": 6.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -39062,6 +39189,7 @@
         "distance_km": 7.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -39186,6 +39314,7 @@
         "distance_km": 8.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -39310,6 +39439,7 @@
         "distance_km": 9.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -39434,6 +39564,7 @@
         "distance_km": 9.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -39558,6 +39689,7 @@
         "distance_km": 3.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -39682,6 +39814,7 @@
         "distance_km": 7.8,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -39806,6 +39939,7 @@
         "distance_km": 9,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -39930,6 +40064,7 @@
         "distance_km": 2.8,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -40063,6 +40198,7 @@
         "distance_km": 8.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -40192,6 +40328,7 @@
         "distance_km": 17.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -40293,6 +40430,7 @@
         "distance_km": 3.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -40426,6 +40564,7 @@
         "distance_km": 20.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -40559,6 +40698,7 @@
         "distance_km": 30.6,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -40652,6 +40792,7 @@
         "distance_km": 12.6,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -40785,6 +40926,7 @@
         "distance_km": 25.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -40886,6 +41028,7 @@
         "distance_km": 2.8,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -41019,6 +41162,7 @@
         "distance_km": 12.6,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -41152,6 +41296,7 @@
         "distance_km": 19.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -41285,6 +41430,7 @@
         "distance_km": 22.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -41426,6 +41572,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -41550,6 +41697,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -41683,6 +41831,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -41807,6 +41956,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -41931,6 +42081,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -42055,6 +42206,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -42179,6 +42331,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -42303,6 +42456,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -42427,6 +42581,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -42551,6 +42706,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -42680,6 +42836,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -42797,6 +42954,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -42930,6 +43088,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -43063,6 +43222,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -43188,6 +43348,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -43321,6 +43482,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -43414,6 +43576,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -43547,6 +43710,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -43680,6 +43844,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -43813,6 +43978,7 @@
         "distance_km": null,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -43946,6 +44112,7 @@
         "distance_km": 6.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -44070,6 +44237,7 @@
         "distance_km": 8.8,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -44194,6 +44362,7 @@
         "distance_km": 7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -44318,6 +44487,7 @@
         "distance_km": 8.9,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -44442,6 +44612,7 @@
         "distance_km": 6.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -44566,6 +44737,7 @@
         "distance_km": 8.3,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -44690,6 +44862,7 @@
         "distance_km": 3.9,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -44839,6 +45012,7 @@
         "distance_km": 9.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -44963,6 +45137,7 @@
         "distance_km": 9.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -45087,6 +45262,7 @@
         "distance_km": 9.3,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -45216,6 +45392,7 @@
         "distance_km": 14.9,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -45333,6 +45510,7 @@
         "distance_km": 31.6,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -45466,6 +45644,7 @@
         "distance_km": 28.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -45599,6 +45778,7 @@
         "distance_km": 12.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -45724,6 +45904,7 @@
         "distance_km": 10.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -45857,6 +46038,7 @@
         "distance_km": 23.8,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -45950,6 +46132,7 @@
         "distance_km": 41.9,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -46083,6 +46266,7 @@
         "distance_km": 23.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -46216,6 +46400,7 @@
         "distance_km": 14.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -46349,6 +46534,7 @@
         "distance_km": 17.8,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -46476,6 +46662,7 @@
      "distance_km": 3.1,
      "is_host": true,
      "my_participation_status": "joined",
+     "join_error": null,
      "my_invitation": null,
      "friends_going": [
       {
@@ -46627,6 +46814,7 @@
         "distance_km": 8.8,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -46751,6 +46939,7 @@
         "distance_km": 7.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -46875,6 +47064,7 @@
         "distance_km": 8.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -46999,6 +47189,7 @@
         "distance_km": 7.6,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -47123,6 +47314,7 @@
         "distance_km": 9.6,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -47247,6 +47439,7 @@
         "distance_km": 6,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -47371,6 +47564,7 @@
         "distance_km": 1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -47495,6 +47689,7 @@
         "distance_km": 4.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -47619,6 +47814,7 @@
         "distance_km": 5.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -47743,6 +47939,7 @@
         "distance_km": 3.9,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -47872,6 +48069,7 @@
         "distance_km": 49.1,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -48005,6 +48203,7 @@
         "distance_km": 9.3,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -48138,6 +48337,7 @@
         "distance_km": 21,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -48247,6 +48447,7 @@
         "distance_km": 28,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -48380,6 +48581,7 @@
         "distance_km": 6.7,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -48513,6 +48715,7 @@
         "distance_km": 47,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -48646,6 +48849,7 @@
         "distance_km": 4.6,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -48787,6 +48991,7 @@
         "distance_km": 21.5,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -48912,6 +49117,7 @@
         "distance_km": 12.2,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": "DEADLINE_PASSED",
         "my_invitation": null,
         "friends_going": [
          {
@@ -49045,6 +49251,7 @@
         "distance_km": 13.9,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [
          {
@@ -49183,6 +49390,7 @@
         "distance_km": 44.4,
         "is_host": false,
         "my_participation_status": null,
+        "join_error": null,
         "my_invitation": null,
         "friends_going": [],
         "friends_going_count": 0,
@@ -49329,6 +49537,7 @@
       "distance_km": 17.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -49453,6 +49662,7 @@
       "distance_km": 18.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -49577,6 +49787,7 @@
       "distance_km": 4.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -49669,6 +49880,7 @@
       "distance_km": 58.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -49793,6 +50005,7 @@
       "distance_km": 22.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -49917,6 +50130,7 @@
       "distance_km": 21.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -50001,6 +50215,7 @@
       "distance_km": 20.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -50085,6 +50300,7 @@
       "distance_km": 22.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -50185,6 +50401,7 @@
       "distance_km": 4.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [
        {
@@ -50286,6 +50503,7 @@
       "distance_km": 30,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -50394,6 +50612,7 @@
       "distance_km": 12.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -50486,6 +50705,7 @@
       "distance_km": 26.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -50602,6 +50822,7 @@
       "distance_km": 52.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -50702,6 +50923,7 @@
       "distance_km": 22.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -50826,6 +51048,7 @@
       "distance_km": 22.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -50950,6 +51173,7 @@
       "distance_km": 17.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -51058,6 +51282,7 @@
       "distance_km": 12,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -51191,6 +51416,7 @@
       "distance_km": 15.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -51291,6 +51517,7 @@
       "distance_km": 17.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -51415,6 +51642,7 @@
       "distance_km": 29.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -51537,6 +51765,7 @@
       "distance_km": 12.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -51629,6 +51858,7 @@
       "distance_km": 17.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -51753,6 +51983,7 @@
       "distance_km": 31.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -51877,6 +52108,7 @@
       "distance_km": 8.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -51961,6 +52193,7 @@
       "distance_km": 44.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -52045,6 +52278,7 @@
       "distance_km": 10.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -52146,6 +52380,7 @@
       "distance_km": 44.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -52246,6 +52481,7 @@
       "distance_km": 5.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -52370,6 +52606,7 @@
       "distance_km": 24.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [
        {
@@ -52503,6 +52740,7 @@
       "distance_km": 23.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -52603,6 +52841,7 @@
       "distance_km": 7.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -52687,6 +52926,7 @@
       "distance_km": 15.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -52811,6 +53051,7 @@
       "distance_km": 15.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -52895,6 +53136,7 @@
       "distance_km": 16.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -53019,6 +53261,7 @@
       "distance_km": 31.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -53135,6 +53378,7 @@
       "distance_km": 48.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -53259,6 +53503,7 @@
       "distance_km": 16.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -53375,6 +53620,7 @@
       "distance_km": 13.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -53499,6 +53745,7 @@
       "distance_km": 18,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -53623,6 +53870,7 @@
       "distance_km": 23.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -53761,6 +54009,7 @@
       "distance_km": 17.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -53869,6 +54118,7 @@
       "distance_km": 12,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -54002,6 +54252,7 @@
       "distance_km": 17.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -54126,6 +54377,7 @@
       "distance_km": 14.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -54218,6 +54470,7 @@
       "distance_km": 16,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -54334,6 +54587,7 @@
       "distance_km": 13.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -54458,6 +54712,7 @@
       "distance_km": 16.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [
        {
@@ -54591,6 +54846,7 @@
       "distance_km": 12.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -54707,6 +54963,7 @@
       "distance_km": 15.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -54831,6 +55088,7 @@
       "distance_km": 16.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -54955,6 +55213,7 @@
       "distance_km": 15.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -55047,6 +55306,7 @@
       "distance_km": 13,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -55171,6 +55431,7 @@
       "distance_km": 12.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -55255,6 +55516,7 @@
       "distance_km": 13.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -55347,6 +55609,7 @@
       "distance_km": 15.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -55431,6 +55694,7 @@
       "distance_km": 15.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -55531,6 +55795,7 @@
       "distance_km": 11.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -55655,6 +55920,7 @@
       "distance_km": 12.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -55779,6 +56045,7 @@
       "distance_km": 15.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -55879,6 +56146,7 @@
       "distance_km": 14.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -55977,6 +56245,7 @@
       "distance_km": 17.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -56101,6 +56370,7 @@
       "distance_km": 58.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -56225,6 +56495,7 @@
       "distance_km": 21.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -56309,6 +56580,7 @@
       "distance_km": 20.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -56393,6 +56665,7 @@
       "distance_km": 22.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -56493,6 +56766,7 @@
       "distance_km": 12.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -56585,6 +56859,7 @@
       "distance_km": 17.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -56693,6 +56968,7 @@
       "distance_km": 15.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -56793,6 +57069,7 @@
       "distance_km": 17.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -56917,6 +57194,7 @@
       "distance_km": 19.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -57041,6 +57319,7 @@
       "distance_km": 29.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -57133,6 +57412,7 @@
       "distance_km": 31.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -57257,6 +57537,7 @@
       "distance_km": 8.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -57341,6 +57622,7 @@
       "distance_km": 20.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -57457,6 +57739,7 @@
       "distance_km": 29.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -57549,6 +57832,7 @@
       "distance_km": 67.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -57657,6 +57941,7 @@
       "distance_km": 9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -57773,6 +58058,7 @@
       "distance_km": 29.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -57865,6 +58151,7 @@
       "distance_km": 24.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -57949,6 +58236,7 @@
       "distance_km": 31.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -58079,6 +58367,7 @@
       "distance_km": 52.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -58203,6 +58492,7 @@
       "distance_km": 20.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -58311,6 +58601,7 @@
       "distance_km": 25.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -58403,6 +58694,7 @@
       "distance_km": 24.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -58503,6 +58795,7 @@
       "distance_km": 10.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -58644,6 +58937,7 @@
       "distance_km": 29.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -58768,6 +59062,7 @@
       "distance_km": 21.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -58852,6 +59147,7 @@
       "distance_km": 10.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -58976,6 +59272,7 @@
       "distance_km": 61.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -59100,6 +59397,7 @@
       "distance_km": 30.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -59224,6 +59522,7 @@
       "distance_km": 48.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -59348,6 +59647,7 @@
       "distance_km": 23,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -59472,6 +59772,7 @@
       "distance_km": 10.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -59596,6 +59897,7 @@
       "distance_km": 24.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -59720,6 +60022,7 @@
       "distance_km": 37.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -59804,6 +60107,7 @@
       "distance_km": 28.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -59904,6 +60208,7 @@
       "distance_km": 28.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -60020,6 +60325,7 @@
       "distance_km": 41.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -60120,6 +60426,7 @@
       "distance_km": 4.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -60212,6 +60519,7 @@
       "distance_km": 20.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -60350,6 +60658,7 @@
       "distance_km": 23.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -60474,6 +60783,7 @@
       "distance_km": 21.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -60566,6 +60876,7 @@
       "distance_km": 47,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -60650,6 +60961,7 @@
       "distance_km": 62.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -60766,6 +61078,7 @@
       "distance_km": 43.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -60850,6 +61163,7 @@
       "distance_km": 22.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -60942,6 +61256,7 @@
       "distance_km": 15.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -61066,6 +61381,7 @@
       "distance_km": 22.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -61174,6 +61490,7 @@
       "distance_km": 32.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -61274,6 +61591,7 @@
       "distance_km": 40.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -61399,6 +61717,7 @@
       "distance_km": 4.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -61491,6 +61810,7 @@
       "distance_km": 4.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [
        {
@@ -61592,6 +61912,7 @@
       "distance_km": 4.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -61684,6 +62005,7 @@
       "distance_km": 3.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -61808,6 +62130,7 @@
       "distance_km": 4.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -61900,6 +62223,7 @@
       "distance_km": 4.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -61984,6 +62308,7 @@
       "distance_km": 2.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -62084,6 +62409,7 @@
       "distance_km": 3.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -62168,6 +62494,7 @@
       "distance_km": 4.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -62261,6 +62588,7 @@
       "distance_km": 4.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -62385,6 +62713,7 @@
       "distance_km": 2.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -62510,6 +62839,7 @@
       "distance_km": 1.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -62659,6 +62989,7 @@
       "distance_km": 2.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -62775,6 +63106,7 @@
       "distance_km": 4.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -62859,6 +63191,7 @@
       "distance_km": 2.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -62959,6 +63292,7 @@
       "distance_km": 1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -63059,6 +63393,7 @@
       "distance_km": 4.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -63167,6 +63502,7 @@
       "distance_km": 2.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -63275,6 +63611,7 @@
       "distance_km": 3.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -63424,6 +63761,7 @@
       "distance_km": 1.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -63562,6 +63900,7 @@
       "distance_km": 0.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -63686,6 +64025,7 @@
       "distance_km": 0.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -63815,6 +64155,7 @@
       "distance_km": 0.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -63939,6 +64280,7 @@
       "distance_km": 0.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -64055,6 +64397,7 @@
       "distance_km": 1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -64147,6 +64490,7 @@
       "distance_km": 1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -64263,6 +64607,7 @@
       "distance_km": 1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -64387,6 +64732,7 @@
       "distance_km": 1.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -64503,6 +64849,7 @@
       "distance_km": 1.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -64595,6 +64942,7 @@
       "distance_km": 1.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -64719,6 +65067,7 @@
       "distance_km": 1.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -64827,6 +65176,7 @@
       "distance_km": 1.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -64911,6 +65261,7 @@
       "distance_km": 1.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -65003,6 +65354,7 @@
       "distance_km": 1.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -65127,6 +65479,7 @@
       "distance_km": 1.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -65251,6 +65604,7 @@
       "distance_km": 1.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -65375,6 +65729,7 @@
       "distance_km": 1.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -65491,6 +65846,7 @@
       "distance_km": 1.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -65615,6 +65971,7 @@
       "distance_km": 1.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -65699,6 +66056,7 @@
       "distance_km": 1.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -65823,6 +66181,7 @@
       "distance_km": 2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -65907,6 +66266,7 @@
       "distance_km": 2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -66015,6 +66375,7 @@
       "distance_km": 2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -66099,6 +66460,7 @@
       "distance_km": 2.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -66207,6 +66569,7 @@
       "distance_km": 2.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -66331,6 +66694,7 @@
       "distance_km": 2.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -66455,6 +66819,7 @@
       "distance_km": 2.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -66555,6 +66920,7 @@
       "distance_km": 2.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -66655,6 +67021,7 @@
       "distance_km": 2.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -66779,6 +67146,7 @@
       "distance_km": 2.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -66863,6 +67231,7 @@
       "distance_km": 2.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -66947,6 +67316,7 @@
       "distance_km": 2.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -67039,6 +67409,7 @@
       "distance_km": 2.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -67123,6 +67494,7 @@
       "distance_km": 2.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -67223,6 +67595,7 @@
       "distance_km": 2.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -67339,6 +67712,7 @@
       "distance_km": 2.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -67455,6 +67829,7 @@
       "distance_km": 2.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -67539,6 +67914,7 @@
       "distance_km": 2.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -67639,6 +68015,7 @@
       "distance_km": 2.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -67748,6 +68125,7 @@
       "distance_km": 2.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -67872,6 +68250,7 @@
       "distance_km": 2.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -67996,6 +68375,7 @@
       "distance_km": 2.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -68107,6 +68487,7 @@
       "distance_km": 2.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -68191,6 +68572,7 @@
       "distance_km": 2.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -68315,6 +68697,7 @@
       "distance_km": 3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -68399,6 +68782,7 @@
       "distance_km": 3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -68483,6 +68867,7 @@
       "distance_km": 3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -68575,6 +68960,7 @@
       "distance_km": 3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -68699,6 +69085,7 @@
       "distance_km": 3.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -68799,6 +69186,7 @@
       "distance_km": 3.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -68905,6 +69293,7 @@
       "distance_km": 20.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -68989,6 +69378,7 @@
       "distance_km": 17.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -69113,6 +69503,7 @@
       "distance_km": 21.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -69197,6 +69588,7 @@
       "distance_km": 20.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -69321,6 +69713,7 @@
       "distance_km": 19.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -69454,6 +69847,7 @@
       "distance_km": 20.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -69538,6 +69932,7 @@
       "distance_km": 20.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -69662,6 +70057,7 @@
       "distance_km": 21.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -69786,6 +70182,7 @@
       "distance_km": 20.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -69870,6 +70267,7 @@
       "distance_km": 21.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -69994,6 +70392,7 @@
       "distance_km": 20.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -70078,6 +70477,7 @@
       "distance_km": 18.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -70186,6 +70586,7 @@
       "distance_km": 21.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -70270,6 +70671,7 @@
       "distance_km": 21,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -70386,6 +70788,7 @@
       "distance_km": 20.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -70510,6 +70913,7 @@
       "distance_km": 20.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -70634,6 +71038,7 @@
       "distance_km": 17.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -70758,6 +71163,7 @@
       "distance_km": 18.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -70858,6 +71264,7 @@
       "distance_km": 19.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -70974,6 +71381,7 @@
       "distance_km": 17.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -71096,6 +71504,7 @@
       "distance_km": 58.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -71220,6 +71629,7 @@
       "distance_km": 20.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -71304,6 +71714,7 @@
       "distance_km": 31.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -71428,6 +71839,7 @@
       "distance_km": 14.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -71520,6 +71932,7 @@
       "distance_km": 36.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -71628,6 +72041,7 @@
       "distance_km": 21.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -71752,6 +72166,7 @@
       "distance_km": 21,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -71860,6 +72275,7 @@
       "distance_km": 20.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -71984,6 +72400,7 @@
       "distance_km": 59,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -72076,6 +72493,7 @@
       "distance_km": 13.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -72176,6 +72594,7 @@
       "distance_km": 8.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -72276,6 +72695,7 @@
       "distance_km": 11.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -72400,6 +72820,7 @@
       "distance_km": 17,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -72508,6 +72929,7 @@
       "distance_km": 50.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -72616,6 +73038,7 @@
       "distance_km": 12.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -72732,6 +73155,7 @@
       "distance_km": 28.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -72824,6 +73248,7 @@
       "distance_km": 31.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -72916,6 +73341,7 @@
       "distance_km": 15.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -73000,6 +73426,7 @@
       "distance_km": 14.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -73084,6 +73511,7 @@
       "distance_km": 23.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -73222,6 +73650,7 @@
       "distance_km": 0.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -73331,6 +73760,7 @@
       "distance_km": 1.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -73480,6 +73910,7 @@
       "distance_km": 1.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -73564,6 +73995,7 @@
       "distance_km": 1.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -73713,6 +74145,7 @@
       "distance_km": 1.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -73862,6 +74295,7 @@
       "distance_km": 2.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -74003,6 +74437,7 @@
       "distance_km": 2.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -74104,6 +74539,7 @@
       "distance_km": 2.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -74237,6 +74673,7 @@
       "distance_km": 2.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -74378,6 +74815,7 @@
       "distance_km": 2.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -74519,6 +74957,7 @@
       "distance_km": 2.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -74635,6 +75074,7 @@
       "distance_km": 2.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -74719,6 +75159,7 @@
       "distance_km": 2.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -74844,6 +75285,7 @@
       "distance_km": 3.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -74937,6 +75379,7 @@
       "distance_km": 3.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -75061,6 +75504,7 @@
       "distance_km": 3.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "DEADLINE_PASSED",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -75169,6 +75613,7 @@
       "distance_km": 3.9,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -75302,6 +75747,7 @@
       "distance_km": 4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -75386,6 +75832,7 @@
       "distance_km": 4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -75470,6 +75917,7 @@
       "distance_km": 4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -75633,6 +76081,7 @@
       "distance_km": 33.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -75733,6 +76182,7 @@
       "distance_km": 5.4,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -75825,6 +76275,7 @@
       "distance_km": 44.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -75909,6 +76360,7 @@
       "distance_km": 25.8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -76033,6 +76485,7 @@
       "distance_km": 25,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -76117,6 +76570,7 @@
       "distance_km": 11.1,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -76201,6 +76655,7 @@
       "distance_km": 20.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -76293,6 +76748,7 @@
       "distance_km": 17.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -76385,6 +76841,7 @@
       "distance_km": 11.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -76509,6 +76966,7 @@
       "distance_km": 18.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -76633,6 +77091,7 @@
       "distance_km": 16.2,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -76757,6 +77216,7 @@
       "distance_km": 19.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -76890,6 +77350,7 @@
       "distance_km": 21.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -77014,6 +77475,7 @@
       "distance_km": 35.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -77138,6 +77600,7 @@
       "distance_km": 20.3,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -77246,6 +77709,7 @@
       "distance_km": 13.7,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -77370,6 +77834,7 @@
       "distance_km": 8,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -77486,6 +77951,7 @@
       "distance_km": 21.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -77586,6 +78052,7 @@
       "distance_km": 20.5,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -77670,6 +78137,7 @@
       "distance_km": 15.6,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -86162,6 +86630,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -86286,6 +86755,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -86410,6 +86880,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -86534,6 +87005,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -86658,6 +87130,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -86782,6 +87255,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -86920,6 +87394,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -87044,6 +87519,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -87182,6 +87658,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -87306,6 +87783,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": null,
+      "join_error": "SESSION_NOT_JOINABLE",
       "my_invitation": null,
       "friends_going": [],
       "friends_going_count": 0,
@@ -87444,6 +87922,7 @@
       "distance_km": null,
       "is_host": false,
       "my_participation_status": "joined",
+      "join_error": null,
       "my_invitation": null,
       "friends_going": [
        {
@@ -97227,28 +97706,28 @@
  },
  "replaced": {
   "home: hub": {
-   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
-   "at": "2026-12-24T09:13:38.864Z"
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.345Z"
   },
   "home: normal user": {
-   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
-   "at": "2026-12-24T09:13:38.982Z"
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.695Z"
   },
   "home: normal user at a location": {
-   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
-   "at": "2026-12-24T09:13:39.071Z"
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.761Z"
   },
   "home: no home district, no interests": {
-   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
-   "at": "2026-12-24T09:13:39.140Z"
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.627Z"
   },
   "home: no home district, at a location": {
-   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
-   "at": "2026-12-24T09:13:39.192Z"
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.527Z"
   },
   "home: live session host": {
-   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
-   "at": "2026-12-24T09:13:39.314Z"
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.455Z"
   },
   "friends_list: hub, accepted page 2": {
    "revision": "f018b9b95a9e00b443e47900ac9a7ab6d2bb49dc",
@@ -97381,6 +97860,158 @@
   "chat_get: pending request, sender": {
    "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
    "at": "2026-12-24T08:59:15.582Z"
+  },
+  "me_sessions: busiest participant, past": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.824Z"
+  },
+  "me_sessions: busiest participant, past page 2 at limit 4": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.846Z"
+  },
+  "me_sessions: busiest participant, past page 3 at limit 4": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.868Z"
+  },
+  "me_sessions: busiest participant, upcoming": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.901Z"
+  },
+  "me_sessions: host, drafts": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.922Z"
+  },
+  "me_sessions: host, upcoming": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.946Z"
+  },
+  "me_sessions: live session host": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.969Z"
+  },
+  "me_sessions: normal user, upcoming with location": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:14.989Z"
+  },
+  "session_get: cancelled under minimum": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.011Z"
+  },
+  "session_get: draft with past start, as host": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.032Z"
+  },
+  "session_get: draft, as host": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.053Z"
+  },
+  "session_get: finished, as stranger": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.073Z"
+  },
+  "session_get: friend_only, as host friend": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.094Z"
+  },
+  "session_get: friend_only, as stranger": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.113Z"
+  },
+  "session_get: happening now": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.133Z"
+  },
+  "session_get: open, as host": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.158Z"
+  },
+  "session_get: open, as joined participant": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.178Z"
+  },
+  "session_get: open, as stranger": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.197Z"
+  },
+  "session_get: replacement": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.218Z"
+  },
+  "session_get: request privacy, as invitee": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.240Z"
+  },
+  "session_get: rescheduled original": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.260Z"
+  },
+  "session_get: with location": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.281Z"
+  },
+  "sessions_search: categories": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.316Z"
+  },
+  "sessions_search: date": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.344Z"
+  },
+  "sessions_search: date and time window": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.368Z"
+  },
+  "sessions_search: distance from home": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.401Z"
+  },
+  "sessions_search: distance sort at a location": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.448Z"
+  },
+  "sessions_search: district": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.486Z"
+  },
+  "sessions_search: everything": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.543Z"
+  },
+  "sessions_search: fee range, has slots": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.575Z"
+  },
+  "sessions_search: keyword": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.629Z"
+  },
+  "sessions_search: keyword on area": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.676Z"
+  },
+  "sessions_search: no filters": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.743Z"
+  },
+  "sessions_search: offset 200": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.835Z"
+  },
+  "user_sessions: host, attended": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.861Z"
+  },
+  "user_sessions: host, hosted": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.891Z"
+  },
+  "user_sessions: host, hosted page 2 at limit 4": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.917Z"
+  },
+  "user_sessions: self, attended": {
+   "revision": "a960fd7d18d726c60bc3fe9e8708b187a967e3ea",
+   "at": "2026-12-24T09:24:15.943Z"
   }
  }
 }
