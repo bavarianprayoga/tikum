@@ -1948,7 +1948,12 @@ describe('Sessions (e2e)', () => {
         expect(await status()).toBe('left');
         await join(guest, session.id).expect(200);
         await decide('rejected');
+        // Leaving doesn't end a rejection.
+        await leave(guest, session.id).expect(200);
         expect(await status()).toBe('rejected');
+        await join(guest, session.id)
+          .expect(409)
+          .expect(({ body }) => expect(body.code).toBe('REQUEST_REJECTED'));
 
         // An invitation overrides the rejection, which is over for good.
         await as(host)

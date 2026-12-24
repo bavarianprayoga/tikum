@@ -38,7 +38,7 @@ docs: |
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 200 | | `left`; a pending request withdrawn (`my_participation_status: null`, no body needed); unchanged for anyone else |
+  | 200 | | `left`; a pending request withdrawn (`my_participation_status: null`, or `left` for someone who left before; no body needed); unchanged for anyone else |
   | 400 | `VALIDATION_FAILED` | A joined participant without `reason`, or `reason` empty or over 300 characters |
   | 404 | `NOT_FOUND` | No such session, someone else's draft, or a block |
   | 409 | `SESSION_NOT_JOINABLE` | A joined participant after the start, or the session isn't `open`/`confirmed` |

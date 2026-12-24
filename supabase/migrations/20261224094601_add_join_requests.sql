@@ -16,7 +16,8 @@ create index join_requests_user_id_status_idx on public.join_requests (user_id, 
 
 -- The API already running keeps its requests in participations. Its rows
 -- stay there for it, and each change to one is copied here, until a later
--- migration deletes those rows and drops the trigger. The new API writes
+-- migration drops the trigger and then deletes those rows: in the other
+-- order the trigger would delete the requests here too. The new API writes
 -- only `joined` and `left` to participations, and both end the request.
 create function private.copy_join_request()
 returns trigger
