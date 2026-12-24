@@ -2536,17 +2536,18 @@ final outgoingFriendRequestsProvider = _kept<List<Friendship>>(
   _friendships,
 );
 
-/// The lists with a friend button: friends, requests to me and requests I
-/// sent, the people a search finds and Add friends' suggestions. They load
-/// again together on pull-to-refresh, back in the foreground and on a friend
-/// push (architecture.md § Data freshness), since the other person answers
-/// from their own phone.
+/// What has a friend button: friends, requests to me and requests I sent,
+/// the people a search finds, Add friends' suggestions and profiles. They
+/// load again together on pull-to-refresh, back in the foreground and on a
+/// friend push (architecture.md § Data freshness), since the other person
+/// answers from their own phone.
 final friendListProviders = [
   friendsListProvider,
   friendRequestsProvider,
   outgoingFriendRequestsProvider,
   userSearchProvider,
   friendSuggestionsProvider,
+  userProfileProvider,
 ];
 
 /// The GET /users query for the search text [text]: `{q}`, or null when
