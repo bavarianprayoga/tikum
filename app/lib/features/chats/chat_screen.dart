@@ -3022,7 +3022,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final messages = messagesAsync.value;
     _pendingReactions = ref.watch(pendingReactionsProvider);
     // Once the DELETE is through, the reloaded message is unsent: its fold
-    // opens again on the "This message was unsent" line, as on WhatsApp.
+    // opens again on the "Message unsent" line, as on WhatsApp.
     _hidden = {
       ...ref.watch(removedProvider),
       ...ref.watch(unsentProvider).difference({

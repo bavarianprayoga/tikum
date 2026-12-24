@@ -78,7 +78,7 @@ Needs a token but no profile: `POST /me` takes `home_district_code`, so onboardi
 
 ## `GET /areas/nearby`
 
-The areas nearest a point, ordered by distance to their boundary, so the area the point lies in comes first ([§ The area of a point](#the-area-of-a-point)). Used by "Change area" in the location picker. The host may only pick one of these 6, never an area searched country-wide, so a venue can't be saved in an area far from its pin ([sessions.md § The area rule](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)).
+The areas nearest a point, ordered by distance to their boundary, so the area the point lies in comes first ([§ The area of a point](#the-area-of-a-point)). Used by "Change area" in the location picker. The host may only pick one of these 6, never an area searched country-wide, so a venue in DKI Jakarta, Jawa Barat or Banten can't be saved in an area far from its pin. A pin outside the three provinces is accepted and gets one of the 6 nearest areas, however far that is ([sessions.md § The area rule](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)).
 
 | Param | Notes |
 | --- | --- |

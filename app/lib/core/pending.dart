@@ -17,7 +17,7 @@ import 'models/profile_summary.dart' show Relationship;
 final removedProvider = NotifierProvider<Removed, Set<String>>(Removed.new);
 
 /// Ids of the messages the user unsent. Apart from [removedProvider]: an
-/// unsent message comes back as "This message was unsent".
+/// unsent message comes back as "Message unsent".
 final unsentProvider = NotifierProvider<Removed, Set<String>>(Removed.new);
 
 /// Ids that hide at once. One comes back on Undo or when its request fails.
