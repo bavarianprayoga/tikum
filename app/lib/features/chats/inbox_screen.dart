@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart';
 import '../../core/models/models.dart' show ChatRoom;
 import '../../core/motion.dart';
+import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/pull_to_refresh.dart';
@@ -21,7 +22,6 @@ import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/undo_toasts.dart';
 import '../participants/participant_avatars.dart';
-import '../users/friend_removals.dart';
 import '../users/friends_screen.dart';
 import 'chat_navigation.dart' show retryFailed;
 
@@ -124,27 +124,32 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
     await _change(c, choice);
   }
 
-  /// Saves [choice] for the chat; the row shows it at once.
+  /// Saves [choice] for the chat. The row moves at once; a refusal moves it
+  /// back.
   Future<void> _change(ChatRoom c, _RowAction? choice) async {
     if (choice == null || !mounted) return;
     final actions = ref.read(chatActionsProvider);
-    // The row moves at once; a refusal moves it back.
-    setState(() => _pending[c.id] = choice);
-    void settle() {
-      if (mounted && _pending[c.id] == choice) {
-        setState(() => _pending.remove(c.id));
-      }
-    }
-
     try {
-      await switch (choice) {
-        _RowAction.pin => actions.setPinned(c.id, true),
-        _RowAction.unpin => actions.setPinned(c.id, false),
-        _RowAction.archive => actions.setArchivedForMe(c.id, true),
-        _RowAction.unarchive => actions.setArchivedForMe(c.id, false),
-      };
+      await ref
+          .read(pendingChatPlacesProvider.notifier)
+          .hold(
+            c.id,
+            // Pinning unarchives, and archiving unpins.
+            (
+              isPinned: choice == _RowAction.pin,
+              isArchivedForMe: choice == _RowAction.archive,
+            ),
+            () => switch (choice) {
+              _RowAction.pin => actions.setPinned(c.id, true),
+              _RowAction.unpin => actions.setPinned(c.id, false),
+              _RowAction.archive => actions.setArchivedForMe(c.id, true),
+              _RowAction.unarchive => actions.setArchivedForMe(c.id, false),
+            },
+            reload: () async {
+              if (mounted) await ref.read(chatsProvider.future);
+            },
+          );
     } on TikumApiException catch (e) {
-      settle();
       if (!mounted) return;
       showTikumToast(
         context,
@@ -161,39 +166,31 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
             'you.',
       _RowAction.unarchive => 'Chat unarchived',
     });
-    // The list reloads: until then it still has the old value.
-    await ref.read(chatsProvider.future).then((_) {}, onError: (Object _) {});
-    settle();
   }
 
-  /// Choices from a row's menu that the loaded list doesn't have yet, by
-  /// chat id.
-  final Map<String, _RowAction> _pending = {};
-
-  /// [chats] with [_pending] applied, in the API's order: pinned chats
-  /// first, the rest by their last message (chats.md § GET /chats).
+  /// [chats] with [pendingChatPlacesProvider] applied, in the API's order:
+  /// pinned chats first, the rest by their last message (chats.md § GET
+  /// /chats).
   List<ChatRoom> _withPending(List<ChatRoom> chats) {
-    if (_pending.isEmpty) return chats;
+    final pending = ref.watch(pendingChatPlacesProvider);
+    if (pending.isEmpty) return chats;
     final changed = [
       for (final c in chats)
-        switch (_pending[c.id]) {
-          null => c,
-          _RowAction.pin => c.withMine(isPinned: true, isArchivedForMe: false),
-          _RowAction.unpin => c.withMine(isPinned: false),
-          _RowAction.archive => c.withMine(
-            isPinned: false,
-            isArchivedForMe: true,
-          ),
-          _RowAction.unarchive => c.withMine(isArchivedForMe: false),
-        },
+        if (pending[c.id] case final place?)
+          c.withMine(
+            isPinned: place.isPinned,
+            isArchivedForMe: place.isArchivedForMe,
+          )
+        else
+          c,
     ];
     DateTime at(ChatRoom c) => c.lastMessageAt ?? c.createdAt;
     final rest = changed.where((c) => !c.isPinned).toList()
       ..sort((a, b) => at(b).compareTo(at(a)));
     return [
       // A chat pinned just now goes on top.
-      ...changed.where((c) => c.isPinned && _pending.containsKey(c.id)),
-      ...changed.where((c) => c.isPinned && !_pending.containsKey(c.id)),
+      ...changed.where((c) => c.isPinned && pending.containsKey(c.id)),
+      ...changed.where((c) => c.isPinned && !pending.containsKey(c.id)),
       ...rest,
     ];
   }
@@ -484,7 +481,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
     final chats = ref.watch(chatsProvider);
     final requests = ref.watch(chatRequestsProvider).value ?? const [];
     final meId = ref.watch(meProvider).value?.id ?? '';
-    final removing = ref.watch(friendRemovalsProvider);
+    final removing = ref.watch(removedProvider);
     final friendRequestCount =
         ref
             .watch(friendRequestsProvider)

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart'
     show NotificationSetting, isNotificationEnabled;
+import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -34,27 +35,24 @@ class PushSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _PushSettingsScreenState extends ConsumerState<PushSettingsScreen> {
-  /// Toggle values changed here, shown until the list is reloaded after
-  /// the PUT.
-  final Map<String, bool> _pending = {};
-
+  /// The toggle shows its new value at once.
   Future<void> _set(String type, bool value) async {
-    setState(() => _pending[type] = value);
+    final actions = ref.read(settingsActionsProvider);
     try {
-      await ref.read(settingsActionsProvider).updateSettings([
-        NotificationSetting(type: type, isEnabled: value),
-      ]);
-      // The PUT reloads the list: until then it still has the old value.
-      if (!mounted) return;
       await ref
-          .read(notificationSettingsProvider.future)
-          .then((_) {}, onError: (Object _) {});
+          .read(pendingPushSettingsProvider.notifier)
+          .hold(
+            type,
+            value,
+            () => actions.updateSettings([
+              NotificationSetting(type: type, isEnabled: value),
+            ]),
+            reload: () async {
+              if (mounted) await ref.read(notificationSettingsProvider.future);
+            },
+          );
     } on TikumApiException catch (e) {
       if (mounted) showTikumToast(context, e.message);
-    }
-    // A later tap on the same toggle owns it now.
-    if (mounted && _pending[type] == value) {
-      setState(() => _pending.remove(type));
     }
   }
 
@@ -63,6 +61,7 @@ class _PushSettingsScreenState extends ConsumerState<PushSettingsScreen> {
     final async = ref.watch(notificationSettingsProvider);
     // Unknown until loaded: a missing row reads as off, which isn't so.
     final settings = async.value;
+    final pending = ref.watch(pendingPushSettingsProvider);
     final Widget? rows;
     if (settings != null) {
       rows = Column(
@@ -75,7 +74,7 @@ class _PushSettingsScreenState extends ConsumerState<PushSettingsScreen> {
               description: description,
               trailing: TikumSettingsTrailing.toggle,
               toggleValue:
-                  _pending[type] ?? isNotificationEnabled(settings, type),
+                  pending[type] ?? isNotificationEnabled(settings, type),
               onChanged: (v) => _set(type, v),
             ),
         ],

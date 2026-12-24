@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart' show draftMetaFacts;
 import '../../core/models/models.dart' show Session;
+import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
@@ -22,7 +23,7 @@ Future<void> showCreateEntry(
 }) async {
   final router = GoRouter.of(context);
   final origin = router.routerDelegate.currentConfiguration;
-  final deleting = ref.read(_deletingProvider);
+  final removed = ref.read(removedProvider.notifier);
   var drafts = const <Session>[];
   // A second tap on the tab while the drafts load would open a second
   // sheet. Only the load is guarded: the sheet then covers the tab bar.
@@ -30,7 +31,7 @@ Future<void> showCreateEntry(
     try {
       drafts = [
         for (final d in await readAnswer(ref, draftsProvider.future))
-          if (!deleting.contains(d.id)) d,
+          if (!ref.read(removedProvider).contains(d.id)) d,
       ];
     } on Object {
       // Opens the form, as with no drafts. The next tap asks again.
@@ -58,26 +59,22 @@ Future<void> showCreateEntry(
       ),
       // The sheet closes after a delete, so the toast isn't hidden behind
       // it.
-      onDeleted: (id) => _deleteAfterUndo(context, actions, deleting, id),
+      onDeleted: (id) =>
+          removed.remove(id, () => _deleteAfterUndo(context, actions, id)),
     ),
   );
 }
 
-/// Drafts whose Undo toast is showing; the sheet leaves them out. Per
-/// scope, so a sign-out (a new scope) starts without them.
-final _deletingProvider = Provider<Set<String>>((ref) => <String>{});
-
 /// DELETE /sessions/{id} once the Undo toast closes without Undo, as
 /// unsending a message waits: the API deletes the cover with the draft
 /// (storage.md), so Undo keeps the draft itself, id and cover included,
-/// instead of posting a copy. A refused DELETE says so in a toast.
-Future<void> _deleteAfterUndo(
+/// instead of posting a copy. A refused DELETE says so in a toast. False
+/// when the draft stays.
+Future<bool> _deleteAfterUndo(
   BuildContext context,
   HostActions actions,
-  Set<String> deleting,
   String id,
 ) async {
-  deleting.add(id);
   try {
     if (context.mounted) {
       final closed = await showTikumToast(
@@ -86,13 +83,13 @@ Future<void> _deleteAfterUndo(
         actionLabel: 'Undo',
         onAction: () {},
       );
-      if (closed == SnackBarClosedReason.action) return;
+      if (closed == SnackBarClosedReason.action) return false;
     }
     await actions.deleteDraft(id);
+    return true;
   } on TikumApiException catch (e) {
     if (context.mounted) showTikumToast(context, e.message);
-  } finally {
-    deleting.remove(id);
+    return false;
   }
 }
 
@@ -121,9 +118,10 @@ class _CreateEntrySheetState extends ConsumerState<_CreateEntrySheet> {
 
   @override
   Widget build(BuildContext context) {
+    final removed = ref.watch(removedProvider);
     final drafts = [
       for (final d in ref.watch(draftsProvider).value ?? const <Session>[])
-        if (!ref.read(_deletingProvider).contains(d.id)) d,
+        if (!removed.contains(d.id)) d,
     ];
 
     return TikumSheet(
