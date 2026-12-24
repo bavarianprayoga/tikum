@@ -85,7 +85,7 @@ Future<_Gate> _pumpLoading(
       overrides: [
         apiProvider.overrideWithValue(TikumApi(backend: backend, live: gate)),
         authProvider.overrideWith(
-          () => AuthNotifier(const AuthState(signedIn: true)),
+          () => AuthNotifier(const Ready(sampleUserId)),
         ),
         fixedLocation(),
       ],

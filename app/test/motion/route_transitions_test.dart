@@ -62,7 +62,7 @@ Future<void> _pumpApp(
 Future<void> _pumpOnboarding(WidgetTester tester) async {
   await _pumpApp(
     tester,
-    const AuthState(signedIn: true, needsOnboarding: true),
+    const NeedsProfile(sampleUserId),
     gateway: FakeGateway(),
   );
   await tester.pumpAndSettle();
@@ -122,7 +122,7 @@ void main() {
     testWidgets('system Back mid-transition leaves no half-faded screen', (
       tester,
     ) async {
-      await _pumpApp(tester, const AuthState());
+      await _pumpApp(tester, const SignedOut());
       await tester.pumpAndSettle();
       final login = find.byType(LoginScreen);
       _router(tester, login).push('/reset-password');

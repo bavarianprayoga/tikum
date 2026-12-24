@@ -118,10 +118,7 @@ Future<void> main() async {
       overrides: [
         if (prefs != null) displayPrefsProvider.overrideWithValue(prefs),
         if (gateway case final gateway?) ...[
-          authProvider.overrideWith(
-            () =>
-                AuthNotifier(AuthState(signedIn: gateway.hasSession), gateway),
-          ),
+          authProvider.overrideWith(() => AuthNotifier(null, gateway)),
           apiTransportProvider.overrideWith(
             (ref) => ApiClient(
               apiUrl: Env.apiUrl,
@@ -137,43 +134,31 @@ Future<void> main() async {
           ),
           mediaUploaderProvider.overrideWith(LiveMediaUploader.new),
           if (push) pushServiceProvider.overrideWith(FcmPushService.new),
-          if (storeRoot case final root?)
-            userStore(localStoreProvider, root, _userId),
+          if (storeRoot case final root?) userStore(localStoreProvider, root),
           if (unsentRoot case final root?)
-            userStore(unsentStoreProvider, root, _userId, keeps: true),
+            userStore(unsentStoreProvider, root, keeps: true),
         ],
       ],
     ),
   );
 }
 
-String? _userId() => Supabase.instance.client.auth.currentUser?.id;
-
-/// [provider] as the signed-in user's store under [root], whose id [userId]
-/// gives; signing out deletes everything in it. [keeps]: [LocalStore.keeps].
-/// What such a store holds is nowhere else, so it also outlives a reset link,
-/// which signs out until the new password is set: most often it is the same
-/// account's, and another's deletes it as it opens its own.
+/// [provider] as the account's store under [root]; signing out deletes
+/// everything in it. [keeps]: [LocalStore.keeps].
 Override userStore(
   Provider<LocalStore?> provider,
-  Directory root,
-  String? Function() userId, {
+  Directory root, {
   bool keeps = false,
 }) {
   // The last store's writes under way, which deleting the copies waits for.
   var closed = Future<void>.value();
   return provider.overrideWith((ref) {
-    final (signedIn, settingPassword) = ref.watch(
-      authProvider.select((auth) => (auth.signedIn, auth.settingPassword)),
-    );
-    final id = userId();
-    if (!signedIn || id == null) {
-      if (!keeps || !settingPassword) {
-        unawaited(closed.then((_) => LocalStore.clear(root)));
-      }
+    final userId = ref.watch(authProvider.select((auth) => auth.userId));
+    if (userId == null) {
+      unawaited(closed.then((_) => LocalStore.clear(root)));
       return null;
     }
-    final store = LocalStore(root, id, keeps: keeps);
+    final store = LocalStore(root, userId, keeps: keeps);
     ref.onDispose(() => closed = store.close());
     return store;
   });
@@ -227,11 +212,12 @@ class TikumBrokenWidget extends StatelessWidget {
   }
 }
 
-/// [TikumApp] in a [ProviderScope] that starts again empty after each
-/// sign-out (architecture.md § Data freshness). A provider that loads
-/// again keeps its last value meanwhile, so without it the next account
-/// would see the last one's name, chats and sessions until its own answers
-/// came, and for good if they failed.
+/// [TikumApp] in a [ProviderScope] that starts again empty once the account
+/// it had is gone: after a sign-out, or a reset link of someone else's
+/// (architecture.md § Data freshness). A provider that loads again keeps its
+/// last value meanwhile, so without it the next account would see the last
+/// one's name, chats and sessions until its own answers came, and for good if
+/// they failed.
 class TikumRoot extends StatefulWidget {
   const TikumRoot({super.key, required this.overrides, this.retry});
 
@@ -246,23 +232,28 @@ class TikumRoot extends StatefulWidget {
 }
 
 class _TikumRootState extends State<TikumRoot> {
-  /// Counts the sign-outs: each one keys a new [ProviderScope].
-  var _signOuts = 0;
+  /// Counts the accounts that left: each one keys a new [ProviderScope].
+  var _left = 0;
 
-  /// Where the last scope's router was when it signed out.
+  /// The last scope's sign-in state and where its router was.
+  AuthState? _auth;
   var _location = '/home';
 
   @override
   Widget build(BuildContext context) => ProviderScope(
-    key: ValueKey(_signOuts),
+    key: ValueKey(_left),
     retry: widget.retry,
-    overrides: widget.overrides,
+    overrides: [
+      ...widget.overrides,
+      startingAuthProvider.overrideWithValue(_auth),
+    ],
     child: TikumApp(
       initialLocation: _location,
-      onSignedOut: (location) {
+      onAccountLeft: (auth, location) {
         if (!mounted) return;
         setState(() {
-          _signOuts++;
+          _left++;
+          _auth = auth;
           _location = location;
         });
       },
@@ -271,18 +262,22 @@ class _TikumRootState extends State<TikumRoot> {
 }
 
 class TikumApp extends ConsumerStatefulWidget {
-  const TikumApp({super.key, this.initialLocation = '/home', this.onSignedOut});
+  const TikumApp({
+    super.key,
+    this.initialLocation = '/home',
+    this.onAccountLeft,
+  });
 
-  /// Where the router starts: the last scope's location after a sign-out,
-  /// so Log in keeps its `?from=` (a session that ended on its own goes
-  /// back to the tab it was on).
+  /// Where the router starts: the last scope's location, so Log in keeps its
+  /// `?from=` after a sign-out (a session that ended on its own goes back to
+  /// the tab it was on).
   final String initialLocation;
 
-  /// Called after the frame that signs out, once the scope has caught up
-  /// with it (push stopped, the device copies being deleted, the router on
-  /// Log in), with the router's location: [TikumRoot] starts a new scope
-  /// then.
-  final void Function(String location)? onSignedOut;
+  /// Called after the frame in which the account signed out or gave way to
+  /// another, once the scope has caught up with it (push stopped, the device
+  /// copies being deleted, the router on its new page), with the sign-in
+  /// state and the router's location: [TikumRoot] starts a new scope then.
+  final void Function(AuthState auth, String location)? onAccountLeft;
 
   @override
   ConsumerState<TikumApp> createState() => _TikumAppState();
@@ -332,16 +327,14 @@ class _TikumAppState extends ConsumerState<TikumApp> {
     _auth = ValueNotifier(ref.read(authProvider));
     ref.listenManual<AuthState>(authProvider, (previous, next) {
       _auth.value = next;
-      // Not for a reset link's sign-in: the new scope couldn't tell it
-      // from a plain one, and would skip Set new password.
-      final onSignedOut = widget.onSignedOut;
-      if (onSignedOut != null &&
-          (previous?.signedIn ?? false) &&
-          !next.signedIn &&
-          !next.settingPassword) {
+      final onAccountLeft = widget.onAccountLeft;
+      if (onAccountLeft != null &&
+          previous?.userId != null &&
+          next.userId != previous?.userId) {
         WidgetsBinding.instance
           ..addPostFrameCallback(
-            (_) => onSignedOut(
+            (_) => onAccountLeft(
+              next,
               _router.routerDelegate.currentConfiguration.uri.toString(),
             ),
           )
@@ -367,11 +360,12 @@ class _TikumAppState extends ConsumerState<TikumApp> {
   /// Push runs while signed in with a profile (permission is asked after
   /// onboarding) and stops once signed out.
   void _syncPush(PushService push, AuthState auth) {
-    if (auth.initializing) return;
-    if (auth.signedIn && !auth.needsOnboarding) {
-      unawaited(push.start(open: _openPush, show: _showPush));
-    } else if (!auth.signedIn) {
-      unawaited(push.stop());
+    switch (auth) {
+      case Ready() || Suspended():
+        unawaited(push.start(open: _openPush, show: _showPush));
+      case SignedOut() || SettingPassword():
+        unawaited(push.stop());
+      case NeedsProfile():
     }
   }
 

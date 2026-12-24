@@ -166,7 +166,6 @@ GoRouter createRouter({
           ),
         ],
       ),
-      GoRoute(path: '/splash', builder: (context, state) => const Scaffold()),
       // Sign-in and onboarding screens replace each other with a
       // fade-through.
       GoRoute(

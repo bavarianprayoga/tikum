@@ -11,8 +11,8 @@ import 'auth_frame.dart';
 import 'auth_widgets.dart';
 
 /// Shown instead of the app while the API answers `403 ACCOUNT_SUSPENDED`
-/// ([AuthState.suspendedUntil]): no tabs and no way back in, only sign-out,
-/// after which the router goes to Login.
+/// ([Suspended]): no tabs and no way back in, only sign-out, after which the
+/// router goes to Login.
 class SuspendedScreen extends ConsumerStatefulWidget {
   const SuspendedScreen({super.key});
 
@@ -24,7 +24,8 @@ class _SuspendedScreenState extends ConsumerState<SuspendedScreen>
     with SubmitOnce<SuspendedScreen> {
   @override
   Widget build(BuildContext context) {
-    final until = ref.watch(authProvider).suspendedUntil;
+    final auth = ref.watch(authProvider);
+    final until = auth is Suspended ? auth.until : null;
     return TikumAuthFrame(
       children: [
         const Align(alignment: Alignment.centerLeft, child: TikumLogo()),

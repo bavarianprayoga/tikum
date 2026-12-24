@@ -11,8 +11,7 @@ import 'auth_widgets.dart';
 import 'password_field.dart';
 
 /// Set new password, opened by a password reset link
-/// ([AuthState.settingPassword]). Saving signs in, and the router goes on
-/// to Home.
+/// ([SettingPassword]). Saving signs in, and the router goes on to Home.
 class SetPasswordScreen extends ConsumerStatefulWidget {
   const SetPasswordScreen({super.key});
 

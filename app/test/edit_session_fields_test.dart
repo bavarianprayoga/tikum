@@ -114,7 +114,7 @@ void main() {
             TikumApi(backend: backend, live: transport),
           ),
           authProvider.overrideWith(
-            () => AuthNotifier(const AuthState(signedIn: true)),
+            () => AuthNotifier(const Ready(sampleUserId)),
           ),
           fixedLocation(),
         ],

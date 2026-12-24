@@ -105,9 +105,6 @@ mixin KeepsCopy<T> on AsyncNotifier<T> {
   /// build fails (offline). Forms wait for the answer.
   bool get showsCopy => _copyFrom != null;
 
-  /// The store open when the state's value was read or answered.
-  LocalStore? _valueOf;
-
   /// Starts a build. On the provider's first build in an app run it shows
   /// the device copy of [key] while the build goes on to load the API's
   /// answer: the state is loading with the copy as its value, as Riverpod's
@@ -124,29 +121,9 @@ mixin KeepsCopy<T> on AsyncNotifier<T> {
     final r = ref;
     final store = r.watch(localStoreProvider);
     if (!identical(store, _copyFrom)) _copyFrom = null;
-    // A reset link signed someone else in: a load keeps the last value while
-    // it runs and when it fails, and this one is the last account's. Riverpod
-    // replaces a value only with an answer or an error, so the state is that
-    // of a first load being retried. Not on a sign-out (no store), where the
-    // page is still leaving.
-    final before = _valueOf;
-    if (before != null && store != null && before.userId != store.userId) {
-      _valueOf = null;
-      // ignore: invalid_use_of_internal_member
-      state = AsyncLoading<T>().copyWithPrevious(
-        AsyncError(
-          StateError("The last account's $key"),
-          StackTrace.empty,
-          // ignore: invalid_use_of_internal_member
-          retrying: true,
-        ),
-        isRefresh: false,
-      );
-    }
     void keep(Object? json) {
       if (!r.mounted) return;
       _copyFrom = null;
-      _valueOf = store;
       if (store != null) unawaited(store.write(key, json));
     }
 
@@ -161,7 +138,7 @@ mixin KeepsCopy<T> on AsyncNotifier<T> {
       return keep;
     }
     if (!r.mounted) return keep;
-    _copyFrom = _valueOf = store;
+    _copyFrom = store;
     // Loading with a value in one step: Riverpod has no public way to make
     // it, and a value first would complete `.future` with the copy.
     // ignore: invalid_use_of_internal_member
@@ -179,7 +156,6 @@ mixin KeepsCopy<T> on AsyncNotifier<T> {
     final loading = state.isLoading;
     state = AsyncData(value);
     _copyFrom = null;
-    _valueOf = store;
     unawaited(store?.write(key, json));
     if (loading) ref.invalidateSelf();
   }

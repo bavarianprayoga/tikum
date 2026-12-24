@@ -21,7 +21,7 @@ Future<void> _pump(WidgetTester tester, FakeGateway gateway) async {
       overrides: [
         apiProvider.overrideWithValue(fileBackedApi()),
         authProvider.overrideWith(
-          () => AuthNotifier(const AuthState(), gateway),
+          () => AuthNotifier(const SignedOut(), gateway),
         ),
         fixedLocation(),
       ],

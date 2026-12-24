@@ -70,7 +70,7 @@ Future<void> _open(
         apiProvider.overrideWithValue(fileBackedApi()),
         mediaUploaderProvider.overrideWithValue(uploader),
         authProvider.overrideWith(
-          () => AuthNotifier(const AuthState(signedIn: true)),
+          () => AuthNotifier(const Ready(sampleUserId)),
         ),
         fixedLocation(),
       ],

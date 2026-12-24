@@ -5,67 +5,78 @@ import '../api/tikum_api.dart'
     show apiTransportProvider, connectionErrorMessage;
 import 'auth_gateway.dart';
 
-/// Sign-in state: in memory on sample data, or Supabase Auth through an
-/// [AuthGateway] when the app runs against the API (`Env.live`).
-class AuthState {
-  const AuthState({
-    this.signedIn = false,
-    this.needsOnboarding = false,
-    this.initializing = false,
-    this.settingPassword = false,
-    this.suspendedUntil,
-  });
+/// Where sign-in stands, and which account it is of: in memory on sample
+/// data, or Supabase Auth through an [AuthGateway] when the app runs against
+/// the API (`Env.live`). What belongs to an account (its device copies, the
+/// API client, push) follows [userId].
+sealed class AuthState {
+  const AuthState(this.userId);
 
-  final bool signedIn;
+  /// The account's id (`auth.users.id`, also its profile's); null only when
+  /// [SignedOut].
+  final String? userId;
 
-  /// True when the account has no profile yet (right after sign up, or the
-  /// API answered PROFILE_REQUIRED / PROFILE_NOT_FOUND), until onboarding
-  /// creates it.
-  final bool needsOnboarding;
-
-  /// True while a saved session is restored at launch (real auth). The
-  /// router waits on the splash screen instead of flashing Login.
-  final bool initializing;
-
-  /// True after a password reset link signed in, until Set new password
-  /// saves the new one.
-  final bool settingPassword;
-
-  /// Set when the API answered `403 ACCOUNT_SUSPENDED`: when the suspension
-  /// ends. The router shows only the suspension screen until sign-out.
-  final DateTime? suspendedUntil;
-
-  AuthState copyWith({
-    bool? signedIn,
-    bool? needsOnboarding,
-    bool? initializing,
-    DateTime? suspendedUntil,
-  }) => AuthState(
-    signedIn: signedIn ?? this.signedIn,
-    needsOnboarding: needsOnboarding ?? this.needsOnboarding,
-    initializing: initializing ?? this.initializing,
-    settingPassword: settingPassword,
-    suspendedUntil: suspendedUntil ?? this.suspendedUntil,
-  );
+  /// In the account: not signed out, and not stopped at a new password.
+  bool get signedIn => switch (this) {
+    SignedOut() || SettingPassword() => false,
+    NeedsProfile() || Suspended() || Ready() => true,
+  };
 
   @override
   bool operator ==(Object other) =>
       other is AuthState &&
-      other.signedIn == signedIn &&
-      other.needsOnboarding == needsOnboarding &&
-      other.initializing == initializing &&
-      other.settingPassword == settingPassword &&
-      other.suspendedUntil == suspendedUntil;
+      other.runtimeType == runtimeType &&
+      other.userId == userId;
 
   @override
-  int get hashCode => Object.hash(
-    signedIn,
-    needsOnboarding,
-    initializing,
-    settingPassword,
-    suspendedUntil,
-  );
+  int get hashCode => Object.hash(runtimeType, userId);
+
+  @override
+  String toString() => '$runtimeType($userId)';
 }
+
+final class SignedOut extends AuthState {
+  const SignedOut() : super(null);
+}
+
+/// A password reset link signed in: only Set new password shows until the
+/// new one is saved.
+final class SettingPassword extends AuthState {
+  const SettingPassword(String super.userId);
+}
+
+/// The account has no profile yet (right after sign up, or the API answered
+/// PROFILE_REQUIRED / PROFILE_NOT_FOUND): onboarding creates it.
+final class NeedsProfile extends AuthState {
+  const NeedsProfile(String super.userId);
+}
+
+/// The API answered `403 ACCOUNT_SUSPENDED`: only the suspension screen
+/// shows until sign-out.
+final class Suspended extends AuthState {
+  const Suspended(String super.userId, this.until);
+
+  /// When the suspension ends.
+  final DateTime until;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Suspended && other.userId == userId && other.until == until;
+
+  @override
+  int get hashCode => Object.hash(userId, until);
+}
+
+/// Signed in. The API may still answer that there is no profile or that the
+/// account is suspended.
+final class Ready extends AuthState {
+  const Ready(String super.userId);
+}
+
+/// The state a new scope starts in: the last scope's, which ended with
+/// another account's reset link or a sign-out (`TikumRoot` in main.dart).
+/// Null for the first one.
+final startingAuthProvider = Provider<AuthState?>((ref) => null);
 
 /// What [AuthNotifier.signUp] returned: errors on [password] and [confirm],
 /// [form] for the rest (shown as a toast), or success. On success the app is
@@ -166,6 +177,9 @@ const String authCallbackUrl = 'tikum://auth-callback';
 /// (assets/sample/me.json).
 const String sampleProfileName = 'Alvin Wijaya';
 
+/// The account on sample data: the sample profile's id.
+const String sampleUserId = 'u-alvin';
+
 /// A plausible email (name@domain.tld); the auth server has the final say.
 bool isValidEmail(String email) =>
     RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email.trim());
@@ -173,12 +187,19 @@ bool isValidEmail(String email) =>
 /// Sign-in actions. They are async like the real auth calls, so screens
 /// already wait, disable their buttons and handle failures.
 class AuthNotifier extends Notifier<AuthState> {
-  /// [initial] lets tests start signed in. Without a [gateway] sign-in is
-  /// simulated in memory (sample mode).
-  AuthNotifier([this._initial = const AuthState(), this._gateway]);
+  /// Starts from the [gateway]'s session; [initial] lets tests start
+  /// elsewhere. Without a [gateway] sign-in is simulated in memory (sample
+  /// mode).
+  AuthNotifier([this._initial, this._gateway]);
 
-  final AuthState _initial;
+  final AuthState? _initial;
   final AuthGateway? _gateway;
+
+  /// The account that just signed in.
+  String get _userId {
+    final gateway = _gateway;
+    return gateway == null ? sampleUserId : gateway.userId!;
+  }
 
   /// The email [verifySignUpCode] confirmed, lowercase: a retry skips the
   /// used code only for that address, since the session is that account's.
@@ -194,18 +215,21 @@ class AuthNotifier extends Notifier<AuthState> {
       // A refresh that failed for good ends the session (architecture.md §
       // From session to profile, step 3).
       final ended = gateway.sessionEnded.listen((_) {
-        if (!gateway.hasSession) state = const AuthState();
+        if (gateway.userId == null) state = const SignedOut();
       });
       ref.onDispose(ended.cancel);
       // A reset link signed in: the router opens Set new password.
       final recovery = gateway.passwordRecovery.listen((_) {
-        if (gateway.hasSession) {
-          state = const AuthState(settingPassword: true);
-        }
+        if (gateway.userId case final id?) state = SettingPassword(id);
       });
       ref.onDispose(recovery.cancel);
     }
-    return _initial;
+    return ref.read(startingAuthProvider) ??
+        _initial ??
+        switch (gateway?.userId) {
+          final id? => Ready(id),
+          null => const SignedOut(),
+        };
   }
 
   /// Returns the error message, or null on success. On sample data any
@@ -228,7 +252,7 @@ class AuthNotifier extends Notifier<AuthState> {
         };
       }
     }
-    state = const AuthState(signedIn: true);
+    state = Ready(_userId);
     return null;
   }
 
@@ -268,7 +292,7 @@ class AuthNotifier extends Notifier<AuthState> {
         };
       }
     }
-    state = const AuthState(signedIn: true, needsOnboarding: true);
+    state = NeedsProfile(_userId);
     return const SignUpResult();
   }
 
@@ -292,7 +316,7 @@ class AuthNotifier extends Notifier<AuthState> {
         // Not on any session: after a failed password step, Back and a
         // sign-up with another email would set its password on the first
         // account.
-        if (!gateway.hasSession || _verifiedEmail != address.toLowerCase()) {
+        if (gateway.userId == null || _verifiedEmail != address.toLowerCase()) {
           await gateway.verifySignUpCode(email: address, code: digits);
           _verifiedEmail = address.toLowerCase();
         }
@@ -308,7 +332,7 @@ class AuthNotifier extends Notifier<AuthState> {
         }
       }
     }
-    state = const AuthState(signedIn: true, needsOnboarding: true);
+    state = NeedsProfile(_userId);
     return null;
   }
 
@@ -343,7 +367,7 @@ class AuthNotifier extends Notifier<AuthState> {
         };
       }
     }
-    state = const AuthState(signedIn: true);
+    state = Ready(_userId);
     return null;
   }
 
@@ -384,7 +408,8 @@ class AuthNotifier extends Notifier<AuthState> {
       };
     }
     await _notePasswordChanged();
-    state = const AuthState(signedIn: true);
+    // Unless the session ended meanwhile.
+    if (state case SettingPassword(:final userId?)) state = Ready(userId);
     return null;
   }
 
@@ -400,7 +425,7 @@ class AuthNotifier extends Notifier<AuthState> {
       }
     }
     await _gateway?.signOut();
-    state = const AuthState();
+    state = const SignedOut();
   }
 
   /// Checks only what is known locally; whether [current] is right shows
@@ -469,7 +494,7 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   void finishOnboarding() {
-    state = state.copyWith(needsOnboarding: false);
+    if (state case NeedsProfile(:final userId?)) state = Ready(userId);
   }
 
   /// The name onboarding pre-fills: Google's for a Google sign-up, none
@@ -483,13 +508,15 @@ class AuthNotifier extends Notifier<AuthState> {
   /// The API answered `403 PROFILE_REQUIRED` or `404 PROFILE_NOT_FOUND`:
   /// the account has no profile yet (architecture.md § API client).
   void requireOnboarding() {
-    if (state.signedIn) state = state.copyWith(needsOnboarding: true);
+    if (state case Ready(:final userId?)) state = NeedsProfile(userId);
   }
 
   /// The API answered `403 ACCOUNT_SUSPENDED` (architecture.md § API
   /// client): only the suspension screen shows until [signOut].
   void suspend(DateTime until) {
-    if (state.signedIn) state = state.copyWith(suspendedUntil: until);
+    if (state case AuthState(signedIn: true, :final userId?)) {
+      state = Suspended(userId, until);
+    }
   }
 }
 

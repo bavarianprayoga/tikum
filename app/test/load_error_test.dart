@@ -6,8 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
-import 'package:tikum/core/auth/auth_state.dart';
-import 'package:tikum/core/local_store.dart';
 import 'package:tikum/core/models/models.dart' show Json;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/pull_to_refresh.dart';
@@ -15,7 +13,7 @@ import 'package:tikum/features/chats/chat_navigation.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/discover/browse_session_card.dart';
 import 'package:tikum/features/home/home_screen.dart';
-import 'package:tikum/main.dart' show TikumApp, TikumBrokenWidget;
+import 'package:tikum/main.dart' show TikumBrokenWidget;
 
 import 'test_app.dart';
 
@@ -41,20 +39,6 @@ class _Network implements ApiTransport {
     return answers[path] ??
         await _backend.handle(method, path, query: query, body: body);
   }
-}
-
-/// The device copies of [userId], none of them written yet.
-class _EmptyStore extends Fake implements LocalStore {
-  _EmptyStore(this.userId);
-
-  @override
-  final String userId;
-
-  @override
-  Future<Object?> read(String key) async => null;
-
-  @override
-  Future<void> write(String key, Object? json) async {}
 }
 
 Future<_Network> _pump(
@@ -147,47 +131,6 @@ void main() {
       expect(find.text("Couldn't search sessions"), findsNothing);
       expect(find.text('Padel Fun Match'), findsOneWidget);
     });
-  });
-
-  // A reset link can sign someone else in while the app runs.
-  testWidgets("Home never keeps another account's when mine doesn't load", (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1236, 2751);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    final backend = fileBackedBackend();
-    final network = _Network(backend);
-    final api = TikumApi(backend: backend, live: network);
-    Future<void> openAs(String userId) => tester.pumpWidget(
-      ProviderScope(
-        retry: tikumRetry,
-        overrides: [
-          apiProvider.overrideWithValue(api),
-          authProvider.overrideWith(
-            () => AuthNotifier(const AuthState(signedIn: true)),
-          ),
-          fixedLocation(),
-          localStoreProvider.overrideWithValue(_EmptyStore(userId)),
-        ],
-        child: const TikumApp(),
-      ),
-    );
-    await openAs('u-before');
-    await tester.pumpAndSettle();
-    expect(find.text('Your tickets'), findsOneWidget);
-
-    network.down.addAll(['/home', '/me/sessions']);
-    await openAs('u-next');
-    await _settle(tester);
-    expect(find.text("Couldn't load Home"), findsOneWidget);
-    expect(find.text('Your tickets'), findsNothing);
-
-    network.down.remove('/home');
-    await tester.tap(find.text('Try again'));
-    await _settle(tester);
-    expect(find.text('Browse by category'), findsOneWidget);
-    expect(find.text('Your tickets'), findsNothing);
   });
 
   // The old content stays, and nothing said it was old.

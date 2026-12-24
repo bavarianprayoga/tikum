@@ -84,20 +84,17 @@ void main() {
     addTearDown(tester.view.reset);
     final backend = fileBackedBackend();
     final transport = _Transport(backend);
-    // What a new scope's sign-in state starts from, as Supabase's session
-    // decides it in main().
-    var hasSession = true;
     await tester.pumpWidget(
       TikumRoot(
         retry: tikumRetry,
         overrides: [
           // As in main(): the API follows the sign-in.
           apiProvider.overrideWith((ref) {
-            ref.watch(authProvider.select((auth) => auth.signedIn));
+            ref.watch(authProvider.select((auth) => auth.userId));
             return TikumApi(backend: backend, live: transport);
           }),
           authProvider.overrideWith(
-            () => AuthNotifier(AuthState(signedIn: hasSession)),
+            () => AuthNotifier(const Ready(sampleUserId)),
           ),
           fixedLocation(),
         ],
@@ -110,7 +107,6 @@ void main() {
     final chat = _container(tester).read(chatsProvider).requireValue.first;
     expect(find.text(chat.title), findsWidgets);
 
-    hasSession = false;
     await _container(tester).read(authProvider.notifier).signOut();
     await tester.pumpAndSettle();
     expect(_container(tester).read(authProvider).signedIn, isFalse);
@@ -133,24 +129,19 @@ void main() {
     expect(find.text(name), findsNothing);
   });
 
-  // A reset link signs in without signedIn; the scope stays, or the new
-  // one would read the session as a plain sign-in and go Home.
   testWidgets('a reset link while signed in still opens Set new password', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1236, 2751);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    final gateway = FakeGateway()..hasSession = true;
+    final gateway = FakeGateway()..userId = sampleUserId;
     await tester.pumpWidget(
       TikumRoot(
         retry: tikumRetry,
         overrides: [
           apiProvider.overrideWithValue(fileBackedApi()),
-          authProvider.overrideWith(
-            () =>
-                AuthNotifier(AuthState(signedIn: gateway.hasSession), gateway),
-          ),
+          authProvider.overrideWith(() => AuthNotifier(null, gateway)),
           fixedLocation(),
         ],
       ),
@@ -162,10 +153,11 @@ void main() {
     expect(find.byType(SetPasswordScreen), findsOneWidget);
   });
 
-  // The scope stays, so its providers still hold the last answers.
+  // Someone else's starts the state again; my own keeps it, with the answers
+  // its providers hold.
   for (final (whose, next, stays) in [
-    ("someone else's hides the last account's chats", 'u-next', false),
-    ('my own keeps my chats', 'u-me', true),
+    ("someone else's hides the last account's data", 'u-next', false),
+    ('my own keeps my data', sampleUserId, true),
   ]) {
     testWidgets('a reset link of $whose when they fail to load', (
       tester,
@@ -175,28 +167,24 @@ void main() {
       addTearDown(tester.view.reset);
       final backend = fileBackedBackend();
       final transport = _Transport(backend);
-      final gateway = FakeGateway()..hasSession = true;
-      var userId = 'u-me';
+      final gateway = FakeGateway()..userId = sampleUserId;
       await tester.pumpWidget(
         TikumRoot(
           retry: tikumRetry,
           overrides: [
             // Both as in main().
             apiProvider.overrideWith((ref) {
-              ref.watch(authProvider.select((auth) => auth.signedIn));
+              ref.watch(authProvider.select((auth) => auth.userId));
               return TikumApi(backend: backend, live: transport);
             }),
             localStoreProvider.overrideWith(
-              (ref) => ref.watch(authProvider.select((auth) => auth.signedIn))
-                  ? _EmptyStore(userId)
-                  : null,
+              (ref) =>
+                  switch (ref.watch(authProvider.select((a) => a.userId))) {
+                    final id? => _EmptyStore(id),
+                    null => null,
+                  },
             ),
-            authProvider.overrideWith(
-              () => AuthNotifier(
-                AuthState(signedIn: gateway.hasSession),
-                gateway,
-              ),
-            ),
+            authProvider.overrideWith(() => AuthNotifier(null, gateway)),
             fixedLocation(),
           ],
         ),
@@ -207,18 +195,26 @@ void main() {
       final chat = _container(tester).read(chatsProvider).requireValue.first;
       expect(find.text(chat.title), findsWidgets);
 
-      userId = next;
-      transport.down.add('/chats');
+      gateway.userId = next;
+      transport.down.addAll(['/chats', '/home', '/me/sessions']);
       gateway.recovery.add(null);
       await tester.pumpAndSettle();
+      expect(find.byType(SetPasswordScreen), findsOneWidget);
       unawaited(
         _container(tester)
             .read(authProvider.notifier)
             .setNewPassword('password123'),
       );
       await tester.pumpAndSettle();
-      await _openTab(tester, 'Social');
       // Past the automatic retries (tikumRetry).
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Your tickets'), stays ? findsOneWidget : findsNothing);
+      expect(
+        find.text("Couldn't load Home"),
+        stays ? findsNothing : findsOneWidget,
+      );
+      await _openTab(tester, 'Social');
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
 
@@ -240,16 +236,13 @@ void main() {
     tester.view.physicalSize = const Size(1236, 2751);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    final gateway = FakeGateway()..hasSession = true;
+    final gateway = FakeGateway()..userId = sampleUserId;
     await tester.pumpWidget(
       TikumRoot(
         retry: tikumRetry,
         overrides: [
           apiProvider.overrideWithValue(fileBackedApi()),
-          authProvider.overrideWith(
-            () =>
-                AuthNotifier(AuthState(signedIn: gateway.hasSession), gateway),
-          ),
+          authProvider.overrideWith(() => AuthNotifier(null, gateway)),
           fixedLocation(),
         ],
       ),
@@ -259,12 +252,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(InboxScreen), findsOneWidget);
 
-    gateway.hasSession = false;
+    gateway.userId = null;
     gateway.ended.add(null);
     await tester.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget);
 
-    gateway.hasSession = true;
+    gateway.userId = sampleUserId;
     await _container(tester)
         .read(authProvider.notifier)
         .signIn('alvin@mail.com', 'password123');

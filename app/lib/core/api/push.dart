@@ -104,6 +104,9 @@ class FcmPushService implements PushService {
   final _subscriptions = <StreamSubscription<Object?>>[];
   bool _started = false;
 
+  /// The account the token is registered for.
+  String? _userId;
+
   // Once per app run, so the scope [TikumRoot] starts after a sign-out
   // (a new service) doesn't open the launching push again or ask again.
   static bool _initialHandled = false;
@@ -136,6 +139,7 @@ class FcmPushService implements PushService {
       return;
     }
     _started = true;
+    _userId = _ref.read(authProvider).userId;
     // Signed in again: this run registers whichever token FCM has now.
     _retireRetry?.cancel();
     // Listened to, as Riverpod retries a failed load only then (readAnswer).
@@ -256,9 +260,10 @@ class FcmPushService implements PushService {
       for (final subscription in subscriptions) {
         await subscription.cancel();
       }
-      // Already signed out (the session ended): nothing to tell the API
-      // with, so the token is retired at FCM.
-      if (!_ref.read(authProvider).signedIn) {
+      // The account is gone already (its session ended, or a reset link
+      // signed in another): nothing to tell the API with, so the token is
+      // retired at FCM.
+      if (_ref.read(authProvider).userId != _userId) {
         _token = null;
         await _retireToken();
         return;

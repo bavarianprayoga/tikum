@@ -48,7 +48,7 @@ Future<_FakePush> _openChat(WidgetTester tester, String chatId) async {
       overrides: [
         apiProvider.overrideWithValue(fileBackedApi()),
         authProvider.overrideWith(
-          () => AuthNotifier(const AuthState(signedIn: true)),
+          () => AuthNotifier(const Ready(sampleUserId)),
         ),
         fixedLocation(),
         pushServiceProvider.overrideWithValue(push),
