@@ -5,14 +5,14 @@ import {
   presentProfileSummary,
   profileSummarySchema,
 } from '../../read-models/profile-summary.js';
+import { participationStatuses } from '../../read-models/participation.js';
 import type { ParticipantView } from '../data/participant.query.js';
-import type { ParticipationStatus } from '../domain/participation.js';
 
 /** [Participant](docs/backend/api/objects.md#participant). */
 export const participantSchema = z
   .strictObject({
     user: profileSummarySchema,
-    status: z.enum(['pending', 'joined', 'left', 'rejected', 'expired']),
+    status: z.enum(participationStatuses),
     joined_at: timestampSchema.nullable(),
     attended: z.boolean().nullable(),
     is_host: z.boolean(),
@@ -31,7 +31,7 @@ export function presentParticipant(
 ): z.infer<typeof participantSchema> {
   return {
     user: presentProfileSummary(participant.user, uploads),
-    status: participant.status as ParticipationStatus,
+    status: participant.status,
     joined_at: participant.joined_at && participant.joined_at.toISOString(),
     attended: participant.attended,
     is_host: participant.is_host,

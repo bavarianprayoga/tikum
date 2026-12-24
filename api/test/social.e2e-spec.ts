@@ -114,15 +114,25 @@ describe('People and friends (e2e)', () => {
       .values({ blocker_id: blocker.id, blocked_id: blocked.id })
       .execute();
 
-  const join = (sessionId: string, user: TestUser, status = 'joined') =>
+  const join = (sessionId: string, user: TestUser) =>
     db
       .insertInto('participations')
       .values({
         session_id: sessionId,
         user_id: user.id,
-        status,
-        joined_at: status === 'joined' ? new Date() : null,
-        requested_at: status === 'pending' ? new Date() : null,
+        status: 'joined',
+        joined_at: new Date(),
+      })
+      .execute();
+
+  const askToJoin = (sessionId: string, user: TestUser) =>
+    db
+      .insertInto('join_requests')
+      .values({
+        session_id: sessionId,
+        user_id: user.id,
+        status: 'pending',
+        requested_at: new Date(),
       })
       .execute();
 
@@ -230,6 +240,10 @@ describe('People and friends (e2e)', () => {
         .where('session_id', 'in', sessions)
         .execute();
       await db
+        .deleteFrom('join_requests')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db
         .deleteFrom('invitations')
         .where('session_id', 'in', sessions)
         .execute();
@@ -255,6 +269,10 @@ describe('People and friends (e2e)', () => {
       .execute();
     await db
       .deleteFrom('participations')
+      .where('user_id', 'in', userIds)
+      .execute();
+    await db
+      .deleteFrom('join_requests')
       .where('user_id', 'in', userIds)
       .execute();
     await db
@@ -470,7 +488,7 @@ describe('People and friends (e2e)', () => {
       const blocked = await onboarded();
       const blocker = await onboarded();
       const deleted = await onboarded();
-      await join(mine.id, pending, 'pending');
+      await askToJoin(mine.id, pending);
       for (const u of [requested, requester, blocked, blocker, deleted])
         await join(mine.id, u);
       await befriend(caller, requested, 'pending');

@@ -71,7 +71,7 @@ export class InvitationRepository {
 
   /**
    * Those of `userIds` that `POST /sessions/{id}/invitations` skips: already
-   * `joined` or `pending`, or with a `pending` invitation.
+   * joined, or with a pending join request or invitation.
    */
   async alreadyInvolved(
     db: Executor,
@@ -83,7 +83,15 @@ export class InvitationRepository {
       .select('user_id')
       .where('session_id', '=', sessionId)
       .where('user_id', 'in', userIds)
-      .where('status', 'in', ['joined', 'pending'])
+      .where('status', '=', 'joined')
+      .union(
+        db
+          .selectFrom('join_requests')
+          .select('user_id')
+          .where('session_id', '=', sessionId)
+          .where('user_id', 'in', userIds)
+          .where('status', '=', 'pending'),
+      )
       .union(
         db
           .selectFrom('invitations')

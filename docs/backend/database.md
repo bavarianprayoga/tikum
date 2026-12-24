@@ -125,11 +125,21 @@ Indexes: (`status`, `start_time`) for feeds and search, GiST on `location`, (`ho
 
 ### `participations`
 
-`id` uuid PK. `session_id` FK → `sessions`, `user_id` FK → `profiles`, both not null, **unique (`session_id`, `user_id`)**. `status` check in (`pending`, `joined`, `left`, `rejected`, `expired`). `joined_at` timestamptz, `check ((status = 'joined') <= (joined_at is not null))`. `requested_at` timestamptz, when the status last became `pending`, `check ((status = 'pending') <= (requested_at is not null))`. `left_at` timestamptz null, when the participant left with [`POST /sessions/{id}/leave`](api/participation.md#post-sessionsidleave): from the confirmation deadline on, an absence. It's null for one whose account was deleted or suspended, and for leaves before the deadline until 24 Dec 2026. `attended` boolean null, the host's mark. Leaves after the deadline until 24 Dec 2026 have `false` there as well as a `left_at`.
+A user's membership of a session. `id` uuid PK. `session_id` FK → `sessions`, `user_id` FK → `profiles`, both not null, **unique (`session_id`, `user_id`)**. `status`: `joined` or `left`. `joined_at` timestamptz, when they last joined, `check ((status = 'joined') <= (joined_at is not null))`. `left_at` timestamptz null, when the participant left with [`POST /sessions/{id}/leave`](api/participation.md#post-sessionsidleave): from the confirmation deadline on, an absence. It's null for one whose account was deleted or suspended, and for leaves before the deadline until 24 Dec 2026. `attended` boolean null, the host's mark. Leaves after the deadline until 24 Dec 2026 have `false` there as well as a `left_at`.
+
+Requests to join were rows of this table until 24 December 2026, with the status `pending`, `rejected` or `expired` and `requested_at`. The API ignores those rows. The next migration on this table first drops the trigger `copy_join_request`, which copies the requests an older API writes here to [`join_requests`](#join_requests) and would delete them there with these rows. Then it deletes the rows, limits `status` to `joined` and `left`, makes `joined_at` required and drops `requested_at`.
 
 Publishing a session inserts its host's `joined` row, which stays `joined`. Queries for "who takes part" and "which sessions am I in" read this table only; `sessions.host_id` says which of them is the host.
 
 Indexes: (`session_id`, `status`) for counts, (`user_id`, `status`) for the Sessions tab and attendance records.
+
+### `join_requests`
+
+A request to join a session with the privacy `request`. PK (`session_id`, `user_id`), FKs → `sessions` and `profiles`. `status` check in (`pending`, `rejected`, `expired`). `requested_at` timestamptz not null, the order of the host's list; asking again renews it.
+
+A request ends when the user joins, by approval, invitation or otherwise, and when they withdraw it: the row is deleted, so nobody has both a `joined` participation and a request. A `left` participation stays beside a new request.
+
+Index: (`user_id`, `status`) for the Sessions tab.
 
 ### `invitations`
 
@@ -315,7 +325,7 @@ Summarised from the tables above. Every foreign key used in a join or a cascade 
 | Feed and search | `sessions (status, start_time)`, GiST `sessions (location)` |
 | Recommendations | `user_interests (category_id, user_id)` |
 | Area of a point, nearest areas, district filter | GiST `areas (boundary)`, `areas (district_code)` |
-| Capacity and membership | unique `participations (session_id, user_id)`, `participations (session_id, status)`, `participations (user_id, status)` |
+| Capacity and membership | unique `participations (session_id, user_id)`, `participations (session_id, status)`, `participations (user_id, status)`, unique `join_requests (session_id, user_id)`, `join_requests (user_id, status)` |
 | Chat list and history | `chat_members (user_id)`, `messages (chat_room_id, sent_at desc, id desc)` |
 | Notifications | `notifications (user_id, sent_at desc)`, partial unread |
 | Friend pairs | unique `(least, greatest)` on `friendships` |

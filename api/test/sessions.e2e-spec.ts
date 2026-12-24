@@ -141,22 +141,41 @@ describe('Sessions (e2e)', () => {
   const coverExists = async (path: string) =>
     (await storage.from('session-covers').exists(path)).data;
 
-  async function participate(
-    sessionId: string,
-    user: TestUser,
-    status: 'joined' | 'pending',
-  ) {
+  async function participate(sessionId: string, user: TestUser) {
     await db
       .insertInto('participations')
       .values({
         session_id: sessionId,
         user_id: user.id,
-        status,
-        joined_at: status === 'joined' ? new Date() : null,
-        requested_at: status === 'pending' ? new Date() : null,
+        status: 'joined',
+        joined_at: new Date(),
       })
       .execute();
   }
+
+  async function askToJoin(
+    sessionId: string,
+    user: TestUser,
+    status: 'pending' | 'rejected' = 'pending',
+    requestedAt = new Date(),
+  ) {
+    await db
+      .insertInto('join_requests')
+      .values({
+        session_id: sessionId,
+        user_id: user.id,
+        status,
+        requested_at: requestedAt,
+      })
+      .execute();
+  }
+
+  const joinRequestsOf = (sessionId: string) =>
+    db
+      .selectFrom('join_requests')
+      .select(['user_id', 'status'])
+      .where('session_id', '=', sessionId)
+      .execute();
 
   // session_recommended is left out: publishing sends it to whoever lives
   // near PIN with the interest, including other files' users
@@ -264,6 +283,10 @@ describe('Sessions (e2e)', () => {
         .where('session_id', 'in', sessions)
         .execute();
       await db
+        .deleteFrom('join_requests')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db
         .deleteFrom('invitations')
         .where('session_id', 'in', sessions)
         .execute();
@@ -285,6 +308,7 @@ describe('Sessions (e2e)', () => {
       )
       .execute();
     await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
+    await db.deleteFrom('join_requests').where('user_id', 'in', ids).execute();
     await db
       .deleteFrom('notification_settings')
       .where('user_id', 'in', ids)
@@ -856,23 +880,8 @@ describe('Sessions (e2e)', () => {
       const joined = await onboarded();
       const invitee = await onboarded();
       const session = await create(host);
-      await db
-        .insertInto('participations')
-        .values([
-          {
-            session_id: session.id,
-            user_id: requester.id,
-            status: 'pending',
-            requested_at: new Date(),
-          },
-          {
-            session_id: session.id,
-            user_id: joined.id,
-            status: 'joined',
-            joined_at: new Date(),
-          },
-        ])
-        .execute();
+      await askToJoin(session.id, requester);
+      await participate(session.id, joined);
       await db
         .insertInto('invitations')
         .values({
@@ -907,14 +916,12 @@ describe('Sessions (e2e)', () => {
           .selectFrom('participations')
           .select(['user_id', 'status'])
           .where('session_id', '=', session.id)
-          .orderBy('status')
+          .where('user_id', '<>', host.id)
           .execute(),
-      ).resolves.toEqual(
-        expect.arrayContaining([
-          { user_id: requester.id, status: 'expired' },
-          { user_id: joined.id, status: 'joined' },
-        ]),
-      );
+      ).resolves.toEqual([{ user_id: joined.id, status: 'joined' }]);
+      await expect(joinRequestsOf(session.id)).resolves.toEqual([
+        { user_id: requester.id, status: 'expired' },
+      ]);
       await expect(
         db
           .selectFrom('invitations')
@@ -1074,8 +1081,8 @@ describe('Sessions (e2e)', () => {
       const joined = await onboarded();
       const requester = await onboarded();
       const session = await create(host);
-      await participate(session.id, joined, 'joined');
-      await participate(session.id, requester, 'pending');
+      await participate(session.id, joined);
+      await askToJoin(session.id, requester);
 
       await as(host)
         .patch(`/v1/sessions/${session.id}`, { name: 'Doubles Night' })
@@ -1115,8 +1122,8 @@ describe('Sessions (e2e)', () => {
       const joined = await onboarded();
       const requester = await onboarded();
       const session = await create(host, overrides);
-      await participate(session.id, joined, 'joined');
-      await participate(session.id, requester, 'pending');
+      await participate(session.id, joined);
+      await askToJoin(session.id, requester);
       const deadline = new Date(Date.now() - 60_000);
       await db
         .updateTable('sessions')
@@ -1140,13 +1147,9 @@ describe('Sessions (e2e)', () => {
         status: 'confirmed',
         cancel_reason: null,
       });
-      await expect(
-        db
-          .selectFrom('participations')
-          .select('status')
-          .where('user_id', '=', requester.id)
-          .executeTakeFirstOrThrow(),
-      ).resolves.toEqual({ status: 'expired' });
+      await expect(joinRequestsOf(session.id)).resolves.toEqual([
+        { user_id: requester.id, status: 'expired' },
+      ]);
       const rows = await notificationsOf(session.id);
       expect(rows).toEqual([
         {
@@ -1212,13 +1215,9 @@ describe('Sessions (e2e)', () => {
         .execute();
       await jobs.confirmationDeadline(data);
 
-      await expect(
-        db
-          .selectFrom('participations')
-          .select('status')
-          .where('user_id', '=', requester.id)
-          .executeTakeFirstOrThrow(),
-      ).resolves.toEqual({ status: 'expired' });
+      await expect(joinRequestsOf(session.id)).resolves.toEqual([
+        { user_id: requester.id, status: 'expired' },
+      ]);
       await expect(notificationsOf(session.id)).resolves.toEqual([
         expect.objectContaining({
           user_id: requester.id,
@@ -1323,8 +1322,8 @@ describe('Sessions (e2e)', () => {
       const joined = await onboarded();
       const requester = await onboarded();
       const session = await create(host, { min_participants: 2 });
-      await participate(session.id, joined, 'joined');
-      await participate(session.id, requester, 'pending');
+      await participate(session.id, joined);
+      await askToJoin(session.id, requester);
       await jobs.start({
         session_id: session.id,
         expected_at: session.start_time as string,
@@ -1363,7 +1362,7 @@ describe('Sessions (e2e)', () => {
       const host = await onboarded();
       const joined = await onboarded();
       const session = await create(host);
-      await participate(session.id, joined, 'joined');
+      await participate(session.id, joined);
       const data = {
         session_id: session.id,
         expected_at: session.start_time as string,
@@ -1412,7 +1411,7 @@ describe('Sessions (e2e)', () => {
       const host = await onboarded();
       const joined = await onboarded();
       const session = await create(host);
-      await participate(session.id, joined, 'joined');
+      await participate(session.id, joined);
       // start_24h became due a minute ago.
       const start = new Date(Date.now() + 24 * HOUR - 60_000);
       await db
@@ -1462,7 +1461,7 @@ describe('Sessions (e2e)', () => {
       const host = await onboarded();
       const joined = await onboarded();
       const session = await create(host);
-      await participate(session.id, joined, 'joined');
+      await participate(session.id, joined);
       // A deadline 21 hours before the start: deadline_3h and start_24h
       // both became due a minute ago.
       const start = new Date(Date.now() + 24 * HOUR - 60_000);
@@ -1497,7 +1496,7 @@ describe('Sessions (e2e)', () => {
       const joined = await onboarded();
       const ended = async () => {
         const session = await create(host);
-        await participate(session.id, joined, 'joined');
+        await participate(session.id, joined);
         const end = new Date(Date.now() - 60_000);
         await db
           .updateTable('sessions')
@@ -1841,14 +1840,7 @@ describe('Sessions (e2e)', () => {
           max_participants: 2,
           reserved_slots: 1,
         });
-        await db
-          .insertInto('participations')
-          .values({
-            session_id: session.id,
-            user_id: guest.id,
-            status: 'rejected',
-          })
-          .execute();
+        await askToJoin(session.id, guest, 'rejected');
         // The host is joined already: 200 with the current state.
         await join(host, session.id)
           .expect(200)
@@ -1882,7 +1874,7 @@ describe('Sessions (e2e)', () => {
         await befriend(host, guest);
         await refused(409, 'REQUEST_REJECTED');
         await db
-          .deleteFrom('participations')
+          .deleteFrom('join_requests')
           .where('session_id', '=', session.id)
           .where('user_id', '=', guest.id)
           .execute();
@@ -1924,6 +1916,56 @@ describe('Sessions (e2e)', () => {
           'left_session',
           'joined_session',
         ]);
+      });
+
+      it('asks again after leaving, beside the participation that ended, and joining ends the request', async () => {
+        const host = await onboarded();
+        const guest = await onboarded();
+        await befriend(host, guest);
+        const session = await create(host);
+        const status = async () =>
+          (await as(guest).get(`/v1/sessions/${session.id}`).expect(200)).body
+            .my_participation_status;
+        const decide = (to: string) =>
+          as(host)
+            .patch(`/v1/sessions/${session.id}/participants/${guest.id}`, {
+              status: to,
+            })
+            .expect(200);
+
+        await join(guest, session.id).expect(200);
+        await decide('joined');
+        await expect(joinRequestsOf(session.id)).resolves.toEqual([]);
+        await leave(guest, session.id, 'Misclick').expect(200);
+        await join(guest, session.id).expect(200);
+        expect(await status()).toBe('pending');
+        await expect(participationOf(session.id, guest)).resolves.toMatchObject(
+          [{ status: 'left' }],
+        );
+
+        // Withdrawn, they are who they were before: someone who left.
+        await leave(guest, session.id).expect(200);
+        expect(await status()).toBe('left');
+        await join(guest, session.id).expect(200);
+        await decide('rejected');
+        // Leaving doesn't end a rejection.
+        await leave(guest, session.id).expect(200);
+        expect(await status()).toBe('rejected');
+        await join(guest, session.id)
+          .expect(409)
+          .expect(({ body }) => expect(body.code).toBe('REQUEST_REJECTED'));
+
+        // An invitation overrides the rejection, which is over for good.
+        await as(host)
+          .post(`/v1/sessions/${session.id}/invitations`, {
+            user_ids: [guest.id],
+          })
+          .expect(201);
+        await join(guest, session.id).expect(200);
+        expect(await status()).toBe('joined');
+        await leave(guest, session.id, 'Misclick').expect(200);
+        await join(guest, session.id).expect(200);
+        expect(await status()).toBe('pending');
       });
 
       it('lets exactly one of two concurrent joins take the last spot', async () => {
@@ -1992,14 +2034,7 @@ describe('Sessions (e2e)', () => {
         const guest = await onboarded();
         await befriend(host, guest);
         const session = await create(host);
-        await db
-          .insertInto('participations')
-          .values({
-            session_id: session.id,
-            user_id: guest.id,
-            status: 'rejected',
-          })
-          .execute();
+        await askToJoin(session.id, guest, 'rejected');
         await join(guest, session.id)
           .expect(409)
           .expect(code('REQUEST_REJECTED'));
@@ -2108,7 +2143,7 @@ describe('Sessions (e2e)', () => {
         const requester = await onboarded();
         const stranger = await onboarded();
         const session = await create(host);
-        await participate(session.id, joined, 'joined');
+        await participate(session.id, joined);
         await join(requester, session.id).expect(200);
 
         await leave(requester, session.id)
@@ -2116,9 +2151,7 @@ describe('Sessions (e2e)', () => {
           .expect(({ body }) =>
             expect(body.my_participation_status).toBeNull(),
           );
-        await expect(participationOf(session.id, requester)).resolves.toEqual(
-          [],
-        );
+        await expect(joinRequestsOf(session.id)).resolves.toEqual([]);
         await expect(notificationsOf(session.id)).resolves.toMatchObject([
           { type: 'join_request' },
         ]);
@@ -2156,7 +2189,7 @@ describe('Sessions (e2e)', () => {
         ).resolves.toMatchObject([{ status: 'joined' }]);
 
         const late = await create(host);
-        await participate(late.id, joined, 'joined');
+        await participate(late.id, joined);
         await setSession(late.id, {
           confirmation_deadline: new Date(Date.now() - 60_000),
         });
@@ -2196,7 +2229,7 @@ describe('Sessions (e2e)', () => {
         const invitee = await onboarded();
         await befriend(host, invitee);
         const session = await create(host, { reserved_slots: 1 });
-        await participate(session.id, guest, 'joined');
+        await participate(session.id, guest);
         await join(requester, session.id).expect(200);
         // Requests are oldest first, not by username.
         await db
@@ -2204,15 +2237,12 @@ describe('Sessions (e2e)', () => {
           .set({ username: `z${earlier.id.slice(0, 8)}` })
           .where('id', '=', earlier.id)
           .execute();
-        await db
-          .insertInto('participations')
-          .values({
-            session_id: session.id,
-            user_id: earlier.id,
-            status: 'pending',
-            requested_at: new Date(Date.now() - HOUR),
-          })
-          .execute();
+        await askToJoin(
+          session.id,
+          earlier,
+          'pending',
+          new Date(Date.now() - HOUR),
+        );
         const { body: invited } = await as(host)
           .post(`/v1/sessions/${session.id}/invitations`, {
             user_ids: [invitee.id],
@@ -2307,7 +2337,7 @@ describe('Sessions (e2e)', () => {
           [false, 'cancelled'],
         ] as const) {
           const elsewhere = await create(other);
-          await participate(elsewhere.id, host, 'joined');
+          await participate(elsewhere.id, host);
           await db
             .updateTable('participations')
             .set({ attended })
@@ -2421,6 +2451,10 @@ describe('Sessions (e2e)', () => {
           { sender_id: first.id, event: 'joined_session' },
         ]);
 
+        // Their request ended when they joined.
+        await decide(first, 'joined')
+          .expect(409)
+          .expect(code('REQUEST_NOT_PENDING'));
         await decide(second, 'joined').expect(409).expect(code('SESSION_FULL'));
         await decide(second, 'rejected')
           .expect(200)
@@ -2460,9 +2494,9 @@ describe('Sessions (e2e)', () => {
         const other = await onboarded();
         const requester = await onboarded();
         const session = await create(host);
-        await participate(session.id, guest, 'joined');
-        await participate(session.id, other, 'joined');
-        await participate(session.id, requester, 'pending');
+        await participate(session.id, guest);
+        await participate(session.id, other);
+        await askToJoin(session.id, requester);
         const record = (
           attendance: { user_id: string; attended: boolean | null }[],
           caller = host,
@@ -2551,8 +2585,8 @@ describe('Sessions (e2e)', () => {
         for (const friend of [fresh, joined, invited, requester])
           await befriend(host, friend);
         const session = await create(host);
-        await participate(session.id, joined, 'joined');
-        await participate(session.id, requester, 'pending');
+        await participate(session.id, joined);
+        await askToJoin(session.id, requester);
         const invite = (user_ids: string[], caller = host) =>
           as(caller).post(`/v1/sessions/${session.id}/invitations`, {
             user_ids,
@@ -2692,7 +2726,7 @@ describe('Sessions (e2e)', () => {
           max_participants: 2,
         });
         const other = await onboarded();
-        await participate(session.id, other, 'joined');
+        await participate(session.id, other);
 
         await respond(id, 'accepted')
           .expect(409)
@@ -2753,9 +2787,9 @@ describe('Sessions (e2e)', () => {
         await respond(id, 'pending')
           .expect(409)
           .expect(code('INVALID_TRANSITION'));
-        await expect(participationOf(session.id, guest)).resolves.toMatchObject(
-          [{ status: 'rejected' }],
-        );
+        await expect(joinRequestsOf(session.id)).resolves.toEqual([
+          { user_id: guest.id, status: 'rejected' },
+        ]);
 
         // Inviting them again afterwards still overrides the rejection.
         await respond(await invite(), 'accepted')

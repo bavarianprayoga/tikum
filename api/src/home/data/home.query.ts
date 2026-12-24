@@ -9,6 +9,7 @@ import {
   type SessionExpressions,
   type Viewer,
 } from '../../sessions/data/session.query.js';
+import { involvedSessionIds } from '../../read-models/participation.js';
 import { friendIdsOf } from '../../read-models/visibility.js';
 
 /** Items per section (sessions.md § GET /home). */
@@ -20,16 +21,7 @@ const NEARBY_METRES = 10_000;
 function feedCandidate(eb: SessionExpressions, userId: string) {
   return eb.and([
     discoverable(eb, userId),
-    eb.not(
-      eb.exists(
-        eb
-          .selectFrom('participations as mp')
-          .select(sql`1`.as('one'))
-          .whereRef('mp.session_id', '=', 's.id')
-          .where('mp.user_id', '=', userId)
-          .where('mp.status', 'in', ['joined', 'pending']),
-      ),
-    ),
+    eb('s.id', 'not in', involvedSessionIds(userId)),
   ]);
 }
 

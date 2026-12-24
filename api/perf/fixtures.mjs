@@ -63,7 +63,8 @@ async function build(outFile) {
   const nonDraft = sessions.filter((s) => s.status !== 'draft');
   const hostOf = new Map(sessions.map((s) => [s.id, s.h]));
   const ownSessions = new Map();
-  for (const p of sql(`select user_id as u, session_id as s, status from participations where status in ('joined', 'pending')`)) {
+  for (const p of sql(`select user_id as u, session_id as s, status from participations where status = 'joined'
+    union all select user_id, session_id, status from join_requests where status = 'pending'`)) {
     if (!ownSessions.has(p.u)) ownSessions.set(p.u, { joined: new Set(), list: [] });
     const o = ownSessions.get(p.u);
     o.list.push(p.s);
@@ -244,7 +245,7 @@ async function build(outFile) {
     ['chats_list', topBy(`select user_id as u from chat_members group by user_id order by count(*) desc, user_id limit 150`), ['/v1/chats', '/v1/chats?filter=archived']],
     ['friends_list', topBy(`select u from (select requester_id as u from friendships where status = 'accepted' union all select addressee_id from friendships where status = 'accepted') x group by u order by count(*) desc, u limit 150`), ['/v1/friends']],
     ['notifications', topBy(`select user_id as u from notifications group by user_id order by count(*) desc, user_id limit 150`), ['/v1/notifications', '/v1/notifications?tab=friends', '/v1/notifications?tab=system', '/v1/notifications?needs_action=false']],
-    ['me_sessions', topBy(`select user_id as u from participations group by user_id order by count(*) desc, user_id limit 150`), ['/v1/me/sessions?scope=past', '/v1/me/sessions']],
+    ['me_sessions', topBy(`select user_id as u from (select user_id from participations union all select user_id from join_requests) p group by user_id order by count(*) desc, user_id limit 150`), ['/v1/me/sessions?scope=past', '/v1/me/sessions']],
     ['user_sessions', topBy(`select host_id as u from sessions where status = 'finished' group by host_id order by count(*) desc, host_id limit 100`).map((t) => ['self', t]), null],
     ['user_friends', topBy(`select u from (select requester_id as u from friendships where status = 'accepted' union all select addressee_id from friendships where status = 'accepted') x group by u order by count(*) desc, u limit 100`).map((t) => ['self', t]), null],
     ['chat_media', [...deepRooms].map((room) => members.find((m) => m.r === room && live(m.u))).filter(Boolean).map((m) => ['room', m]), null],

@@ -43,6 +43,7 @@ Contract and design documentation for the Tikum API and the Android app. The the
 | Peserta | `participant` | User who joined, requested or was invited to someone else's session. |
 | Sesi | `sessions`, `Session` | Hosted activity with time, place, fee and participant limits. |
 | Keikutsertaan | `participations`, `Participation` | A user's membership of one session, including attendance. |
+| Permintaan bergabung | `join_requests`, `JoinRequest` | A request to join a `request` session, until the host answers or it expires. |
 | Undangan | `invitations`, `Invitation` | Invitation after a reschedule (`reschedule`) or from the host (`friend`). |
 | Tenggat konfirmasi | `confirmation_deadline` | Moment of the minimum check and request expiry, and the last moment to join. Participants can leave until the start, with a reason. |
 | Tempat yang dicadangkan | `reserved_slots` | Spots held for people outside the app. |

@@ -2,6 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Database, Executor } from '../../database/executor.js';
+import {
+  involvedSessionIds,
+  participationStatus,
+} from '../../read-models/participation.js';
 import { categoryAndArea } from '../../read-models/session-summary.js';
 import {
   blockedEitherWay,
@@ -200,13 +204,7 @@ export class SessionQuery {
       const upcoming = scope === 'upcoming';
       query = query
         .where('s.status', '<>', 'draft')
-        .where('s.id', 'in', (eb) =>
-          eb
-            .selectFrom('participations as mp')
-            .select('mp.session_id')
-            .where('mp.user_id', '=', userId)
-            .where('mp.status', 'in', ['joined', 'pending']),
-        )
+        .where('s.id', 'in', involvedSessionIds(userId))
         .where('s.start_time', upcoming ? '>=' : '<', todayStart)
         .orderBy('s.start_time', upcoming ? 'asc' : 'desc')
         .orderBy('s.id', upcoming ? 'asc' : 'desc');
@@ -366,12 +364,7 @@ export class SessionQuery {
           when s.status in ('finished', 'cancelled', 'rescheduled') then null
           else round((extensions.st_distance(s.location, ${origin}) / 1000)::numeric, 1)::float8
         end`.as('distance_km'),
-          eb
-            .selectFrom('participations as mp')
-            .select('mp.status')
-            .whereRef('mp.session_id', '=', 's.id')
-            .where('mp.user_id', '=', userId)
-            .as('my_participation_status'),
+          participationStatus('s.id', userId).as('my_participation_status'),
           // The pending invitation, else the latest, while it's pending,
           // declined or expired and the session can still be joined.
           jsonObjectFrom(

@@ -277,7 +277,7 @@ async function gen() {
   noAuth('chat_media', `/v1/chats/${mediaRoom}/media`);
 
   // Sessions
-  const busiest = one(`select x.user_id as id from participations x join profiles p on p.id = x.user_id where ${live}
+  const busiest = one(`select x.user_id as id from (select user_id from participations union all select user_id from join_requests) x join profiles p on p.id = x.user_id where ${live}
     group by x.user_id order by count(*) desc, x.user_id limit 1`).id;
   add('me_sessions', 'host, upcoming', host, '/v1/me/sessions');
   add('me_sessions', 'busiest participant, upcoming', busiest, '/v1/me/sessions');
@@ -296,7 +296,8 @@ async function gen() {
   const joinedIn = (s) => one(`select p.user_id as id from participations p join profiles pr on pr.id = p.user_id
     where p.session_id = '${s.id}' and p.status = 'joined' and p.user_id <> '${s.host_id}' order by p.user_id limit 1`).id;
   const stranger = (s) => one(`select p.id from profiles p where ${live} and p.id <> '${s.host_id}' and not ${blocked('p.id', `'${s.host_id}'`)}
-    and not ${isFriend('p.id', `'${s.host_id}'`)} and not exists (select 1 from participations x where x.session_id = '${s.id}' and x.user_id = p.id) order by p.id limit 1`).id;
+    and not ${isFriend('p.id', `'${s.host_id}'`)} and not exists (select 1 from participations x where x.session_id = '${s.id}' and x.user_id = p.id)
+    and not exists (select 1 from join_requests x where x.session_id = '${s.id}' and x.user_id = p.id) order by p.id limit 1`).id;
   const blockedFrom = (s) => one(`select case when b.blocker_id = '${s.host_id}' then b.blocked_id else b.blocker_id end as id from blocks b
     where (b.blocker_id = '${s.host_id}' or b.blocked_id = '${s.host_id}') and not exists (select 1 from participations x
       where x.session_id = '${s.id}' and x.status = 'joined' and x.user_id in (b.blocker_id, b.blocked_id) and x.user_id <> '${s.host_id}') order by 1 limit 1`).id;
@@ -309,7 +310,7 @@ async function gen() {
   const resched = one(`select o.id as old, n.id as new, o.host_id from sessions o join sessions n on n.rescheduled_from_id = o.id order by o.id limit 1`);
   const liveSession = one(`select id from sessions where status = 'confirmed' and start_time < now() and end_time > now() order by id limit 1`).id;
   const requestSession = one(`select s.id, s.host_id from sessions s where s.privacy = 'request' and s.status = 'open'
-    and exists (select 1 from participations p where p.session_id = s.id and p.status = 'pending')
+    and exists (select 1 from join_requests r where r.session_id = s.id and r.status = 'pending')
     and exists (select 1 from invitations i where i.session_id = s.id and i.status = 'pending') order by s.id limit 1`);
   const finished = one(`select id, host_id from sessions where status = 'finished' order by id limit 1`);
   const invitee = one(`select user_id as id from invitations where status = 'pending' and session_id = '${requestSession.id}' order by user_id limit 1`).id;

@@ -183,8 +183,18 @@ describe('Discovery (e2e)', () => {
         session_id: sessionId,
         user_id: user.id,
         status,
-        joined_at: status === 'joined' ? new Date() : null,
-        requested_at: status === 'pending' ? new Date() : null,
+        joined_at: new Date(),
+      })
+      .execute();
+
+  const askToJoin = (sessionId: string, user: TestUser) =>
+    db
+      .insertInto('join_requests')
+      .values({
+        session_id: sessionId,
+        user_id: user.id,
+        status: 'pending',
+        requested_at: new Date(),
       })
       .execute();
 
@@ -291,6 +301,10 @@ describe('Discovery (e2e)', () => {
         .deleteFrom('participations')
         .where('session_id', 'in', sessions)
         .execute();
+      await db
+        .deleteFrom('join_requests')
+        .where('session_id', 'in', sessions)
+        .execute();
       await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
     }
     await db
@@ -313,6 +327,10 @@ describe('Discovery (e2e)', () => {
       .execute();
     await db
       .deleteFrom('participations')
+      .where('user_id', 'in', userIds)
+      .execute();
+    await db
+      .deleteFrom('join_requests')
       .where('user_id', 'in', userIds)
       .execute();
     await db
@@ -352,7 +370,7 @@ describe('Discovery (e2e)', () => {
       await participate(open.id, caller, 'joined');
       await retime(open.id, new Date(now - 3 * HOUR), new Date(now + HOUR));
       const pending = await create(other);
-      await participate(pending.id, caller, 'pending');
+      await askToJoin(pending.id, caller);
       await retime(
         pending.id,
         new Date(now - 3 * HOUR),
@@ -539,7 +557,7 @@ describe('Discovery (e2e)', () => {
       const joined = await session(host);
       await participate(joined.id, caller, 'joined');
       const pending = await session(host, { privacy: 'request' });
-      await participate(pending.id, caller, 'pending');
+      await askToJoin(pending.id, caller);
       await session(blocker);
       await session(blocked);
       const hidden = await session(host);

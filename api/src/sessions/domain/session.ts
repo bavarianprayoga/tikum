@@ -345,7 +345,7 @@ export interface JoinContext {
   /** The caller has a pending invitation, which joining accepts. */
   invited: boolean;
   isFriendOfHost: boolean;
-  /** The caller's participation status, `null` without a row. */
+  /** The caller's part in the session: `my_participation_status`. */
   participation: string | null;
 }
 
@@ -614,7 +614,7 @@ export class Session {
     );
   }
 
-  /** A participation became `joined`, after one of the checks above. */
+  /** Someone joins, after one of the checks above. */
   admit(): void {
     this.state.joinedCount += 1;
   }

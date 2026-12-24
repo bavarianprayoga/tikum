@@ -102,15 +102,14 @@ describe('Blocks and reports (e2e)', () => {
       .values({ requester_id: a.id, addressee_id: b.id, status })
       .execute();
 
-  const participate = (sessionId: string, user: TestUser, status: string) =>
+  const askToJoin = (sessionId: string, user: TestUser) =>
     db
-      .insertInto('participations')
+      .insertInto('join_requests')
       .values({
         session_id: sessionId,
         user_id: user.id,
-        status,
-        joined_at: status === 'joined' ? new Date() : null,
-        requested_at: status === 'pending' ? new Date() : null,
+        status: 'pending',
+        requested_at: new Date(),
       })
       .execute();
 
@@ -125,14 +124,18 @@ describe('Blocks and reports (e2e)', () => {
       })
       .execute();
 
-  const participation = (sessionId: string, user: TestUser) =>
-    db
-      .selectFrom('participations')
-      .select('status')
-      .where('session_id', '=', sessionId)
-      .where('user_id', '=', user.id)
-      .executeTakeFirst()
-      .then((p) => p?.status ?? null);
+  const statusIn =
+    (table: 'participations' | 'join_requests') =>
+    (sessionId: string, user: TestUser) =>
+      db
+        .selectFrom(table)
+        .select('status')
+        .where('session_id', '=', sessionId)
+        .where('user_id', '=', user.id)
+        .executeTakeFirst()
+        .then((row) => row?.status ?? null);
+  const participation = statusIn('participations');
+  const joinRequest = statusIn('join_requests');
 
   const invitation = (sessionId: string, user: TestUser) =>
     db
@@ -239,6 +242,10 @@ describe('Blocks and reports (e2e)', () => {
         .deleteFrom('participations')
         .where('session_id', 'in', sessions)
         .execute();
+      await db
+        .deleteFrom('join_requests')
+        .where('session_id', 'in', sessions)
+        .execute();
       await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
     }
     await db
@@ -264,6 +271,10 @@ describe('Blocks and reports (e2e)', () => {
       .where('user_id', 'in', userIds)
       .execute();
     await db
+      .deleteFrom('join_requests')
+      .where('user_id', 'in', userIds)
+      .execute();
+    await db
       .deleteFrom('notification_settings')
       .where('user_id', 'in', userIds)
       .execute();
@@ -284,19 +295,19 @@ describe('Blocks and reports (e2e)', () => {
 
       // The caller's sessions: the target's request, invitation and spot.
       const requested = await create(caller);
-      await participate(requested.id, target, 'pending');
+      await askToJoin(requested.id, target);
       const invited = await create(caller);
       await invite(invited.id, target);
       const joined = await create(caller);
       await as(target).post(`/v1/sessions/${joined.id}/join`).expect(200);
       // The target's sessions: the caller's request and invitation.
       const theirs = await create(target);
-      await participate(theirs.id, caller, 'pending');
+      await askToJoin(theirs.id, caller);
       const theirInvite = await create(target);
       await invite(theirInvite.id, caller);
       // Someone else's session is untouched.
       const elsewhere = await create(other);
-      await participate(elsewhere.id, target, 'pending');
+      await askToJoin(elsewhere.id, target);
       await invite(elsewhere.id, caller);
       const notifications = await db
         .selectFrom('notifications')
@@ -322,12 +333,12 @@ describe('Blocks and reports (e2e)', () => {
 
       expect(await blocks(caller)).toEqual([target.id]);
       expect(await pair(caller, target)).toEqual([]);
-      expect(await participation(requested.id, target)).toBe('rejected');
+      expect(await joinRequest(requested.id, target)).toBe('rejected');
       expect(await invitation(invited.id, target)).toBe('expired');
       expect(await participation(joined.id, target)).toBe('joined');
-      expect(await participation(theirs.id, caller)).toBeNull();
+      expect(await joinRequest(theirs.id, caller)).toBeNull();
       expect(await invitation(theirInvite.id, caller)).toBe('expired');
-      expect(await participation(elsewhere.id, target)).toBe('pending');
+      expect(await joinRequest(elsewhere.id, target)).toBe('pending');
       expect(await invitation(elsewhere.id, caller)).toBe('pending');
       // The session chat stays shared.
       const member = await db
@@ -349,21 +360,21 @@ describe('Blocks and reports (e2e)', () => {
 
       // A repeat is 200 with the same block, and runs no effects.
       const again = await create(caller);
-      await participate(again.id, target, 'pending');
+      await askToJoin(again.id, target);
       const { body: repeat } = await as(caller)
         .post('/v1/blocks', { user_id: target.id })
         .expect(200);
       expect(repeat).toEqual(body);
-      expect(await participation(again.id, target)).toBe('pending');
+      expect(await joinRequest(again.id, target)).toBe('pending');
 
       // Unblocking brings nothing back, and repeats as 204.
       await as(caller).delete(`/v1/blocks/${target.id}`).expect(204);
       await as(caller).delete(`/v1/blocks/${target.id}`).expect(204);
       expect(await blocks(caller)).toEqual([]);
       expect(await pair(caller, target)).toEqual([]);
-      expect(await participation(requested.id, target)).toBe('rejected');
+      expect(await joinRequest(requested.id, target)).toBe('rejected');
       expect(await invitation(invited.id, target)).toBe('expired');
-      expect(await participation(theirs.id, caller)).toBeNull();
+      expect(await joinRequest(theirs.id, caller)).toBeNull();
     });
 
     it('does not bring a declined invitation back to life after an unblock', async () => {
@@ -469,7 +480,7 @@ describe('Blocks and reports (e2e)', () => {
 
     it.each([
       ['an invitation', 'invitations', 'expired'],
-      ['a join request', 'participations', 'rejected'],
+      ['a join request', 'join_requests', 'rejected'],
     ] as const)(
       'releases %s that commits while the block waits for the session',
       async (_what, table, released) => {
@@ -498,7 +509,7 @@ describe('Blocks and reports (e2e)', () => {
               .execute();
           else
             await trx
-              .insertInto('participations')
+              .insertInto('join_requests')
               .values({
                 session_id: session.id,
                 user_id: target.id,
@@ -777,7 +788,7 @@ describe('Blocks and reports (e2e)', () => {
       const user = await onboarded();
       await befriend(caller, user);
       const session = await create(caller);
-      await participate(session.id, user, 'pending');
+      await askToJoin(session.id, user);
 
       const { body } = await as(caller)
         .post('/v1/reports', {
@@ -800,7 +811,7 @@ describe('Blocks and reports (e2e)', () => {
       });
       expect(await blocks(caller)).toEqual([user.id]);
       expect(await pair(caller, user)).toEqual([]);
-      expect(await participation(session.id, user)).toBe('rejected');
+      expect(await joinRequest(session.id, user)).toBe('rejected');
 
       // A new report with block_user on a user already blocked.
       const other = await onboarded();

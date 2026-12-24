@@ -360,10 +360,10 @@ update s set cancel_reason = case when n <= 40 then 'account_deleted'
     'Hujan deras, tempatnya tutup', 'Venue cancelled our booking'], 'cxr/' || n) end
 where status = 'cancelled';
 
--- Participations -------------------------------------------------------------
+-- Participations and join requests -------------------------------------------
 -- The host's own participation is `joined`. Others come mostly from the
--- host's community; past the joined target they left, are pending, were
--- rejected or expired.
+-- host's community; past the joined target they left, or their request is
+-- pending, rejected or expired (its time is `joined_at` here).
 create temp table pc as
 with cand as (
   select s.n, s.id as session_id, s.host_i, s.phase, s.privacy, s.jt, k,
@@ -382,7 +382,7 @@ select d.*, row_number() over (partition by n order by k) as rk from dedup d;
 -- reschedule invitation.
 create temp table p as
 select s.n, s.id as session_id, s.host_id as user_id, 'joined' as status, s.created_at as joined_at,
-  null::timestamptz as requested_at, true as is_host
+  true as is_host
 from s where s.phase <> 'draft';
 insert into p
 select pc.n, pc.session_id, u.id,
@@ -393,13 +393,12 @@ select pc.n, pc.session_id, u.id,
        else 'left' end,
   s.created_at + (least(s.start_time, :'t0'::timestamptz - interval '3 hours') - s.created_at)
     * pg_temp.r('pj/' || pc.n || '/' || pc.k),
-  null, false
+  false
 from pc join u on u.i = pc.ui join s on s.n = pc.n;
-update p set requested_at = joined_at where status = 'pending';
 insert into p
 select r.n, r.id, op.user_id, 'joined',
   r.created_at + (least(r.start_time, :'t0'::timestamptz - interval '3 hours') - r.created_at) * pg_temp.r('rj/' || r.n || '/' || op.user_id),
-  null, false
+  false
 from s r join s o on o.id = r.rescheduled_from_id
 join p op on op.session_id = o.id and op.status = 'joined' and not op.is_host
 where pg_temp.r('ra/' || r.n || '/' || op.user_id) < 0.5;
@@ -468,14 +467,16 @@ select s.id, s.host_id,
   least(s.created_at + interval '1 hour' * (pg_temp.h('up/' || n) % 48), :'t0'::timestamptz - interval '150 minutes')
 from s;
 
-insert into participations (id, session_id, user_id, status, joined_at, attended, requested_at)
-select pg_temp.uid('participation/' || p.session_id || '/' || p.user_id), p.session_id, p.user_id, p.status,
-  case when p.status in ('joined', 'left') then p.joined_at end,
+insert into participations (id, session_id, user_id, status, joined_at, attended)
+select pg_temp.uid('participation/' || p.session_id || '/' || p.user_id), p.session_id, p.user_id, p.status, p.joined_at,
   case when p.status = 'joined' and not p.is_host and s.status = 'finished' then
     (case when pg_temp.r('at/' || p.session_id || '/' || p.user_id) < 0.85 then true
-          when pg_temp.r('at/' || p.session_id || '/' || p.user_id) < 0.95 then false end) end,
-  p.requested_at
-from p join s on s.id = p.session_id;
+          when pg_temp.r('at/' || p.session_id || '/' || p.user_id) < 0.95 then false end) end
+from p join s on s.id = p.session_id
+where p.status in ('joined', 'left');
+
+insert into join_requests (session_id, user_id, status, requested_at)
+select session_id, user_id, status, joined_at from p where status in ('pending', 'rejected', 'expired');
 
 -- Invitations ----------------------------------------------------------------
 -- Friend invitations to the host's friends who aren't in the session.
@@ -762,7 +763,7 @@ where pinned_at is null and pg_temp.r('ar/' || chat_room_id || '/' || user_id) <
 create temp table nt (user_id uuid, session_id uuid, actor_id uuid, type text, content text, sent_at timestamptz, k text);
 -- join_request to the host for each pending request.
 insert into nt
-select s.host_id, s.id, p.user_id, 'join_request', ua.name || ' asked to join ' || sn.name || '.', p.requested_at, 'jr/' || s.id || '/' || p.user_id
+select s.host_id, s.id, p.user_id, 'join_request', ua.name || ' asked to join ' || sn.name || '.', p.joined_at, 'jr/' || s.id || '/' || p.user_id
 from p join s on s.id = p.session_id join sessions sn on sn.id = s.id join u ua on ua.id = p.user_id
 where p.status = 'pending';
 -- participant_joined to the host, and request_approved to request joiners.
@@ -847,6 +848,7 @@ select 'friendships', count(*) from friendships union all
 select 'blocks', count(*) from blocks union all
 select 'sessions', count(*) from sessions union all
 select 'participations', count(*) from participations union all
+select 'join_requests', count(*) from join_requests union all
 select 'invitations', count(*) from invitations union all
 select 'moderation_decisions', count(*) from moderation_decisions union all
 select 'reports', count(*) from reports union all

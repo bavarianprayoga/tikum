@@ -259,7 +259,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `fee_per_person` | `{min, max, current}`? | `free`: all `0`. `per_person`: all `fee_amount`. `split_total`: `min = ⌈fee / max_participants⌉`, `max = ⌈fee / min_participants⌉`, `current = ⌈fee / max(joined_count + reserved_slots, min_participants)⌉`. `null` for a draft without `fee_type`, or a `split_total` draft without both participant limits. |
 | `distance_km` | number? | From the request's `lat`/`lng`, else from the centre of the caller's home district, else `null`. `null` for ended, cancelled and rescheduled sessions. |
 | `is_host` | boolean | |
-| `my_participation_status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` \| null | The caller's `participations.status`. The host reads `joined`, except on a draft (`null`: drafts have no participations). |
+| `my_participation_status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` \| null | The caller's part in the session: the status of their join request, or else of their participation ([participation.md § Participation status](participation.md#participation-status)). The host reads `joined`, except on a draft (`null`: drafts have no participations). |
 | `join_error` | code? | Why the caller can't join: the error [`POST /sessions/{id}/join`](participation.md#post-sessionsidjoin) would answer now, `SESSION_NOT_JOINABLE`, `DEADLINE_PASSED`, `NOT_FRIEND_OF_HOST`, `REQUEST_REJECTED` or `SESSION_FULL`. `null` when it wouldn't refuse, also for a caller who is `joined` or `pending`. A caller the session is now hidden from, in the response to their leave, also reads `null`: the join answers `404`. |
 | `my_invitation` | Invitation? | The caller's `pending` invitation to this session, else the latest by `sent_at`, when it's `pending`, `declined` or `expired` and the session is still joinable (`open` or `confirmed`, `now < start_time`). |
 | `friends_going` | ProfileSummary[] | Up to 3 of the caller's friends with status `joined` (the host included), by `joined_at`. |
@@ -311,7 +311,7 @@ A compact session embedded in notifications, chats and profiles.
 
 ## Participant
 
-An entry of `GET /sessions/{id}/participants`. Table `participations` plus the user.
+An entry of `GET /sessions/{id}/participants`. Table `participations`, or `join_requests` for a request, plus the user.
 
 ```json
 {

@@ -36,14 +36,16 @@ const isLastAsked = sql<boolean>`not exists (
  * `needs_action` (objects.md § Notification) against the current state of
  * the rows the notification is about, on every read; never stored. A
  * pending invitation is valid as in `Session.acceptsParticipants`.
+ * The request is a scalar subquery, looked up per notification: for an
+ * `exists`, Postgres reads every pending request and session first.
  */
 const needsAction = sql<boolean>`case n.type
-  when 'join_request' then exists (
-    select 1 from participations p
-    join sessions s on s.id = p.session_id
-    where p.session_id = n.session_id and p.user_id = n.actor_id
-      and p.status = 'pending' and now() < s.confirmation_deadline
-  ) and ${isLastAsked}
+  when 'join_request' then coalesce((
+    select now() < s.confirmation_deadline from join_requests jr
+    join sessions s on s.id = jr.session_id
+    where jr.session_id = n.session_id and jr.user_id = n.actor_id
+      and jr.status = 'pending'
+  ), false) and ${isLastAsked}
   when 'invitation' then exists (
     select 1 from invitations i
     join sessions s on s.id = i.session_id

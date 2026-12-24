@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { timestampSchema, iso } from '../../common/time.js';
 import type { InvitationStatus } from '../domain/invitation.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
+import { participationStatuses } from '../../read-models/participation.js';
 import {
   presentProfileSummary,
   profileSummarySchema,
@@ -74,9 +75,7 @@ export const sessionSchema = sessionSummarySchema
       .nullable(),
     distance_km: z.number().nullable(),
     is_host: z.boolean(),
-    my_participation_status: z
-      .enum(['pending', 'joined', 'left', 'rejected', 'expired'])
-      .nullable(),
+    my_participation_status: z.enum(participationStatuses).nullable(),
     join_error: z
       .enum([
         'SESSION_NOT_JOINABLE',
@@ -179,9 +178,7 @@ export function presentSession(
     fee_per_person: feePerPerson(counts),
     distance_km: session.distance_km,
     is_host: session.is_host,
-    my_participation_status: session.my_participation_status as z.infer<
-      typeof sessionSchema
-    >['my_participation_status'],
+    my_participation_status: session.my_participation_status,
     join_error: joinError(
       {
         ...counts,
