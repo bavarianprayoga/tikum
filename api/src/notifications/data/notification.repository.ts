@@ -109,8 +109,10 @@ export class NotificationRepository {
         'n.actor_id',
         'n.type',
         'n.content',
+        'n.sent_at',
         'n.session_id',
         's.name as session_name',
+        's.end_time as session_end_time',
       ])
       .where('n.id', '=', id)
       .executeTakeFirst();
@@ -121,11 +123,16 @@ export class NotificationRepository {
       actorId: row.actor_id,
       type: row.type as NotificationType,
       content: row.content,
-      // A notified session is published, and published sessions have a name.
+      sentAt: row.sent_at,
+      // A notified session is published, so it has a name and an end.
       session:
         row.session_id === null
           ? null
-          : { id: row.session_id, name: row.session_name! },
+          : {
+              id: row.session_id,
+              name: row.session_name!,
+              endTime: row.session_end_time!,
+            },
     };
   }
 

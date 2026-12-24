@@ -91,6 +91,15 @@ export class ReportRepository {
       .executeTakeFirstOrThrow();
   }
 
+  /** A repeat report that hides the session, which the first one didn't have to. */
+  async hideSession(db: Executor, id: string): Promise<void> {
+    await db
+      .updateTable('reports')
+      .set({ hide_session: true })
+      .where('id', '=', id)
+      .execute();
+  }
+
   /**
    * The report `review-report` decides on: its status, reason and target,
    * and the offender with whether their account is deleted. Without a

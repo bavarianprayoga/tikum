@@ -53,6 +53,11 @@ export const acceptFriendRequestSchema = z.strictObject({
   status: z.literal('accepted'),
 });
 
+/** `DELETE /friends/{id}`: `status=pending` ends a request only. */
+export const removeFriendQuerySchema = z.strictObject({
+  status: z.literal('pending').optional(),
+});
+
 /** `GET /friends`. */
 export const listFriendsResponseSchema = cursorPageSchema(
   friendsListItemSchema,
@@ -64,5 +69,6 @@ export const suggestionsResponseSchema = z.strictObject({
 });
 
 export type ListFriendsQuery = z.infer<typeof listFriendsQuerySchema>;
+export type RemoveFriendQuery = z.infer<typeof removeFriendQuerySchema>;
 export type SuggestionsQuery = z.infer<typeof suggestionsQuerySchema>;
 export type SendFriendRequestBody = z.infer<typeof sendFriendRequestSchema>;

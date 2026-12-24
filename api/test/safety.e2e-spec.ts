@@ -679,6 +679,26 @@ describe('Blocks and reports (e2e)', () => {
       });
     });
 
+    it('hides the session on a repeat report, and a later one without it keeps it hidden', async () => {
+      const caller = await onboarded();
+      const session = await create(await onboarded());
+      const file = async (extra: object, status: number) => {
+        const { body } = await as(caller)
+          .post('/v1/reports', {
+            session_id: session.id,
+            reason: 'something_else',
+            ...extra,
+          })
+          .expect(status);
+        return report(body.id);
+      };
+      expect(await file({}, 201)).toMatchObject({ hide_session: false });
+      expect(await file({ hide_session: true }, 200)).toMatchObject({
+        hide_session: true,
+      });
+      expect(await file({}, 200)).toMatchObject({ hide_session: true });
+    });
+
     it('settles simultaneous reports of one target on one report', async () => {
       const caller = await onboarded();
       const host = await onboarded();

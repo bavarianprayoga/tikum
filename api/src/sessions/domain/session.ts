@@ -160,6 +160,13 @@ export const ACCOUNT_DELETED = 'account_deleted';
 /** `cancel_reason` of a session removed by a report decision (social.md § Reviewing reports). */
 export const REMOVED = 'removed';
 
+/** The `cancel_reason` values a host can't write as their own. */
+export const RESERVED_CANCEL_REASONS = [
+  UNDER_MINIMUM,
+  ACCOUNT_DELETED,
+  REMOVED,
+];
+
 /** `session-reminder` kinds (jobs.md § session-reminder). */
 export const REMINDER_KINDS = [
   'deadline_3h',

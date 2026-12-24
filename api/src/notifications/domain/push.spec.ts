@@ -11,7 +11,9 @@ import {
 const SESSION = {
   id: '5d0b7a6e-62a9-4b0e-9a0f-0c2b8f1e9d11',
   name: 'Padel for Beginners',
+  endTime: new Date('2026-11-16T12:00:00Z'),
 };
+const SENT_AT = new Date('2026-11-14T12:00:00Z');
 const NOTIFICATION_ID = 'c2d9a1e4-3b7f-4c2a-9d1e-6f0b8a2c4e55';
 const ROOM_ID = '7e3a9c1b-2d4f-4e6a-8b0c-1f2e3d4c5b66';
 const MESSAGE_ID = '1b1e9b3a-0d6f-4f0e-9c8e-8b7e0b1c2d3e';
@@ -24,6 +26,7 @@ describe('notificationMessages', () => {
           id: NOTIFICATION_ID,
           type: 'request_approved',
           content: 'Your request to join Padel for Beginners was approved.',
+          sentAt: SENT_AT,
           session: SESSION,
         },
         ['token-a', 'token-b'],
@@ -52,6 +55,7 @@ describe('notificationMessages', () => {
           id: NOTIFICATION_ID,
           type: 'friend_request',
           content: 'Kevin sent you a friend request.',
+          sentAt: SENT_AT,
           session: null,
         },
         ['token-a'],
@@ -69,7 +73,13 @@ describe('notificationMessages', () => {
     ]);
     const priority = (type: 'join_request' | 'under_minimum' | 'invitation') =>
       notificationMessages(
-        { id: NOTIFICATION_ID, type, content: '…', session: SESSION },
+        {
+          id: NOTIFICATION_ID,
+          type,
+          content: '…',
+          sentAt: SENT_AT,
+          session: SESSION,
+        },
         ['token-a'],
       )[0].priority;
     expect(priority('join_request')).toBe('high');

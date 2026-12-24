@@ -394,6 +394,39 @@ describe('Notifications (e2e)', () => {
       });
     });
 
+    it('asks once when someone is invited or asks to join again', async () => {
+      const host = await onboarded();
+      const guest = await onboarded();
+      await befriend(host, guest);
+      const session = await create(host);
+      const invite = async () => {
+        const { body } = await as(host)
+          .post(`/v1/sessions/${session.id}/invitations`, {
+            user_ids: [guest.id],
+          })
+          .expect(201);
+        return body.items[0].id as string;
+      };
+      const asked = async (user: TestUser, type: string) =>
+        (await feed(user)).items
+          .filter((n) => n.type === type)
+          .map((n) => n.needs_action);
+
+      await as(guest)
+        .patch(`/v1/invitations/${await invite()}`, { status: 'declined' })
+        .expect(200);
+      await invite();
+      expect(await asked(guest, 'invitation')).toEqual([true, false]);
+
+      const other = await onboarded();
+      const join = () =>
+        as(other).post(`/v1/sessions/${session.id}/join`).expect(200);
+      await join();
+      await as(other).post(`/v1/sessions/${session.id}/leave`).expect(200);
+      await join();
+      expect(await asked(host, 'join_request')).toEqual([true, false]);
+    });
+
     it('asks the host to act on under_minimum until the session is cancelled', async () => {
       const host = await onboarded();
       const session = await create(host);
@@ -958,6 +991,34 @@ describe('Notifications (e2e)', () => {
       expect(new Set(pushedFor(id).map((m) => m.token))).toEqual(
         new Set(tokens),
       );
+    });
+
+    it("pushes the session's end with the attendance reminder only", async () => {
+      const host = await onboarded();
+      await device(host);
+      const session = await create(host);
+      const remind = async () => {
+        const id = await insert(host, {
+          type: 'session_reminder',
+          session_id: session.id,
+        });
+        await notifications.deliver({ notification_id: id });
+        return pushedFor(id)[0].data;
+      };
+      expect(await remind()).not.toHaveProperty('session_end_time');
+
+      const end = new Date(Date.now() - 60_000);
+      await setSession(session.id, {
+        status: 'finished',
+        start_time: new Date(end.getTime() - 2 * 3_600_000),
+        end_time: end,
+        confirmation_deadline: new Date(end.getTime() - 4 * 3_600_000),
+      });
+      expect(await remind()).toMatchObject({
+        type: 'session_reminder',
+        session_id: session.id,
+        session_end_time: end.toISOString(),
+      });
     });
 
     it('pushes nothing when the toggle is off, the type is not pushed, or the user has no devices', async () => {

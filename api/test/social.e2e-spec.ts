@@ -998,7 +998,12 @@ describe('People and friends (e2e)', () => {
         .execute();
       await cancel(again);
       await request(caller);
-      expect(await friendsFeed(user)).toHaveLength(3);
+      // Both of the caller's notifications match the request: the last asks.
+      expect(await friendsFeed(user)).toMatchObject([
+        { actor: { id: caller.id }, needs_action: true },
+        { needs_action: true },
+        { actor: { id: caller.id }, needs_action: false },
+      ]);
     });
 
     it("accepts the other user's request instead of sending one back", async () => {
@@ -1185,6 +1190,27 @@ describe('People and friends (e2e)', () => {
         .delete('/v1/friends/nope')
         .expect(400)
         .expect(code('VALIDATION_FAILED'));
+    });
+
+    it('keeps a friendship when a cancel or decline comes after the request was accepted', async () => {
+      const requester = await onboarded();
+      const addressee = await onboarded();
+      const id = await befriend(requester, addressee);
+      for (const user of [requester, addressee])
+        await as(user)
+          .delete(`/v1/friends/${id}?status=pending`)
+          .expect(409)
+          .expect(code('REQUEST_NOT_PENDING'));
+      expect(await pair(requester, addressee)).toHaveLength(1);
+
+      const other = await onboarded();
+      const { body: sent } = await as(requester)
+        .post('/v1/friends', { user_id: other.id })
+        .expect(201);
+      await as(requester)
+        .delete(`/v1/friends/${sent.id}?status=pending`)
+        .expect(204);
+      expect(await pair(requester, other)).toEqual([]);
     });
 
     it('does not let a former friend into a friend_only session through an earlier invitation', async () => {

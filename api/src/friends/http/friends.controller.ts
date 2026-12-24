@@ -27,10 +27,12 @@ import {
   friendshipIdParamSchema,
   listFriendsQuerySchema,
   listFriendsResponseSchema,
+  removeFriendQuerySchema,
   sendFriendRequestSchema,
   suggestionsQuerySchema,
   suggestionsResponseSchema,
   type ListFriendsQuery,
+  type RemoveFriendQuery,
   type SendFriendRequestBody,
   type SuggestionsQuery,
 } from './friend.schemas.js';
@@ -100,8 +102,9 @@ export class FriendsController {
   async remove(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: friendshipIdParamSchema }) id: string,
+    @Query({ schema: removeFriendQuerySchema }) query: RemoveFriendQuery,
   ): Promise<void> {
-    await this.friends.remove(user.id, id);
+    await this.friends.remove(user.id, id, query.status);
   }
 }
 

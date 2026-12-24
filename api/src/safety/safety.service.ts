@@ -108,8 +108,9 @@ export class SafetyService {
 
   /**
    * `POST /reports`. A repeat of a `pending` report returns it unchanged
-   * (`created: false`); `block_user` blocks the user either way, which does
-   * nothing when they're blocked already.
+   * (`created: false`), except that it can still hide the session;
+   * `block_user` blocks the user either way, which does nothing when they're
+   * blocked already.
    */
   report(
     callerId: string,
@@ -131,6 +132,8 @@ export class SafetyService {
       );
       const existing = await this.reports.findPending(trx, callerId, target);
       const saved = existing ?? (await this.reports.insert(trx, report));
+      if (existing && request.hideSession)
+        await this.reports.hideSession(trx, existing.id);
       if (request.blockUser)
         await this.apply(trx, Block.between(callerId, target.id));
       return { report: saved, created: !existing };
