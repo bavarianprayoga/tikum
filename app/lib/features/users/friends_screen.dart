@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart' show sentAgoLabel;
-import '../../core/models/models.dart' show Friendship, Relationship;
+import '../../core/models/models.dart' show Friendship;
 import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -63,11 +63,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> with UndoToasts {
       body: TikumPullToRefresh(
         hasContent: ref.watch(friendsListProvider).hasValue,
         onRefresh: () {
-          ref
-            ..invalidate(userSearchProvider)
-            ..invalidate(friendRequestsProvider)
-            ..invalidate(outgoingFriendRequestsProvider);
-          return ref.refresh(friendsListProvider.future);
+          friendListProviders.forEach(ref.invalidate);
+          return ref.read(friendsListProvider.future);
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -303,6 +300,9 @@ List<Widget> friendsListChildren(
       _People(
         key: const ValueKey('people'),
         query: query.trim(),
+        pendingIds: {
+          for (final r in [...allRequests, ...allSent]) r.user.id,
+        },
         foundAny:
             requests.isNotEmpty ||
             sent.isNotEmpty ||
@@ -313,14 +313,23 @@ List<Widget> friendsListChildren(
   return children;
 }
 
-/// People: what GET /users?q= finds besides the people the lists above
-/// have (friends, and requests either way), each with Add ([PersonRow]). It
-/// searches once typing pauses, as Add friends does; the lists above filter
-/// at once.
+/// People: what GET /users?q= finds besides friends and people whose
+/// request is already under Friend requests or Sent requests
+/// ([pendingIds]), each with Add / Accept ([PersonRow]). It searches once
+/// typing pauses, as Add friends does; the lists above filter at once.
 class _People extends ConsumerStatefulWidget {
-  const _People({super.key, required this.query, required this.foundAny});
+  const _People({
+    super.key,
+    required this.query,
+    required this.pendingIds,
+    required this.foundAny,
+  });
 
   final String query;
+
+  /// From the lists above, which load apart from the search: a person moves
+  /// there without showing twice or not at all.
+  final Set<String> pendingIds;
 
   /// Whether the lists above have a match.
   final bool foundAny;
@@ -366,7 +375,7 @@ class _PeopleState extends ConsumerState<_People> {
   Widget build(BuildContext context) => PeopleResults(
     query: _query,
     skeletonRows: 4,
-    where: (e) => e.user.relationship == Relationship.none,
+    where: (e) => !e.user.isFriend && !widget.pendingIds.contains(e.id),
     foundElsewhere: widget.foundAny,
   );
 }

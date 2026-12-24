@@ -893,6 +893,27 @@ void main() {
       expect((await profile('u-andre')).friendship, isNull);
     });
 
+    // Nadia cancelled it on her phone, which tells this one nothing.
+    test('SocialActions: a request that is gone leaves the list', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final sub = container.listen(friendRequestsProvider, (_, _) {});
+      addTearDown(sub.close);
+      final request = (await container.read(friendRequestsProvider.future))
+          .single;
+      await container.read(apiProvider).delete('/friends/${request.id}');
+      final actions = container.read(socialActionsProvider);
+      for (final answer in [actions.acceptFriend, actions.endFriendRequest]) {
+        await expectLater(
+          answer(request.id),
+          throwsA(
+            isA<TikumApiException>().having((e) => e.code, 'code', 'NOT_FOUND'),
+          ),
+        );
+        expect(await container.read(friendRequestsProvider.future), isEmpty);
+      }
+    });
+
     test('SocialActions: accept and decline refresh the lists', () async {
       final container = ProviderContainer();
       addTearDown(container.dispose);

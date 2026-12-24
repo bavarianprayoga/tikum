@@ -518,8 +518,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
         retryFailed(ref, [meProvider]);
         ref
           ..invalidate(chatsProvider)
-          ..invalidate(chatRequestsProvider)
-          ..invalidate(userSearchProvider);
+          ..invalidate(chatRequestsProvider);
         for (final list in friendListProviders) {
           ref.invalidate(list);
         }

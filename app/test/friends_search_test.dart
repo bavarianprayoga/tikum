@@ -11,13 +11,15 @@ import 'package:tikum/core/widgets/skeleton.dart' show TikumRowsSkeleton;
 import 'test_app.dart';
 
 /// Answers from the sample backend and records the people searches, which
-/// wait for [hold] when it's set.
+/// wait for [hold] when it's set. [relationship] is what a search says about
+/// everyone it finds, when set.
 class _Transport implements ApiTransport {
   _Transport(this._backend);
 
   final SampleBackend _backend;
   final searches = <String?>[];
   Completer<void>? hold;
+  String? relationship;
 
   @override
   Future<Object?> request(
@@ -30,7 +32,19 @@ class _Transport implements ApiTransport {
       searches.add(query?['q']);
       await hold?.future;
     }
-    return _backend.handle(method, path, query: query, body: body);
+    final json = await _backend.handle(method, path, query: query, body: body);
+    if (path != '/users' || relationship == null) return json;
+    return {
+      ...json! as Map<String, Object?>,
+      'items': [
+        for (final item in (json as Map)['items'] as List)
+          {
+            ...item as Map<String, Object?>,
+            'relationship': relationship,
+            'friendship_id': relationship == 'none' ? null : 'f-test',
+          },
+      ],
+    };
   }
 }
 
@@ -88,5 +102,47 @@ void main() {
     transport.hold!.complete();
     await tester.pumpAndSettle();
     expect(find.text('Friends'), findsOneWidget);
+  });
+
+  // They declined on their own phone: no push says so.
+  testWidgets('a search shows a declined request as Add again back in the '
+      'app', (tester) async {
+    final transport = await _open(tester, '/friends/add');
+    transport.relationship = 'request_sent';
+    await tester.enterText(find.byType(EditableText), 'hana');
+    await tester.pumpAndSettle();
+    expect(find.text('Requested'), findsOneWidget);
+
+    transport.relationship = 'none';
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Requested'), findsNothing);
+    expect(find.text('Add'), findsOneWidget);
+  });
+
+  // The search and the lists above it load apart.
+  testWidgets('a person I add on Friends moves to Sent requests, never shown '
+      'twice', (tester) async {
+    final transport = await _open(tester, '/friends');
+    await tester.enterText(find.byType(EditableText), 'hana');
+    await tester.pumpAndSettle();
+    transport.hold = Completer();
+    await tester.tap(find.text('Add'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Sent requests'), findsOneWidget);
+    expect(find.text('Hana'), findsOneWidget);
+    transport.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Hana'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
   });
 }
