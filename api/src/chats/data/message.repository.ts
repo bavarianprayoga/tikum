@@ -251,7 +251,8 @@ export class MessageRepository {
    * The device tokens of the message's recipients (notifications.md § Chat
    * messages): the room's members other than the sender who have `messages`
    * push on, haven't muted or archived the room (unless it mentions them)
-   * or blocked the sender, and haven't read the room up to the message
+   * or blocked the sender, don't have the message hidden (`message_hides`,
+   * which outlasts a block), and haven't read the room up to the message
    * (`last_read_at < sent_at`).
    */
   async pushTokens(db: Executor, id: string): Promise<string[]> {
@@ -299,6 +300,17 @@ export class MessageRepository {
               .select('b.id')
               .whereRef('b.blocker_id', '=', 'cm.user_id')
               .whereRef('b.blocked_id', '=', 'm.sender_id'),
+          ),
+        ),
+      )
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('message_hides as h')
+              .select('h.message_id')
+              .whereRef('h.message_id', '=', 'm.id')
+              .whereRef('h.user_id', '=', 'cm.user_id'),
           ),
         ),
       )

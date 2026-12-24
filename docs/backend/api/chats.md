@@ -40,7 +40,7 @@ Starting a direct chat across a block in either direction always answers `403 ME
 
 ## Blocks
 
-Blocking in chats follows WhatsApp: the blocker stops receiving anything from the blocked user, the blocked user is never told, and group and session chats are unaffected ([WhatsApp: About reporting and blocking](https://faq.whatsapp.com/414631957536067), [How to block and report someone](https://faq.whatsapp.com/1142481766359885), [Being blocked by someone](https://faq.whatsapp.com/666362298345682)). When A blocks B, their existing direct room stays listed and readable for both, and both can mark it read and mute it. In that room:
+Blocking in chats follows WhatsApp: the blocker stops receiving anything from the blocked user, the blocked user is never told, and group and session chats are unaffected ([WhatsApp: About reporting and blocking](https://faq.whatsapp.com/414631957536067), [How to block and report someone](https://faq.whatsapp.com/1142481766359885), [Being blocked by someone](https://faq.whatsapp.com/666362298345682)). When A blocks B, their existing direct room stays listed and readable for both, and both can mark it read and mute it. The exception is a pending request from B: it leaves A's Requests and `message_request_count` while the block lasts. Its `request_status` stays `pending`, so B notices nothing, and an unblock lists it again. In the room:
 
 | | A, the blocker | B, the blocked user |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ When both block each other, each is a blocker. A block also refuses starting a d
 | --- | --- | --- |
 | `filter` | `active` (default) | Non-archived rooms, except incoming pending requests, declined requests and rooms the caller archived. Includes the caller's own outgoing requests. |
 | | `archived` | The "Archived" section: archived session chats, and the rooms the caller archived that would otherwise be in `active` ([§ Pin and archive chats](#pin-and-archive-chats)). |
-| | `requests` | Incoming pending message requests: `request_status = pending` and `created_by` isn't the caller. |
+| | `requests` | Incoming pending message requests: `request_status = pending` and `created_by` is neither the caller nor someone the caller blocked ([§ Blocks](#blocks)). |
 | `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). |
 
 Sorted by the last message's `sent_at` descending, falling back to `created_at` for rooms without messages, then by room id descending. In `active` only, the caller's pinned rooms come first, by `pinned_at` descending ([§ Pin and archive chats](#pin-and-archive-chats)). A direct room without any message is hidden from the member who didn't create it (a request only appears once it says something).

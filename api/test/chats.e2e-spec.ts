@@ -1217,6 +1217,27 @@ describe('Chats (e2e)', () => {
       expect(await listIds(recipient)).not.toContain(room.id);
       expect((await me(recipient)).message_request_count).toBe(0);
     });
+
+    it('take a pending request out of the blocker’s Requests until they unblock, without the sender noticing', async () => {
+      const sender = await onboarded();
+      const recipient = await onboarded();
+      const room = await direct(sender, recipient);
+      await send(sender, room.id);
+      expect(await listIds(recipient, 'requests')).toContain(room.id);
+
+      await as(recipient)
+        .post('/v1/blocks', { user_id: sender.id })
+        .expect(201);
+      expect(await listIds(recipient, 'requests')).not.toContain(room.id);
+      expect((await me(recipient)).message_request_count).toBe(0);
+      const sent = (await list(sender)).items.find((r) => r.id === room.id);
+      expect(sent).toMatchObject({ request_status: 'pending' });
+      await send(sender, room.id);
+
+      await as(recipient).delete(`/v1/blocks/${sender.id}`).expect(204);
+      expect(await listIds(recipient, 'requests')).toContain(room.id);
+      expect((await me(recipient)).message_request_count).toBe(1);
+    });
   });
 
   describe('last seen', () => {
@@ -1749,6 +1770,20 @@ describe('Chats (e2e)', () => {
           .flatMap(([messages]) => messages)
           .filter((m) => m.data.message_id === message.id),
       ).toEqual([]);
+    });
+
+    it('never pushes a message withheld by a block, also when the push runs after an unblock', async () => {
+      const blocked = await onboarded();
+      const blocker = await onboarded();
+      await befriend(blocked, blocker);
+      await device(blocker);
+      const room = await direct(blocked, blocker);
+      await block(blocker, blocked);
+      const message = await send(blocked, room.id);
+      await as(blocker).delete(`/v1/blocks/${blocked.id}`).expect(204);
+
+      await chats.pushMessage({ message_id: message.id });
+      expect(pushedFor(message.id)).toEqual([]);
     });
 
     it('pushes a mention through a muted room, never to a blocker or a member who read it', async () => {
