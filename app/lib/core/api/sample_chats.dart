@@ -31,8 +31,8 @@ const String tooManyAttachmentsMessage = 'You can send up to 10 items at once';
 /// GET /chats/{id} and GET /chats/for-session/{session_id} are sample
 /// helpers: the real API can return the room inside GET /chats and
 /// chat_room_id inside GET /sessions/{id}. `chat_rooms.pinned_message_id`
-/// and the messages' `edited_at`, `is_forwarded` and `mentions` (user ids)
-/// are kept on the rows.
+/// and the messages' `edited_at`, `is_forwarded`, `mentions` (user ids) and
+/// `mention_ranges` are kept on the rows.
 class _ChatStore {
   _ChatStore(
     this._b, {
@@ -380,6 +380,7 @@ class _ChatStore {
       'edited_at': isSystem || unsent ? null : m['edited_at'],
       'is_forwarded': m['is_forwarded'] == true,
       'mentions': _mentionsJson(m),
+      'mention_ranges': m['mention_ranges'] ?? const <Object?>[],
       'location': unsent ? null : m['location'],
       'attachments': unsent
           ? const <_Row>[]
@@ -1210,6 +1211,7 @@ class _ChatStore {
       'reply_to_id': replyToId,
       'is_forwarded': forwarded == true,
       'mentions': mentions,
+      'mention_ranges': body['mention_ranges'],
       'location': location,
       'sent_at': now,
       'unsent_at': null,
@@ -1258,6 +1260,7 @@ class _ChatStore {
     if (m['unsent_at'] == null) {
       m['unsent_at'] = _nowIso();
       m['content'] = null;
+      m['mention_ranges'] = null;
       attachments.removeWhere((a) => a['message_id'] == messageId);
     }
     // Unsending the pinned message clears the pin (chats.md § Pinned
@@ -1291,9 +1294,9 @@ class _ChatStore {
     return ids;
   }
 
-  /// PATCH /chats/{id}/messages/{message_id} {content}: my text message,
-  /// within 15 minutes of sending it (chats.md § Edits). The same text
-  /// changes nothing; otherwise `edited_at` is set.
+  /// PATCH /chats/{id}/messages/{message_id} {content, mention_ranges}: my
+  /// text message, within 15 minutes of sending it (chats.md § Edits). The
+  /// same text changes nothing; otherwise `edited_at` is set.
   _Row _edit(String id, String messageId, _Row body) {
     final room = _room(id);
     final m = messages
@@ -1344,6 +1347,7 @@ class _ChatStore {
     final stored = (m['content'] as String?) ?? '';
     if (content != stored) {
       m['content'] = content.isEmpty ? null : content;
+      m['mention_ranges'] = body['mention_ranges'];
       m['edited_at'] = _nowIso();
     }
     return _messageJson(m);

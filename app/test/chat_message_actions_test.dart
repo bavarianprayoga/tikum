@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart';
 import 'package:tikum/core/clock.dart';
+import 'package:tikum/core/mentions.dart';
 import 'package:tikum/core/models/models.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
@@ -609,6 +610,9 @@ void main() {
           transport.bodiesOf('POST /chats/c-sunmori/messages').single!
               as Map<Object?, Object?>;
       expect(body['mentions'], ['u-bima']);
+      expect(body['mention_ranges'], [
+        {'user_id': 'u-bima', 'start': 0, 'length': 5},
+      ]);
     });
 
     testWidgets('deleting "@Name" drops the mention', (tester) async {
@@ -684,36 +688,64 @@ void main() {
       expect(body['mentions'], unorderedEquals(['u-bima', 'u-dimas']));
     });
 
-    testWidgets('in the bubble the longest name wins: "@Muhammad Ali" opens '
-        'Ali', (tester) async {
-      final opened = <String>[];
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: tikumTheme(),
-          home: Scaffold(
-            body: TikumLinkText(
-              '@Muhammad Ali and @Muhammad Rizki',
-              style: const TextStyle(),
-              mentions: [
-                TikumMention(
-                  names: const ['Muhammad', 'Muhammad Rizki'],
-                  onTap: () => opened.add('rizki'),
-                ),
-                TikumMention(
-                  names: const ['Muhammad', 'Muhammad Ali'],
-                  onTap: () => opened.add('ali'),
-                ),
-              ],
-            ),
-          ),
+    test('the longest name wins: "@Muhammad Ali" is Ali, also after '
+        'Muhammad Rizki', () {
+      final found = findMentions('@Muhammad Ali and @Muhammad Rizki', {
+        'u-rizki': ['Muhammad', 'Muhammad Rizki'],
+        'u-ali': ['Muhammad', 'Muhammad Ali'],
+      });
+      expect(
+        [for (final m in found) (m.userId, m.start, m.end)],
+        [('u-ali', 0, 13), ('u-rizki', 18, 33)],
+      );
+    });
+
+    testWidgets('a renamed member keeps their mention, also through an '
+        'edit', (tester) async {
+      // Bima took another name after I mentioned him.
+      Object? renamed(String call, Object? answer) {
+        if (call != 'GET /chats/c-sunmori/messages') return null;
+        final page = asJson(answer);
+        return {
+          ...page,
+          'items': [
+            for (final m in asJsonList(page['items']))
+              {
+                ...m,
+                'mentions': [
+                  for (final u in asJsonList(m['mentions']))
+                    u['id'] == 'u-bima' ? {...u, 'name': 'Arya Putra'} : u,
+                ],
+              },
+          ],
+        };
+      }
+
+      final transport = await _pumpChat(tester, 'c-sunmori', rewrite: renamed);
+      await tester.enterText(find.byType(TextField), '@Bi');
+      await tester.pump();
+      await tester.tap(
+        find.descendant(
+          of: _suggestions,
+          matching: find.textContaining('Bima'),
         ),
       );
+      await tester.pump();
+      await _send(tester, '@Bima see you at BSD');
+      await _choose(tester, '@Bima see you at BSD', 'Edit');
+      await _send(tester, 'OK @Bima see you there');
 
-      for (final name in ['@Muhammad Ali', '@Muhammad Rizki']) {
-        final span = _span(tester, '@Muhammad Ali', name);
-        (span.recognizer! as TapGestureRecognizer).onTap!();
-      }
-      expect(opened, ['ali', 'rizki']);
+      final patch = transport
+          .startingWith('PATCH /chats/c-sunmori/messages/')
+          .single;
+      final body = transport.bodiesOf(patch).single! as Map<Object?, Object?>;
+      expect(body['mention_ranges'], [
+        {'user_id': 'u-bima', 'start': 3, 'length': 5},
+      ]);
+      final span = _span(tester, 'OK @Bima', '@Bima');
+      (span.recognizer! as TapGestureRecognizer).onTap!();
+      await tester.pumpAndSettle();
+      expect(find.text('User page u-bima'), findsOneWidget);
     });
 
     testWidgets('a direct chat offers no one', (tester) async {

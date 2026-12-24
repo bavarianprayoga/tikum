@@ -294,8 +294,8 @@ class TikumChatBubble extends StatelessWidget {
   /// A "Forwarded" line at the top of the bubble.
   final bool forwarded;
 
-  /// The members the text mentions: their "@Name" is highlighted and
-  /// opens [TikumMention.onTap].
+  /// Where the text mentions members: each is highlighted and opens
+  /// [TikumMention.onTap].
   final List<TikumMention> mentions;
 
   static const double _mediaWidth = 232;
@@ -1284,14 +1284,13 @@ class TikumQuote {
   final VoidCallback? onTap;
 }
 
-/// A member a message mentions (chats.md § Mentions): "@" followed by one
-/// of their [names] in the text is highlighted, and a tap on it runs
-/// [onTap] (their profile).
+/// A mention in a message's text (chats.md § Mentions): the characters
+/// [start] to [end] are highlighted, and a tap on them runs [onTap] (the
+/// member's profile).
 class TikumMention {
-  const TikumMention({required this.names, this.onTap});
+  const TikumMention({required this.start, required this.end, this.onTap});
 
-  /// What may follow "@": their first name and their full name.
-  final List<String> names;
+  final int start, end;
   final VoidCallback? onTap;
 }
 

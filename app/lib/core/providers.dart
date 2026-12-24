@@ -22,6 +22,7 @@ import 'clock.dart' show jakartaIso, tikumNow;
 import 'format.dart' show dateParam, textScaleFor;
 import 'local_store.dart';
 import 'location.dart';
+import 'mentions.dart';
 import 'models/models.dart';
 import 'theme.dart' show TikumAccent;
 
@@ -1265,10 +1266,10 @@ class ChatActions {
   static String newMessageId() => const Uuid().v4();
 
   /// POST /chats/{id}/messages {id, content, attachments, reply_to_id,
-  /// is_forwarded, mentions, location}. [text] is the message or the caption. A
-  /// retry with the same [messageId] returns the stored message instead of
-  /// a duplicate, so the body leaves out `is_forwarded` and `mentions`
-  /// when they're the defaults, the same on every try.
+  /// is_forwarded, mentions, mention_ranges, location}. [text] is the message
+  /// or the caption. A retry with the same [messageId] returns the stored
+  /// message instead of a duplicate, so the body leaves out `is_forwarded` and
+  /// the mentions when they're the defaults, the same on every try.
   /// Doesn't refresh: see [ChatOutbox].
   Future<ChatMessage> send(
     String chatId,
@@ -1278,6 +1279,7 @@ class ChatActions {
     String? replyToId,
     bool isForwarded = false,
     List<String> mentions = const [],
+    List<MentionRange> mentionRanges = const [],
     ChatLocation? location,
   ]) async {
     final content = text.trim();
@@ -1291,6 +1293,8 @@ class ChatActions {
         'reply_to_id': ?replyToId,
         if (isForwarded) 'is_forwarded': true,
         if (mentions.isNotEmpty) 'mentions': mentions,
+        if (mentionRanges.isNotEmpty)
+          'mention_ranges': [for (final r in mentionRanges) r.toJson()],
         'location': ?location?.toJson(),
       },
     );
@@ -1298,17 +1302,23 @@ class ChatActions {
     return ChatMessage.fromJson(asJson(json), meId: meId);
   }
 
-  /// PATCH /chats/{id}/messages/{message_id} {content}: my text message,
-  /// within 15 minutes of sending it (`409 EDIT_WINDOW_CLOSED` after, `404
-  /// NOT_FOUND` once unsent).
+  /// PATCH /chats/{id}/messages/{message_id} {content, mention_ranges}: my
+  /// text message, within 15 minutes of sending it (`409 EDIT_WINDOW_CLOSED`
+  /// after, `404 NOT_FOUND` once unsent). [mentionRanges] are the places of
+  /// its mentions in the new text.
   Future<ChatMessage> edit(
     String chatId,
     String messageId,
-    String content,
-  ) async {
+    String content, [
+    List<MentionRange> mentionRanges = const [],
+  ]) async {
     final json = await _api.patch(
       '/chats/$chatId/messages/$messageId',
-      body: {'content': content.trim()},
+      body: {
+        'content': content.trim(),
+        if (mentionRanges.isNotEmpty)
+          'mention_ranges': [for (final r in mentionRanges) r.toJson()],
+      },
     );
     _refresh(chatId);
     final meId = _ref.read(meProvider).value?.id;
@@ -1525,6 +1535,7 @@ class OutgoingMessage {
     this.replyTo,
     this.isForwarded = false,
     this.mentions = const [],
+    this.mentionRanges = const [],
     this.location,
     this.status = OutgoingStatus.sending,
     this.sentAt,
@@ -1579,6 +1590,11 @@ class OutgoingMessage {
       replyTo: quote == null ? null : MessageQuote.fromJson(asJson(quote)),
       isForwarded: json['is_forwarded'] as bool,
       mentions: [for (final id in json['mentions'] as List) id as String],
+      // None from an earlier build. The API may have the message without
+      // them, although its answer was lost, so they aren't added.
+      mentionRanges: asJsonList(json['mention_ranges'])
+          .map(MentionRange.fromJson)
+          .toList(),
       location: ChatLocation.fromJsonOrNull(json['location']),
       status: OutgoingStatus.failed,
       restored: true,
@@ -1601,6 +1617,9 @@ class OutgoingMessage {
 
   /// The user ids "@Name" in [text] stands for (chats.md § Mentions).
   final List<String> mentions;
+
+  /// Where [text] has them.
+  final List<MentionRange> mentionRanges;
 
   /// A shared location (chats.md § Share a location); [text] is its
   /// caption.
@@ -1656,6 +1675,7 @@ class OutgoingMessage {
     'reply_to': replyTo?.toJson(),
     'is_forwarded': isForwarded,
     'mentions': mentions,
+    'mention_ranges': [for (final r in mentionRanges) r.toJson()],
     'location': location?.toJson(),
     'media': [
       for (final m in device)
@@ -1697,6 +1717,7 @@ class OutgoingMessage {
     replyTo: replyTo,
     isForwarded: isForwarded,
     mentions: mentions,
+    mentionRanges: mentionRanges,
     location: location,
     status: status,
     sentAt: sentAt,
@@ -1836,7 +1857,7 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
   /// [attachments] are sample-mode picks; [device] media are uploaded
   /// first, and each compressed video's file is deleted once it's sent.
   /// [replyTo] makes it a reply, [isForwarded] a forwarded copy,
-  /// [mentions] are the user ids its "@Name"s stand for, and [location]
+  /// [mentions] are its "@Name"s, and [location]
   /// makes it a shared location with [text] as the caption.
   void send(
     String text, {
@@ -1844,7 +1865,7 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
     List<PickedMedia> device = const [],
     MessageQuote? replyTo,
     bool isForwarded = false,
-    List<String> mentions = const [],
+    List<MentionRange> mentions = const [],
     ChatLocation? location,
   }) {
     final message = OutgoingMessage(
@@ -1855,7 +1876,8 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
       writtenAt: tikumNow(),
       replyTo: replyTo,
       isForwarded: isForwarded,
-      mentions: mentions,
+      mentions: {for (final m in mentions) m.userId}.toList(),
+      mentionRanges: mentions,
       location: location,
     );
     state = [...state, message];
@@ -2032,6 +2054,7 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
             o.replyTo?.id,
             o.isForwarded,
             o.mentions,
+            o.mentionRanges,
             o.location,
           );
       _dropFiles(o, uploader);
