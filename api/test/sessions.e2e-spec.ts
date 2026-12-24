@@ -949,6 +949,10 @@ describe('Sessions (e2e)', () => {
       await as(host)
         .post(`/v1/sessions/${session.id}/cancel`, { reason: '' })
         .expect(400);
+      // Stored as is, it would read "Removed by Tikum".
+      await as(host)
+        .post(`/v1/sessions/${session.id}/cancel`, { reason: ' removed ' })
+        .expect(400);
       const { body: cancelled } = await as(host)
         .post(`/v1/sessions/${session.id}/cancel`, {
           reason: 'Court flooded after the rain.',

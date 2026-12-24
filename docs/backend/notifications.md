@@ -193,7 +193,7 @@ As passed to `sendEach` (Admin SDK field names; the HTTP v1 JSON uses `channel_i
 | --- | --- |
 | `notification.title` | The session name, or "Tikum" for types without a session. |
 | `notification.body` | The row's `content`. |
-| `data` | String values only (FCM requirement). `type`, `notification_id`, and whichever of `session_id`, `chat_room_id`, `message_id`, `user_id` the app needs to open the right screen. |
+| `data` | String values only (FCM requirement). `type`, `notification_id`, and whichever of `session_id`, `chat_room_id`, `message_id`, `user_id` the app needs to open the right screen. The host's attendance reminder also has `session_end_time`, the session's `end_time` in ISO 8601: until 48 hours after it, a tap opens Mark attendance ([frontend/architecture.md § Push notifications](../frontend/architecture.md#push-notifications)). |
 | `android.notification.channelId` | The settings type. The app creates one Android notification channel per settings type, so users can also tune them in Android settings. |
 | `android.notification.tag` | Groups related notifications so a newer one replaces the older in the tray: `session:{id}` for session types, `chat:{room}` for messages. |
 | `android.priority` | `high` for every type the user has to act on, and for chat messages. `normal` otherwise. |

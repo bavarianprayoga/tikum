@@ -196,7 +196,8 @@ class TikumApi {
   Future<Object?> put(String path, {Object? body}) =>
       _send('PUT', path, body: body);
 
-  Future<Object?> delete(String path) => _send('DELETE', path);
+  Future<Object?> delete(String path, {Map<String, String>? query}) =>
+      _send('DELETE', path, query: query);
 
   /// Every failure leaves as a [TikumApiException], so screens catch one
   /// type: a socket error, timeout or bad body becomes status 0.

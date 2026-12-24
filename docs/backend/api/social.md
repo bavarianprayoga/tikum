@@ -148,11 +148,15 @@ The transaction takes the pair lock ([`POST /blocks`](#post-blocks)) before the 
 
 Declines (addressee), cancels (requester) or unfriends (either). The row is deleted. Nobody is notified.
 
+| Param | Notes |
+| --- | --- |
+| `status` | Optional, only `pending`: decline or cancel, but don't unfriend. If the request was accepted meanwhile, the friendship stays and the answer is `409 REQUEST_NOT_PENDING`. The app sends it for Decline and Cancel. Without it, the row is deleted whatever its status. |
+
 Unfriending doesn't change existing sessions or chats. Future direct messages follow `message_permission`, and the user loses access to the other's `friend_only` sessions they haven't joined: `pending` and `declined` invitations to the `open` and `confirmed` `friend_only` sessions one of them hosts, for the other, become `expired`. Invitations to other sessions stay.
 
 The transaction takes the pair lock ([`POST /blocks`](#post-blocks)), then locks those sessions in id order, then the friendship. An invitation being sent or accepted locks its session first, so it either commits before the invitations expire or sees that the friendship is gone (`403 NOT_FRIENDS`).
 
-**Responses:** `204`. `404 NOT_FOUND` when the caller isn't the requester or the addressee.
+**Responses:** `204`. `404 NOT_FOUND` when the caller isn't the requester or the addressee. `409 REQUEST_NOT_PENDING` with `status=pending` when they're already friends.
 
 ## `GET /blocks`
 
@@ -227,7 +231,7 @@ Reports a message, a session or a user (Fungsi 8). Exactly one target, enforced 
 
 The target is looked up first, so a target the caller can't see answers `404` before `reason` is checked against it.
 
-**Effects:** insert `reports` with `status = pending`. A message's report also keeps the message's text as it is then in `message_content`, so a later edit or unsend doesn't change what the team reviews. WhatsApp does the same: a report sends it the last messages as they are when reported ([WhatsApp: About reporting and blocking](https://faq.whatsapp.com/414631957536067)). Photos and videos aren't kept: unsending deletes them ([storage.md](../storage.md)). A second report of the same target by the same reporter while the first is `pending` returns the existing report with `200`, unchanged: the new `reason`, `details` and `hide_session` are ignored. No unique index can express "one pending report per target", so the check and the insert run under a transaction-level advisory lock on the reporter and the target. Once the report is `reviewed`, the target can be reported again. With `block_user`, the effects of [`POST /blocks`](#post-blocks) run in the same transaction, under the pair lock, also on a repeat report; they do nothing when the user is already blocked. Reports are reviewed outside the API ([Reviewing reports](#reviewing-reports)).
+**Effects:** insert `reports` with `status = pending`. A message's report also keeps the message's text as it is then in `message_content`, so a later edit or unsend doesn't change what the team reviews. WhatsApp does the same: a report sends it the last messages as they are when reported ([WhatsApp: About reporting and blocking](https://faq.whatsapp.com/414631957536067)). Photos and videos aren't kept: unsending deletes them ([storage.md](../storage.md)). A second report of the same target by the same reporter while the first is `pending` returns the existing report with `200`: the new `reason` and `details` are ignored, and `hide_session: true` still hides the session. No unique index can express "one pending report per target", so the check and the insert run under a transaction-level advisory lock on the reporter and the target. Once the report is `reviewed`, the target can be reported again. With `block_user`, the effects of [`POST /blocks`](#post-blocks) run in the same transaction, under the pair lock, also on a repeat report; they do nothing when the user is already blocked. Reports are reviewed outside the API ([Reviewing reports](#reviewing-reports)).
 
 **Responses:** `201 { "id": uuid, "status": "pending", "created_at": timestamp }`, or `200` with the existing report. `400 VALIDATION_FAILED` for the field rules above. `404 NOT_FOUND` when the target doesn't exist or isn't visible.
 

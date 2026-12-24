@@ -456,7 +456,7 @@ class _ProfileActionsState extends ConsumerState<_ProfileActions> {
     }
     await _change(
       _Friendship.none,
-      (social) => social.declineOrRemoveFriend(friendshipId),
+      (social) => social.endFriendRequest(friendshipId),
       message: 'Friend request cancelled',
     );
   }
@@ -470,7 +470,7 @@ class _ProfileActionsState extends ConsumerState<_ProfileActions> {
     }
     await _change(
       _Friendship.none,
-      (social) => social.declineOrRemoveFriend(friendshipId),
+      (social) => social.unfriend(friendshipId),
       message: 'You unfriended ${_profile.firstName}',
     );
   }

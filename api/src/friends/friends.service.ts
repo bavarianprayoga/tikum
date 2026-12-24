@@ -14,7 +14,11 @@ import {
   type SuggestionView,
 } from './data/friendship.query.js';
 import { FriendshipRepository } from './data/friendship.repository.js';
-import { FriendshipNotFound, type Friendship } from './domain/friendship.js';
+import {
+  FriendshipNotFound,
+  RequestNotPending,
+  type Friendship,
+} from './domain/friendship.js';
 
 /**
  * Friendship use cases: docs/backend/api/social.md (Fungsi 12).
@@ -128,11 +132,12 @@ export class FriendsService {
 
   /**
    * `DELETE /friends/{id}`: decline, cancel or unfriend, by either party.
+   * With `only: 'pending'` a request accepted meanwhile stays a friendship.
    * Nobody is notified. The friendship is locked after the pair and its
    * sessions, the order `DELETE /me` takes sessions and friendships in, so
    * the two can't deadlock.
    */
-  remove(callerId: string, id: string): Promise<void> {
+  remove(callerId: string, id: string, only?: 'pending'): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const { requesterId, addresseeId } = await this.lockPairOf(
         trx,
@@ -146,6 +151,7 @@ export class FriendsService {
       );
       const friendship = await this.friendships.findForUpdate(trx, id);
       if (!friendship) throw new FriendshipNotFound();
+      if (only && friendship.status !== only) throw new RequestNotPending();
       await this.friendships.delete(trx, friendship);
     });
   }

@@ -20,6 +20,19 @@ export interface NotificationFilter {
 }
 
 /**
+ * No later notification asks the recipient the same thing: when someone asks
+ * or invites again, both match the same pending row, and only the last one
+ * needs an answer.
+ */
+const isLastAsked = sql<boolean>`not exists (
+  select 1 from notifications later
+  where later.user_id = n.user_id and later.type = n.type
+    and later.actor_id = n.actor_id
+    and later.session_id is not distinct from n.session_id
+    and (later.sent_at, later.id) > (n.sent_at, n.id)
+)`;
+
+/**
  * `needs_action` (objects.md § Notification) against the current state of
  * the rows the notification is about, on every read; never stored. A
  * pending invitation is valid as in `Session.acceptsParticipants`.
@@ -30,7 +43,7 @@ const needsAction = sql<boolean>`case n.type
     join sessions s on s.id = p.session_id
     where p.session_id = n.session_id and p.user_id = n.actor_id
       and p.status = 'pending' and now() < s.confirmation_deadline
-  )
+  ) and ${isLastAsked}
   when 'invitation' then exists (
     select 1 from invitations i
     join sessions s on s.id = i.session_id
@@ -42,7 +55,7 @@ const needsAction = sql<boolean>`case n.type
         select count(*) from participations p
         where p.session_id = s.id and p.status = 'joined'
       ) + s.reserved_slots < s.max_participants
-  )
+  ) and ${isLastAsked}
   when 'under_minimum' then exists (
     select 1 from sessions s
     where s.id = n.session_id and s.status = 'open' and now() < s.start_time
@@ -51,7 +64,7 @@ const needsAction = sql<boolean>`case n.type
     select 1 from friendships f
     where f.requester_id = n.actor_id and f.addressee_id = n.user_id
       and f.status = 'pending'
-  )
+  ) and ${isLastAsked}
   else false
 end`;
 

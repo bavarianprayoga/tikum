@@ -388,7 +388,7 @@ class SampleBackend {
       case ('PATCH', ['friends', final id]):
         return _social.patchFriendship(id, data);
       case ('DELETE', ['friends', final id]):
-        return _social.deleteFriendship(id);
+        return _social.deleteFriendship(id, params);
       case ('GET', ['users']):
         return _social.searchUsers(params);
       case ('GET', ['users', 'suggestions']):

@@ -124,7 +124,7 @@ List<Widget> friendsListChildren(
     message: 'You and ${r.user.firstName} are now friends',
   );
 
-  // DELETE /friends/{id} once "Cancel your friend request to $name?" is confirmed.
+  // Ends my request once "Cancel your friend request to $name?" is confirmed.
   Future<void> cancel(Friendship r) async {
     if (!await confirmCancelFriendRequest(context, r.user.firstName) ||
         !context.mounted) {
@@ -132,7 +132,7 @@ List<Widget> friendsListChildren(
     }
     await runWithToast(
       context,
-      () => ref.read(socialActionsProvider).declineOrRemoveFriend(r.id),
+      () => ref.read(socialActionsProvider).endFriendRequest(r.id),
       key: ('friendship', r.user.id),
       message: 'Friend request cancelled',
     );

@@ -368,8 +368,9 @@ class _SocialStore {
   }
 
   /// DELETE /friends/{id}: declines a request to me, cancels mine, or
-  /// unfriends (the row is deleted). `204`.
-  Object? deleteFriendship(String id) {
+  /// unfriends (the row is deleted). `204`, or with `status=pending` `409`
+  /// when we're friends.
+  Object? deleteFriendship(String id, Map<String, String> params) {
     final f =
         _b._friendships
             .where(
@@ -379,6 +380,13 @@ class _SocialStore {
             )
             .firstOrNull ??
         (throw _notFound('/friends/$id'));
+    if (params['status'] == 'pending' && f['status'] != 'pending') {
+      throw const TikumApiException(
+        409,
+        'This request was already answered',
+        code: 'REQUEST_NOT_PENDING',
+      );
+    }
     _removeFriendship(f);
     return null;
   }
@@ -643,6 +651,21 @@ class _SocialStore {
     return rows.lastOrNull;
   }
 
+  /// Whether nothing later asks me the same: when someone asks or invites
+  /// again, only the last one needs an answer.
+  bool _isLastAsked(_Row n) => !notifications.any((other) {
+    if (other['user_id'] != n['user_id'] ||
+        other['type'] != n['type'] ||
+        other['actor_id'] != n['actor_id'] ||
+        other['session_id'] != n['session_id']) {
+      return false;
+    }
+    final byTime = _t(other['sent_at']).compareTo(_t(n['sent_at']));
+    return byTime != 0
+        ? byTime > 0
+        : (other['id'] as String).compareTo(n['id'] as String) > 0;
+  });
+
   /// `needs_action`, recomputed from the current rows (notifications.md §
   /// GET /notifications).
   bool _needsAction(_Row n) {
@@ -653,7 +676,9 @@ class _SocialStore {
       case 'join_request':
         if (s == null || actorId is! String) return false;
         final p = _b._participationOf(s['id'] as String, actorId);
-        return p?['status'] == 'pending' && !_b._isPastDeadline(s);
+        return p?['status'] == 'pending' &&
+            !_b._isPastDeadline(s) &&
+            _isLastAsked(n);
       case 'invitation':
         if (s == null) return false;
         final pending = _b._invitations.any(
@@ -666,19 +691,21 @@ class _SocialStore {
             (s['status'] == 'open' || s['status'] == 'confirmed') &&
             _b._now(s).isBefore(_t(s['start_time'])) &&
             !_b._isPastDeadline(s) &&
-            !_b._isFull(s);
+            !_b._isFull(s) &&
+            _isLastAsked(n);
       case 'under_minimum':
         return s != null &&
             s['status'] == 'open' &&
             _b._now(s).isBefore(_t(s['start_time']));
       case 'friend_request':
         if (actorId is! String) return false;
-        return _b._friendships.any(
+        final pending = _b._friendships.any(
           (f) =>
               f['status'] == 'pending' &&
               f['requester_id'] == actorId &&
               f['addressee_id'] == _me,
         );
+        return pending && _isLastAsked(n);
     }
     return false;
   }
@@ -889,7 +916,8 @@ class _SocialStore {
 
   /// POST /reports {message_id | session_id | user_id, reason, details,
   /// hide_session, block_user} (social.md § POST /reports): `{id, status,
-  /// created_at}`. A repeat while the first is pending returns it.
+  /// created_at}`. A repeat while the first is pending returns it, but can
+  /// still hide the session.
   _Row createReport(_Row body) {
     _onlyKeys(body.keys, const {
       'message_id',
@@ -970,10 +998,8 @@ class _SocialStore {
           'status': 'pending',
           'created_at': _nowIso(),
         };
-    if (existing == null) {
-      reports.add(row);
-      if (hide == true) hiddenSessionIds.add(id);
-    }
+    if (existing == null) reports.add(row);
+    if (hide == true) hiddenSessionIds.add(id);
     if (blockUser == true) block({'user_id': id});
     return {
       'id': row['id'],

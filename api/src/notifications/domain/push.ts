@@ -109,19 +109,24 @@ export interface DeliveredNotification {
   id: string;
   type: NotificationType;
   content: string;
-  session: { id: string; name: string } | null;
+  sentAt: Date;
+  session: { id: string; name: string; endTime: Date } | null;
 }
 
 /**
  * The messages of a pushed notification, one per token (notifications.md §
  * Message format): titled with the session's name, or "Tikum" without a
- * session, the row's `content` as the body.
+ * session, the row's `content` as the body. The only reminder sent at or
+ * after the end asks the host to mark attendance (jobs.md §
+ * session-reminder); its `session_end_time` tells the app so.
  */
 export function notificationMessages(
   notification: DeliveredNotification,
   tokens: readonly string[],
 ): PushMessage[] {
-  const { id, type, content, session } = notification;
+  const { id, type, content, sentAt, session } = notification;
+  const attendance =
+    type === 'session_reminder' && session && sentAt >= session.endTime;
   return tokens.map((token) => ({
     token,
     title: session ? session.name : 'Tikum',
@@ -130,6 +135,7 @@ export function notificationMessages(
       type,
       notification_id: id,
       ...(session && { session_id: session.id }),
+      ...(attendance && { session_end_time: session.endTime.toISOString() }),
     },
     channelId: PUSHED[type]!,
     tag: session ? `session:${session.id}` : null,

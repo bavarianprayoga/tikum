@@ -38,6 +38,8 @@ The Notifications screen makes two calls per tab: `needs_action=true` (small, un
 | `friend_request` | A `pending` friendship with the actor as requester and the recipient as addressee exists |
 | Every other type | Never |
 
+When someone asks to join, invites or sends a friend request again, the recipient has several notifications from the same actor, of the same type and about the same session. Only the last one, by `sent_at`, then `id`, can need an action.
+
 `refs` holds only the keys that apply, `{}` otherwise: `requester_id` (the actor) on `join_request`; `invitation_id` on `invitation`, the recipient's latest invitation to the session by `sent_at`, then `id`, whatever its status (the same one as `Session.my_invitation`); `friendship_id` on `friend_request` and `friend_accepted`, the friendship between the actor and the recipient in either direction, while one exists.
 
 ## `PATCH /notifications/{id}`

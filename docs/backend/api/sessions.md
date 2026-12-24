@@ -255,7 +255,7 @@ UC-06 S-2. Host only.
 
 | Rule | |
 | --- | --- |
-| `reason` | Required, 1–300 characters ("Alasan pembatalan wajib diisi"). |
+| `reason` | Required, 1–300 characters ("Alasan pembatalan wajib diisi"). Not one of the reserved `cancel_reason` values ([objects.md § Session](objects.md#session)): `400 VALIDATION_FAILED` on `reason`. |
 | Preconditions | `status` is `open` or `confirmed` and `now < start_time`. Otherwise `409 SESSION_NOT_CANCELLABLE`. |
 
 **Effects**, one transaction:

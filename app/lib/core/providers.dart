@@ -2568,9 +2568,26 @@ class SocialActions {
     return Friendship.fromJson(asJson(json));
   }
 
-  /// DELETE /friends/{id}: declines a request to me, cancels mine, or
-  /// unfriends. Nobody is notified and it can't be undone.
-  Future<void> declineOrRemoveFriend(String friendshipId) async {
+  /// DELETE /friends/{id}?status=pending: declines a request to me or
+  /// cancels mine. Nobody is notified and it can't be undone. When it was
+  /// accepted meanwhile (`409 REQUEST_NOT_PENDING`) we stay friends, and the
+  /// lists reload to show it.
+  Future<void> endFriendRequest(String friendshipId) async {
+    try {
+      await _api.delete(
+        '/friends/$friendshipId',
+        query: const {'status': 'pending'},
+      );
+    } on TikumApiException catch (e) {
+      if (e.code == 'REQUEST_NOT_PENDING') _refreshPeople();
+      rethrow;
+    }
+    _refreshPeople();
+  }
+
+  /// DELETE /friends/{id}: unfriends. Nobody is notified and it can't be
+  /// undone.
+  Future<void> unfriend(String friendshipId) async {
     await _api.delete('/friends/$friendshipId');
     _refreshPeople();
   }
