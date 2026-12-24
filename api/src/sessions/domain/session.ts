@@ -364,7 +364,7 @@ export class AreaNotNearPin extends DomainError {
     super(
       400,
       'AREA_NOT_NEAR_PIN',
-      'area_id is neither one of the 6 areas nearest to the location nor the area of the place at the location',
+      'area_id is not one of the 6 areas nearest to the location',
     );
   }
 }

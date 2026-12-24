@@ -103,7 +103,7 @@ Every area has its boundary (`areas.boundary`, [database.md § areas](../databas
 
 | Field | Value |
 | --- | --- |
-| `area` | The area the point lies in. Where two boundaries overlap, the one with the lower `id`. `null` outside every area: at sea, or outside DKI Jakarta, Jawa Barat and Banten. |
+| `area` | The area the point lies in. Where two boundaries overlap, the one with the lower `id`. `null` outside every area: at sea, outside DKI Jakarta, Jawa Barat and Banten, or in one of the narrow gaps between two boundaries. |
 | `nearby_areas` | The 6 areas nearest the point, `area` first, the query of [`GET /areas/nearby`](#get-areasnearby). The host can pick another of them, and has to pick one when `area` is `null`. |
 
 One query answers both. Google's address isn't read for it, so close to a border the address can name the neighbouring kelurahan: at 150 random points in Jabodetabek (24 Dec 2026), Google's kelurahan was the area's in 131 (4 spelled differently), missing in 2 and another one in 17, of which 10 lay within 65 m of the border.

@@ -52,7 +52,7 @@ Contract and design documentation for the Tikum API and the Android app. The the
 | RuangObrolan / AnggotaObrolan | `chat_rooms` / `chat_members` | Session chat, direct message or group chat, and its members. |
 | Pesan / LampiranPesan | `messages` / `message_attachments` | Message and its photos or videos (at most 10). |
 | Pertemanan | `friendships` | Mutual friendship or pending friend request. |
-| Area | `areas` | Kelurahan with its kecamatan (`district`, `district_code`), city and centre point. |
+| Area | `areas` | Kelurahan with its kecamatan (`district`, `district_code`), city and boundary. |
 | Kecamatan | `districts`, `District` | Kecamatan with its city, city type, English city label and centre point. The Home area and the Area filter work at this level. |
 
 ## Additions beyond thesis §3.3.4
