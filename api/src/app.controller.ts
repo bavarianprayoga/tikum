@@ -6,7 +6,11 @@ import { z } from 'zod';
 import { uuidSchema } from './common/validation.js';
 import { AppService } from './app.service.js';
 import { Public } from './auth/auth.decorators.js';
-import { CATEGORY_IMAGES, renderInvitePage } from './invite-page.js';
+import {
+  CATEGORY_IMAGES,
+  renderInvitePage,
+  renderProfilePage,
+} from './invite-page.js';
 
 /** `200` of conventions.md § Health check; `503 {"status":"unavailable"}` otherwise. */
 const healthSchema = z.strictObject({ status: z.literal('ok') });
@@ -61,6 +65,19 @@ export class AppController {
     const origin = requestOrigin(request);
     const preview = await this.appService.invitePreview(id, origin);
     return renderInvitePage(id, `${origin}/s/${id}`, preview);
+  }
+
+  /**
+   * Where a profile link (`https://<API host>/u/<id>`) lands: the same
+   * button, for the profile. Outside `/v1` (app.setup.ts).
+   */
+  @Public()
+  @Get('u/:id')
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @ApiProduces('text/html')
+  @ApiOkResponse({ standardSchema: z.string() })
+  profilePage(@Param('id', { schema: uuidSchema }) id: string): string {
+    return renderProfilePage(id);
   }
 
   /**

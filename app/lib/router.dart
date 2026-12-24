@@ -214,26 +214,15 @@ GoRouter createRouter({
       ),
       GoRoute(
         path: '/session/:id',
-        // A link (tikum://app/s/<id>, or the login it led to) opens the
-        // session with nothing under it: back then goes Home instead of
-        // closing the app. The header's back arrow and the system back both
-        // land here through Navigator.maybePop. Over another page nothing is
-        // held back, or Android wouldn't preview that page.
         pageBuilder: (context, state) {
           // A page per link: go_router's own key is the same for every
           // session opened with go, so publishing from Host again on such a
           // page turned it into the new session's while Create left on top.
           final key = ValueKey('${state.pageKey.value} ${state.uri}');
-          final page = Builder(
-            builder: (context) => PopScope(
-              canPop: ModalRoute.canPopOf(context) ?? false,
-              onPopInvokedWithResult: (didPop, result) {
-                if (!didPop) context.go('/home');
-              },
-              child: SessionDetailScreen.route(
-                state.pathParameters['id']!,
-                state.extra,
-              ),
+          final page = _LinkedPage(
+            child: SessionDetailScreen.route(
+              state.pathParameters['id']!,
+              state.extra,
             ),
           );
           if (state.extra case SessionRouteExtra(heroTag: final tag?)
@@ -286,14 +275,21 @@ GoRouter createRouter({
       ),
       GoRoute(
         path: '/user/:id',
-        builder: (context, state) => OtherProfileScreen(
-          key: ValueKey('user-${state.pathParameters['id']}'),
-          userId: state.pathParameters['id']!,
-          from: switch (state.extra) {
-            final ProfileRouteExtra extra => extra,
-            _ => null,
-          },
+        builder: (context, state) => _LinkedPage(
+          child: OtherProfileScreen(
+            key: ValueKey('user-${state.pathParameters['id']}'),
+            userId: state.pathParameters['id']!,
+            from: switch (state.extra) {
+              final ProfileRouteExtra extra => extra,
+              _ => null,
+            },
+          ),
         ),
+      ),
+      // Profile links: tikum://app/u/<id>, from the API's /u/<id> page.
+      GoRoute(
+        path: '/u/:id',
+        redirect: (context, state) => '/user/${state.pathParameters['id']}',
       ),
       GoRoute(
         path: '/user/:id/friends',
@@ -652,4 +648,24 @@ class _FadeThroughBranchesState extends State<_FadeThroughBranches> {
       ),
     );
   }
+}
+
+/// A page that a link (`tikum://app/s/<id>`, `tikum://app/u/<id>`, or the
+/// login it led to) opens with nothing under it: back then goes Home instead of
+/// closing the app. The header's back arrow and the system back both land
+/// here through Navigator.maybePop. Over another page nothing is held back,
+/// or Android wouldn't preview that page.
+class _LinkedPage extends StatelessWidget {
+  const _LinkedPage({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: ModalRoute.canPopOf(context) ?? false,
+    onPopInvokedWithResult: (didPop, result) {
+      if (!didPop) context.go('/home');
+    },
+    child: child,
+  );
 }

@@ -20,6 +20,7 @@ import 'package:tikum/features/discover/browse_session_card.dart';
 import 'package:tikum/features/home/home_screen.dart';
 import 'package:tikum/features/notifications/notifications_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
+import 'package:tikum/features/users/other_profile_screen.dart';
 import 'package:tikum/features/users/profile_screen.dart';
 import 'package:tikum/features/users/settings_screen.dart';
 
@@ -410,6 +411,21 @@ void main() {
     await _releaseBack(tester);
 
     expect(find.byType(SessionDetailScreen), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  testWidgets("a back arrow on a profile from a link goes Home", (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    _router(tester).go('/u/u-raka');
+    await tester.pumpAndSettle();
+    expect(find.byType(OtherProfileScreen), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OtherProfileScreen), findsNothing);
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 

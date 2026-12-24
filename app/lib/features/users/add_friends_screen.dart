@@ -9,7 +9,6 @@ import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
-import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
@@ -352,13 +351,7 @@ class _PersonRowState extends ConsumerState<PersonRow> {
         avatarHero: avatarHeroTag('people', e.id),
         name: e.user.name,
         subtitle: e.subtitle,
-        trailing: RowButton(
-          label: label,
-          variant: pending?.isOutgoing == true
-              ? TikumButtonVariant.secondaryDestructive
-              : TikumButtonVariant.secondary,
-          onPressed: onPressed,
-        ),
+        trailing: RowButton(label: label, onPressed: onPressed),
       ),
     );
   }
