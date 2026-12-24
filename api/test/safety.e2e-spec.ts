@@ -1141,10 +1141,28 @@ describe('Blocks and reports (e2e)', () => {
       expect(
         await db
           .selectFrom('messages')
-          .select(['content', 'unsent_at'])
+          .select(['content', 'unsent_at', 'is_removed'])
           .where('id', '=', messageId)
           .executeTakeFirstOrThrow(),
-      ).toEqual({ content: null, unsent_at: expect.any(Date) });
+      ).toEqual({
+        content: null,
+        unsent_at: expect.any(Date),
+        is_removed: true,
+      });
+      // The chat and the chat list both say who took it away.
+      const { body: history } = await as(host)
+        .get(`/v1/chats/${room.id}/messages`)
+        .expect(200);
+      expect(
+        history.items.find((m: { id: string }) => m.id === messageId),
+      ).toMatchObject({ content: null, is_removed: true });
+      const { body: chat } = await as(host)
+        .get(`/v1/chats/${room.id}`)
+        .expect(200);
+      expect(chat.last_message).toMatchObject({
+        id: messageId,
+        is_removed: true,
+      });
       expect(
         await db
           .selectFrom('chat_rooms')

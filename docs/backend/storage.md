@@ -60,7 +60,7 @@ Image transformations (resized thumbnails) are a paid Supabase feature and aren'
 | Draft deleted | Its cover deleted after commit. |
 | Account deleted | The avatar deleted after commit ([me.md § DELETE /me](api/me.md#delete-me)). |
 | Session rescheduled | The old cover is copied to the new session's folder under the same object name (`{old_id}/{name}` → `{new_id}/{name}`) before the transaction, so each session owns its object and a later cover change on one never deletes the other's. A copy left unreferenced by a failed transaction goes to `storage-orphans`. |
-| Message unsent | Its attachment objects deleted after commit. |
+| Message unsent or removed | Its attachment objects deleted after commit. |
 | Upload never referenced (app crashed, user cancelled) | `storage-orphans` job, daily: deletes objects older than 24 h whose path isn't referenced by any row ([jobs.md](jobs.md#storage-orphans)). |
 | Chat media of old sessions | [Open item](../README.md#open-items): how long photos and videos are kept. The 1 GB free-plan storage fills quickly with real use. |
 

@@ -83,6 +83,7 @@ export const chatRoomSchema = z
         media_types: z.array(mediaTypeSchema),
         sent_at: timestampSchema,
         unsent_at: timestampSchema.nullable(),
+        is_removed: z.boolean(),
       })
       .nullable(),
     created_at: timestampSchema,
@@ -141,6 +142,7 @@ export const messageSchema = z
         location: locationSchema.nullable(),
         media_types: z.array(mediaTypeSchema),
         unsent_at: timestampSchema.nullable(),
+        is_removed: z.boolean(),
       })
       .nullable(),
     reactions: z.array(
@@ -152,6 +154,7 @@ export const messageSchema = z
     sent_at: timestampSchema,
     edited_at: timestampSchema.nullable(),
     unsent_at: timestampSchema.nullable(),
+    is_removed: z.boolean(),
     attachments: z.array(attachmentSchema),
   })
   .meta({ id: 'Message' });
@@ -208,6 +211,7 @@ export function presentChatRoom(
             media_types: room.last_message_media_types! as MediaType[],
             sent_at: iso(room.last_message_sent_at!),
             unsent_at: iso(room.last_message_unsent_at),
+            is_removed: room.last_message_is_removed!,
           },
     created_at: iso(room.created_at),
   };
@@ -307,6 +311,7 @@ export function presentMessage(
       location: message.reply_to.location,
       media_types: message.reply_to.media_types as MediaType[],
       unsent_at: iso(message.reply_to.unsent_at),
+      is_removed: message.reply_to.is_removed,
     },
     reactions: groupReactions(message.reactions).map((group) => ({
       emoji: group.emoji,
@@ -315,6 +320,7 @@ export function presentMessage(
     sent_at: iso(message.sent_at),
     edited_at: iso(message.edited_at),
     unsent_at: iso(message.unsent_at),
+    is_removed: message.is_removed,
     attachments: message.attachments.map((attachment) =>
       presentAttachment(attachment, media),
     ),

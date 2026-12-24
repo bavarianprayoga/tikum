@@ -451,7 +451,7 @@ export class ChatsService implements OnApplicationBootstrap {
       const changed = message.unsend(callerId, new Date());
       room.checkWritable();
       if (changed) {
-        await this.messages.unsend(trx, message);
+        await this.messages.end(trx, message);
         if (room.unpin(messageId)) await this.rooms.update(trx, room);
       }
       return paths;
@@ -461,8 +461,8 @@ export class ChatsService implements OnApplicationBootstrap {
 
   /**
    * Removes a reported message in the caller's transaction (social.md §
-   * Reviewing reports), as `unsend` would, in an archived room too: the
-   * pin is cleared when the message is pinned. Returns the attachments'
+   * Reviewing reports), in an archived room too: as `unsend`, but the chat
+   * says Tikum did it. The pin is cleared when the message is pinned. Returns the attachments'
    * Storage paths, to delete after the commit; none when the message was
    * already unsent.
    */
@@ -474,7 +474,7 @@ export class ChatsService implements OnApplicationBootstrap {
     const message = (await this.messages.find(trx, messageId))!;
     const paths = message.mediaPaths;
     if (!message.remove(at)) return [];
-    await this.messages.unsend(trx, message);
+    await this.messages.end(trx, message);
     await this.rooms.clearPin(trx, message.toState().chatRoomId, messageId);
     return paths;
   }

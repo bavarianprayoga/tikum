@@ -230,6 +230,7 @@ export class ReportRepository {
       .select([
         'm.content',
         'm.unsent_at',
+        'm.is_removed',
         'm.sent_at',
         (eb) =>
           eb

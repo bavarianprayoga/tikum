@@ -46,6 +46,7 @@ function toMessage(row: {
   sent_at: Date;
   edited_at: Date | null;
   unsent_at: Date | null;
+  is_removed: boolean;
   attachments: {
     file_path: string;
     media_type: string;
@@ -81,6 +82,7 @@ function toMessage(row: {
     sentAt: row.sent_at,
     editedAt: row.edited_at,
     unsentAt: row.unsent_at,
+    isRemoved: row.is_removed,
     attachments: row.attachments.map((a) =>
       MessageAttachment.fromPersistence({
         filePath: a.file_path,
@@ -348,31 +350,32 @@ export class MessageRepository {
     return rows.map((r) => r.token);
   }
 
-  /** Unsending: the message keeps its row without `content` and its location, and its attachments and reactions go. */
-  async unsend(db: Executor, message: Message): Promise<void> {
-    const { id, content, mentionRanges, location, unsentAt } =
-      message.toState();
+  /** An unsent or removed message keeps its row, with nothing the sender wrote. */
+  async end(db: Executor, message: Message): Promise<void> {
+    const state = message.toState();
     await db
       .updateTable('messages')
       .set({
-        content,
-        mention_ranges: toMentionRangeRows(mentionRanges),
-        location_lat: location?.lat ?? null,
-        location_lng: location?.lng ?? null,
-        location_name: location?.name ?? null,
-        location_address: location?.address ?? null,
-        unsent_at: unsentAt,
+        content: state.content,
+        reply_to_id: state.replyToId,
+        is_forwarded: state.isForwarded,
+        mention_ranges: toMentionRangeRows(state.mentionRanges),
+        location_lat: null,
+        location_lng: null,
+        location_name: null,
+        location_address: null,
+        edited_at: state.editedAt,
+        unsent_at: state.unsentAt,
+        is_removed: state.isRemoved,
       })
-      .where('id', '=', id)
+      .where('id', '=', state.id)
       .execute();
-    await db
-      .deleteFrom('message_attachments')
-      .where('message_id', '=', id)
-      .execute();
-    await db
-      .deleteFrom('message_reactions')
-      .where('message_id', '=', id)
-      .execute();
+    for (const table of [
+      'message_attachments',
+      'message_mentions',
+      'message_reactions',
+    ] as const)
+      await db.deleteFrom(table).where('message_id', '=', state.id).execute();
   }
 
   /**
@@ -440,6 +443,7 @@ export class MessageRepository {
       'sent_at',
       'edited_at',
       'unsent_at',
+      'is_removed',
       sql<string[]>`array(
         select mm.user_id from message_mentions mm
         where mm.message_id = messages.id

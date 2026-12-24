@@ -87,7 +87,9 @@ export interface MessageState {
   /** `null` until the message is stored. */
   sentAt: Date | null;
   editedAt: Date | null;
+  /** When it ended: unsent by its sender, or removed by Tikum (`isRemoved`). */
   unsentAt: Date | null;
+  isRemoved: boolean;
   attachments: MessageAttachment[];
 }
 
@@ -253,6 +255,7 @@ export class Message {
       sentAt: null,
       editedAt: null,
       unsentAt: null,
+      isRemoved: false,
       attachments: fields.attachments.map((attachment, i) =>
         MessageAttachment.create(attachment, ['attachments', i]),
       ),
@@ -271,17 +274,17 @@ export class Message {
     return [...this.state.mentionIds];
   }
 
+  /** A member's message that still has what they sent: not a system line, not unsent or removed. */
+  private get isLive(): boolean {
+    return this.state.kind === 'text' && this.state.unsentAt === null;
+  }
+
   /**
-   * A reply's `reply_to_id` (chats.md § Replies): a text message of the
-   * same room that isn't unsent. `quoted` is what the id found in the room,
-   * `null` for nothing.
+   * A reply's `reply_to_id` (chats.md § Replies): a live text message of the
+   * same room. `quoted` is what the id found in the room, `null` for nothing.
    */
   static checkQuotable(quoted: Message | null): void {
-    if (
-      !quoted ||
-      quoted.state.kind !== 'text' ||
-      quoted.state.unsentAt !== null
-    )
+    if (!quoted?.isLive)
       throw new ValidationFailed([
         {
           path: ['reply_to_id'],
@@ -293,14 +296,12 @@ export class Message {
 
   /** Reactions (chats.md § Reactions) go on text messages that aren't unsent; `404` otherwise. */
   checkReactable(): void {
-    if (this.state.kind !== 'text' || this.state.unsentAt !== null)
-      throw new MessageNotFound();
+    if (!this.isLive) throw new MessageNotFound();
   }
 
   /** Pins (chats.md § Pinned message) go on text messages that aren't unsent; `404` otherwise. */
   checkPinnable(): void {
-    if (this.state.kind !== 'text' || this.state.unsentAt !== null)
-      throw new MessageNotFound();
+    if (!this.isLive) throw new MessageNotFound();
   }
 
   /**
@@ -384,12 +385,7 @@ export class Message {
    * messages that aren't unsent; `404` otherwise.
    */
   checkEditable(by: string): void {
-    if (
-      this.state.kind !== 'text' ||
-      this.state.senderId !== by ||
-      this.state.unsentAt !== null
-    )
-      throw new MessageNotFound();
+    if (!this.isLive || this.state.senderId !== by) throw new MessageNotFound();
   }
 
   /**
@@ -418,34 +414,40 @@ export class Message {
 
   /**
    * Unsend (Fungsi 8): the sender's own text messages only, `404` for
-   * anything else. Final: `content` with the mentions' places, the location
-   * and the attachments go, and repeating it changes nothing.
+   * anything else. Final: repeating it changes nothing.
    * Returns whether the message changed.
    */
   unsend(by: string, at: Date): boolean {
     if (this.state.kind !== 'text' || this.state.senderId !== by)
       throw new MessageNotFound();
-    if (this.state.unsentAt !== null) return false;
-    this.state.unsentAt = at;
-    this.state.content = null;
-    this.state.mentionRanges = [];
-    this.state.location = null;
-    this.state.attachments = [];
-    return true;
+    return this.end(at);
   }
 
   /**
-   * Removal by a report decision (social.md § Reviewing reports): the state
-   * an unsend leaves, whoever sent the message. Returns whether it changed:
-   * an unsent message stays as it is.
+   * Removal by a report decision (social.md § Reviewing reports), whoever
+   * sent the message. Returns whether it changed: an unsent message stays
+   * as it is.
    */
   remove(at: Date): boolean {
+    if (!this.end(at)) return false;
+    this.state.isRemoved = true;
+    return true;
+  }
+
+  /** Takes out everything the sender wrote; the row keeps its place in the chat. */
+  private end(at: Date): boolean {
     if (this.state.unsentAt !== null) return false;
-    this.state.unsentAt = at;
-    this.state.content = null;
-    this.state.mentionRanges = [];
-    this.state.location = null;
-    this.state.attachments = [];
+    Object.assign(this.state, {
+      unsentAt: at,
+      content: null,
+      replyToId: null,
+      isForwarded: false,
+      mentionIds: [],
+      mentionRanges: [],
+      location: null,
+      editedAt: null,
+      attachments: [],
+    } satisfies Partial<MessageState>);
     return true;
   }
 }

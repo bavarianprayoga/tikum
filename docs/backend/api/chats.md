@@ -290,13 +290,13 @@ After commit, Realtime delivers the new row to members with the room open who do
 
 Unsend (Fungsi 8). Sender only, text messages of this room only (`404 NOT_FOUND` otherwise, checked first). Not in archived rooms (`409 CHAT_ARCHIVED`). The room row is locked first.
 
-**Effects:** `unsent_at = now()`, `content = null`, the mentions' places and the location cleared ([§ Share a location](#share-a-location)), attachment and reaction rows deleted. Unsending the pinned message clears the pin ([§ Pinned message](#pinned-message)). After commit the Storage objects are deleted. The update reaches open chats through Realtime. Unsending is final. The app's undo snackbar delays this request instead of reverting it.
+**Effects:** `unsent_at = now()`, and nothing the sender wrote stays: `content`, the location, the quoted message (`reply_to_id`), the mentions with their places, `edited_at` and `is_forwarded` are cleared, and the attachment, mention and reaction rows deleted. The row keeps its place in the chat. Unsending the pinned message clears the pin ([§ Pinned message](#pinned-message)). After commit the Storage objects are deleted. The update reaches open chats through Realtime. Unsending is final. The app's undo snackbar delays this request instead of reverting it. A message Tikum removes after a report ends the same way, with `is_removed` set ([social.md § Reviewing reports](social.md#reviewing-reports)).
 
 **Responses:** `204`, also when already unsent.
 
 ## Replies
 
-A message can quote an earlier one: swipe it in the app, then send. `POST /chats/{id}/messages` takes its id as `reply_to_id` (`messages.reply_to_id`), and the [Message](objects.md#message) carries the quote as `reply_to`, read when the message is: if the quoted message is unsent later, the quote keeps its place with `content` and `location` `null` and `unsent_at` set ("Message unsent" in the app). Only text messages of the same room that aren't unsent can be quoted. A message deleted for the caller (below) can still be quoted, and its quote stays readable to them. A message a block kept from the caller doesn't: `reply_to` is `null` for them ([§ Blocks](#blocks)).
+A message can quote an earlier one: swipe it in the app, then send. `POST /chats/{id}/messages` takes its id as `reply_to_id` (`messages.reply_to_id`), and the [Message](objects.md#message) carries the quote as `reply_to`, read when the message is: if the quoted message is unsent later, the quote keeps its place with `content` and `location` `null` and `unsent_at` set ("Message unsent" in the app, or "Message removed by Tikum" with `is_removed`). Only text messages of the same room that aren't unsent can be quoted. A message deleted for the caller (below) can still be quoted, and its quote stays readable to them. A message a block kept from the caller doesn't: `reply_to` is `null` for them ([§ Blocks](#blocks)).
 
 ## Reactions
 

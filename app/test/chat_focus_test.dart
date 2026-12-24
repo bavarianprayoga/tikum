@@ -22,14 +22,15 @@ const _tikaAsks = 'Coming to the Morning Run on Sunday?';
 const _mine = 'Glad you came! See you next time.';
 
 /// Answers from the sample backend; [unsent] comes back unsent in the
-/// chat's messages (the sample backend leaves unsent messages out), as a
-/// reply to the chat's newest other message (`reply_to` stays). While
-/// [hold] is open, requests that change something (but marking read) wait.
+/// chat's messages (the sample backend leaves unsent messages out), or
+/// [removed] by Tikum. While [hold] is open, requests that change something
+/// (but marking read) wait.
 class _Transport implements ApiTransport {
-  _Transport(this._backend, {this.unsent, this.hold});
+  _Transport(this._backend, {this.unsent, this.removed = false, this.hold});
 
   final SampleBackend _backend;
   final String? unsent;
+  final bool removed;
   final Completer<void>? hold;
 
   @override
@@ -53,7 +54,6 @@ class _Transport implements ApiTransport {
     }
     final page = asJson(answer);
     final items = asJsonList(page['items']);
-    final quoted = items.firstWhere((m) => m['id'] != unsent);
     return <String, Object?>{
       ...page,
       'items': <Object?>[
@@ -63,12 +63,9 @@ class _Transport implements ApiTransport {
                   ...m,
                   'content': null,
                   'unsent_at': '2025-11-20T10:00:00+07:00',
+                  'is_removed': removed,
                   'reactions': const <Object?>[],
-                  'reply_to': <String, Object?>{
-                    'id': quoted['id'],
-                    'sender': quoted['sender'],
-                    'content': quoted['content'],
-                  },
+                  'reply_to': null,
                 }
               : m,
       ],
@@ -76,12 +73,13 @@ class _Transport implements ApiTransport {
   }
 }
 
-/// Chat [chatId] as Alvin; [unsent] and [hold] as in [_Transport].
+/// Chat [chatId] as Alvin; [unsent], [removed] and [hold] as in [_Transport].
 /// [reduced] turns animations off.
 Future<TikumApi> _pumpChat(
   WidgetTester tester,
   String chatId, {
   String? unsent,
+  bool removed = false,
   Completer<void>? hold,
   bool reduced = false,
 }) async {
@@ -93,7 +91,7 @@ Future<TikumApi> _pumpChat(
   final backend = fileBackedBackend();
   final api = TikumApi(
     backend: backend,
-    live: _Transport(backend, unsent: unsent, hold: hold),
+    live: _Transport(backend, unsent: unsent, removed: removed, hold: hold),
   );
   final router = GoRouter(
     initialLocation: '/chat/$chatId',
@@ -292,26 +290,37 @@ void main() {
     expect(find.text('Report message'), findsNothing);
   });
 
+  testWidgets('a message Tikum removed says so, and offers only Delete for '
+      'me', (tester) async {
+    await _pumpChat(tester, 'c-dm-tika', unsent: 'm-dm-tika-3', removed: true);
+    expect(find.text('Message unsent'), findsNothing);
+
+    await tester.longPress(find.text('Message removed by Tikum').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reply'), findsNothing);
+    expect(find.text('Delete for me'), findsOneWidget);
+  });
+
   testWidgets('my unsent message offers only Delete for me, on screen and '
       'to screen readers', (tester) async {
     await _pumpChat(tester, 'c-dm-tika', unsent: 'm-dm-tika-2');
 
     final bubble = tester.widget<TikumChatBubble>(
       find.byWidgetPredicate(
-        (w) => w is TikumChatBubble && w.unsent && w.semanticsLabel != null,
+        (w) =>
+            w is TikumChatBubble &&
+            w.endedLine != null &&
+            w.semanticsLabel != null,
       ),
     );
     expect(bubble.isMe, isTrue);
     expect(bubble.semanticsActions!.keys.map((a) => a.label), [
       'Delete for me',
     ]);
-    // No quote of the message it replied to, and no ✓ ("Sent").
-    expect(bubble.quote, isNull);
+    // No ✓ ("Sent").
     expect(bubble.status, isNull);
-    expect(
-      bubble.semanticsLabel,
-      'You, ${bubble.time}, This message was unsent',
-    );
+    expect(bubble.semanticsLabel, 'You, ${bubble.time}, Message unsent');
 
     await tester.longPress(find.text('Message unsent').first);
     await tester.pumpAndSettle();

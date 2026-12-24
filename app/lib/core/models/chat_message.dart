@@ -18,6 +18,11 @@ String mediaSummary(List<String> mediaTypes) {
   return '${mediaTypes.length} items';
 }
 
+/// What an ended message says in place of its text: its sender unsent it, or
+/// Tikum removed it after a report.
+String endedMessageLine({required bool isRemoved}) =>
+    isRemoved ? 'Message removed by Tikum' : 'Message unsent';
+
 /// A shared point on the map, not live (chats.md § Share a location).
 class ChatLocation {
   const ChatLocation({
@@ -70,6 +75,7 @@ class MessageQuote {
     this.content,
     this.mediaTypes = const [],
     this.unsentAt,
+    this.isRemoved = false,
     this.location,
   });
 
@@ -81,6 +87,7 @@ class MessageQuote {
       for (final t in (json['media_types'] as List?) ?? const []) t as String,
     ],
     unsentAt: parseTimeOrNull(json['unsent_at']),
+    isRemoved: json['is_removed'] as bool? ?? false,
     location: ChatLocation.fromJsonOrNull(json['location']),
   );
 
@@ -98,11 +105,12 @@ class MessageQuote {
   final String? content;
   final List<String> mediaTypes;
   final DateTime? unsentAt;
+  final bool isRemoved;
   final ChatLocation? location;
 
-  /// "Bring the rackets?", "Photo", "📍 GOR Bintaro" or "Message unsent".
+  /// "Bring the rackets?", "Photo", "📍 GOR Bintaro" or [endedMessageLine].
   String get text {
-    if (unsentAt != null) return 'Message unsent';
+    if (unsentAt != null) return endedMessageLine(isRemoved: isRemoved);
     final c = content?.trim() ?? '';
     return c.isNotEmpty ? c : location?.label ?? mediaSummary(mediaTypes);
   }
@@ -113,6 +121,7 @@ class MessageQuote {
     'content': content,
     'media_types': mediaTypes,
     'unsent_at': timeToJson(unsentAt),
+    'is_removed': isRemoved,
     'location': location?.toJson(),
   };
 }
@@ -149,6 +158,7 @@ class ChatMessage {
     required this.sentAt,
     this.content,
     this.unsentAt,
+    this.isRemoved = false,
     this.attachments = const [],
     this.kind = 'text',
     this.event,
@@ -190,6 +200,7 @@ class ChatMessage {
       content: content,
       sentAt: parseTime(json['sent_at']),
       unsentAt: parseTimeOrNull(json['unsent_at']),
+      isRemoved: json['is_removed'] as bool? ?? false,
       attachments: asJsonList(json['attachments'])
           .map(MessageAttachment.fromJson)
           .toList(),
@@ -224,8 +235,10 @@ class ChatMessage {
   final String? content;
   final DateTime sentAt;
 
-  /// Set when the sender unsent the message.
+  /// Set when the sender unsent the message, or Tikum removed it
+  /// ([isRemoved]). Nothing the sender wrote is left then.
   final DateTime? unsentAt;
+  final bool isRemoved;
   final List<MessageAttachment> attachments;
 
   /// `text` or `system`.
@@ -276,7 +289,11 @@ class ChatMessage {
   static const editWindow = Duration(minutes: 15);
 
   bool get isSystem => kind == 'system';
+
+  /// Unsent by its sender or removed by Tikum: [endedLine] stands in for it.
   bool get isUnsent => unsentAt != null;
+  String? get endedLine =>
+      isUnsent ? endedMessageLine(isRemoved: isRemoved) : null;
   bool get isRead => status == 'read';
   bool get isEdited => editedAt != null;
 
@@ -334,6 +351,7 @@ class ChatMessage {
     sentAt: sentAt,
     content: content,
     unsentAt: unsentAt,
+    isRemoved: isRemoved,
     attachments: attachments,
     kind: kind,
     event: event,
@@ -362,6 +380,7 @@ class ChatMessage {
     'reactions': reactions.map((r) => r.toJson()).toList(),
     'sent_at': timeToJson(sentAt),
     'unsent_at': timeToJson(unsentAt),
+    'is_removed': isRemoved,
     'edited_at': timeToJson(editedAt),
     'is_forwarded': isForwarded,
     'mentions': mentions.map((p) => p.toJson()).toList(),

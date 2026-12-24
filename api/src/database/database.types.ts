@@ -144,6 +144,7 @@ export interface Messages {
   event: string | null;
   id: Generated<string>;
   is_forwarded: Generated<boolean>;
+  is_removed: Generated<boolean>;
   kind: Generated<string>;
   location_address: string | null;
   location_lat: number | null;

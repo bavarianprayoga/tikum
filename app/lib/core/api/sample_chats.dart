@@ -332,6 +332,7 @@ class _ChatStore {
                 a['media_type'] as String,
             ],
       'unsent_at': quoted['unsent_at'],
+      'is_removed': quoted['is_removed'] == true,
       'location': unsent ? null : quoted['location'],
     };
   }
@@ -377,7 +378,8 @@ class _ChatStore {
       'content': isSystem || unsent ? null : m['content'],
       'sent_at': m['sent_at'],
       'unsent_at': m['unsent_at'],
-      'edited_at': isSystem || unsent ? null : m['edited_at'],
+      'is_removed': m['is_removed'] == true,
+      'edited_at': isSystem ? null : m['edited_at'],
       'is_forwarded': m['is_forwarded'] == true,
       'mentions': _mentionsJson(m),
       'mention_ranges': m['mention_ranges'] ?? const <Object?>[],
@@ -441,6 +443,7 @@ class _ChatStore {
             ],
       'sent_at': m['sent_at'],
       'unsent_at': m['unsent_at'],
+      'is_removed': m['is_removed'] == true,
       'location': unsent ? null : m['location'],
     };
   }
@@ -1260,6 +1263,11 @@ class _ChatStore {
     if (m['unsent_at'] == null) {
       m['unsent_at'] = _nowIso();
       m['content'] = null;
+      m['location'] = null;
+      m['edited_at'] = null;
+      m['is_forwarded'] = null;
+      m['reply_to_id'] = null;
+      m['mentions'] = null;
       m['mention_ranges'] = null;
       attachments.removeWhere((a) => a['message_id'] == messageId);
     }
