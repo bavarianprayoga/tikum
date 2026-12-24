@@ -4,10 +4,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 
 import '../../core/format.dart';
-import '../../core/models/models.dart' show ProfileSummary, SessionSummary;
-import '../../core/pending.dart' show removedProvider;
+import '../../core/haptics.dart';
+import '../../core/models/models.dart'
+    show ProfileSummary, Relationship, SessionSummary;
+import '../../core/pending.dart'
+    show pendingRelationshipsProvider, removedProvider;
 import '../../core/providers.dart'
-    show TikumApiException, sessionProvider, socialActionsProvider;
+    show
+        SocialActions,
+        TikumApiException,
+        sessionProvider,
+        socialActionsProvider;
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
@@ -58,6 +65,120 @@ Future<bool> declineFriendRequest(WidgetRef ref, UndoToasts owner, String id) {
         () => owner.deferWithUndo(
           'Friend request declined',
           () => social.endFriendRequest(id),
+        ),
+      );
+}
+
+/// Shows [next] for [user] at once and runs [action]; a refusal changes it
+/// back and says why. [reload] is the data the user is shown from, which
+/// loads again after it.
+Future<bool> changeRelationship(
+  BuildContext context,
+  WidgetRef ref,
+  ProfileSummary user,
+  Relationship next,
+  Future<void> Function(SocialActions social) action, {
+  required Future<void> Function() reload,
+  required String message,
+}) {
+  final social = ref.read(socialActionsProvider);
+  final pending = ref.read(pendingRelationshipsProvider.notifier);
+  return runWithToast(
+    context,
+    () => pending.hold(user.id, next, () => action(social), reload: reload),
+    key: ('friendship', user.id),
+    message: message,
+  );
+}
+
+Future<bool> sendFriendRequest(
+  BuildContext context,
+  WidgetRef ref,
+  ProfileSummary user, {
+  required Future<void> Function() reload,
+}) => changeRelationship(
+  context,
+  ref,
+  user,
+  Relationship.requestSent,
+  (social) => social.sendFriendRequest(user.id),
+  reload: reload,
+  message: 'Friend request sent',
+);
+
+/// Accepts the request [id] of [user].
+Future<void> acceptFriendRequest(
+  BuildContext context,
+  WidgetRef ref,
+  ProfileSummary user,
+  String id, {
+  required Future<void> Function() reload,
+}) async {
+  final accepted = await changeRelationship(
+    context,
+    ref,
+    user,
+    Relationship.friends,
+    (social) => social.acceptFriend(id),
+    reload: reload,
+    message: 'You and ${user.firstName} are now friends',
+  );
+  if (accepted) TikumHaptics.success();
+}
+
+/// Cancels my request [id] to [user] once confirmed.
+Future<void> cancelFriendRequest(
+  BuildContext context,
+  WidgetRef ref,
+  ProfileSummary user,
+  String id,
+) => _endFriendship(
+  context,
+  ref,
+  user,
+  id,
+  confirm: confirmCancelFriendRequest,
+  end: (social) => social.endFriendRequest(id),
+  message: 'Friend request cancelled',
+);
+
+/// Ends the friendship [id] with [user] once confirmed.
+Future<void> unfriend(
+  BuildContext context,
+  WidgetRef ref,
+  ProfileSummary user,
+  String id,
+) => _endFriendship(
+  context,
+  ref,
+  user,
+  id,
+  confirm: confirmUnfriend,
+  end: (social) => social.unfriend(id),
+  message: 'You unfriended ${user.firstName}',
+);
+
+/// It's gone from every page at once, and a refusal brings it back.
+Future<void> _endFriendship(
+  BuildContext context,
+  WidgetRef ref,
+  ProfileSummary user,
+  String id, {
+  required Future<bool> Function(BuildContext context, String name) confirm,
+  required Future<void> Function(SocialActions social) end,
+  required String message,
+}) async {
+  if (!await confirm(context, user.firstName) || !context.mounted) return;
+  final social = ref.read(socialActionsProvider);
+  await ref
+      .read(removedProvider.notifier)
+      .remove(
+        id,
+        () => runWithToast(
+          context,
+          () => end(social),
+          key: ('friendship', user.id),
+          message: message,
         ),
       );
 }

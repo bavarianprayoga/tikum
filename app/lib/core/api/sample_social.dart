@@ -205,6 +205,15 @@ class _SocialStore {
       )
       .firstOrNull;
 
+  /// `relationship` (objects.md § ProfileSummary).
+  String relationshipTo(String userId) {
+    if (userId == _me) return 'none';
+    final f = _friendshipWith(userId);
+    if (f == null) return isBlocked(userId) ? 'blocked' : 'none';
+    if (f['status'] == 'accepted') return 'friends';
+    return f['requester_id'] == _me ? 'request_sent' : 'request_received';
+  }
+
   String _otherOf(_Row f) =>
       (f['requester_id'] == _me ? f['addressee_id'] : f['requester_id'])
           as String;
@@ -433,7 +442,6 @@ class _SocialStore {
                 .map((u) => _b._summaryJson(u['id'] as String))
                 .toList(),
       'friendship': f == null ? null : _friendshipJson(f),
-      'is_blocked': blocked,
       'can_see_friends': _canSeeFriends(id),
       'hosting_soon': hosting.take(5).map(_b._sessionSummaryJson).toList(),
       'created_at': p['created_at'] ?? '2025-08-01T10:00:00+07:00',
@@ -578,6 +586,7 @@ class _SocialStore {
         {
           ..._b._summaryJson(p['id'] as String),
           'mutual_friends_count': _b._mutualFriendCount(p['id'] as String),
+          'friendship_id': _friendshipWith(p['id'] as String)?['id'],
         },
     ];
     return _page(items, params, 'users');

@@ -221,7 +221,7 @@ Lists (Home, Sessions, Social and the Friends page, Notifications) load on open,
 A change shows as soon as it is tapped. Two kinds of stores in `core/pending.dart` hold it, and screens show the loaded data with them on top, so two pages with the same item agree and leaving a page loses nothing.
 
 - **Removals** (`removedProvider`, `unsentProvider`) are ids: a deleted draft, a declined, cancelled or ended friendship, a message deleted for me or unsent. The item hides at once. Undo or a failed request brings it back. Once the API has removed it, its id stays in the store, because no id is used again.
-- **Values** (`Pending`) are a reaction, a chat pinned or archived, and a push toggle. The new value shows while the request runs and until the list that has it loads again. A refusal takes it back at once.
+- **Values** (`Pending`) are a reaction, a chat pinned or archived, a friend request sent or accepted, an unblock, and a push toggle. The new value shows while the request runs and until the list that has it loads again. A refusal takes it back at once.
 
 Where the API can't reverse a removal, Undo delays the request (`UndoToasts`): it is sent when the toast closes, when its page closes, or when the app goes to the background. Declining a session invitation can be reversed ([participation.md](../backend/api/participation.md)), so it is sent at once and Undo sends a second request.
 

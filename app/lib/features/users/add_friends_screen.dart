@@ -3,8 +3,7 @@ import 'dart:async' show Timer;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/haptics.dart';
-import '../../core/models/models.dart' show Friendship, UserListEntry;
+import '../../core/models/models.dart' show Relationship, UserListEntry;
 import '../../core/motion.dart';
 import '../../core/pending.dart';
 import '../../core/providers.dart';
@@ -77,7 +76,17 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
                 title: 'No suggestions right now',
               ),
             ]
-          : [for (final e in people) PersonRow(e)],
+          : [
+              for (final e in people)
+                PersonRow(
+                  e,
+                  reload: () async {
+                    if (mounted) {
+                      await ref.read(friendSuggestionsProvider.future);
+                    }
+                  },
+                ),
+            ],
     );
   }
 
@@ -215,7 +224,19 @@ class _PeopleResultsState extends ConsumerState<PeopleResults> {
                         : 'No one matches "${shown.query}"',
                   ),
                 ]
-              : [for (final e in people) PersonRow(e)],
+              : [
+                  for (final e in people)
+                    PersonRow(
+                      e,
+                      reload: () async {
+                        if (mounted) {
+                          await ref.read(
+                            userSearchProvider(shown.query).future,
+                          );
+                        }
+                      },
+                    ),
+                ],
         ),
       ),
     );
@@ -239,125 +260,65 @@ class _PeopleError extends StatelessWidget {
 
 /// A person from GET /users or GET /users/suggestions, on Add friends and
 /// in the Friends search: Add, Requested (tap to cancel), Accept, or a
-/// disabled Friends. A tap opens the profile. "Add" turns into "Requested"
-/// at once, before the API answers, and back to "Add" if it fails. It is one
-/// button throughout, morphing in place from one answer to the next.
-class PersonRow extends ConsumerStatefulWidget {
-  PersonRow(this.entry) : super(key: ValueKey('person-${entry.id}'));
+/// disabled Friends. A tap opens the profile. The button changes the moment
+/// it's tapped, and back if the API refuses. It is one button throughout,
+/// morphing in place from one answer to the next.
+class PersonRow extends ConsumerWidget {
+  PersonRow(this.entry, {required this.reload})
+    : super(key: ValueKey('person-${entry.id}'));
 
   final UserListEntry entry;
 
-  @override
-  ConsumerState<PersonRow> createState() => _PersonRowState();
-}
-
-class _PersonRowState extends ConsumerState<PersonRow> {
-  /// "Add" was tapped and the outgoing requests don't show it yet: the row
-  /// says "Requested" and ignores taps.
-  bool _requested = false;
-
-  /// "Accept" worked and [PersonRow.entry] doesn't say `is_friend` yet: the
-  /// row says "Friends", not "Add" between the two reloads.
-  bool _accepted = false;
-
-  /// Our pending request with the person, from GET /friends?status=outgoing
-  /// and ?status=incoming (search results only carry `is_friend`).
-  Friendship? _pending() {
-    for (final f in [
-      ...?ref.watch(outgoingFriendRequestsProvider).value,
-      ...?ref.watch(friendRequestsProvider).value,
-    ]) {
-      if (f.user.id == widget.entry.id) return f;
-    }
-    return null;
-  }
-
-  Future<void> _onButton(Friendship? pending) async {
-    final social = ref.read(socialActionsProvider);
-    final name = widget.entry.user.firstName;
-    if (pending != null && pending.isOutgoing) {
-      if (!await confirmCancelFriendRequest(context, name) || !mounted) {
-        return;
-      }
-      final cancelled = await ref
-          .read(removedProvider.notifier)
-          .remove(
-            pending.id,
-            () => runWithToast(
-              context,
-              () => social.endFriendRequest(pending.id),
-              key: ('friendship', widget.entry.id),
-              message: 'Friend request cancelled',
-            ),
-          );
-      if (cancelled && mounted) setState(() => _requested = false);
-      return;
-    }
-    if (pending != null) {
-      final accepted = await runWithToast(
-        context,
-        () => social.acceptFriend(pending.id),
-        key: ('friendship', widget.entry.id),
-        message: 'You and $name are now friends',
-      );
-      if (accepted) TikumHaptics.success();
-      if (accepted && mounted) setState(() => _accepted = true);
-      return;
-    }
-    if (_requested) return;
-    setState(() => _requested = true);
-    final sent = await runWithToast(
-      context,
-      () => social.sendFriendRequest(widget.entry.id),
-      key: ('friendship', widget.entry.id),
-      message: 'Friend request sent',
-    );
-    if (!sent && mounted) setState(() => _requested = false);
-  }
+  /// The list with this row, once it has loaded again.
+  final Future<void> Function() reload;
 
   @override
-  Widget build(BuildContext context) {
-    final e = widget.entry;
-    final pending = e.isFriend ? null : _pending();
-    final removed = ref.watch(removedProvider).contains(pending?.id);
-    // The outgoing requests now hold ours: they take over.
-    if (pending != null) _requested = false;
-    if (e.isFriend) _accepted = false;
-    final String label;
-    final VoidCallback? onPressed;
-    if (e.isFriend || _accepted) {
-      label = 'Friends';
-      onPressed = null;
-    } else if (removed) {
-      label = 'Add';
-      // Off while a decline waits for Undo. Not dimmed for the moment a
-      // cancelled request takes to go.
-      onPressed = pending!.isOutgoing ? () {} : null;
-    } else if (_requested) {
-      // Not disabled, so the button doesn't dim while the request is sent.
-      label = 'Requested';
-      onPressed = () {};
-    } else if (pending != null && pending.isOutgoing) {
-      label = 'Requested';
-      onPressed = () => _onButton(pending);
-    } else {
-      label = pending != null ? 'Accept' : 'Add';
-      onPressed = () => _onButton(pending);
-    }
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = entry.user;
+    final id = entry.friendshipId;
+    final removed = ref.watch(removedProvider).contains(id);
+    final held = ref.watch(pendingRelationshipsProvider)[user.id];
+    // Not disabled, so the button doesn't dim while a change is sent.
+    VoidCallback idle(VoidCallback action) => held == null ? action : () {};
+    final (label, onPressed) = switch (removed
+        ? Relationship.none
+        : held ?? user.relationship) {
+      // Off while a decline waits for Undo.
+      Relationship.none when removed => (
+        'Add',
+        user.relationship == Relationship.requestReceived ? null : () {},
+      ),
+      Relationship.none => (
+        'Add',
+        idle(() => sendFriendRequest(context, ref, user, reload: reload)),
+      ),
+      Relationship.requestSent => (
+        'Requested',
+        idle(() => cancelFriendRequest(context, ref, user, id!)),
+      ),
+      Relationship.requestReceived => (
+        'Accept',
+        idle(
+          () => acceptFriendRequest(context, ref, user, id!, reload: reload),
+        ),
+      ),
+      Relationship.friends => ('Friends', null),
+      Relationship.blocked => ('Blocked', null),
+    };
     return TappableRow(
       onTap: () => openUserProfile(
         context,
-        e.id,
-        user: e.user,
-        heroTag: avatarHeroTag('people', e.id),
+        user.id,
+        user: user,
+        heroTag: avatarHeroTag('people', user.id),
       ),
       child: TikumUserRow(
-        initials: e.user.initials,
-        avatarColor: avatarColorFor(e.id),
-        photoUrl: e.user.photoUrl,
-        avatarHero: avatarHeroTag('people', e.id),
-        name: e.user.name,
-        subtitle: e.subtitle,
+        initials: user.initials,
+        avatarColor: avatarColorFor(user.id),
+        photoUrl: user.photoUrl,
+        avatarHero: avatarHeroTag('people', user.id),
+        name: user.name,
+        subtitle: entry.subtitle,
         trailing: RowButton(label: label, onPressed: onPressed),
       ),
     );

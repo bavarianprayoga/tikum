@@ -117,7 +117,7 @@ void main() {
         'name': 'Raka Pratama',
         'username': 'raka',
         'photo_path': null,
-        'is_friend': true,
+        'relationship': 'friends',
         'attendance': {'attended_count': 18, 'recorded_count': 18},
         'hosted_count': 6,
       });
@@ -209,7 +209,7 @@ void main() {
         'name': 'Raka Pratama',
         'photo_path': null,
         'photo_url': null,
-        'is_friend': true,
+        'relationship': 'friends',
         'attendance': {'attended_count': 18, 'recorded_count': 18},
         'hosted_count': 6,
       },
@@ -227,7 +227,7 @@ void main() {
           'name': 'Dimas',
           'photo_path': null,
           'photo_url': null,
-          'is_friend': true,
+          'relationship': 'friends',
         },
       ],
       'friends_going_count': 1,
@@ -360,7 +360,7 @@ void main() {
               'name': 'Raka Pratama',
               'photo_path': null,
               'photo_url': null,
-              'is_friend': true,
+              'relationship': 'friends',
             },
             'status': 'joined',
             'joined_at': '2026-11-10T08:00:00.000Z',
@@ -378,7 +378,7 @@ void main() {
               'name': 'Dita',
               'photo_path': null,
               'photo_url': null,
-              'is_friend': false,
+              'relationship': 'none',
             },
             'status': 'pending',
             'joined_at': null,
@@ -405,7 +405,7 @@ void main() {
               'name': 'Tika',
               'photo_path': null,
               'photo_url': null,
-              'is_friend': true,
+              'relationship': 'friends',
             },
           },
         ],
@@ -777,10 +777,10 @@ void main() {
       expect(raka.attendance.label, '18 of 18');
       expect(raka.hostedCount, 6);
       expect(raka.friendsCount, 21);
-      expect(raka.isFriend, isTrue);
+      expect(raka.user.relationship, Relationship.friends);
       expect(raka.interests.map((c) => c.name).toList(), ['Sports', 'Games']);
       expect(raka.hostingSoon.map((s) => s.name), contains('Futsal 5v5'));
-      expect(raka.friendshipId, 'f-1');
+      expect(raka.friendship?.id, 'f-1');
 
       final lina = await profile('u-lina');
       expect(lina.handleLine, '@lina');
@@ -810,7 +810,7 @@ void main() {
       expect(lina.attendance.label, '9 of 9');
       expect(lina.hostedCount, 4);
       expect(lina.friendsCount, 18);
-      expect(lina.isRequestedByMe, isTrue);
+      expect(lina.user.relationship, Relationship.requestSent);
       expect(lina.interests.map((c) => c.name).toList(), [
         'Sports',
         'Creative & Learning',
@@ -821,8 +821,8 @@ void main() {
 
       final dita = await profile('u-dita');
       expect(dita.handleLine, '@dita.w');
-      expect(dita.friendshipId, isNull);
-      expect(dita.isFriend || dita.isRequestedByMe, isFalse);
+      expect(dita.friendship, isNull);
+      expect(dita.user.relationship, Relationship.none);
 
       final me = await profile('u-alvin');
       expect(me.id, 'u-alvin');
@@ -888,9 +888,9 @@ void main() {
 
       await api.post('/friends', body: {'user_id': 'u-andre'});
       final andre = await profile('u-andre');
-      expect(andre.isRequestedByMe, isTrue);
-      await api.delete('/friends/${andre.friendshipId}');
-      expect((await profile('u-andre')).friendshipId, isNull);
+      expect(andre.user.relationship, Relationship.requestSent);
+      await api.delete('/friends/${andre.friendship!.id}');
+      expect((await profile('u-andre')).friendship, isNull);
     });
 
     test('SocialActions: accept and decline refresh the lists', () async {

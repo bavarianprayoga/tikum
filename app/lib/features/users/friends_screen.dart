@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart' show sentAgoLabel;
-import '../../core/models/models.dart' show Friendship;
+import '../../core/models/models.dart' show Friendship, Relationship;
 import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -123,25 +123,8 @@ List<Widget> friendsListChildren(
     message: 'You and ${r.user.firstName} are now friends',
   );
 
-  // Ends my request once "Cancel your friend request to $name?" is confirmed.
-  Future<void> cancel(Friendship r) async {
-    if (!await confirmCancelFriendRequest(context, r.user.firstName) ||
-        !context.mounted) {
-      return;
-    }
-    final social = ref.read(socialActionsProvider);
-    await ref
-        .read(removedProvider.notifier)
-        .remove(
-          r.id,
-          () => runWithToast(
-            context,
-            () => social.endFriendRequest(r.id),
-            key: ('friendship', r.user.id),
-            message: 'Friend request cancelled',
-          ),
-        );
-  }
+  Future<void> cancel(Friendship r) =>
+      cancelFriendRequest(context, ref, r.user, r.id);
 
   final friendsAsync = ref.watch(friendsListProvider);
   final requestsAsync = ref.watch(friendRequestsProvider);
@@ -320,9 +303,6 @@ List<Widget> friendsListChildren(
       _People(
         key: const ValueKey('people'),
         query: query.trim(),
-        pendingIds: {
-          for (final r in [...allRequests, ...allSent]) r.user.id,
-        },
         foundAny:
             requests.isNotEmpty ||
             sent.isNotEmpty ||
@@ -333,20 +313,14 @@ List<Widget> friendsListChildren(
   return children;
 }
 
-/// People: what GET /users?q= finds besides friends and people whose
-/// request is already under Friend requests or Sent requests
-/// ([pendingIds]), each with Add / Accept ([PersonRow]). It searches once
-/// typing pauses, as Add friends does; the lists above filter at once.
+/// People: what GET /users?q= finds besides the people the lists above
+/// have (friends, and requests either way), each with Add ([PersonRow]). It
+/// searches once typing pauses, as Add friends does; the lists above filter
+/// at once.
 class _People extends ConsumerStatefulWidget {
-  const _People({
-    super.key,
-    required this.query,
-    required this.pendingIds,
-    required this.foundAny,
-  });
+  const _People({super.key, required this.query, required this.foundAny});
 
   final String query;
-  final Set<String> pendingIds;
 
   /// Whether the lists above have a match.
   final bool foundAny;
@@ -392,7 +366,7 @@ class _PeopleState extends ConsumerState<_People> {
   Widget build(BuildContext context) => PeopleResults(
     query: _query,
     skeletonRows: 4,
-    where: (e) => !e.isFriend && !widget.pendingIds.contains(e.id),
+    where: (e) => e.user.relationship == Relationship.none,
     foundElsewhere: widget.foundAny,
   );
 }

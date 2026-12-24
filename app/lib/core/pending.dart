@@ -9,6 +9,7 @@ import 'dart:async' show unawaited;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api/tikum_api.dart' show apiProvider;
+import 'models/profile_summary.dart' show Relationship;
 
 /// Ids of the drafts, friendships (requests too) and messages the user
 /// removed.
@@ -53,6 +54,13 @@ typedef ChatPlace = ({bool isPinned, bool isArchivedForMe});
 
 final pendingChatPlacesProvider =
     NotifierProvider<Pending<ChatPlace>, Map<String, ChatPlace>>(Pending.new);
+
+/// How I relate to a person, by their id: a request sent or accepted, or an
+/// unblock. One that ends is in [removedProvider].
+final pendingRelationshipsProvider =
+    NotifierProvider<Pending<Relationship>, Map<String, Relationship>>(
+      Pending.new,
+    );
 
 /// Push notification toggles, by type.
 final pendingPushSettingsProvider =

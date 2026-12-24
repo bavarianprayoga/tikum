@@ -2494,8 +2494,7 @@ final friendRequestsProvider = _kept<List<Friendship>>(
 );
 
 /// GET /friends?status=outgoing (every page): requests I sent, newest
-/// first. Add friends shows these people as "Requested". Kept on the
-/// device.
+/// first. Kept on the device.
 final outgoingFriendRequestsProvider = _kept<List<Friendship>>(
   'outgoing_friend_requests',
   (ref) => _allPages(ref.watch(apiProvider), '/friends', const {
@@ -2572,7 +2571,7 @@ final friendSuggestionsProvider = FutureProvider<List<UserListEntry>>((
 });
 
 /// GET /blocks (every page): people I blocked, last blocked first. Kept on
-/// the device (an open chat's composer depends on it).
+/// the device.
 final blockedUsersProvider = _kept<List<BlockedUser>>(
   'blocks',
   (ref) => _allPages(ref.watch(apiProvider), '/blocks'),

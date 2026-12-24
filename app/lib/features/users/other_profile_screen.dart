@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/haptics.dart';
-import '../../core/models/models.dart' show UserProfile;
+import '../../core/models/models.dart' show Relationship, UserProfile;
 import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -387,160 +386,80 @@ class _MutualFriends extends StatelessWidget {
   }
 }
 
-/// What the profile's friend button says.
-enum _Friendship { none, requested, asksMe, friends, blocked }
-
 /// Message and the friendship action. The latter changes the moment
 /// it is tapped; a refusal changes it back and says why (a toast). Neither
 /// moves: Message stays on the left, and Add friend morphs into Requested in
 /// place on the right. Only a friend button that asks for a tap (Add friend,
 /// Accept) is filled, so an answer changes just the button tapped.
-class _ProfileActions extends ConsumerStatefulWidget {
+class _ProfileActions extends ConsumerWidget {
   const _ProfileActions({required this.profile});
 
   final UserProfile profile;
 
   @override
-  ConsumerState<_ProfileActions> createState() => _ProfileActionsState();
-}
-
-class _ProfileActionsState extends ConsumerState<_ProfileActions> {
-  /// Shown from the tap until the profile has loaded again.
-  _Friendship? _tapped;
-
-  UserProfile get _profile => widget.profile;
-
-  _Friendship get _saved => _profile.isBlocked
-      ? _Friendship.blocked
-      : _profile.isFriend
-      ? _Friendship.friends
-      : _profile.isRequestedByMe
-      ? _Friendship.requested
-      : _profile.hasRequestedMe
-      ? _Friendship.asksMe
-      : _Friendship.none;
-
-  /// Shows [next] at once, runs [action], then goes by the profile again.
-  /// [haptic]: a light tap once it worked (an accepted request).
-  Future<void> _change(
-    _Friendship next,
-    Future<Object?> Function(SocialActions social) action, {
-    required String message,
-    bool haptic = false,
-  }) async {
-    if (_tapped != null) return;
-    setState(() => _tapped = next);
-    final social = ref.read(socialActionsProvider);
-    final ok = await runWithToast(
-      context,
-      () => action(social),
-      key: ('friendship', _profile.id),
-      message: message,
-    );
-    if (ok && haptic) TikumHaptics.success();
-    if (ok && mounted) {
-      // The profile reloads: until then it still has the old answer.
-      await ref
-          .read(userProfileProvider(_profile.id).future)
-          .then((_) {}, onError: (Object _) {});
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = profile;
+    final user = p.user;
+    final id = p.friendship?.id;
+    final removed = ref.watch(removedProvider).contains(id);
+    final held = ref.watch(pendingRelationshipsProvider)[user.id];
+    // Not disabled, so the button doesn't dim while a change is sent.
+    VoidCallback idle(VoidCallback action) => held == null ? action : () {};
+    // The profile loads again after a change: until then it has the old answer.
+    Future<void> reload() async {
+      if (context.mounted) await ref.read(userProfileProvider(user.id).future);
     }
-    if (mounted) setState(() => _tapped = null);
-  }
 
-  Future<void> _cancelRequest() => _end(
-    confirmCancelFriendRequest,
-    (social, id) => social.endFriendRequest(id),
-    'Friend request cancelled',
-  );
-
-  Future<void> _unfriend() => _end(
-    confirmUnfriend,
-    (social, id) => social.unfriend(id),
-    'You unfriended ${_profile.firstName}',
-  );
-
-  /// Ends the friendship or my request once [confirm]ed: the button says Add
-  /// friend at once, and a refusal changes it back.
-  Future<void> _end(
-    Future<bool> Function(BuildContext context, String name) confirm,
-    Future<void> Function(SocialActions social, String friendshipId) end,
-    String message,
-  ) async {
-    final friendshipId = _profile.friendshipId;
-    if (!await confirm(context, _profile.firstName) ||
-        !mounted ||
-        friendshipId == null) {
-      return;
-    }
-    final social = ref.read(socialActionsProvider);
-    await ref
-        .read(removedProvider.notifier)
-        .remove(
-          friendshipId,
-          () => runWithToast(
-            context,
-            () => end(social, friendshipId),
-            key: ('friendship', _profile.id),
-            message: message,
-          ),
-        );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = _profile;
-    final removed = ref.watch(removedProvider).contains(p.friendshipId);
-    final shown = removed ? _Friendship.none : _tapped ?? _saved;
     // Every answer is this one button, so it morphs in place.
-    final button = switch (shown) {
-      _Friendship.blocked => TikumButton(
+    final button = switch (removed
+        ? Relationship.none
+        : held ?? user.relationship) {
+      Relationship.blocked => TikumButton(
         label: 'Unblock',
         variant: TikumButtonVariant.secondary,
         size: TikumButtonSize.medium,
-        onPressed: () => _change(
-          _Friendship.none,
-          (social) => social.unblock(p.id),
-          message: '${p.firstName} unblocked',
+        onPressed: idle(
+          () => changeRelationship(
+            context,
+            ref,
+            user,
+            Relationship.none,
+            (social) => social.unblock(user.id),
+            reload: reload,
+            message: '${user.firstName} unblocked',
+          ),
         ),
       ),
-      _Friendship.friends => TikumButton(
+      Relationship.friends => TikumButton(
         label: 'Friends',
         icon: TikumIcons.check,
         variant: TikumButtonVariant.secondary,
         size: TikumButtonSize.medium,
-        // Not disabled, so it doesn't dim while the answer is sent.
-        onPressed: _tapped == null ? _unfriend : () {},
+        onPressed: idle(() => unfriend(context, ref, user, id!)),
       ),
-      _Friendship.requested => TikumButton(
+      Relationship.requestSent => TikumButton(
         label: 'Requested',
         icon: TikumIcons.clock,
         variant: TikumButtonVariant.secondary,
         size: TikumButtonSize.medium,
-        onPressed: _cancelRequest,
+        onPressed: idle(() => cancelFriendRequest(context, ref, user, id!)),
       ),
-      _Friendship.asksMe => TikumButton(
+      Relationship.requestReceived => TikumButton(
         label: 'Accept',
         size: TikumButtonSize.medium,
-        onPressed: () => _change(
-          _Friendship.friends,
-          (social) => social.acceptFriend(p.friendshipId ?? p.id),
-          message: 'You and ${p.firstName} are now friends',
-          haptic: true,
+        onPressed: idle(
+          () => acceptFriendRequest(context, ref, user, id!, reload: reload),
         ),
       ),
-      _Friendship.none => TikumButton(
+      Relationship.none => TikumButton(
         label: 'Add friend',
         icon: TikumIcons.userPlus,
         size: TikumButtonSize.medium,
         // Off while a decline waits for Undo. Not dimmed for the moment an
         // ended friendship takes to go.
         onPressed: removed
-            ? (p.hasRequestedMe ? null : () {})
-            : () => _change(
-                _Friendship.requested,
-                (social) => social.sendFriendRequest(p.id),
-                message: 'Friend request sent',
-              ),
+            ? (user.relationship == Relationship.requestReceived ? null : () {})
+            : idle(() => sendFriendRequest(context, ref, user, reload: reload)),
       ),
     };
     return Row(

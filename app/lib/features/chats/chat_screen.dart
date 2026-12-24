@@ -1944,15 +1944,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   // ------------------------------------------------------------ edit, forward, pin
 
   /// I blocked the other member of this direct chat (chats.md § Blocks).
-  bool _blockedIn(ChatRoom room) {
-    final other = room.isDirect ? room.otherUser : null;
-    if (other == null) return false;
-    return ref
-            .read(blockedUsersProvider)
-            .value
-            ?.any((b) => b.userId == other.id) ??
-        false;
-  }
+  bool _blockedIn(ChatRoom room) => room.otherUser?.isBlocked ?? false;
 
   /// I may pin and unpin in [room]: it isn't archived, and in a session
   /// chat I host the session (ChatRoom `is_host`, chats.md § Pinned
@@ -2220,7 +2212,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// "Unblock Bima?", or with [toSend] "Unblock Bima to send a message?"
   /// after the API refused a send or a reaction. Unblocking brings the
-  /// composer back (blockedUsersProvider reloads); a message that wasn't
+  /// composer back (the chat reloads); a message that wasn't
   /// sent stays, ready for Send again.
   Future<void> _confirmUnblock(ProfileSummary other, {bool toSend = false}) {
     final name = other.firstName;
@@ -2246,7 +2238,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// A direct chat answered `403 MESSAGE_NOT_ALLOWED`: I blocked the other
   /// person, maybe on another device (chats.md § Blocks). Offers Unblock
-  /// in place of the error and reloads my blocks, so the blocked bar
+  /// in place of the error and reloads the chat, so the blocked bar
   /// replaces the composer. False for any other error and in group and
   /// session chats, which show the error as before.
   bool _offerUnblock(String? code) {
@@ -2256,7 +2248,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (other == null) return false;
     // One prompt, however many queued messages were refused.
     if (_unblockOffered) return true;
-    ref.invalidate(blockedUsersProvider);
+    ref.invalidate(chatProvider(widget.chatId));
     // A queued send can fail after the user has left this conversation.
     if (ModalRoute.isCurrentOf(context) == false) return true;
     _unblockOffered = true;
@@ -3095,13 +3087,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final other = room != null && room.isDirect ? room.otherUser : null;
     // The other person of a direct chat, when I blocked them: the composer
     // gives way to the Unblock bar (chats.md § Blocks).
-    final blocked =
-        other != null &&
-        (ref
-                .watch(blockedUsersProvider)
-                .value
-                ?.any((b) => b.userId == other.id) ??
-            false);
+    final blocked = other?.isBlocked ?? false;
     // Typing replaces the status only, leaving session time visible.
     // Header: typing wins; a direct chat then shows online / last seen
     // when the other person shares it, else the room's own subtitle.
