@@ -457,8 +457,13 @@ describe('Reschedule (e2e)', () => {
       joined_count: 5,
     });
 
-    // The old chat has one rescheduled line; the new one has the host.
+    // The old chat has one rescheduled line and is archived; the new one has
+    // the host.
     const oldRoom = await roomOf(old.id);
+    await as(host)
+      .get(`/v1/chats/${oldRoom.id}`)
+      .expect(200)
+      .expect(({ body }) => expect(body.is_archived).toBe(true));
     await expect(messagesOf(oldRoom.id)).resolves.toEqual([
       {
         sender_id: host.id,
