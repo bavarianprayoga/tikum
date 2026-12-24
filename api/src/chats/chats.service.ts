@@ -455,20 +455,26 @@ export class ChatsService implements OnApplicationBootstrap {
   /**
    * Removes a reported message in the caller's transaction (social.md §
    * Reviewing reports), in an archived room too: as `unsend`, but the chat
-   * says Tikum did it. The pin is cleared when the message is pinned. Returns the attachments'
-   * Storage paths, to delete after the commit; none when the message was
-   * already unsent.
+   * says Tikum did it. The pin is cleared when the message is pinned. Returns
+   * the attachments' Storage paths, to delete after the commit; none when the
+   * message was already unsent.
    */
   async removeMessage(
     trx: Executor,
     messageId: string,
     at: Date,
   ): Promise<string[]> {
+    const { chatRoomId } = (await this.messages.find(
+      trx,
+      messageId,
+    ))!.toState();
+    await this.rooms.lock(trx, chatRoomId);
+    // After the lock: its sender may have unsent it meanwhile.
     const message = (await this.messages.find(trx, messageId))!;
     const paths = message.mediaPaths;
     if (!message.remove(at)) return [];
     await this.messages.end(trx, message);
-    await this.rooms.clearPin(trx, message.toState().chatRoomId, messageId);
+    await this.rooms.clearPin(trx, chatRoomId, messageId);
     return paths;
   }
 

@@ -11,7 +11,8 @@ import 'package:tikum/core/widgets/skeleton.dart' show TikumRowsSkeleton;
 import 'test_app.dart';
 
 /// Answers from the sample backend and records the people searches, which
-/// wait for [hold] when it's set, as a profile does for [holdProfile].
+/// wait for [hold] when it's set, as a profile does for [holdProfile], which
+/// fails as without a connection while [profileDown].
 /// [relationship] is what a search says about everyone it finds, when set.
 class _Transport implements ApiTransport {
   _Transport(this._backend);
@@ -20,6 +21,7 @@ class _Transport implements ApiTransport {
   final searches = <String?>[];
   Completer<void>? hold;
   Completer<void>? holdProfile;
+  bool profileDown = false;
   String? relationship;
 
   @override
@@ -35,6 +37,7 @@ class _Transport implements ApiTransport {
     }
     if (method == 'GET' && path.startsWith('/users/u-')) {
       await holdProfile?.future;
+      if (profileDown) throw const TikumApiException(0, connectionErrorMessage);
     }
     final json = await _backend.handle(method, path, query: query, body: body);
     if (path != '/users' || relationship == null) return json;
@@ -64,6 +67,19 @@ Future<_Transport> _open(WidgetTester tester, String location) async {
   );
   await tester.pumpAndSettle();
   return transport;
+}
+
+/// Leaves the app and comes back.
+Future<void> _toForeground(WidgetTester tester) async {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -144,15 +160,7 @@ void main() {
     expect(find.text('Requested'), findsOneWidget);
 
     transport.relationship = 'none';
-    for (final state in [
-      AppLifecycleState.inactive,
-      AppLifecycleState.hidden,
-      AppLifecycleState.inactive,
-      AppLifecycleState.resumed,
-    ]) {
-      tester.binding.handleAppLifecycleStateChanged(state);
-    }
-    await tester.pumpAndSettle();
+    await _toForeground(tester);
     expect(find.text('Requested'), findsNothing);
     expect(find.text('Add'), findsOneWidget);
   });
@@ -173,6 +181,47 @@ void main() {
     transport.hold!.complete();
     await tester.pumpAndSettle();
     expect(find.text('Hana'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  // The button ignores taps until the profile has loaded again.
+  testWidgets('Add friend works again after the profile failed to load', (
+    tester,
+  ) async {
+    final transport = await _open(tester, '/friends/add');
+    await tester.enterText(find.byType(EditableText), 'hana');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hana'));
+    await tester.pumpAndSettle();
+
+    transport.profileDown = true;
+    await tester.tap(find.text('Add friend'));
+    await tester.pumpAndSettle();
+    // Past the automatic retries (tikumRetry).
+    await tester.pump(const Duration(seconds: 6));
+    transport.profileDown = false;
+    await _toForeground(tester);
+
+    await tester.tap(find.text('Requested'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel request'), findsOneWidget);
+  });
+
+  // The search still says they asked me.
+  testWidgets('a person I accept on Friends moves to All friends, never shown '
+      'twice', (tester) async {
+    final transport = await _open(tester, '/friends');
+    await tester.enterText(find.byType(EditableText), 'nadia');
+    await tester.pumpAndSettle();
+    transport.hold = Completer();
+    await tester.tap(find.text('Accept'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+    expect(find.text('Friend requests'), findsNothing);
+    expect(find.text('Nadia'), findsOneWidget);
+    expect(find.text('Accept'), findsNothing);
+    transport.hold!.complete();
     await tester.pump(const Duration(seconds: 6));
   });
 }

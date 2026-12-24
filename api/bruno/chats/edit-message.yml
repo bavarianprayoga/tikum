@@ -39,7 +39,7 @@ docs: |
   | Status | `code` | When |
   | --- | --- | --- |
   | 200 | | The message as it is now |
-  | 400 | `VALIDATION_FAILED` | `content` over 4000 characters, or empty on a message without attachments |
+  | 400 | `VALIDATION_FAILED` | `content` over 4000 characters, or empty on a message without attachments; `mention_ranges` outside `content`, overlapping, or of someone the message doesn't mention |
   | 403 | `MESSAGE_NOT_ALLOWED` | Direct room and the caller blocked the other member |
   | 403 | `MESSAGE_REQUEST_DECLINED` | The recipient declined this message request |
   | 404 | `NOT_FOUND` | Not a member, or not the caller's own text message in this room, or unsent |

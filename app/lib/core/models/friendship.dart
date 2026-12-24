@@ -46,8 +46,6 @@ class Friendship {
 
   bool get isAccepted => status == 'accepted';
   bool get isPending => status == 'pending';
-  bool get isIncoming => direction == 'incoming';
-  bool get isOutgoing => direction == 'outgoing';
 
   /// "Futsal 5v5 · Sun" (within a week) or "Coffee Cupping · 22 Nov".
   String? get nextSessionLabel {

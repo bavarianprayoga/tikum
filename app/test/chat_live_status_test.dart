@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -69,6 +70,9 @@ class _Transport implements ApiTransport {
   bool overrideLastSeen = false;
   String? lastSeen;
 
+  /// The next GET /chats/{id} is on its way until this completes.
+  Completer<void>? holdRoom;
+
   /// Older pages of messages fail.
   bool failOlder = false;
 
@@ -127,9 +131,13 @@ class _Transport implements ApiTransport {
     }
     final room = RegExp(r'^/chats/[^/]+$').hasMatch(path);
     if (method == 'GET' && room && overrideLastSeen) {
+      final seen = lastSeen;
+      final hold = holdRoom;
+      holdRoom = null;
+      await hold?.future;
       return <String, Object?>{
         ...answer as Map<String, Object?>,
-        'other_last_seen_at': lastSeen,
+        'other_last_seen_at': seen,
       };
     }
     return answer;
@@ -491,6 +499,35 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
       await tester.pumpAndSettle();
       expect(transport.count('GET /chats/c-dm-raka'), rooms + 1);
+    });
+
+    // As after a block: the room no longer has Raka's last seen.
+    testWidgets('a refresh answered after the room reloaded changes nothing', (
+      tester,
+    ) async {
+      final backend = fileBackedBackend();
+      final transport = _Transport(backend)
+        ..overrideLastSeen = true
+        ..lastSeen = '2025-11-14T19:29:30+07:00';
+      final live = _FakeChatLive();
+      await _pumpChat(
+        tester,
+        'c-dm-raka',
+        live: live,
+        api: TikumApi(backend: backend, live: transport),
+      );
+      final late = transport.holdRoom = Completer<void>();
+      await tester.pump(const Duration(minutes: 1));
+      expect(transport.holdRoom, isNull);
+
+      transport.lastSeen = null;
+      live.onRoomChange!();
+      await tester.pumpAndSettle();
+      expect(find.text('online'), findsNothing);
+      late.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('online'), findsNothing);
+      expect(find.text('Friend'), findsOneWidget);
     });
 
     testWidgets('no refresh in the background, again once back', (

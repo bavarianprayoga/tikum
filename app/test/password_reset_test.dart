@@ -8,6 +8,7 @@ import 'package:tikum/core/api/tikum_api.dart';
 import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/features/auth/login_screen.dart';
+import 'package:tikum/features/auth/onboarding_screen.dart';
 import 'package:tikum/features/auth/password_field.dart';
 import 'package:tikum/features/auth/reset_password_screen.dart';
 import 'package:tikum/features/auth/set_password_screen.dart';
@@ -211,4 +212,66 @@ void main() {
     expect(gateway.calls, ['signOut']);
     expect(find.byType(LoginScreen), findsOneWidget);
   });
+
+  // The account stays the same, so nothing else asks for Me again.
+  for (final (what, code, screen) in [
+    ('a suspended account', 'ACCOUNT_SUSPENDED', SuspendedScreen),
+    ('an account without a profile', 'PROFILE_REQUIRED', OnboardingScreen),
+  ]) {
+    testWidgets('$what is still that after its own reset link', (tester) async {
+      tester.view.physicalSize = const Size(1236, 2751);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final gateway = FakeGateway()..userId = sampleUserId;
+      final adapter = FakeAdapter();
+      // At launch, for POST /me/password-changed and after the new password.
+      for (var i = 0; i < 3; i++) {
+        adapter.reply(403, {
+          'code': code,
+          'message': what,
+          'suspended_until': '2026-12-18T07:00:00.000Z',
+        });
+      }
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: tikumRetry,
+          overrides: [
+            authProvider.overrideWith(() => AuthNotifier(null, gateway)),
+            apiTransportProvider.overrideWith(
+              (ref) => ApiClient(
+                apiUrl: 'http://10.0.2.2:3000',
+                tokens: FakeTokens('token-1'),
+                onProfileRequired: () =>
+                    ref.read(authProvider.notifier).requireOnboarding(),
+                onSuspended: (until) =>
+                    ref.read(authProvider.notifier).suspend(until),
+                dio: Dio()..httpClientAdapter = adapter,
+              ),
+            ),
+            apiProvider.overrideWith(
+              (ref) => TikumApi(
+                backend: fileBackedBackend(),
+                live: ref.watch(apiTransportProvider),
+                routes: const {'GET /me', 'POST /me/password-changed'},
+              ),
+            ),
+            fixedLocation(),
+          ],
+          child: const TikumApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(screen), findsOneWidget);
+
+      gateway.recovery.add(null);
+      await tester.pumpAndSettle();
+      await tester.enterText(_field('New password'), 'newpass12');
+      await tester.enterText(_field('Confirm new password'), 'newpass12');
+      await tester.tap(find.text('Update password'));
+      await tester.pumpAndSettle();
+      expect(gateway.calls, ['setPassword']);
+      expect(find.byType(screen), findsOneWidget);
+      expect(find.byType(HomeScreen), findsNothing);
+    });
+  }
 }

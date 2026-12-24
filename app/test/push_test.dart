@@ -195,6 +195,11 @@ void main() {
         'session_end_time': end.toIso8601String(),
       });
       expect(route(end), '/session/s1/attendance');
+      // On a phone whose clock is behind the server's.
+      expect(
+        route(tikumNow().add(const Duration(minutes: 5))),
+        '/session/s1/attendance',
+      );
       expect(route(end.subtract(const Duration(hours: 48))), '/session/s1');
     });
 

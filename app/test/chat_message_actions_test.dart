@@ -318,25 +318,33 @@ void main() {
       expect(_fieldText(tester), 'half typed');
     });
 
-    testWidgets('unsent on another device: edit mode ends with the draft '
-        'back', (tester) async {
-      final transport = await _pumpChat(tester, 'c-dm-tika');
-      await _send(tester, 'See you at 8');
-      final id =
-          (transport.bodiesOf('POST /chats/c-dm-tika/messages').single!
-              as Map<Object?, Object?>)['id'];
-      await tester.enterText(find.byType(TextField), 'half typed');
-      await tester.pump();
-      await _choose(tester, 'See you at 8', 'Edit');
+    for (final action in ['Edit', 'Reply']) {
+      testWidgets('unsent on another device: $action ends with the draft '
+          'kept', (tester) async {
+        final bar = find.bySemanticsLabel(
+          RegExp('^(Edit message|Replying to)'),
+        );
+        final transport = await _pumpChat(tester, 'c-dm-tika');
+        await _send(tester, 'See you at 8');
+        final id =
+            (transport.bodiesOf('POST /chats/c-dm-tika/messages').single!
+                as Map<Object?, Object?>)['id'];
+        await tester.enterText(find.byType(TextField), 'half typed');
+        await tester.pump();
+        await _choose(tester, 'See you at 8', action);
+        expect(bar, findsOneWidget);
 
-      final container = _container(tester);
-      await container.read(apiProvider).delete('/chats/c-dm-tika/messages/$id');
-      container.invalidate(chatMessagesProvider('c-dm-tika'));
-      await tester.pumpAndSettle();
+        final container = _container(tester);
+        await container
+            .read(apiProvider)
+            .delete('/chats/c-dm-tika/messages/$id');
+        container.invalidate(chatMessagesProvider('c-dm-tika'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Edit message'), findsNothing);
-      expect(_fieldText(tester), 'half typed');
-    });
+        expect(bar, findsNothing);
+        expect(_fieldText(tester), 'half typed');
+      });
+    }
 
     testWidgets('after 15 minutes the save is refused with a toast and the '
         'text stays', (tester) async {
@@ -638,55 +646,79 @@ void main() {
       expect(body.containsKey('mentions'), isFalse);
     });
 
-    testWidgets('two members with the same first name: each pick writes the '
-        'full name and is sent', (tester) async {
-      // Bima and Dimas, renamed to share a first name.
-      const renamed = {'u-bima': 'Muhammad Bima', 'u-dimas': 'Muhammad Dimas'};
-      final transport = await _pumpChat(
+    // Bima and Dimas, renamed to share a first or a full name.
+    for (final (shared, bima, dimas, picks) in const [
+      (
+        'first name: each pick writes the full name',
+        'Muhammad Bima',
+        'Muhammad Dimas',
+        ('@Muhammad Bima ', '@Muhammad Dimas '),
+      ),
+      (
+        'full name: each pick writes the username',
+        'Budi Santoso',
+        'Budi Santoso',
+        ('@bima ', '@dimas '),
+      ),
+    ]) {
+      testWidgets('two members with the same $shared and is sent', (
         tester,
-        'c-sunmori',
-        rewrite: (call, answer) {
-          if (call != 'GET /chats/c-sunmori') return null;
-          final room = asJson(answer);
-          return {
-            ...room,
-            'members': [
-              for (final m in asJsonList(room['members']))
-                {
-                  ...m,
-                  'user': {
-                    ...asJson(m['user']),
-                    'name':
-                        renamed[asJson(m['user'])['id']] ??
-                        asJson(m['user'])['name'],
+      ) async {
+        final renamed = {'u-bima': bima, 'u-dimas': dimas};
+        final transport = await _pumpChat(
+          tester,
+          'c-sunmori',
+          rewrite: (call, answer) {
+            if (call != 'GET /chats/c-sunmori') return null;
+            final room = asJson(answer);
+            return {
+              ...room,
+              'members': [
+                for (final m in asJsonList(room['members']))
+                  {
+                    ...m,
+                    'user': {
+                      ...asJson(m['user']),
+                      'name':
+                          renamed[asJson(m['user'])['id']] ??
+                          asJson(m['user'])['name'],
+                    },
                   },
-                },
-            ],
-          };
-        },
-      );
-
-      Future<void> pick(String typed, String name) async {
-        await tester.enterText(find.byType(TextField), typed);
-        await tester.pump();
-        await tester.tap(
-          find.descendant(of: _suggestions, matching: find.text(name)),
+              ],
+            };
+          },
         );
-        await tester.pump();
-      }
 
-      await pick('@Muh', 'Muhammad Bima');
-      expect(_fieldText(tester), '@Muhammad Bima ');
-      await pick('@Muhammad Bima @Muh', 'Muhammad Dimas');
-      expect(_fieldText(tester), '@Muhammad Bima @Muhammad Dimas ');
-      await tester.tap(_sendButton);
-      await tester.pumpAndSettle();
+        Future<void> pick(String typed, Finder row) async {
+          await tester.enterText(find.byType(TextField), typed);
+          await tester.pump();
+          await tester.tap(find.descendant(of: _suggestions, matching: row));
+          await tester.pump();
+        }
 
-      final body =
-          transport.bodiesOf('POST /chats/c-sunmori/messages').single!
-              as Map<Object?, Object?>;
-      expect(body['mentions'], unorderedEquals(['u-bima', 'u-dimas']));
-    });
+        final (first, second) = picks;
+        final typed = bima.substring(0, 3);
+        await pick('@$typed', find.text(bima).first);
+        expect(_fieldText(tester), first);
+        await pick('$first@$typed', find.text(dimas).last);
+        expect(_fieldText(tester), '$first$second');
+        await tester.tap(_sendButton);
+        await tester.pumpAndSettle();
+
+        final body =
+            transport.bodiesOf('POST /chats/c-sunmori/messages').single!
+                as Map<Object?, Object?>;
+        expect(body['mentions'], unorderedEquals(['u-bima', 'u-dimas']));
+        expect(body['mention_ranges'], [
+          {'user_id': 'u-bima', 'start': 0, 'length': first.length - 1},
+          {
+            'user_id': 'u-dimas',
+            'start': first.length,
+            'length': second.length - 1,
+          },
+        ]);
+      });
+    }
 
     test('the longest name wins: "@Muhammad Ali" is Ali, also after '
         'Muhammad Rizki', () {

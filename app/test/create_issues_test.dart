@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show mapEquals;
@@ -23,13 +24,20 @@ import 'test_app.dart';
 /// VALIDATION_FAILED` on that field (conventions.md § Errors). With
 /// [loseAnswer] the first one is stored but its answer never arrives, and
 /// the next ones get the API's answer to a repeat (sessions.md § Repeating
-/// a create).
+/// a create). With [refuseCover] it no longer finds the uploaded cover
+/// (uploads.md § Referencing an uploaded file).
 class _Transport implements ApiTransport {
-  _Transport(this._backend, {this.refuse, this.loseAnswer = false});
+  _Transport(
+    this._backend, {
+    this.refuse,
+    this.loseAnswer = false,
+    this.refuseCover = false,
+  });
 
   final SampleBackend _backend;
   final String? refuse;
   final bool loseAnswer;
+  final bool refuseCover;
   final posts = <Object?>[];
   final patches = <(String, Object?)>[];
 
@@ -62,6 +70,13 @@ class _Transport implements ApiTransport {
         }
         return _backend.handle('GET', '/sessions/${stored['id']}');
       }
+      if (refuseCover) {
+        throw const TikumApiException(
+          400,
+          'Something went wrong.',
+          code: 'INVALID_FILE_PATH',
+        );
+      }
       if (refuse case final field?) {
         throw TikumApiException(
           400,
@@ -78,9 +93,14 @@ class _Transport implements ApiTransport {
 }
 
 /// Picks a photo, but loses the connection while it uploads, until
-/// [online].
+/// [online]. An upload waits for [gate].
 class _OfflineUploader implements MediaUploader {
-  bool online = false;
+  _OfflineUploader({this.online = false, this.gate});
+
+  bool online;
+  final Completer<void>? gate;
+  int uploads = 0;
+
   @override
   Future<PickedImage?> pickImage() async => PickedImage(
     File('assets/images/sessions/board-game-night.jpg').readAsBytesSync(),
@@ -92,12 +112,15 @@ class _OfflineUploader implements MediaUploader {
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
-  }) async => online
-      ? '${fields['session_id']}/cover.jpg'
-      : throw uploadFailure(
-          const SocketException('Connection reset by peer'),
-          media,
-        );
+  }) async {
+    uploads++;
+    await gate?.future;
+    if (online) return '${fields['session_id']}/cover.jpg';
+    throw uploadFailure(
+      const SocketException('Connection reset by peer'),
+      media,
+    );
+  }
 
   @override
   Future<PickedImage?> fetchImage(String url) => pickImage();
@@ -274,6 +297,93 @@ void main() {
       );
     });
   }
+
+  testWidgets('Create again with a change the API refuses opens the session '
+      'the first try stored', (tester) async {
+    late _Transport transport;
+    await _open(
+      tester,
+      '/create/new?hostAgain=s1',
+      (backend) => transport = _Transport(backend, loseAnswer: true),
+    );
+    await tester.tap(find.text('Create session').last);
+    await tester.pumpAndSettle();
+
+    // A higher minimum is an important change.
+    await _type(tester, 'Min people', '7');
+    await tester.tap(find.text('Create session').last);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CreateSessionScreen), findsNothing);
+    expect(
+      find.text('Created earlier without your last changes'),
+      findsOneWidget,
+    );
+    expect(find.text('Board Game Night'), findsWidgets);
+    expect(transport.patches, hasLength(1));
+  });
+
+  testWidgets('a draft saved after a Create whose answer was lost leaves the '
+      'published session alone', (tester) async {
+    late _Transport transport;
+    await _open(
+      tester,
+      '/create/new?hostAgain=s1',
+      (backend) => transport = _Transport(backend, loseAnswer: true),
+    );
+    await tester.tap(find.text('Create session').last);
+    await tester.pumpAndSettle();
+
+    await _type(tester, 'Session name', 'Not ready yet');
+    await _saveDraft(tester);
+    await tester.pumpAndSettle();
+
+    expect(transport.patches, isEmpty);
+    expect(find.byType(CreateSessionScreen), findsNothing);
+    expect(find.text('This session was already created'), findsOneWidget);
+    expect(find.text('Board Game Night'), findsWidgets);
+  });
+
+  testWidgets('uploads the cover again once the API no longer finds it', (
+    tester,
+  ) async {
+    late _Transport transport;
+    final uploader = _OfflineUploader(online: true);
+    await _open(
+      tester,
+      '/create/new?hostAgain=s1',
+      (backend) => transport = _Transport(backend, refuseCover: true),
+      uploader: uploader,
+    );
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('Create session').last);
+      await tester.pumpAndSettle();
+    }
+
+    expect(transport.posts, hasLength(2));
+    expect(uploader.uploads, 2);
+  });
+
+  testWidgets("the cover can't be changed while it uploads", (tester) async {
+    final uploader = _OfflineUploader(online: true, gate: Completer());
+    await _open(
+      tester,
+      '/create/new?hostAgain=s1',
+      _Transport.new,
+      uploader: uploader,
+    );
+    await tester.tap(find.text('Create session').last);
+    await tester.pump();
+
+    await tester.ensureVisible(find.text('Change photo'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Change photo'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Choose a photo'), findsNothing);
+
+    uploader.gate!.complete();
+    await tester.pumpAndSettle();
+  });
 
   // app-structure.md § Drafts: the API checks a draft's lengths and numbers
   // too, so Save as draft checks them first and stays on the form.

@@ -317,10 +317,14 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     _setTime(start: start, _formatTime(picked));
   }
 
-  /// Sets one end of the range; null leaves it open.
-  void _setTime(String? value, {required bool start}) => _update(
-    start ? _query.copyWith(timeFrom: value) : _query.copyWith(timeTo: value),
-  );
+  /// Sets one end of the range; null leaves it open. The fields stay, also
+  /// when what's left is a preset or no range.
+  void _setTime(String? value, {required bool start}) {
+    _custom = true;
+    _update(
+      start ? _query.copyWith(timeFrom: value) : _query.copyWith(timeTo: value),
+    );
+  }
 
   Future<void> _pickArea() async {
     final next = await pickArea(context, ref, _query);

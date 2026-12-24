@@ -300,8 +300,8 @@ List<Widget> friendsListChildren(
       _People(
         key: const ValueKey('people'),
         query: query.trim(),
-        pendingIds: {
-          for (final r in [...allRequests, ...allSent]) r.user.id,
+        listedIds: {
+          for (final f in [...?friends, ...allRequests, ...allSent]) f.user.id,
         },
         foundAny:
             requests.isNotEmpty ||
@@ -313,15 +313,15 @@ List<Widget> friendsListChildren(
   return children;
 }
 
-/// People: what GET /users?q= finds besides friends and people whose
-/// request is already under Friend requests or Sent requests
-/// ([pendingIds]), each with Add / Accept ([PersonRow]). It searches once
+/// People: what GET /users?q= finds besides friends and people already under
+/// Friend requests, Sent requests or All friends ([listedIds]), each with
+/// Add / Accept ([PersonRow]). It searches once
 /// typing pauses, as Add friends does; the lists above filter at once.
 class _People extends ConsumerStatefulWidget {
   const _People({
     super.key,
     required this.query,
-    required this.pendingIds,
+    required this.listedIds,
     required this.foundAny,
   });
 
@@ -329,7 +329,7 @@ class _People extends ConsumerStatefulWidget {
 
   /// From the lists above, which load apart from the search: a person moves
   /// there without showing twice or not at all.
-  final Set<String> pendingIds;
+  final Set<String> listedIds;
 
   /// Whether the lists above have a match.
   final bool foundAny;
@@ -375,7 +375,7 @@ class _PeopleState extends ConsumerState<_People> {
   Widget build(BuildContext context) => PeopleResults(
     query: _query,
     skeletonRows: 4,
-    where: (e) => !e.user.isFriend && !widget.pendingIds.contains(e.id),
+    where: (e) => !e.user.isFriend && !widget.listedIds.contains(e.id),
     foundElsewhere: widget.foundAny,
   );
 }

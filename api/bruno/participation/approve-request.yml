@@ -38,10 +38,10 @@ docs: |
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 200 | | The participation as changed |
+  | 200 | | The participant as changed |
   | 400 | `VALIDATION_FAILED` | `status` isn't `joined` or `rejected` |
   | 403 | `NOT_HOST` | The caller doesn't host the session |
-  | 404 | `NOT_FOUND` | No such session, or no participation for that user |
-  | 409 | `REQUEST_NOT_PENDING` | The participation isn't `pending` |
+  | 404 | `NOT_FOUND` | No such session, or no request or participation for that user |
+  | 409 | `REQUEST_NOT_PENDING` | The request isn't `pending` |
   | 409 | `DEADLINE_PASSED` | Approving after the confirmation deadline |
   | 409 | `SESSION_FULL` | Approving without a free spot |

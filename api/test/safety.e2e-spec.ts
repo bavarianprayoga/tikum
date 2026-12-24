@@ -1102,6 +1102,7 @@ describe('Blocks and reports (e2e)', () => {
         ]);
       await expect(noticesOf(user)).resolves.toEqual([]);
       await expect(strikesOf(user)).resolves.toEqual([false]);
+      expect((await safety.showReport(id))!.report.strike_count).toBe(0);
 
       await expect(
         safety.reviewReport(sibling, { type: 'warn' }),
@@ -1204,6 +1205,7 @@ describe('Blocks and reports (e2e)', () => {
           .execute(),
       ).toEqual([]);
       await expect(strikesOf(sender)).resolves.toEqual([true]);
+      expect((await safety.showReport(id))!.report.strike_count).toBe(1);
       await expect(noticesOf(sender)).resolves.toEqual([
         {
           type: 'account_warning',
@@ -1333,6 +1335,13 @@ describe('Blocks and reports (e2e)', () => {
       await expect(usersService.unsuspend(offender.id)).resolves.toBe(true);
       await as(offender).get('/v1/me').expect(200);
       await expect(usersService.unsuspend(offender.id)).resolves.toBe(false);
+      // The decision keeps the end it set.
+      const { suspended_until } = await db
+        .selectFrom('moderation_decisions')
+        .select('suspended_until')
+        .where('offender_id', '=', offender.id)
+        .executeTakeFirstOrThrow();
+      expect(suspended_until!.getTime()).toBe(until);
     });
 
     it('shows a suspension only while it lasts', async () => {
@@ -1391,6 +1400,78 @@ describe('Blocks and reports (e2e)', () => {
         Date.now() + 50 * 365 * 24 * HOUR,
       );
       await as(offender).get('/v1/me').expect(401);
+    });
+
+    it('leaves a message its sender unsends meanwhile unsent', async () => {
+      const host = await onboarded();
+      const sender = await onboarded();
+      const session = await create(host);
+      await as(sender).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const room = await roomOf(session.id);
+      const messageId = randomUUID();
+      await as(sender)
+        .post(`/v1/chats/${room.id}/messages`, {
+          id: messageId,
+          content: 'Transfer me first',
+        })
+        .expect(201);
+      const id = await fileReport(host, { message_id: messageId });
+      const unsend = await db.startTransaction().execute();
+      try {
+        await sql`select 1 from chat_rooms where id = ${room.id} for update`.execute(
+          unsend,
+        );
+        const review = safety.reviewReport(id, { type: 'warn' });
+        await expect
+          .poll(async () => {
+            const { rows } = await sql`
+              select 1 from pg_stat_activity
+              where wait_event_type = 'Lock' and query like '%from "chat_rooms"%for update%'
+            `.execute(db);
+            return rows.length;
+          })
+          .toBeGreaterThan(0);
+        await unsend
+          .updateTable('messages')
+          .set({ content: null, unsent_at: new Date() })
+          .where('id', '=', messageId)
+          .execute();
+        await unsend.commit().execute();
+        await expect(review).resolves.toMatchObject({ outcome: 'reviewed' });
+      } finally {
+        if (!unsend.isCommitted) await unsend.rollback().execute();
+      }
+      await expect(
+        db
+          .selectFrom('messages')
+          .select('is_removed')
+          .where('id', '=', messageId)
+          .executeTakeFirstOrThrow(),
+      ).resolves.toEqual({ is_removed: false });
+    });
+
+    it('lets others join and report the offender’s session while Auth bans', async () => {
+      const offender = await onboarded();
+      const session = await create(offender);
+      const id = await fileReport(await onboarded(), { user_id: offender.id });
+      const guest = await onboarded();
+      const ban = vi
+        .spyOn(app.get(AuthAdmin), 'banUser')
+        .mockImplementation(async () => {
+          await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
+          await fileReport(guest, { session_id: session.id });
+        });
+      try {
+        await expect(
+          safety.reviewReport(id, { type: 'ban' }),
+        ).resolves.toMatchObject({ outcome: 'reviewed' });
+      } finally {
+        ban.mockRestore();
+      }
+      await expect(sessionRow(session.id)).resolves.toEqual({
+        status: 'cancelled',
+        cancel_reason: 'removed',
+      });
     });
 
     it('doesn’t ban anyone when another review closes the report first', async () => {

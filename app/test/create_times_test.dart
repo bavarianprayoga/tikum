@@ -110,6 +110,28 @@ Future<void> _openMore(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Picks [value] for the confirmation deadline, under More options.
+Future<void> _pickDeadline(WidgetTester tester, String value) async {
+  await _openMore(tester);
+  final field = find.widgetWithText(
+    SessionPickerField,
+    'Confirmation deadline',
+  );
+  await tester.ensureVisible(field);
+  await tester.tap(field);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(value).last);
+  await tester.pumpAndSettle();
+}
+
+/// Close, then Save as draft in "Leave without creating?".
+Future<void> _saveDraft(WidgetTester tester) async {
+  await tester.tap(find.bySemanticsLabel('Close'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Save as draft'));
+  await tester.pumpAndSettle();
+}
+
 Finder _deadlineField(String value) => find.descendant(
   of: find.widgetWithText(SessionPickerField, 'Confirmation deadline'),
   matching: find.text(value),
@@ -190,10 +212,7 @@ void main() {
       expect(_when('Mon 17 Nov, 19:00'), findsOneWidget);
       expect(_deadlineField('24 hours before start'), findsOneWidget);
 
-      await tester.tap(find.bySemanticsLabel('Close'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save as draft'));
-      await tester.pumpAndSettle();
+      await _saveDraft(tester);
       final body = transport.posts.single;
       expect(body['start_time'], '2025-11-17T19:00:00+07:00');
       expect(body['confirmation_deadline'], isNull);
@@ -220,21 +239,32 @@ void main() {
       tester,
     ) async {
       await _openCreate(tester, '/create/new');
-      await _openMore(tester);
-      final field = find.widgetWithText(
-        SessionPickerField,
-        'Confirmation deadline',
-      );
-      await tester.ensureVisible(field);
-      await tester.tap(field);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('3 hours before start'));
-      await tester.pumpAndSettle();
+      await _pickDeadline(tester, '3 hours before start');
 
       await _pickStartDay(tester, '17');
 
       expect(_when('Mon 17 Nov, 19:00'), findsOneWidget);
       expect(_deadlineField('3 hours before start'), findsOneWidget);
+    });
+
+    testWidgets('picked in a draft is saved, and stays when the start '
+        'changes', (tester) async {
+      final transport = await _openCreate(tester, '/create/new');
+      await _pickStartDay(tester, '17');
+      await _saveDraft(tester);
+      Future<void> reopen() async {
+        GoRouter.of(tester.element(find.byType(Scaffold).first))
+            .go('/create/new?draft=${transport.posts.single['id']}');
+        await tester.pumpAndSettle();
+      }
+
+      await reopen();
+      await _pickDeadline(tester, '24 hours before start');
+      await _saveDraft(tester);
+
+      await reopen();
+      await _pickStartDay(tester, '16');
+      expect(_deadlineField('24 hours before start'), findsOneWidget);
     });
   });
 }

@@ -2,9 +2,12 @@ import 'area.dart';
 import 'category.dart';
 import 'json.dart';
 
+/// How long after the end the host can still mark attendance.
+const attendanceWindow = Duration(hours: 48);
+
 /// Whether the host can mark attendance at [now] (participation.md §
 /// PUT /sessions/{id}/attendance): a `confirmed` or `finished` session,
-/// from its start until 48 hours after its end. Outside it the API answers
+/// from its start until [attendanceWindow] after its end. Outside it the API answers
 /// `409 ATTENDANCE_WINDOW_CLOSED`.
 bool attendanceOpen({
   required String status,
@@ -14,7 +17,7 @@ bool attendanceOpen({
 }) =>
     (status == 'confirmed' || status == 'finished') &&
     !now.isBefore(start) &&
-    !now.isAfter(end.add(const Duration(hours: 48)));
+    !now.isAfter(end.add(attendanceWindow));
 
 /// A compact session embedded in notifications, profiles, friendships and
 /// suggestions (objects.md § SessionSummary). Screens that need more (fee,

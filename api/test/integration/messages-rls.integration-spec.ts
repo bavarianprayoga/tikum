@@ -294,12 +294,17 @@ describe('typing on chat:{room} (Realtime Authorization)', () => {
         .values({ chat_room_id: sessionChat, user_id: raka })
         .execute();
       expect(await types(raka, sessionChat)).toBe(true);
-      await trx
-        .updateTable('sessions')
-        .set({ status: 'cancelled', cancel_reason: 'Rain' })
-        .where('id', '=', session)
-        .execute();
-      expect(await types(raka, sessionChat)).toBe(false);
+      for (const closed of [
+        { status: 'cancelled', cancel_reason: 'Rain' },
+        { status: 'rescheduled', cancel_reason: null },
+      ]) {
+        await trx
+          .updateTable('sessions')
+          .set(closed)
+          .where('id', '=', session)
+          .execute();
+        expect(await types(raka, sessionChat)).toBe(false);
+      }
 
       // Through the policy, a refused send is an RLS violation.
       await actAs(trx, raka);

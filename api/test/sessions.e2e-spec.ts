@@ -871,6 +871,38 @@ describe('Sessions (e2e)', () => {
         .expect(200)
         .expect(({ body }) => expect(body.status).toBe('confirmed'));
     });
+
+    it('refuses a deadline edit whose deadline passes while it waits for the session', async () => {
+      const host = await onboarded();
+      const session = await create(host);
+      const deadline = Date.now() + 1000;
+      await db
+        .updateTable('sessions')
+        .set({ confirmation_deadline: new Date(deadline) })
+        .where('id', '=', session.id)
+        .execute();
+      // The deadline job, which decides the session at its deadline.
+      const job = await db.startTransaction().execute();
+      try {
+        await job
+          .updateTable('sessions')
+          .set({ deadline_outcome: 'under_minimum' })
+          .where('id', '=', session.id)
+          .execute();
+        const edit = as(host)
+          .patch(`/v1/sessions/${session.id}`, {
+            confirmation_deadline: new Date(deadline + 2 * HOUR).toISOString(),
+          })
+          .then((response) => response);
+        await new Promise((done) =>
+          setTimeout(done, deadline + 100 - Date.now()),
+        );
+        await job.commit().execute();
+        expect((await edit).body.code).toBe('DEADLINE_PASSED');
+      } finally {
+        if (!job.isCommitted) await job.rollback().execute();
+      }
+    });
   });
 
   describe('POST /sessions/{id}/cancel', () => {
@@ -1315,6 +1347,25 @@ describe('Sessions (e2e)', () => {
       ).resolves.toEqual([
         expect.objectContaining({ user_id: host.id, type: 'session_updated' }),
       ]);
+    });
+
+    it('doesn’t count back who left before the deadline', async () => {
+      const { joined, session, data } = await pastDeadline({
+        min_participants: 2,
+        auto_cancel: true,
+      });
+      await db
+        .updateTable('participations')
+        .set({ status: 'left', left_at: new Date(Date.now() - HOUR) })
+        .where('session_id', '=', session.id)
+        .where('user_id', '=', joined.id)
+        .execute();
+      await jobs.confirmationDeadline(data);
+
+      await expect(statusOf(session.id)).resolves.toEqual({
+        status: 'cancelled',
+        cancel_reason: 'under_minimum',
+      });
     });
 
     it('confirms at its start a session that reached its minimum but whose deadline job never ran', async () => {
@@ -2215,6 +2266,14 @@ describe('Sessions (e2e)', () => {
         await setSession(late.id, { status: 'confirmed' });
         await expect(record()).resolves.toMatchObject({
           attended_count: 0,
+          attendance_recorded_count: 1,
+        });
+        // One before the deadline isn't.
+        const early = await create(host);
+        await participate(early.id, joined);
+        await leave(joined, early.id, 'Busy').expect(200);
+        await setSession(early.id, { status: 'confirmed' });
+        await expect(record()).resolves.toMatchObject({
           attendance_recorded_count: 1,
         });
       });
