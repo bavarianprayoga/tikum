@@ -43,7 +43,7 @@ class PlaceSuggestion {
   final String? secondaryText;
 }
 
-/// GET /places/{place_id}: the venue, its pin and the area match.
+/// GET /places/{place_id}: the venue, its pin and its area.
 class PlaceDetails {
   const PlaceDetails({
     required this.placeId,
@@ -71,8 +71,8 @@ class PlaceDetails {
   final GeoPoint location;
   final String? googleMapsUri;
 
-  /// The matched kelurahan, or null: the host then picks one of
-  /// [nearbyAreas].
+  /// The kelurahan the place lies in, or null outside every one: the host
+  /// then picks one of [nearbyAreas].
   final Area? area;
 
   /// The 6 areas nearest [location].
@@ -92,7 +92,7 @@ class PinLookup {
   /// Null where there is no address (e.g. a pin at sea).
   final String? address;
 
-  /// One of [nearbyAreas], or null.
+  /// The kelurahan the pin lies in, or null outside every one.
   final Area? area;
   final List<Area> nearbyAreas;
 }

@@ -28,11 +28,13 @@ async function district(
     .execute();
 }
 
+/** An area of `2 * half` degrees each way around its centre. */
 async function area(
   trx: Transaction<Database>,
   code: string,
   name: string,
   lng: number,
+  half = 0.002,
 ): Promise<void> {
   const d = await trx
     .selectFrom('districts')
@@ -48,6 +50,7 @@ async function area(
       district: d.name,
       city: d.city,
       center: point(lng),
+      boundary: sql<string>`extensions.st_multi(extensions.st_expand(extensions.st_point(${lng}, 0, 4326), ${half}))`,
     })
     .execute();
 }
@@ -67,12 +70,12 @@ describe('AreaRepository', () => {
       const nearby = await repository.nearby(trx, { lat: 0, lng: 90 }, 6);
 
       expect(nearby.map((a) => [a.name, a.distance_km])).toEqual([
-        ['Kel 0.005', 0.6],
-        ['Kel 0.01', 1.1],
-        ['Kel 0.02', 2.2],
-        ['Kel 0.03', 3.3],
-        ['Kel 0.04', 4.5],
-        ['Kel 0.05', 5.6],
+        ['Kel 0.005', 0.3],
+        ['Kel 0.01', 0.9],
+        ['Kel 0.02', 2],
+        ['Kel 0.03', 3.1],
+        ['Kel 0.04', 4.2],
+        ['Kel 0.05', 5.3],
       ]);
       expect(nearby[0]).toMatchObject({
         district: 'Uji',
@@ -83,6 +86,20 @@ describe('AreaRepository', () => {
       await expect(
         repository.nearby(trx, { lat: 0, lng: 90 }, 2),
       ).resolves.toHaveLength(2);
+    }));
+
+  it('puts the area that holds the point first, before one whose centre is nearer', () =>
+    rolledBack(async (trx) => {
+      await district(trx, '99.91.01', 'Uji', 'Uji', 'kota');
+      await area(trx, '99.91.01.1001', 'Next door', 90.01);
+      await area(trx, '99.91.01.1002', 'Large', 89.9, 0.105);
+
+      const nearby = await repository.nearby(trx, { lat: 0, lng: 90 }, 2);
+
+      expect(nearby.map((a) => [a.name, a.contains, a.distance_km])).toEqual([
+        ['Large', true, 0],
+        ['Next door', false, 0.9],
+      ]);
     }));
 
   it('filters districts by a case-insensitive name prefix, with % and _ taken literally', () =>
@@ -100,30 +117,5 @@ describe('AreaRepository', () => {
       await expect(codes('uJIWAN')).resolves.toEqual(['99.92.01', '99.91.01']);
       await expect(codes('100%')).resolves.toEqual(['99.91.03']);
       await expect(codes('10_0')).resolves.toEqual([]);
-    }));
-
-  it('finds a city by name and type and only that city’s areas', () =>
-    rolledBack(async (trx) => {
-      await district(trx, '99.91.01', 'Satu', 'Uji', 'kota');
-      await district(trx, '99.92.01', 'Dua', 'Uji', 'kabupaten');
-      await area(trx, '99.91.01.1001', 'Sukamaju', 90.1);
-      await area(trx, '99.92.01.1001', 'Sukamaju', 90.2);
-      await area(trx, '99.92.01.1002', 'Sukajadi', 90.3);
-
-      const cities = await repository.listCities(trx);
-      expect(cities).toContainEqual({ name: 'Uji', type: 'kota' });
-      expect(cities).toContainEqual({ name: 'Uji', type: 'kabupaten' });
-
-      const areas = await repository.listCityAreas(trx, {
-        name: 'Uji',
-        type: 'kabupaten',
-      });
-      expect(areas).toHaveLength(2);
-      expect(areas).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ name: 'Sukajadi', district: 'Dua' }),
-          expect.objectContaining({ name: 'Sukamaju', district: 'Dua' }),
-        ]),
-      );
     }));
 });

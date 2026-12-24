@@ -19,18 +19,17 @@ import { ReverseGeocoder } from '../src/reference/domain/reverse-geocoder.js';
 const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
 // Province 99 doesn't exist, so these can't collide with seeded rows; the
-// account e2e uses 99.99.01. Placed at (0, 90), far from the seeded areas;
-// Jauhsari is at (0, -90), never among the 6 areas nearest (0, 90).
+// account e2e uses 99.99.01. Placed at (0, 90), far from the seeded areas.
 const DISTRICT = {
   code: '99.95.01',
   name: 'Ujisari',
   city: 'Ujimulya',
   city_label: 'Ujimulya City',
 };
+// Squares of 0.01° side by side: (0, 90) lies in Pakujaya.
 const AREAS = [
   { code: '99.95.01.1001', name: 'Pakujaya', lng: 90.001 },
-  { code: '99.95.01.1002', name: 'Sukamaju', lng: 90.01 },
-  { code: '99.95.01.1003', name: 'Jauhsari', lng: -90 },
+  { code: '99.95.01.1002', name: 'Sukamaju', lng: 90.011 },
 ];
 const SESSION = randomUUID();
 
@@ -56,19 +55,14 @@ async function signUp(): Promise<TestUser> {
   return { id: created.id, token: session.access_token };
 }
 
-/** Google-shaped details for a place in the fixture district. */
-function details(kelurahan: string): PlaceDetails {
+/** Google's details for a place at `lng` on the equator. */
+function details(lng: number): PlaceDetails {
   return {
     placeId: 'ChIJfixture',
     name: 'GOR Uji',
-    address: `Jl. Uji 1, ${kelurahan}, Kec. Ujisari, Kota Ujimulya`,
-    location: { lat: 0, lng: 90 },
+    address: 'Jl. Uji 1, Kec. Ujisari, Kota Ujimulya',
+    location: { lat: 0, lng },
     googleMapsUri: 'https://maps.google.com/?cid=1',
-    areas: {
-      city: 'Kota Ujimulya',
-      district: 'Kecamatan Ujisari',
-      kelurahan,
-    },
   };
 }
 
@@ -144,6 +138,7 @@ describe('Reference (e2e)', () => {
           district: DISTRICT.name,
           city: DISTRICT.city,
           center: sql<string>`extensions.st_point(${a.lng}, 0, 4326)::extensions.geography`,
+          boundary: sql<string>`extensions.st_multi(extensions.st_expand(extensions.st_point(${a.lng}, 0, 4326), 0.005))`,
         })),
       )
       .execute();
@@ -213,8 +208,8 @@ describe('Reference (e2e)', () => {
         .get('/v1/areas/nearby?lat=0&lng=90&limit=2')
         .expect(200);
       expect(body.items).toEqual([
-        expect.objectContaining({ name: 'Pakujaya', distance_km: 0.1 }),
-        expect.objectContaining({ name: 'Sukamaju', distance_km: 1.1 }),
+        expect.objectContaining({ name: 'Pakujaya', distance_km: 0 }),
+        expect.objectContaining({ name: 'Sukamaju', distance_km: 0.7 }),
       ]);
     });
   });
@@ -276,13 +271,13 @@ describe('Reference (e2e)', () => {
   });
 
   describe('GET /places/{place_id}', () => {
-    it('returns the matched area and the nearby areas', async () => {
+    it('returns the area the place lies in and the nearby areas', async () => {
       const [pakujaya] = await db
         .selectFrom('areas')
         .select('id')
         .where('code', '=', AREAS[0].code)
         .execute();
-      places.details.mockResolvedValue(details('Paku Jaya'));
+      places.details.mockResolvedValue(details(90));
 
       const { body } = await as(await onboarded())
         .get(`/v1/places/ChIJfixture?session_token=${SESSION}`)
@@ -291,7 +286,7 @@ describe('Reference (e2e)', () => {
       expect(body).toEqual({
         place_id: 'ChIJfixture',
         name: 'GOR Uji',
-        address: 'Jl. Uji 1, Paku Jaya, Kec. Ujisari, Kota Ujimulya',
+        address: 'Jl. Uji 1, Kec. Ujisari, Kota Ujimulya',
         location: { lat: 0, lng: 90 },
         google_maps_uri: 'https://maps.google.com/?cid=1',
         area: {
@@ -307,12 +302,12 @@ describe('Reference (e2e)', () => {
       expect(body.nearby_areas).toHaveLength(6);
       expect(body.nearby_areas[0]).toEqual({
         ...body.area,
-        distance_km: 0.1,
+        distance_km: 0,
       });
     });
 
-    it('answers area null with the nearby areas when nothing matches', async () => {
-      places.details.mockResolvedValue(details('Tidak Ada'));
+    it('answers area null with the nearby areas for a place outside every area', async () => {
+      places.details.mockResolvedValue(details(89.99));
       const { body } = await as(await onboarded())
         .get('/v1/places/ChIJfixture')
         .expect(200);
@@ -340,16 +335,8 @@ describe('Reference (e2e)', () => {
   });
 
   describe('GET /places/reverse-geocode', () => {
-    /** No `Kota` prefix, no kecamatan prefix: the city can't be typed. */
-    function untyped(kelurahan: string | null) {
-      return {
-        address: `Jalan Uji 1, ${kelurahan}, Ujisari, Ujimulya`,
-        areas: { city: 'Ujimulya', district: 'Ujisari', kelurahan },
-      };
-    }
-
-    it('is not captured by /places/{place_id} and matches a kelurahan among the 6 nearest without a typed city', async () => {
-      geocoder.reverseGeocode.mockResolvedValueOnce(untyped('Suka Maju'));
+    it('is not captured by /places/{place_id} and returns the address and the area the pin lies in', async () => {
+      geocoder.reverseGeocode.mockResolvedValueOnce('Jalan Uji 1, Ujimulya');
       const { body } = await as(await onboarded())
         .get('/v1/places/reverse-geocode?lat=0&lng=90.01')
         .expect(200);
@@ -358,39 +345,28 @@ describe('Reference (e2e)', () => {
         lat: 0,
         lng: 90.01,
       });
-      expect(body.address).toBe('Jalan Uji 1, Suka Maju, Ujisari, Ujimulya');
+      expect(body.address).toBe('Jalan Uji 1, Ujimulya');
       expect(body.area).toMatchObject({ name: 'Sukamaju' });
-      expect(body.nearby_areas[0]).toMatchObject({
-        name: 'Sukamaju',
-        distance_km: 0,
-      });
+      expect(body.nearby_areas).toHaveLength(6);
+      expect(body.nearby_areas[0]).toEqual({ ...body.area, distance_km: 0 });
     });
 
-    it('answers area null for a kelurahan outside the 6 nearest, which GET /places/{place_id} matches by city', async () => {
+    it('answers address null where there is no address, area null where there is no area', async () => {
       const caller = await onboarded();
-      // Google-shaped, typed city: the same address GET /places/{place_id} matches.
-      const { address, areas } = details('Jauhsari');
-      geocoder.reverseGeocode.mockResolvedValueOnce({ address, areas });
-      const { body } = await as(caller)
+      geocoder.reverseGeocode.mockResolvedValue(null);
+      const { body: inside } = await as(caller)
         .get('/v1/places/reverse-geocode?lat=0&lng=90')
         .expect(200);
-      expect(body.area).toBeNull();
-      expect(body.nearby_areas).toHaveLength(6);
+      expect(inside).toMatchObject({
+        address: null,
+        area: { name: 'Pakujaya' },
+      });
 
-      places.details.mockResolvedValueOnce(details('Jauhsari'));
-      const { body: place } = await as(caller)
-        .get('/v1/places/ChIJfixture')
+      const { body: outside } = await as(caller)
+        .get('/v1/places/reverse-geocode?lat=0&lng=89.99')
         .expect(200);
-      expect(place.area).toMatchObject({ name: 'Jauhsari' });
-    });
-
-    it('answers address and area null where there is no address', async () => {
-      geocoder.reverseGeocode.mockResolvedValueOnce(null);
-      const { body } = await as(await onboarded())
-        .get('/v1/places/reverse-geocode?lat=0&lng=90')
-        .expect(200);
-      expect(body).toMatchObject({ address: null, area: null });
-      expect(body.nearby_areas).toHaveLength(6);
+      expect(outside).toMatchObject({ address: null, area: null });
+      expect(outside.nearby_areas).toHaveLength(6);
     });
   });
 
@@ -398,7 +374,7 @@ describe('Reference (e2e)', () => {
     it('gives each route its own limit and count', async () => {
       const caller = await onboarded();
       places.autocomplete.mockResolvedValue([]);
-      places.details.mockResolvedValue(details('Paku Jaya'));
+      places.details.mockResolvedValue(details(90));
       geocoder.reverseGeocode.mockResolvedValue(null);
 
       await as(caller)
@@ -420,7 +396,7 @@ describe('Reference (e2e)', () => {
     it('answers 429 TOO_MANY_REQUESTS after 20 place lookups a minute by one user', async () => {
       const caller = await onboarded();
       const other = await onboarded();
-      places.details.mockResolvedValue(details('Paku Jaya'));
+      places.details.mockResolvedValue(details(90));
 
       for (let i = 0; i < 20; i++)
         await as(caller).get('/v1/places/ChIJfixture').expect(200);

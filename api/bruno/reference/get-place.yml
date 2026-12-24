@@ -31,7 +31,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Details and area match for a picked suggestion: [`GET /places/{place_id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-placesplace_id). Run **Autocomplete places** first: it sets `placeId` and `placesSessionToken`, which end the search's session here. `area` is `null` when the address matches no seeded kelurahan; `nearby_areas` always lists the 6 nearest.
+  Details and area of a picked suggestion: [`GET /places/{place_id}`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-placesplace_id). Run **Autocomplete places** first: it sets `placeId` and `placesSessionToken`, which end the search's session here. `area` is the kelurahan the place lies in, `null` outside every one; `nearby_areas` always lists the 6 nearest.
 
   Calls Google Place Details (New). Needs a real `GOOGLE_MAPS_API_KEY` in `api/.env`. Tagged `google`.
 

@@ -1,5 +1,4 @@
 import { DomainError } from '../../common/domain-error.js';
-import type { AdministrativeAreas } from './area-matcher.js';
 
 export interface LatLng {
   lat: number;
@@ -12,16 +11,11 @@ export interface PlaceSuggestion {
   secondaryText: string;
 }
 
-/** Where the provider puts a place, and its administrative areas. */
-export interface PlaceLocation {
-  location: LatLng;
-  areas: AdministrativeAreas;
-}
-
-export interface PlaceDetails extends PlaceLocation {
+export interface PlaceDetails {
   placeId: string;
   name: string;
   address: string;
+  location: LatLng;
   googleMapsUri: string;
 }
 
@@ -59,11 +53,4 @@ export abstract class PlacesProvider {
     placeId: string,
     sessionToken: string | null,
   ): Promise<PlaceDetails>;
-
-  /**
-   * `details` reduced to the location and areas, on the cheapest tier that
-   * has them, to check a saved session's area. Throws `PlaceNotFound` like
-   * `details`.
-   */
-  abstract locate(placeId: string): Promise<PlaceLocation>;
 }

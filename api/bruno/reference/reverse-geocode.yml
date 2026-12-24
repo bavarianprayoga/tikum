@@ -34,7 +34,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Address and area for a dropped pin: [`GET /places/reverse-geocode`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-placesreverse-geocode). The point is in Pondok Aren. A point without an address (e.g. at sea) answers `200` with `address: null` and `area: null`; `area` is matched among `nearby_areas` only.
+  Address and area for a dropped pin: [`GET /places/reverse-geocode`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-placesreverse-geocode). The point is in Pondok Aren. A point without an address (e.g. at sea) answers `200` with `address: null`; `area` is the kelurahan the point lies in, `null` outside every one.
 
   Calls the Google Geocoding API. Needs a real `GOOGLE_MAPS_API_KEY` in `api/.env`. Tagged `google`.
 

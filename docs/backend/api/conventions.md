@@ -160,7 +160,7 @@ Error bodies extend the default NestJS exception body with a stable machine-read
 | 400 | `VALIDATION_FAILED` | Body, query or path failed validation. Adds `issues`. |
 | 400 | `BAD_REQUEST` | The body isn't valid JSON. A client bug, so the app has no copy for it. |
 | 400 | `LOCATION_REQUIRED` | A distance filter or sort was requested, but there's neither `lat`/`lng` nor a home district. |
-| 400 | `AREA_NOT_NEAR_PIN` | `area_id` is neither one of the 6 areas nearest to the session's pin nor, with the pin on the picked place, the place's matched area ([sessions.md § Validation](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)). Checked after the other rules, so `VALIDATION_FAILED` wins when both apply. |
+| 400 | `AREA_NOT_NEAR_PIN` | `area_id` isn't one of the 6 areas nearest to the session's pin ([sessions.md § Validation](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)). Checked after the other rules, so `VALIDATION_FAILED` wins when both apply. |
 | 400 | `INVALID_FILE_PATH` | A storage path is outside the caller's allowed prefix, or the object doesn't exist. |
 | 401 | `UNAUTHENTICATED` | Token missing, malformed, expired or not signed by the project. |
 | 403 | `ACCOUNT_SUSPENDED` | The account is suspended until `suspended_until`, which the body adds (timestamp). Every route except `@Public()` ones, `POST /me` and `GET /me` included ([social.md § Reviewing reports](social.md#reviewing-reports)). |

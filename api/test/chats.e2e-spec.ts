@@ -14,10 +14,6 @@ import {
   PushSender,
   type PushMessage,
 } from '../src/notifications/domain/push.js';
-import {
-  PlaceNotFound,
-  PlacesProvider,
-} from '../src/reference/domain/places-provider.js';
 import { UploadsService } from '../src/uploads/uploads.service.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
@@ -69,11 +65,6 @@ describe('Chats (e2e)', () => {
   const uploadedImages = {
     avatars: [] as string[],
     'session-covers': [] as string[],
-  };
-  const places = {
-    autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
-    details: vi.fn<PlacesProvider['details']>(),
-    locate: vi.fn<PlacesProvider['locate']>(),
   };
   // No test calls Firebase. The app's own worker may push the same jobs, so
   // tests read what was sent by message id.
@@ -326,8 +317,6 @@ describe('Chats (e2e)', () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
     })
-      .overrideProvider(PlacesProvider)
-      .useValue(places)
       .overrideProvider(PushSender)
       .useValue(push)
       .compile();
@@ -343,11 +332,6 @@ describe('Chats (e2e)', () => {
       .where('code', '=', '36.74.03.1004')
       .executeTakeFirstOrThrow()
       .then((a) => a.id);
-  });
-
-  beforeEach(() => {
-    places.locate.mockReset();
-    places.locate.mockRejectedValue(new PlaceNotFound());
   });
 
   afterAll(async () => {

@@ -8,10 +8,6 @@ import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
 import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
 import type { Database } from '../src/database/executor.js';
-import {
-  PlaceNotFound,
-  PlacesProvider,
-} from '../src/reference/domain/places-provider.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
@@ -49,11 +45,6 @@ describe('People and friends (e2e)', () => {
   let db: Kysely<Database>;
   let nearArea: number;
   const users: TestUser[] = [];
-  const places = {
-    autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
-    details: vi.fn<PlacesProvider['details']>(),
-    locate: vi.fn<PlacesProvider['locate']>(),
-  };
 
   function as(caller: TestUser) {
     const agent = request(app.getHttpServer());
@@ -185,10 +176,7 @@ describe('People and friends (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
-    })
-      .overrideProvider(PlacesProvider)
-      .useValue(places)
-      .compile();
+    }).compile();
     app = moduleFixture.createNestApplication();
     setupApp(app);
     app.useGlobalInterceptors(new ResponseSchemaInterceptor());
@@ -200,11 +188,6 @@ describe('People and friends (e2e)', () => {
       .where('code', '=', '36.74.03.1004')
       .executeTakeFirstOrThrow()
       .then((a) => a.id);
-  });
-
-  beforeEach(() => {
-    places.locate.mockReset();
-    places.locate.mockRejectedValue(new PlaceNotFound());
   });
 
   afterAll(async () => {

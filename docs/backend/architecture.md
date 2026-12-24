@@ -171,7 +171,7 @@ api/src/
   users/                      /me, GET /users (search), GET /users/{id}, interests, notification settings, device tokens, auth-user-delete
   friends/                    /friends, GET /users/suggestions
   safety/                     /blocks, /reports
-  reference/                  /categories, /areas, /places (Google adapter, AreaMatcher)
+  reference/                  /categories, /areas, /places (Google adapter)
   sessions/                   /sessions, search, drafts, edits, cancel, reschedule
   read-models/                SQL predicates and embedded objects shared by the modules' read models
   home/                       /home sections (query classes only)

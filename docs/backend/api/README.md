@@ -28,7 +28,7 @@ Base URL `{API_URL}/v1`. Read [conventions.md](conventions.md) first; shared res
 | `GET` | [`/areas/districts`](reference-data.md#get-areasdistricts) | Kecamatan list for the area filter | 3.38 | UC-01 |
 | `GET` | [`/areas/nearby`](reference-data.md#get-areasnearby) | The 6 areas nearest a point | 3.38 | UC-04 |
 | `GET` | [`/places/autocomplete`](reference-data.md#get-placesautocomplete) | Venue search suggestions | 3.38 | UC-04 |
-| `GET` | [`/places/{place_id}`](reference-data.md#get-placesplace_id) | Venue details plus area match | 3.38 | UC-04 |
+| `GET` | [`/places/{place_id}`](reference-data.md#get-placesplace_id) | Venue details plus its area | 3.38 | UC-04 |
 | `GET` | [`/places/reverse-geocode`](reference-data.md#get-placesreverse-geocode) | Address and area for a dropped pin | 3.38 | UC-04 |
 
 ## Sessions (`sessions.md`)

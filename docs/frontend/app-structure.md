@@ -4,7 +4,7 @@ The app's screens, what each one contains, and the product rules that apply only
 
 ## Language
 
-Tikum is English only, app-wide: screens, notification text and push. Settings has no language option. Kecamatan and kelurahan names stay in Indonesian, as Kemendagri writes them. Google and the reverse geocoder are still asked for Indonesian results, because area matching compares the official Indonesian names ([reference-data.md § GET /places/{place_id}](../backend/api/reference-data.md#get-placesplace_id)). That isn't the app's language.
+Tikum is English only, app-wide: screens, notification text and push. Settings has no language option. Kecamatan and kelurahan names stay in Indonesian, as Kemendagri writes them. Google and the reverse geocoder are still asked for Indonesian results, so an address reads as it's written on site ([reference-data.md § GET /places/{place_id}](../backend/api/reference-data.md#get-placesplace_id)). That isn't the app's language.
 
 The UI says "session" everywhere, including the Sessions tab. "Activity" names only what people do, as in the [category rules](../backend/api/reference-data.md#category-rules) and the activity of an Others session.
 
@@ -112,7 +112,7 @@ On an ended session the user hosted, the main button is Host again. It opens Cre
 | --- | --- |
 | 6e Pin | A map with a pin the host can drag. A sheet shows the place name, the address and the area found for the pin. While the user moves the map, the search bar and the sheet step aside and the pin lifts; they come back when it stops, and the pin is looked up then ([`GET /places/reverse-geocode`](../backend/api/reference-data.md#get-placesreverse-geocode)). |
 | 6f Search | Grows out of the map's search bar, which stays in place; Back folds it into the bar again. Google suggestions while the host types, from 3 characters and after a short pause, plus Use current location. "powered by Google" sits under the results. Picking one moves the pin ([`GET /places/autocomplete`](../backend/api/reference-data.md#get-placesautocomplete), [`GET /places/{place_id}`](../backend/api/reference-data.md#get-placesplace_id)). |
-| 6g Change area | The 6 areas nearest the pin, for when the matched area is wrong. When no area matched, nothing is selected and the host has to pick one before saving. |
+| 6g Change area | The 6 areas nearest the pin, the one it lies in first and preselected. A pin outside every area starts with the nearest one. |
 | 6h Venue details | Venue name (pre-filled from the place and editable; typed by the host for a dropped pin), address (editable), area, optional note. Name and address are required. Save returns to Create; going back to move the pin keeps the typed name and note. |
 
 Maps show the Google logo. The area can only be changed to one of the 6 nearest the pin, never searched country-wide, so a venue can't be saved in an area far from its pin ([sessions.md § POST /sessions](../backend/api/sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)). On a published session, a new location is an important change ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)).

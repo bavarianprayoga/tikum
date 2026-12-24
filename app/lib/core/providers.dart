@@ -693,7 +693,7 @@ final placeSuggestionsProvider =
       return asItems(json).map(PlaceSuggestion.fromJson).toList();
     });
 
-/// GET /places/{place_id}: details and area match for a picked suggestion;
+/// GET /places/{place_id}: details and area of a picked suggestion;
 /// [sessionToken] ends the search's billing session.
 Future<PlaceDetails> fetchPlaceDetails(
   TikumApi api,

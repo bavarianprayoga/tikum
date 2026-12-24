@@ -9,10 +9,6 @@ import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
 import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
 import type { Database } from '../src/database/executor.js';
-import {
-  PlaceNotFound,
-  PlacesProvider,
-} from '../src/reference/domain/places-provider.js';
 import { AuthAdmin } from '../src/users/domain/auth-admin.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
@@ -60,13 +56,6 @@ describe('Account (e2e)', () => {
   let nearArea: number;
   const users: TestUser[] = [];
   // POST /sessions asks Google for the pin's area; no test calls Google.
-  const places = {
-    autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
-    details: vi.fn<PlacesProvider['details']>(),
-    locate: vi
-      .fn<PlacesProvider['locate']>()
-      .mockRejectedValue(new PlaceNotFound()),
-  };
 
   async function user(email?: string): Promise<TestUser> {
     const created = await signUp(email);
@@ -177,10 +166,7 @@ describe('Account (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
-    })
-      .overrideProvider(PlacesProvider)
-      .useValue(places)
-      .compile();
+    }).compile();
     app = moduleFixture.createNestApplication();
     setupApp(app);
     app.useGlobalInterceptors(new ResponseSchemaInterceptor());

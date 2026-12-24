@@ -36,7 +36,7 @@ docs: |
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 200 | | `{ items: Area[] }`, nearest first, `limit` (1–6, default 6) items |
+  | 200 | | `{ items: Area[] }`, the area the point lies in first, then nearest first, `limit` (1–6, default 6) items |
   | 400 | `VALIDATION_FAILED` | `lat` or `lng` missing, empty, not a number or out of range; `limit` outside 1–6 |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `PROFILE_REQUIRED` | The caller has no profile yet |

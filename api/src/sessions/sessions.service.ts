@@ -9,11 +9,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { InvitationRepository } from './data/invitation.repository.js';
 import { AreaRepository } from '../reference/data/area.repository.js';
 import { CategoryRepository } from '../reference/data/category.repository.js';
-import type { LatLng } from '../reference/domain/places-provider.js';
-import {
-  NEARBY_AREA_COUNT,
-  ReferenceService,
-} from '../reference/reference.service.js';
+import { NEARBY_AREA_COUNT } from '../reference/reference.service.js';
 import type { ImageContentType } from '../uploads/domain/upload.js';
 import { UploadsService, type Upload } from '../uploads/uploads.service.js';
 import {
@@ -35,7 +31,6 @@ import {
   REMOVED,
   Session,
   SessionNotFound,
-  type PlaceArea,
   type ReminderKind,
   type SessionPatch,
   type SessionRules,
@@ -56,7 +51,6 @@ export class SessionsService {
     private readonly searchQuery: SessionSearchQuery,
     private readonly areas: AreaRepository,
     private readonly categories: CategoryRepository,
-    private readonly reference: ReferenceService,
     private readonly uploads: UploadsService,
     private readonly scheduler: JobScheduler,
     private readonly notifications: NotificationsService,
@@ -72,7 +66,7 @@ export class SessionsService {
    * participation and chat. An `id` already stored as the caller's identical
    * session is a retry (`200`); any other use of it is `409
    * SESSION_ID_CONFLICT`. It's looked up before the rules, whose answer to a
-   * retry can differ (the clock, Google). Concurrent requests with one `id`
+   * retry can differ (the clock). Concurrent requests with one `id`
    * meet at the insert, and the later one finds the stored row.
    */
   async create(
@@ -104,9 +98,8 @@ export class SessionsService {
       fields,
       rules,
     );
-    const place = await this.lookUpPlaceArea(session);
     return this.db.transaction().execute(async (trx) => {
-      await this.checkAreaNearPin(trx, session, place);
+      await this.checkAreaNearPin(trx, session);
       if (!(await this.sessions.insert(trx, session)))
         return retried(trx, (await this.sessions.find(trx, session.id))!);
       if (session.status === 'open')
@@ -124,17 +117,13 @@ export class SessionsService {
     id: string,
     patch: SessionPatch & { status?: 'open' },
   ): Promise<SessionView> {
-    // Storage and Google are asked before the transaction, which never
-    // waits on HTTP.
+    // Storage is asked before the transaction, which never waits on HTTP.
     if (typeof patch.coverPhotoPath === 'string')
       await this.uploads.checkCover(id, patch.coverPhotoPath);
     const editsLocation =
       patch.placeId !== undefined ||
       patch.location !== undefined ||
       patch.areaId !== undefined;
-    const place = editsLocation
-      ? await this.lookUpPlaceAreaForEdit(userId, id, patch)
-      : null;
     const rules = await this.rules();
 
     const { view, removedCover } = await this.db
@@ -146,7 +135,7 @@ export class SessionsService {
         // A published session's pin and area can't change (important
         // fields). A draft's stored pair was checked when it was saved.
         if (wasDraft && editsLocation)
-          await this.checkAreaNearPin(trx, session, place);
+          await this.checkAreaNearPin(trx, session);
         await this.sessions.update(trx, session);
         if (!wasDraft) await this.recordEdit(trx, session, outcome, rules.now);
         else if (patch.status === 'open')
@@ -269,23 +258,13 @@ export class SessionsService {
       fields.placeId !== undefined ||
       fields.location !== undefined ||
       fields.areaId !== undefined;
-    // Storage and Google are asked before the transaction, which never waits
-    // on HTTP, from an unlocked read, and only for a session the transaction
+    // Storage is asked before the transaction, which never waits on HTTP,
+    // from an unlocked read, and only for a session the transaction
     // would reschedule. The transaction checks again under the lock; a copy
     // it then doesn't reference is left for `storage-orphans`.
     const old = await this.sessions.find(this.db, id);
     const reschedulable =
       old?.hostId === userId && old.isBeforeStart(new Date());
-    const place =
-      reschedulable && editsLocation
-        ? await this.lookUpPlaceArea({
-            placeId:
-              fields.placeId === undefined ? old.placeId : fields.placeId,
-            location:
-              fields.location === undefined ? old.location : fields.location,
-            areaId: fields.areaId === undefined ? old.areaId : fields.areaId,
-          })
-        : null;
     const cover =
       reschedulable && old.coverPhotoPath !== null
         ? await this.uploads.copyCover(old.coverPhotoPath, replacementId)
@@ -302,7 +281,7 @@ export class SessionsService {
         rules,
       );
       // The old session's pin and area were checked when it was saved.
-      if (editsLocation) await this.checkAreaNearPin(trx, replacement, place);
+      if (editsLocation) await this.checkAreaNearPin(trx, replacement);
       await this.sessions.insert(trx, replacement, session.id);
       await this.publish(trx, replacement, rules.now);
       await this.sessions.update(trx, session);
@@ -543,14 +522,10 @@ export class SessionsService {
     return session;
   }
 
-  /**
-   * `400 AREA_NOT_NEAR_PIN` unless the area is one of the 6 nearest the pin
-   * or `place`'s area with the pin on the place; checked when both are set.
-   */
+  /** `400 AREA_NOT_NEAR_PIN` unless the area is one of the 6 nearest the pin; checked when both are set. */
   private async checkAreaNearPin(
     db: Executor,
     session: Session,
-    place: PlaceArea | null,
   ): Promise<void> {
     if (session.location === null || session.areaId === null) return;
     const nearby = await this.areas.nearby(
@@ -558,58 +533,6 @@ export class SessionsService {
       session.location,
       NEARBY_AREA_COUNT,
     );
-    session.checkAreaNearPin(
-      nearby.map((a) => a.id),
-      place,
-    );
-  }
-
-  /**
-   * Google's location and area for the session's place, which
-   * `checkAreaNearPin` needs only when the area isn't one of the 6 nearest
-   * the pin. `null` without a place, pin or area, or when Google knows no
-   * area for the place.
-   */
-  private async lookUpPlaceArea(s: {
-    placeId: string | null;
-    location: LatLng | null;
-    areaId: number | null;
-  }): Promise<PlaceArea | null> {
-    if (s.placeId === null || s.location === null || s.areaId === null)
-      return null;
-    const nearby = await this.areas.nearby(
-      this.db,
-      s.location,
-      NEARBY_AREA_COUNT,
-    );
-    if (nearby.some((a) => a.id === s.areaId)) return null;
-    const match = await this.reference.matchPlaceArea(s.placeId);
-    return (
-      match && {
-        placeId: s.placeId,
-        location: match.location,
-        areaId: match.area.id,
-      }
-    );
-  }
-
-  /**
-   * `lookUpPlaceArea` for the caller's draft with the edit applied, read
-   * without a lock; the transaction checks again under it. `null` for
-   * anything the transaction rejects anyway (not found, not the host, not a
-   * draft).
-   */
-  private async lookUpPlaceAreaForEdit(
-    userId: string,
-    id: string,
-    patch: SessionPatch,
-  ): Promise<PlaceArea | null> {
-    const draft = await this.sessions.find(this.db, id);
-    if (draft?.hostId !== userId || draft.status !== 'draft') return null;
-    return this.lookUpPlaceArea({
-      placeId: patch.placeId === undefined ? draft.placeId : patch.placeId,
-      location: patch.location === undefined ? draft.location : patch.location,
-      areaId: patch.areaId === undefined ? draft.areaId : patch.areaId,
-    });
+    session.checkAreaNearPin(nearby.map((a) => a.id));
   }
 }

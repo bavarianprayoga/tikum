@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
-import type { City, CityType } from '../domain/area-matcher.js';
 import type { LatLng } from '../domain/places-provider.js';
 
 export interface DistrictRow {
@@ -21,11 +20,10 @@ export interface AreaRow {
 }
 
 export interface NearbyAreaRow extends AreaRow {
+  /** The point lies in the area. */
+  contains: boolean;
+  /** To the area's boundary; 0 when the point lies in it. */
   distance_km: number;
-}
-
-function point({ lat, lng }: LatLng) {
-  return sql`extensions.st_point(${lng}, ${lat}, 4326)::extensions.geography`;
 }
 
 /** Reads `districts` and `areas` (docs/backend/database.md § districts, § areas). */
@@ -51,14 +49,17 @@ export class AreaRepository {
   }
 
   /**
-   * The `limit` areas whose centres are nearest `location`, nearest first,
-   * through the GiST index on `areas.center` (PostGIS KNN `<->`).
+   * The `limit` areas nearest `location`, measured to their boundary, through
+   * the GiST index on `areas.boundary` (PostGIS KNN `<->`). The area that
+   * holds the point comes first; of two whose boundaries overlap there, the
+   * one with the lower id.
    */
   nearby(
     db: Executor,
     location: LatLng,
     limit: number,
   ): Promise<NearbyAreaRow[]> {
+    const point = sql`extensions.st_point(${location.lng}, ${location.lat}, 4326)`;
     return db
       .selectFrom('areas as a')
       .innerJoin('districts as d', 'd.code', 'a.district_code')
@@ -69,40 +70,14 @@ export class AreaRepository {
         'a.district_code',
         'a.city',
         'd.city_label',
-        sql<number>`round((extensions.st_distance(a.center, ${point(location)}) / 1000)::numeric, 1)::float8`.as(
+        sql<boolean>`extensions.st_covers(a.boundary, ${point})`.as('contains'),
+        sql<number>`round((extensions.st_distance(a.boundary::extensions.geography, ${point}::extensions.geography) / 1000)::numeric, 1)::float8`.as(
           'distance_km',
         ),
       ])
-      .orderBy(sql`a.center operator(extensions.<->) ${point(location)}`)
+      .orderBy(sql`a.boundary operator(extensions.<->) ${point}`)
+      .orderBy('a.id')
       .limit(limit)
-      .execute();
-  }
-
-  /** Every city and regency that has districts. */
-  async listCities(db: Executor): Promise<City[]> {
-    const rows = await db
-      .selectFrom('districts')
-      .select(['city', 'city_type'])
-      .distinct()
-      .execute();
-    return rows.map((r) => ({ name: r.city, type: r.city_type as CityType }));
-  }
-
-  /** The kelurahan of one city, matched on name and type (Kota and Kabupaten Tangerang differ). */
-  listCityAreas(db: Executor, city: City): Promise<AreaRow[]> {
-    return db
-      .selectFrom('areas as a')
-      .innerJoin('districts as d', 'd.code', 'a.district_code')
-      .select([
-        'a.id',
-        'a.name',
-        'a.district',
-        'a.district_code',
-        'a.city',
-        'd.city_label',
-      ])
-      .where('a.city', '=', city.name)
-      .where('d.city_type', '=', city.type)
       .execute();
   }
 

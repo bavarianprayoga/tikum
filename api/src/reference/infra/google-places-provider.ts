@@ -1,20 +1,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfigService } from '../../config/env.js';
-import type { AdministrativeAreas } from '../domain/area-matcher.js';
 import {
   PlaceNotFound,
   PlacesProvider,
   UpstreamUnavailable,
   type LatLng,
   type PlaceDetails,
-  type PlaceLocation,
   type PlaceSuggestion,
 } from '../domain/places-provider.js';
-import type {
-  ReverseGeocodedAddress,
-  ReverseGeocoder,
-} from '../domain/reverse-geocoder.js';
+import type { ReverseGeocoder } from '../domain/reverse-geocoder.js';
 
 /** docs/backend/architecture.md § Side effects: each upstream call gets 3 s. */
 const TIMEOUT_MS = 3000;
@@ -25,21 +20,11 @@ const BIAS_RADIUS_M = 30_000;
  * (Place Details (New) § Field masks).
  */
 export const DETAILS_FIELD_MASK =
-  'id,displayName,formattedAddress,shortFormattedAddress,addressComponents,location,googleMapsUri';
-/**
- * `locate` fields: both bill as Place Details Essentials, where `displayName`
- * and `googleMapsUri` make `DETAILS_FIELD_MASK` Place Details Pro
- * (Place Details (New) § Field masks), or Place Details Enterprise +
- * Atmosphere when it ends an autocomplete session (Autocomplete (New) and
- * session pricing).
- */
-export const LOCATION_FIELD_MASK = 'addressComponents,location';
+  'id,displayName,formattedAddress,shortFormattedAddress,location,googleMapsUri';
 
 // Response shapes of the documented REST APIs. JSON omits empty fields
-// (proto3 JSON mapping), hence the optional arrays. Google also leaves out a
-// suggestion's `secondaryText` ("Indonesia") and an address component's
-// `types` (GOR Pinguin Bintaro's first component, "18, Blok"), observed
-// 9 Dec 2026.
+// (proto3 JSON mapping), hence the optional array. Google also leaves out a
+// suggestion's `secondaryText` ("Indonesia"), observed 9 Dec 2026.
 
 /** https://developers.google.com/maps/documentation/places/web-service/reference/rest/v1/places/autocomplete */
 interface AutocompleteResponse {
@@ -59,21 +44,15 @@ interface PlaceResponse {
   id: string;
   displayName: { text: string };
   formattedAddress: string;
-  addressComponents?: { longText: string; types?: string[] }[];
   location: { latitude: number; longitude: number };
   googleMapsUri: string;
 }
-
-type LocationResponse = Pick<PlaceResponse, 'addressComponents' | 'location'>;
 
 /** https://developers.google.com/maps/documentation/geocoding/requests-reverse-geocoding */
 interface GeocodeResponse {
   status: string;
   error_message?: string;
-  results: {
-    formatted_address: string;
-    address_components: { long_name: string; types: string[] }[];
-  }[];
+  results: { formatted_address: string }[];
 }
 
 /**
@@ -90,33 +69,10 @@ interface UpstreamResponse {
   body: string;
 }
 
-/** Levels 2–4 of an Indonesian address; RT, RW and street numbers are ignored. */
-function administrativeAreas(
-  components: readonly { name: string; types?: string[] }[],
-): AdministrativeAreas {
-  const level = (n: number) =>
-    components.find((c) => c.types?.includes(`administrative_area_level_${n}`))
-      ?.name ?? null;
-  return { city: level(2), district: level(3), kelurahan: level(4) };
-}
-
-function placeLocation(place: LocationResponse): PlaceLocation {
-  return {
-    location: { lat: place.location.latitude, lng: place.location.longitude },
-    areas: administrativeAreas(
-      (place.addressComponents ?? []).map((c) => ({
-        name: c.longText,
-        types: c.types,
-      })),
-    ),
-  };
-}
-
 /**
  * `PlacesProvider` on Places API (New) and `ReverseGeocoder` on the
- * Geocoding API, in Indonesian
- * (`id`), because area matching compares Indonesian names. The key travels
- * in `X-Goog-Api-Key` for Places and in the `key` query parameter for
+ * Geocoding API, in Indonesian (`id`), like the addresses on site. The key
+ * travels in `X-Goog-Api-Key` for Places and in the `key` query parameter for
  * Geocoding, so request URLs are never logged.
  */
 @Injectable()
@@ -175,31 +131,6 @@ export class GooglePlacesProvider
     placeId: string,
     sessionToken: string | null,
   ): Promise<PlaceDetails> {
-    const place = JSON.parse(
-      await this.placeDetails(placeId, sessionToken, DETAILS_FIELD_MASK),
-    ) as PlaceResponse;
-    return {
-      placeId: place.id,
-      name: place.displayName.text,
-      address: place.formattedAddress,
-      googleMapsUri: place.googleMapsUri,
-      ...placeLocation(place),
-    };
-  }
-
-  async locate(placeId: string): Promise<PlaceLocation> {
-    const place = JSON.parse(
-      await this.placeDetails(placeId, null, LOCATION_FIELD_MASK),
-    ) as LocationResponse;
-    return placeLocation(place);
-  }
-
-  /** The body of a Place Details answer with the fields of `mask`. */
-  private async placeDetails(
-    placeId: string,
-    sessionToken: string | null,
-    mask: string,
-  ): Promise<string> {
     const params = new URLSearchParams({ languageCode: 'id' });
     if (sessionToken !== null) params.set('sessionToken', sessionToken);
     const response = await this.send(
@@ -208,7 +139,7 @@ export class GooglePlacesProvider
       {
         headers: {
           'X-Goog-Api-Key': this.apiKey,
-          'X-Goog-FieldMask': mask,
+          'X-Goog-FieldMask': DETAILS_FIELD_MASK,
         },
       },
     );
@@ -228,12 +159,17 @@ export class GooglePlacesProvider
       throw new PlaceNotFound();
     }
     if (!response.ok) this.failure('Place Details', response);
-    return response.body;
+    const place = JSON.parse(response.body) as PlaceResponse;
+    return {
+      placeId: place.id,
+      name: place.displayName.text,
+      address: place.formattedAddress,
+      location: { lat: place.location.latitude, lng: place.location.longitude },
+      googleMapsUri: place.googleMapsUri,
+    };
   }
 
-  async reverseGeocode(
-    location: LatLng,
-  ): Promise<ReverseGeocodedAddress | null> {
+  async reverseGeocode(location: LatLng): Promise<string | null> {
     const params = new URLSearchParams({
       latlng: `${location.lat},${location.lng}`,
       language: 'id',
@@ -253,16 +189,7 @@ export class GooglePlacesProvider
       );
       throw new UpstreamUnavailable();
     }
-    const [result] = body.results;
-    return {
-      address: result.formatted_address,
-      areas: administrativeAreas(
-        result.address_components.map((c) => ({
-          name: c.long_name,
-          types: c.types,
-        })),
-      ),
-    };
+    return body.results[0].formatted_address;
   }
 
   /**
