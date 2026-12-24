@@ -82,18 +82,20 @@ export class SessionSearchQuery {
                 .whereRef('c.id', '=', 's.category_id')
                 .where('c.name', 'ilike', pattern),
             ),
-            eb.exists(
-              eb
-                .selectFrom('areas as a')
-                .select(sql`1`.as('one'))
-                .whereRef('a.id', '=', 's.area_id')
-                .where((ab) =>
-                  ab.or([
+            // A value read from each session's own area: as an `exists`,
+            // Postgres matches the text against every area first.
+            eb
+              .selectFrom('areas as a')
+              .select((ab) =>
+                ab
+                  .or([
                     ab('a.name', 'ilike', pattern),
                     ab('a.district', 'ilike', pattern),
-                  ]),
-                ),
-            ),
+                  ])
+                  .as('matches'),
+              )
+              .whereRef('a.id', '=', 's.area_id')
+              .$castTo<boolean>(),
           ]),
         );
       }
@@ -144,25 +146,37 @@ export class SessionSearchQuery {
       return eb.and(conditions);
     };
 
-    const [rows, count] = await Promise.all([
-      this.sessions.list(db, viewer, (query) => {
-        let ordered = query.where(where);
-        if (filters.sort === 'distance')
-          ordered = ordered.orderBy(
-            sql`extensions.st_distance(s.location, ${origin})`,
-          );
-        return ordered
-          .orderBy('s.start_time')
-          .orderBy('s.id')
+    const matches = db.selectFrom('sessions as s').where(where);
+    const order =
+      filters.sort === 'distance'
+        ? sql`extensions.st_distance(s.location, ${origin}), s.start_time, s.id`
+        : sql`s.start_time, s.id`;
+    // Only the page is read in full, not the matches before it.
+    const rows = await this.sessions
+      .select(db, viewer)
+      .innerJoin(
+        matches
+          .select([
+            's.id',
+            sql<number>`row_number() over (order by ${order})`.as('position'),
+            sql<number>`(count(*) over ())::int`.as('total'),
+          ])
+          .orderBy('position')
           .offset(page.offset)
-          .limit(page.limit);
-      }),
-      db
-        .selectFrom('sessions as s')
-        .select(sql<number>`count(*)::int`.as('n'))
-        .where(where)
-        .executeTakeFirstOrThrow(),
-    ]);
-    return { rows, total: count.n };
+          .limit(page.limit)
+          .as('page'),
+        'page.id',
+        's.id',
+      )
+      .select('page.total')
+      .orderBy('page.position')
+      .execute();
+    if (rows.length > 0 || page.offset === 0)
+      return { rows, total: rows[0]?.total ?? 0 };
+    // Past the last match, no row carries the total.
+    const { total } = await matches
+      .select(sql<number>`count(*)::int`.as('total'))
+      .executeTakeFirstOrThrow();
+    return { rows, total };
   }
 }

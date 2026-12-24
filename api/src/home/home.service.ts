@@ -3,10 +3,7 @@ import { Kysely } from 'kysely';
 import type { Database } from '../database/executor.js';
 import type { DistrictRow } from '../reference/data/area.repository.js';
 import type { SessionView, Viewer } from '../sessions/data/session.query.js';
-import { HomeQuery } from './data/home.query.js';
-
-export type HomeSectionKey =
-  'recommended' | 'popular_nearby' | 'friends' | 'hosts_joined';
+import { HomeQuery, type HomeSectionKey } from './data/home.query.js';
 
 export interface Home {
   happeningNow: SessionView | null;
@@ -15,10 +12,7 @@ export interface Home {
   sections: { key: HomeSectionKey; items: SessionView[] }[];
 }
 
-/**
- * `GET /home` (sessions.md § GET /home): six reads, three chains of them in
- * parallel.
- */
+/** `GET /home` (sessions.md § GET /home): two reads, in parallel. */
 @Injectable()
 export class HomeService {
   constructor(
@@ -27,66 +21,21 @@ export class HomeService {
   ) {}
 
   async get(viewer: Viewer): Promise<Home> {
-    const preferences = this.query.preferences(this.db, viewer.userId);
-    const [{ home_district }, happeningNow, first, [friends, hostsJoined]] =
-      await Promise.all([
-        preferences,
-        this.query.happeningNow(this.db, viewer),
-        this.firstSections(viewer, preferences),
-        // `hosts_joined` leaves out what `friends` shows.
-        this.query.friends(this.db, viewer).then(
-          async (friends) =>
-            [
-              friends,
-              await this.query.hostsJoined(
-                this.db,
-                viewer,
-                friends.map((s) => s.id),
-              ),
-            ] as const,
-        ),
-      ]);
-    return {
-      happeningNow,
-      nearDistrict: viewer.origin === null ? home_district : null,
-      sections: [
-        ...first,
-        { key: 'friends', items: friends },
-        { key: 'hosts_joined', items: hostsJoined },
-      ],
-    };
-  }
-
-  /**
-   * `recommended` then `popular_nearby` without its items when the caller
-   * has interests, else `popular_nearby` alone. `recommended` is read
-   * alongside the interests check: without interests it's empty and dropped.
-   */
-  private async firstSections(
-    viewer: Viewer,
-    preferences: Promise<{ has_interests: boolean }>,
-  ): Promise<{ key: HomeSectionKey; items: SessionView[] }[]> {
-    const [{ has_interests }, recommended] = await Promise.all([
-      preferences,
-      this.query.recommended(this.db, viewer),
+    const [{ has_interests, home_district }, parts] = await Promise.all([
+      this.query.preferences(this.db, viewer.userId),
+      this.query.parts(this.db, viewer),
     ]);
-    if (!has_interests)
-      return [
-        {
-          key: 'popular_nearby',
-          items: await this.query.popularNearby(this.db, viewer),
-        },
-      ];
-    return [
-      { key: 'recommended', items: recommended },
-      {
-        key: 'popular_nearby',
-        items: await this.query.popularNearby(
-          this.db,
-          viewer,
-          recommended.map((s) => s.id),
-        ),
-      },
+    // Without interests there is no `recommended`, not an empty one.
+    const keys: HomeSectionKey[] = [
+      ...(has_interests ? (['recommended'] as const) : []),
+      'popular_nearby',
+      'friends',
+      'hosts_joined',
     ];
+    return {
+      happeningNow: parts.happening_now[0] ?? null,
+      nearDistrict: viewer.origin === null ? home_district : null,
+      sections: keys.map((key) => ({ key, items: parts[key] })),
+    };
   }
 }
