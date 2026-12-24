@@ -127,6 +127,8 @@ Indexes: (`status`, `start_time`) for feeds and search, GiST on `location`, (`ho
 
 `id` uuid PK. `session_id` FK → `sessions`, `user_id` FK → `profiles`, both not null, **unique (`session_id`, `user_id`)**. `status` check in (`pending`, `joined`, `left`, `rejected`, `expired`). `joined_at` timestamptz, `check ((status = 'joined') <= (joined_at is not null))`. `requested_at` timestamptz, when the status last became `pending`, `check ((status = 'pending') <= (requested_at is not null))`. `left_at` timestamptz null, when the participant left with [`POST /sessions/{id}/leave`](api/participation.md#post-sessionsidleave): from the confirmation deadline on, an absence. It's null for one whose account was deleted or suspended, and for leaves before the deadline until 24 Dec 2026. `attended` boolean null, the host's mark. Leaves after the deadline until 24 Dec 2026 have `false` there as well as a `left_at`.
 
+Publishing a session inserts its host's `joined` row, which stays `joined`. Queries for "who takes part" and "which sessions am I in" read this table only; `sessions.host_id` says which of them is the host.
+
 Indexes: (`session_id`, `status`) for counts, (`user_id`, `status`) for the Sessions tab and attendance records.
 
 ### `invitations`
