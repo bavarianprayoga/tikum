@@ -87,7 +87,7 @@ class ChatServer implements ApiTransport {
     'name': id == 'u-tika' ? 'Tika' : 'Alvin',
     'photo_path': null,
     'photo_url': null,
-    'is_friend': id != 'u-alvin',
+    'relationship': id == 'u-alvin' ? 'none' : 'friends',
   };
 
   Map<String, Object?> _find(String id) =>

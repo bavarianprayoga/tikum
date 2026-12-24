@@ -1,12 +1,22 @@
 import { z } from 'zod';
 import type { UploadsService } from '../uploads/uploads.service.js';
 
+/** How the caller relates to a person (objects.md § ProfileSummary). */
+const relationships = [
+  'none',
+  'request_sent',
+  'request_received',
+  'friends',
+  'blocked',
+] as const;
+export type Relationship = (typeof relationships)[number];
+
 export interface ProfileSummaryRow {
   id: string;
   username: string;
   name: string;
   photo_path: string | null;
-  is_friend: boolean;
+  relationship: Relationship;
 }
 
 /** [ProfileSummary](docs/backend/api/objects.md#profilesummary). */
@@ -17,6 +27,7 @@ export const profileSummarySchema = z
     name: z.string(),
     photo_path: z.string().nullable(),
     photo_url: z.string().nullable(),
+    relationship: z.enum(relationships),
     is_friend: z.boolean(),
   })
   .meta({ id: 'ProfileSummary' });
@@ -34,6 +45,7 @@ export function presentProfileSummary(
     photo_url: profile.photo_path
       ? uploads.avatarUrl(profile.photo_path)
       : null,
-    is_friend: profile.is_friend,
+    relationship: profile.relationship,
+    is_friend: profile.relationship === 'friends',
   };
 }

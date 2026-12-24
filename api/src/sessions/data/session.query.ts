@@ -9,6 +9,7 @@ import {
   hiddenByBlock,
   hiddenByPrivacy,
   isFriend,
+  relationshipTo,
 } from '../../read-models/visibility.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
 
@@ -299,7 +300,7 @@ export class SessionQuery {
               'profiles.username',
               'profiles.name',
               'profiles.photo_path',
-              isFriend('profiles.id', userId).as('is_friend'),
+              relationshipTo('profiles.id', userId).as('relationship'),
             ]);
         return [
           's.id',

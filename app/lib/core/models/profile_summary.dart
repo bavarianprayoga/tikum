@@ -32,8 +32,25 @@ class AttendanceRecord {
   Json toJson() => {'attended_count': attended, 'recorded_count': recorded};
 }
 
+/// How I relate to a person (objects.md § ProfileSummary, `relationship`).
+enum Relationship {
+  none('none'),
+  requestSent('request_sent'),
+  requestReceived('request_received'),
+  friends('friends'),
+  blocked('blocked');
+
+  const Relationship(this.code);
+
+  /// [none] on a device copy from before the API sent it.
+  factory Relationship.fromJson(Object? code) =>
+      values.firstWhere((value) => value.code == code, orElse: () => none);
+
+  final String code;
+}
+
 /// A person embedded in another object (host, participant, inviter).
-/// Columns of `profiles` plus the computed `is_friend`.
+/// Columns of `profiles` plus how I relate to them.
 class ProfileSummary {
   const ProfileSummary({
     required this.id,
@@ -41,7 +58,7 @@ class ProfileSummary {
     required this.username,
     this.photoPath,
     this.photoUrl,
-    this.isFriend = false,
+    this.relationship = Relationship.none,
   });
 
   factory ProfileSummary.fromJson(Json json) => ProfileSummary(
@@ -50,7 +67,7 @@ class ProfileSummary {
     username: json['username'] as String,
     photoPath: json['photo_path'] as String?,
     photoUrl: json['photo_url'] as String?,
-    isFriend: json['is_friend'] as bool? ?? false,
+    relationship: Relationship.fromJson(json['relationship']),
   );
 
   final String id;
@@ -63,7 +80,12 @@ class ProfileSummary {
   /// The photo to show: a public URL from the API, or an asset path on
   /// sample data. Null without a photo.
   final String? photoUrl;
-  final bool isFriend;
+  final Relationship relationship;
+
+  bool get isFriend => relationship == Relationship.friends;
+
+  /// I blocked them.
+  bool get isBlocked => relationship == Relationship.blocked;
 
   /// "Raka Pratama" -> "Raka".
   String get firstName => firstNameOf(name);
@@ -77,7 +99,7 @@ class ProfileSummary {
     'username': username,
     'photo_path': photoPath,
     'photo_url': photoUrl,
-    'is_friend': isFriend,
+    'relationship': relationship.code,
   };
 
   @override
@@ -98,7 +120,7 @@ class SessionHost extends ProfileSummary {
     required this.hostedCount,
     super.photoPath,
     super.photoUrl,
-    super.isFriend,
+    super.relationship,
   });
 
   factory SessionHost.fromJson(Json json) {
@@ -109,7 +131,7 @@ class SessionHost extends ProfileSummary {
       username: person.username,
       photoPath: person.photoPath,
       photoUrl: person.photoUrl,
-      isFriend: person.isFriend,
+      relationship: person.relationship,
       attendance: AttendanceRecord.fromJson(asJson(json['attendance'])),
       hostedCount: json['hosted_count'] as int,
     );

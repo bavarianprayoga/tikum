@@ -4,11 +4,13 @@
 /// with the same item agrees and leaving a screen doesn't lose them.
 library;
 
-import 'dart:async' show unawaited;
+import 'dart:async' show Completer, unawaited;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderBase;
 
 import 'api/tikum_api.dart' show apiProvider;
+import 'models/profile_summary.dart' show Relationship;
 
 /// Ids of the drafts, friendships (requests too) and messages the user
 /// removed.
@@ -54,11 +56,21 @@ typedef ChatPlace = ({bool isPinned, bool isArchivedForMe});
 final pendingChatPlacesProvider =
     NotifierProvider<Pending<ChatPlace>, Map<String, ChatPlace>>(Pending.new);
 
+/// How I relate to a person, by their id: a request sent or accepted, or an
+/// unblock. One that ends is in [removedProvider].
+final pendingRelationshipsProvider =
+    NotifierProvider<Pending<Relationship>, Map<String, Relationship>>(
+      Pending.new,
+    );
+
 /// Push notification toggles, by type.
 final pendingPushSettingsProvider =
     NotifierProvider<Pending<bool>, Map<String, bool>>(Pending.new);
 
-/// Values the user set, by the id of what they belong to, until the lists
+/// A provider of one API answer.
+typedef Loaded = ProviderBase<AsyncValue<Object?>>;
+
+/// Values the user set, by the id of what they belong to, until the answers
 /// that show them have loaded again.
 class Pending<T> extends Notifier<Map<String, T>> {
   /// The change that owns each id: an earlier one that ends leaves a later
@@ -72,13 +84,16 @@ class Pending<T> extends Notifier<Map<String, T>> {
     return const {};
   }
 
-  /// Shows [value] for [id] while [send] runs, then until [reload] is in. A
-  /// failed [send] takes it back at once. Done when [send] is.
+  /// Shows [value] for [id] while [send] runs, then until those of [shownBy]
+  /// that were loaded have loaded again ([send] invalidates them), also when
+  /// their page is gone. One that fails to load keeps [value] until it
+  /// loads: its old answer is wrong by now. A failed [send] takes [value]
+  /// back at once. Done when [send] is.
   Future<void> hold(
     String id,
     T value,
     Future<void> Function() send, {
-    required Future<void> Function() reload,
+    required List<Loaded> shownBy,
   }) async {
     final current = ref;
     final change = _owners[id] = Object();
@@ -95,6 +110,25 @@ class Pending<T> extends Notifier<Map<String, T>> {
       end();
       rethrow;
     }
-    unawaited(reload().then((_) {}, onError: (Object _) {}).whenComplete(end));
+    if (!current.mounted) return;
+    unawaited(
+      Future.wait([
+        for (final answer in shownBy)
+          if (current.read(answer.exists)) _loaded(current, answer),
+      ]).whenComplete(end),
+    );
+  }
+
+  /// Waits for [answer] to load without an error.
+  Future<void> _loaded(Ref ref, Loaded answer) {
+    final loaded = Completer<void>();
+    // The app listens, not this notifier: it's paused while no page shows
+    // its values.
+    final sub = ref.container.listen(answer, fireImmediately: true, (_, next) {
+      if (next.isLoading || next.hasError || loaded.isCompleted) return;
+      loaded.complete();
+    });
+    ref.onDispose(sub.close);
+    return loaded.future.whenComplete(sub.close);
   }
 }

@@ -1,7 +1,10 @@
+import 'dart:async' show Completer, unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/format.dart';
 import 'package:tikum/core/models/models.dart';
+import 'package:tikum/core/pending.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/features/sessions/my_sessions_screen.dart';
 
@@ -117,7 +120,7 @@ void main() {
         'name': 'Raka Pratama',
         'username': 'raka',
         'photo_path': null,
-        'is_friend': true,
+        'relationship': 'friends',
         'attendance': {'attended_count': 18, 'recorded_count': 18},
         'hosted_count': 6,
       });
@@ -209,7 +212,7 @@ void main() {
         'name': 'Raka Pratama',
         'photo_path': null,
         'photo_url': null,
-        'is_friend': true,
+        'relationship': 'friends',
         'attendance': {'attended_count': 18, 'recorded_count': 18},
         'hosted_count': 6,
       },
@@ -227,7 +230,7 @@ void main() {
           'name': 'Dimas',
           'photo_path': null,
           'photo_url': null,
-          'is_friend': true,
+          'relationship': 'friends',
         },
       ],
       'friends_going_count': 1,
@@ -360,7 +363,7 @@ void main() {
               'name': 'Raka Pratama',
               'photo_path': null,
               'photo_url': null,
-              'is_friend': true,
+              'relationship': 'friends',
             },
             'status': 'joined',
             'joined_at': '2026-11-10T08:00:00.000Z',
@@ -378,7 +381,7 @@ void main() {
               'name': 'Dita',
               'photo_path': null,
               'photo_url': null,
-              'is_friend': false,
+              'relationship': 'none',
             },
             'status': 'pending',
             'joined_at': null,
@@ -405,7 +408,7 @@ void main() {
               'name': 'Tika',
               'photo_path': null,
               'photo_url': null,
-              'is_friend': true,
+              'relationship': 'friends',
             },
           },
         ],
@@ -569,6 +572,106 @@ void main() {
       expect(dayTimeLabel(created.confirmationDeadline), 'Sat 22 Nov, 13:00');
       final old = await container.read(sessionProvider('s17').future);
       expect(old.isRescheduled, isTrue);
+    });
+  });
+
+  // architecture.md § Changes before the API answers.
+  group('changes before the API answers', () {
+    late ProviderContainer container;
+
+    /// The loads of [answer], an API answer no page listens to.
+    late List<Completer<bool>> loads;
+    late FutureProvider<bool> answer;
+
+    setUp(() {
+      loads = [];
+      answer = FutureProvider((ref) {
+        final load = Completer<bool>();
+        loads.add(load);
+        return load.future;
+      });
+      container = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [apiProvider.overrideWith((ref) => TikumApi())],
+      );
+      addTearDown(container.dispose);
+    });
+
+    Map<String, bool> shown() => container.read(pendingPushSettingsProvider);
+
+    /// Changes 'x' to [value]; [sent] is when the API stores it.
+    Future<void> change(bool value, {Future<void>? sent}) => container
+        .read(pendingPushSettingsProvider.notifier)
+        .hold('x', value, () async {
+          await sent;
+          container.invalidate(answer);
+        }, shownBy: [answer]);
+
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    test('a value stays until its answer has loaded again, also when a load '
+        'fails', () async {
+      container.read(answer);
+      loads.single.complete(false);
+      await settle();
+
+      await change(true);
+      await settle();
+      expect(shown(), {'x': true});
+      loads.last.completeError(const TikumApiException(500, 'No'));
+      await settle();
+      expect(shown(), {'x': true});
+
+      container.invalidate(answer);
+      await settle();
+      expect(loads, hasLength(3));
+      loads.last.complete(true);
+      await settle();
+      expect(shown(), isEmpty);
+    });
+
+    test('an answer that never loaded has nothing to load again', () async {
+      await change(true);
+      await settle();
+      expect(shown(), isEmpty);
+      expect(loads, isEmpty);
+    });
+
+    test('an earlier change that ends leaves a later one alone', () async {
+      container.read(answer);
+      loads.single.complete(false);
+      await settle();
+
+      final later = Completer<void>();
+      await change(true);
+      unawaited(change(false, sent: later.future));
+      await settle();
+      loads.last.complete(true);
+      await settle();
+      expect(shown(), {'x': false});
+
+      later.complete();
+      await settle();
+      loads.last.complete(false);
+      await settle();
+      expect(shown(), isEmpty);
+    });
+
+    test('a removed item stays hidden, and another account starts without '
+        'any', () async {
+      final sent = Completer<void>();
+      final removed = container.read(removedProvider.notifier);
+      expect(await removed.remove('f1', () async => true), isTrue);
+      unawaited(change(true, sent: sent.future));
+      expect(container.read(removedProvider), {'f1'});
+      expect(shown(), {'x': true});
+
+      container.invalidate(apiProvider);
+      expect(container.read(removedProvider), isEmpty);
+      expect(shown(), isEmpty);
+      sent.complete();
+      await settle();
+      expect(shown(), isEmpty);
     });
   });
 
@@ -777,10 +880,10 @@ void main() {
       expect(raka.attendance.label, '18 of 18');
       expect(raka.hostedCount, 6);
       expect(raka.friendsCount, 21);
-      expect(raka.isFriend, isTrue);
+      expect(raka.user.relationship, Relationship.friends);
       expect(raka.interests.map((c) => c.name).toList(), ['Sports', 'Games']);
       expect(raka.hostingSoon.map((s) => s.name), contains('Futsal 5v5'));
-      expect(raka.friendshipId, 'f-1');
+      expect(raka.friendship?.id, 'f-1');
 
       final lina = await profile('u-lina');
       expect(lina.handleLine, '@lina');
@@ -810,7 +913,7 @@ void main() {
       expect(lina.attendance.label, '9 of 9');
       expect(lina.hostedCount, 4);
       expect(lina.friendsCount, 18);
-      expect(lina.isRequestedByMe, isTrue);
+      expect(lina.user.relationship, Relationship.requestSent);
       expect(lina.interests.map((c) => c.name).toList(), [
         'Sports',
         'Creative & Learning',
@@ -821,8 +924,8 @@ void main() {
 
       final dita = await profile('u-dita');
       expect(dita.handleLine, '@dita.w');
-      expect(dita.friendshipId, isNull);
-      expect(dita.isFriend || dita.isRequestedByMe, isFalse);
+      expect(dita.friendship, isNull);
+      expect(dita.user.relationship, Relationship.none);
 
       final me = await profile('u-alvin');
       expect(me.id, 'u-alvin');
@@ -888,9 +991,30 @@ void main() {
 
       await api.post('/friends', body: {'user_id': 'u-andre'});
       final andre = await profile('u-andre');
-      expect(andre.isRequestedByMe, isTrue);
-      await api.delete('/friends/${andre.friendshipId}');
-      expect((await profile('u-andre')).friendshipId, isNull);
+      expect(andre.user.relationship, Relationship.requestSent);
+      await api.delete('/friends/${andre.friendship!.id}');
+      expect((await profile('u-andre')).friendship, isNull);
+    });
+
+    // Nadia cancelled it on her phone, which tells this one nothing.
+    test('SocialActions: a request that is gone leaves the list', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final sub = container.listen(friendRequestsProvider, (_, _) {});
+      addTearDown(sub.close);
+      final request = (await container.read(friendRequestsProvider.future))
+          .single;
+      await container.read(apiProvider).delete('/friends/${request.id}');
+      final actions = container.read(socialActionsProvider);
+      for (final answer in [actions.acceptFriend, actions.endFriendRequest]) {
+        await expectLater(
+          answer(request.id),
+          throwsA(
+            isA<TikumApiException>().having((e) => e.code, 'code', 'NOT_FOUND'),
+          ),
+        );
+        expect(await container.read(friendRequestsProvider.future), isEmpty);
+      }
     });
 
     test('SocialActions: accept and decline refresh the lists', () async {

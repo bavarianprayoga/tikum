@@ -3,7 +3,11 @@ import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Database, Executor } from '../../database/executor.js';
 import { escapeLike } from '../../database/like.js';
-import { blockedEitherWay, isFriend } from '../../read-models/visibility.js';
+import {
+  blockedEitherWay,
+  isFriend,
+  relationshipTo,
+} from '../../read-models/visibility.js';
 import {
   isArchived,
   listedIn,
@@ -62,7 +66,7 @@ function profileSummary(viewerId: string) {
     eb.ref('u.username').as('username'),
     eb.ref('u.name').as('name'),
     eb.ref('u.photo_path').as('photo_path'),
-    isFriend('u.id', viewerId).as('is_friend'),
+    relationshipTo('u.id', viewerId).as('relationship'),
   ];
 }
 

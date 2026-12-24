@@ -19,7 +19,6 @@ class UserProfile {
     this.mutualFriendsCount = 0,
     this.mutualFriends = const [],
     this.friendsCount = 0,
-    this.isBlocked = false,
     this.canSeeFriends = true,
     this.createdAt,
   });
@@ -43,7 +42,6 @@ class UserProfile {
         .map(ProfileSummary.fromJson)
         .toList(),
     friendsCount: intOrNull(json['friends_count']) ?? 0,
-    isBlocked: json['is_blocked'] as bool? ?? false,
     canSeeFriends: json['can_see_friends'] as bool? ?? true,
     createdAt: parseTimeOrNull(json['created_at']),
   );
@@ -68,9 +66,6 @@ class UserProfile {
   final List<ProfileSummary> mutualFriends;
   final int friendsCount;
 
-  /// I blocked this person.
-  final bool isBlocked;
-
   /// Their `friends_visibility` lets me open their friends list (always
   /// on my own profile). The count shows either way.
   final bool canSeeFriends;
@@ -80,14 +75,7 @@ class UserProfile {
   String get name => user.name;
   String get firstName => user.firstName;
 
-  /// The `friendships` row for PATCH / DELETE /friends/{id}.
-  String? get friendshipId => friendship?.id;
-
-  bool get isFriend => friendship?.isAccepted ?? false;
-  bool get isRequestedByMe =>
-      (friendship?.isPending ?? false) && friendship!.isOutgoing;
-  bool get hasRequestedMe =>
-      (friendship?.isPending ?? false) && friendship!.isIncoming;
+  bool get isBlocked => user.isBlocked;
 
   /// "@raka · 2 mutual friends", or "@dita.w" without mutual friends or
   /// when [mutualFriendsLine] names them.
@@ -120,7 +108,7 @@ class UserProfile {
     'name': user.name,
     'photo_path': user.photoPath,
     'photo_url': user.photoUrl,
-    'is_friend': user.isFriend,
+    'relationship': user.relationship.code,
     'interests': interests.map((c) => c.toJson()).toList(),
     'hosted_count': hostedCount,
     'attended_count': attendance.attended,
@@ -129,7 +117,6 @@ class UserProfile {
     'mutual_friends_count': mutualFriendsCount,
     'mutual_friends': mutualFriends.map((f) => f.toJson()).toList(),
     'friendship': friendship?.toJson(),
-    'is_blocked': isBlocked,
     'can_see_friends': canSeeFriends,
     'hosting_soon': hostingSoon.map((s) => s.toJson()).toList(),
     'created_at': timeToJson(createdAt),
@@ -142,6 +129,7 @@ class UserProfile {
 class UserListEntry {
   const UserListEntry({
     required this.user,
+    this.friendshipId,
     this.mutualFriendsCount = 0,
     this.sharedSessionCount = 0,
     this.lastSharedSession,
@@ -150,6 +138,7 @@ class UserListEntry {
   /// An item of GET /users.
   factory UserListEntry.fromJson(Json json) => UserListEntry(
     user: ProfileSummary.fromJson(json),
+    friendshipId: json['friendship_id'] as String?,
     mutualFriendsCount: intOrNull(json['mutual_friends_count']) ?? 0,
   );
 
@@ -163,6 +152,9 @@ class UserListEntry {
   );
 
   final ProfileSummary user;
+
+  /// Our friendship or request, to accept, cancel or end it.
+  final String? friendshipId;
 
   /// Search results only.
   final int mutualFriendsCount;

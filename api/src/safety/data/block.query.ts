@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
-import { isFriend } from '../../read-models/visibility.js';
 
 /** The `created_at` of the last item of a page and its id (keyset pagination). */
 export type BlockCursor = [createdAt: string, id: string];
@@ -51,7 +50,6 @@ export class BlockQuery {
         'u.username',
         'u.name',
         'u.photo_path',
-        isFriend('u.id', blockerId).as('is_friend'),
       ])
       .where('b.blocker_id', '=', blockerId);
   }

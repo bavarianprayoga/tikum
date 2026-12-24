@@ -310,6 +310,7 @@ describe('Chats (e2e)', () => {
     name,
     photo_path: null,
     photo_url: null,
+    relationship: isFriend ? 'friends' : 'none',
     is_friend: isFriend,
   });
 

@@ -2494,8 +2494,7 @@ final friendRequestsProvider = _kept<List<Friendship>>(
 );
 
 /// GET /friends?status=outgoing (every page): requests I sent, newest
-/// first. Add friends shows these people as "Requested". Kept on the
-/// device.
+/// first. Kept on the device.
 final outgoingFriendRequestsProvider = _kept<List<Friendship>>(
   'outgoing_friend_requests',
   (ref) => _allPages(ref.watch(apiProvider), '/friends', const {
@@ -2504,14 +2503,17 @@ final outgoingFriendRequestsProvider = _kept<List<Friendship>>(
   _friendships,
 );
 
-/// What Social → Friends and the Friends page list: friends, requests to
-/// me and requests I sent. They load again together on pull-to-refresh,
-/// back in the foreground and on a friend push (architecture.md § Data
-/// freshness), since the other person answers from their own phone.
+/// The lists with a friend button: friends, requests to me and requests I
+/// sent, the people a search finds and Add friends' suggestions. They load
+/// again together on pull-to-refresh, back in the foreground and on a friend
+/// push (architecture.md § Data freshness), since the other person answers
+/// from their own phone.
 final friendListProviders = [
   friendsListProvider,
   friendRequestsProvider,
   outgoingFriendRequestsProvider,
+  userSearchProvider,
+  friendSuggestionsProvider,
 ];
 
 /// The GET /users query for the search text [text]: `{q}`, or null when
@@ -2572,7 +2574,7 @@ final friendSuggestionsProvider = FutureProvider<List<UserListEntry>>((
 });
 
 /// GET /blocks (every page): people I blocked, last blocked first. Kept on
-/// the device (an open chat's composer depends on it).
+/// the device.
 final blockedUsersProvider = _kept<List<BlockedUser>>(
   'blocks',
   (ref) => _allPages(ref.watch(apiProvider), '/blocks'),
@@ -2624,29 +2626,38 @@ class SocialActions {
   /// PATCH /friends/{id} {status: accepted}: accepts the request
   /// [friendshipId] sent to me.
   Future<Friendship> acceptFriend(String friendshipId) async {
-    final json = await _api.patch(
-      '/friends/$friendshipId',
-      body: const {'status': 'accepted'},
+    final json = await _answerRequest(
+      () => _api.patch(
+        '/friends/$friendshipId',
+        body: const {'status': 'accepted'},
+      ),
     );
-    _refreshPeople();
     return Friendship.fromJson(asJson(json));
   }
 
   /// DELETE /friends/{id}?status=pending: declines a request to me or
-  /// cancels mine. Nobody is notified and it can't be undone. When it was
-  /// accepted meanwhile (`409 REQUEST_NOT_PENDING`) we stay friends, and the
-  /// lists reload to show it.
-  Future<void> endFriendRequest(String friendshipId) async {
+  /// cancels mine. Nobody is notified and it can't be undone.
+  Future<void> endFriendRequest(String friendshipId) => _answerRequest(
+    () => _api.delete(
+      '/friends/$friendshipId',
+      query: const {'status': 'pending'},
+    ),
+  );
+
+  /// Reloads people after [send], also when the other person was first:
+  /// they accepted the request (`409 REQUEST_NOT_PENDING`: we stay friends)
+  /// or ended it (`404`), and nothing told this phone.
+  Future<Object?> _answerRequest(Future<Object?> Function() send) async {
     try {
-      await _api.delete(
-        '/friends/$friendshipId',
-        query: const {'status': 'pending'},
-      );
+      final json = await send();
+      _refreshPeople();
+      return json;
     } on TikumApiException catch (e) {
-      if (e.code == 'REQUEST_NOT_PENDING') _refreshPeople();
+      if (const ['REQUEST_NOT_PENDING', 'NOT_FOUND'].contains(e.code)) {
+        _refreshPeople();
+      }
       rethrow;
     }
-    _refreshPeople();
   }
 
   /// DELETE /friends/{id}: unfriends. Nobody is notified and it can't be
@@ -2910,12 +2921,16 @@ class SettingsActions {
   Future<List<NotificationSetting>> updateSettings(
     List<NotificationSetting> settings,
   ) async {
-    final json = await _api.put(
-      '/me/notification-settings',
-      body: notificationSettingsBody(settings),
-    );
-    _ref.invalidate(notificationSettingsProvider);
-    return asItems(json).map(NotificationSetting.fromJson).toList();
+    try {
+      final json = await _api.put(
+        '/me/notification-settings',
+        body: notificationSettingsBody(settings),
+      );
+      return asItems(json).map(NotificationSetting.fromJson).toList();
+    } finally {
+      // Also after a lost answer: the change may be stored.
+      _ref.invalidate(notificationSettingsProvider);
+    }
   }
 
   /// DELETE /me (me.md § DELETE /me): `204`; the caller signs out after.

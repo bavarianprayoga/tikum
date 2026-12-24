@@ -76,7 +76,7 @@ const otherUser = (view: FriendshipView): ProfileSummaryRow => ({
   username: view.username,
   name: view.name,
   photo_path: view.photo_path,
-  is_friend: view.is_friend,
+  relationship: view.relationship,
 });
 
 /** The Friendship of `POST` and `PATCH /friends`. */
@@ -115,7 +115,11 @@ export function presentSuggestion(
   uploads: UploadsService,
 ): z.infer<typeof suggestionSchema> {
   return {
-    user: presentProfileSummary(suggestion, uploads),
+    // Suggestions leave out anyone with a friendship, request or block.
+    user: presentProfileSummary(
+      { ...suggestion, relationship: 'none' },
+      uploads,
+    ),
     shared_session_count: suggestion.shared_session_count,
     last_shared_session: presentSessionSummary(
       suggestion.last_shared_session,

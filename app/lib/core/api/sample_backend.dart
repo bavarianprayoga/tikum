@@ -583,7 +583,7 @@ class SampleBackend {
       'name': p?['name'] ?? 'Unknown',
       'photo_path': p?['photo_path'],
       'photo_url': p?['photo_path'],
-      'is_friend': _isFriend(id),
+      'relationship': _social.relationshipTo(id),
     };
   }
 

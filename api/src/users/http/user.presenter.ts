@@ -13,7 +13,7 @@ import {
   sessionSummarySchema,
 } from '../../read-models/session-summary.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
-import type { ProfileView } from '../data/user.query.js';
+import type { ProfileView, UserSearchView } from '../data/user.query.js';
 import { canSeeFriends, type FriendsVisibility } from '../domain/profile.js';
 import {
   presentProfileSummary,
@@ -21,9 +21,14 @@ import {
   type ProfileSummaryRow,
 } from '../../read-models/profile-summary.js';
 
-/** An item of `GET /users`: a ProfileSummary and `mutual_friends_count`. */
-export const userSearchItemSchema = profileSummarySchema.extend({
+/** An item of `GET /users/{id}/friends`: a ProfileSummary and `mutual_friends_count`. */
+export const userFriendSchema = profileSummarySchema.extend({
   mutual_friends_count: z.int(),
+});
+
+/** An item of `GET /users`: also the friendship or request to answer or end from the list. */
+export const userSearchItemSchema = userFriendSchema.extend({
+  friendship_id: z.uuid().nullable(),
 });
 
 /** [Profile](docs/backend/api/objects.md#profile). */
@@ -44,14 +49,25 @@ export const profileSchema = profileSummarySchema
   })
   .meta({ id: 'Profile' });
 
-/** An item of `GET /users` and `GET /users/{id}/friends`: a ProfileSummary and `mutual_friends_count`. */
-export function presentUserSearchItem(
+/** An item of `GET /users/{id}/friends`. */
+export function presentUserFriend(
   user: ProfileSummaryRow & { mutual_friends_count: number },
   uploads: UploadsService,
-): z.infer<typeof userSearchItemSchema> {
+): z.infer<typeof userFriendSchema> {
   return {
     ...presentProfileSummary(user, uploads),
     mutual_friends_count: user.mutual_friends_count,
+  };
+}
+
+/** An item of `GET /users`. */
+export function presentUserSearchItem(
+  user: UserSearchView,
+  uploads: UploadsService,
+): z.infer<typeof userSearchItemSchema> {
+  return {
+    ...presentUserFriend(user, uploads),
+    friendship_id: user.friendship_id,
   };
 }
 
@@ -62,6 +78,7 @@ export function presentProfile(
   uploads: UploadsService,
 ): z.infer<typeof profileSchema> {
   const summary = presentProfileSummary(profile, uploads);
+  const blocked = profile.relationship === 'blocked';
   return {
     ...summary,
     interests: profile.interests.map(presentCategory),
@@ -78,13 +95,13 @@ export function presentProfile(
     friendship:
       profile.friendship &&
       presentFriendship(profile.friendship, viewerId, profile, uploads),
-    is_blocked: profile.is_blocked,
+    is_blocked: blocked,
     can_see_friends: canSeeFriends(
       profile.friends_visibility as FriendsVisibility,
       {
         isSelf: profile.id === viewerId,
-        isFriend: profile.is_friend,
-        blocked: profile.is_blocked,
+        isFriend: summary.is_friend,
+        blocked,
       },
     ),
     hosting_soon: profile.hosting_soon.map((s) =>

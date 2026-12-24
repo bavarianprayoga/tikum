@@ -93,7 +93,7 @@ export class ParticipantsController {
             username: i.username,
             name: i.name,
             photo_path: i.photo_path,
-            is_friend: i.is_friend,
+            relationship: i.relationship,
           },
           this.uploads,
         ),

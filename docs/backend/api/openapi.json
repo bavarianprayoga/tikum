@@ -1291,6 +1291,16 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "relationship": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "request_sent",
+                              "request_received",
+                              "friends",
+                              "blocked"
+                            ]
+                          },
                           "is_friend": {
                             "type": "boolean"
                           },
@@ -1298,6 +1308,12 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "friendship_id": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           }
                         },
                         "required": [
@@ -1306,8 +1322,10 @@
                           "name",
                           "photo_path",
                           "photo_url",
+                          "relationship",
                           "is_friend",
-                          "mutual_friends_count"
+                          "mutual_friends_count",
+                          "friendship_id"
                         ],
                         "additionalProperties": false
                       }
@@ -1437,6 +1455,16 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "relationship": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "request_sent",
+                              "request_received",
+                              "friends",
+                              "blocked"
+                            ]
+                          },
                           "is_friend": {
                             "type": "boolean"
                           },
@@ -1452,6 +1480,7 @@
                           "name",
                           "photo_path",
                           "photo_url",
+                          "relationship",
                           "is_friend",
                           "mutual_friends_count"
                         ],
@@ -5727,6 +5756,16 @@
             "nullable": true,
             "type": "string"
           },
+          "relationship": {
+            "type": "string",
+            "enum": [
+              "none",
+              "request_sent",
+              "request_received",
+              "friends",
+              "blocked"
+            ]
+          },
           "is_friend": {
             "type": "boolean"
           }
@@ -5737,6 +5776,7 @@
           "name",
           "photo_path",
           "photo_url",
+          "relationship",
           "is_friend"
         ],
         "additionalProperties": false
@@ -6173,6 +6213,16 @@
             "nullable": true,
             "type": "string"
           },
+          "relationship": {
+            "type": "string",
+            "enum": [
+              "none",
+              "request_sent",
+              "request_received",
+              "friends",
+              "blocked"
+            ]
+          },
           "is_friend": {
             "type": "boolean"
           },
@@ -6245,6 +6295,7 @@
           "name",
           "photo_path",
           "photo_url",
+          "relationship",
           "is_friend",
           "interests",
           "hosted_count",
@@ -6452,6 +6503,16 @@
                 "nullable": true,
                 "type": "string"
               },
+              "relationship": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "request_sent",
+                  "request_received",
+                  "friends",
+                  "blocked"
+                ]
+              },
               "is_friend": {
                 "type": "boolean"
               },
@@ -6487,6 +6548,7 @@
               "name",
               "photo_path",
               "photo_url",
+              "relationship",
               "is_friend",
               "attendance",
               "hosted_count"

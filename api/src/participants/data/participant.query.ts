@@ -6,7 +6,10 @@ import {
   attendedCount,
   recordedCount,
 } from '../../sessions/data/session.query.js';
-import { isFriend, mutualFriendsCount } from '../../read-models/visibility.js';
+import {
+  mutualFriendsCount,
+  relationshipTo,
+} from '../../read-models/visibility.js';
 
 /** Which participations to read: a group of `GET /sessions/{id}/participants`, or given users. */
 export type ParticipantFilter =
@@ -42,7 +45,7 @@ export class ParticipantQuery {
               'profiles.username',
               'profiles.name',
               'profiles.photo_path',
-              isFriend('profiles.id', viewerId).as('is_friend'),
+              relationshipTo('profiles.id', viewerId).as('relationship'),
             ])
             .whereRef('profiles.id', '=', 'p.user_id'),
         )
@@ -85,7 +88,7 @@ export class ParticipantQuery {
         'u.username',
         'u.name',
         'u.photo_path',
-        isFriend('u.id', viewerId).as('is_friend'),
+        relationshipTo('u.id', viewerId).as('relationship'),
       ])
       .where('i.session_id', '=', sessionId)
       .where('i.status', '=', 'pending')

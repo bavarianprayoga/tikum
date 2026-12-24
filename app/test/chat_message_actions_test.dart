@@ -187,7 +187,7 @@ Map<String, Object?> _person(String id, String name) => {
   'name': name,
   'photo_path': null,
   'photo_url': null,
-  'is_friend': false,
+  'relationship': 'none',
 };
 
 void main() {

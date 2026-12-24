@@ -5,7 +5,7 @@ import type { Executor } from '../../database/executor.js';
 import {
   blockedEitherWay,
   hiddenByBlock,
-  isFriend,
+  relationshipTo,
 } from '../../read-models/visibility.js';
 import { sessionSummary } from '../../read-models/session-summary.js';
 import { TAB_TYPES, TABS, type Tab } from '../domain/notification.js';
@@ -177,7 +177,7 @@ export class NotificationQuery {
               'profiles.username',
               'profiles.name',
               'profiles.photo_path',
-              isFriend('profiles.id', userId).as('is_friend'),
+              relationshipTo('profiles.id', userId).as('relationship'),
             ])
             .whereRef('profiles.id', '=', 'n.actor_id'),
         ).as('actor'),

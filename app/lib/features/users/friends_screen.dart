@@ -63,11 +63,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> with UndoToasts {
       body: TikumPullToRefresh(
         hasContent: ref.watch(friendsListProvider).hasValue,
         onRefresh: () {
-          ref
-            ..invalidate(userSearchProvider)
-            ..invalidate(friendRequestsProvider)
-            ..invalidate(outgoingFriendRequestsProvider);
-          return ref.refresh(friendsListProvider.future);
+          friendListProviders.forEach(ref.invalidate);
+          return ref.read(friendsListProvider.future);
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -123,25 +120,8 @@ List<Widget> friendsListChildren(
     message: 'You and ${r.user.firstName} are now friends',
   );
 
-  // Ends my request once "Cancel your friend request to $name?" is confirmed.
-  Future<void> cancel(Friendship r) async {
-    if (!await confirmCancelFriendRequest(context, r.user.firstName) ||
-        !context.mounted) {
-      return;
-    }
-    final social = ref.read(socialActionsProvider);
-    await ref
-        .read(removedProvider.notifier)
-        .remove(
-          r.id,
-          () => runWithToast(
-            context,
-            () => social.endFriendRequest(r.id),
-            key: ('friendship', r.user.id),
-            message: 'Friend request cancelled',
-          ),
-        );
-  }
+  Future<void> cancel(Friendship r) =>
+      cancelFriendRequest(context, ref, r.user, r.id);
 
   final friendsAsync = ref.watch(friendsListProvider);
   final requestsAsync = ref.watch(friendRequestsProvider);
@@ -346,6 +326,9 @@ class _People extends ConsumerStatefulWidget {
   });
 
   final String query;
+
+  /// From the lists above, which load apart from the search: a person moves
+  /// there without showing twice or not at all.
   final Set<String> pendingIds;
 
   /// Whether the lists above have a match.
@@ -392,7 +375,7 @@ class _PeopleState extends ConsumerState<_People> {
   Widget build(BuildContext context) => PeopleResults(
     query: _query,
     skeletonRows: 4,
-    where: (e) => !e.isFriend && !widget.pendingIds.contains(e.id),
+    where: (e) => !e.user.isFriend && !widget.pendingIds.contains(e.id),
     foundElsewhere: widget.foundAny,
   );
 }
