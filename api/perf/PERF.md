@@ -163,6 +163,28 @@ The #161 measurements are means over runs that alternated the fix with its base.
 
 On 21 Dec at 10:26 WIB, the first knee search drove k6 to 12 GB RSS and the VM thrashed. Production failed to resolve the pooler's hostname (DNS `ENOTFOUND`) for about a minute: 9 job errors and one failed health check, with no user requests affected and no restart. Since then the harness has run under hard caps and a watchdog, which stops a run when the host runs short of memory, its load rises, or production turns unhealthy ([README.md § Safety](README.md#safety)).
 
+## Home and search, 24 Dec 2026
+
+Three causes, all in the database, fixed together. Each statement now picks the ids of the sessions it returns first, and reads only those in full:
+
+- **Search built every row it skipped.** The computed columns of a session cost about 0.3 ms, and `OFFSET` computes them for the rows before the page too.
+- **A keyword was matched against all 7,776 areas, twice per search.** Postgres turned the `exists` on `areas` into a full scan, for the list and again for the count. The match now reads the area of each session it checks, and the list and the count come from one statement.
+- **Home checked the same candidates in five statements,** each with a second block check per row. One statement now picks every section from one set of candidates.
+
+Database time per request in ms, on b2b9ebe and with the change, 40 requests per case one at a time:
+
+| Case | Before | After |
+| --- | ---: | ---: |
+| Search past the last page | 323 | 3.8 |
+| Search from offset 200 | 67 | 8.1 |
+| Search by keyword | 98 | 14 |
+| Search without filters | 17 | 7.7 |
+| Search with every filter, by distance | 22 | 12 |
+| Home, the user with the most friends | 95 | 22 |
+| Home, a typical user | 74 | 19 |
+
+The contract lock passed 200/200, and 1,984 more Home and search requests from about 500 users gave the same bytes before and after. The plans were also checked with the hosted database's planner settings (`random_page_cost` 1.1, `jit` off, `work_mem` 2184 kB), which differ from the load test's.
+
 ## Waiting for a decision
 
 Ordered by expected effect on production p99.

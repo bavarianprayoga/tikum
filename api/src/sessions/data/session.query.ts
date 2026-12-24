@@ -274,7 +274,7 @@ export class SessionQuery {
   /**
    * The statement `find` reads a session with, for the lists of Home and
    * search. They pick the ids in a subquery and join it: a computed column
-   * costs several lookups, also for the rows an `offset` or a sort drops.
+   * costs several lookups, also for the rows an `offset` drops.
    */
   select(db: Executor, viewer: Viewer, acrossBlock = false) {
     const { userId } = viewer;
