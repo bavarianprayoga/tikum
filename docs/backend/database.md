@@ -80,9 +80,10 @@ One row per kecamatan. The Home area and the Area filter work at this level.
 | `name` | text | not null (kelurahan) |
 | `district` | text | not null (kecamatan) |
 | `city` | text | not null |
-| `center` | geography(Point, 4326) | not null |
+| `center` | geography(Point, 4326) | not null. Not read by the API since `boundary` |
+| `boundary` | geometry(MultiPolygon, 4326) | not null, the area's boundary, rounded to 5 decimals (about 1 m) |
 
-Indexes: GiST on `center` (nearest-area KNN), btree on `district_code` (district filter and the foreign key), btree on (`city`, `name`) (matching).
+Indexes: GiST on `boundary` (the area of a point and the nearest areas), btree on `district_code` (district filter and the foreign key). The GiST on `center` and the btree on (`city`, `name`) served the earlier matching by centre and name, and nothing reads them now.
 
 `district` and `city` are denormalised (they follow from `district_code`), as the thesis justifies after Tabel 3.36. The import writes them from the same Kemendagri rows as `districts`.
 
@@ -301,7 +302,7 @@ Summarised from the tables above. Every foreign key used in a join or a cascade 
 | --- | --- |
 | Feed and search | `sessions (status, start_time)`, GiST `sessions (location)` |
 | Recommendations | `user_interests (category_id, user_id)` |
-| Nearest area, district filter | GiST `areas (center)`, `areas (district_code)` |
+| Area of a point, nearest areas, district filter | GiST `areas (boundary)`, `areas (district_code)` |
 | Capacity and membership | unique `participations (session_id, user_id)`, `participations (session_id, status)`, `participations (user_id, status)` |
 | Chat list and history | `chat_members (user_id)`, `messages (chat_room_id, sent_at desc, id desc)` |
 | Notifications | `notifications (user_id, sent_at desc)`, partial unread |
@@ -359,5 +360,5 @@ Kysely's pool keeps its connections open between requests, because opening one t
 | Data | Source |
 | --- | --- |
 | `categories` | The 7 categories of [reference-data.md § Category rules](api/reference-data.md#category-rules), ids 1–7 in this order: `sports`, `games`, `automotive`, `food_drinks`, `entertainment`, `creative_learning`, `others`. Inserted by the migration `insert_categories`, not by `seed.sql`. |
-| `districts`, `areas` | The whole provinces of DKI Jakarta, Jawa Barat and Banten: 826 kecamatan and their 7,776 kelurahan/desa, inserted by the migration `import_districts_and_areas`. The whole provinces, not only South Jakarta and South Tangerang, because venues near the edge lie outside them (BSD Green Office Park is in Cisauk, Kabupaten Tangerang); where Tikum is promoted isn't a database limit. Codes and names: [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) `db/wilayah.sql` (Kepmendagri No 300.2.2-2430 Tahun 2025, MIT). Centre points: `lat`/`lng` of [cahyadsn/wilayah_boundaries](https://github.com/cahyadsn/wilayah_boundaries) `db/kec/` and `db/kel/` (MIT). The commit SHAs and the licence notice are in the migration's header. Generated once from those files, never by executing their SQL. The 73 kelurahan/desa of the former development subset in `seed.sql` (10 kecamatan around South Jakarta and South Tangerang) come first, so they keep their ids, and the hosted project, which had them from the seed, skips them. |
+| `districts`, `areas` | The whole provinces of DKI Jakarta, Jawa Barat and Banten: 826 kecamatan and their 7,776 kelurahan/desa, inserted by the migration `import_districts_and_areas`. The whole provinces, not only South Jakarta and South Tangerang, because venues near the edge lie outside them (BSD Green Office Park is in Cisauk, Kabupaten Tangerang); where Tikum is promoted isn't a database limit. Codes and names: [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) `db/wilayah.sql` (Kepmendagri No 300.2.2-2430 Tahun 2025, MIT). Centre points: `lat`/`lng` of [cahyadsn/wilayah_boundaries](https://github.com/cahyadsn/wilayah_boundaries) `db/kec/` and `db/kel/` (MIT). Boundaries: the `path` of the same `db/kel/` files, added by the migration `add_area_boundaries` (about 13 MB in the database). The commit SHAs and the licence notice are in the migrations' headers. Generated once from those files, never by executing their SQL. The 73 kelurahan/desa of the former development subset in `seed.sql` (10 kecamatan around South Jakarta and South Tangerang) come first, so they keep their ids, and the hosted project, which had them from the seed, skips them. |
 | Sample users and sessions | Local only. Users are created through the Auth admin API by a script, because `auth.users` rows need hashed passwords. |

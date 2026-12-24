@@ -145,19 +145,11 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
 | `0 ≤ reserved_slots ≤ max_participants − 1` (the host takes a spot) | `reserved_slots` |
 | `privacy` is `open`, `request` or `friend_only` | `privacy` |
 | `fee_amount`, `reserved_slots` and `auto_cancel` default to `0`, `0` and `false` | |
-| `area_id` is one of the 6 areas nearest to `location`, or the area matched for `place_id` while `location` is within 10 m of the place | Not an issue: the top-level code `400 AREA_NOT_NEAR_PIN` |
+| `area_id` is one of the 6 areas nearest to `location` | Not an issue: the top-level code `400 AREA_NOT_NEAR_PIN` |
 
 Domain rules report `code: "custom"` ([conventions.md § Errors](conventions.md#errors)). `AREA_NOT_NEAR_PIN` is checked only once every other rule passes: when both apply, the answer is `400 VALIDATION_FAILED`.
 
-**The area rule.** The host picks the area from the `area` and `nearby_areas` of [`GET /places/{place_id}`](reference-data.md#get-placesplace_id) or [`GET /places/reverse-geocode`](reference-data.md#get-placesreverse-geocode). A place's `area` is matched by its city, so it can lie outside the 6 nearest (a kelurahan whose centroid is far from the venue). On save:
-
-| Case | Accepted `area_id` |
-| --- | --- |
-| Any session | One of the 6 areas nearest `location`, the query of [`GET /areas/nearby`](reference-data.md#get-areasnearby). |
-| `place_id` set and `location` within 10 m of Google's location for the place | Also the area matched for the place, from a fresh Place Details call with `X-Goog-FieldMask: addressComponents,location` (the Place Details Essentials SKU, [Place Details (New)](https://developers.google.com/maps/documentation/places/web-service/place-details)) and the city-based matching of [§ Area matching](reference-data.md#get-placesplace_id). |
-| A dropped pin (`place_id: null`), or a place's pin dragged further than 10 m | The 6 nearest only. |
-
-Google is called only when `area_id` isn't one of the 6 nearest and `place_id` is set, before the transaction ([architecture.md § Side effects](../architecture.md#side-effects-notifications-push-and-jobs)). A `place_id` Google doesn't know, or a place without a matched area, falls back to the 6 nearest. A failed call answers `502 UPSTREAM_UNAVAILABLE`. 10 m is the distance within which the pin still marks the place: it absorbs coordinates the app rounds (4 decimals are at most about 8 m off), and a pin dragged further marks another spot.
+**The area rule.** The host picks the area from the `area` and `nearby_areas` of [`GET /places/{place_id}`](reference-data.md#get-placesplace_id) or [`GET /places/reverse-geocode`](reference-data.md#get-placesreverse-geocode). On save, `area_id` must be one of the 6 areas nearest `location`, which include the area the pin lies in ([reference-data.md § The area of a point](reference-data.md#the-area-of-a-point)).
 
 ### Validation for `status: "draft"`
 
@@ -175,7 +167,7 @@ Every field except `status` is optional, and every nullable column may be `null`
 
 `status: "draft"`: insert the session only. Drafts have no chat room and no jobs (class diagram: "sesi berstatus draf belum memiliki ruang obrolan").
 
-**Responses:** `201` [Session](objects.md#session), or `200` for a repeat with the same `id` ([§ Repeating a create](#repeating-a-create)). `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `409 SESSION_ID_CONFLICT`, `502 UPSTREAM_UNAVAILABLE` (the Place Details call of the area rule).
+**Responses:** `201` [Session](objects.md#session), or `200` for a repeat with the same `id` ([§ Repeating a create](#repeating-a-create)). `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `409 SESSION_ID_CONFLICT`.
 
 The cover photo is attached afterwards with [`POST /uploads`](uploads.md) (`purpose: session_cover`) and `PATCH /sessions/{id}`, because the object path contains the session id. `POST /sessions` therefore doesn't take `cover_photo_path` (an unknown key, `400 VALIDATION_FAILED`). "Host again" is a client-side pre-fill of this request from an ended session ([app-structure.md § Host again](../../frontend/app-structure.md#host-again)).
 
@@ -237,7 +229,7 @@ Fields sent with their current value count as unchanged.
 
 **Effects of a regular edit**, in one transaction: update the row and `updated_at`. Notify joined participants (not the host) and pending requesters with `session_updated`. An edit that changes nothing (every field sent with its current value) notifies nobody. A changed deadline moves the deadline job and the deadline reminder ([jobs.md § Idempotency](../jobs.md#idempotency)). On an `open` session whose deadline has passed, an edit that brings `joined_count + reserved_slots` up to `min_participants` (more reserved spots, a lower minimum) also confirms it, and the joined participants get the confirmation `session_updated` in place of the edit's ([jobs.md](../jobs.md#session-confirmation-deadline)).
 
-**Responses:** `200` [Session](objects.md#session). `409 IMPORTANT_CHANGE`, `409 SESSION_NOT_EDITABLE`, `409 DEADLINE_PASSED`, `403 NOT_HOST`, `404 NOT_FOUND`, `400 VALIDATION_FAILED`, `400 INVALID_FILE_PATH` (`cover_photo_path`, [uploads.md](uploads.md#referencing-an-uploaded-file)), `400 AREA_NOT_NEAR_PIN` (drafts, the area rule), `502 UPSTREAM_UNAVAILABLE` (drafts, the area rule; or Storage timing out or unreachable during the `cover_photo_path` check). A replaced or removed cover is deleted after the commit ([storage.md § Retention](../storage.md#retention-and-cleanup)).
+**Responses:** `200` [Session](objects.md#session). `409 IMPORTANT_CHANGE`, `409 SESSION_NOT_EDITABLE`, `409 DEADLINE_PASSED`, `403 NOT_HOST`, `404 NOT_FOUND`, `400 VALIDATION_FAILED`, `400 INVALID_FILE_PATH` (`cover_photo_path`, [uploads.md](uploads.md#referencing-an-uploaded-file)), `400 AREA_NOT_NEAR_PIN` (drafts, the area rule), `502 UPSTREAM_UNAVAILABLE` (Storage timing out or unreachable during the `cover_photo_path` check). A replaced or removed cover is deleted after the commit ([storage.md § Retention](../storage.md#retention-and-cleanup)).
 
 ## `DELETE /sessions/{id}`
 
@@ -298,11 +290,11 @@ The resulting session must pass the full `open` validation, including `start_tim
 | 1 | The session is visible to the caller, and the caller is the host | `404 NOT_FOUND` (unknown, someone else's draft, across a block), `403 NOT_HOST` |
 | 2 | Old `status` is `open` or `confirmed`, and `now < start_time` | `409 SESSION_NOT_RESCHEDULABLE` |
 | 3 | The merged session passes the `open` validation | `400 VALIDATION_FAILED` |
-| 4 | The area rule of [`POST /sessions`](#validation-for-status-open-uc-04-alternate-flow-2a) on the merged place, pin and area, only when the body sends `place_id`, `location` or `area_id` | `400 AREA_NOT_NEAR_PIN`, `502 UPSTREAM_UNAVAILABLE` |
+| 4 | The area rule of [`POST /sessions`](#validation-for-status-open-uc-04-alternate-flow-2a) on the merged place, pin and area, only when the body sends `place_id`, `location` or `area_id` | `400 AREA_NOT_NEAR_PIN` |
 
-A draft fails check 2. So does a session that was already rescheduled: the status is read under the row lock, and the same transaction sets `rescheduled`, so of two concurrent reschedules one answers `201` and the other `409`. The unique `rescheduled_from_id` is the backstop. An old session's pin and area were checked when it was saved, so a body without them skips the area rule and never calls Google.
+A draft fails check 2. So does a session that was already rescheduled: the status is read under the row lock, and the same transaction sets `rescheduled`, so of two concurrent reschedules one answers `201` and the other `409`. The unique `rescheduled_from_id` is the backstop. An old session's pin and area were checked when it was saved, so a body without them skips the area rule.
 
-**Before the transaction**, from an unlocked read and only when that read shows the caller is the host of a session check 2 accepts (otherwise the transaction answers the error): the Place Details call of the area rule, when check 4 applies and needs it, and the cover copy. The new session's id is generated first, and the old cover is copied in `session-covers` from `{old_id}/{name}` to `{new_id}/{name}`, the same object name in the new session's folder ([storage.md § Retention](../storage.md#retention-and-cleanup)). A shared path would break: a later cover change on either session deletes its old object. A copy that a failed transaction leaves unreferenced is removed by the `storage-orphans` job.
+**Before the transaction**, from an unlocked read and only when that read shows the caller is the host of a session check 2 accepts (otherwise the transaction answers the error): the cover copy. The new session's id is generated first, and the old cover is copied in `session-covers` from `{old_id}/{name}` to `{new_id}/{name}`, the same object name in the new session's folder ([storage.md § Retention](../storage.md#retention-and-cleanup)). A shared path would break: a later cover change on either session deletes its old object. A copy that a failed transaction leaves unreferenced is removed by the `storage-orphans` job.
 
 **Effects**, one transaction (UC-07 steps 3–8), in lock order session → participations → chat room:
 
@@ -314,4 +306,4 @@ A draft fails check 2. So does a session that was already rescheduled: the statu
 
 The old session's jobs find it `rescheduled` and do nothing ([jobs.md § Idempotency](../jobs.md#idempotency)), and its `under_minimum` notification no longer needs action. The new session is open to new participants as well, which improves its chance of reaching the minimum. Invitees must accept to join, even when they agreed in chat; accepting joins directly, as for friend invitations ([participation.md § PATCH /invitations/{id}](participation.md#patch-invitationsid)).
 
-**Responses:** `201` [Session](objects.md#session), the new session as the host sees it (`rescheduled_from` and `replacement_changes` are set). `409 SESSION_NOT_RESCHEDULABLE`, `403 NOT_HOST`, `404 NOT_FOUND`, `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `502 UPSTREAM_UNAVAILABLE` (the Place Details call of the area rule, or Storage timing out or unreachable while copying the cover).
+**Responses:** `201` [Session](objects.md#session), the new session as the host sees it (`rescheduled_from` and `replacement_changes` are set). `409 SESSION_NOT_RESCHEDULABLE`, `403 NOT_HOST`, `404 NOT_FOUND`, `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `502 UPSTREAM_UNAVAILABLE` (Storage timing out or unreachable while copying the cover).

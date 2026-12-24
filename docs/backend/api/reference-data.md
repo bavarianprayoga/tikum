@@ -78,7 +78,7 @@ Needs a token but no profile: `POST /me` takes `home_district_code`, so onboardi
 
 ## `GET /areas/nearby`
 
-The areas nearest a point, ordered by distance to their centre. Used by "Change area" in the location picker. The host may only pick one of these 6, never an area searched country-wide, so a venue can't be saved in an area far from its pin ([sessions.md § The area rule](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)).
+The areas nearest a point, ordered by distance to their boundary, so the area the point lies in comes first ([§ The area of a point](#the-area-of-a-point)). Used by "Change area" in the location picker. The host may only pick one of these 6, never an area searched country-wide, so a venue can't be saved in an area far from its pin ([sessions.md § The area rule](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)).
 
 | Param | Notes |
 | --- | --- |
@@ -88,14 +88,25 @@ The areas nearest a point, ordered by distance to their centre. Used by "Change 
 ```json
 {
   "items": [
-    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang", "distance_km": 0.6 }
+    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang", "distance_km": 0 }
   ]
 }
 ```
 
-Query: `order by center <-> st_point(lng, lat)::geography limit 6` with the GiST index on `areas.center` ([PostGIS KNN `<->`](https://postgis.net/docs/geometry_distance_knn.html)). `distance_km` is `ST_Distance` (geography, on the spheroid) rounded to one decimal ([conventions.md § Money and numbers](conventions.md#money-and-numbers)).
+Query: `order by boundary <-> st_point(lng, lat, 4326), id limit 6` with the GiST index on `areas.boundary` ([PostGIS KNN `<->`](https://postgis.net/docs/geometry_distance_knn.html)). `distance_km` is the `ST_Distance` to the boundary (geography, on the spheroid), `0` for a point in the area, rounded to one decimal ([conventions.md § Money and numbers](conventions.md#money-and-numbers)).
 
 **Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`.
+
+## The area of a point
+
+Every area has its boundary (`areas.boundary`, [database.md § areas](../database.md#areas)). A point's area is the one whose boundary holds it (`ST_Covers`), the same for a place and for a dropped pin:
+
+| Field | Value |
+| --- | --- |
+| `area` | The area the point lies in. Where two boundaries overlap, the one with the lower `id`. `null` outside every area: at sea, or outside DKI Jakarta, Jawa Barat and Banten. |
+| `nearby_areas` | The 6 areas nearest the point, `area` first, the query of [`GET /areas/nearby`](#get-areasnearby). The host can pick another of them, and has to pick one when `area` is `null`. |
+
+One query answers both. Google's address isn't read for it, so close to a border the address can name the neighbouring kelurahan: at 150 random points in Jabodetabek (24 Dec 2026), Google's kelurahan was the area's in 131 (4 spelled differently), missing in 2 and another one in 17, of which 10 lay within 65 m of the border.
 
 ## `GET /places/autocomplete`
 
@@ -124,14 +135,14 @@ The app shows "powered by Google" under the results, and the Google logo on maps
 
 ## `GET /places/{place_id}`
 
-Details for a picked suggestion, plus the area match.
+Details for a picked suggestion, plus the area the place lies in.
 
 | Param | Notes |
 | --- | --- |
 | `place_id` (path) | Google place id. Accepted characters: `A–Z a–z 0–9 _ -`, at most 512, so the value can't change the upstream URL path; anything else is `400 VALIDATION_FAILED`. |
 | `session_token` | Optional UUID: the token from the autocomplete calls, which ends the session. Omitted when re-fetching a stored `place_id` outside a search. |
 
-Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{place_id}?languageCode=id[&sessionToken=…]` with `X-Goog-FieldMask: id,displayName,formattedAddress,shortFormattedAddress,addressComponents,location,googleMapsUri` ([Place Details (New)](https://developers.google.com/maps/documentation/places/web-service/place-details)). Never `*`, which bills the most expensive tier. `languageCode=id` because area matching compares Indonesian names. `shortFormattedAddress` is requested but not returned yet.
+Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{place_id}?languageCode=id[&sessionToken=…]` with `X-Goog-FieldMask: id,displayName,formattedAddress,shortFormattedAddress,location,googleMapsUri` ([Place Details (New)](https://developers.google.com/maps/documentation/places/web-service/place-details)). Never `*`, which bills the most expensive tier. `languageCode=id` gives the address in Indonesian, as it's written on site. `shortFormattedAddress` is requested but not returned yet.
 
 ```json
 {
@@ -142,27 +153,12 @@ Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{pla
   "google_maps_uri": "https://maps.google.com/?cid=…",
   "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
   "nearby_areas": [
-    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang", "distance_km": 0.6 }
+    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang", "distance_km": 0 }
   ]
 }
 ```
 
-**Area matching**, implemented in `AreaMatcher`. Which areas the kelurahan is matched against depends on the endpoint:
-
-| Endpoint | Candidates | Rule | Why |
-| --- | --- | --- | --- |
-| `GET /places/{place_id}` | The areas of the city named by level 2 | Steps 1–5 | Google's level 2 carries the city type (`Kota`, `Kabupaten`). |
-| [`GET /places/reverse-geocode`](#get-placesreverse-geocode) | `nearby_areas`, the 6 areas nearest the pin | Steps 1, 2, 4, 5 (step 3 skipped) | For a dropped pin the host can only save one of those 6 (`AREA_NOT_NEAR_PIN`, [sessions.md § Validation](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)). |
-
-1. Read levels 2 (city or regency), 3 (kecamatan) and 4 (kelurahan). From Google: `addressComponents` whose `types` contains `administrative_area_level_N` (a component can come without `types`, like "18, Blok" at GOR Pinguin Bintaro); the name is `longText`, or `long_name` from Geocoding. Ignore RT, RW and street numbers.
-2. Normalise names: lowercase; strip a leading `Kecamatan`, `Kec.`, `Kota Administrasi`, `Kota Adm.`, `Kota`, `Kabupaten Administrasi`, `Kab. Adm.`, `Kabupaten`, `Kab.`; strip spaces and punctuation. `Kota Administrasi` is the unabbreviated `Kota Adm.` (Kemendagri's spelling for the Jakarta cities), and `Kabupaten Administrasi` the one for Kepulauan Seribu, which Google returns in full.
-3. Match the city by name and type (`kota` or `kabupaten`, `districts.city_type`). Without the type, Kota Tangerang and Kabupaten Tangerang look the same. The type comes from the level-2 prefix (`Kota`, `Kota Adm.`, `Kota Administrasi` → `kota`; `Kabupaten`, `Kab.`, `Kabupaten Administrasi`, `Kab. Adm.` → `kabupaten`); a level-2 name without one of these prefixes can't be typed and matches nothing.
-4. Match the kelurahan within that city (or among `nearby_areas` for a dropped pin). If two share a name, use the kecamatan to choose; if the kecamatan doesn't single one out, there is no match.
-5. No match, or no level 4: `area` is `null` and the host must pick one of `nearby_areas` before saving.
-
-A place's `area` can lie outside `nearby_areas`. The host can still save it: `POST` and `PATCH /sessions` repeat steps 1–5 from a Place Details call with `addressComponents,location` only (Place Details Essentials, where this endpoint's mask bills as Place Details Pro, or Enterprise + Atmosphere when it ends a search; [Google usage and cost](#google-usage-and-cost)), while the pin stays within 10 m of the place ([sessions.md § Validation](sessions.md#validation-for-status-open-uc-04-alternate-flow-2a)).
-
-Data access: the API lists the distinct (`city`, `city_type`) pairs of `districts`, picks the city in TypeScript, then loads that city's areas (`areas.city` joined to `districts.city_type`, served by the btree on `areas (city, name)`) and matches them in TypeScript. The normalisation exists once, in `AreaMatcher`, not again in SQL. `nearby_areas` are always the 6 areas nearest `location`, the same query as [`GET /areas/nearby`](#get-areasnearby).
+`area` and `nearby_areas` come from the place's `location` ([§ The area of a point](#the-area-of-a-point)).
 
 `name` and `address` pre-fill editable fields. Google content other than `place_id` isn't cached server-side: the [Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies) allow storing `place_id` indefinitely and coordinates for up to 30 days, and other content not at all. Sessions store what the host confirmed. Tikum runs for testing only; a real launch would have to check how host-edited names and addresses count, and re-fetch details by `place_id` where needed.
 
@@ -176,14 +172,11 @@ Address and area for a dragged pin (screen 6e). The app calls it once the pin st
 | --- | --- |
 | `lat`, `lng` | Required, as in [`GET /areas/nearby`](#get-areasnearby). |
 
-Upstream: the Geocoding API (`ReverseGeocoder` port), `GET https://maps.googleapis.com/maps/api/geocode/json?latlng={lat},{lng}&language=id&key=…` ([reverse geocoding](https://developers.google.com/maps/documentation/geocoding/requests-reverse-geocoding)). `language=id` because area matching compares Indonesian names.
+Upstream: the Geocoding API (`ReverseGeocoder` port), `GET https://maps.googleapis.com/maps/api/geocode/json?latlng={lat},{lng}&language=id&key=…` ([reverse geocoding](https://developers.google.com/maps/documentation/geocoding/requests-reverse-geocoding)). `language=id` gives the address in Indonesian.
 
 | | From the Geocoding answer |
 | --- | --- |
 | `address` | `results[0].formatted_address` |
-| Level 2 (city) | `administrative_area_level_2` |
-| Level 3 (kecamatan) | `administrative_area_level_3` |
-| Level 4 (kelurahan) | `administrative_area_level_4` |
 | No address | Status `ZERO_RESULTS` |
 | Failure (`502`) | A non-2xx answer, or a status other than `OK` and `ZERO_RESULTS`: `OVER_QUERY_LIMIT`, `REQUEST_DENIED`, `INVALID_REQUEST`, `UNKNOWN_ERROR` |
 | Logged on failure | HTTP status and body, or `status` and `error_message` |
@@ -195,14 +188,14 @@ The key travels in the query string, so the API never logs request URLs. The req
   "address": "Jl. Bintaro Utama 3A, Pondok Karya, Kec. Pondok Aren, Kota Tangerang Selatan, Banten 15225",
   "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
   "nearby_areas": [
-    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang", "distance_km": 0.6 }
+    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang", "distance_km": 0 }
   ]
 }
 ```
 
-`nearby_areas` are always the 6 areas nearest the pin (shortened above), and `area` is one of them or `null` ([Area matching](#get-placesplace_id)). A dropped pin has no `place_id`. The host types the venue name.
+`area` is the area the pin lies in and `nearby_areas` the 6 nearest it (shortened above), both from the boundaries, not from Google's answer ([§ The area of a point](#the-area-of-a-point)). A dropped pin has no `place_id`. The host types the venue name.
 
-No address at the point (e.g. a pin at sea) isn't an upstream failure: the answer is `200` with `"address": null`, `"area": null` and the `nearby_areas`.
+No address at the point (e.g. a pin at sea) isn't an upstream failure: the answer is `200` with `"address": null`, and `area` and `nearby_areas` as for any point.
 
 **Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`, `429 TOO_MANY_REQUESTS` ([limits](#google-usage-and-cost)), `502 UPSTREAM_UNAVAILABLE` (timeout, network error, or a failure answer from the geocoder, table above).
 
@@ -214,7 +207,6 @@ No address at the point (e.g. a pin at sea) isn't an upstream failure: the answe
 | Typing a search that is abandoned | Autocomplete (New) | Autocomplete Requests | 10,000 |
 | Picking a suggestion (`GET /places/{place_id}` with `session_token`) | Place Details (New) | Place Details Enterprise + Atmosphere | 1,000 |
 | Re-fetching a stored `place_id` (no `session_token`) | Place Details (New) | Place Details Pro (`displayName`, `googleMapsUri`) | 5,000 |
-| Saving a session with a `place_id` (`POST`, `PATCH /sessions`) | Place Details (New) | Place Details Essentials (`addressComponents,location`) | 10,000 |
 | Dragging the pin | Geocoding (reverse) | Geocoding | 10,000 |
 
 A search that ends in a Place Details call with fields above Essentials makes its autocomplete requests free and bills that call at Place Details Enterprise + Atmosphere, "regardless of the fields requested"; a search without a closing call bills each autocomplete request at Autocomplete Requests ([session pricing](https://developers.google.com/maps/documentation/places/web-service/session-pricing)). The free amounts apply per billing tier, summed over the billing account's projects, and reset monthly; usage past them is charged ([pricing](https://developers.google.com/maps/billing-and-pricing/pricing), checked 3 Dec 2026). Google requires a billing account even when usage stays inside them. Check [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/pricing) before launch.

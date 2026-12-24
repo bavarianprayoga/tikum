@@ -76,7 +76,7 @@ class PickedLocation {
     this.location,
   });
 
-  /// A searched venue (GET /places/{place_id}). Without a matched area the
+  /// A searched venue (GET /places/{place_id}). Outside every area the
   /// nearest of `nearby_areas` is preselected; the host can change it.
   factory PickedLocation.fromDetails(PlaceDetails d) => PickedLocation(
     placeName: d.name,

@@ -14,10 +14,6 @@ import {
   type PushMessage,
 } from '../src/notifications/domain/push.js';
 import { NotificationsService } from '../src/notifications/notifications.service.js';
-import {
-  PlaceNotFound,
-  PlacesProvider,
-} from '../src/reference/domain/places-provider.js';
 import { SessionJobsService } from '../src/sessions/session-jobs.service.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
@@ -61,11 +57,6 @@ describe('Notifications (e2e)', () => {
   let notifications: NotificationsService;
   let nearArea: number;
   const users: TestUser[] = [];
-  const places = {
-    autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
-    details: vi.fn<PlacesProvider['details']>(),
-    locate: vi.fn<PlacesProvider['locate']>(),
-  };
   // No test calls Firebase. The app's own worker may deliver the same jobs,
   // so the fake answers by token, and tests read what was sent by id.
   const fcmAnswers = new Map<string, string>();
@@ -171,8 +162,6 @@ describe('Notifications (e2e)', () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
     })
-      .overrideProvider(PlacesProvider)
-      .useValue(places)
       .overrideProvider(PushSender)
       .useValue(push)
       .compile();
@@ -192,8 +181,6 @@ describe('Notifications (e2e)', () => {
   });
 
   beforeEach(() => {
-    places.locate.mockReset();
-    places.locate.mockRejectedValue(new PlaceNotFound());
     push.sendEach.mockImplementation((messages) =>
       Promise.resolve(messages.map((m) => fcmAnswers.get(m.token) ?? null)),
     );

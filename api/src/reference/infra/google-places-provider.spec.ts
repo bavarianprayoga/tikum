@@ -85,40 +85,23 @@ describe('GooglePlacesProvider', () => {
     );
   });
 
-  it('requests exactly the billed details fields, in Indonesian, and reads levels 2–4', async () => {
+  it('requests exactly the billed details fields, in Indonesian', async () => {
     fetchMock.mockResolvedValueOnce(
       json(200, {
         id: 'ChIJ1',
         displayName: { text: 'GOR Bintaro' },
         formattedAddress: 'Jl. Bintaro Utama 3A, Pondok Karya, …',
-        addressComponents: [
-          { longText: '7', types: ['administrative_area_level_7'] },
-          {
-            longText: 'Pondok Karya',
-            types: ['administrative_area_level_4', 'political'],
-          },
-          {
-            longText: 'Kecamatan Pondok Aren',
-            types: ['administrative_area_level_3', 'political'],
-          },
-          {
-            longText: 'Kota Tangerang Selatan',
-            types: ['administrative_area_level_2', 'political'],
-          },
-        ],
         location: { latitude: -6.2722, longitude: 106.7183 },
         googleMapsUri: 'https://maps.google.com/?cid=1',
       }),
     );
 
-    await expect(provider.details('ChIJ1', SESSION)).resolves.toMatchObject({
+    await expect(provider.details('ChIJ1', SESSION)).resolves.toEqual({
       placeId: 'ChIJ1',
+      name: 'GOR Bintaro',
+      address: 'Jl. Bintaro Utama 3A, Pondok Karya, …',
       location: { lat: -6.2722, lng: 106.7183 },
-      areas: {
-        city: 'Kota Tangerang Selatan',
-        district: 'Kecamatan Pondok Aren',
-        kelurahan: 'Pondok Karya',
-      },
+      googleMapsUri: 'https://maps.google.com/?cid=1',
     });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(
@@ -127,49 +110,7 @@ describe('GooglePlacesProvider', () => {
     expect(init!.headers).toEqual({
       'X-Goog-Api-Key': KEY,
       'X-Goog-FieldMask':
-        'id,displayName,formattedAddress,shortFormattedAddress,addressComponents,location,googleMapsUri',
-    });
-  });
-
-  // GOR Pinguin Bintaro's answer on 9 Dec 2026 (BB-04-15): its first
-  // address component, "18, Blok", has no `types`.
-  it('skips an address component without types', async () => {
-    fetchMock.mockResolvedValueOnce(
-      json(200, {
-        id: 'ChIJt-bWFF3waS4RD7HZ6MnbzJI',
-        displayName: { text: 'GOR Pinguin Bintaro' },
-        formattedAddress:
-          '18, Blok, Jl. Pinguin 4 Blok CJ No.16, RW.8, Pd. Betung, Kec. Pd. Aren, Kota Tangerang Selatan, Banten 15221',
-        addressComponents: [
-          { longText: '18, Blok' },
-          { longText: '16', types: ['street_number'] },
-          {
-            longText: 'Pondok Betung',
-            types: ['administrative_area_level_4', 'political'],
-          },
-          {
-            longText: 'Kecamatan Pondok Aren',
-            types: ['administrative_area_level_3', 'political'],
-          },
-          {
-            longText: 'Kota Tangerang Selatan',
-            types: ['administrative_area_level_2', 'political'],
-          },
-        ],
-        location: { latitude: -6.2689222, longitude: 106.7488862 },
-        googleMapsUri: 'https://maps.google.com/?cid=10578071285027942671',
-      }),
-    );
-
-    await expect(
-      provider.details('ChIJt-bWFF3waS4RD7HZ6MnbzJI', null),
-    ).resolves.toMatchObject({
-      name: 'GOR Pinguin Bintaro',
-      areas: {
-        city: 'Kota Tangerang Selatan',
-        district: 'Kecamatan Pondok Aren',
-        kelurahan: 'Pondok Betung',
-      },
+        'id,displayName,formattedAddress,shortFormattedAddress,location,googleMapsUri',
     });
   });
 
@@ -192,42 +133,6 @@ describe('GooglePlacesProvider', () => {
     ).resolves.toEqual([
       { placeId: 'ChIJ1', primaryText: 'Indonesia', secondaryText: '' },
     ]);
-  });
-
-  it('locates a place on the Essentials fields only, without a session token', async () => {
-    fetchMock.mockResolvedValueOnce(
-      json(200, {
-        addressComponents: [
-          {
-            longText: 'Pondok Karya',
-            types: ['administrative_area_level_4', 'political'],
-          },
-        ],
-        location: { latitude: -6.2722, longitude: 106.7183 },
-      }),
-    );
-
-    await expect(provider.locate('ChIJ1')).resolves.toEqual({
-      location: { lat: -6.2722, lng: 106.7183 },
-      areas: { city: null, district: null, kelurahan: 'Pondok Karya' },
-    });
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(
-      'https://places.googleapis.com/v1/places/ChIJ1?languageCode=id',
-    );
-    expect(init!.headers).toEqual({
-      'X-Goog-Api-Key': KEY,
-      'X-Goog-FieldMask': 'addressComponents,location',
-    });
-
-    fetchMock.mockResolvedValueOnce(
-      json(404, {
-        error: { code: 404, status: 'NOT_FOUND', message: 'Not found' },
-      }),
-    );
-    await expect(provider.locate('ChIJgone')).rejects.toBeInstanceOf(
-      PlaceNotFound,
-    );
   });
 
   it('maps a details 404 or invalid place id 400 to PlaceNotFound and other failures to UpstreamUnavailable', async () => {
@@ -272,7 +177,7 @@ describe('GooglePlacesProvider', () => {
         },
       }),
     );
-    await expect(provider.locate('ChIJ1')).rejects.toBeInstanceOf(
+    await expect(provider.details('ChIJ1', null)).rejects.toBeInstanceOf(
       UpstreamUnavailable,
     );
 

@@ -8,12 +8,8 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
 import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
+import { AreaRepository } from '../src/reference/data/area.repository.js';
 import type { Database } from '../src/database/executor.js';
-import {
-  PlaceNotFound,
-  PlacesProvider,
-  UpstreamUnavailable,
-} from '../src/reference/domain/places-provider.js';
 import { SessionJobsService } from '../src/sessions/session-jobs.service.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
@@ -26,15 +22,6 @@ const HOUR = 60 * 60 * 1000;
 // 36.74.03.1004) is the nearest area; Ciater in Serpong (36.74.01.1001) isn't
 // among the 6 nearest.
 const PIN = { lat: -6.2722, lng: 106.7183 };
-// Place Details for a place at PIN whose address names Ciater.
-const CIATER_PLACE = {
-  location: PIN,
-  areas: {
-    city: 'Kota Tangerang Selatan',
-    district: 'Kecamatan Serpong',
-    kelurahan: 'Ciater',
-  },
-};
 
 interface TestUser {
   id: string;
@@ -65,11 +52,6 @@ describe('Sessions (e2e)', () => {
   let nearArea: number;
   let farArea: number;
   const users: TestUser[] = [];
-  const places = {
-    autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
-    details: vi.fn<PlacesProvider['details']>(),
-    locate: vi.fn<PlacesProvider['locate']>(),
-  };
 
   function as(caller: TestUser) {
     const agent = request(app.getHttpServer());
@@ -225,10 +207,7 @@ describe('Sessions (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
-    })
-      .overrideProvider(PlacesProvider)
-      .useValue(places)
-      .compile();
+    }).compile();
     app = moduleFixture.createNestApplication();
     setupApp(app);
     app.useGlobalInterceptors(new ResponseSchemaInterceptor());
@@ -244,11 +223,6 @@ describe('Sessions (e2e)', () => {
         .then((a) => a.id);
     nearArea = await area('36.74.03.1004');
     farArea = await area('36.74.01.1001');
-  });
-
-  beforeEach(() => {
-    places.locate.mockReset();
-    places.locate.mockRejectedValue(new PlaceNotFound());
   });
 
   afterAll(async () => {
@@ -479,69 +453,30 @@ describe('Sessions (e2e)', () => {
         .post('/v1/sessions', body({ area_id: farArea, name: null }))
         .expect(400)
         .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
-      // Google knows no place 'ChIJexample' (the default mock).
-      expect(places.locate).toHaveBeenCalledWith('ChIJexample');
     });
 
-    it('accepts the area Google matches for the place while the pin is on it', async () => {
+    it('checks a draft’s area when an edit moves the pin or the area, not on other edits', async () => {
       const host = await onboarded();
-      // An area among the 6 nearest needs no Google call.
-      await create(host);
-      expect(places.locate).not.toHaveBeenCalled();
-
-      places.locate.mockResolvedValue(CIATER_PLACE);
-      const session = await create(host, { area_id: farArea });
-      expect(session.area).toMatchObject({ id: farArea, name: 'Ciater' });
-      expect(places.locate).toHaveBeenCalledWith('ChIJexample');
-
-      // A dropped pin, a pin dragged about 22 m off the place, and an area
-      // other than the place's.
-      const otherFar = await db
-        .selectFrom('areas')
-        .select('id')
-        .where('code', '=', '36.74.01.1002')
-        .executeTakeFirstOrThrow();
-      for (const overrides of [
-        { place_id: null, area_id: farArea },
-        { location: { lat: -6.2724, lng: 106.7183 }, area_id: farArea },
-        { area_id: otherFar.id },
+      const draft = await create(host, { status: 'draft' });
+      for (const patch of [
+        { area_id: farArea },
+        { location: { lat: -6.6, lng: 106.8 } },
       ])
         await as(host)
-          .post('/v1/sessions', body(overrides))
+          .patch(`/v1/sessions/${draft.id}`, patch)
           .expect(400)
           .expect(({ body }) => expect(body.code).toBe('AREA_NOT_NEAR_PIN'));
 
-      places.locate.mockRejectedValue(new UpstreamUnavailable());
-      await as(host)
-        .post('/v1/sessions', body({ area_id: farArea }))
-        .expect(502)
-        .expect(({ body }) => expect(body.code).toBe('UPSTREAM_UNAVAILABLE'));
-    });
-
-    it('checks a draft’s place area when an edit moves the pin, the area or the place', async () => {
-      const host = await onboarded();
-      const draft = await create(host, { status: 'draft' });
-
-      places.locate.mockResolvedValue(CIATER_PLACE);
-      await as(host)
-        .patch(`/v1/sessions/${draft.id}`, { area_id: farArea })
-        .expect(200);
-      expect(places.locate).toHaveBeenCalledTimes(1);
-
-      // Other edits and publishing keep the checked pair without asking again.
-      places.locate.mockClear();
+      // A pair saved under an earlier rule (the area Google named) stays.
+      await db
+        .updateTable('sessions')
+        .set({ area_id: farArea })
+        .where('id', '=', draft.id)
+        .execute();
       await as(host)
         .patch(`/v1/sessions/${draft.id}`, { name: 'Renamed', status: 'open' })
         .expect(200)
         .expect(({ body }) => expect(body.area.id).toBe(farArea));
-      expect(places.locate).not.toHaveBeenCalled();
-
-      const other = await create(host, { status: 'draft' });
-      await as(host)
-        .patch(`/v1/sessions/${other.id}`, { place_id: null, area_id: farArea })
-        .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('AREA_NOT_NEAR_PIN'));
-      expect(places.locate).not.toHaveBeenCalled();
     });
 
     it('saves a draft without chat or participation, hidden from others', async () => {
@@ -676,10 +611,9 @@ describe('Sessions (e2e)', () => {
         expect(await written(input.id)).toEqual(before);
       });
 
-      it('answers a repeat that the clock and Google would refuse by now', async () => {
+      it('answers a repeat that the clock would refuse by now', async () => {
         const host = await onboarded();
-        places.locate.mockResolvedValue(CIATER_PLACE);
-        const input = { ...body({ area_id: farArea }), id: randomUUID() };
+        const input = { ...body(), id: randomUUID() };
         await as(host).post('/v1/sessions', input).expect(201);
 
         // Half an hour before the start.
@@ -696,7 +630,6 @@ describe('Sessions (e2e)', () => {
           })
           .where('id', '=', input.id)
           .execute();
-        places.locate.mockRejectedValue(new UpstreamUnavailable());
         await as(host)
           .post('/v1/sessions', { ...input, ...times })
           .expect(200)
@@ -705,19 +638,24 @@ describe('Sessions (e2e)', () => {
 
       it('creates one session from two concurrent requests, both answered with it', async () => {
         const host = await onboarded();
-        // Both requests are past the lookup of the id when Google answers.
+        // Both requests are past the lookup of the id when the areas answer.
         let arrive: () => void;
         const bothArrived = new Promise<void>((resolve) => (arrive = resolve));
-        places.locate.mockImplementation(async () => {
-          if (places.locate.mock.calls.length === 2) arrive();
-          await bothArrived;
-          return CIATER_PLACE;
-        });
-        const input = { ...body({ area_id: farArea }), id: randomUUID() };
+        const areas = app.get(AreaRepository);
+        const nearby = areas.nearby.bind(areas);
+        const spy = vi
+          .spyOn(areas, 'nearby')
+          .mockImplementation(async (...args) => {
+            if (spy.mock.calls.length === 2) arrive();
+            await bothArrived;
+            return nearby(...args);
+          });
+        const input = { ...body(), id: randomUUID() };
         const responses = await Promise.all([
           as(host).post('/v1/sessions', input),
           as(host).post('/v1/sessions', input),
         ]);
+        spy.mockRestore();
         expect(responses.map((r) => r.status).sort((a, b) => a - b)).toEqual([
           200, 201,
         ]);

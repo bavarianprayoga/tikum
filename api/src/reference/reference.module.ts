@@ -19,7 +19,7 @@ import { ReferenceService } from './reference.service.js';
     { provide: PlacesProvider, useExisting: GooglePlacesProvider },
     { provide: ReverseGeocoder, useExisting: GooglePlacesProvider },
   ],
-  // Sessions check categories, the areas near a pin and a picked place's area.
-  exports: [CategoryRepository, AreaRepository, ReferenceService],
+  // Sessions check categories and the areas near a pin.
+  exports: [CategoryRepository, AreaRepository],
 })
 export class ReferenceModule {}

@@ -47,6 +47,7 @@ async function fixtureArea(trx: Transaction<Database>): Promise<number> {
       district: 'Kecamatan Uji',
       city: 'Kota Uji',
       center: point(90),
+      boundary: sql<string>`extensions.st_multi(extensions.st_expand(${point(90)}::extensions.geometry, 0.01))`,
     })
     .returning('id')
     .executeTakeFirstOrThrow();

@@ -81,9 +81,9 @@ docs: |
   | --- | --- | --- |
   | 201 | | The new [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session), with `rescheduled_from` and `replacement_changes` |
   | 400 | `VALIDATION_FAILED` | `status` or an unknown key in the body, or the merged session fails the `open` validation (`start_time ≥ now + 1 h` included) |
-  | 400 | `AREA_NOT_NEAR_PIN` | The body sends `place_id`, `location` or `area_id`, and the area isn't one of the 6 nearest the pin or the place's area |
+  | 400 | `AREA_NOT_NEAR_PIN` | The body sends `place_id`, `location` or `area_id`, and the area isn't one of the 6 nearest the pin |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `NOT_HOST` | The caller doesn't host the session |
   | 404 | `NOT_FOUND` | No such session, someone else's draft, or a block |
   | 409 | `SESSION_NOT_RESCHEDULABLE` | A draft, not `open`/`confirmed` (already rescheduled included), or started |
-  | 502 | `UPSTREAM_UNAVAILABLE` | The Place Details call of the area rule failed |
+  | 502 | `UPSTREAM_UNAVAILABLE` | Storage timed out or was unreachable while copying the cover |

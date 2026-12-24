@@ -1,6 +1,5 @@
 import { ValidationFailed } from '../../common/domain-error.js';
 import {
-  AreaNotNearPin,
   DeadlinePassed,
   ImportantChange,
   NotADraft,
@@ -572,29 +571,6 @@ describe('Session', () => {
       expect(() => stored().checkCoverUploadable(at(49))).toThrow(
         SessionNotEditable,
       );
-    });
-
-    it('accepts an area among the nearby ones, or the place’s area while the pin is on the place', () => {
-      expect(() => stored().checkAreaNearPin([12, 46], null)).not.toThrow();
-      expect(() => stored().checkAreaNearPin([12, 13], null)).toThrow(
-        AreaNotNearPin,
-      );
-
-      // OPEN's pin with area 46; 0.00008° of latitude is about 9 m.
-      const place = {
-        placeId: 'ChIJexample',
-        location: { lat: -6.27228, lng: 106.7183 },
-        areaId: 46,
-      };
-      expect(() => stored().checkAreaNearPin([12, 13], place)).not.toThrow();
-      for (const other of [
-        { location: { lat: -6.2723, lng: 106.7183 } }, // about 11 m: moved
-        { placeId: 'ChIJother' },
-        { areaId: 13 },
-      ])
-        expect(() =>
-          stored().checkAreaNearPin([12, 13], { ...place, ...other }),
-        ).toThrow(AreaNotNearPin);
     });
   });
 

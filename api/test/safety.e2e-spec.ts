@@ -8,10 +8,6 @@ import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
 import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
 import type { Database } from '../src/database/executor.js';
-import {
-  PlaceNotFound,
-  PlacesProvider,
-} from '../src/reference/domain/places-provider.js';
 import { SafetyService } from '../src/safety/safety.service.js';
 import { AuthAdmin } from '../src/users/domain/auth-admin.js';
 import { UsersService } from '../src/users/users.service.js';
@@ -50,11 +46,6 @@ describe('Blocks and reports (e2e)', () => {
   let usersService: UsersService;
   let nearArea: number;
   const users: TestUser[] = [];
-  const places = {
-    autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
-    details: vi.fn<PlacesProvider['details']>(),
-    locate: vi.fn<PlacesProvider['locate']>(),
-  };
 
   function as(caller: TestUser) {
     const agent = request(app.getHttpServer());
@@ -187,10 +178,7 @@ describe('Blocks and reports (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
-    })
-      .overrideProvider(PlacesProvider)
-      .useValue(places)
-      .compile();
+    }).compile();
     app = moduleFixture.createNestApplication();
     setupApp(app);
     app.useGlobalInterceptors(new ResponseSchemaInterceptor());
@@ -204,11 +192,6 @@ describe('Blocks and reports (e2e)', () => {
       .where('code', '=', '36.74.03.1004')
       .executeTakeFirstOrThrow()
       .then((a) => a.id);
-  });
-
-  beforeEach(() => {
-    places.locate.mockReset();
-    places.locate.mockRejectedValue(new PlaceNotFound());
   });
 
   afterAll(async () => {

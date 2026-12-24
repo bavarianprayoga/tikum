@@ -9,10 +9,6 @@ import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
 import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
 import type { Database } from '../src/database/executor.js';
-import {
-  PlaceNotFound,
-  PlacesProvider,
-} from '../src/reference/domain/places-provider.js';
 import { SessionJobsService } from '../src/sessions/session-jobs.service.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
@@ -83,11 +79,6 @@ describe('Reschedule (e2e)', () => {
   let nearArea: number;
   let farArea: number;
   const users: TestUser[] = [];
-  const places = {
-    autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
-    details: vi.fn<PlacesProvider['details']>(),
-    locate: vi.fn<PlacesProvider['locate']>(),
-  };
 
   function as(caller: TestUser) {
     const agent = request(app.getHttpServer());
@@ -280,10 +271,7 @@ describe('Reschedule (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
-    })
-      .overrideProvider(PlacesProvider)
-      .useValue(places)
-      .compile();
+    }).compile();
     app = moduleFixture.createNestApplication();
     setupApp(app);
     app.useGlobalInterceptors(new ResponseSchemaInterceptor());
@@ -299,11 +287,6 @@ describe('Reschedule (e2e)', () => {
         .then((a) => a.id);
     nearArea = await area('36.74.03.1004');
     farArea = await area('36.74.01.1001');
-  });
-
-  beforeEach(() => {
-    places.locate.mockReset();
-    places.locate.mockRejectedValue(new PlaceNotFound());
   });
 
   afterAll(async () => {
@@ -614,7 +597,6 @@ describe('Reschedule (e2e)', () => {
       rescheduled_from: { id: old.id, start_time: old.start_time },
       replacement_changes: ['place_name', 'address', 'location'],
     });
-    expect(places.locate).not.toHaveBeenCalled();
 
     await expect(participationsOf(old.id)).resolves.toEqual(
       expect.arrayContaining([
@@ -779,14 +761,6 @@ describe('Reschedule (e2e)', () => {
     await reschedule(host, session.id, { area_id: farArea })
       .expect(400)
       .expect(({ body }) => expect(body.code).toBe('AREA_NOT_NEAR_PIN'));
-    // With a place, Google is asked for the place's area first.
-    await reschedule(host, session.id, {
-      place_id: 'ChIJunknown',
-      area_id: farArea,
-    })
-      .expect(400)
-      .expect(({ body }) => expect(body.code).toBe('AREA_NOT_NEAR_PIN'));
-    expect(places.locate).toHaveBeenCalledTimes(1);
 
     await expect(statusOf(session.id)).resolves.toEqual({
       status: 'open',

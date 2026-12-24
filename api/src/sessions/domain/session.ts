@@ -375,31 +375,6 @@ export class AreaNotNearPin extends DomainError {
   }
 }
 
-/** Where Google puts a place, and the area matched for its address (reference-data.md § Area matching). */
-export interface PlaceArea {
-  placeId: string;
-  location: LatLng;
-  areaId: number;
-}
-
-/**
- * A pin this close to where Google puts the place still marks the place, so
- * the place's area is accepted; a pin dragged further gets the 6 nearest
- * areas only (sessions.md § Validation).
- */
-const PLACE_PIN_TOLERANCE_M = 10;
-
-/** Great-circle distance in metres (haversine, mean Earth radius). */
-function metresBetween(a: LatLng, b: LatLng): number {
-  const rad = Math.PI / 180;
-  const h =
-    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
-    Math.cos(a.lat * rad) *
-      Math.cos(b.lat * rad) *
-      Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
-  return 2 * 6_371_008.8 * Math.asin(Math.sqrt(h));
-}
-
 /** `max(0, max_participants − joined_count − reserved_slots)`; `null` while a draft has no maximum. */
 export function availableSlots(s: {
   maxParticipants: number | null;
@@ -862,24 +837,10 @@ export class Session {
 
   /**
    * `400 AREA_NOT_NEAR_PIN` unless `area_id` is among the areas nearest the
-   * pin (`nearbyAreaIds`, from `AreaRepository.nearby`), or is the area
-   * matched for the session's place (`place`, from Place Details) while the
-   * pin is still on the place.
+   * pin (`nearbyAreaIds`, from `AreaRepository.nearby`).
    */
-  checkAreaNearPin(
-    nearbyAreaIds: readonly number[],
-    place: PlaceArea | null,
-  ): void {
-    const { areaId, placeId, location } = this.state;
-    if (nearbyAreaIds.includes(areaId!)) return;
-    if (
-      place !== null &&
-      place.placeId === placeId &&
-      place.areaId === areaId &&
-      metresBetween(place.location, location!) <= PLACE_PIN_TOLERANCE_M
-    )
-      return;
-    throw new AreaNotNearPin();
+  checkAreaNearPin(nearbyAreaIds: readonly number[]): void {
+    if (!nearbyAreaIds.includes(this.state.areaId!)) throw new AreaNotNearPin();
   }
 
   /** `joined_count + reserved_slots`, the count against the minimum. */
