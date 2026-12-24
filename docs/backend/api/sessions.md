@@ -126,7 +126,7 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
 
 - The body is compared with the stored session after normalising: trimmed text, times as instants, and omitted fields as their defaults.
 - What changes without an edit of those fields doesn't count: the status of a published session (`confirmed`, `cancelled`, …), the cover, and the deadline a `confirmation_deadline: null` got. A `draft` body matches a draft only, and an `open` body a published session only.
-- The stored session is looked up after the per-field format checks and before the rules below, so a repeat gets its `200` when `start_time` is less than 1 h away by now or Google doesn't answer.
+- The stored session is looked up after the per-field format checks and before the rules below, so a repeat gets its `200` when `start_time` is less than 1 h away by now.
 - Of two simultaneous requests with one `id`, one creates the session (`201`) and the other waits for it (`200`).
 
 ### Validation for `status: "open"` (UC-04 alternate flow 2a)
