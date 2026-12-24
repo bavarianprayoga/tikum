@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
 import '../../core/models/models.dart' show UserProfile;
+import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -20,7 +21,6 @@ import '../../core/widgets/rows.dart';
 import '../../core/widgets/skeleton.dart';
 import '../chats/chat_navigation.dart';
 import '../participants/participant_avatars.dart';
-import 'friend_removals.dart';
 import 'profile_screen.dart';
 import 'report_sheet.dart';
 import 'user_widgets.dart';
@@ -447,39 +447,50 @@ class _ProfileActionsState extends ConsumerState<_ProfileActions> {
     if (mounted) setState(() => _tapped = null);
   }
 
-  Future<void> _cancelRequest() async {
-    final friendshipId = _profile.friendshipId;
-    if (!await confirmCancelFriendRequest(context, _profile.firstName) ||
-        !mounted ||
-        friendshipId == null) {
-      return;
-    }
-    await _change(
-      _Friendship.none,
-      (social) => social.endFriendRequest(friendshipId),
-      message: 'Friend request cancelled',
-    );
-  }
+  Future<void> _cancelRequest() => _end(
+    confirmCancelFriendRequest,
+    (social, id) => social.endFriendRequest(id),
+    'Friend request cancelled',
+  );
 
-  Future<void> _unfriend() async {
+  Future<void> _unfriend() => _end(
+    confirmUnfriend,
+    (social, id) => social.unfriend(id),
+    'You unfriended ${_profile.firstName}',
+  );
+
+  /// Ends the friendship or my request once [confirm]ed: the button says Add
+  /// friend at once, and a refusal changes it back.
+  Future<void> _end(
+    Future<bool> Function(BuildContext context, String name) confirm,
+    Future<void> Function(SocialActions social, String friendshipId) end,
+    String message,
+  ) async {
     final friendshipId = _profile.friendshipId;
-    if (!await confirmUnfriend(context, _profile.firstName) ||
+    if (!await confirm(context, _profile.firstName) ||
         !mounted ||
         friendshipId == null) {
       return;
     }
-    await _change(
-      _Friendship.none,
-      (social) => social.unfriend(friendshipId),
-      message: 'You unfriended ${_profile.firstName}',
-    );
+    final social = ref.read(socialActionsProvider);
+    await ref
+        .read(removedProvider.notifier)
+        .remove(
+          friendshipId,
+          () => runWithToast(
+            context,
+            () => end(social, friendshipId),
+            key: ('friendship', _profile.id),
+            message: message,
+          ),
+        );
   }
 
   @override
   Widget build(BuildContext context) {
     final p = _profile;
-    final removing = ref.watch(friendRemovalsProvider).contains(p.friendshipId);
-    final shown = removing ? _Friendship.none : _tapped ?? _saved;
+    final removed = ref.watch(removedProvider).contains(p.friendshipId);
+    final shown = removed ? _Friendship.none : _tapped ?? _saved;
     // Every answer is this one button, so it morphs in place.
     final button = switch (shown) {
       _Friendship.blocked => TikumButton(
@@ -521,8 +532,10 @@ class _ProfileActionsState extends ConsumerState<_ProfileActions> {
         label: 'Add friend',
         icon: TikumIcons.userPlus,
         size: TikumButtonSize.medium,
-        onPressed: removing
-            ? null
+        // Off while a decline waits for Undo. Not dimmed for the moment an
+        // ended friendship takes to go.
+        onPressed: removed
+            ? (p.hasRequestedMe ? null : () {})
             : () => _change(
                 _Friendship.requested,
                 (social) => social.sendFriendRequest(p.id),

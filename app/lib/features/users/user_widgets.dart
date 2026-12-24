@@ -5,11 +5,14 @@ import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 
 import '../../core/format.dart';
 import '../../core/models/models.dart' show ProfileSummary, SessionSummary;
-import '../../core/providers.dart' show TikumApiException, sessionProvider;
+import '../../core/pending.dart' show removedProvider;
+import '../../core/providers.dart'
+    show TikumApiException, sessionProvider, socialActionsProvider;
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/ticket.dart';
+import '../../core/widgets/undo_toasts.dart' show UndoToasts;
 import '../sessions/my_sessions_screen.dart' show listNoteOf, listStatusOf;
 
 /// Runs [action]; shows [message] (with an optional Undo-style action) as a
@@ -41,6 +44,22 @@ Future<bool> runWithToast(
     }
   }, key: key);
   return ok;
+}
+
+/// Declines the friend request [id] once Undo is gone. It can be in Friends,
+/// Notifications and a profile: all of them hide it at once, and none offers
+/// Accept while it waits.
+Future<bool> declineFriendRequest(WidgetRef ref, UndoToasts owner, String id) {
+  final social = ref.read(socialActionsProvider);
+  return ref
+      .read(removedProvider.notifier)
+      .remove(
+        id,
+        () => owner.deferWithUndo(
+          'Friend request declined',
+          () => social.endFriendRequest(id),
+        ),
+      );
 }
 
 /// What a list passes to '/user/:id': the person as the list showed them, so

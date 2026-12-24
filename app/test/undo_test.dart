@@ -173,6 +173,21 @@ void main() {
     expect(writes.calls, [_Action.unsend.call]);
   });
 
+  testWidgets('another open page of the chat hides the message too', (
+    tester,
+  ) async {
+    final writes = await _Action.unsend.start(tester);
+    // Message on the profile behind the chat's header opens a second page.
+    Navigator.of(tester.element(find.byType(ChatScreen))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const ChatScreen(chatId: 'c-dm-tika'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(writes.calls, isEmpty);
+    expect(find.text(_mine, skipOffstage: false), findsNothing);
+  });
+
   testWidgets('a pending decline also hides Accept on the profile', (
     tester,
   ) async {

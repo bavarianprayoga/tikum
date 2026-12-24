@@ -29,6 +29,7 @@ import '../../core/models/models.dart'
 import '../../core/api/chat_live.dart';
 import '../../core/api/media_uploader.dart';
 import '../../core/motion.dart';
+import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
@@ -144,22 +145,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// (Message on the profile behind the header opens a second one).
   late final ChatDraft _draft;
 
-  /// Messages unsent on screen whose DELETE waits for the Undo toast to
-  /// close, or is on its way (chats.md: unsending is final, so Undo delays
-  /// the request).
-  final Set<String> _unsending = {};
-
-  /// Messages deleted for me stay folded through Undo and the hide
-  /// request, even if the sender unsends them in the meantime.
-  final Set<String> _deleting = {};
-
-  /// Messages unsent or deleted for me on screen, folded away until the
-  /// reloaded list drops them; Undo or a failed request opens them back
-  /// (motion #26).
-  final Set<String> _hidden = {};
+  /// Messages folded away as of this build (motion #26): those deleted for
+  /// me ([removedProvider]), and those I unsent ([unsentProvider]) until the
+  /// chat has them unsent. Undo or a failed request opens them back.
+  Set<String> _hidden = const {};
 
   /// [_hidden] messages whose fold has finished; only an empty box is left.
-  final Set<String> _folded = {};
+  /// What was hidden before this page opened has no fold to wait for.
+  late final Set<String> _folded;
 
   /// The list is more than half a screen up from the newest message: the
   /// jump-to-latest button shows.
@@ -364,14 +357,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Where that "@…" word is in the composer's text.
   TextRange? _mentionWord;
 
-  /// My reaction as just picked, shown until the reloaded messages have
-  /// it (null = removed).
-  final Map<String, String?> _myReaction = {};
-
-  /// Ties a [_myReaction] entry to its request, so an earlier request
-  /// finishing doesn't drop a later pick.
-  final Map<String, int> _reactionRequests = {};
-  int _requests = 0;
+  /// [pendingReactionsProvider] as of this build.
+  Map<String, String?> _pendingReactions = const {};
 
   /// The contexts of the rows built now, by message id: the quote of a
   /// reply scrolls to its message ([_jumpTo]).
@@ -395,6 +382,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void initState() {
     super.initState();
     _actions = ref.read(chatActionsProvider);
+    _folded = {...ref.read(removedProvider), ...ref.read(unsentProvider)};
     _draft = ref.read(chatDraftProvider(widget.chatId))
       ..addListener(_onDraftChange);
     _draft.text
@@ -1268,93 +1256,64 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// Unsend for everyone: folds away at once; the DELETE waits for the Undo
-  /// toast. The bubble stays folded until the chat has it unsent, then
-  /// shows that line.
-  Future<void> _unsend(ChatMessage m) async {
-    final id = m.id;
+  /// toast, because unsending is final (chats.md). The bubble stays folded
+  /// until the chat has it unsent, then shows that line.
+  Future<void> _unsend(ChatMessage m) {
     final chatId = widget.chatId;
-    if (!_unsending.add(id)) return;
-    setState(() => _hidden.add(id));
-    var sent = false;
-    try {
-      sent = await deferWithUndo(
-        'Message unsent',
-        () => _actions.unsend(chatId, id),
-      );
-    } finally {
-      _unsending.remove(id);
-      if (mounted) {
-        setState(() {
-          if (!sent) _reveal(id);
-        });
-      }
-    }
-  }
-
-  /// Opens an unsent bubble back (Undo, or the DELETE failed).
-  void _reveal(String id) {
-    _hidden.remove(id);
-    _folded.remove(id);
+    return ref
+        .read(unsentProvider.notifier)
+        .remove(
+          m.id,
+          () => deferWithUndo(
+            'Message unsent',
+            () => _actions.unsend(chatId, m.id),
+          ),
+        );
   }
 
   /// Delete for me: folds away at once; the request waits for the Undo
   /// toast like [_unsend].
-  Future<void> _deleteForMe(ChatMessage m) async {
-    final id = m.id;
+  Future<void> _deleteForMe(ChatMessage m) {
     final chatId = widget.chatId;
-    if (!_deleting.add(id)) return;
-    setState(() => _hidden.add(id));
-    try {
-      final sent = await deferWithUndo(
-        'Message deleted for you',
-        () => _actions.hide(chatId, id),
-      );
-      if (!mounted) return;
-      if (!sent) {
-        setState(() => _reveal(id));
-        return;
-      }
-      // The reloaded list leaves it out.
-      await ref
-          .read(chatMessagesProvider(chatId).future)
-          .catchError((Object _) => const <ChatMessage>[]);
-    } finally {
-      _deleting.remove(id);
-    }
+    return ref
+        .read(removedProvider.notifier)
+        .remove(
+          m.id,
+          () => deferWithUndo(
+            'Message deleted for you',
+            () => _actions.hide(chatId, m.id),
+          ),
+        );
   }
 
   /// Sets ([emoji]) or removes (null) my reaction. It shows at once and
   /// stays until the reloaded messages have it.
   Future<void> _react(ChatMessage m, String? emoji) async {
-    final request = ++_requests;
-    setState(() {
-      _myReaction[m.id] = emoji;
-      _reactionRequests[m.id] = request;
-    });
+    final chatId = widget.chatId;
     try {
-      if (emoji == null) {
-        await _actions.unreact(widget.chatId, m.id);
-      } else {
-        await _actions.react(widget.chatId, m.id, emoji);
-      }
-      // Left the chat meanwhile: a disposed screen can't read providers.
-      if (!mounted) return;
-      await ref.read(chatMessagesProvider(widget.chatId).future);
+      await ref
+          .read(pendingReactionsProvider.notifier)
+          .hold(
+            m.id,
+            emoji,
+            () => emoji == null
+                ? _actions.unreact(chatId, m.id)
+                : _actions.react(chatId, m.id, emoji),
+            // A chat left meanwhile loads again when it's next opened.
+            reload: () async {
+              if (mounted) await ref.read(chatMessagesProvider(chatId).future);
+            },
+          );
     } on TikumApiException catch (e) {
       if (mounted && !_offerUnblock(e.code)) showTikumToast(context, e.message);
-    } finally {
-      if (mounted && _reactionRequests[m.id] == request) {
-        setState(() {
-          _myReaction.remove(m.id);
-          _reactionRequests.remove(m.id);
-        });
-      }
     }
   }
 
   /// My reaction to [m], with one just picked first.
   String? _reactionOf(ChatMessage m, String meId) =>
-      _myReaction.containsKey(m.id) ? _myReaction[m.id] : m.reactionOf(meId);
+      _pendingReactions.containsKey(m.id)
+      ? _pendingReactions[m.id]
+      : m.reactionOf(meId);
 
   /// [m]'s reactions as the pills show them: the API's order, with my
   /// pick in place of my stored reaction.
@@ -2809,10 +2768,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  /// [child] in a fold that closes while it is unsent ([_hidden]). A
-  /// finished fold keeps only an empty box, so the bubble leaves the tree.
+  /// [child] in a fold that closes while it is [_hidden]. A finished fold
+  /// keeps only an empty box, so the bubble leaves the tree.
   Widget _fold(String id, Key key, Widget child) {
     final hidden = _hidden.contains(id);
+    if (!hidden) _folded.remove(id);
     return TikumCollapsible(
       key: key,
       collapsed: hidden,
@@ -3067,17 +3027,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final meId = ref.watch(meProvider).value?.id ?? '';
     final room = roomAsync.value;
     final messages = messagesAsync.value;
+    _pendingReactions = ref.watch(pendingReactionsProvider);
     // Once the DELETE is through, the reloaded message is unsent: its fold
     // opens again on the "This message was unsent" line, as on WhatsApp.
-    if (messages != null) {
-      for (final m in messages) {
-        if (m.isUnsent &&
-            !_unsending.contains(m.id) &&
-            !_deleting.contains(m.id)) {
-          _reveal(m.id);
-        }
-      }
-    }
+    _hidden = {
+      ...ref.watch(removedProvider),
+      ...ref.watch(unsentProvider).difference({
+        for (final m in messages ?? const <ChatMessage>[])
+          if (m.isUnsent) m.id,
+      }),
+    };
     // A message is the outbox's to show until the stored ones have it.
     final stored = {...?messages?.map((m) => m.id)};
     final outgoing = [

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/haptics.dart';
 import '../../core/models/models.dart' show Friendship, UserListEntry;
 import '../../core/motion.dart';
+import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -17,7 +18,6 @@ import '../../core/widgets/labels.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
-import 'friend_removals.dart';
 import 'user_widgets.dart';
 
 /// A people search runs this long after the last keystroke.
@@ -279,12 +279,17 @@ class _PersonRowState extends ConsumerState<PersonRow> {
       if (!await confirmCancelFriendRequest(context, name) || !mounted) {
         return;
       }
-      final cancelled = await runWithToast(
-        context,
-        () => social.endFriendRequest(pending.id),
-        key: ('friendship', widget.entry.id),
-        message: 'Friend request cancelled',
-      );
+      final cancelled = await ref
+          .read(removedProvider.notifier)
+          .remove(
+            pending.id,
+            () => runWithToast(
+              context,
+              () => social.endFriendRequest(pending.id),
+              key: ('friendship', widget.entry.id),
+              message: 'Friend request cancelled',
+            ),
+          );
       if (cancelled && mounted) setState(() => _requested = false);
       return;
     }
@@ -314,7 +319,7 @@ class _PersonRowState extends ConsumerState<PersonRow> {
   Widget build(BuildContext context) {
     final e = widget.entry;
     final pending = e.isFriend ? null : _pending();
-    final removing = ref.watch(friendRemovalsProvider).contains(pending?.id);
+    final removed = ref.watch(removedProvider).contains(pending?.id);
     // The outgoing requests now hold ours: they take over.
     if (pending != null) _requested = false;
     if (e.isFriend) _accepted = false;
@@ -323,9 +328,11 @@ class _PersonRowState extends ConsumerState<PersonRow> {
     if (e.isFriend || _accepted) {
       label = 'Friends';
       onPressed = null;
-    } else if (removing) {
+    } else if (removed) {
       label = 'Add';
-      onPressed = null;
+      // Off while a decline waits for Undo. Not dimmed for the moment a
+      // cancelled request takes to go.
+      onPressed = pending!.isOutgoing ? () {} : null;
     } else if (_requested) {
       // Not disabled, so the button doesn't dim while the request is sent.
       label = 'Requested';

@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/haptics.dart';
 import '../../core/models/models.dart'
     show NotificationsTab, Session, TikumNotification;
+import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/pull_to_refresh.dart';
@@ -25,7 +26,6 @@ import '../../core/widgets/undo_toasts.dart';
 import '../participants/participant_avatars.dart';
 import '../sessions/host_session_view.dart'
     show showCancelSessionDialog, showRescheduleSheet;
-import '../users/friend_removals.dart';
 import '../users/user_widgets.dart';
 
 const List<String> _tabs = ['sessions', 'friends', 'system'];
@@ -197,7 +197,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   Future<bool> _declineFriend(TikumNotification n) async {
     final requestId = n.refs.friendshipId;
     if (requestId == null) return false;
-    return ref.read(friendRemovalsProvider.notifier).remove(this, requestId);
+    return declineFriendRequest(ref, this, requestId);
   }
 
   Future<bool> _acceptFriend(TikumNotification n) async {
@@ -463,10 +463,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     // tab opened (a friend request still waiting counts as new).
     // Hide the actionable card during Undo. After the refresh the server
     // retains the notification as history, without Accept / Decline.
-    final removing = ref.watch(friendRemovalsProvider);
+    final removed = ref.watch(removedProvider);
     final all = data.all.where(
       (n) =>
-          !n.hasFriendRequestActions || !removing.contains(n.refs.friendshipId),
+          !n.hasFriendRequestActions || !removed.contains(n.refs.friendshipId),
     );
     bool isNew(TikumNotification n) => _unread(n.id, n.isRead) || n.needsAction;
     return [

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart' show sentAgoLabel;
 import '../../core/models/models.dart' show Friendship;
+import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/pull_to_refresh.dart';
@@ -25,7 +26,6 @@ import '../../core/widgets/undo_toasts.dart';
 import '../chats/chat_navigation.dart';
 import '../participants/participant_avatars.dart';
 import 'add_friends_screen.dart';
-import 'friend_removals.dart';
 import 'user_widgets.dart';
 
 /// Friends ('/friends', Figma 2d), pushed over Profile from its friend
@@ -114,8 +114,7 @@ List<Widget> friendsListChildren(
     return name.toLowerCase().contains(q) || username.toLowerCase().contains(q);
   }
 
-  Future<bool> decline(Friendship r) =>
-      ref.read(friendRemovalsProvider.notifier).remove(owner, r.id);
+  Future<bool> decline(Friendship r) => declineFriendRequest(ref, owner, r.id);
 
   Future<bool> accept(Friendship r) => runWithToast(
     context,
@@ -130,34 +129,40 @@ List<Widget> friendsListChildren(
         !context.mounted) {
       return;
     }
-    await runWithToast(
-      context,
-      () => ref.read(socialActionsProvider).endFriendRequest(r.id),
-      key: ('friendship', r.user.id),
-      message: 'Friend request cancelled',
-    );
+    final social = ref.read(socialActionsProvider);
+    await ref
+        .read(removedProvider.notifier)
+        .remove(
+          r.id,
+          () => runWithToast(
+            context,
+            () => social.endFriendRequest(r.id),
+            key: ('friendship', r.user.id),
+            message: 'Friend request cancelled',
+          ),
+        );
   }
 
   final friendsAsync = ref.watch(friendsListProvider);
   final requestsAsync = ref.watch(friendRequestsProvider);
-  final removing = ref.watch(friendRemovalsProvider);
+  final removed = ref.watch(removedProvider);
   final allRequests = requestsAsync.value ?? const <Friendship>[];
   final requests = [
     for (final r in allRequests)
-      if (!removing.contains(r.id) && matches(r.user.name, r.user.username)) r,
+      if (!removed.contains(r.id) && matches(r.user.name, r.user.username)) r,
   ];
   final allSent =
       ref.watch(outgoingFriendRequestsProvider).value ?? const <Friendship>[];
   final sent = [
     for (final r in allSent)
-      if (matches(r.user.name, r.user.username)) r,
+      if (!removed.contains(r.id) && matches(r.user.name, r.user.username)) r,
   ];
   final friends = friendsAsync.value;
   final shown = friends == null
       ? null
       : [
           for (final f in friends)
-            if (!removing.contains(f.id) &&
+            if (!removed.contains(f.id) &&
                 matches(f.user.name, f.user.username))
               f,
         ];
@@ -172,7 +177,7 @@ List<Widget> friendsListChildren(
       TikumAnimatedColumn(
         key: const ValueKey('friend-requests'),
         filter: query.trim(),
-        removeHold: allRequests.any((r) => removing.contains(r.id))
+        removeHold: allRequests.any((r) => removed.contains(r.id))
             ? Duration.zero
             : TikumAnswerButtons.confirmHold,
         children: [
