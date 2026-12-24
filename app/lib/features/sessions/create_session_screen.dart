@@ -210,7 +210,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
     final sourceId = widget.draftId ?? widget.hostAgainId;
     if (sourceId == null) {
-      _initial = _body();
+      _initial = _body(draft: true);
     } else {
       _loading = true;
       _load(sourceId);
@@ -257,7 +257,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
           _coverImage = coverCopy;
         }
         _loading = false;
-        _initial = _body();
+        _initial = _body(draft: true);
         _initialCoverImage = _coverImage;
       });
     } on Object catch (e) {
@@ -395,12 +395,13 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   /// [_initial]'s device photo: a picked one isn't in the body until it's
   /// uploaded. The body is compared as JSON, since `location` is a new map
-  /// each time.
+  /// each time, and as a draft, whose deadline tells a picked one from the
+  /// default.
   PickedImage? _initialCoverImage;
 
   bool get _hasChanges =>
       !identical(_coverImage, _initialCoverImage) ||
-      jsonEncode(_body()) != jsonEncode(_initial);
+      jsonEncode(_body(draft: true)) != jsonEncode(_initial);
 
   /// The rules the API checks on publishing (sessions.md § Validation for
   /// `status: "open"`). A [draft] may leave fields empty and start at any
