@@ -487,7 +487,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-16d00:53:03.651",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-19d03:18:09.364"
      },
@@ -523,7 +524,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-2d02:38:22.418",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-15d20:07:54.780"
      },
@@ -577,7 +579,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-2d20:04:51.185",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-80d07:04:06.830"
      },
@@ -613,7 +616,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d02:48:18.987",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-4d00:39:27.179"
      },
@@ -649,7 +653,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d04:40:25.887",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-8d10:09:50.950"
      },
@@ -685,7 +690,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d10:18:56.766",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-0d14:40:34.457"
      },
@@ -739,7 +745,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d11:41:45.175",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-79d15:22:44.746"
      },
@@ -793,7 +800,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d13:55:30.957",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-42d11:41:57.019"
      },
@@ -829,7 +837,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d17:14:05.960",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-19d14:06:52.032"
      },
@@ -883,7 +892,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d18:58:45.575",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-63d21:47:40.725"
      },
@@ -919,7 +929,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d20:09:10.314",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-0d20:37:58.314"
      },
@@ -973,7 +984,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d20:29:52.507",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-31d13:54:39.689"
      },
@@ -1009,7 +1021,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d22:12:28.656",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-0d22:42:06.434"
      },
@@ -1045,7 +1058,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d22:26:41.305",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-5d04:26:29.115"
      },
@@ -1099,7 +1113,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d00:17:05.023",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-68d00:58:47.577"
      },
@@ -1135,7 +1150,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d01:28:45.830",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-5d22:38:44.038"
      },
@@ -1171,7 +1187,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d04:40:41.226",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-1d05:09:52.578"
      },
@@ -1225,7 +1242,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d05:34:23.290",
-       "unsent_at": "T0-1d05:32:23.290"
+       "unsent_at": "T0-1d05:32:23.290",
+       "is_removed": false
       },
       "created_at": "T0-17d13:22:09.086"
      },
@@ -1261,7 +1279,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d15:37:08.592",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-6d11:25:42.960"
      },
@@ -1315,7 +1334,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d16:53:49.059",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-73d19:26:44.650"
      }
@@ -1372,7 +1392,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d19:45:30.310",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-1d20:11:13.167"
      },
@@ -1408,7 +1429,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d22:57:40.154",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-1d23:26:56.252"
      },
@@ -1444,7 +1466,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d23:19:39.224",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-1d23:49:02.489"
      },
@@ -1498,7 +1521,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-2d00:36:08.028",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-73d00:39:48.537"
      },
@@ -1552,7 +1576,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-2d01:49:10.513",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-73d18:49:26.756"
      },
@@ -1588,7 +1613,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-2d02:41:39.841",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-2d03:05:39.841"
      },
@@ -1642,7 +1668,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-2d10:06:09.909",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-75d00:00:00.000"
      },
@@ -1696,7 +1723,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-2d10:27:46.721",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-61d09:17:34.895"
      },
@@ -1732,7 +1760,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-2d13:18:21.137",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-6d23:31:52.502"
      },
@@ -1768,7 +1797,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-2d13:29:46.232",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-10d01:59:46.520"
      },
@@ -1804,7 +1834,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-2d18:17:32.367",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-13d05:34:30.673"
      },
@@ -1840,7 +1871,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-2d20:17:13.539",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-12d13:46:07.695"
      },
@@ -1876,7 +1908,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-3d07:03:19.260",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-9d19:57:56.329"
      },
@@ -1912,7 +1945,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-3d17:59:47.322",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-3d18:27:28.860"
      },
@@ -1948,7 +1982,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-3d19:44:21.052",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-3d20:14:08.807"
      },
@@ -1984,7 +2019,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-3d21:16:41.820",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-15d18:03:40.011"
      },
@@ -2020,7 +2056,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-4d03:47:58.402",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-8d02:38:04.962"
      },
@@ -2056,7 +2093,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-4d06:25:52.392",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-10d04:20:41.114"
      },
@@ -2110,7 +2148,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-4d10:06:05.700",
-       "unsent_at": "T0-4d10:04:05.700"
+       "unsent_at": "T0-4d10:04:05.700",
+       "is_removed": false
       },
       "created_at": "T0-60d14:47:59.684"
      },
@@ -2164,7 +2203,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-4d22:44:34.875",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-28d17:19:27.347"
      }
@@ -2221,7 +2261,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-9d11:07:24.755",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-12d19:41:32.296"
      },
@@ -2257,7 +2298,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-9d15:29:50.651",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-9d15:59:13.916"
      },
@@ -2293,7 +2335,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-10d13:39:56.442",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-10d14:09:28.749"
      },
@@ -2347,7 +2390,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-10d18:43:20.507",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-63d07:21:49.447"
      },
@@ -2383,7 +2427,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-11d00:29:45.235",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-20d02:00:46.175"
      },
@@ -2437,7 +2482,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-11d01:38:57.087",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-87d05:17:58.824"
      },
@@ -2491,7 +2537,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-11d22:30:41.301",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-69d09:38:36.702"
      },
@@ -2527,7 +2574,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-13d05:04:56.186",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-14d06:02:57.588"
      },
@@ -2563,7 +2611,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-14d08:06:14.899",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-18d22:19:14.494"
      },
@@ -2599,7 +2648,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-15d12:13:38.872",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-15d12:43:21.050"
      },
@@ -2635,7 +2685,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-15d21:19:08.375",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-15d21:48:49.427"
      },
@@ -2671,7 +2722,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-15d21:24:09.447",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-15d21:50:49.447"
      },
@@ -2707,7 +2759,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-16d13:58:40.043",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-16d14:27:33.376"
      },
@@ -2743,7 +2796,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-19d01:10:53.390",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-19d01:34:53.390"
      },
@@ -2794,7 +2848,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-28d08:16:00.000",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-34d11:30:00.000"
      }
@@ -2844,7 +2899,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d14:35:59.623",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-20d00:47:31.686"
      },
@@ -2880,7 +2936,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d15:47:35.738",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-2d15:13:33.118"
      },
@@ -2916,7 +2973,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d23:53:33.158",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-12d08:00:17.378"
      },
@@ -2952,7 +3010,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-3d02:14:44.221",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-10d13:01:41.102"
      },
@@ -3006,7 +3065,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-12d07:08:50.060",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-113d22:31:52.578"
      }
@@ -3071,7 +3131,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d05:17:58.432",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-3d04:10:00.000"
      },
@@ -3107,7 +3168,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d10:29:48.205",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-12d16:14:19.981"
      },
@@ -3161,7 +3223,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d14:49:44.663",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-89d10:29:13.155"
      },
@@ -3197,7 +3260,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d05:27:54.763",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-1d08:59:33.812"
      },
@@ -3233,7 +3297,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d08:37:48.157",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-30d20:15:33.841"
      },
@@ -3269,7 +3334,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-5d05:50:48.747",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-63d11:44:26.016"
      },
@@ -3323,7 +3389,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-5d23:15:36.104",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-13d02:48:27.002"
      },
@@ -3377,7 +3444,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-6d05:04:02.499",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-69d21:44:52.476"
      },
@@ -3413,7 +3481,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-8d22:56:21.847",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-43d01:37:49.235"
      },
@@ -3449,7 +3518,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-21d11:19:54.625",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-47d16:23:33.125"
      }
@@ -3499,7 +3569,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-4d05:32:42.369",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-27d12:36:00.000"
      }
@@ -3564,7 +3635,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d07:31:28.000",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-2d22:10:00.000"
      },
@@ -3615,7 +3687,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d11:07:52.218",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-3d01:00:00.000"
      },
@@ -3651,7 +3724,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-4d05:32:42.369",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-27d12:36:00.000"
      },
@@ -3705,7 +3779,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-8d10:31:28.834",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-54d00:36:46.838"
      },
@@ -3759,7 +3834,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-13d00:31:37.402",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-41d00:30:47.147"
      },
@@ -3810,7 +3886,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-41d20:28:02.609",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-55d05:15:00.000"
      },
@@ -3861,7 +3938,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-59d19:16:21.819",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-67d04:00:00.000"
      }
@@ -3926,7 +4004,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d05:17:58.432",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-3d04:10:00.000"
      },
@@ -3962,7 +4041,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d10:29:48.205",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-12d16:14:19.981"
      },
@@ -4016,7 +4096,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-0d14:49:44.663",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-89d10:29:13.155"
      },
@@ -4052,7 +4133,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d05:27:54.763",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-1d08:59:33.812"
      },
@@ -4088,7 +4170,8 @@
        "location": null,
        "media_types": [],
        "sent_at": "T0-1d08:37:48.157",
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "created_at": "T0-30d20:15:33.841"
      }
@@ -4230,7 +4313,8 @@
      "location": null,
      "media_types": [],
      "sent_at": "T0-1d16:04:36.890",
-     "unsent_at": null
+     "unsent_at": null,
+     "is_removed": false
     },
     "created_at": "T0-2d04:22:59.280",
     "members": [
@@ -4304,7 +4388,8 @@
      "location": null,
      "media_types": [],
      "sent_at": "T0-1d16:04:36.890",
-     "unsent_at": null
+     "unsent_at": null,
+     "is_removed": false
     },
     "created_at": "T0-2d04:22:59.280",
     "members": [
@@ -4411,7 +4496,8 @@
      "location": null,
      "media_types": [],
      "sent_at": "T0-13d00:31:37.402",
-     "unsent_at": null
+     "unsent_at": null,
+     "is_removed": false
     },
     "created_at": "T0-41d00:30:47.147",
     "members": [
@@ -4730,7 +4816,8 @@
      "location": null,
      "media_types": [],
      "sent_at": "T0-1d01:09:41.518",
-     "unsent_at": null
+     "unsent_at": null,
+     "is_removed": false
     },
     "created_at": "T0-8d15:45:00.000",
     "members": [
@@ -4963,7 +5050,8 @@
      "location": null,
      "media_types": [],
      "sent_at": "T0-77d00:20:27.273",
-     "unsent_at": null
+     "unsent_at": null,
+     "is_removed": false
     },
     "created_at": "T0-88d14:45:00.000",
     "members": [
@@ -5049,7 +5137,8 @@
      "location": null,
      "media_types": [],
      "sent_at": "T0-4d05:32:42.369",
-     "unsent_at": null
+     "unsent_at": null,
+     "is_removed": false
     },
     "created_at": "T0-27d12:36:00.000",
     "members": [
@@ -5123,7 +5212,8 @@
      "location": null,
      "media_types": [],
      "sent_at": "T0-4d05:32:42.369",
-     "unsent_at": null
+     "unsent_at": null,
+     "is_removed": false
     },
     "created_at": "T0-27d12:36:00.000",
     "members": [
@@ -5243,6 +5333,7 @@
       "sent_at": "T0-1d16:04:36.890",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5269,6 +5360,7 @@
       "sent_at": "T0-1d16:13:50.670",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5295,6 +5387,7 @@
       "sent_at": "T0-1d16:23:04.450",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5321,6 +5414,7 @@
       "sent_at": "T0-1d16:32:18.230",
       "edited_at": null,
       "unsent_at": "T0-1d16:30:18.230",
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5347,6 +5441,7 @@
       "sent_at": "T0-1d16:41:32.010",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5373,6 +5468,7 @@
       "sent_at": "T0-1d16:50:45.790",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5426,6 +5522,7 @@
       "sent_at": "T0-1d16:59:59.570",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5452,6 +5549,7 @@
       "sent_at": "T0-1d17:09:13.350",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5478,6 +5576,7 @@
       "sent_at": "T0-1d17:18:27.129",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5504,6 +5603,7 @@
       "sent_at": "T0-1d17:27:40.909",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5552,6 +5652,7 @@
       "sent_at": "T0-1d17:36:54.689",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5605,6 +5706,7 @@
       "sent_at": "T0-1d17:46:08.469",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5631,6 +5733,7 @@
       "sent_at": "T0-1d17:55:22.249",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5657,6 +5760,7 @@
       "sent_at": "T0-1d18:04:36.029",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5683,6 +5787,7 @@
       "sent_at": "T0-1d18:13:49.809",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "a5a9bf74-db5d-41be-97c0-06bb79de325a",
@@ -5722,6 +5827,7 @@
       "sent_at": "T0-1d18:23:03.589",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5748,6 +5854,7 @@
       "sent_at": "T0-1d18:32:17.368",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5774,6 +5881,7 @@
       "sent_at": "T0-1d18:41:31.148",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5800,6 +5908,7 @@
       "sent_at": "T0-1d18:50:44.928",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5834,12 +5943,14 @@
        "content": "See you there! Aku share lokasinya nanti.",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-1d18:59:58.708",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5866,6 +5977,7 @@
       "sent_at": "T0-1d19:09:12.488",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5892,6 +6004,7 @@
       "sent_at": "T0-1d19:18:26.268",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5918,6 +6031,7 @@
       "sent_at": "T0-1d19:27:40.048",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5944,6 +6058,7 @@
       "sent_at": "T0-1d19:36:53.827",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5970,6 +6085,7 @@
       "sent_at": "T0-1d19:46:07.607",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -5996,6 +6112,7 @@
       "sent_at": "T0-1d19:55:21.387",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6022,6 +6139,7 @@
       "sent_at": "T0-1d20:04:35.167",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6048,6 +6166,7 @@
       "sent_at": "T0-1d20:13:48.947",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6074,6 +6193,7 @@
       "sent_at": "T0-1d20:23:02.727",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6100,6 +6220,7 @@
       "sent_at": "T0-1d20:32:16.507",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -6140,6 +6261,7 @@
       "sent_at": "T0-1d16:04:36.890",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6166,6 +6288,7 @@
       "sent_at": "T0-1d16:13:50.670",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6192,6 +6315,7 @@
       "sent_at": "T0-1d16:23:04.450",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6218,6 +6342,7 @@
       "sent_at": "T0-1d16:32:18.230",
       "edited_at": null,
       "unsent_at": "T0-1d16:30:18.230",
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6244,6 +6369,7 @@
       "sent_at": "T0-1d16:50:45.790",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6297,6 +6423,7 @@
       "sent_at": "T0-1d16:59:59.570",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6323,6 +6450,7 @@
       "sent_at": "T0-1d17:09:13.350",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6349,6 +6477,7 @@
       "sent_at": "T0-1d17:18:27.129",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6375,6 +6504,7 @@
       "sent_at": "T0-1d17:27:40.909",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6423,6 +6553,7 @@
       "sent_at": "T0-1d17:36:54.689",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6476,6 +6607,7 @@
       "sent_at": "T0-1d17:46:08.469",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6502,6 +6634,7 @@
       "sent_at": "T0-1d17:55:22.249",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6528,6 +6661,7 @@
       "sent_at": "T0-1d18:04:36.029",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6554,6 +6688,7 @@
       "sent_at": "T0-1d18:13:49.809",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "a5a9bf74-db5d-41be-97c0-06bb79de325a",
@@ -6593,6 +6728,7 @@
       "sent_at": "T0-1d18:23:03.589",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6619,6 +6755,7 @@
       "sent_at": "T0-1d18:32:17.368",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6645,6 +6782,7 @@
       "sent_at": "T0-1d18:41:31.148",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6671,6 +6809,7 @@
       "sent_at": "T0-1d18:50:44.928",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6705,12 +6844,14 @@
        "content": "See you there! Aku share lokasinya nanti.",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-1d18:59:58.708",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6737,6 +6878,7 @@
       "sent_at": "T0-1d19:09:12.488",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6763,6 +6905,7 @@
       "sent_at": "T0-1d19:18:26.268",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6789,6 +6932,7 @@
       "sent_at": "T0-1d19:27:40.048",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6815,6 +6959,7 @@
       "sent_at": "T0-1d19:36:53.827",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6841,6 +6986,7 @@
       "sent_at": "T0-1d19:46:07.607",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6867,6 +7013,7 @@
       "sent_at": "T0-1d19:55:21.387",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6893,6 +7040,7 @@
       "sent_at": "T0-1d20:04:35.167",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6919,6 +7067,7 @@
       "sent_at": "T0-1d20:13:48.947",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6945,6 +7094,7 @@
       "sent_at": "T0-1d20:23:02.727",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6971,6 +7121,7 @@
       "sent_at": "T0-1d20:32:16.507",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -6997,6 +7148,7 @@
       "sent_at": "T0-1d20:41:30.287",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -7037,6 +7189,7 @@
       "sent_at": "T0-1d20:50:44.066",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7063,6 +7216,7 @@
       "sent_at": "T0-1d20:59:57.846",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7089,6 +7243,7 @@
       "sent_at": "T0-1d21:09:11.626",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7115,6 +7270,7 @@
       "sent_at": "T0-1d21:18:25.406",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7141,6 +7297,7 @@
       "sent_at": "T0-1d21:27:39.186",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7167,6 +7324,7 @@
       "sent_at": "T0-1d21:36:52.966",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7193,6 +7351,7 @@
       "sent_at": "T0-1d21:46:06.746",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7233,6 +7392,7 @@
       "sent_at": "T0-1d21:55:20.526",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7259,6 +7419,7 @@
       "sent_at": "T0-1d22:04:34.305",
       "edited_at": "T0-1d22:01:34.305",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7285,6 +7446,7 @@
       "sent_at": "T0-1d22:13:48.085",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7311,6 +7473,7 @@
       "sent_at": "T0-1d22:23:01.865",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7337,6 +7500,7 @@
       "sent_at": "T0-1d22:32:15.645",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7363,6 +7527,7 @@
       "sent_at": "T0-1d22:41:29.425",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7397,12 +7562,14 @@
        "content": "Thanks for today, seru banget",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-1d22:50:43.205",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7429,6 +7596,7 @@
       "sent_at": "T0-1d22:59:56.985",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7463,12 +7631,14 @@
        "content": "Siap, sampai ketemu!",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-1d23:09:10.765",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7495,6 +7665,7 @@
       "sent_at": "T0-1d23:18:24.544",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7543,6 +7714,7 @@
       "sent_at": "T0-1d23:27:38.324",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7569,6 +7741,7 @@
       "sent_at": "T0-1d23:36:52.104",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7595,6 +7768,7 @@
       "sent_at": "T0-1d23:46:05.884",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7621,6 +7795,7 @@
       "sent_at": "T0-1d23:55:19.664",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "c632c0c1-354f-4182-9c0f-8e67174ce2aa",
@@ -7672,6 +7847,7 @@
       "sent_at": "T0-2d00:04:33.444",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7698,6 +7874,7 @@
       "sent_at": "T0-2d00:13:47.224",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7724,6 +7901,7 @@
       "sent_at": "T0-2d00:23:01.004",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7750,6 +7928,7 @@
       "sent_at": "T0-2d00:32:14.783",
       "edited_at": "T0-2d00:29:14.783",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7803,6 +7982,7 @@
       "sent_at": "T0-2d00:41:28.563",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7829,6 +8009,7 @@
       "sent_at": "T0-2d00:50:42.343",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7855,6 +8036,7 @@
       "sent_at": "T0-2d00:59:56.123",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7881,6 +8063,7 @@
       "sent_at": "T0-2d01:09:09.903",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -7934,6 +8117,7 @@
       "sent_at": "T0-2d01:18:23.683",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -7974,6 +8158,7 @@
       "sent_at": "T0-1d21:18:25.406",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8000,6 +8185,7 @@
       "sent_at": "T0-1d21:09:11.626",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8026,6 +8212,7 @@
       "sent_at": "T0-1d20:59:57.846",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8052,6 +8239,7 @@
       "sent_at": "T0-1d20:50:44.066",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8078,6 +8266,7 @@
       "sent_at": "T0-1d20:41:30.287",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8104,6 +8293,7 @@
       "sent_at": "T0-1d20:32:16.507",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8130,6 +8320,7 @@
       "sent_at": "T0-1d20:23:02.727",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8156,6 +8347,7 @@
       "sent_at": "T0-1d20:13:48.947",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8182,6 +8374,7 @@
       "sent_at": "T0-1d20:04:35.167",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8208,6 +8401,7 @@
       "sent_at": "T0-1d19:55:21.387",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8234,6 +8428,7 @@
       "sent_at": "T0-1d19:46:07.607",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8260,6 +8455,7 @@
       "sent_at": "T0-1d19:36:53.827",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8286,6 +8482,7 @@
       "sent_at": "T0-1d19:27:40.048",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8312,6 +8509,7 @@
       "sent_at": "T0-1d19:18:26.268",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8338,6 +8536,7 @@
       "sent_at": "T0-1d19:09:12.488",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8372,12 +8571,14 @@
        "content": "See you there! Aku share lokasinya nanti.",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-1d18:59:58.708",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8404,6 +8605,7 @@
       "sent_at": "T0-1d18:50:44.928",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8430,6 +8632,7 @@
       "sent_at": "T0-1d18:41:31.148",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8456,6 +8659,7 @@
       "sent_at": "T0-1d18:32:17.368",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8482,6 +8686,7 @@
       "sent_at": "T0-1d18:23:03.589",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8508,6 +8713,7 @@
       "sent_at": "T0-1d18:13:49.809",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "a5a9bf74-db5d-41be-97c0-06bb79de325a",
@@ -8547,6 +8753,7 @@
       "sent_at": "T0-1d18:04:36.029",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8573,6 +8780,7 @@
       "sent_at": "T0-1d17:55:22.249",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8626,6 +8834,7 @@
       "sent_at": "T0-1d17:46:08.469",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8674,6 +8883,7 @@
       "sent_at": "T0-1d17:36:54.689",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8700,6 +8910,7 @@
       "sent_at": "T0-1d17:27:40.909",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8726,6 +8937,7 @@
       "sent_at": "T0-1d17:18:27.129",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8752,6 +8964,7 @@
       "sent_at": "T0-1d17:09:13.350",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8805,6 +9018,7 @@
       "sent_at": "T0-1d16:59:59.570",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8831,6 +9045,7 @@
       "sent_at": "T0-1d16:50:45.790",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -8871,6 +9086,7 @@
       "sent_at": "T0-1d19:55:21.387",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8897,6 +9113,7 @@
       "sent_at": "T0-1d19:46:07.607",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8923,6 +9140,7 @@
       "sent_at": "T0-1d19:36:53.827",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8949,6 +9167,7 @@
       "sent_at": "T0-1d19:27:40.048",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -8975,6 +9194,7 @@
       "sent_at": "T0-1d19:18:26.268",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9001,6 +9221,7 @@
       "sent_at": "T0-1d19:09:12.488",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9035,12 +9256,14 @@
        "content": "See you there! Aku share lokasinya nanti.",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-1d18:59:58.708",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9067,6 +9290,7 @@
       "sent_at": "T0-1d18:50:44.928",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9093,6 +9317,7 @@
       "sent_at": "T0-1d18:41:31.148",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9119,6 +9344,7 @@
       "sent_at": "T0-1d18:32:17.368",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9145,6 +9371,7 @@
       "sent_at": "T0-1d18:23:03.589",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -9185,6 +9412,7 @@
       "sent_at": "T0-1d17:09:13.350",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9211,6 +9439,7 @@
       "sent_at": "T0-1d17:18:27.129",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9259,6 +9488,7 @@
       "sent_at": "T0-1d17:36:54.689",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9312,6 +9542,7 @@
       "sent_at": "T0-1d17:46:08.469",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9338,6 +9569,7 @@
       "sent_at": "T0-1d18:04:36.029",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9364,6 +9596,7 @@
       "sent_at": "T0-1d18:23:03.589",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9390,6 +9623,7 @@
       "sent_at": "T0-1d18:50:44.928",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9416,6 +9650,7 @@
       "sent_at": "T0-1d19:18:26.268",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9442,6 +9677,7 @@
       "sent_at": "T0-1d19:36:53.827",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9468,6 +9704,7 @@
       "sent_at": "T0-1d19:46:07.607",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9494,6 +9731,7 @@
       "sent_at": "T0-1d20:04:35.167",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9520,6 +9758,7 @@
       "sent_at": "T0-1d20:23:02.727",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9546,6 +9785,7 @@
       "sent_at": "T0-1d20:32:16.507",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9572,6 +9812,7 @@
       "sent_at": "T0-1d20:59:57.846",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9612,6 +9853,7 @@
       "sent_at": "T0-1d21:55:20.526",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9638,6 +9880,7 @@
       "sent_at": "T0-1d22:23:01.865",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9664,6 +9907,7 @@
       "sent_at": "T0-1d22:32:15.645",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9690,6 +9934,7 @@
       "sent_at": "T0-1d22:41:29.425",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9716,6 +9961,7 @@
       "sent_at": "T0-1d22:59:56.985",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9742,6 +9988,7 @@
       "sent_at": "T0-1d23:18:24.544",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -9822,6 +10069,7 @@
       "sent_at": "T0-10d08:22:09.989",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9848,6 +10096,7 @@
       "sent_at": "T0-10d08:38:29.966",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9874,6 +10123,7 @@
       "sent_at": "T0-10d08:54:49.943",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9900,6 +10150,7 @@
       "sent_at": "T0-10d09:11:09.921",
       "edited_at": "T0-10d09:08:09.921",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -9926,6 +10177,7 @@
       "sent_at": "T0-10d09:27:29.898",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "821b5441-f617-493a-a849-8c9ef2c2c6d3",
@@ -9989,6 +10241,7 @@
       "sent_at": "T0-10d09:43:49.875",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "6dd3e90e-7be3-4522-bed2-39df6243e2a3",
@@ -10040,6 +10293,7 @@
       "sent_at": "T0-10d10:00:09.852",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10066,6 +10320,7 @@
       "sent_at": "T0-10d10:16:29.829",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10092,6 +10347,7 @@
       "sent_at": "T0-10d10:32:49.807",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10118,6 +10374,7 @@
       "sent_at": "T0-10d10:49:09.784",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10144,6 +10401,7 @@
       "sent_at": "T0-10d11:05:29.761",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10170,6 +10428,7 @@
       "sent_at": "T0-10d11:21:49.738",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10196,6 +10455,7 @@
       "sent_at": "T0-10d11:38:09.715",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10230,12 +10490,14 @@
        "content": "Jam berapa kumpulnya?",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-10d11:54:29.693",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10270,12 +10532,14 @@
        "content": "Who is bringing the ball?",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-10d12:10:49.670",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10302,6 +10566,7 @@
       "sent_at": "T0-10d12:27:09.647",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10336,12 +10601,14 @@
        "content": "Besok jadi kan?",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-10d12:43:29.624",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10376,12 +10643,14 @@
        "content": "Lapangannya di sebelah mana?",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-10d12:59:49.601",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10408,6 +10677,7 @@
       "sent_at": "T0-10d13:16:09.579",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10434,6 +10704,7 @@
       "sent_at": "T0-10d13:32:29.556",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10495,6 +10766,7 @@
       "sent_at": "T0-10d13:48:49.533",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10521,6 +10793,7 @@
       "sent_at": "T0-10d14:05:09.510",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10547,6 +10820,7 @@
       "sent_at": "T0-10d14:21:29.487",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10581,12 +10855,14 @@
        "content": "Ada yang mau nebeng? Let me know ya.",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-10d14:37:49.465",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10613,6 +10889,7 @@
       "sent_at": "T0-10d14:54:09.442",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10639,6 +10916,7 @@
       "sent_at": "T0-10d15:10:29.419",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10665,6 +10943,7 @@
       "sent_at": "T0-10d15:26:49.396",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10691,6 +10970,7 @@
       "sent_at": "T0-10d15:43:09.373",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "32e51b28-aa24-4fcc-ab1d-d5a90bd15aaa",
@@ -10742,6 +11022,7 @@
       "sent_at": "T0-10d15:59:29.351",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10768,6 +11049,7 @@
       "sent_at": "T0-10d16:15:49.328",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "7aaa7c57-052c-4f49-b101-0bc7be6da881",
@@ -10819,6 +11101,7 @@
       "sent_at": "T0-10d16:32:09.305",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10845,6 +11128,7 @@
       "sent_at": "T0-10d16:48:29.282",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10871,6 +11155,7 @@
       "sent_at": "T0-10d17:04:49.259",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10897,6 +11182,7 @@
       "sent_at": "T0-10d17:21:09.237",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10923,6 +11209,7 @@
       "sent_at": "T0-10d17:37:29.214",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10949,6 +11236,7 @@
       "sent_at": "T0-10d17:53:49.191",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -10975,6 +11263,7 @@
       "sent_at": "T0-10d18:10:09.168",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11001,6 +11290,7 @@
       "sent_at": "T0-10d18:26:29.145",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "a90cc0b2-e220-4042-93e6-2839e50183e6",
@@ -11064,6 +11354,7 @@
       "sent_at": "T0-10d18:42:49.123",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11090,6 +11381,7 @@
       "sent_at": "T0-10d18:59:09.100",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11116,6 +11408,7 @@
       "sent_at": "T0-10d19:15:29.077",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11142,6 +11435,7 @@
       "sent_at": "T0-10d19:31:49.054",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11168,6 +11462,7 @@
       "sent_at": "T0-10d19:48:09.031",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11234,6 +11529,7 @@
       "sent_at": "T0-10d20:04:29.008",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11260,6 +11556,7 @@
       "sent_at": "T0-10d20:20:48.986",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11286,6 +11583,7 @@
       "sent_at": "T0-10d20:37:08.963",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "2e979701-d473-4dde-b086-5106fa7f332b",
@@ -11337,6 +11635,7 @@
       "sent_at": "T0-10d20:53:28.940",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "52e5523d-02b0-4310-9790-51de81f3450d",
@@ -11376,6 +11675,7 @@
       "sent_at": "T0-10d21:09:48.917",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11402,6 +11702,7 @@
       "sent_at": "T0-10d21:26:08.894",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11428,6 +11729,7 @@
       "sent_at": "T0-10d21:42:28.872",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11454,6 +11756,7 @@
       "sent_at": "T0-10d21:58:48.849",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11480,6 +11783,7 @@
       "sent_at": "T0-10d22:15:08.826",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11506,6 +11810,7 @@
       "sent_at": "T0-10d22:31:28.803",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11540,12 +11845,14 @@
        "content": "Ok noted",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-10d22:47:48.780",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11572,6 +11879,7 @@
       "sent_at": "T0-10d23:04:08.758",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11598,6 +11906,7 @@
       "sent_at": "T0-10d23:20:28.735",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11624,6 +11933,7 @@
       "sent_at": "T0-10d23:36:48.712",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11650,6 +11960,7 @@
       "sent_at": "T0-10d23:53:08.689",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11676,6 +11987,7 @@
       "sent_at": "T0-11d00:09:28.666",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11710,12 +12022,14 @@
        "content": "Who is bringing the ball?",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-11d00:25:48.644",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11742,6 +12056,7 @@
       "sent_at": "T0-11d00:42:08.621",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11777,6 +12092,7 @@
       "sent_at": "T0-11d00:58:28.598",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11803,6 +12119,7 @@
       "sent_at": "T0-11d01:14:48.575",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11829,6 +12146,7 @@
       "sent_at": "T0-11d01:31:08.552",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "68f960d1-7ef3-4d9a-b665-11b2f75a14e8",
@@ -11868,6 +12186,7 @@
       "sent_at": "T0-11d01:47:28.530",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11894,6 +12213,7 @@
       "sent_at": "T0-11d02:03:48.507",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11920,6 +12240,7 @@
       "sent_at": "T0-11d02:20:08.484",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11946,6 +12267,7 @@
       "sent_at": "T0-11d02:36:28.461",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -11972,6 +12294,7 @@
       "sent_at": "T0-11d02:52:48.438",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12038,6 +12361,7 @@
       "sent_at": "T0-11d03:09:08.416",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12064,6 +12388,7 @@
       "sent_at": "T0-11d03:25:28.393",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12098,12 +12423,14 @@
        "content": "Aku telat 10 menit ya, macet Kabarin kalau berubah.",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-11d03:41:48.370",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12130,6 +12457,7 @@
       "sent_at": "T0-11d03:58:08.347",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12156,6 +12484,7 @@
       "sent_at": "T0-11d04:14:28.324",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12190,12 +12519,14 @@
        "content": "Halo semua!",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-11d04:30:48.302",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12222,6 +12553,7 @@
       "sent_at": "T0-11d04:47:08.279",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12248,6 +12580,7 @@
       "sent_at": "T0-11d05:03:28.256",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12274,6 +12607,7 @@
       "sent_at": "T0-11d05:19:48.233",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12300,6 +12634,7 @@
       "sent_at": "T0-11d05:36:08.210",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12326,6 +12661,7 @@
       "sent_at": "T0-11d05:52:28.188",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12352,6 +12688,7 @@
       "sent_at": "T0-11d06:08:48.165",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12386,12 +12723,14 @@
        "content": "Thanks for today, seru banget",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-11d06:25:08.142",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12418,6 +12757,7 @@
       "sent_at": "T0-11d06:41:28.119",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12444,6 +12784,7 @@
       "sent_at": "T0-11d06:57:48.096",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12470,6 +12811,7 @@
       "sent_at": "T0-11d07:14:08.073",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12496,6 +12838,7 @@
       "sent_at": "T0-11d07:30:28.051",
       "edited_at": "T0-11d07:27:28.051",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12522,6 +12865,7 @@
       "sent_at": "T0-11d07:46:48.028",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12548,6 +12892,7 @@
       "sent_at": "T0-11d08:03:08.005",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12574,6 +12919,7 @@
       "sent_at": "T0-11d08:19:27.982",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12622,6 +12968,7 @@
       "sent_at": "T0-11d08:35:47.959",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12648,6 +12995,7 @@
       "sent_at": "T0-11d08:52:07.937",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12674,6 +13022,7 @@
       "sent_at": "T0-11d09:08:27.914",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12714,6 +13063,7 @@
       "sent_at": "T0-11d09:24:47.891",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12740,6 +13090,7 @@
       "sent_at": "T0-11d09:41:07.868",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12780,6 +13131,7 @@
       "sent_at": "T0-11d09:57:27.845",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12806,6 +13158,7 @@
       "sent_at": "T0-11d10:13:47.823",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12832,6 +13185,7 @@
       "sent_at": "T0-11d10:30:07.800",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12858,6 +13212,7 @@
       "sent_at": "T0-11d10:46:27.777",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12884,6 +13239,7 @@
       "sent_at": "T0-11d11:02:47.754",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -12910,6 +13266,7 @@
       "sent_at": "T0-11d11:19:07.731",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -12950,6 +13307,7 @@
       "sent_at": "T0-27d08:57:55.759",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13011,6 +13369,7 @@
       "sent_at": "T0-27d09:14:15.736",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13037,6 +13396,7 @@
       "sent_at": "T0-27d09:30:35.713",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13063,6 +13423,7 @@
       "sent_at": "T0-27d09:46:55.690",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13089,6 +13450,7 @@
       "sent_at": "T0-27d10:03:15.668",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13129,6 +13491,7 @@
       "sent_at": "T0-27d10:19:35.645",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13155,6 +13518,7 @@
       "sent_at": "T0-27d10:35:55.622",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13181,6 +13545,7 @@
       "sent_at": "T0-27d10:52:15.599",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13221,6 +13586,7 @@
       "sent_at": "T0-27d11:08:35.576",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13247,6 +13613,7 @@
       "sent_at": "T0-27d11:24:55.554",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13273,6 +13640,7 @@
       "sent_at": "T0-27d11:41:15.531",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13326,6 +13694,7 @@
       "sent_at": "T0-27d11:57:35.508",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13352,6 +13721,7 @@
       "sent_at": "T0-27d12:13:55.485",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13378,6 +13748,7 @@
       "sent_at": "T0-27d12:30:15.462",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13404,6 +13775,7 @@
       "sent_at": "T0-27d12:46:35.439",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13430,6 +13802,7 @@
       "sent_at": "T0-27d13:02:55.417",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13456,6 +13829,7 @@
       "sent_at": "T0-27d13:19:15.394",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13482,6 +13856,7 @@
       "sent_at": "T0-27d13:35:35.371",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13517,6 +13892,7 @@
       "sent_at": "T0-27d13:51:55.348",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13543,6 +13919,7 @@
       "sent_at": "T0-27d14:08:15.325",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13569,6 +13946,7 @@
       "sent_at": "T0-27d14:24:35.303",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13595,6 +13973,7 @@
       "sent_at": "T0-27d14:40:55.280",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13621,6 +14000,7 @@
       "sent_at": "T0-27d14:57:15.257",
       "edited_at": "T0-27d14:54:15.257",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13655,12 +14035,14 @@
        "content": "Bayarnya transfer atau cash?",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-27d15:13:35.234",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13695,12 +14077,14 @@
        "content": "Makasih infonya Kabarin kalau berubah.",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-27d15:29:55.211",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13727,6 +14111,7 @@
       "sent_at": "T0-27d15:46:15.189",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13753,6 +14138,7 @@
       "sent_at": "T0-27d16:02:35.166",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13779,6 +14165,7 @@
       "sent_at": "T0-27d16:18:55.143",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13813,12 +14200,14 @@
        "content": "Mantap, aku ikut",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-27d16:35:15.120",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13885,6 +14274,7 @@
       "sent_at": "T0-27d16:51:35.097",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -13925,6 +14315,7 @@
       "sent_at": "T0-67d01:43:15.941",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13960,6 +14351,7 @@
       "sent_at": "T0-67d01:59:35.918",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -13986,6 +14378,7 @@
       "sent_at": "T0-67d02:15:55.896",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14012,6 +14405,7 @@
       "sent_at": "T0-67d02:32:15.873",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14047,6 +14441,7 @@
       "sent_at": "T0-67d02:48:35.850",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14073,6 +14468,7 @@
       "sent_at": "T0-67d03:04:55.827",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14099,6 +14495,7 @@
       "sent_at": "T0-67d03:21:15.804",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14125,6 +14522,7 @@
       "sent_at": "T0-67d03:37:35.782",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14151,6 +14549,7 @@
       "sent_at": "T0-67d03:53:55.759",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14177,6 +14576,7 @@
       "sent_at": "T0-67d04:10:15.736",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14203,6 +14603,7 @@
       "sent_at": "T0-67d04:26:35.713",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14229,6 +14630,7 @@
       "sent_at": "T0-67d04:42:55.690",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14255,6 +14657,7 @@
       "sent_at": "T0-67d04:59:15.668",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14281,6 +14684,7 @@
       "sent_at": "T0-67d05:15:35.645",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14307,6 +14711,7 @@
       "sent_at": "T0-67d05:31:55.622",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14333,6 +14738,7 @@
       "sent_at": "T0-67d05:48:15.599",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14359,6 +14765,7 @@
       "sent_at": "T0-67d06:04:35.576",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14385,6 +14792,7 @@
       "sent_at": "T0-67d06:20:55.554",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14411,6 +14819,7 @@
       "sent_at": "T0-67d06:37:15.531",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14437,6 +14846,7 @@
       "sent_at": "T0-67d06:53:35.508",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14472,6 +14882,7 @@
       "sent_at": "T0-67d07:09:55.485",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14498,6 +14909,7 @@
       "sent_at": "T0-67d07:26:15.462",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14538,6 +14950,7 @@
       "sent_at": "T0-67d07:42:35.439",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14564,6 +14977,7 @@
       "sent_at": "T0-67d07:58:55.417",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14617,6 +15031,7 @@
       "sent_at": "T0-67d08:15:15.394",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14643,6 +15058,7 @@
       "sent_at": "T0-67d08:31:35.371",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14669,6 +15085,7 @@
       "sent_at": "T0-67d08:47:55.348",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14695,6 +15112,7 @@
       "sent_at": "T0-67d09:04:15.325",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14721,6 +15139,7 @@
       "sent_at": "T0-67d09:20:35.303",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14747,6 +15166,7 @@
       "sent_at": "T0-67d09:36:55.280",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14773,6 +15193,7 @@
       "sent_at": "T0-67d09:53:15.257",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14799,6 +15220,7 @@
       "sent_at": "T0-67d10:09:35.234",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "0bb0ce99-aabb-4bce-b954-7346513e0849",
@@ -14850,6 +15272,7 @@
       "sent_at": "T0-67d10:25:55.211",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14876,6 +15299,7 @@
       "sent_at": "T0-67d10:42:15.189",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14902,6 +15326,7 @@
       "sent_at": "T0-67d10:58:35.166",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14928,6 +15353,7 @@
       "sent_at": "T0-67d11:14:55.143",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14954,6 +15380,7 @@
       "sent_at": "T0-67d11:31:15.120",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -14980,6 +15407,7 @@
       "sent_at": "T0-67d11:47:35.097",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15006,6 +15434,7 @@
       "sent_at": "T0-67d12:03:55.075",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15059,6 +15488,7 @@
       "sent_at": "T0-67d12:20:15.052",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15085,6 +15515,7 @@
       "sent_at": "T0-67d12:36:35.029",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15111,6 +15542,7 @@
       "sent_at": "T0-67d12:52:55.006",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15137,6 +15569,7 @@
       "sent_at": "T0-67d13:09:14.983",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15163,6 +15596,7 @@
       "sent_at": "T0-67d13:25:34.961",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15229,6 +15663,7 @@
       "sent_at": "T0-67d13:41:54.938",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15263,12 +15698,14 @@
        "content": "Makasih infonya",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-67d13:58:14.915",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15303,12 +15740,14 @@
        "content": "Siap, sampai ketemu!",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-67d14:14:34.892",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15335,6 +15774,7 @@
       "sent_at": "T0-67d14:30:54.869",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15361,6 +15801,7 @@
       "sent_at": "T0-67d14:47:14.847",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15387,6 +15828,7 @@
       "sent_at": "T0-67d15:03:34.824",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -15427,6 +15869,7 @@
       "sent_at": "T0-10d09:43:49.875",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "6dd3e90e-7be3-4522-bed2-39df6243e2a3",
@@ -15513,6 +15956,7 @@
       "sent_at": "T0-10d13:48:49.533",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15539,6 +15983,7 @@
       "sent_at": "T0-11d09:08:27.914",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15565,6 +16010,7 @@
       "sent_at": "T0-11d11:02:47.754",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15591,6 +16037,7 @@
       "sent_at": "T0-11d17:18:27.230",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15617,6 +16064,7 @@
       "sent_at": "T0-12d02:50:06.432",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15643,6 +16091,7 @@
       "sent_at": "T0-12d09:22:05.884",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15669,6 +16118,7 @@
       "sent_at": "T0-12d18:37:25.109",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15722,6 +16172,7 @@
       "sent_at": "T0-13d01:25:44.539",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15748,6 +16199,7 @@
       "sent_at": "T0-13d04:25:24.288",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15774,6 +16226,7 @@
       "sent_at": "T0-13d08:14:03.969",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15800,6 +16253,7 @@
       "sent_at": "T0-13d11:46:23.672",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15826,6 +16280,7 @@
       "sent_at": "T0-13d13:08:03.558",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15852,6 +16307,7 @@
       "sent_at": "T0-13d16:07:43.307",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15878,6 +16334,7 @@
       "sent_at": "T0-14d04:06:22.304",
       "edited_at": "T0-14d04:03:22.304",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15904,6 +16361,7 @@
       "sent_at": "T0-14d05:44:22.167",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": [
        {
         "id": "de88e027-e818-4dcc-8409-429ede8214cb",
@@ -15943,6 +16401,7 @@
       "sent_at": "T0-14d13:38:01.506",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15969,6 +16428,7 @@
       "sent_at": "T0-14d14:43:21.414",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -15995,6 +16455,7 @@
       "sent_at": "T0-14d19:04:41.050",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16021,6 +16482,7 @@
       "sent_at": "T0-15d00:31:20.593",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16047,6 +16509,7 @@
       "sent_at": "T0-15d07:03:20.046",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16073,6 +16536,7 @@
       "sent_at": "T0-15d14:56:59.385",
       "edited_at": "T0-15d14:53:59.385",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16113,6 +16577,7 @@
       "sent_at": "T0-15d17:07:39.202",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16139,6 +16604,7 @@
       "sent_at": "T0-17d01:14:56.511",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16165,6 +16631,7 @@
       "sent_at": "T0-17d09:57:35.782",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16191,6 +16658,7 @@
       "sent_at": "T0-17d10:46:35.713",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16239,6 +16707,7 @@
       "sent_at": "T0-17d14:18:55.417",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16265,6 +16734,7 @@
       "sent_at": "T0-17d22:28:54.733",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16291,6 +16761,7 @@
       "sent_at": "T0-19d03:03:52.338",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16344,6 +16815,7 @@
       "sent_at": "T0-20d03:01:10.331",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16370,6 +16842,7 @@
       "sent_at": "T0-20d03:17:30.308",
       "edited_at": "T0-20d03:14:30.308",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16396,6 +16869,7 @@
       "sent_at": "T0-20d12:00:09.579",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16431,6 +16905,7 @@
       "sent_at": "T0-20d18:32:09.031",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16457,6 +16932,7 @@
       "sent_at": "T0-20d22:37:08.689",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16518,6 +16994,7 @@
       "sent_at": "T0-21d15:46:07.252",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16544,6 +17021,7 @@
       "sent_at": "T0-21d18:29:27.024",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16570,6 +17048,7 @@
       "sent_at": "T0-21d21:12:46.796",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16596,6 +17075,7 @@
       "sent_at": "T0-21d22:01:46.728",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16622,6 +17102,7 @@
       "sent_at": "T0-22d04:01:06.226",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16675,6 +17156,7 @@
       "sent_at": "T0-22d13:00:05.474",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16701,6 +17183,7 @@
       "sent_at": "T0-22d13:49:05.405",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16727,6 +17210,7 @@
       "sent_at": "T0-22d16:48:45.154",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16788,6 +17272,7 @@
       "sent_at": "T0-22d18:43:04.995",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16814,6 +17299,7 @@
       "sent_at": "T0-23d02:53:04.311",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16840,6 +17326,7 @@
       "sent_at": "T0-23d04:14:44.197",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16866,6 +17353,7 @@
       "sent_at": "T0-23d07:30:43.923",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16892,6 +17380,7 @@
       "sent_at": "T0-23d08:36:03.832",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16918,6 +17407,7 @@
       "sent_at": "T0-23d16:29:43.170",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16944,6 +17434,7 @@
       "sent_at": "T0-23d17:51:23.056",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -16970,6 +17461,7 @@
       "sent_at": "T0-23d19:45:42.897",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -17010,6 +17502,7 @@
       "sent_at": "T0-13d00:31:37.402",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17036,6 +17529,7 @@
       "sent_at": "T0-13d04:16:52.205",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17062,6 +17556,7 @@
       "sent_at": "T0-13d08:02:07.008",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17088,6 +17583,7 @@
       "sent_at": "T0-13d11:47:21.811",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17114,6 +17610,7 @@
       "sent_at": "T0-13d15:32:36.614",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17140,6 +17637,7 @@
       "sent_at": "T0-13d19:17:51.417",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17166,6 +17664,7 @@
       "sent_at": "T0-13d23:03:06.220",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17192,6 +17691,7 @@
       "sent_at": "T0-14d02:48:21.023",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17227,6 +17727,7 @@
       "sent_at": "T0-14d06:33:35.826",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17253,6 +17754,7 @@
       "sent_at": "T0-14d10:18:50.629",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17279,6 +17781,7 @@
       "sent_at": "T0-14d14:04:05.432",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17305,6 +17808,7 @@
       "sent_at": "T0-14d17:49:20.235",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17331,6 +17835,7 @@
       "sent_at": "T0-14d21:34:35.039",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17357,6 +17862,7 @@
       "sent_at": "T0-15d01:19:49.842",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17383,6 +17889,7 @@
       "sent_at": "T0-15d05:05:04.645",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17409,6 +17916,7 @@
       "sent_at": "T0-15d08:50:19.448",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17443,12 +17951,14 @@
        "content": "Aku otw ya Let me know ya.",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-15d12:35:34.251",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17483,12 +17993,14 @@
        "content": "Bayarnya transfer atau cash?",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-15d16:20:49.054",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17515,6 +18027,7 @@
       "sent_at": "T0-15d20:06:03.857",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17541,6 +18054,7 @@
       "sent_at": "T0-15d23:51:18.660",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17567,6 +18081,7 @@
       "sent_at": "T0-16d03:36:33.463",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17607,6 +18122,7 @@
       "sent_at": "T0-16d07:21:48.266",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17633,6 +18149,7 @@
       "sent_at": "T0-16d11:07:03.069",
       "edited_at": null,
       "unsent_at": "T0-16d11:05:03.069",
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17659,6 +18176,7 @@
       "sent_at": "T0-16d14:52:17.872",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17685,6 +18203,7 @@
       "sent_at": "T0-16d18:37:32.675",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17711,6 +18230,7 @@
       "sent_at": "T0-16d22:22:47.478",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17737,6 +18257,7 @@
       "sent_at": "T0-17d02:08:02.281",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17768,6 +18289,7 @@
       "sent_at": "T0-17d05:53:17.084",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17794,6 +18316,7 @@
       "sent_at": "T0-17d09:38:31.887",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17820,6 +18343,7 @@
       "sent_at": "T0-17d13:23:46.690",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -17860,6 +18384,7 @@
       "sent_at": "T0-14d14:21:08.275",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17886,6 +18411,7 @@
       "sent_at": "T0-16d10:01:24.825",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17912,6 +18438,7 @@
       "sent_at": "T0-18d05:41:41.375",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17946,12 +18473,14 @@
        "content": "Jam berapa kumpulnya?",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-20d01:21:57.925",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -17978,6 +18507,7 @@
       "sent_at": "T0-21d21:02:14.475",
       "edited_at": "T0-21d20:59:14.475",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18004,6 +18534,7 @@
       "sent_at": "T0-23d16:42:31.025",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18030,6 +18561,7 @@
       "sent_at": "T0-25d12:22:47.575",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18056,6 +18588,7 @@
       "sent_at": "T0-29d03:43:20.675",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18082,6 +18615,7 @@
       "sent_at": "T0-30d23:23:37.224",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18135,6 +18669,7 @@
       "sent_at": "T0-32d19:03:53.774",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18161,6 +18696,7 @@
       "sent_at": "T0-34d14:44:10.324",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18187,6 +18723,7 @@
       "sent_at": "T0-36d10:24:26.874",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18213,6 +18750,7 @@
       "sent_at": "T0-38d06:04:43.424",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18239,6 +18777,7 @@
       "sent_at": "T0-40d01:44:59.974",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18265,6 +18804,7 @@
       "sent_at": "T0-41d21:25:16.524",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18305,6 +18845,7 @@
       "sent_at": "T0-43d17:05:33.074",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18331,6 +18872,7 @@
       "sent_at": "T0-45d12:45:49.624",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18357,6 +18899,7 @@
       "sent_at": "T0-47d08:26:06.173",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18383,6 +18926,7 @@
       "sent_at": "T0-49d04:06:22.723",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18409,6 +18953,7 @@
       "sent_at": "T0-50d23:46:39.273",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18435,6 +18980,7 @@
       "sent_at": "T0-52d19:26:55.823",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18461,6 +19007,7 @@
       "sent_at": "T0-54d15:07:12.373",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18501,6 +19048,7 @@
       "sent_at": "T0-56d10:47:28.923",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18527,6 +19075,7 @@
       "sent_at": "T0-58d06:27:45.473",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18553,6 +19102,7 @@
       "sent_at": "T0-60d02:08:02.023",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18579,6 +19129,7 @@
       "sent_at": "T0-61d21:48:18.573",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18605,6 +19156,7 @@
       "sent_at": "T0-63d17:28:35.122",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18631,6 +19183,7 @@
       "sent_at": "T0-65d13:08:51.672",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18657,6 +19210,7 @@
       "sent_at": "T0-67d08:49:08.222",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18683,6 +19237,7 @@
       "sent_at": "T0-69d04:29:24.772",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18709,6 +19264,7 @@
       "sent_at": "T0-71d00:09:41.322",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18757,6 +19313,7 @@
       "sent_at": "T0-72d19:49:57.872",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18783,6 +19340,7 @@
       "sent_at": "T0-74d15:30:14.422",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18809,6 +19367,7 @@
       "sent_at": "T0-76d11:10:30.972",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18835,6 +19394,7 @@
       "sent_at": "T0-78d06:50:47.522",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18861,6 +19421,7 @@
       "sent_at": "T0-80d02:31:04.071",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18887,6 +19448,7 @@
       "sent_at": "T0-81d22:11:20.621",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18913,6 +19475,7 @@
       "sent_at": "T0-83d17:51:37.171",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18939,6 +19502,7 @@
       "sent_at": "T0-85d13:31:53.721",
       "edited_at": "T0-85d13:28:53.721",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18965,6 +19529,7 @@
       "sent_at": "T0-87d09:12:10.271",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -18991,6 +19556,7 @@
       "sent_at": "T0-89d04:52:26.821",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19017,6 +19583,7 @@
       "sent_at": "T0-91d00:32:43.371",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19043,6 +19610,7 @@
       "sent_at": "T0-92d20:12:59.921",
       "edited_at": "T0-92d20:09:59.921",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19069,6 +19637,7 @@
       "sent_at": "T0-94d15:53:16.471",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19095,6 +19664,7 @@
       "sent_at": "T0-96d11:33:33.020",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19121,6 +19691,7 @@
       "sent_at": "T0-98d07:13:49.570",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19147,6 +19718,7 @@
       "sent_at": "T0-100d02:54:06.120",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19173,6 +19745,7 @@
       "sent_at": "T0-101d22:34:22.670",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19207,12 +19780,14 @@
        "content": "Who is bringing the ball?",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-103d18:14:39.220",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19239,6 +19814,7 @@
       "sent_at": "T0-105d13:54:55.770",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19273,12 +19849,14 @@
        "content": "Lapangannya di sebelah mana?",
        "location": null,
        "media_types": [],
-       "unsent_at": null
+       "unsent_at": null,
+       "is_removed": false
       },
       "reactions": [],
       "sent_at": "T0-107d09:35:12.320",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19305,6 +19883,7 @@
       "sent_at": "T0-109d05:15:28.870",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19358,6 +19937,7 @@
       "sent_at": "T0-111d00:55:45.420",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19384,6 +19964,7 @@
       "sent_at": "T0-112d20:36:01.969",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19410,6 +19991,7 @@
       "sent_at": "T0-114d16:16:18.519",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19436,6 +20018,7 @@
       "sent_at": "T0-116d11:56:35.069",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19462,6 +20045,7 @@
       "sent_at": "T0-118d07:36:51.619",
       "edited_at": "T0-118d07:33:51.619",
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19488,6 +20072,7 @@
       "sent_at": "T0-120d03:17:08.169",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -19528,6 +20113,7 @@
       "sent_at": "T0-4d05:32:42.369",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19554,6 +20140,7 @@
       "sent_at": "T0-10d01:18:31.777",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19580,6 +20167,7 @@
       "sent_at": "T0-15d21:04:21.185",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      },
      {
@@ -19606,6 +20194,7 @@
       "sent_at": "T0-21d16:50:10.593",
       "edited_at": null,
       "unsent_at": null,
+      "is_removed": false,
       "attachments": []
      }
     ],
@@ -96629,56 +97218,56 @@
    "at": "2026-12-22T15:00:30.235Z"
   },
   "chat_messages: direct, latest": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:35.697Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.641Z"
   },
   "chat_messages: direct, latest, other member": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:35.774Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.678Z"
   },
   "chat_messages: direct, before depth 30": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:35.822Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.722Z"
   },
   "chat_messages: direct, after": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:35.872Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.766Z"
   },
   "chat_messages: direct, around": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:35.907Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.795Z"
   },
   "chat_messages: direct, search": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:35.933Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.820Z"
   },
   "chat_messages: deep group, latest 100": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:35.993Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.872Z"
   },
   "chat_messages: deep group, before depth 1500": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:36.027Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.904Z"
   },
   "chat_messages: deep group, before depth 5000": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:36.076Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.949Z"
   },
   "chat_messages: deep group, search": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:36.118Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.987Z"
   },
   "chat_messages: pinned room, latest": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:36.146Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:16.012Z"
   },
   "chat_messages: with a message hidden for the caller": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:36.176Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:16.043Z"
   },
   "chat_messages: pending request, recipient": {
-   "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
-   "at": "2026-12-24T04:18:36.203Z"
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:16.065Z"
   },
   "areas_nearby: Blok M": {
    "revision": "de484c7465a6439c641df1bee37c408ea2d03fdf",
@@ -96687,6 +97276,66 @@
   "areas_nearby: BSD, limit 3": {
    "revision": "de484c7465a6439c641df1bee37c408ea2d03fdf",
    "at": "2026-12-24T05:00:09.200Z"
+  },
+  "chats_list: hub, active": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.245Z"
+  },
+  "chats_list: hub, active page 2": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.286Z"
+  },
+  "chats_list: hub, active page 4": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.316Z"
+  },
+  "chats_list: hub, archived": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.337Z"
+  },
+  "chats_list: normal user, active": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.361Z"
+  },
+  "chats_list: request recipient, requests": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.383Z"
+  },
+  "chats_list: request sender, active": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.414Z"
+  },
+  "chats_list: limit 5": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.433Z"
+  },
+  "chat_get: direct, member": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.457Z"
+  },
+  "chat_get: direct, other member": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.479Z"
+  },
+  "chat_get: group with a pinned message": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.502Z"
+  },
+  "chat_get: session chat": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.525Z"
+  },
+  "chat_get: archived session chat": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.546Z"
+  },
+  "chat_get: pending request, recipient": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.564Z"
+  },
+  "chat_get: pending request, sender": {
+   "revision": "3fc1f533d93cb517d6a5dd793f4b6c1f45cfbd3b",
+   "at": "2026-12-24T08:59:15.582Z"
   }
  }
 }
