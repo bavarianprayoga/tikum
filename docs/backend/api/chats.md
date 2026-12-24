@@ -10,7 +10,7 @@ Sending goes through the API. Receiving while the chat is open goes through Supa
 
 | Type | Created by | Members | Read-only when |
 | --- | --- | --- | --- |
-| `session` | Publishing a session (`POST /sessions`, publishing a draft, reschedule) | Host and `joined` participants. Join adds the member, leave removes them. | The session is cancelled or rescheduled (`is_archived = true`) |
+| `session` | Publishing a session (`POST /sessions`, publishing a draft, reschedule) | Host and `joined` participants. Join adds the member, leave removes them. | The session is cancelled or rescheduled |
 | `direct` | `POST /chats` with `type: direct` | The two users | Never archived. Sending is blocked by a block or a declined request. |
 | `group` | `POST /chats` with `type: group` | Creator plus friends; members can add their friends and can leave | Never archived |
 
@@ -87,7 +87,7 @@ Starts a direct message or a group chat.
 | `direct` | `user_id` exists, isn't the caller, isn't blocked either way; `message_permission` allows it (table above) | Existing room between the two: `200` with it. Otherwise `201` with a new room. `request_status = pending` when they aren't friends. |
 | `group` | `name` 1–50 characters; `member_ids` 1–49 distinct friends of the caller (`403 NOT_FRIENDS`) | `201` with a new room. Members: the caller plus `member_ids`. A `group_created` system message, sender the caller. |
 
-Uniqueness of a direct room per pair is enforced in the transaction with `pg_advisory_xact_lock` on the sorted pair of user ids. The schema has no column that could carry a unique index ([database.md](../database.md#chat_rooms)).
+A direct room names its two people, `created_by` and `recipient_id`, and a unique index allows one room per pair ([database.md § chat_rooms](../database.md#chat_rooms)). The pair lock makes a second request wait and find the first one's room, instead of failing on the index.
 
 A direct chat is decided in this order, under the pair lock, which is taken first:
 

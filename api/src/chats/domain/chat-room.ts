@@ -16,8 +16,11 @@ export interface ChatRoomState {
   type: ChatRoomType;
   name: string | null;
   requestStatus: RequestStatus | null;
+  /** The chat of a cancelled or rescheduled session. */
   isArchived: boolean;
   createdBy: string;
+  /** In a direct room, the one `createdBy` started it with. */
+  recipientId: string | null;
   /** The room's one pinned message (chats.md § Pinned message). */
   pinnedMessageId: string | null;
 }
@@ -137,6 +140,12 @@ export class ChatRoom {
 
   toState(): ChatRoomState {
     return { ...this.state };
+  }
+
+  /** The other member of a direct room, `null` in a room of another type. */
+  otherThan(userId: string): string | null {
+    const { createdBy, recipientId } = this.state;
+    return recipientId === userId ? createdBy : recipientId;
   }
 
   /** Archived session chats are read-only (UC-08 alternate flow 4a). */

@@ -15,6 +15,7 @@ const room = (state: Partial<ChatRoomState> = {}) =>
     requestStatus: 'pending',
     isArchived: false,
     createdBy: SENDER,
+    recipientId: RECIPIENT,
     pinnedMessageId: null,
     ...state,
   });

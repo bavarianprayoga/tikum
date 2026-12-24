@@ -69,6 +69,7 @@ export interface ChatRooms {
   is_archived: Generated<boolean>;
   name: string | null;
   pinned_message_id: string | null;
+  recipient_id: string | null;
   request_status: string | null;
   session_id: string | null;
   type: string;

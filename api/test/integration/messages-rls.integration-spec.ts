@@ -1,6 +1,12 @@
 import { sql, type Transaction } from 'kysely';
 import type { Database } from '../../src/database/executor.js';
-import { actAs, createUser, db, rolledBack } from './database.js';
+import {
+  actAs,
+  createSession,
+  createUser,
+  db,
+  rolledBack,
+} from './database.js';
 
 /** A direct room with two members and one message each; returns the room id. */
 async function createRoom(
@@ -9,7 +15,11 @@ async function createRoom(
 ): Promise<string> {
   const { id } = await trx
     .insertInto('chat_rooms')
-    .values({ type: 'direct', created_by: memberIds[0] })
+    .values({
+      type: 'direct',
+      created_by: memberIds[0],
+      recipient_id: memberIds[1],
+    })
     .returning('id')
     .executeTakeFirstOrThrow();
   await trx
@@ -172,7 +182,7 @@ describe('typing on chat:{room} (Realtime Authorization)', () => {
       const topic = `chat:${room}`;
       await trx
         .insertInto('chat_rooms')
-        .values({ type: 'direct', created_by: sari })
+        .values({ type: 'direct', created_by: sari, recipient_id: bima })
         .execute();
 
       await actAs(trx, sari);
@@ -225,7 +235,12 @@ describe('typing on chat:{room} (Realtime Authorization)', () => {
         .execute();
       const request = await trx
         .insertInto('chat_rooms')
-        .values({ type: 'direct', created_by: sari, request_status: 'pending' })
+        .values({
+          type: 'direct',
+          created_by: sari,
+          recipient_id: raka,
+          request_status: 'pending',
+        })
         .returning('id')
         .executeTakeFirstOrThrow()
         .then((r) => r.id);
@@ -267,12 +282,24 @@ describe('typing on chat:{room} (Realtime Authorization)', () => {
       expect(await types(raka, crew)).toBe(true);
       expect(await types(bima, crew)).toBe(true);
 
+      const session = await createSession(trx, raka, 'open');
+      const sessionChat = await trx
+        .insertInto('chat_rooms')
+        .values({ type: 'session', session_id: session, created_by: raka })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+        .then((r) => r.id);
       await trx
-        .updateTable('chat_rooms')
-        .set({ is_archived: true })
-        .where('id', '=', crew)
+        .insertInto('chat_members')
+        .values({ chat_room_id: sessionChat, user_id: raka })
         .execute();
-      expect(await types(raka, crew)).toBe(false);
+      expect(await types(raka, sessionChat)).toBe(true);
+      await trx
+        .updateTable('sessions')
+        .set({ status: 'cancelled', cancel_reason: 'Rain' })
+        .where('id', '=', session)
+        .execute();
+      expect(await types(raka, sessionChat)).toBe(false);
 
       // Through the policy, a refused send is an RLS violation.
       await actAs(trx, raka);

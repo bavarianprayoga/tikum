@@ -222,9 +222,7 @@ export class ChatsService implements OnApplicationBootstrap {
     await this.db.transaction().execute(async (trx) => {
       const { room } = await this.lock(trx, roomId, userId);
       room.checkSend({
-        blocked:
-          room.type === 'direct' &&
-          (await this.rooms.directBlock(trx, roomId, userId)).blocking,
+        blocked: (await this.rooms.directBlock(trx, room, userId)).blocking,
       });
     });
     return this.uploads.createChatMediaUpload(roomId, messageId, contentType);
@@ -361,11 +359,8 @@ export class ChatsService implements OnApplicationBootstrap {
     );
     const sent = await this.db.transaction().execute(async (trx) => {
       const { room, member } = await this.lock(trx, roomId, callerId);
-      const block =
-        room.type === 'direct'
-          ? await this.rooms.directBlock(trx, roomId, callerId)
-          : null;
-      room.checkSend({ blocked: block?.blocking ?? false });
+      const block = await this.rooms.directBlock(trx, room, callerId);
+      room.checkSend({ blocked: block.blocking });
       const stored = await this.messages.find(trx, message.id);
       if (stored) return this.retried(trx, callerId, stored, message);
       if (message.replyToId !== null)
@@ -385,7 +380,7 @@ export class ChatsService implements OnApplicationBootstrap {
           (await this.messages.find(trx, message.id))!,
           message,
         );
-      if (block?.blockedBy)
+      if (block.blockedBy)
         await this.messages.hide(trx, message.id, block.blockedBy);
       member.markReadAt(sentAt);
       await this.rooms.updateMember(trx, member);
@@ -420,9 +415,7 @@ export class ChatsService implements OnApplicationBootstrap {
       if (!message) throw new MessageNotFound();
       message.checkEditable(callerId);
       room.checkSend({
-        blocked:
-          room.type === 'direct' &&
-          (await this.rooms.directBlock(trx, roomId, callerId)).blocking,
+        blocked: (await this.rooms.directBlock(trx, room, callerId)).blocking,
       });
       if (message.edit(content, mentionRanges, new Date()))
         await this.messages.edit(trx, message);
@@ -499,15 +492,12 @@ export class ChatsService implements OnApplicationBootstrap {
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
       message.checkReactable();
-      const block =
-        room.type === 'direct'
-          ? await this.rooms.directBlock(trx, roomId, callerId)
-          : null;
-      room.checkSend({ blocked: block?.blocking ?? false });
+      const block = await this.rooms.directBlock(trx, room, callerId);
+      room.checkSend({ blocked: block.blocking });
       if (room.acceptOnReply(callerId)) await this.rooms.update(trx, room);
       if (
         (await this.messages.react(trx, messageId, callerId, emoji)) &&
-        !block?.blockedBy
+        !block.blockedBy
       )
         await this.rooms.touch(trx, roomId);
     });
@@ -543,9 +533,7 @@ export class ChatsService implements OnApplicationBootstrap {
       if (!message) throw new MessageNotFound();
       message.checkPinnable();
       room.checkSend({
-        blocked:
-          room.type === 'direct' &&
-          (await this.rooms.directBlock(trx, roomId, callerId)).blocking,
+        blocked: (await this.rooms.directBlock(trx, room, callerId)).blocking,
       });
       if (!room.pin(messageId)) return;
       room.acceptOnReply(callerId);

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
+import { isDirectRoomOf } from '../../read-models/chat-list.js';
 import { blockedEitherWay } from '../../read-models/visibility.js';
 import { Friendship, type FriendshipStatus } from '../domain/friendship.js';
 
@@ -178,17 +179,10 @@ export class FriendshipRepository {
    */
   async openDirectChat(db: Executor, a: string, b: string): Promise<void> {
     await db
-      .updateTable('chat_rooms')
+      .updateTable('chat_rooms as r')
       .set({ request_status: null })
-      .where('request_status', 'in', ['pending', 'declined'])
-      .where('id', 'in', (eb) =>
-        eb
-          .selectFrom('chat_members as ma')
-          .innerJoin('chat_members as mb', 'mb.chat_room_id', 'ma.chat_room_id')
-          .select('ma.chat_room_id')
-          .where('ma.user_id', '=', a)
-          .where('mb.user_id', '=', b),
-      )
+      .where('r.request_status', 'in', ['pending', 'declined'])
+      .where(isDirectRoomOf(a, b))
       .execute();
   }
 

@@ -141,11 +141,13 @@ One row per `session-reminder` job that sent its notifications, inserted in the 
 
 ### `chat_rooms`
 
-`id` uuid PK. `type` check in (`session`, `direct`, `group`). `session_id` unique FK → `sessions`, with `check ((type = 'session') = (session_id is not null))`. `name` text, `check ((type = 'group') = (name is not null))` and `check (char_length(name) between 1 and 50)`: every group has a name, no other room has one. `request_status` check in (`pending`, `accepted`, `declined`), `check (type = 'direct' or request_status is null)`. `is_archived` boolean not null default false. `created_by` uuid not null, FK → `profiles`: the user who started the room (the host for a session chat). `created_at`.
+`id` uuid PK. `type` check in (`session`, `direct`, `group`). `session_id` unique FK → `sessions`, with `check ((type = 'session') = (session_id is not null))`. `name` text, `check ((type = 'group') = (name is not null))` and `check (char_length(name) between 1 and 50)`: every group has a name, no other room has one. `request_status` check in (`pending`, `accepted`, `declined`), `check (type = 'direct' or request_status is null)`. `created_by` uuid not null, FK → `profiles`: the user who started the room (the host for a session chat). `recipient_id` uuid null, FK → `profiles`: in a direct room, the one `created_by` started it with; `check (recipient_id is null or (type = 'direct' and recipient_id <> created_by))`. `created_at`.
+
+Whether a room is archived (read-only) isn't stored: it's the chat of a `cancelled` or `rescheduled` session. `is_archived` boolean not null default false is the copy the API used until 24 December 2026. Nothing reads or writes it, and the next migration on this table drops it.
 
 The pinned message ([chats.md § Pinned message](api/chats.md#pinned-message)): `pinned_message_id` uuid null, FK → `messages(id) on delete set null`. Messages are deleted only with their room, so the `set null` doesn't happen in practice. Index: partial (`pinned_message_id`) where not null, for the foreign key.
 
-A direct room per pair of users is unique, but no column carries the pair. The API serialises creation with `pg_advisory_xact_lock(hashtextextended(least(a,b)::text || greatest(a,b)::text, 0))` and looks up an existing room inside the lock. The same key is the API's pair lock (`lockPair`, [architecture.md § Persistence](architecture.md#persistence)), which friend requests and blocks take too, so every pair-level operation on two users is serialised on one lock.
+**Unique index on (`least(created_by, recipient_id)`, `greatest(created_by, recipient_id)`) where `recipient_id` is not null**: one direct room per pair, whoever started it, as on [`friendships`](#friendships). The API also serialises creation with `pg_advisory_xact_lock(hashtextextended(least(a,b)::text || greatest(a,b)::text, 0))` and looks up an existing room inside the lock, so two people who start the chat at once get the same room. This is the API's pair lock (`lockPair`, [architecture.md § Persistence](architecture.md#persistence)), which friend requests and blocks take too, so every pair-level operation on two users is serialised on one lock.
 
 ### `chat_members`
 
@@ -288,6 +290,8 @@ The migration `add_chat_live_status` narrows the policy to `using (private.is_ch
 
 The migration `refuse_suspended_accounts_in_chat_rls` makes `is_chat_member` and `can_type_in_chat_topic` also need a live profile that isn't suspended (`deleted_at` null, `suspended_until` null or past), as `ProfileGuard` does on the API. A suspended or deleted account's access token works until it expires (`jwt_expiry` 3600 s), and through Realtime it would otherwise still receive messages and type ([social.md § Reviewing reports](api/social.md#reviewing-reports)). The profile is looked up by its primary key, joined to the member's row.
 
+The migration `derive_archived_chats_in_rls` makes `can_type_in_chat_topic` read the session's status and the room's two people instead of `is_archived` and `chat_members` ([§ chat_rooms](#chat_rooms)).
+
 `chat_room_changes` (migration `add_message_replies_reactions_hides`) has the same `grant select`, a policy "members read their rooms' changes" with the same `using (private.is_chat_member(chat_room_id))`, and its own line in the publication. `message_reactions`, `message_hides` and `message_mentions` have no policy: the app reads them through the API.
 
 `chat_members` itself keeps RLS on with no policy. The integration tests check this path as `authenticated` with `request.jwt.claims` set, the way PostgREST and Realtime evaluate policies (`api/test/integration/messages-rls.integration-spec.ts`).
@@ -307,6 +311,7 @@ Summarised from the tables above. Every foreign key used in a join or a cascade 
 | Chat list and history | `chat_members (user_id)`, `messages (chat_room_id, sent_at desc, id desc)` |
 | Notifications | `notifications (user_id, sent_at desc)`, partial unread |
 | Friend pairs | unique `(least, greatest)` on `friendships` |
+| The direct room of a pair | unique `(least, greatest)` on `chat_rooms`, partial |
 
 ## Migrations workflow
 

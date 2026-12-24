@@ -208,7 +208,7 @@ async function gen() {
     order by r.id limit 1`).id;
   const deepGroup = one(`select r.id from chat_rooms r where r.type = 'group' and (select count(*) from messages m where m.chat_room_id = r.id) > 5000 order by r.id limit 1`).id;
   const pinnedRoom = one(`select r.id from chat_rooms r where r.pinned_message_id is not null and r.type = 'group' order by r.id limit 1`).id;
-  const archivedSession = one(`select r.id from chat_rooms r join sessions s on s.id = r.session_id where s.status = 'cancelled' and r.is_archived
+  const archivedSession = one(`select r.id from chat_rooms r join sessions s on s.id = r.session_id where s.status = 'cancelled'
     and (select count(*) from chat_members m where m.chat_room_id = r.id) >= 3 order by r.id limit 1`).id;
   const sessionRoom = one(`select r.id from chat_rooms r join sessions s on s.id = r.session_id where s.status = 'confirmed' order by r.id limit 1`).id;
   const pendingRequest = one(`select r.id, r.created_by from chat_rooms r where r.request_status = 'pending' order by r.id limit 1`);

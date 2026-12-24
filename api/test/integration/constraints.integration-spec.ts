@@ -149,6 +149,21 @@ describe('schema constraints', () => {
       }));
   });
 
+  it('keeps one direct room per pair, whoever started it', () =>
+    rolledBack(async (trx) => {
+      const raka = await createUser(trx, 'raka');
+      const bima = await createUser(trx, 'bima');
+      const start = (created_by: string, recipient_id: string) =>
+        trx
+          .insertInto('chat_rooms')
+          .values({ type: 'direct', created_by, recipient_id })
+          .execute();
+      await start(raka, bima);
+      await expect(start(bima, raka)).rejects.toMatchObject({
+        constraint: 'chat_rooms_direct_pair_key',
+      });
+    }));
+
   it('rejects a chat member row both pinned and archived', () =>
     rolledBack(async (trx) => {
       const user_id = await createUser(trx, 'raka');

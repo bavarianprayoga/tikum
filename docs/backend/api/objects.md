@@ -399,7 +399,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `members_preview` | ProfileSummary[] | *Computed.* Group chats: up to 3 members other than the caller, by `joined_at`, then user id. Empty for other rooms. |
 | `request_status` | `pending` \| `accepted` \| `declined` \| null | Direct chats started by a non-friend. `null` otherwise. |
 | `is_incoming_request` | boolean | *Computed.* `request_status = pending` and `created_by` (the user who started the room) isn't the caller. The room is listed under Requests. |
-| `is_archived` | boolean | Read-only. Session chats of cancelled or rescheduled sessions. |
+| `is_archived` | boolean | *Computed.* Read-only: the chat of a cancelled or rescheduled session. |
 | `is_muted` | boolean | The caller's `chat_members.is_muted`. |
 | `is_pinned` | boolean | *Computed.* The caller pinned the room (`chat_members.pinned_at`) and it is in their `active` list, so a pin of a room that left the list (a cancelled session, a declined request) never shows ([chats.md § Pin and archive chats](chats.md#pin-and-archive-chats)). |
 | `is_archived_for_me` | boolean | *Computed.* The caller archived the room for themself (`chat_members.archived_at`). Not to be confused with `is_archived`. |
