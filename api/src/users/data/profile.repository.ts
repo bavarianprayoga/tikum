@@ -143,14 +143,17 @@ export class ProfileRepository {
 
   /**
    * Locks the profile row for a report decision (social.md § Reviewing
-   * reports) and returns whether the account is deleted.
+   * reports) and returns whether the account is deleted. A ban keeps the
+   * lock while it waits for Auth, so rows that reference the profile can
+   * still be written meanwhile (`FOR NO KEY UPDATE`): with `FOR UPDATE`,
+   * joining the offender's session deadlocks with the ban.
    */
   async lockDeleted(db: Executor, id: string): Promise<boolean> {
     const row = await db
       .selectFrom('profiles')
       .select('deleted_at')
       .where('id', '=', id)
-      .forUpdate()
+      .forNoKeyUpdate()
       .executeTakeFirstOrThrow();
     return row.deleted_at !== null;
   }
