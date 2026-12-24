@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,10 +77,15 @@ class FakeGateway implements AuthGateway {
     return googlePicked;
   }
 
+  /// Signing out ends the session at once, then waits for this to complete.
+  Completer<void>? holdSignOut;
+
   @override
   Future<void> signOut() async {
     calls.add('signOut');
     userId = null;
+    ended.add(null);
+    await holdSignOut?.future;
   }
 
   @override
@@ -306,6 +313,18 @@ void main() {
       await notifier().signOut();
       expect(gateway.calls.last, 'signOut');
       expect(state().signedIn, isFalse);
+    });
+
+    // TikumRoot starts a new scope as soon as the session ends.
+    test('a slow sign-out outlives its scope', () async {
+      await notifier().signIn('dio@example.com', 'secret12');
+      final hold = gateway.holdSignOut = Completer<void>();
+      final signOut = notifier().signOut();
+      await Future<void>.delayed(Duration.zero);
+      expect(state().signedIn, isFalse);
+      container.dispose();
+      hold.complete();
+      await signOut; // throws when it still writes the state
     });
 
     test('PROFILE_REQUIRED sends a signed-in user to onboarding', () async {
@@ -539,6 +558,63 @@ void main() {
       expect(recoveries, 1);
       expect(ended, 0);
     });
+
+    // Two people share a phone: the first one's sign-out reaches Auth late,
+    // and fails, once the next one is signed in.
+    test(
+      'a sign-out that fails late leaves the next account signed in',
+      () async {
+        final loggingOut = Completer<void>();
+        final failLogout = Completer<void>();
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        server.listen((request) async {
+          final body = await utf8.decodeStream(request);
+          final response = request.response
+            ..headers.contentType = ContentType.json;
+          if (request.uri.path == '/logout') {
+            if (!loggingOut.isCompleted) loggingOut.complete();
+            await failLogout.future;
+            response
+              ..statusCode = 503
+              ..write('{}');
+          } else {
+            final id = (jsonDecode(body) as Map)['email'] as String;
+            response.write(
+              jsonEncode({
+                'access_token': 'token-$id',
+                'token_type': 'bearer',
+                'expires_in': 3600,
+                'refresh_token': 'refresh-$id',
+                'user': {
+                  'id': id,
+                  'aud': 'authenticated',
+                  'created_at': '2025-11-01T00:00:00Z',
+                  'app_metadata': <String, Object?>{},
+                  'user_metadata': <String, Object?>{},
+                },
+              }),
+            );
+          }
+          await response.close();
+        });
+        final auth = supabase.GoTrueClient(
+          url: 'http://127.0.0.1:${server.port}',
+          autoRefreshToken: false,
+        );
+        final gateway = SupabaseAuthGateway(auth);
+
+        await gateway.signIn('first', 'password123');
+        final signOut = gateway.signOut();
+        await loggingOut.future;
+        expect(gateway.userId, isNull); // signed out here already
+        await gateway.signIn('next', 'password123');
+        failLogout.complete();
+        await signOut;
+
+        expect(gateway.userId, 'next');
+      },
+    );
   });
 
   test('the username from a name passes POST /me\'s rule or is empty', () {

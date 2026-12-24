@@ -6,6 +6,9 @@ import 'tikum_api.dart';
 /// The session the API client signs requests with (Supabase Auth in the app,
 /// a fake in tests).
 abstract interface class AuthTokens {
+  /// The signed-in user's id, or `null` when signed out.
+  String? get userId;
+
   /// The current access token, or `null` when signed out.
   String? get accessToken;
 
@@ -68,7 +71,8 @@ const Map<String, String> apiErrorCopy = {
 ///
 /// - Base URL `${apiUrl}/v1`, bearer token from [AuthTokens] on every request.
 /// - `401`: refresh the session once and repeat the request; a second `401`
-///   signs out.
+///   signs out. Neither once the account that sent it is signed out: the
+///   session is the next account's then.
 /// - `403 PROFILE_REQUIRED` and `404 PROFILE_NOT_FOUND` (GET /me before
 ///   onboarding): [onProfileRequired], so the router can send the user to
 ///   onboarding.
@@ -104,22 +108,25 @@ class ApiClient implements ApiTransport {
     Map<String, String>? query,
     Object? body,
   }) async {
+    final sender = tokens.userId;
     try {
       return await _send(method, path, query, body);
     } on DioException catch (error) {
       if (error.response?.statusCode != 401) throw _toApiException(error);
     }
     // 401: the token expired between refreshes. Once more with a new one.
-    if (await tokens.refresh()) {
+    if (tokens.userId == sender &&
+        await tokens.refresh() &&
+        tokens.userId == sender) {
       try {
         return await _send(method, path, query, body);
       } on DioException catch (error) {
         if (error.response?.statusCode != 401) throw _toApiException(error);
-        await tokens.signOut();
+        if (tokens.userId == sender) await tokens.signOut();
         throw _toApiException(error);
       }
     }
-    await tokens.signOut();
+    if (tokens.userId == sender) await tokens.signOut();
     throw TikumApiException(
       401,
       apiErrorCopy['UNAUTHENTICATED']!,

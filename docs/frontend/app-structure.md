@@ -45,7 +45,7 @@ Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions
 | --- | --- |
 | Category | One. |
 | Date | Choose Any date, Today, Tomorrow or Pick a date. The last chip shows the picked day. |
-| Time range | Choose Any time, Morning (05:00 to 13:00), Afternoon (11:00 to 19:00), Evening (from 17:00) or Custom. The hours overlap because the whole session must fit. Custom shows Start and End; either can stay on Any, and the clear button puts it back. |
+| Time range | Choose Any time, Morning (05:00 to 13:00), Afternoon (11:00 to 19:00), Evening (from 17:00) or Custom. The hours overlap because the whole session must fit. Custom shows Start and End; either can stay on Any, and the clear button puts it back. On Any the picker opens at 00:00 for Start and 23:59 for End, and OK there keeps Any. |
 | Distance | Slider from under 1 km to over 20 km, the value shown while dragging. Measured from the current location, or from the Home area when location is off. |
 | Area | One kecamatan. Default Any area. Applied together with distance. |
 | Fee range | Per-person price. Two chips, Free and Rp200k+ (no maximum), and a slider with two thumbs from Rp1k to Rp200k in Rp1k steps for a paid range. A chip and the slider replace each other; the slider's whole width is any fee. |

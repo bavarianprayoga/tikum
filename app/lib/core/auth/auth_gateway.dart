@@ -219,13 +219,15 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
     }
   }
 
-  /// Ends the session here even when the server can't be told.
+  /// Ends the session here even when the server can't be told: gotrue removes
+  /// it before it asks the server. By the time that fails, the session can be
+  /// the next account's.
   @override
   Future<void> signOut() async {
     try {
       await _auth.signOut();
     } on supabase.AuthException {
-      await _auth.signOut(scope: supabase.SignOutScope.local);
+      // Signed out here already.
     }
   }
 

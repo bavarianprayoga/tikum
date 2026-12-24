@@ -135,9 +135,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// The list has been drawn, and drawn with what came since the last visit.
   bool _drawn = false, _upToDate = false;
 
-  /// A picked video is being compressed; Send waits for it.
-  bool _compressing = false;
-
   /// Kept for [dispose], where `ref` can't be used.
   late final ChatActions _actions;
 
@@ -1170,14 +1167,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final source = camera ? await _chooseCamera() : MediaSource.library;
       if (source == null || !mounted) return;
       final picked = await uploader.pickMedia(source, limit: room);
-      for (final media in picked.take(room)) {
-        if (!mounted) return;
-        final ready = switch (media) {
-          PickedImage() => media,
-          PickedVideo() => await _compress(uploader, media),
-        };
-        if (ready != null && mounted) _draft.addDevice(ready);
-      }
+      await _draft.addDevice(
+        picked.take(room),
+        onRefused: (message) {
+          if (mounted) showTikumToast(context, message);
+        },
+      );
       return;
     }
     final picked = await showTikumSheet<List<NewAttachment>>(
@@ -1210,55 +1205,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ],
     ),
   );
-
-  /// The video, compressed, for the tray; null when it's refused: longer
-  /// than a minute (checked before anything is compressed or uploaded),
-  /// or still over the bucket's 50 MB.
-  Future<PickedVideo?> _compress(
-    MediaUploader uploader,
-    PickedVideo video,
-  ) async {
-    if (video.durationSeconds > maxVideoSeconds) {
-      showTikumToast(context, 'Choose a video up to 1 minute long');
-      return null;
-    }
-    setState(() => _compressing = true);
-    final PickedVideo? compressed;
-    try {
-      compressed = await uploader.compressVideo(video);
-    } finally {
-      if (mounted) setState(() => _compressing = false);
-    }
-    if (compressed == null) {
-      if (mounted) {
-        showTikumToast(
-          context,
-          "Couldn't prepare this video. "
-          'Try another one.',
-        );
-      }
-      return null;
-    }
-    if (!mounted) {
-      uploader.discard(compressed); // the chat closed meanwhile
-      return null;
-    }
-    if (compressed.sizeBytes > maxChatMediaBytes) {
-      uploader.discard(compressed);
-      showTikumToast(context, 'Choose a video under 50 MB');
-      return null;
-    }
-    // Re-encoding can nudge the length (60.4 s measures 61 s): the checked
-    // original's goes with it, so the API's 1–60 never refuses it.
-    return PickedVideo(
-      path: compressed.path,
-      thumbnail: compressed.thumbnail,
-      durationMs: video.durationMs,
-      width: compressed.width,
-      height: compressed.height,
-      sizeBytes: compressed.sizeBytes,
-    );
-  }
 
   // ------------------------------------------------------------ message sheets
 
@@ -3184,11 +3130,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 editCanBeEmpty:
                     (editing?.hasMedia ?? false) || editing?.location != null,
                 readOnly: room.isReadOnly,
-                onSend: _compressing || _saving ? null : _send,
-                onAttach: _compressing || editing != null
+                onSend: _draft.preparing || _saving ? null : _send,
+                onAttach: _draft.preparing || editing != null
                     ? null
                     : _openAttachSheet,
-                onCamera: _compressing || editing != null
+                onCamera: _draft.preparing || editing != null
                     ? null
                     : () => _openPicker(camera: true),
                 attachments: editing != null
@@ -3198,9 +3144,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         for (final d in _draft.device) _deviceItem(d),
                       ],
                 onRemove: _draft.removeAttachment,
-                preparing: _compressing,
+                preparing: _draft.preparing,
                 onAddMore:
-                    _compressing ||
+                    _draft.preparing ||
                         editing != null ||
                         _draft.attachmentCount == 0
                     ? null

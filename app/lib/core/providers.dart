@@ -22,6 +22,8 @@ import 'api/media_uploader.dart'
         PickedMedia,
         PickedVideo,
         ProgressMediaUploader,
+        maxChatMediaBytes,
+        maxVideoSeconds,
         mediaUploaderProvider;
 import 'api/tikum_api.dart';
 import 'clock.dart' show jakartaIso, tikumNow;
@@ -2176,6 +2178,7 @@ class ChatDraft extends ChangeNotifier {
   /// What the device has is this draft's: it was read, or written over.
   bool _known = false;
   bool _closed = false;
+  bool _preparing = false;
 
   /// The message it replies to.
   MessageQuote? get replyTo => _replyTo;
@@ -2197,9 +2200,71 @@ class ChatDraft extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addDevice(PickedMedia picked) {
-    _device.add(picked);
+  /// A picked video is being compressed; Send waits for it.
+  bool get preparing => _preparing;
+
+  /// Adds device [picked] to the tray in order, each video once it's
+  /// compressed, also after the chat is closed. [onRefused] gets what to say
+  /// about a video that can't be sent.
+  Future<void> addDevice(
+    Iterable<PickedMedia> picked, {
+    required void Function(String message) onRefused,
+  }) async {
+    for (final media in picked) {
+      final ready = switch (media) {
+        PickedImage() => media,
+        PickedVideo() => await _compress(media, onRefused),
+      };
+      if (_closed) return;
+      if (ready == null) continue;
+      _device.add(ready);
+      notifyListeners();
+    }
+  }
+
+  /// The video, compressed, for the tray; null when it's refused: longer
+  /// than a minute (checked before anything is compressed or uploaded),
+  /// or still over the bucket's 50 MB.
+  Future<PickedVideo?> _compress(
+    PickedVideo video,
+    void Function(String message) onRefused,
+  ) async {
+    if (video.durationSeconds > maxVideoSeconds) {
+      onRefused('Choose a video up to 1 minute long');
+      return null;
+    }
+    _preparing = true;
     notifyListeners();
+    final PickedVideo? compressed;
+    try {
+      compressed = await _uploader!.compressVideo(video);
+    } finally {
+      _preparing = false;
+      notifyListeners();
+    }
+    if (compressed == null) {
+      onRefused("Couldn't prepare this video. Try another one.");
+      return null;
+    }
+    if (_closed) {
+      _discard(compressed); // signed out meanwhile
+      return null;
+    }
+    if (compressed.sizeBytes > maxChatMediaBytes) {
+      _discard(compressed);
+      onRefused('Choose a video under 50 MB');
+      return null;
+    }
+    // Re-encoding can nudge the length (60.4 s measures 61 s): the checked
+    // original's goes with it, so the API's 1–60 never refuses it.
+    return PickedVideo(
+      path: compressed.path,
+      thumbnail: compressed.thumbnail,
+      durationMs: video.durationMs,
+      width: compressed.width,
+      height: compressed.height,
+      sizeBytes: compressed.sizeBytes,
+    );
   }
 
   /// [index] counts the tray. A second tap can come before the tray has

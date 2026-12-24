@@ -425,7 +425,9 @@ class AuthNotifier extends Notifier<AuthState> {
       }
     }
     await _gateway?.signOut();
-    state = const SignedOut();
+    // The session ends before the server answers, and the app's state may
+    // have started again since (TikumRoot).
+    if (ref.mounted) state = const SignedOut();
   }
 
   /// Checks only what is known locally; whether [current] is right shows
