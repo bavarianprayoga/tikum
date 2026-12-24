@@ -145,9 +145,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
               _RowAction.archive => actions.setArchivedForMe(c.id, true),
               _RowAction.unarchive => actions.setArchivedForMe(c.id, false),
             },
-            reload: () async {
-              if (mounted) await ref.read(chatsProvider.future);
-            },
+            shownBy: [chatsProvider],
           );
     } on TikumApiException catch (e) {
       if (!mounted) return;

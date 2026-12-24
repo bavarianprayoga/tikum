@@ -11,14 +11,15 @@ import 'package:tikum/core/widgets/skeleton.dart' show TikumRowsSkeleton;
 import 'test_app.dart';
 
 /// Answers from the sample backend and records the people searches, which
-/// wait for [hold] when it's set. [relationship] is what a search says about
-/// everyone it finds, when set.
+/// wait for [hold] when it's set, as a profile does for [holdProfile].
+/// [relationship] is what a search says about everyone it finds, when set.
 class _Transport implements ApiTransport {
   _Transport(this._backend);
 
   final SampleBackend _backend;
   final searches = <String?>[];
   Completer<void>? hold;
+  Completer<void>? holdProfile;
   String? relationship;
 
   @override
@@ -31,6 +32,9 @@ class _Transport implements ApiTransport {
     if (method == 'GET' && path == '/users') {
       searches.add(query?['q']);
       await hold?.future;
+    }
+    if (method == 'GET' && path.startsWith('/users/u-')) {
+      await holdProfile?.future;
     }
     final json = await _backend.handle(method, path, query: query, body: body);
     if (path != '/users' || relationship == null) return json;
@@ -102,6 +106,32 @@ void main() {
     transport.hold!.complete();
     await tester.pumpAndSettle();
     expect(find.text('Friends'), findsOneWidget);
+  });
+
+  // The search loads again before the profile opened from it does.
+  testWidgets('Add in the search shows on the profile until that has loaded '
+      'again', (tester) async {
+    final transport = await _open(tester, '/friends/add');
+    await tester.enterText(find.byType(EditableText), 'hana');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hana'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add friend'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    transport.holdProfile = Completer();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hana'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Requested'), findsOneWidget);
+    expect(find.text('Add friend'), findsNothing);
+
+    transport.holdProfile!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Requested'), findsOneWidget);
   });
 
   // They declined on their own phone: no push says so.

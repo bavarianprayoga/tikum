@@ -2921,12 +2921,16 @@ class SettingsActions {
   Future<List<NotificationSetting>> updateSettings(
     List<NotificationSetting> settings,
   ) async {
-    final json = await _api.put(
-      '/me/notification-settings',
-      body: notificationSettingsBody(settings),
-    );
-    _ref.invalidate(notificationSettingsProvider);
-    return asItems(json).map(NotificationSetting.fromJson).toList();
+    try {
+      final json = await _api.put(
+        '/me/notification-settings',
+        body: notificationSettingsBody(settings),
+      );
+      return asItems(json).map(NotificationSetting.fromJson).toList();
+    } finally {
+      // Also after a lost answer: the change may be stored.
+      _ref.invalidate(notificationSettingsProvider);
+    }
   }
 
   /// DELETE /me (me.md § DELETE /me): `204`; the caller signs out after.

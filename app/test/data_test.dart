@@ -1,7 +1,10 @@
+import 'dart:async' show Completer, unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/format.dart';
 import 'package:tikum/core/models/models.dart';
+import 'package:tikum/core/pending.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/features/sessions/my_sessions_screen.dart';
 
@@ -569,6 +572,106 @@ void main() {
       expect(dayTimeLabel(created.confirmationDeadline), 'Sat 22 Nov, 13:00');
       final old = await container.read(sessionProvider('s17').future);
       expect(old.isRescheduled, isTrue);
+    });
+  });
+
+  // architecture.md § Changes before the API answers.
+  group('changes before the API answers', () {
+    late ProviderContainer container;
+
+    /// The loads of [answer], an API answer no page listens to.
+    late List<Completer<bool>> loads;
+    late FutureProvider<bool> answer;
+
+    setUp(() {
+      loads = [];
+      answer = FutureProvider((ref) {
+        final load = Completer<bool>();
+        loads.add(load);
+        return load.future;
+      });
+      container = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [apiProvider.overrideWith((ref) => TikumApi())],
+      );
+      addTearDown(container.dispose);
+    });
+
+    Map<String, bool> shown() => container.read(pendingPushSettingsProvider);
+
+    /// Changes 'x' to [value]; [sent] is when the API stores it.
+    Future<void> change(bool value, {Future<void>? sent}) => container
+        .read(pendingPushSettingsProvider.notifier)
+        .hold('x', value, () async {
+          await sent;
+          container.invalidate(answer);
+        }, shownBy: [answer]);
+
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    test('a value stays until its answer has loaded again, also when a load '
+        'fails', () async {
+      container.read(answer);
+      loads.single.complete(false);
+      await settle();
+
+      await change(true);
+      await settle();
+      expect(shown(), {'x': true});
+      loads.last.completeError(const TikumApiException(500, 'No'));
+      await settle();
+      expect(shown(), {'x': true});
+
+      container.invalidate(answer);
+      await settle();
+      expect(loads, hasLength(3));
+      loads.last.complete(true);
+      await settle();
+      expect(shown(), isEmpty);
+    });
+
+    test('an answer that never loaded has nothing to load again', () async {
+      await change(true);
+      await settle();
+      expect(shown(), isEmpty);
+      expect(loads, isEmpty);
+    });
+
+    test('an earlier change that ends leaves a later one alone', () async {
+      container.read(answer);
+      loads.single.complete(false);
+      await settle();
+
+      final later = Completer<void>();
+      await change(true);
+      unawaited(change(false, sent: later.future));
+      await settle();
+      loads.last.complete(true);
+      await settle();
+      expect(shown(), {'x': false});
+
+      later.complete();
+      await settle();
+      loads.last.complete(false);
+      await settle();
+      expect(shown(), isEmpty);
+    });
+
+    test('a removed item stays hidden, and another account starts without '
+        'any', () async {
+      final sent = Completer<void>();
+      final removed = container.read(removedProvider.notifier);
+      expect(await removed.remove('f1', () async => true), isTrue);
+      unawaited(change(true, sent: sent.future));
+      expect(container.read(removedProvider), {'f1'});
+      expect(shown(), {'x': true});
+
+      container.invalidate(apiProvider);
+      expect(container.read(removedProvider), isEmpty);
+      expect(shown(), isEmpty);
+      sent.complete();
+      await settle();
+      expect(shown(), isEmpty);
     });
   });
 

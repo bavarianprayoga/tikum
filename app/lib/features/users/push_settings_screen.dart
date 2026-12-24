@@ -47,9 +47,7 @@ class _PushSettingsScreenState extends ConsumerState<PushSettingsScreen> {
             () => actions.updateSettings([
               NotificationSetting(type: type, isEnabled: value),
             ]),
-            reload: () async {
-              if (mounted) await ref.read(notificationSettingsProvider.future);
-            },
+            shownBy: [notificationSettingsProvider],
           );
     } on TikumApiException catch (e) {
       if (mounted) showTikumToast(context, e.message);

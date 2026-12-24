@@ -8,13 +8,14 @@ import '../../core/haptics.dart';
 import '../../core/models/models.dart'
     show ProfileSummary, Relationship, SessionSummary;
 import '../../core/pending.dart'
-    show pendingRelationshipsProvider, removedProvider;
+    show Loaded, pendingRelationshipsProvider, removedProvider;
 import '../../core/providers.dart'
     show
         SocialActions,
         TikumApiException,
         sessionProvider,
-        socialActionsProvider;
+        socialActionsProvider,
+        userProfileProvider;
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
@@ -70,22 +71,26 @@ Future<bool> declineFriendRequest(WidgetRef ref, UndoToasts owner, String id) {
 }
 
 /// Shows [next] for [user] at once and runs [action]; a refusal changes it
-/// back and says why. [reload] is the data the user is shown from, which
-/// loads again after it.
+/// back and says why. [list] is the list the user was tapped in, if any.
 Future<bool> changeRelationship(
   BuildContext context,
   WidgetRef ref,
   ProfileSummary user,
   Relationship next,
   Future<void> Function(SocialActions social) action, {
-  required Future<void> Function() reload,
+  Loaded? list,
   required String message,
 }) {
   final social = ref.read(socialActionsProvider);
   final pending = ref.read(pendingRelationshipsProvider.notifier);
   return runWithToast(
     context,
-    () => pending.hold(user.id, next, () => action(social), reload: reload),
+    () => pending.hold(
+      user.id,
+      next,
+      () => action(social),
+      shownBy: [?list, userProfileProvider(user.id)],
+    ),
     key: ('friendship', user.id),
     message: message,
   );
@@ -95,14 +100,14 @@ Future<bool> sendFriendRequest(
   BuildContext context,
   WidgetRef ref,
   ProfileSummary user, {
-  required Future<void> Function() reload,
+  Loaded? list,
 }) => changeRelationship(
   context,
   ref,
   user,
   Relationship.requestSent,
   (social) => social.sendFriendRequest(user.id),
-  reload: reload,
+  list: list,
   message: 'Friend request sent',
 );
 
@@ -112,7 +117,7 @@ Future<void> acceptFriendRequest(
   WidgetRef ref,
   ProfileSummary user,
   String id, {
-  required Future<void> Function() reload,
+  Loaded? list,
 }) async {
   final accepted = await changeRelationship(
     context,
@@ -120,7 +125,7 @@ Future<void> acceptFriendRequest(
     user,
     Relationship.friends,
     (social) => social.acceptFriend(id),
-    reload: reload,
+    list: list,
     message: 'You and ${user.firstName} are now friends',
   );
   if (accepted) TikumHaptics.success();

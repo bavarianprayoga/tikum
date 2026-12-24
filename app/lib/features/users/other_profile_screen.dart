@@ -405,10 +405,6 @@ class _ProfileActions extends ConsumerWidget {
     final held = ref.watch(pendingRelationshipsProvider)[user.id];
     // Not disabled, so the button doesn't dim while a change is sent.
     VoidCallback idle(VoidCallback action) => held == null ? action : () {};
-    // The profile loads again after a change: until then it has the old answer.
-    Future<void> reload() async {
-      if (context.mounted) await ref.read(userProfileProvider(user.id).future);
-    }
 
     // Every answer is this one button, so it morphs in place.
     final button = switch (removed
@@ -425,7 +421,6 @@ class _ProfileActions extends ConsumerWidget {
             user,
             Relationship.none,
             (social) => social.unblock(user.id),
-            reload: reload,
             message: '${user.firstName} unblocked',
           ),
         ),
@@ -447,9 +442,7 @@ class _ProfileActions extends ConsumerWidget {
       Relationship.requestReceived => TikumButton(
         label: 'Accept',
         size: TikumButtonSize.medium,
-        onPressed: idle(
-          () => acceptFriendRequest(context, ref, user, id!, reload: reload),
-        ),
+        onPressed: idle(() => acceptFriendRequest(context, ref, user, id!)),
       ),
       Relationship.none => TikumButton(
         label: 'Add friend',
@@ -459,7 +452,7 @@ class _ProfileActions extends ConsumerWidget {
         // ended friendship takes to go.
         onPressed: removed
             ? (user.relationship == Relationship.requestReceived ? null : () {})
-            : idle(() => sendFriendRequest(context, ref, user, reload: reload)),
+            : idle(() => sendFriendRequest(context, ref, user)),
       ),
     };
     return Row(

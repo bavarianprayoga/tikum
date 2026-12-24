@@ -1299,10 +1299,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             () => emoji == null
                 ? _actions.unreact(chatId, m.id)
                 : _actions.react(chatId, m.id, emoji),
-            // A chat left meanwhile loads again when it's next opened.
-            reload: () async {
-              if (mounted) await ref.read(chatMessagesProvider(chatId).future);
-            },
+            shownBy: [chatMessagesProvider(chatId)],
           );
     } on TikumApiException catch (e) {
       if (mounted && !_offerUnblock(e.code)) showTikumToast(context, e.message);

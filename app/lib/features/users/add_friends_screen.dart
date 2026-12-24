@@ -78,14 +78,7 @@ class _AddFriendsScreenState extends ConsumerState<AddFriendsScreen> {
             ]
           : [
               for (final e in people)
-                PersonRow(
-                  e,
-                  reload: () async {
-                    if (mounted) {
-                      await ref.read(friendSuggestionsProvider.future);
-                    }
-                  },
-                ),
+                PersonRow(e, list: friendSuggestionsProvider),
             ],
     );
   }
@@ -226,16 +219,7 @@ class _PeopleResultsState extends ConsumerState<PeopleResults> {
                 ]
               : [
                   for (final e in people)
-                    PersonRow(
-                      e,
-                      reload: () async {
-                        if (mounted) {
-                          await ref.read(
-                            userSearchProvider(shown.query).future,
-                          );
-                        }
-                      },
-                    ),
+                    PersonRow(e, list: userSearchProvider(shown.query)),
                 ],
         ),
       ),
@@ -264,13 +248,13 @@ class _PeopleError extends StatelessWidget {
 /// it's tapped, and back if the API refuses. It is one button throughout,
 /// morphing in place from one answer to the next.
 class PersonRow extends ConsumerWidget {
-  PersonRow(this.entry, {required this.reload})
+  PersonRow(this.entry, {required this.list})
     : super(key: ValueKey('person-${entry.id}'));
 
   final UserListEntry entry;
 
-  /// The list with this row, once it has loaded again.
-  final Future<void> Function() reload;
+  /// The list with this row.
+  final Loaded list;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -290,7 +274,7 @@ class PersonRow extends ConsumerWidget {
       ),
       Relationship.none => (
         'Add',
-        idle(() => sendFriendRequest(context, ref, user, reload: reload)),
+        idle(() => sendFriendRequest(context, ref, user, list: list)),
       ),
       Relationship.requestSent => (
         'Requested',
@@ -298,9 +282,7 @@ class PersonRow extends ConsumerWidget {
       ),
       Relationship.requestReceived => (
         'Accept',
-        idle(
-          () => acceptFriendRequest(context, ref, user, id!, reload: reload),
-        ),
+        idle(() => acceptFriendRequest(context, ref, user, id!, list: list)),
       ),
       Relationship.friends => ('Friends', null),
       Relationship.blocked => ('Blocked', null),
