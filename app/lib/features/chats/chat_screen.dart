@@ -746,6 +746,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final now = after.where((m) => m.id == editing.id).firstOrNull;
       if (now == null || now.isUnsent) _cancelEdit();
     }
+    // So was the one being replied to: the API refuses the reply.
+    final quoted = _draft.replyTo;
+    if (quoted != null &&
+        after != null &&
+        after.any((m) => m.id == quoted.id && m.isUnsent)) {
+      _draft.replyTo = null;
+    }
     if (before == null || after == null || after.isEmpty) return;
     final known = {for (final m in before) m.id};
     final newest = before.lastOrNull?.sentAt;
@@ -1009,18 +1016,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// Puts "@FirstName " in place of the "@…" word and remembers whom it
   /// stands for. When another member has the same first name, it's
-  /// "@Full Name ", so each name stands for one member.
+  /// "@Full Name ", or "@username " when that's the same too, so each name
+  /// stands for one member.
   void _pickMention(ProfileSummary p) {
     final word = _mentionWord;
     if (word == null) return;
     final text = _draft.text.text;
     if (word.end > text.length) return;
-    final shared = ref
+    final others = ref
         .read(chatProvider(widget.chatId))
         .requireValue
         .members
-        .any((o) => o.id != p.id && o.firstName == p.firstName);
-    final name = shared ? p.name : p.firstName;
+        .where((o) => o.id != p.id);
+    final name = others.any((o) => o.name == p.name)
+        ? p.username
+        : others.any((o) => o.firstName == p.firstName)
+        ? p.name
+        : p.firstName;
     final insert = '@$name ';
     final end = word.end < text.length && text[word.end] == ' '
         ? word.end + 1
