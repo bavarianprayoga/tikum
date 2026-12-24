@@ -93442,7 +93442,7 @@
       "district_code": "31.74.07",
       "city": "Jakarta Selatan",
       "city_label": "South Jakarta",
-      "distance_km": 0.3
+      "distance_km": 0
      },
      {
       "id": 19,
@@ -93451,16 +93451,7 @@
       "district_code": "31.74.07",
       "city": "Jakarta Selatan",
       "city_label": "South Jakarta",
-      "distance_km": 0.8
-     },
-     {
-      "id": 23,
-      "name": "Pulo",
-      "district": "Kebayoran Baru",
-      "district_code": "31.74.07",
-      "city": "Jakarta Selatan",
-      "city_label": "South Jakarta",
-      "distance_km": 1
+      "distance_km": 0.2
      },
      {
       "id": 20,
@@ -93469,16 +93460,7 @@
       "district_code": "31.74.07",
       "city": "Jakarta Selatan",
       "city_label": "South Jakarta",
-      "distance_km": 1.2
-     },
-     {
-      "id": 24,
-      "name": "Petogogan",
-      "district": "Kebayoran Baru",
-      "district_code": "31.74.07",
-      "city": "Jakarta Selatan",
-      "city_label": "South Jakarta",
-      "distance_km": 1.2
+      "distance_km": 0.5
      },
      {
       "id": 18,
@@ -93487,7 +93469,25 @@
       "district_code": "31.74.07",
       "city": "Jakarta Selatan",
       "city_label": "South Jakarta",
-      "distance_km": 1.2
+      "distance_km": 0.5
+     },
+     {
+      "id": 23,
+      "name": "Pulo",
+      "district": "Kebayoran Baru",
+      "district_code": "31.74.07",
+      "city": "Jakarta Selatan",
+      "city_label": "South Jakarta",
+      "distance_km": 0.7
+     },
+     {
+      "id": 24,
+      "name": "Petogogan",
+      "district": "Kebayoran Baru",
+      "district_code": "31.74.07",
+      "city": "Jakarta Selatan",
+      "city_label": "South Jakarta",
+      "distance_km": 0.7
      }
     ]
    }
@@ -93509,7 +93509,7 @@
       "district_code": "36.03.23",
       "city": "Tangerang",
       "city_label": "Tangerang Regency",
-      "distance_km": 0.9
+      "distance_km": 0
      },
      {
       "id": 34,
@@ -93518,7 +93518,7 @@
       "district_code": "36.74.01",
       "city": "Tangerang Selatan",
       "city_label": "South Tangerang",
-      "distance_km": 1.5
+      "distance_km": 0.3
      },
      {
       "id": 30,
@@ -93527,7 +93527,7 @@
       "district_code": "36.74.01",
       "city": "Tangerang Selatan",
       "city_label": "South Tangerang",
-      "distance_km": 1.7
+      "distance_km": 0.3
      }
     ]
    }
@@ -96679,6 +96679,14 @@
   "chat_messages: pending request, recipient": {
    "revision": "8215e583a9c7b83dd25ed87db9d1ff717b4fc535",
    "at": "2026-12-24T04:18:36.203Z"
+  },
+  "areas_nearby: Blok M": {
+   "revision": "de484c7465a6439c641df1bee37c408ea2d03fdf",
+   "at": "2026-12-24T05:00:09.182Z"
+  },
+  "areas_nearby: BSD, limit 3": {
+   "revision": "de484c7465a6439c641df1bee37c408ea2d03fdf",
+   "at": "2026-12-24T05:00:09.200Z"
   }
  }
 }
