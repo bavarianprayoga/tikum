@@ -157,16 +157,16 @@ void main() {
     await tester.pumpAndSettle();
     expect((applied?.timeFrom, applied?.timeTo), ('18:00', '20:00'));
 
-    // One end can be opened again; the other keeps its time.
+    // The only end can be opened again, and the other one set.
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('More filters'));
     await tester.pumpAndSettle();
-    await setEnd('20');
     final clear = find.bySemanticsLabel('Clear start');
     await tester.ensureVisible(clear);
     await tester.tap(clear);
     await tester.pumpAndSettle();
+    await setEnd('20');
     expect(find.text('Until 20:00'), findsOneWidget);
     await tester.tap(find.text('Show sessions'));
     await tester.pumpAndSettle();
