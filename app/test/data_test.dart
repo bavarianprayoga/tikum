@@ -534,10 +534,9 @@ void main() {
       expect(feed.sections.first.key, 'popular_nearby');
       expect(feed.sections.first.title, 'Popular near you');
       expect(
-        feed.sections.first.subtitle(homeDistrict: me.homeDistrict?.name),
+        feed.sections.first.subtitle(feed.nearDistrict),
         'Sessions near Pondok Aren',
       );
-      expect(feed.sections.first.subtitle(), isNull);
     });
 
     test('HostActions.deleteDraft refreshes drafts', () async {

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
+import { jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
 import {
   SessionQuery,
@@ -40,14 +41,29 @@ function feedCandidate(eb: SessionExpressions, userId: string) {
 export class HomeQuery {
   constructor(private readonly sessions: SessionQuery) {}
 
-  async hasInterests(db: Executor, userId: string): Promise<boolean> {
-    const row = await db
-      .selectFrom('user_interests')
-      .select('category_id')
-      .where('user_id', '=', userId)
-      .limit(1)
-      .executeTakeFirst();
-    return row !== undefined;
+  /** Whether the caller has interests, and their home district, which `viewerOrigin` falls back to. */
+  preferences(db: Executor, userId: string) {
+    return db
+      .selectFrom('profiles as p')
+      .select((eb) => [
+        eb
+          .exists(
+            eb
+              .selectFrom('user_interests as ui')
+              .select('ui.category_id')
+              .whereRef('ui.user_id', '=', 'p.id'),
+          )
+          .$castTo<boolean>()
+          .as('has_interests'),
+        jsonObjectFrom(
+          eb
+            .selectFrom('districts as d')
+            .select(['d.code', 'd.name', 'd.city', 'd.city_label'])
+            .whereRef('d.code', '=', 'p.home_district_code'),
+        ).as('home_district'),
+      ])
+      .where('p.id', '=', userId)
+      .executeTakeFirstOrThrow();
   }
 
   /** The earliest ongoing `confirmed` session the caller hosts or joined. */

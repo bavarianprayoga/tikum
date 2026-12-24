@@ -232,8 +232,8 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   }
 
   void _syncFields() {
-    _start.text = _query.timeFrom ?? '00:00';
-    _end.text = _query.timeTo ?? '23:59';
+    _start.text = _query.timeFrom ?? 'Any';
+    _end.text = _query.timeTo ?? 'Any';
     _area.text =
         districtNameIn(
           ref.read(districtsProvider).value,
@@ -251,10 +251,11 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
 
   /// A range that ends before it starts, which the API refuses (sessions.md
   /// § GET /sessions).
-  String? get _timeError =>
-      (_query.timeFrom ?? '00:00').compareTo(_query.timeTo ?? '23:59') > 0
-      ? endBeforeStartMessage
-      : null;
+  String? get _timeError => switch ((_query.timeFrom, _query.timeTo)) {
+    (final from?, final to?) when from.compareTo(to) > 0 =>
+      endBeforeStartMessage,
+    _ => null,
+  };
 
   /// Closes the sheet with the query, or shows the hours to correct.
   void _apply() {
@@ -313,13 +314,13 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       ),
     );
     if (picked == null || !mounted) return;
-    final value = _formatTime(picked);
-    _update(
-      start
-          ? _query.copyWith(timeFrom: value == '00:00' ? null : value)
-          : _query.copyWith(timeTo: value == '23:59' ? null : value),
-    );
+    _setTime(start: start, _formatTime(picked));
   }
+
+  /// Sets one end of the range; null leaves it open.
+  void _setTime(String? value, {required bool start}) => _update(
+    start ? _query.copyWith(timeFrom: value) : _query.copyWith(timeTo: value),
+  );
 
   Future<void> _pickArea() async {
     final next = await pickArea(context, ref, _query);
@@ -522,11 +523,12 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
               ],
             ),
             Text(
-              to != null
-                  ? 'Between ${from ?? '00:00'} and $to'
-                  : from != null
-                  ? 'From $from'
-                  : 'Any time',
+              switch ((from, to)) {
+                (null, null) => 'Any time',
+                (final from?, null) => 'From $from',
+                (null, final to?) => 'Until $to',
+                (final from?, final to?) => 'Between $from and $to',
+              },
               style: TikumText.body13.copyWith(color: context.colors.inkMuted),
             ),
           ],
@@ -536,29 +538,32 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 12,
               children: [
-                Expanded(
-                  child: TikumTextField(
-                    label: 'Start',
-                    controller: _start,
-                    readOnly: true,
-                    trailingIcon: TikumIcons.clock,
-                    onTap: () => _pickTime(start: true),
-                  ),
-                ),
-                Expanded(
-                  child: TikumTextField(
-                    label: 'End',
-                    controller: _end,
-                    errorText: _timeError,
-                    readOnly: true,
-                    trailingIcon: TikumIcons.clock,
-                    onTap: () => _pickTime(start: false),
-                  ),
-                ),
+                Expanded(child: _timeField(start: true)),
+                Expanded(child: _timeField(start: false)),
               ],
             ),
         ],
       ),
+    );
+  }
+
+  /// One end of the range: a tap picks it, the clear button opens it again.
+  Widget _timeField({required bool start}) {
+    final label = start ? 'Start' : 'End';
+    final value = start ? _query.timeFrom : _query.timeTo;
+    return TikumTextField(
+      label: label,
+      controller: start ? _start : _end,
+      errorText: start ? null : _timeError,
+      readOnly: true,
+      trailingIcon: TikumIcons.clock,
+      trailing: value == null
+          ? null
+          : _ClearButton(
+              label: 'Clear ${label.toLowerCase()}',
+              onTap: () => _setTime(start: start, null),
+            ),
+      onTap: () => _pickTime(start: start),
     );
   }
 
@@ -829,4 +834,37 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       ),
     );
   }
+}
+
+/// The clear icon at the end of a time field that is set.
+class _ClearButton extends StatelessWidget {
+  const _ClearButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 20,
+        child: SizedBox.square(
+          dimension: 40,
+          child: Center(
+            child: TikumIcon(
+              TikumIcons.clear,
+              size: 18,
+              color: context.colors.inkMuted,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

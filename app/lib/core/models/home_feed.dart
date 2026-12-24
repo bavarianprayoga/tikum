@@ -1,3 +1,4 @@
+import 'area.dart' show District;
 import 'json.dart';
 import 'session.dart';
 
@@ -25,14 +26,11 @@ class HomeSection {
     _ => 'Sessions',
   };
 
-  /// For `popular_nearby` without the device location ([nearDevice]):
-  /// "Sessions near Pondok Aren" with the caller's home district
-  /// ([homeDistrict], its name). Null otherwise.
-  String? subtitle({String? homeDistrict, bool nearDevice = false}) =>
-      switch ((key, nearDevice, homeDistrict)) {
-        ('popular_nearby', false, final district?) => 'Sessions near $district',
-        _ => null,
-      };
+  /// For `popular_nearby` measured from the caller's home district
+  /// ([HomeFeed.nearDistrict]): "Sessions near Pondok Aren". Null otherwise.
+  String? subtitle(District? near) => key == 'popular_nearby' && near != null
+      ? 'Sessions near ${near.name}'
+      : null;
 
   Json toJson() => {
     'key': key,
@@ -42,17 +40,28 @@ class HomeSection {
 
 /// GET /home.
 class HomeFeed {
-  const HomeFeed({this.happeningNow, this.sections = const []});
+  const HomeFeed({
+    this.happeningNow,
+    this.nearDistrict,
+    this.sections = const [],
+  });
 
   factory HomeFeed.fromJson(Json json) => HomeFeed(
     happeningNow: json['happening_now'] == null
         ? null
         : Session.fromJson(asJson(json['happening_now'])),
+    nearDistrict: json['near_district'] == null
+        ? null
+        : District.fromJson(asJson(json['near_district'])),
     sections: asJsonList(json['sections']).map(HomeSection.fromJson).toList(),
   );
 
   /// One of my sessions that is ongoing now, if any.
   final Session? happeningNow;
+
+  /// The home district the distances start from; null when they start from
+  /// the device, or from nowhere.
+  final District? nearDistrict;
   final List<HomeSection> sections;
 
   HomeSection? section(String key) {
@@ -64,6 +73,7 @@ class HomeFeed {
 
   Json toJson() => {
     'happening_now': happeningNow?.toJson(),
+    'near_district': nearDistrict?.toJson(),
     'sections': sections.map((s) => s.toJson()).toList(),
   };
 }

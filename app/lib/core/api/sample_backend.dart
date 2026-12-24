@@ -352,7 +352,7 @@ class SampleBackend {
       case ('GET', ['areas', 'districts']):
         return <String, Object?>{'items': _districtList(params)};
       case ('GET', ['home']):
-        return _home();
+        return _home(params);
       case ('GET', ['sessions']):
         return _search(params);
       case ('POST', ['sessions']):
@@ -972,7 +972,7 @@ class SampleBackend {
     return {'items': rows.map(_sessionJson).toList(), 'next_cursor': null};
   }
 
-  _Row _home() {
+  _Row _home(Map<String, String> query) {
     final happening = _mySessionRows()
         .where((s) => s['status'] == 'confirmed' && _isOngoing(s))
         .firstOrNull;
@@ -986,6 +986,10 @@ class SampleBackend {
     // Titles and subtitles are app copy (HomeSection.title).
     return {
       'happening_now': happening == null ? null : _sessionJson(happening),
+      'near_district': switch (_districtByCode(_me['home_district_code'])) {
+        final district? when query['lat'] == null => _districtJson(district),
+        _ => null,
+      },
       'sections': [
         if (_interestIds.isNotEmpty)
           {
@@ -1097,8 +1101,8 @@ class SampleBackend {
       if (date != null && _dateKey(start) != date) return false;
       final startMinute = start.hour * 60 + start.minute;
       if (fromMin != null && startMinute < fromMin) return false;
-      // time_to bounds the end, on the start date; 23:59 means no bound.
-      if (toMin != null && toMin < 23 * 60 + 59) {
+      // time_to bounds the end, on the start date.
+      if (toMin != null) {
         final end = toJakarta(_t(s['end_time']));
         if (_dateKey(end) != _dateKey(start)) return false;
         if (end.hour * 60 + end.minute > toMin) return false;

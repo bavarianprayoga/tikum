@@ -226,6 +226,7 @@ describe('Discovery (e2e)', () => {
     const { body } = await as(caller).get('/v1/home', query).expect(200);
     return body as {
       happening_now: SessionBody | null;
+      near_district: { code: string } | null;
       sections: { key: string; items: SessionBody[] }[];
     };
   };
@@ -441,7 +442,9 @@ describe('Discovery (e2e)', () => {
 
       // lat/lng: around Bogor only.
       const traveller = await onboarded({ home_district_code: PIN_DISTRICT });
-      const [nearFar] = (await home(traveller, FAR)).sections;
+      const fromFar = await home(traveller, FAR);
+      expect(fromFar.near_district).toBeNull();
+      const [nearFar] = fromFar.sections;
       expect(nearFar.key).toBe('popular_nearby');
       expect(ids(nearFar.items)).toEqual([farIn.id, far.id]);
       expect(nearFar.items[1]).toMatchObject({
@@ -450,14 +453,18 @@ describe('Discovery (e2e)', () => {
       });
 
       // The home district centre: Pondok Aren, not Bogor.
-      const [nearHome] = (await home(traveller)).sections;
+      const fromHome = await home(traveller);
+      expect(fromHome.near_district).toMatchObject({ code: PIN_DISTRICT });
+      const [nearHome] = fromHome.sections;
       expect(ids(nearHome.items)).toContain(pin.id);
       expect(ids(nearHome.items)).not.toContain(far.id);
       expect(ids(nearHome.items)).not.toContain(farOut.id);
 
       // No origin: no radius.
       const nowhere = await onboarded();
-      const [anywhere] = (await home(nowhere)).sections;
+      const fromNowhere = await home(nowhere);
+      expect(fromNowhere.near_district).toBeNull();
+      const [anywhere] = fromNowhere.sections;
       const listed = ids(anywhere.items);
       expect(listed.indexOf(farOut.id)).toBeGreaterThanOrEqual(0);
       expect(listed.indexOf(farOut.id)).toBeLessThan(listed.indexOf(pin.id));
@@ -666,7 +673,7 @@ describe('Discovery (e2e)', () => {
         night.id,
       ]);
       expect(
-        await tagged({ date: day, time_from: '21:00', time_to: '23:58' }),
+        await tagged({ date: day, time_from: '21:00', time_to: '23:59' }),
       ).toEqual([]);
       expect(await tagged({ time_from: '23:30' })).toEqual([prevLate.id]);
       expect(await tagged({ date: day, time_to: '01:00' })).toEqual([early.id]);

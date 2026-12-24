@@ -26,6 +26,7 @@ Home tab (Fungsi 2, [app-structure.md § Home](../../frontend/app-structure.md#h
 ```json
 {
   "happening_now": null,
+  "near_district": { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
   "sections": [
     { "key": "recommended", "items": [] },
     { "key": "popular_nearby", "items": [] },
@@ -38,6 +39,7 @@ Home tab (Fungsi 2, [app-structure.md § Home](../../frontend/app-structure.md#h
 | Part | Contents |
 | --- | --- |
 | `happening_now` | A session the caller hosts or joined that is `confirmed` with `start_time ≤ now < end_time`; the earliest-starting one if several, then by `id`. Otherwise `null`. |
+| `near_district` | The caller's home [District](objects.md#district) when the distances start from it: no `lat`/`lng` was sent and they have one. Otherwise `null`. |
 | `recommended` | Feed candidates (below) in the caller's interest categories, by `start_time`, up to 10. Sent when the caller has interests. |
 | `popular_nearby` | Feed candidates within 10 km of the origin, by `joined_count` descending then `start_time`, up to 10. Without any origin, every feed candidate, in the same order. The first section when the caller has no interests; otherwise it follows `recommended` and leaves out its items. |
 | `friends` | Feed candidates that a friend hosts or joined, by `start_time`, up to 10. |
@@ -58,7 +60,7 @@ Search and filter (UC-01: "kategori, kata kunci, tanggal, rentang waktu, jarak, 
 | `q` | string, 1–100 after trimming | Case-insensitive substring match on `name`, `custom_category`, `place_name`, the category name, and the area's kelurahan (`areas.name`) and kecamatan (`areas.district`). `%`, `_` and `\` match themselves. |
 | `category_id` | integer, repeatable | Any of (`?category_id=1&category_id=3`; one value works too). |
 | `date` | `YYYY-MM-DD` | Sessions starting on that `Asia/Jakarta` calendar date. |
-| `time_from`, `time_to` | `HH:mm` | Default `00:00` and `23:59`, in `Asia/Jakarta`. Sessions whose local start time is ≥ `time_from` and that end on their local start date with a local end time ≤ `time_to`, both bounds inclusive. `time_to = 23:59` places no end bound, so a session that ends after midnight only matches it. `time_from > time_to` is `400 VALIDATION_FAILED` on `time_to`. |
+| `time_from`, `time_to` | `HH:mm` | In `Asia/Jakarta`, each optional. `time_from` keeps sessions whose local start time is at or after it. `time_to` keeps sessions that end on their local start date, at or before it, so one that ends after midnight matches only without `time_to`. `time_from > time_to` is `400 VALIDATION_FAILED` on `time_to`. |
 | `max_distance_km` | number > 0 | Straight-line distance from the origin ≤ value. |
 | `district_code` | string, repeatable | Any of (kecamatan codes from [`GET /areas/districts`](reference-data.md#get-areasdistricts)). Combined with distance using AND. |
 | `fee_min`, `fee_max` | integer ≥ 0 | The session's `fee_per_person` range `[min, max]` overlaps `[fee_min, fee_max]`: `max ≥ fee_min` and `min ≤ fee_max`, each when given. Free sessions have the range `[0, 0]`. `fee_min > fee_max` is `400 VALIDATION_FAILED` on `fee_max`. |
