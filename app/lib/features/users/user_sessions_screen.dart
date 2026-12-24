@@ -43,8 +43,8 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
     final profile = isMe
         ? null
         : ref.watch(userProfileProvider(widget.userId)).value;
-    final attended = isMe ? me?.attendedCount : profile?.user.attendedCount;
-    final hosted = isMe ? me?.hostedCount : profile?.user.hostedCount;
+    final attended = (isMe ? me?.attendance : profile?.attendance)?.attended;
+    final hosted = isMe ? me?.hostedCount : profile?.hostedCount;
     final key = (userId: widget.userId, role: _role);
     return Scaffold(
       appBar: TikumPageHeader(

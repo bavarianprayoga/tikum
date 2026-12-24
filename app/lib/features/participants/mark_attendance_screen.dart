@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
-import '../../core/models/models.dart' show ParticipantEntry, Session;
+import '../../core/models/models.dart'
+    show AttendanceRecord, ParticipantEntry, Session;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -46,14 +47,11 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
   /// changes nothing, and a saved "came" turns into one.
   String _subtitle(ParticipantEntry e) {
     if (_cameOf(e) || e.attended == false) return e.subtitle;
-    final attended = e.user.attendedCount;
-    final recorded = e.user.recordedCount;
-    if (attended == null || recorded == null) return e.subtitle;
-    final (newAttended, newRecorded) = e.attended == null
-        ? (attended, recorded + 1)
-        : (attended - 1, recorded);
-    return 'Attended $attended of $recorded, will be $newAttended of '
-        '$newRecorded';
+    final AttendanceRecord(:attended, :recorded) = e.attendance;
+    final after = e.attended == null
+        ? AttendanceRecord(attended: attended, recorded: recorded + 1)
+        : AttendanceRecord(attended: attended - 1, recorded: recorded);
+    return 'Attended ${e.attendance.label}, will be ${after.label}';
   }
 
   Future<void> _save(List<ParticipantEntry> people) async {

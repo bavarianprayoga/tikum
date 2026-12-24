@@ -243,12 +243,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// room last loaded ([_restartLastSeen]).
   Timer? _lastSeenTimer;
 
-  /// The refresh has run since the room last loaded: the header reads
-  /// [chatLastSeenProvider], the newer value. Until then the room's own
-  /// `other_last_seen_at` serves, so opening the chat costs no second
-  /// GET /chats/{id}.
-  bool _lastSeenPolled = false;
-
   /// The app is in the background (hidden or paused), where it makes no
   /// request (me.md § Last seen).
   bool _inBackground = false;
@@ -524,8 +518,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _lastSeenTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!mounted) return;
       if (ref.read(meProvider).value?.lastSeenVisibility == 'nobody') return;
-      ref.invalidate(chatLastSeenProvider(widget.chatId));
-      setState(() => _lastSeenPolled = true);
+      unawaited(
+        ref.read(chatLastSeenProvider(widget.chatId).notifier).refresh(),
+      );
+      setState(() {});
     });
   }
 
@@ -3111,14 +3107,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         }
       }
     });
-    // Each load of the room brings a fresh other_last_seen_at: the header
-    // reads it again, and the refresh waits for another quiet minute. The
-    // build that follows shows it.
+    // Each load of the room brings a fresh other_last_seen_at, so the
+    // refresh waits for another quiet minute.
     ref.listen(chatProvider(widget.chatId), (_, next) {
-      if (next case AsyncData(isLoading: false)) {
-        _lastSeenPolled = false;
-        _restartLastSeen();
-      }
+      if (next case AsyncData(isLoading: false)) _restartLastSeen();
     });
 
     // Not while it tries again by itself (tikumRetry). Once it has failed,
@@ -3162,17 +3154,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // Typing replaces the status only, leaving session time visible.
     // Header: typing wins; a direct chat then shows online / last seen
     // when the other person shares it, else the room's own subtitle.
-    String? lastSeen;
-    if (room != null && room.isDirect) {
-      final fetched = _lastSeenPolled
-          ? ref.watch(chatLastSeenProvider(widget.chatId))
-          : null;
-      lastSeen = lastSeenLabel(
-        fetched != null && fetched.hasValue
-            ? fetched.value
-            : room.otherLastSeenAt,
-      );
-    }
+    final lastSeen = room != null && room.isDirect
+        ? lastSeenLabel(ref.watch(chatLastSeenProvider(widget.chatId)))
+        : null;
     final session = room?.session;
     final editing = _editing;
     final replyTo = _draft.replyTo;

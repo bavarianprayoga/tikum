@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/copy_feedback.dart';
 import '../../core/format.dart';
 import '../../core/haptics.dart';
-import '../../core/models/models.dart' show Session;
+import '../../core/models/models.dart' show AttendanceRecord, Session;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -606,12 +606,7 @@ class _SessionDetailBody extends ConsumerWidget {
               _NoticeSlot(
                 switchKey: v,
                 padding: const EdgeInsets.only(top: TikumSpace.lg),
-                children: _bottomNotices(
-                  s,
-                  v,
-                  me?.attendedCount,
-                  me?.attendanceRecordedCount,
-                ),
+                children: _bottomNotices(s, v, me?.attendance),
               ),
             ],
           ),
@@ -756,12 +751,7 @@ class _SessionDetailBody extends ConsumerWidget {
     }
   }
 
-  List<Widget> _bottomNotices(
-    Session s,
-    _View v,
-    int? attended,
-    int? recorded,
-  ) {
+  List<Widget> _bottomNotices(Session s, _View v, AttendanceRecord? mine) {
     final host = s.host.firstName;
 
     TikumNotice neutral(TikumIcons icon, String title, String body) =>
@@ -774,9 +764,7 @@ class _SessionDetailBody extends ConsumerWidget {
 
     TikumNotice? privacyNotice() {
       if (s.isRequestPrivacy) {
-        final stats = (attended != null && recorded != null)
-            ? ' ($attended of $recorded)'
-            : '';
+        final stats = mine == null ? '' : ' (${mine.label})';
         return neutral(
           TikumIcons.shieldCheck,
           'The host reviews requests',

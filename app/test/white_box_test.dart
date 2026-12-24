@@ -15,7 +15,13 @@ const _now = '2025-11-14T12:00:00Z';
 /// starts in two days, deadline one hour before, 3 of 10 spots taken.
 Session _session([Json overrides = const {}]) => Session.fromJson({
   'id': 's-white-box',
-  'host': {'id': 'u-host', 'name': 'Raka Pratama', 'username': 'raka'},
+  'host': {
+    'id': 'u-host',
+    'name': 'Raka Pratama',
+    'username': 'raka',
+    'attendance': {'attended_count': 18, 'recorded_count': 18},
+    'hosted_count': 6,
+  },
   'name': 'Badminton Doubles',
   'start_time': '2025-11-16T10:00:00Z',
   'end_time': '2025-11-16T12:00:00Z',

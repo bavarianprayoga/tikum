@@ -86,10 +86,7 @@ class _ProfileBody extends ConsumerWidget {
               username: me.username,
             ),
             stats: [
-              (
-                '${me.attendedCount ?? 0} of ${me.attendanceRecordedCount ?? 0}',
-                'attended',
-              ),
+              (me.attendance.label, 'attended'),
               ('${me.hostedCount ?? 0}', 'hosted'),
               (
                 '${me.friendsCount ?? 0}',

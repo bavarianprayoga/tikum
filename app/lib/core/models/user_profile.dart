@@ -6,11 +6,13 @@ import 'profile_summary.dart';
 import 'session_summary.dart';
 
 /// GET /users/{id}: a person's Profile (objects.md § Profile), a
-/// ProfileSummary plus stats, interests, the sessions they host next, and
+/// ProfileSummary plus their record, interests, the sessions they host next, and
 /// our friendship.
 class UserProfile {
   const UserProfile({
     required this.user,
+    required this.attendance,
+    required this.hostedCount,
     this.interests = const [],
     this.hostingSoon = const [],
     this.friendship,
@@ -27,6 +29,8 @@ class UserProfile {
   /// ones below.
   factory UserProfile.fromJson(Json json) => UserProfile(
     user: ProfileSummary.fromJson(json),
+    attendance: AttendanceRecord.fromFlatJson(json),
+    hostedCount: json['hosted_count'] as int,
     interests: asJsonList(json['interests']).map(Category.fromJson).toList(),
     hostingSoon: asJsonList(json['hosting_soon'])
         .map(SessionSummary.fromJson)
@@ -44,8 +48,11 @@ class UserProfile {
     createdAt: parseTimeOrNull(json['created_at']),
   );
 
-  /// Name, username and the attendance counts ("18 of 18", "6" hosted).
   final ProfileSummary user;
+  final AttendanceRecord attendance;
+
+  /// Sessions they hosted that took place.
+  final int hostedCount;
   final List<Category> interests;
 
   /// Up to 5 upcoming sessions they host, soonest first. Empty when either
@@ -82,10 +89,6 @@ class UserProfile {
   bool get hasRequestedMe =>
       (friendship?.isPending ?? false) && friendship!.isIncoming;
 
-  /// "18 of 18".
-  String get attendedLabel =>
-      '${user.attendedCount ?? 0} of ${user.recordedCount ?? 0}';
-
   /// "@raka · 2 mutual friends", or "@dita.w" without mutual friends or
   /// when [mutualFriendsLine] names them.
   String get handleLine {
@@ -119,9 +122,9 @@ class UserProfile {
     'photo_url': user.photoUrl,
     'is_friend': user.isFriend,
     'interests': interests.map((c) => c.toJson()).toList(),
-    'hosted_count': user.hostedCount,
-    'attended_count': user.attendedCount,
-    'attendance_recorded_count': user.recordedCount,
+    'hosted_count': hostedCount,
+    'attended_count': attendance.attended,
+    'attendance_recorded_count': attendance.recorded,
     'friends_count': friendsCount,
     'mutual_friends_count': mutualFriendsCount,
     'mutual_friends': mutualFriends.map((f) => f.toJson()).toList(),

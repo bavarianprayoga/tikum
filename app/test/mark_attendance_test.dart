@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/models/models.dart'
-    show ParticipantEntry, SessionParticipants;
+    show AttendanceRecord, ParticipantEntry, SessionParticipants;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/rows.dart';
@@ -74,7 +74,7 @@ void main() {
     ).joined.where((e) => !e.isHost).toList();
     final [came, noShow] = [
       for (final e in people)
-        if (e.user.attendedCount! > 0) e,
+        if (e.attendance.attended > 0) e,
     ].take(2).toList();
     await api.put(
       '/sessions/s22/attendance',
@@ -104,8 +104,7 @@ void main() {
     await tester.ensureVisible(find.text(came.user.name));
     await tester.tap(find.text(came.user.name));
     await tester.pump();
-    final attended = came.user.attendedCount!;
-    final recorded = came.user.recordedCount!;
+    final AttendanceRecord(:attended, :recorded) = came.attendance;
     expect(
       subtitleOf(came),
       'Attended $attended of $recorded, will be ${attended - 1} of $recorded',

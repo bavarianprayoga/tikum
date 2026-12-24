@@ -303,13 +303,9 @@ List<String> slotFacts(Session s) => [
 String hostedByLabel(Session s) =>
     s.isHost ? 'Hosted by you' : 'Hosted by ${s.host.firstName}';
 
-/// "Attended 18 of 18, hosted 6" (null when the counts were not sent).
-String? hostStatsLabel(Session s) {
-  final h = s.host;
-  if (h.attendedCount == null || h.recordedCount == null) return null;
-  final hosted = h.hostedCount == null ? '' : ', hosted ${h.hostedCount}';
-  return 'Attended ${h.attendedCount} of ${h.recordedCount}$hosted';
-}
+/// "Attended 18 of 18, hosted 6".
+String hostStatsLabel(Session s) =>
+    'Attended ${s.host.attendance.label}, hosted ${s.host.hostedCount}';
 
 /// `cancel_reason` in words: the reserved values `under_minimum` (system
 /// cancellation), `account_deleted` and `removed` (Tikum removed it, or its
