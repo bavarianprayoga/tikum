@@ -5,13 +5,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/models/models.dart'
-    show Friendship, ProfileSummary, UserListEntry;
+    show Friendship, ProfileSummary, Relationship, UserListEntry;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/features/users/add_friends_screen.dart';
 
 const _raka = UserListEntry(
   user: ProfileSummary(id: 'u-raka', name: 'Raka Pratama', username: 'raka'),
+);
+const _rakaRequested = UserListEntry(
+  user: ProfileSummary(
+    id: 'u-raka',
+    name: 'Raka Pratama',
+    username: 'raka',
+    relationship: Relationship.requestSent,
+  ),
+  friendshipId: 'f-u-raka',
 );
 const _sari = UserListEntry(
   user: ProfileSummary(id: 'u-sari', name: 'Sari Dewi', username: 'sari'),
@@ -23,12 +32,14 @@ class _Social {
   int sends = 0;
   final gate = Completer<void>();
   bool fail = false;
+  bool sent = false;
 }
 
 class _FakeSocialActions extends SocialActions {
-  _FakeSocialActions(super.ref, this.control);
+  _FakeSocialActions(super.ref, this.control, this.reloadSearch);
 
   final _Social control;
+  final void Function() reloadSearch;
 
   @override
   Future<Friendship> sendFriendRequest(String userId) async {
@@ -37,6 +48,8 @@ class _FakeSocialActions extends SocialActions {
     if (control.fail) {
       throw const TikumApiException(409, 'Could not send the request');
     }
+    control.sent = true;
+    reloadSearch();
     return Friendship(
       id: 'f-$userId',
       status: 'pending',
@@ -73,7 +86,11 @@ Future<void> _pumpScreen(
           (ref, _) async => const <Friendship>[],
         ),
         socialActionsProvider.overrideWith(
-          (ref) => _FakeSocialActions(ref, social),
+          (ref) => _FakeSocialActions(
+            ref,
+            social,
+            () => ref.invalidate(userSearchProvider),
+          ),
         ),
       ],
       child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),
@@ -96,9 +113,10 @@ void main() {
       await _pumpScreen(
         tester,
         social: social,
-        suggestions: const [_raka],
-        search: (_) => const [],
+        search: (_) => [social.sent ? _rakaRequested : _raka],
       );
+      await tester.enterText(find.byType(EditableText), 'raka');
+      await tester.pumpAndSettle(peopleSearchWait);
 
       await tester.tap(find.text('Add'));
       await tester.pump();
