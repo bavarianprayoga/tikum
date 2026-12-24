@@ -1635,6 +1635,48 @@ describe('Sessions (e2e)', () => {
   });
 
   describe('cover photos', () => {
+    it('creates a session with a cover uploaded before it, and takes a repeat with the same cover only', async () => {
+      const host = await onboarded();
+      const id = randomUUID();
+      const cover = await uploadCover(host, id);
+      const input = { ...body(), id, cover_photo_path: cover };
+      const { body: session } = await as(host)
+        .post('/v1/sessions', input)
+        .expect(201);
+      expect(session).toMatchObject({ id, cover_photo_path: cover });
+
+      await as(host).post('/v1/sessions', input).expect(200, session);
+      const another = await uploadCover(host, id);
+      await as(host)
+        .post('/v1/sessions', { ...input, cover_photo_path: another })
+        .expect(409)
+        .expect(({ body }) => expect(body.code).toBe('SESSION_ID_CONFLICT'));
+      // What the app sends next: the whole changed form, to that session.
+      const { id: _, ...form } = input;
+      await as(host)
+        .patch(`/v1/sessions/${id}`, {
+          ...form,
+          confirmation_deadline: session.confirmation_deadline,
+          cover_photo_path: another,
+        })
+        .expect(200)
+        .expect(({ body }) => expect(body.cover_photo_path).toBe(another));
+      await expect(coverExists(cover)).resolves.toBe(false);
+
+      // The cover of another session, one never uploaded, and no `id`.
+      const newId = randomUUID();
+      for (const sent of [
+        { id: newId, cover_photo_path: another },
+        { id: newId, cover_photo_path: `${newId}/${randomUUID()}.png` },
+        { cover_photo_path: another },
+      ])
+        await as(host)
+          .post('/v1/sessions', { ...body(), ...sent })
+          .expect(400)
+          .expect(({ body }) => expect(body.code).toBe('INVALID_FILE_PATH'));
+      await as(host).get(`/v1/sessions/${newId}`).expect(404);
+    });
+
     it('uploads a cover, sets it, deletes the replaced one and the draft’s cover on delete', async () => {
       const host = await onboarded();
       const other = await onboarded();

@@ -7,6 +7,7 @@ import 'my_sessions_screen.dart' show newSessionProvider;
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/clock.dart';
 import '../../core/format.dart' show formatRupiahShort, shortDateLabel;
@@ -121,9 +122,14 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   models.Category? _category;
   String? _cover;
 
-  /// Live: a device photo for the cover, uploaded once the session has an
-  /// id (the object path contains it, uploads.md) and attached with PATCH.
+  /// The new session's id, the same each time this form is sent
+  /// (sessions.md § Repeating a create).
+  final String _newId = const Uuid().v4();
+
+  /// Live: a device photo for the cover, uploaded just before the session
+  /// is saved, and its path once it's up (uploads.md).
   PickedImage? _coverImage;
+  String? _coverPath;
 
   /// A draft's stored cover and its URL, which the header shows while
   /// [_cover] is still that path (it's no app asset).
@@ -231,7 +237,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       final session = await readAnswer(ref, sessionProvider(id).future);
       // Live Host again: the old cover's path is in the old session's
       // folder, which the new session can't use (uploads.md), so the photo
-      // is copied: downloaded here, uploaded once the new session exists.
+      // is copied: downloaded here, uploaded as the new session is created.
       final uploader = widget.draftId == null
           ? ref.read(mediaUploaderProvider)
           : null;
@@ -510,36 +516,31 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
     setState(() {
       _busy = true;
+      _coverProgress = 0;
       _hasUpload =
-          _coverImage != null && ref.read(mediaUploaderProvider) != null;
+          _coverImage != null &&
+          _coverPath == null &&
+          ref.read(mediaUploaderProvider) != null;
     });
     try {
-      final session = await ref
-          .read(hostActionsProvider)
-          .create(_body(), draftId: widget.draftId);
-      // The session exists now: leave Create even if the cover fails, so
-      // tapping Create again can't publish a second one.
-      final coverError = await _tryAttachCover(
-        session,
+      await _uploadCover(
         onProgress: (sent, total) {
           if (!mounted || total <= 0) return;
           setState(() => _coverProgress = (sent / total).clamp(0.0, 1.0));
         },
       );
       if (!mounted) return;
+      final session = await ref
+          .read(hostActionsProvider)
+          .create(_savedBody(), id: _newId, draftId: widget.draftId);
+      if (!mounted) return;
       setState(() => _created = true);
       await Future<void>.delayed(TikumMotion.doneHold);
       if (!mounted) return;
       ref.read(newSessionProvider.notifier).remember(session.id);
-      if (coverError == null) {
-        // The host view plays the published moment and its toast offers
-        // Share or Invite friends.
-
-        context.go('/session/${session.id}?created=1');
-      } else {
-        unawaited(toastAfterLeaving(Navigator.of(context), coverError));
-        context.go('/session/${session.id}');
-      }
+      // The host view plays the published moment and its toast offers
+      // Share or Invite friends.
+      context.go('/session/${session.id}?created=1');
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() => _apiErrors.addAll(sessionFieldErrors(e.issues)));
@@ -591,15 +592,13 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     setState(() => _busy = true);
     var saved = false;
     try {
-      final draft = await ref
+      await _uploadCover();
+      if (!mounted) return;
+      await ref
           .read(hostActionsProvider)
-          .saveDraft(_body(), draftId: widget.draftId);
-      final coverError = await _tryAttachCover(draft);
+          .saveDraft(_savedBody(), id: _newId, draftId: widget.draftId);
       if (!mounted) return;
       saved = true;
-      if (coverError != null) {
-        unawaited(toastAfterLeaving(Navigator.of(context), coverError));
-      }
       _leave();
     } on TikumApiException catch (e) {
       if (!mounted) return;
@@ -625,39 +624,32 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     });
   }
 
-  /// Uploads [_coverImage] for [session] (purpose session_cover) and sets
-  /// it with PATCH /sessions/{id}. Returns the message to show when that
-  /// fails, null otherwise.
-  Future<String?> _tryAttachCover(
-    models.Session session, {
-    UploadProgress? onProgress,
-  }) async {
+  /// [_body] with the uploaded cover, which replaces a draft's saved one.
+  Map<String, Object?> _savedBody() => {
+    ..._body(),
+    'cover_photo_path': ?_coverPath,
+  };
+
+  /// Uploads [_coverImage] for the session about to be saved, unless an
+  /// earlier try did. When it fails nothing is saved, and the form stays
+  /// open to try again or to remove the photo.
+  Future<void> _uploadCover({UploadProgress? onProgress}) async {
     final image = _coverImage;
     final uploader = ref.read(mediaUploaderProvider);
-    if (image == null || uploader == null) return null;
-    try {
-      final fields = {'session_id': session.id};
-      final path = uploader is ProgressMediaUploader
-          ? await uploader.uploadWithProgress(
-              image,
-              purpose: 'session_cover',
-              fields: fields,
-              onProgress: onProgress,
-            )
-          : await uploader.upload(
-              image,
-              purpose: 'session_cover',
-              fields: fields,
-            );
-      _coverImage = null;
-      await ref.read(hostActionsProvider).update(session.id, {
-        'cover_photo_path': path,
-      });
-      return null;
-    } on Exception catch (e) {
-      final why = e is TikumApiException ? e.message : genericErrorMessage;
-      return "Saved, but we couldn't add the cover photo. $why";
-    }
+    if (image == null || _coverPath != null || uploader == null) return;
+    final fields = {'session_id': widget.draftId ?? _newId};
+    _coverPath = uploader is ProgressMediaUploader
+        ? await uploader.uploadWithProgress(
+            image,
+            purpose: 'session_cover',
+            fields: fields,
+            onProgress: onProgress,
+          )
+        : await uploader.upload(
+            image,
+            purpose: 'session_cover',
+            fields: fields,
+          );
   }
 
   /// Live: a cover from the camera or the device (or none).
@@ -672,6 +664,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       setState(() {
         _cover = null;
         _coverImage = null;
+        _coverPath = null;
       });
       return;
     }
@@ -681,10 +674,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       camera: choice == PhotoChoice.camera,
     );
     if (image == null || !mounted) return;
-    // A saved cover stays in the body until the new photo is uploaded: the
-    // PATCH with the new path replaces it (sessions.md), so a failed upload
-    // keeps the old one instead of leaving none.
-    setState(() => _coverImage = image);
+    setState(() {
+      _coverImage = image;
+      _coverPath = null;
+    });
   }
 
   Future<void> _pickCover() async {

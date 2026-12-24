@@ -767,40 +767,50 @@ class HostActions {
 
   TikumApi get _api => _ref.read(apiProvider);
 
-  /// POST /sessions (status open). With [draftId], publishes that draft
-  /// instead (PATCH /sessions/{draftId}).
-  Future<Session> create(Map<String, Object?> body, {String? draftId}) =>
-      _save({...body, 'status': 'open'}, draftId);
+  /// POST /sessions (status open) with the new session's [id]. With
+  /// [draftId], publishes that draft instead (PATCH /sessions/{draftId}).
+  Future<Session> create(
+    Map<String, Object?> body, {
+    required String id,
+    String? draftId,
+  }) => _save(body, 'open', id, draftId);
 
-  /// POST /sessions with status draft, or updates the draft [draftId]. A
-  /// PATCH takes `status` only as "open" (publishing), so it isn't sent.
-  Future<Session> saveDraft(Map<String, Object?> body, {String? draftId}) =>
-      _save({...body, if (draftId == null) 'status': 'draft'}, draftId);
+  /// POST /sessions with status draft and the new draft's [id], or updates
+  /// the draft [draftId].
+  Future<Session> saveDraft(
+    Map<String, Object?> body, {
+    required String id,
+    String? draftId,
+  }) => _save(body, 'draft', id, draftId);
 
-  /// POST /sessions takes no `cover_photo_path` (the cover's path contains
-  /// the session id, sessions.md): a new session gets it with a PATCH right
-  /// after; a draft takes it in its PATCH.
-  Future<Session> _save(Map<String, Object?> body, String? draftId) async {
-    final Object? json;
+  /// The app picks a new session's [id], so its cover can be uploaded first
+  /// and a create sent again after a lost answer finds the stored session
+  /// (sessions.md § Repeating a create). When the form changed in between,
+  /// the API answers SESSION_ID_CONFLICT and the changes go to that session.
+  Future<Session> _save(
+    Map<String, Object?> body,
+    String status,
+    String id,
+    String? draftId,
+  ) async {
+    // A PATCH takes `status` only as "open" (publishing).
+    Future<Object?> patch(String id) => _api.patch(
+      '/sessions/$id',
+      body: _encode({...body, if (status == 'open') 'status': status}),
+    );
+    Object? json;
     if (draftId != null) {
-      json = await _api.patch('/sessions/$draftId', body: _encode(body));
+      json = await patch(draftId);
     } else {
-      final cover = body['cover_photo_path'];
-      var created = asJson(
-        await _api.post(
+      try {
+        json = await _api.post(
           '/sessions',
-          body: _encode({...body}..remove('cover_photo_path')),
-        ),
-      );
-      if (cover != null) {
-        created = asJson(
-          await _api.patch(
-            '/sessions/${created['id']}',
-            body: {'cover_photo_path': cover},
-          ),
+          body: _encode({...body, 'id': id, 'status': status}),
         );
+      } on TikumApiException catch (e) {
+        if (e.code != 'SESSION_ID_CONFLICT') rethrow;
+        json = await patch(id);
       }
-      json = created;
     }
     final session = Session.fromJson(asJson(json));
     _refresh(session.id);

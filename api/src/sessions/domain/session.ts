@@ -492,8 +492,8 @@ export class Session {
    * (conventions.md § Idempotency and retries): a retry when it's the same
    * host's and its fields are the stored ones, else `409
    * SESSION_ID_CONFLICT`. What changes without an edit of those fields
-   * doesn't count: a published session's status, the cover, which a `PATCH`
-   * attaches, and which default deadline a `null` got.
+   * doesn't count: a published session's status, a cover the body doesn't
+   * send, and which default deadline a `null` got.
    */
   checkRetry(
     hostId: string,
@@ -503,7 +503,7 @@ export class Session {
     const stored = this.state;
     const sent = merge({ ...EMPTY }, fields);
     const matches = (f: Field) =>
-      f === 'coverPhotoPath' ||
+      (f === 'coverPhotoPath' && fields.coverPhotoPath === undefined) ||
       same(sent[f], stored[f]) ||
       (f === 'confirmationDeadline' &&
         sent.confirmationDeadline === null &&

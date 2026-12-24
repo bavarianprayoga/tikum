@@ -63,18 +63,21 @@ const sessionFields = {
   auto_cancel: z.boolean().optional(),
 };
 
-/** `POST /sessions`. The cover is attached afterwards with `PATCH`: its path contains the session id. */
+const coverPhotoPath = z.string().trim().min(1).nullable().optional();
+
+/** `POST /sessions`. A cover is uploaded before it, for the session's `id`. */
 export const createSessionSchema = z.strictObject({
   id: uuidV4Schema.optional(),
   status: z.enum(['open', 'draft']),
   ...sessionFields,
+  cover_photo_path: coverPhotoPath,
 });
 
 /** `PATCH /sessions/{id}`: partial; `"status": "open"` publishes a draft. */
 export const updateSessionSchema = z.strictObject({
   status: z.literal('open').optional(),
   ...sessionFields,
-  cover_photo_path: z.string().trim().min(1).nullable().optional(),
+  cover_photo_path: coverPhotoPath,
 });
 
 /**

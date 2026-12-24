@@ -58,6 +58,7 @@ docs: |
   | 201 | | The draft [Session](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#session) |
   | 200 | | Sent again with the same `id` and body: the session as it is now, nothing created twice |
   | 400 | `VALIDATION_FAILED` | A field fails its format or a rule the table enforces on drafts |
+  | 400 | `INVALID_FILE_PATH` | `cover_photo_path` isn't an uploaded cover in the folder of this `id` |
   | 400 | `AREA_NOT_NEAR_PIN` | `area_id` isn't one of the 6 areas nearest `location` |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `PROFILE_REQUIRED` | `POST /me` hasn't run |

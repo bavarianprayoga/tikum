@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -17,15 +18,20 @@ import 'package:tikum/main.dart';
 
 import 'test_app.dart';
 
-/// Answers from the sample backend and records the POST /sessions bodies.
-/// With [refuse] it refuses them with a `400 VALIDATION_FAILED` on that
-/// field (conventions.md § Errors).
+/// Answers from the sample backend and records the requests that save a
+/// session. With [refuse] it refuses a POST /sessions with a `400
+/// VALIDATION_FAILED` on that field (conventions.md § Errors). With
+/// [loseAnswer] the first one is stored but its answer never arrives, and
+/// the next ones get the API's answer to a repeat (sessions.md § Repeating
+/// a create).
 class _Transport implements ApiTransport {
-  _Transport(this._backend, {this.refuse});
+  _Transport(this._backend, {this.refuse, this.loseAnswer = false});
 
   final SampleBackend _backend;
   final String? refuse;
+  final bool loseAnswer;
   final posts = <Object?>[];
+  final patches = <(String, Object?)>[];
 
   @override
   Future<Object?> request(
@@ -33,9 +39,29 @@ class _Transport implements ApiTransport {
     String path, {
     Map<String, String>? query,
     Object? body,
-  }) {
+  }) async {
+    if (method == 'PATCH') patches.add((path, body));
     if (method == 'POST' && path == '/sessions') {
       posts.add(body);
+      final stored = posts.first! as Map;
+      if (loseAnswer && posts.length == 1) {
+        await _backend.handle(method, path, query: query, body: body);
+        throw const TikumApiException(
+          0,
+          connectionErrorMessage,
+          code: TikumApiException.networkUnavailable,
+        );
+      }
+      if (loseAnswer && (body! as Map)['id'] == stored['id']) {
+        if (!mapEquals(body as Map, stored)) {
+          throw const TikumApiException(
+            409,
+            'Another session has this id',
+            code: 'SESSION_ID_CONFLICT',
+          );
+        }
+        return _backend.handle('GET', '/sessions/${stored['id']}');
+      }
       if (refuse case final field?) {
         throw TikumApiException(
           400,
@@ -51,8 +77,10 @@ class _Transport implements ApiTransport {
   }
 }
 
-/// Picks a photo, but loses the connection while it uploads.
+/// Picks a photo, but loses the connection while it uploads, until
+/// [online].
 class _OfflineUploader implements MediaUploader {
+  bool online = false;
   @override
   Future<PickedImage?> pickImage() async => PickedImage(
     File('assets/images/sessions/board-game-night.jpg').readAsBytesSync(),
@@ -64,7 +92,12 @@ class _OfflineUploader implements MediaUploader {
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
-  }) async => throw const SocketException('Connection reset by peer');
+  }) async => online
+      ? '${fields['session_id']}/cover.jpg'
+      : throw uploadFailure(
+          const SocketException('Connection reset by peer'),
+          media,
+        );
 
   @override
   Future<PickedImage?> fetchImage(String url) => pickImage();
@@ -149,15 +182,16 @@ void main() {
     );
   });
 
-  // It showed on Create as that left, went with it and came back.
   for (final from in ['hostAgain=s1', 'draft=d-futsal-night']) {
-    testWidgets('a cover that failed is told once, after Create has left: '
-        '$from', (tester) async {
+    testWidgets('a cover that fails to upload publishes nothing, and Create '
+        'again publishes with it: $from', (tester) async {
+      late _Transport transport;
+      final uploader = _OfflineUploader();
       await _open(
         tester,
         '/create/new',
-        _Transport.new,
-        uploader: _OfflineUploader(),
+        (backend) => transport = _Transport(backend),
+        uploader: uploader,
       );
       final page = tester.element(find.byType(CreateSessionScreen));
       await ProviderScope.containerOf(page)
@@ -170,6 +204,7 @@ void main() {
               'area_id': 1,
             },
           );
+      transport.patches.clear();
       GoRouter.of(page).go('/create/new?$from');
       await tester.pumpAndSettle();
       if (from.startsWith('draft')) {
@@ -179,19 +214,64 @@ void main() {
         await tester.pumpAndSettle();
       }
       await tester.tap(find.text('Create session').last);
-
-      final toast = find.textContaining(
-        "Saved, but we couldn't add the cover photo.",
-      );
-      final shown = <bool>[];
-      for (var i = 0; i < 120; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        final now = toast.evaluate().isNotEmpty;
-        if (now) expect(find.byType(CreateSessionScreen), findsNothing);
-        if (shown.isEmpty || shown.last != now) shown.add(now);
-      }
-      expect(shown, [false, true]);
       await tester.pumpAndSettle();
+
+      expect(find.text(connectionErrorMessage), findsOneWidget);
+      expect(find.byType(CreateSessionScreen), findsOneWidget);
+      expect(transport.posts, isEmpty);
+      expect(transport.patches, isEmpty);
+
+      uploader.online = true;
+      await tester.tap(find.text('Create session').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CreateSessionScreen), findsNothing);
+      if (from.startsWith('draft')) {
+        final (path, body) = transport.patches.single;
+        expect(path, '/sessions/d-futsal-night');
+        expect(
+          body,
+          allOf(
+            containsPair('status', 'open'),
+            containsPair('cover_photo_path', 'd-futsal-night/cover.jpg'),
+          ),
+        );
+      } else {
+        final body = transport.posts.single! as Map;
+        expect(body['cover_photo_path'], '${body['id']}/cover.jpg');
+      }
+    });
+  }
+
+  // sessions.md § Repeating a create.
+  for (final edited in [false, true]) {
+    testWidgets('Create again after a lost answer opens the session the first '
+        'try stored${edited ? ', with what changed since' : ''}', (
+      tester,
+    ) async {
+      late _Transport transport;
+      await _open(
+        tester,
+        '/create/new?hostAgain=s1',
+        (backend) => transport = _Transport(backend, loseAnswer: true),
+      );
+      await tester.tap(find.text('Create session').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateSessionScreen), findsOneWidget);
+      final id = (transport.posts.single! as Map)['id'];
+
+      if (edited) await _type(tester, 'Session name', 'Board Game Night 2');
+      await tester.tap(find.text('Create session').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CreateSessionScreen), findsNothing);
+      expect(transport.posts, hasLength(2));
+      expect((transport.posts.last! as Map)['id'], id);
+      expect(transport.patches.map((p) => p.$1), [if (edited) '/sessions/$id']);
+      expect(
+        find.text(edited ? 'Board Game Night 2' : 'Board Game Night'),
+        findsWidgets,
+      );
     });
   }
 
@@ -238,10 +318,8 @@ void main() {
       expect(find.text('Session name'), findsNothing); // left Create
     });
 
-    // Finding 2: the error escaped, so the page stayed busy and neither
-    // Close nor Back did anything.
-    testWidgets('leaves and says the cover is missing when its upload loses '
-        'the connection', (tester) async {
+    testWidgets('stays on the form when the cover loses the connection, and '
+        'saves without it once removed', (tester) async {
       late _Transport transport;
       await _open(
         tester,
@@ -256,14 +334,19 @@ void main() {
 
       await _saveDraft(tester);
       await tester.pumpAndSettle();
+      expect(transport.posts, isEmpty);
+      expect(find.byType(CreateSessionScreen), findsOneWidget);
+      expect(find.text(connectionErrorMessage), findsOneWidget);
 
-      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Change photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove photo'));
+      await tester.pumpAndSettle();
+      await _type(tester, 'Session name', 'Badminton Doubles');
+      await _saveDraft(tester);
+      await tester.pumpAndSettle();
       expect(transport.posts, hasLength(1));
       expect(find.byType(CreateSessionScreen), findsNothing);
-      expect(
-        find.textContaining("Saved, but we couldn't add the cover photo."),
-        findsOneWidget,
-      );
     });
 
     testWidgets('marks the field of an API refusal', (tester) async {

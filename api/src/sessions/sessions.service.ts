@@ -93,6 +93,9 @@ export class SessionsService {
       id === undefined ? null : await this.sessions.find(this.db, id);
     if (stored) return retried(this.db, stored);
 
+    // Storage is asked before the transaction, which never waits on HTTP.
+    if (typeof fields.coverPhotoPath === 'string')
+      await this.uploads.checkCover(id, fields.coverPhotoPath);
     const rules = await this.rules();
     const session = Session.create(
       id ?? randomUUID(),
@@ -331,13 +334,18 @@ export class SessionsService {
     });
   }
 
-  /** `POST /uploads` with `purpose: session_cover`: the host, on a draft or an editable session. */
+  /**
+   * `POST /uploads` with `purpose: session_cover`: the host, on a draft or an
+   * editable session, or anyone for an id no session has yet, which the
+   * caller is about to create.
+   */
   async createCoverUpload(
     userId: string,
     id: string,
     contentType: ImageContentType,
   ): Promise<Upload> {
     await this.db.transaction().execute(async (trx) => {
+      if (!(await this.sessions.find(trx, id))) return;
       const session = await this.lockAsHost(trx, userId, id);
       session.checkCoverUploadable(new Date());
     });

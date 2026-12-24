@@ -12,7 +12,7 @@ sequenceDiagram
     API->>Storage: createSignedUploadUrl(path)
     API-->>App: 201 {bucket, path, token, signed_url, expires_at}
     App->>Storage: photo uploadBinaryToSignedUrl(path, token, bytes), video streamed PUT to the same endpoint
-    App->>API: PATCH /v1/me {photo_path} / PATCH /v1/sessions/{id} {cover_photo_path} / POST /v1/chats/{id}/messages {attachments}
+    App->>API: PATCH /v1/me {photo_path} / POST /v1/sessions or PATCH /v1/sessions/{id} {cover_photo_path} / POST /v1/chats/{id}/messages {attachments}
     API->>Storage: verify the object exists
     API-->>App: 200 / 201
 ```
@@ -31,7 +31,7 @@ sequenceDiagram
 | `purpose` | Bucket | Extra fields | Authorisation | Object path |
 | --- | --- | --- | --- | --- |
 | `avatar` | `avatars` | — | Always (own folder) | `{user_id}/{uuid}.{ext}` |
-| `session_cover` | `session-covers` | `session_id` | Caller hosts the session; it's a draft, or editable (`open`/`confirmed`, before start) | `{session_id}/{uuid}.{ext}` |
+| `session_cover` | `session-covers` | `session_id` | Caller hosts the session; it's a draft, or editable (`open`/`confirmed`, before start). An id no session has yet is allowed too: the client generated it for the session it's about to create ([sessions.md § POST /sessions](sessions.md#post-sessions)) | `{session_id}/{uuid}.{ext}` |
 | `chat_media` | `chat-media` | `chat_room_id`, `message_id` (the client id of the message being composed) | Caller is a member; the room isn't archived; no block or declined request (as in sending) | `{chat_room_id}/{message_id}/{uuid}.{ext}` |
 
 | `content_type` | Allowed for | Extension |
@@ -61,6 +61,6 @@ The URL is valid for 2 hours (fixed by Supabase, [createSignedUploadUrl](https:/
 
 ## Referencing an uploaded file
 
-The `path` is then sent to the endpoint that records it: `photo_path` in `PATCH /me`, `cover_photo_path` in `PATCH /sessions/{id}`, `attachments[].file_path` in `POST /chats/{id}/messages`. That endpoint checks that the path is under the caller's allowed prefix for that purpose and that the object exists. Otherwise it answers `400 INVALID_FILE_PATH`.
+The `path` is then sent to the endpoint that records it: `photo_path` in `PATCH /me`, `cover_photo_path` in `POST /sessions` and `PATCH /sessions/{id}`, `attachments[].file_path` in `POST /chats/{id}/messages`. That endpoint checks that the path is under the caller's allowed prefix for that purpose and that the object exists. Otherwise it answers `400 INVALID_FILE_PATH`.
 
 Uploaded objects that are never referenced are orphans. They're cleaned up by a periodic job ([storage.md § Retention](../storage.md#retention-and-cleanup)).

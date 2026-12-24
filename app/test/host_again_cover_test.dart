@@ -112,22 +112,16 @@ void main() {
     await tester.tap(find.text('Create session').last);
     await tester.pumpAndSettle();
 
-    final posts = transport.calls.where(
-      (c) => c.$1 == 'POST' && c.$2 == '/sessions',
+    // One request, with the cover already in the new session's folder.
+    final sent = transport.calls.where(
+      (c) => c.$1 != 'GET' && c.$2.startsWith('/sessions'),
     );
-    expect(posts, hasLength(1));
-    final newId = Uri.parse(
-      transport.calls
-          .firstWhere((c) => c.$1 == 'PATCH' && c.$2.startsWith('/sessions/'))
-          .$2,
-    ).pathSegments.last;
-    for (final c in transport.calls.where((c) => c.$1 == 'PATCH')) {
-      final cover = (c.$3 as Map?)?['cover_photo_path'] as String?;
-      if (cover != null) expect(cover, startsWith('$newId/'));
-    }
+    expect(sent.map((c) => (c.$1, c.$2)), [('POST', '/sessions')]);
+    final body = sent.single.$3! as Map;
+    expect(body['cover_photo_path'], '${body['id']}/copy.jpg');
     expect(uploader.uploads.single, {
       'purpose': 'session_cover',
-      'session_id': newId,
+      'session_id': body['id'],
     });
     expect(find.text('Create session'), findsNothing);
   });

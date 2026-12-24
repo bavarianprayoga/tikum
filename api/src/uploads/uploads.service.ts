@@ -102,9 +102,13 @@ export class UploadsService implements OnApplicationBootstrap {
     return this.check('avatars', userId, path);
   }
 
-  /** `400 INVALID_FILE_PATH` unless `path` is an uploaded cover in the session's folder. */
-  checkCover(sessionId: string, path: string): Promise<void> {
-    return this.check('session-covers', sessionId, path);
+  /**
+   * `400 INVALID_FILE_PATH` unless `path` is an uploaded cover in the
+   * session's folder. A create without an `id` has no folder to upload to.
+   */
+  async checkCover(sessionId: string | undefined, path: string): Promise<void> {
+    if (sessionId === undefined) throw new InvalidFilePath();
+    await this.check('session-covers', sessionId, path);
   }
 
   /**
