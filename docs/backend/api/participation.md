@@ -76,7 +76,7 @@ Fungsi 4.
 
 | Caller's status | Result |
 | --- | --- |
-| `joined`, not host | Without `reason`: `400 VALIDATION_FAILED`. Allowed on an `open` or `confirmed` session before `start_time`, the deadline included, otherwise `409 SESSION_NOT_JOINABLE`: a cancelled or rescheduled session keeps its participants and its archived chat, and a started one its attendance. Status becomes `left`. From `confirmation_deadline` on, the leave is recorded as an absence: `attended = false`, which counts once the session goes ahead ([objects.md § Me](objects.md#me)). Before the deadline `attended` stays `null`. The `chat_members` row is deleted and a `left_session` system message is inserted ([chats.md](chats.md#system-messages)). The host gets `participant_left` with the reason. For `split_total`, if `fee_per_person.current` rose, the remaining joined participants get `price_changed`. |
+| `joined`, not host | Without `reason`: `400 VALIDATION_FAILED`. Allowed on an `open` or `confirmed` session before `start_time`, the deadline included, otherwise `409 SESSION_NOT_JOINABLE`: a cancelled or rescheduled session keeps its participants and its archived chat, and a started one its attendance. Status becomes `left`. From `confirmation_deadline` on, the leave is an absence, which counts once the session goes ahead ([objects.md § Me](objects.md#me)). It is told by when they left (`left_at`); `attended` stays the host's mark. The `chat_members` row is deleted and a `left_session` system message is inserted ([chats.md](chats.md#system-messages)). The host gets `participant_left` with the reason. For `split_total`, if `fee_per_person.current` rose, the remaining joined participants get `price_changed`. |
 | `pending` | The request is withdrawn: the participation row is deleted. No notification. |
 | host | `409 HOST_CANNOT_LEAVE` |
 | none, `left`, `rejected`, `expired` | `200`, nothing changes |
@@ -110,7 +110,7 @@ Manage participants for the host, and the participant list for everyone else. UC
 
 `participations.requested_at` is set each time the status becomes `pending`, so a request made again after leaving goes to the end ([database.md § participations](../database.md#participations)).
 
-`attendance` counts as `attended_count` / `attendance_recorded_count` of [Me](objects.md#me): the user's participations in `confirmed` or `finished` sessions they don't host, `attended = true` / `attended is not null`. `mutual_friends_count` counts as on [Profile](objects.md#profile): users with an accepted friendship with both the caller and the participant, `0` on the caller's own entry.
+`attendance` counts as `attended_count` / `attendance_recorded_count` of [Me](objects.md#me): the user's participations in `confirmed` or `finished` sessions they don't host, `attended = true` / `attended is not null` or left after the deadline. `mutual_friends_count` counts as on [Profile](objects.md#profile): users with an accepted friendship with both the caller and the participant, `0` on the caller's own entry.
 
 **Responses:** `200`. `404 NOT_FOUND`.
 

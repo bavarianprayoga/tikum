@@ -59,11 +59,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
         trx,
         data.session_id,
       ))!;
-      const expectedAt = new Date(data.expected_at);
-      const outcome = session.resolveDeadline(
-        expectedAt,
-        await this.sessions.deadlineRecord(trx, session.id),
-      );
+      const outcome = session.resolveDeadline(new Date(data.expected_at));
       if (outcome === null) return;
       if (outcome !== 'already_confirmed')
         await this.sessions.update(trx, session);
@@ -76,13 +72,6 @@ export class SessionJobsService implements OnApplicationBootstrap {
           await this.cancelBySystem(trx, session, invitees);
           return;
         case 'under_minimum':
-          // Recorded like a reminder, so a run after this commit sends nothing.
-          await this.sessions.recordReminder(
-            trx,
-            session.id,
-            'under_minimum',
-            expectedAt,
-          );
           await this.notifications.notify(
             trx,
             {
@@ -110,10 +99,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
         trx,
         data.session_id,
       ))!;
-      const outcome = session.resolveStart(
-        new Date(data.expected_at),
-        await this.sessions.deadlineRecord(trx, session.id),
-      );
+      const outcome = session.resolveStart(new Date(data.expected_at));
       if (outcome === null) return;
       await this.sessions.update(trx, session);
       if (outcome === 'cancelled') {

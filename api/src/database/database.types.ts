@@ -178,6 +178,7 @@ export interface Participations {
   attended: boolean | null;
   id: Generated<string>;
   joined_at: Timestamp | null;
+  left_at: Timestamp | null;
   requested_at: Timestamp | null;
   session_id: string;
   status: string;
@@ -232,6 +233,7 @@ export interface Sessions {
   cover_photo_path: string | null;
   created_at: Generated<Timestamp>;
   custom_category: string | null;
+  deadline_outcome: string | null;
   description: string | null;
   end_time: Timestamp | null;
   fee_amount: Generated<number>;

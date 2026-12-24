@@ -11,6 +11,13 @@ export interface ParticipationState {
   joinedAt: Date | null;
   /** When the status last became `pending`; orders the host's request list. */
   requestedAt: Date | null;
+  /**
+   * When they left with `POST /sessions/{id}/leave`; from the deadline on
+   * that is an absence. `null` when they haven't, or when their account was
+   * deleted or suspended.
+   */
+  leftAt: Date | null;
+  /** The host's mark. */
   attended: boolean | null;
 }
 
@@ -57,6 +64,7 @@ export class Participation {
       status,
       joinedAt: status === 'joined' ? now : null,
       requestedAt: status === 'pending' ? now : null,
+      leftAt: null,
       attended: null,
     });
   }
@@ -81,6 +89,7 @@ export class Participation {
     this.state.status = status;
     this.state.joinedAt = status === 'joined' ? now : null;
     if (status === 'pending') this.state.requestedAt = now;
+    this.state.leftAt = null;
   }
 
   /**
@@ -93,6 +102,7 @@ export class Participation {
     if (this.state.status === 'joined') return false;
     this.state.status = 'joined';
     this.state.joinedAt = now;
+    this.state.leftAt = null;
     return true;
   }
 
@@ -113,9 +123,9 @@ export class Participation {
 
   /**
    * `POST /sessions/{id}/leave`, after `Session.checkLeave`: a joined
-   * participant leaves before the start with a `reason` (`left`), recorded
-   * as absent (`attended = false`) from the deadline on; a pending request
-   * is withdrawn (the row is deleted); any other status changes nothing.
+   * participant leaves before the start with a `reason` (`left`), from the
+   * deadline on as an absence (`leftAt`); a pending request is withdrawn (the
+   * row is deleted); any other status changes nothing.
    */
   leave(session: Session, now: Date, reason: string | undefined): LeaveOutcome {
     switch (this.state.status) {
@@ -130,7 +140,7 @@ export class Participation {
           ]);
         const priceRose = session.release(now);
         this.state.status = 'left';
-        if (session.isPastDeadline(now)) this.state.attended = false;
+        this.state.leftAt = now;
         return { change: 'left', priceRose };
       }
       case 'pending':

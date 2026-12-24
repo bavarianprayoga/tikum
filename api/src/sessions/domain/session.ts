@@ -43,7 +43,21 @@ export interface SessionState extends SessionFields {
   cancelReason: string | null;
   /** Participations with status `joined`, host included. */
   joinedCount: number;
+  /**
+   * Participants who left from the confirmation deadline on (participation.md
+   * § POST /sessions/{id}/leave). The deadline is decided with them, on the
+   * participants it had then, not when the job runs.
+   */
+  leftSinceDeadline: number;
+  /**
+   * Whether the session had its minimum at the confirmation deadline, once
+   * the deadline is decided (jobs.md § session-confirmation-deadline); `null`
+   * before, and when an edit confirmed the session first.
+   */
+  deadlineOutcome: DeadlineOutcome | null;
 }
+
+export type DeadlineOutcome = 'met' | 'under_minimum';
 
 /** A partial update: omitted fields stay, `null` clears a nullable one. */
 export type SessionPatch = Partial<SessionFields>;
@@ -185,28 +199,8 @@ const REMINDER_LATENESS_MS = 15 * 60 * 1000;
  * `already_confirmed`: an edit after the deadline confirmed the session
  * before the job ran, so only the pending requests expire.
  */
-export type DeadlineOutcome =
+export type DeadlineTransition =
   'confirmed' | 'cancelled' | 'under_minimum' | 'already_confirmed';
-
-/**
- * What the deadline is decided on besides the session row
- * (`SessionRepository.deadlineRecord`, jobs.md § session-confirmation-deadline).
- */
-export interface DeadlineRecord {
-  /**
-   * Participants who left from the deadline on: `left` with `attended =
-   * false`, which only a leave after the deadline writes (participation.md
-   * § POST /sessions/{id}/leave). They count towards the minimum, so it's
-   * decided on the participants as of the deadline, not when the job runs.
-   */
-  leftSinceDeadline: number;
-  /**
-   * The deadline job already left the session `open` under the minimum and
-   * alerted the host (a `session_reminders` row of kind `under_minimum`):
-   * the deadline is decided.
-   */
-  underMinimumSent: boolean;
-}
 
 /** What a `PATCH` did, for the caller's side effects. */
 export interface SessionUpdate {
@@ -481,6 +475,8 @@ export class Session {
       status: 'draft',
       cancelReason: null,
       joinedCount: 0,
+      leftSinceDeadline: 0,
+      deadlineOutcome: null,
       ...EMPTY,
     });
     session.change(fields, status === 'open', rules);
@@ -620,6 +616,7 @@ export class Session {
    */
   release(now: Date): boolean {
     if (!this.isBeforeStart(now)) throw new SessionNotJoinable();
+    if (this.isPastDeadline(now)) this.state.leftSinceDeadline += 1;
     return this.releaseSpot();
   }
 
@@ -747,6 +744,8 @@ export class Session {
         status: 'open',
         cancelReason: null,
         joinedCount: 1,
+        leftSinceDeadline: 0,
+        deadlineOutcome: null,
         confirmationDeadline: null,
       },
       fields,
@@ -771,21 +770,15 @@ export class Session {
    * minimum as of the deadline, or below it cancels it with `auto_cancel`
    * and otherwise leaves it `open` for the host. `null` when the job is
    * stale (`expectedAt` isn't the current deadline), the session is neither
-   * `open` nor `confirmed`, or a run before already left it under the
-   * minimum.
+   * `open` nor `confirmed`, or a run before already decided it.
    */
-  resolveDeadline(
-    expectedAt: Date,
-    record: DeadlineRecord,
-  ): DeadlineOutcome | null {
+  resolveDeadline(expectedAt: Date): DeadlineTransition | null {
     if (expectedAt.getTime() !== this.state.confirmationDeadline!.getTime())
       return null;
     if (this.state.status === 'confirmed') return 'already_confirmed';
-    if (this.state.status !== 'open' || record.underMinimumSent) return null;
-    if (this.reachedMinimumAtDeadline(record)) {
-      this.state.status = 'confirmed';
-      return 'confirmed';
-    }
+    if (this.state.status !== 'open' || this.state.deadlineOutcome !== null)
+      return null;
+    if (this.decideDeadline() === 'met') return 'confirmed';
     if (!this.state.autoCancel) return 'under_minimum';
     this.cancelUnderMinimum();
     return 'cancelled';
@@ -798,26 +791,31 @@ export class Session {
    * otherwise it's under the minimum and is cancelled. `null` when the job
    * is stale or the session isn't `open`.
    */
-  resolveStart(
-    expectedAt: Date,
-    record: DeadlineRecord,
-  ): 'confirmed' | 'cancelled' | null {
+  resolveStart(expectedAt: Date): 'confirmed' | 'cancelled' | null {
     if (
       this.state.status !== 'open' ||
       expectedAt.getTime() !== this.state.startTime!.getTime()
     )
       return null;
-    if (!record.underMinimumSent && this.reachedMinimumAtDeadline(record)) {
-      this.state.status = 'confirmed';
+    if (this.state.deadlineOutcome === null && this.decideDeadline() === 'met')
       return 'confirmed';
-    }
     this.cancelUnderMinimum();
     return 'cancelled';
   }
 
-  private reachedMinimumAtDeadline(record: DeadlineRecord): boolean {
+  /** Records whether the session had its minimum at the deadline, and confirms it if so. */
+  private decideDeadline(): DeadlineOutcome {
+    this.state.deadlineOutcome = this.hadMinimumAtDeadline
+      ? 'met'
+      : 'under_minimum';
+    if (this.state.deadlineOutcome === 'met') this.state.status = 'confirmed';
+    return this.state.deadlineOutcome;
+  }
+
+  /** Joined and reserved spots as of the deadline, against the minimum. */
+  private get hadMinimumAtDeadline(): boolean {
     return (
-      this.filled + record.leftSinceDeadline >= this.state.minParticipants!
+      this.filled + this.state.leftSinceDeadline >= this.state.minParticipants!
     );
   }
 
@@ -848,7 +846,7 @@ export class Session {
     if (expectedAt.getTime() !== this.reminderAt(kind).getTime()) return false;
     if (now.getTime() - expectedAt.getTime() > REMINDER_LATENESS_MS)
       return false;
-    const { status, confirmationDeadline, minParticipants } = this.state;
+    const { status, deadlineOutcome } = this.state;
     if (kind === 'deadline_3h') return status === 'open';
     // session-end is due at the same instant and may run first.
     if (kind === 'attendance')
@@ -856,7 +854,8 @@ export class Session {
     // Under the minimum after its deadline: the deadline job may not have run
     // yet when start_1h is due at the same instant.
     const underMinimum =
-      now >= confirmationDeadline! && this.filled < minParticipants!;
+      deadlineOutcome === 'under_minimum' ||
+      (this.isPastDeadline(now) && !this.hadMinimumAtDeadline);
     return status === 'confirmed' || (status === 'open' && !underMinimum);
   }
 

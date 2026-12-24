@@ -6,7 +6,7 @@ import type { Executor } from '../../database/executor.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
 import {
   Session,
-  type DeadlineRecord,
+  type DeadlineOutcome,
   type FeeType,
   type Privacy,
   type ReminderKind,
@@ -78,6 +78,7 @@ function toRow(state: Readonly<SessionState>) {
     privacy: state.privacy,
     auto_cancel: state.autoCancel,
     cancel_reason: state.cancelReason,
+    deadline_outcome: state.deadlineOutcome,
   };
 }
 
@@ -132,6 +133,9 @@ export class SessionRepository {
         sql<number>`(select count(*)::int from participations p where p.session_id = s.id and p.status = 'joined')`.as(
           'joined_count',
         ),
+        sql<number>`(select count(*)::int from participations p where p.session_id = s.id and p.status = 'left' and p.left_at >= s.confirmation_deadline)`.as(
+          'left_since_deadline',
+        ),
       ])
       .where('s.id', '=', id)
       .executeTakeFirst();
@@ -142,6 +146,8 @@ export class SessionRepository {
       status: row.status as SessionStatus,
       cancelReason: row.cancel_reason,
       joinedCount: row.joined_count,
+      leftSinceDeadline: row.left_since_deadline,
+      deadlineOutcome: row.deadline_outcome as DeadlineOutcome | null,
       name: row.name,
       description: row.description,
       categoryId: row.category_id,
@@ -246,15 +252,14 @@ export class SessionRepository {
   }
 
   /**
-   * Records that the `kind` reminder due at `expectedAt` is sent, or with
-   * `under_minimum` that the deadline at `expectedAt` left the session open
-   * under the minimum and alerted the host; `false` when it already was, by
-   * a run of the same job that committed (jobs.md § Idempotency).
+   * Records that the `kind` reminder due at `expectedAt` is sent; `false`
+   * when it already was, by a run of the same job that committed (jobs.md §
+   * Idempotency).
    */
   async recordReminder(
     db: Executor,
     sessionId: string,
-    kind: ReminderKind | 'under_minimum',
+    kind: ReminderKind,
     expectedAt: Date,
   ): Promise<boolean> {
     const row = await db
@@ -264,29 +269,6 @@ export class SessionRepository {
       .returning('session_id')
       .executeTakeFirst();
     return row !== undefined;
-  }
-
-  /** What the session's deadline is decided on besides its row (`DeadlineRecord`). */
-  async deadlineRecord(
-    db: Executor,
-    sessionId: string,
-  ): Promise<DeadlineRecord> {
-    const row = await db
-      .selectFrom('sessions as s')
-      .select([
-        sql<number>`(select count(*)::int from participations p where p.session_id = s.id and p.status = 'left' and p.attended = false)`.as(
-          'left_since_deadline',
-        ),
-        sql<boolean>`exists (select 1 from session_reminders r where r.session_id = s.id and r.kind = 'under_minimum' and r.expected_at = s.confirmation_deadline)`.as(
-          'under_minimum_sent',
-        ),
-      ])
-      .where('s.id', '=', sessionId)
-      .executeTakeFirstOrThrow();
-    return {
-      leftSinceDeadline: row.left_since_deadline,
-      underMinimumSent: row.under_minimum_sent,
-    };
   }
 
   /**
