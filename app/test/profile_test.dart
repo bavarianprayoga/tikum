@@ -352,7 +352,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await _pump(tester, '/profile');
-    await tester.tap(find.text('Share'));
+    await tester.tap(find.bySemanticsLabel('Share profile'));
     await tester.pumpAndSettle();
 
     await _pump(tester, '/user/u-raka');

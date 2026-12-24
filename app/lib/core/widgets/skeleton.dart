@@ -793,7 +793,7 @@ class TikumProfileSkeleton extends StatelessWidget {
                               ),
                             ),
                             TikumSkeletonBox(
-                              width: 81,
+                              width: 48,
                               height: 44,
                               radius: 22,
                               onCard: true,

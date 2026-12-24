@@ -1092,7 +1092,7 @@ class TikumSettingsSection extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// Own-profile card: 72px avatar + name + username, "Edit profile" and
-/// a short "Share" pill, perforation and a row of plain stats split by vertical dividers.
+/// a share icon pill, perforation and a row of plain stats split by vertical dividers.
 /// [stats] are (value, label) pairs, e.g. ("24 of 24", "attended").
 class TikumProfilePass extends StatelessWidget {
   const TikumProfilePass({
@@ -1116,13 +1116,14 @@ class TikumProfilePass extends StatelessWidget {
   final ValueChanged<int>? onStatTap;
 
   Widget _pill(
-    BuildContext context,
-    String label,
-    VoidCallback? onTap, {
+    BuildContext context, {
+    required VoidCallback? onTap,
     String? semanticLabel,
+    required Widget child,
   }) => Semantics(
     button: true,
     enabled: onTap != null,
+    label: semanticLabel,
     child: Material(
       color: context.colors.surfaceMuted,
       borderRadius: BorderRadius.circular(24),
@@ -1130,13 +1131,8 @@ class TikumProfilePass extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
-          child: Text(
-            label,
-            semanticsLabel: semanticLabel,
-            textAlign: TextAlign.center,
-            style: TikumText.body15Medium,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+          child: child,
         ),
       ),
     ),
@@ -1216,19 +1212,34 @@ class TikumProfilePass extends StatelessWidget {
                     ),
                   ],
                 ),
-                Row(
-                  spacing: TikumSpace.md,
-                  children: [
-                    Expanded(
-                      child: _pill(context, 'Edit profile', onEditProfile),
-                    ),
-                    _pill(
-                      context,
-                      'Share',
-                      onShareProfile,
-                      semanticLabel: 'Share profile',
-                    ),
-                  ],
+                // The icon's pill is as tall as the label's at any text size.
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: TikumSpace.md,
+                    children: [
+                      Expanded(
+                        child: _pill(
+                          context,
+                          onTap: onEditProfile,
+                          child: const Text(
+                            'Edit profile',
+                            textAlign: TextAlign.center,
+                            style: TikumText.body15Medium,
+                          ),
+                        ),
+                      ),
+                      _pill(
+                        context,
+                        onTap: onShareProfile,
+                        semanticLabel: 'Share profile',
+                        child: const Center(
+                          widthFactor: 1,
+                          child: TikumIcon(TikumIcons.share, size: 20),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

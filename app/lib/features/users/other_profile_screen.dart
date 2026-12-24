@@ -78,7 +78,7 @@ class _OtherProfileScreenState extends ConsumerState<OtherProfileScreen> {
   /// The rows of the ⋯ menu.
   List<TikumMenuAction> _options(UserProfile p) => [
     TikumMenuItem(
-      icon: TikumIcons.link,
+      icon: TikumIcons.share,
       label: 'Share profile',
       value: () => shareProfile(
         context,
