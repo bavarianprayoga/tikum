@@ -229,11 +229,10 @@ class TikumApi {
 /// this), `null` on sample data.
 final apiTransportProvider = Provider<ApiTransport?>((ref) => null);
 
-/// One client per signed-in user. Watching the sign-in state also rebuilds
-/// every provider that reads the API, so signing out never leaves the last
-/// user's data cached.
+/// One client per account, which also rebuilds every provider that reads the
+/// API when the account changes.
 final apiProvider = Provider<TikumApi>((ref) {
-  ref.watch(authProvider.select((auth) => auth.signedIn));
+  ref.watch(authProvider.select((auth) => auth.userId));
   return TikumApi(live: ref.watch(apiTransportProvider));
 });
 

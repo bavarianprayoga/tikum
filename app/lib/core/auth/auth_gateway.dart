@@ -34,9 +34,9 @@ enum AuthFailure implements Exception {
 /// Sign-in through Supabase Auth (docs/frontend/architecture.md §
 /// Authentication). The sample mode has no gateway.
 abstract interface class AuthGateway {
-  /// Whether there is a session: one restored at startup, or the one a
-  /// sign-up code started.
-  bool get hasSession;
+  /// The account of the session: one restored at startup, or the one a
+  /// sign-in, a sign-up code or a reset link started. Null without one.
+  String? get userId;
 
   /// Fires when the session ends without [signOut] here: the refresh token
   /// expired or was revoked.
@@ -99,7 +99,7 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
   final supabase.GoTrueClient _auth;
 
   @override
-  bool get hasSession => _auth.currentSession != null;
+  String? get userId => _auth.currentSession?.user.id;
 
   @override
   Stream<void> get sessionEnded => _on(supabase.AuthChangeEvent.signedOut);

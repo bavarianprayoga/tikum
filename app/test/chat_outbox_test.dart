@@ -237,10 +237,10 @@ void main() {
             TikumApi(backend: server.backend, live: server),
           ),
           authProvider.overrideWith(
-            () => AuthNotifier(const AuthState(signedIn: true)),
+            () => AuthNotifier(const Ready(sampleUserId)),
           ),
-          userStore(localStoreProvider, cache, () => 'u-alvin'),
-          userStore(unsentStoreProvider, kept, () => 'u-alvin', keeps: true),
+          userStore(localStoreProvider, cache),
+          userStore(unsentStoreProvider, kept, keeps: true),
         ],
       );
       addTearDown(container.dispose);
@@ -278,7 +278,7 @@ void main() {
   // signed in took what they had written with it.
   test('a reset link leaves what is not sent', () async {
     final kept = Directory('${root.path}/unsent');
-    final gateway = FakeGateway()..hasSession = true;
+    final gateway = FakeGateway()..userId = sampleUserId;
     final app = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
@@ -286,9 +286,9 @@ void main() {
           TikumApi(backend: server.backend, live: server),
         ),
         authProvider.overrideWith(
-          () => AuthNotifier(const AuthState(signedIn: true), gateway),
+          () => AuthNotifier(const Ready(sampleUserId), gateway),
         ),
-        userStore(unsentStoreProvider, kept, () => 'u-alvin', keeps: true),
+        userStore(unsentStoreProvider, kept, keeps: true),
       ],
     );
     addTearDown(app.dispose);
@@ -300,7 +300,7 @@ void main() {
     );
 
     gateway.recovery.add(null);
-    await until(() => app.read(authProvider).settingPassword);
+    await until(() => app.read(authProvider) is SettingPassword);
     app.read(outbox);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     await app.read(authProvider.notifier).setNewPassword('password123');
@@ -309,7 +309,7 @@ void main() {
 
     // Left without a new password, it is a sign-out like any other.
     gateway.recovery.add(null);
-    await until(() => app.read(authProvider).settingPassword);
+    await until(() => app.read(authProvider) is SettingPassword);
     app.read(outbox);
     await app.read(authProvider.notifier).signOut();
     app.read(outbox);

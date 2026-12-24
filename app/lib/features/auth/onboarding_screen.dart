@@ -52,7 +52,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// Whether this is the onboarding of a new account (all the steps), not
   /// the interests from the Home banner.
-  late final bool _newAccount = ref.read(authProvider).needsOnboarding;
+  late final bool _newAccount = ref.read(authProvider) is NeedsProfile;
 
   late _Step _step = _newAccount ? _Step.profile : _Step.interests;
 

@@ -50,7 +50,9 @@ Future<void> _pump(
           TikumApi(backend: backend, live: _Transport(backend)),
         ),
         authProvider.overrideWith(
-          () => AuthNotifier(AuthState(signedIn: signedIn)),
+          () => AuthNotifier(
+            signedIn ? const Ready(sampleUserId) : const SignedOut(),
+          ),
         ),
       ],
       child: MaterialApp.router(theme: tikumTheme(), routerConfig: router),

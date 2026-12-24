@@ -11,6 +11,7 @@ import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/clock.dart';
 import 'package:tikum/core/providers.dart';
 
+import 'auth_state_test.dart' show FakeGateway;
 import 'test_app.dart';
 
 /// FCM with one token, which it gives once [ready] completes.
@@ -31,8 +32,10 @@ class _Messaging extends Fake implements FirebaseMessaging {
     return 'token';
   }
 
+  int retired = 0;
+
   @override
-  Future<void> deleteToken() async {}
+  Future<void> deleteToken() async => retired++;
 
   @override
   Future<Null> getInitialMessage() async => null;
@@ -68,14 +71,18 @@ class _TokenApi implements ApiTransport {
 }
 
 /// A signed-in [FcmPushService] on [messaging] and [api].
-Future<PushService> _service(_Messaging messaging, _TokenApi api) async {
+Future<PushService> _service(
+  _Messaging messaging,
+  _TokenApi api, [
+  FakeGateway? gateway,
+]) async {
   final container = ProviderContainer(
     overrides: [
       apiProvider.overrideWithValue(
         TikumApi(backend: fileBackedBackend(), live: api),
       ),
       authProvider.overrideWith(
-        () => AuthNotifier(const AuthState(signedIn: true)),
+        () => AuthNotifier(const Ready(sampleUserId), gateway),
       ),
       pushServiceProvider.overrideWith(
         (ref) => FcmPushService(ref, messaging: messaging),
@@ -135,6 +142,29 @@ void main() {
 
       expect(api.methods, ['PUT', 'DELETE']);
     });
+
+    // The API would take the DELETE for the other account's, and the last
+    // one's pushes would still come.
+    for (final (whose, id, methods, retired) in [
+      ("someone else's is retired at FCM", 'u-next', ['PUT'], 1),
+      ('my own is deleted at the API', sampleUserId, ['PUT', 'DELETE'], 0),
+    ]) {
+      test('after a reset link of $whose', () async {
+        final messaging = _Messaging();
+        final api = _TokenApi(fileBackedBackend());
+        final gateway = FakeGateway()..userId = sampleUserId;
+        final push = await _service(messaging, api, gateway);
+        await _start(push);
+
+        gateway.userId = id;
+        gateway.recovery.add(null);
+        await pumpEventQueue();
+        await push.stop();
+
+        expect(api.methods, methods);
+        expect(messaging.retired, retired);
+      });
+    }
   });
 
   group('pushRoute', () {

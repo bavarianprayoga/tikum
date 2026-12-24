@@ -42,7 +42,7 @@ Future<FakeGateway> _open(WidgetTester tester, String account) async {
   tester.view.physicalSize = const Size(1236, 2751);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  final gateway = FakeGateway()..hasSession = true;
+  final gateway = FakeGateway()..userId = sampleUserId;
   final backend = fileBackedBackend();
   await tester.pumpWidget(
     ProviderScope(
@@ -52,7 +52,7 @@ Future<FakeGateway> _open(WidgetTester tester, String account) async {
           TikumApi(backend: backend, live: _Lookup(backend, account)),
         ),
         authProvider.overrideWith(
-          () => AuthNotifier(const AuthState(signedIn: true), gateway),
+          () => AuthNotifier(const Ready(sampleUserId), gateway),
         ),
         fixedLocation(),
       ],

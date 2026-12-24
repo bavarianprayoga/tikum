@@ -20,7 +20,7 @@ class FakeGateway implements AuthGateway {
   final calls = <String>[];
 
   @override
-  bool hasSession = false;
+  String? userId;
 
   @override
   Stream<void> get sessionEnded => ended.stream;
@@ -30,6 +30,7 @@ class FakeGateway implements AuthGateway {
     calls.add('signIn $email');
     final f = failure;
     if (f != null) throw f;
+    userId ??= sampleUserId;
   }
 
   @override
@@ -37,7 +38,7 @@ class FakeGateway implements AuthGateway {
     calls.add('signUp $email');
     final f = failure;
     if (f != null) throw f;
-    hasSession = sessionOnSignUp;
+    if (sessionOnSignUp) userId = sampleUserId;
     return sessionOnSignUp;
   }
 
@@ -49,7 +50,7 @@ class FakeGateway implements AuthGateway {
     calls.add('verify $email $code');
     final f = failure;
     if (f != null) throw f;
-    hasSession = true;
+    userId = sampleUserId;
   }
 
   @override
@@ -70,11 +71,15 @@ class FakeGateway implements AuthGateway {
     calls.add('google');
     final f = failure;
     if (f != null) throw f;
+    if (googlePicked) userId = sampleUserId;
     return googlePicked;
   }
 
   @override
-  Future<void> signOut() async => calls.add('signOut');
+  Future<void> signOut() async {
+    calls.add('signOut');
+    userId = null;
+  }
 
   @override
   Future<void> changePassword({
@@ -172,7 +177,7 @@ void main() {
       container = ProviderContainer(
         overrides: [
           authProvider.overrideWith(
-            () => AuthNotifier(const AuthState(), gateway),
+            () => AuthNotifier(const SignedOut(), gateway),
           ),
         ],
       );
@@ -196,7 +201,7 @@ void main() {
       );
       expect(result.failed || result.codeSent, isFalse);
       expect(gateway.calls, ['signUp dio@example.com']);
-      expect(state(), const AuthState(signedIn: true, needsOnboarding: true));
+      expect(state(), const NeedsProfile(sampleUserId));
     });
 
     test('checks the password locally before calling Supabase', () async {
@@ -252,7 +257,7 @@ void main() {
         'verify d@e.f 123456',
         'setPassword',
       ]);
-      expect(state(), const AuthState(signedIn: true, needsOnboarding: true));
+      expect(state(), const NeedsProfile(sampleUserId));
     });
 
     test('a retry after the password failed skips the used code', () async {
@@ -306,7 +311,7 @@ void main() {
     test('PROFILE_REQUIRED sends a signed-in user to onboarding', () async {
       await notifier().signIn('dio@example.com', 'secret12');
       notifier().requireOnboarding();
-      expect(state(), const AuthState(signedIn: true, needsOnboarding: true));
+      expect(state(), const NeedsProfile(sampleUserId));
     });
 
     test('changes the password through the gateway', () async {
@@ -332,7 +337,7 @@ void main() {
       container = ProviderContainer(
         overrides: [
           authProvider.overrideWith(
-            () => AuthNotifier(const AuthState(signedIn: true), gateway),
+            () => AuthNotifier(const Ready(sampleUserId), gateway),
           ),
           apiTransportProvider.overrideWithValue(transport),
         ],
@@ -366,7 +371,7 @@ void main() {
       container = ProviderContainer(
         overrides: [
           authProvider.overrideWith(
-            () => AuthNotifier(const AuthState(), gateway),
+            () => AuthNotifier(const SignedOut(), gateway),
           ),
         ],
       );
@@ -413,32 +418,32 @@ void main() {
     test("a reset link from before a sign-out doesn't ask again", () async {
       gateway.recovery.add(null);
       await Future<void>.delayed(Duration.zero);
-      expect(state(), const AuthState());
+      expect(state(), const SignedOut());
     });
 
     test(
       "a sign-out from before a reset link doesn't end its session",
       () async {
-        gateway.hasSession = true;
+        gateway.userId = sampleUserId;
         gateway.recovery.add(null);
         gateway.ended.add(null);
         await Future<void>.delayed(Duration.zero);
-        expect(state(), const AuthState(settingPassword: true));
+        expect(state(), const SettingPassword(sampleUserId));
       },
     );
 
     test('the new password follows the sign-up rule', () async {
-      gateway.hasSession = true;
+      gateway.userId = sampleUserId;
       gateway.recovery.add(null);
       await Future<void>.delayed(Duration.zero);
 
       expect(await notifier().setNewPassword('abcdefgh'), weakPasswordMessage);
       expect(gateway.calls, isEmpty);
-      expect(state().settingPassword, isTrue);
+      expect(state(), isA<SettingPassword>());
 
       expect(await notifier().setNewPassword('newpass12'), isNull);
       expect(gateway.calls, ['setPassword']);
-      expect(state(), const AuthState(signedIn: true));
+      expect(state(), const Ready(sampleUserId));
     });
 
     test('a saved new password posts the System tab notice once', () async {
@@ -446,14 +451,14 @@ void main() {
       container = ProviderContainer(
         overrides: [
           authProvider.overrideWith(
-            () => AuthNotifier(const AuthState(), gateway),
+            () => AuthNotifier(const SignedOut(), gateway),
           ),
           apiTransportProvider.overrideWithValue(transport),
         ],
       );
       addTearDown(container.dispose);
       state();
-      gateway.hasSession = true;
+      gateway.userId = sampleUserId;
       gateway.recovery.add(null);
       await Future<void>.delayed(Duration.zero);
 
@@ -466,7 +471,7 @@ void main() {
       gateway.failure = null;
       expect(await notifier().setNewPassword('newpass12'), isNull);
       expect(transport.requests, ['POST /me/password-changed']);
-      expect(state(), const AuthState(signedIn: true));
+      expect(state(), const Ready(sampleUserId));
     });
 
     test('a failed notice still saves the new password', () async {
@@ -475,7 +480,7 @@ void main() {
       container = ProviderContainer(
         overrides: [
           authProvider.overrideWith(
-            () => AuthNotifier(const AuthState(settingPassword: true), gateway),
+            () => AuthNotifier(const SettingPassword(sampleUserId), gateway),
           ),
           apiTransportProvider.overrideWithValue(transport),
         ],
@@ -484,7 +489,7 @@ void main() {
 
       expect(await notifier().setNewPassword('newpass12'), isNull);
       expect(transport.requests, ['POST /me/password-changed']);
-      expect(state(), const AuthState(signedIn: true));
+      expect(state(), const Ready(sampleUserId));
     });
   });
 

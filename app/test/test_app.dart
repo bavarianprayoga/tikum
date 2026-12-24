@@ -93,7 +93,7 @@ Future<void> pumpTikumApp(
         apiProvider.overrideWithValue(api ?? fileBackedApi()),
         if (signedIn)
           authProvider.overrideWith(
-            () => AuthNotifier(const AuthState(signedIn: true)),
+            () => AuthNotifier(const Ready(sampleUserId)),
           ),
         if (prefs != null) displayPrefsProvider.overrideWithValue(prefs),
         fixedLocation(location),

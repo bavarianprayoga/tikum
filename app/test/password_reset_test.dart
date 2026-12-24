@@ -30,7 +30,7 @@ Future<void> _pump(WidgetTester tester, FakeGateway gateway) async {
       overrides: [
         apiProvider.overrideWithValue(fileBackedApi()),
         authProvider.overrideWith(
-          () => AuthNotifier(const AuthState(), gateway),
+          () => AuthNotifier(const SignedOut(), gateway),
         ),
         fixedLocation(),
       ],
@@ -94,7 +94,7 @@ void main() {
     await _openLink(tester, 'tikum://auth-callback?code=c1');
     expect(find.byType(LoginScreen), findsOneWidget);
     // supabase_flutter exchanged the code for a session.
-    gateway.hasSession = true;
+    gateway.userId = sampleUserId;
     gateway.recovery.add(null);
     await tester.pumpAndSettle();
     expect(find.byType(SetPasswordScreen), findsOneWidget);
@@ -152,7 +152,7 @@ void main() {
     tester.view.physicalSize = const Size(1236, 2751);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    final gateway = FakeGateway()..hasSession = true;
+    final gateway = FakeGateway()..userId = sampleUserId;
     // GET /me goes to the API, which answers ACCOUNT_SUSPENDED.
     final adapter = FakeAdapter()
       ..reply(403, {
@@ -167,7 +167,7 @@ void main() {
         retry: tikumRetry,
         overrides: [
           authProvider.overrideWith(
-            () => AuthNotifier(const AuthState(signedIn: true), gateway),
+            () => AuthNotifier(const Ready(sampleUserId), gateway),
           ),
           apiTransportProvider.overrideWith(
             (ref) => ApiClient(

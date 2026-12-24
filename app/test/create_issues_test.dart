@@ -93,7 +93,7 @@ Future<void> _open(
           TikumApi(backend: backend, live: transport(backend)),
         ),
         authProvider.overrideWith(
-          () => AuthNotifier(const AuthState(signedIn: true)),
+          () => AuthNotifier(const Ready(sampleUserId)),
         ),
         fixedLocation(),
         if (uploader != null) mediaUploaderProvider.overrideWithValue(uploader),

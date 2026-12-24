@@ -61,8 +61,8 @@ void main() {
   });
 
   group('authRedirect', () {
-    const signedOut = AuthState();
-    const signedIn = AuthState(signedIn: true);
+    const signedOut = SignedOut();
+    const signedIn = Ready(sampleUserId);
     String? go(AuthState auth, String uri) =>
         authRedirect(auth, Uri.parse(uri));
 
@@ -80,7 +80,7 @@ void main() {
     });
 
     test('a reset link that signed in opens Set new password', () {
-      const setting = AuthState(settingPassword: true);
+      const setting = SettingPassword(sampleUserId);
       expect(go(setting, '/home'), '/set-password');
       expect(go(setting, 'tikum://auth-callback?code=c1'), '/set-password');
       expect(go(setting, '/set-password'), isNull);
@@ -102,23 +102,8 @@ void main() {
       expect(go(signedIn, expired), '/home');
     });
 
-    test('restoring a session waits on the splash screen', () {
-      expect(
-        go(const AuthState(initializing: true), '/session/s1'),
-        '/splash?from=%2Fsession%2Fs1',
-      );
-      expect(go(signedIn, '/splash?from=%2Fsession%2Fs1'), '/session/s1');
-      expect(
-        go(signedOut, '/splash?from=%2Fsession%2Fs1'),
-        '/login?from=%2Fsession%2Fs1',
-      );
-    });
-
     test('onboarding first; plain pages stay', () {
-      expect(
-        go(const AuthState(signedIn: true, needsOnboarding: true), '/home'),
-        '/onboarding',
-      );
+      expect(go(const NeedsProfile(sampleUserId), '/home'), '/onboarding');
       expect(go(signedIn, '/home'), isNull);
       expect(go(signedOut, '/home'), '/login');
     });

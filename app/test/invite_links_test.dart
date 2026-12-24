@@ -19,7 +19,7 @@ import 'test_app.dart';
 
 void main() {
   test('signing up from a link keeps it through onboarding', () {
-    const newAccount = AuthState(signedIn: true, needsOnboarding: true);
+    const newAccount = NeedsProfile(sampleUserId);
     // A new account on Login (email or Google), and a link opened before
     // onboarding.
     expect(
@@ -71,7 +71,7 @@ void main() {
           apiProvider.overrideWithValue(fileBackedApi()),
           authProvider.overrideWith(
             () => AuthNotifier(
-              const AuthState(signedIn: true, needsOnboarding: true),
+              const NeedsProfile(sampleUserId),
               // A name whose username the sample data doesn't have yet.
               FakeGateway()..metadataName = 'Link Newcomer',
             ),

@@ -112,10 +112,7 @@ Future<void> _pumpOnboarding(
           TikumApi(backend: fileBackedBackend(), live: transport),
         ),
         authProvider.overrideWith(
-          () => AuthNotifier(
-            const AuthState(signedIn: true, needsOnboarding: true),
-            gateway,
-          ),
+          () => AuthNotifier(const NeedsProfile(sampleUserId), gateway),
         ),
         location ?? fixedLocation(),
         ...overrides,
@@ -482,7 +479,7 @@ void main() {
         overrides: [
           apiProvider.overrideWithValue(fileBackedApi()),
           authProvider.overrideWith(
-            () => AuthNotifier(const AuthState(signedIn: true)),
+            () => AuthNotifier(const Ready(sampleUserId)),
           ),
           fixedLocation(),
         ],
