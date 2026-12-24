@@ -40,68 +40,28 @@ Session _session([Json overrides = const {}]) => Session.fromJson({
 });
 
 void main() {
+  // The rules themselves are the API's (`joinError` in session.ts).
   group('white-box: Session.canJoin (AJ)', () {
-    test('AJ-1 the host cannot join', () {
-      expect(_session({'is_host': true}).canJoin, isFalse);
-    });
-
-    test('AJ-2 a joined participant cannot join again', () {
+    test('AJ-1 a joined participant cannot join again', () {
       expect(_session({'my_participation_status': 'joined'}).canJoin, isFalse);
     });
 
-    test('AJ-3 a pending request cannot join again', () {
+    test('AJ-2 a pending request cannot join again', () {
       expect(_session({'my_participation_status': 'pending'}).canJoin, isFalse);
     });
 
-    test('AJ-4 a cancelled session cannot be joined', () {
-      expect(_session({'status': 'cancelled'}).canJoin, isFalse);
+    test('AJ-3 a session the API refuses cannot be joined', () {
+      expect(_session({'join_error': 'SESSION_FULL'}).canJoin, isFalse);
     });
 
-    test('AJ-5 an ended session cannot be joined', () {
-      final ended = _session({
-        'start_time': '2025-11-13T10:00:00Z',
-        'end_time': '2025-11-13T12:00:00Z',
-        'confirmation_deadline': '2025-11-13T09:00:00Z',
-        'status': 'confirmed',
-      });
-      expect(ended.isEnded, isTrue);
-      expect(ended.canJoin, isFalse);
-    });
-
-    test('AJ-6 a session past its deadline cannot be joined', () {
+    test('AJ-4a a deadline that passed since the answer closes joining', () {
       final late = _session({'confirmation_deadline': '2025-11-14T11:00:00Z'});
-      expect(late.isEnded, isFalse);
-      expect(late.isPastDeadline, isTrue);
+      expect(late.joinError, isNull);
       expect(late.canJoin, isFalse);
     });
 
-    test('AJ-7a a full session cannot be joined', () {
-      expect(_session({'joined_count': 10}).canJoin, isFalse);
-    });
-
-    test('AJ-7b an open session with a free spot can be joined', () {
+    test('AJ-4b an open session before its deadline can be joined', () {
       expect(_session().canJoin, isTrue);
-    });
-
-    test('AJ-8a a rejected requester cannot join', () {
-      expect(
-        _session({'my_participation_status': 'rejected'}).canJoin,
-        isFalse,
-      );
-    });
-
-    test('AJ-8b a rejected requester with a pending invitation can join', () {
-      final invited = _session({
-        'my_participation_status': 'rejected',
-        'my_invitation': {
-          'id': 'inv-white-box',
-          'session_id': 's-white-box',
-          'source': 'friend',
-          'status': 'pending',
-          'sent_at': '2025-11-14T08:00:00Z',
-        },
-      });
-      expect(invited.canJoin, isTrue);
     });
   });
 

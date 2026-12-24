@@ -50,6 +50,8 @@ UC-02. No body.
 | 6 | Caller's participation isn't `rejected`; skipped with a `pending` invitation | `409 REQUEST_REJECTED` |
 | 7 | `available_slots > 0` | `409 SESSION_FULL` |
 
+The Session object gives the same answer beforehand in [`join_error`](objects.md#session), from the same function.
+
 **Outcome:**
 
 | Case | Result | Side effects |

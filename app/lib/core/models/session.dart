@@ -22,6 +22,23 @@ class SessionLink {
   Json toJson() => {'id': id, 'start_time': timeToJson(startTime)};
 }
 
+/// Why POST /sessions/{id}/join would refuse me (objects.md § Session,
+/// `join_error`).
+enum JoinError {
+  notJoinable('SESSION_NOT_JOINABLE'),
+  deadlinePassed('DEADLINE_PASSED'),
+  friendsOnly('NOT_FRIEND_OF_HOST'),
+  rejected('REQUEST_REJECTED'),
+  full('SESSION_FULL');
+
+  const JoinError(this.code);
+
+  static JoinError? fromJson(Object? code) =>
+      values.where((error) => error.code == code).firstOrNull;
+
+  final String code;
+}
+
 /// `fee_per_person` of a Session: what one participant pays, in rupiah.
 /// For `split_total`: [min] with the maximum participants, [max] with the
 /// minimum, [current] with the people joined now (objects.md § Session).
@@ -84,6 +101,7 @@ class Session {
     this.availableSlots,
     this.feePerPerson,
     this.myParticipationStatus,
+    this.joinError,
     this.isHost = false,
     this.friendsGoing = const [],
     this.friendsGoingCount = 0,
@@ -140,6 +158,7 @@ class Session {
         ? null
         : FeePerPerson.fromJson(asJson(json['fee_per_person'])),
     myParticipationStatus: json['my_participation_status'] as String?,
+    joinError: JoinError.fromJson(json['join_error']),
     isHost: json['is_host'] as bool? ?? false,
     friendsGoing: asJsonList(json['friends_going'])
         .map(ProfileSummary.fromJson)
@@ -253,6 +272,9 @@ class Session {
 
   /// `pending`, `joined`, `left`, `rejected`, `expired` or null.
   final String? myParticipationStatus;
+
+  /// Why I can't join; null when I can, and once I joined or asked.
+  final JoinError? joinError;
   final bool isHost;
 
   /// Up to 3 friends who joined (the host included), by join time.
@@ -377,16 +399,10 @@ class Session {
   /// deadline included. A pending request expires at the deadline anyway.
   bool get canLeave => (isJoined || isPending) && isUpcoming;
 
-  /// I could press "Join" / "Request to join" now.
+  /// I could press "Join" / "Request to join" now. The deadline may have
+  /// passed since the API answered [joinError].
   bool get canJoin =>
-      !isHost &&
-      !isJoined &&
-      !isPending &&
-      (!isRejected || isInvited) &&
-      !isInactive &&
-      !isEnded &&
-      !isPastDeadline &&
-      !isFull;
+      !isJoined && !isPending && joinError == null && !isPastDeadline;
 
   /// "Volunteering" for Others with a custom category, else "Sports".
   String get categoryLabel =>
@@ -460,6 +476,7 @@ class Session {
     'available_slots': availableSlots,
     'fee_per_person': feePerPerson?.toJson(),
     'my_participation_status': myParticipationStatus,
+    'join_error': joinError?.code,
     'is_host': isHost,
     'friends_going': friendsGoing.map((p) => p.toJson()).toList(),
     'friends_going_count': friendsGoingCount,

@@ -7,6 +7,7 @@ import '../clock.dart';
 import '../models/chat_message.dart' show reactionEmojis;
 import '../models/notification_setting.dart' show notificationDefaults;
 import '../models/place.dart' show GeoPoint, geoPointToJson;
+import 'api_client.dart' show apiErrorCopy;
 import 'media_uploader.dart' show maxVideoSeconds;
 import 'tikum_api.dart' show TikumApiException;
 
@@ -720,6 +721,7 @@ class SampleBackend {
           : (available < 0 ? 0 : available),
       'fee_per_person': _feePerPerson(row, joinedIds.length),
       'my_participation_status': mine?['status'],
+      'join_error': _joinError(row),
       'is_host': hostId == _meId,
       'friends_going': friendIds.take(3).map(_summaryJson).toList(),
       'friends_going_count': friendIds.length,
@@ -1129,21 +1131,41 @@ class SampleBackend {
     return {'items': rows.map(_sessionJson).toList(), 'total': rows.length};
   }
 
-  void _checkJoinable(_Row s) {
-    if (_isInactive(s)) {
-      throw const TikumApiException(409, 'This session is not taking place.');
+  /// `join_error` (objects.md § Session): the first failed check of
+  /// POST /sessions/{id}/join. A pending invitation skips two of them.
+  String? _joinError(_Row s, {bool accepting = false}) {
+    final id = s['id'] as String;
+    final status = _myParticipation(id)?['status'];
+    if (s['host_id'] == _meId || status == 'joined' || status == 'pending') {
+      return null;
     }
-    if (_isEnded(s)) {
-      throw const TikumApiException(409, 'This session has ended.');
+    if (_isInactive(s) ||
+        s['status'] == 'finished' ||
+        !_now(s).isBefore(_t(s['start_time']))) {
+      return 'SESSION_NOT_JOINABLE';
     }
-    if (_isPastDeadline(s)) {
-      throw const TikumApiException(
-        409,
-        'The confirmation deadline has passed.',
-      );
+    if (_isPastDeadline(s)) return 'DEADLINE_PASSED';
+    final invited =
+        accepting ||
+        _invitations.any(
+          (i) =>
+              i['session_id'] == id &&
+              i['user_id'] == _meId &&
+              i['status'] == 'pending',
+        );
+    if (!invited) {
+      if (s['privacy'] == 'friend_only' && !_isFriend(s['host_id'] as String)) {
+        return 'NOT_FRIEND_OF_HOST';
+      }
+      if (status == 'rejected') return 'REQUEST_REJECTED';
     }
-    if (_isFull(s)) {
-      throw const TikumApiException(409, 'This session is full.');
+    return _isFull(s) ? 'SESSION_FULL' : null;
+  }
+
+  void _checkJoinable(_Row s, {bool accepting = false}) {
+    final code = _joinError(s, accepting: accepting);
+    if (code != null) {
+      throw TikumApiException(409, apiErrorCopy[code]!, code: code);
     }
   }
 
@@ -1191,30 +1213,11 @@ class SampleBackend {
       });
     }
     _checkJoinable(row);
-    if (current == 'rejected') {
-      throw const TikumApiException(
-        409,
-        'The host declined your request to join.',
-        code: 'REQUEST_REJECTED',
-      );
-    }
-
-    final String status;
-    switch (row['privacy']) {
-      case 'request':
-        status = 'pending';
-      case 'friend_only':
-        if (!_isFriend(hostId)) {
-          throw const TikumApiException(
-            403,
-            'Only friends of the host can join.',
-          );
-        }
-        status = 'joined';
-      default:
-        status = 'joined';
-    }
-    _setParticipation(id, mine, status);
+    _setParticipation(
+      id,
+      mine,
+      row['privacy'] == 'request' ? 'pending' : 'joined',
+    );
     return _sessionJson(row);
   }
 
@@ -1274,7 +1277,7 @@ class SampleBackend {
         }
         final mine = _myParticipation(sessionId);
         if (mine?['status'] != 'joined') {
-          _checkJoinable(session);
+          _checkJoinable(session, accepting: true);
           // An invitation lets the user in directly, even for request
           // sessions.
           _setParticipation(sessionId, mine, 'joined');

@@ -208,6 +208,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
   "distance_km": 3.2,
   "is_host": false,
   "my_participation_status": "joined",
+  "join_error": null,
   "my_invitation": null,
   "friends_going": [{ "id": "…", "username": "dimas", "name": "Dimas", "photo_path": null, "photo_url": null, "is_friend": true }],
   "friends_going_count": 1,
@@ -257,6 +258,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `distance_km` | number? | From the request's `lat`/`lng`, else from the centre of the caller's home district, else `null`. `null` for ended, cancelled and rescheduled sessions. |
 | `is_host` | boolean | |
 | `my_participation_status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` \| null | The caller's `participations.status`. The host reads `joined`, except on a draft (`null`: drafts have no participations). |
+| `join_error` | code? | Why the caller can't join: the error [`POST /sessions/{id}/join`](participation.md#post-sessionsidjoin) would answer now, `SESSION_NOT_JOINABLE`, `DEADLINE_PASSED`, `NOT_FRIEND_OF_HOST`, `REQUEST_REJECTED` or `SESSION_FULL`. `null` when it wouldn't refuse, also for a caller who is `joined` or `pending`. |
 | `my_invitation` | Invitation? | The caller's latest invitation to this session (by `sent_at`), when it's `pending`, `declined` or `expired` and the session is still joinable (`open` or `confirmed`, `now < start_time`). |
 | `friends_going` | ProfileSummary[] | Up to 3 of the caller's friends with status `joined` (the host included), by `joined_at`. |
 | `friends_going_count` | integer | All of them. |
